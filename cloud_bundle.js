@@ -577,11 +577,11 @@ SF.Styles = `
 
     .sf-menu-btn {
         pointer-events: auto;
-        background: linear-gradient(135deg, rgba(15, 23, 42, 0.94), rgba(30, 41, 59, 0.94));
-        border: 1px solid rgba(56, 189, 248, 0.45);
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.96));
+        border: 1px solid rgba(56, 189, 248, 0.5);
         border-top: none;
         color: #f8fafc;
-        padding: 7px 18px;
+        padding: 7px 20px;
         border-bottom-left-radius: 12px;
         border-bottom-right-radius: 12px;
         cursor: pointer;
@@ -593,19 +593,17 @@ SF.Styles = `
         user-select: none;
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
-        box-shadow: 0 6px 20px rgba(2, 6, 23, 0.55), inset 0 -1px 0 rgba(56, 189, 248, 0.22);
-        transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+        box-shadow: 0 4px 14px rgba(2, 6, 23, 0.55);
+        transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
     }
 
     .sf-menu-btn:hover {
-        background: linear-gradient(135deg, rgba(30, 41, 59, 0.97), rgba(15, 23, 42, 0.97));
-        border-color: rgba(56, 189, 248, 0.8);
-        box-shadow: 0 8px 24px rgba(14, 165, 233, 0.28), inset 0 -1px 0 rgba(56, 189, 248, 0.35);
+        background: linear-gradient(135deg, rgba(30, 41, 59, 0.98), rgba(15, 23, 42, 0.98));
+        border-color: rgba(56, 189, 248, 0.85);
     }
 
     .sf-menu-btn.sf-open {
-        border-color: rgba(56, 189, 248, 0.85);
-        box-shadow: 0 8px 26px rgba(14, 165, 233, 0.32);
+        border-color: rgba(56, 189, 248, 0.9);
     }
 
     @keyframes sf-menuIn {
@@ -615,20 +613,22 @@ SF.Styles = `
 
     .sf-dropdown-menu {
         pointer-events: auto;
-        background: rgba(15, 20, 28, 0.94);
-        border: 1px solid rgba(148, 163, 184, 0.24);
+        background: rgba(15, 20, 28, 0.96);
+        border: 1px solid rgba(56, 189, 248, 0.28);
         border-radius: 14px;
-        padding: 10px;
+        padding: 12px;
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 7px;
-        width: min(440px, 94vw);
-        max-height: 76vh;
+        grid-auto-rows: minmax(44px, auto);
+        align-items: stretch;
+        gap: 8px;
+        width: min(500px, 94vw);
+        max-height: 78vh;
         overflow-y: auto;
         margin-top: 6px;
         direction: rtl;
-        box-shadow: 0 20px 50px rgba(2, 6, 23, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-        animation: sf-menuIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+        box-shadow: 0 12px 32px rgba(2, 6, 23, 0.72);
+        animation: sf-menuIn 0.16s ease-out;
     }
 
     .sf-dropdown-menu::-webkit-scrollbar { width: 6px; }
@@ -642,26 +642,42 @@ SF.Styles = `
 
     /* Top Bar Buttons */
     .sf-tab {
-        background: rgba(30, 41, 59, 0.72);
-        border: 1px solid rgba(148, 163, 184, 0.16);
+        background: rgba(30, 41, 59, 0.78);
+        border: 1px solid rgba(148, 163, 184, 0.2);
         color: #e2e8f0;
-        padding: 9px 11px;
+        padding: 8px 12px;
+        min-height: 44px;
+        height: 100%;
+        width: 100%;
+        box-sizing: border-box;
         border-radius: 10px;
         cursor: pointer;
         display: flex;
         align-items: center;
-        gap: 8px;
+        justify-content: flex-start;
+        gap: 9px;
         font-weight: 600;
-        font-size: 12.5px;
+        font-size: 12.2px;
         line-height: 1.3;
         text-align: right;
         min-width: 0;
-        transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease, color 0.18s ease;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 2px 6px rgba(0, 0, 0, 0.25);
+        transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease, color 0.16s ease;
     }
 
-    .sf-tab span {
+    .sf-tab-icon {
+        width: 22px;
+        height: 22px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+        flex-shrink: 0;
+    }
+
+    .sf-tab-label,
+    .sf-tab > span:not(.sf-tab-icon):not(.sf-notif-caret):not(.sf-pro-extra-caret):not(.sf-level-up-caret) {
+        flex: 1 1 auto;
+        min-width: 0;
         overflow: hidden;
         display: -webkit-box;
         -webkit-line-clamp: 2;
@@ -669,11 +685,10 @@ SF.Styles = `
     }
 
     .sf-tab:hover {
-        background: rgba(51, 65, 85, 0.9);
-        border-color: rgba(56, 189, 248, 0.48);
+        background: rgba(51, 65, 85, 0.92);
+        border-color: rgba(56, 189, 248, 0.52);
         color: #ffffff;
         transform: translateY(-1px);
-        box-shadow: 0 4px 12px rgba(2, 6, 23, 0.42);
     }
 
     .sf-tab:active {
@@ -682,9 +697,8 @@ SF.Styles = `
 
     .sf-tab.active {
         background: linear-gradient(135deg, rgba(14, 165, 233, 0.92), rgba(37, 99, 235, 0.92));
-        border-color: rgba(125, 211, 252, 0.65);
+        border-color: rgba(125, 211, 252, 0.7);
         color: #ffffff;
-        box-shadow: 0 4px 14px rgba(14, 165, 233, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
 
     /* Main Application Panel (Fixed Center) */
@@ -884,13 +898,13 @@ SF.Styles = `
         margin-top: 7px;
         padding: 8px;
         border-radius: 11px;
-        background: rgba(15, 20, 28, 0.94);
+        background: rgba(15, 20, 28, 0.96);
         border: 1px solid rgba(56, 189, 248, 0.28);
-        box-shadow: 0 12px 28px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.55);
         display: flex;
         flex-direction: column;
         gap: 6px;
-        animation: sf-menuIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+        animation: sf-menuIn 0.16s ease-out;
     }
     .sf-notif-popover.sf-hidden {
         display: none !important;
@@ -993,17 +1007,17 @@ SF.Styles = `
     }
     .sf-pro-extra-popover {
         margin-top: 7px;
-        padding: 7px;
+        padding: 8px;
         border-radius: 11px;
         max-height: 240px;
         overflow-y: auto;
-        background: rgba(15, 20, 28, 0.94);
+        background: rgba(15, 20, 28, 0.96);
         border: 1px solid rgba(56, 189, 248, 0.28);
-        box-shadow: 0 12px 28px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-        animation: sf-menuIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.55);
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        animation: sf-menuIn 0.16s ease-out;
     }
     .sf-pro-extra-popover::-webkit-scrollbar { width: 5px; }
     .sf-pro-extra-popover::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
@@ -1014,20 +1028,22 @@ SF.Styles = `
     .sf-pro-extra-item {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 7px;
         width: 100%;
+        min-height: 36px;
+        height: 100%;
         padding: 7px 10px;
         border-radius: 9px;
-        background: rgba(15, 23, 42, 0.68);
-        border: 1px solid rgba(148, 163, 184, 0.14);
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.16);
         color: #cbd5e1;
         font-family: inherit;
-        font-size: 11.8px;
+        font-size: 11.5px;
         font-weight: 600;
         text-align: right;
         cursor: pointer;
         user-select: none;
-        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
     }
     .sf-pro-extra-item:hover {
         background: rgba(30, 41, 59, 0.9);
@@ -1071,15 +1087,15 @@ SF.Styles = `
     }
     .sf-level-up-popover {
         margin-top: 7px;
-        padding: 7px;
+        padding: 8px;
         border-radius: 11px;
-        background: rgba(15, 20, 28, 0.94);
+        background: rgba(15, 20, 28, 0.96);
         border: 1px solid rgba(56, 189, 248, 0.28);
-        box-shadow: 0 12px 28px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-        animation: sf-menuIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.55);
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        animation: sf-menuIn 0.16s ease-out;
     }
     .sf-level-up-popover.sf-hidden {
         display: none !important;
@@ -1087,20 +1103,22 @@ SF.Styles = `
     .sf-level-up-item {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 7px;
         width: 100%;
+        min-height: 36px;
+        height: 100%;
         padding: 7px 10px;
         border-radius: 9px;
-        background: rgba(15, 23, 42, 0.68);
-        border: 1px solid rgba(148, 163, 184, 0.14);
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.16);
         color: #cbd5e1;
         font-family: inherit;
-        font-size: 11.8px;
+        font-size: 11.5px;
         font-weight: 600;
         text-align: right;
         cursor: pointer;
         user-select: none;
-        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
     }
     .sf-level-up-item:hover {
         background: rgba(30, 41, 59, 0.9);
@@ -1515,7 +1533,7 @@ SF.UIManager = class UIManager {
         const tab = document.createElement('div');
         tab.className = 'sf-tab';
         tab.id = `tab-${mod.id}`;
-        tab.innerHTML = `${mod.icon} <span>${mod.name}</span>`;
+        tab.innerHTML = `<span class="sf-tab-icon">${mod.icon}</span><span class="sf-tab-label">${mod.name}</span>`;
         tab.onclick = () => {
             // If already active and panel is open, close it
             if (tab.classList.contains('active') && !this.app.classList.contains('sf-hidden')) {
@@ -1549,7 +1567,7 @@ SF.UIManager = class UIManager {
                 const tab = document.createElement('div');
                 tab.className = 'sf-tab sf-tab-admin';
                 tab.id = `tab-${mod.id}`;
-                tab.innerHTML = `${mod.icon} <span>${mod.name}</span> <span style="font-size:9px;color:#e74c3c;margin-right:3px">🔴</span>`;
+                tab.innerHTML = `<span class="sf-tab-icon">${mod.icon}</span><span class="sf-tab-label">${mod.name}</span> <span style="font-size:9px;color:#e74c3c;margin-right:3px">🔴</span>`;
                 tab.onclick = () => {
                     if (tab.classList.contains('active') && !this.app.classList.contains('sf-hidden')) {
                         this.app.classList.add('sf-hidden');
@@ -1558,7 +1576,7 @@ SF.UIManager = class UIManager {
                     this.dropdownMenu.classList.add('sf-hidden');
                     if (this._syncMenuBtnState) this._syncMenuBtnState();
                 };
-                this.dropdownMenu.insertBefore(tab, this.notifSection || null);
+                this.dropdownMenu.insertBefore(tab, this.levelUpSection || this.proExtraSection || this.notifSection || null);
                 // إظهار الـ container
                 const mc = this.contentArea.querySelector(`#mod-${mod.id}`);
                 if (mc) mc.style.display = '';
@@ -10902,7 +10920,7 @@ SF.modules.register(new SF.EventsListModule());
                 border: 1px solid rgba(56, 189, 248, 0.28);
                 border-radius: 16px;
                 padding: 10px 12px;
-                box-shadow: 0 22px 55px rgba(2, 6, 23, 0.82), 0 0 0 1px rgba(56, 189, 248, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+                box-shadow: 0 12px 30px rgba(2, 6, 23, 0.72);
                 font-family: 'Alexandria', 'Cairo', 'Segoe UI', Tahoma, sans-serif;
                 color: #f8fafc;
                 display: flex;
@@ -11222,7 +11240,34 @@ SF.modules.register(new SF.EventsListModule());
                 color: #f8fafc;
                 background: linear-gradient(135deg, rgba(14, 165, 233, 0.35), rgba(56, 189, 248, 0.22));
                 border-color: rgba(56, 189, 248, 0.5);
-                box-shadow: 0 2px 10px rgba(14, 165, 233, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+                box-shadow: 0 2px 8px rgba(14, 165, 233, 0.22);
+            }
+            .cb-manual-scan-btn {
+                width: 100%;
+                padding: 9px 14px;
+                border-radius: 10px;
+                border: 1px solid rgba(56, 189, 248, 0.7);
+                background: linear-gradient(135deg, #0284c7, #2563eb);
+                color: #ffffff;
+                font-family: inherit;
+                font-size: 13px;
+                font-weight: 800;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                box-shadow: 0 4px 12px rgba(14, 165, 233, 0.28);
+                transition: filter 0.16s ease, transform 0.14s ease;
+            }
+            .cb-manual-scan-btn:hover:not(:disabled) {
+                filter: brightness(1.1);
+                transform: translateY(-1px);
+            }
+            .cb-manual-scan-btn:disabled {
+                opacity: 0.7;
+                cursor: wait;
+                transform: none;
             }
             .cb-search-row {
                 display: flex;
@@ -12215,10 +12260,11 @@ SF.modules.register(new SF.EventsListModule());
                             <button id="CB_TAB_FILL" type="button" class="cb-tab">✅ صندوق متاح</button>
                             <button id="CB_TAB_LOG" type="button" class="cb-tab">📜 سجل الإغلاقات${state.closureLog.length > 0 ? ' (' + state.closureLog.length + ')' : ''}</button>
                         </div>
+                        <button id="CB_MANUAL_SCAN_BTN" type="button" class="cb-manual-scan-btn">🔍 بحث عن الصناديق</button>
                         <div class="cb-search-row">
                             <input type="text" id="CB_SRCH" class="cb-search" placeholder="🔍 بحث باسم الجار أو المادة..." />
                             <button id="CB_power" type="button" class="cbs-btn cb-power-pill" title="عدد المساعدات المتاحة في اليوم">${dailyHelp} / 15</button>
-                            <button id="CB_REF" type="button" class="cbs-btn cb-btn-blue" title="مزامنة الطلبات من بيانات اللعبة">🔄</button>
+                            <button id="CB_REF" type="button" class="cbs-btn cb-btn-blue" title="تحديث الطلبات يدوياً">🔄</button>
                             <button id="CB_qty" type="button" class="cbs-btn cb-btn-blue" title="تحديث كمية المواد في الحظيرة">🍎</button>
                         </div>
                         <div id="CB_STATUS_ROW" class="cb-status-row">
@@ -12232,7 +12278,7 @@ SF.modules.register(new SF.EventsListModule());
                     <div id="CB_PROGRESS_HOST" style="display:none;flex:0 0 auto;"></div>
                     <div id="CB_LST" class="cb-list">
                         <div data-key="empty-state" style="text-align:center;padding:34px 16px;color:#94a3b8;font-weight:700;font-size:13px;">
-                            لا توجد طلبات مساعدة محملة — اضغط على "🔄" لفحص طالبي المساعدة
+                            لا توجد طلبات مساعدة محملة — اضغط على "🔍 بحث عن الصناديق" لجلب الصناديق المفتوحة
                         </div>
                     </div>
                 </div>
@@ -12263,6 +12309,8 @@ SF.modules.register(new SF.EventsListModule());
             if (tabFill) tabFill.onclick = () => switchTab('fillable');
             const tabLog = byId('CB_TAB_LOG');
             if (tabLog) tabLog.onclick = () => switchTab('log');
+            const btnManualScan = byId('CB_MANUAL_SCAN_BTN');
+            if (btnManualScan) btnManualScan.onclick = () => fetchFriendOrders(true, false);
             const btnRef = byId('CB_REF');
             if (btnRef) btnRef.onclick = () => fetchFriendOrders(true, false);
             const btnQty = byId('CB_qty');
@@ -14979,23 +15027,124 @@ SF.modules.register(new SF.EventsListModule());
         } catch (e) {}
     }
 
-    // تحديث فوري من حزم الخادم وذاكرة اللعبة فقط — بدون أي بحث خلفي جارٍ-بجار
-    async function fetchFriendOrders(forceRefresh = true) {
+    // جلب يدوي لمرة واحدة عند النقر على زر "بحث عن الصناديق" — وبعدها يتحدث لحظياً من حزم الخادم فقط بدون أي فحص خلفي
+    async function fetchFriendOrders(forceRefresh = true, scanAllNeighbors = false) {
         if (state.isLoading) return;
         state.isLoading = true;
 
         const GF = uw.GF;
+        const NetUtils = uw.NetUtils;
+        const scanBtn = document.getElementById('CB_MANUAL_SCAN_BTN');
         const progressHost = document.getElementById('CB_PROGRESS_HOST');
-        if (progressHost) progressHost.style.display = 'none';
 
-        if (!GF) {
+        if (!GF || !NetUtils) {
             showToast("محرك اللعبة غير جاهز بعد!", "error");
             state.isLoading = false;
             return;
         }
 
+        if (scanBtn) {
+            scanBtn.disabled = true;
+            scanBtn.textContent = '⏳ جاري جلب الصناديق...';
+        }
+
         try {
+            if (forceRefresh) {
+                state.cache.clear();
+            }
+
             await refreshNativeFeeds(forceRefresh);
+            syncFromNativeMemory();
+            renderList();
+
+            const allNeighbors = collectAllNeighbors();
+            state.totalFarmNeighbors = allNeighbors.length;
+            const candidates = scanAllNeighbors
+                ? allNeighbors
+                : allNeighbors.filter(c => (c.helpVal || 0) >= 1);
+
+            if (candidates.length === 0 || typeof NetUtils.netManager?.loadUrl !== 'function') {
+                if (progressHost) progressHost.style.display = 'none';
+                updateExistingBoxCounts();
+                refreshRenderedNamesAndAvatars();
+                updateLiveCounters();
+                renderList();
+                return;
+            }
+
+            if (progressHost) {
+                progressHost.style.display = 'block';
+                if (!progressHost.querySelector('#CB_PROGRESS_BAR')) {
+                    progressHost.innerHTML = `
+                        <div style="padding:7px 10px; border-radius:10px; background:rgba(15,23,42,0.88); border:1px solid rgba(56,189,248,0.28); text-align:center; direction:rtl;">
+                            <div style="width:100%; height:14px; background:rgba(30,41,59,0.9); border:1px solid rgba(148,163,184,0.25); border-radius:999px; overflow:hidden; margin-bottom:4px; position:relative;">
+                                <div id="CB_PROGRESS_BAR" style="width:0%; height:100%; background:linear-gradient(90deg, #0ea5e9, #10b981); border-radius:999px;"></div>
+                                <span id="CB_PROGRESS_PERCENT" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:800; color:#ffffff;">0%</span>
+                            </div>
+                            <div id="CB_PROGRESS_LABEL" style="font-size:11px; color:#cbd5e1; font-weight:700;"></div>
+                        </div>
+                    `;
+                }
+            }
+
+            const pBar = document.getElementById('CB_PROGRESS_BAR');
+            const pPercent = document.getElementById('CB_PROGRESS_PERCENT');
+            const pLabel = document.getElementById('CB_PROGRESS_LABEL');
+            let checkedCount = 0;
+            let foundBoxesCount = 0;
+
+            const fetchOneNeighbor = async (friend) => {
+                try {
+                    const cacheKey = 'cb_farm_' + friend.uid;
+                    const cached = state.cache.get(cacheKey);
+                    let farmData = null;
+
+                    if (!forceRefresh && cached && (Date.now() - cached.ts < 20000)) {
+                        farmData = cached.data;
+                    } else {
+                        const resp = await Promise.race([
+                            NetUtils.netManager.loadUrl('load_farm.load_farm', {
+                                id: friend.uid,
+                                sceneid: 0,
+                                tofriendfarm: true
+                            }),
+                            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000))
+                        ]);
+                        farmData = resp?.data || resp;
+                        if (farmData) {
+                            state.cache.set(cacheKey, { data: farmData, ts: Date.now() });
+                        }
+                    }
+
+                    const openBoxes = parseFarmBoxes(farmData) || [];
+                    if (openBoxes.length > 0) foundBoxesCount += openBoxes.length;
+
+                    const prof = resolvePlayerProfile(friend.uid);
+                    const fmUser = uw.GF?.friendsController?.model?.getUser?.(String(friend.uid)) || uw.GF?.friendsModel?.getUser?.(String(friend.uid));
+                    applyFriendBoxesDiff({
+                        id: farmData?.farm?.id || fmUser?.id || friend.id || friend.uid,
+                        uid: friend.uid,
+                        snsid: friend.snsid,
+                        avatar: Number(fmUser?.avatar || friend.avatar || prof?.avatar || 0),
+                        pic: readSafePicField(farmData?.farm) || readSafePicField(farmData?.user) || readSafePicField(fmUser) || friend.pic || prof?.pic || '',
+                        name: friend.name
+                    }, openBoxes);
+                } catch (e) {} finally {
+                    checkedCount++;
+                    const pct = Math.min(100, Math.round((checkedCount / candidates.length) * 100));
+                    if (pBar) pBar.style.width = pct + '%';
+                    if (pPercent) pPercent.textContent = pct + '%';
+                    if (pLabel) pLabel.textContent = `تم جلب ${checkedCount} من ${candidates.length} (صناديق مفتوحة: ${foundBoxesCount})`;
+                }
+            };
+
+            await flushNativeSaveQueue(6000);
+            const BATCH_SIZE = 4;
+            for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
+                const batch = candidates.slice(i, i + BATCH_SIZE);
+                await Promise.allSettled(batch.map(f => fetchOneNeighbor(f)));
+            }
+
             syncFromNativeMemory();
             updateExistingBoxCounts();
             refreshRenderedNamesAndAvatars();
@@ -15004,6 +15153,11 @@ SF.modules.register(new SF.EventsListModule());
                 renderList();
             }
         } finally {
+            if (progressHost) progressHost.style.display = 'none';
+            if (scanBtn) {
+                scanBtn.disabled = false;
+                scanBtn.textContent = '🔍 بحث عن الصناديق';
+            }
             state.isLoading = false;
         }
     }
@@ -30078,23 +30232,20 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
 
             #sf-quest-drawer .sf-qd-toolbar {
-                display: flex !important;
+                display: block !important;
                 flex: 0 0 auto !important;
-                align-items: center !important;
-                justify-content: space-between !important;
-                flex-wrap: wrap !important;
-                gap: 8px !important;
                 padding: 9px 14px !important;
-                background: rgba(30, 41, 59, 0.8) !important;
+                background: rgba(30, 41, 59, 0.85) !important;
                 border-bottom: 1px solid rgba(148, 163, 184, 0.16) !important;
                 opacity: 1 !important;
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-filters {
-                display: flex !important;
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
                 align-items: center !important;
-                flex-wrap: wrap !important;
-                gap: 6px !important;
+                gap: 8px !important;
+                width: 100% !important;
                 opacity: 1 !important;
                 visibility: visible !important;
             }
@@ -30102,15 +30253,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
+                width: 100% !important;
                 border: 1px solid #475569 !important;
                 background: #0f172a !important;
                 color: #e2e8f0 !important;
-                border-radius: 999px !important;
-                padding: 4px 11px !important;
-                min-height: 26px !important;
-                font-size: 11.5px !important;
+                border-radius: 10px !important;
+                padding: 7px 12px !important;
+                min-height: 34px !important;
+                font-size: 12px !important;
                 line-height: 1.3 !important;
-                font-weight: 700 !important;
+                font-weight: 800 !important;
                 cursor: pointer !important;
                 opacity: 1 !important;
                 visibility: visible !important;
@@ -30184,7 +30336,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 margin-bottom: 0 !important;
             }
             #sf-quest-drawer .sf-qd-stage.is-current {
-                border-color: #eab308 !important;
+                border: 1.5px solid #facc15 !important;
+                background: #1e293b !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.is-current .sf-qd-stage-head {
+                background: linear-gradient(135deg, rgba(234, 179, 8, 0.22), #0f172a) !important;
+                border-bottom-color: rgba(250, 204, 21, 0.4) !important;
             }
             #sf-quest-drawer .sf-qd-stage.is-completed {
                 background: #172030 !important;
@@ -30444,23 +30601,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 align-items: center !important;
                 gap: 8px !important;
                 flex: 0 0 auto !important;
-            }
-            #sf-quest-drawer .sf-qd-finder-btn {
-                display: inline-flex !important;
-                align-items: center !important;
-                gap: 5px !important;
-                background: linear-gradient(135deg, #0284c7, #0d9488) !important;
-                color: #fff !important;
-                border: 1px solid rgba(125, 211, 252, 0.65) !important;
-                border-radius: 8px !important;
-                padding: 5px 10px !important;
-                font-size: 11.5px !important;
-                font-weight: 800 !important;
-                cursor: pointer !important;
-                white-space: nowrap !important;
-            }
-            #sf-quest-drawer .sf-qd-finder-btn:hover {
-                background: #0d9488 !important;
             }
             #sf-quest-drawer .sf-qd-where-btn {
                 display: inline-flex !important;
@@ -32517,19 +32657,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         <div class="sf-qd-subtitle" id="sf-qd-subtitle"></div>
                     </div>
                     <div class="sf-qd-head-actions">
-                        <button type="button" class="sf-qd-finder-btn" id="sf-qd-open-finder" title="بحث في جميع المتاجر والمهام والآلات">🔍 دليل الهدايا والآلات</button>
                         <button type="button" class="sf-qd-close" id="sf-qd-close" title="إغلاق">✕</button>
                     </div>
                 </div>
                 <div class="sf-qd-toolbar">
                     <div class="sf-qd-filters" id="sf-qd-filters">
-                        <button type="button" class="sf-qd-filter-btn active" data-mode="upcoming">🔥 الحالية والقادمة</button>
-                        <button type="button" class="sf-qd-filter-btn" data-mode="missing">❌ النواقص فقط</button>
-                        <button type="button" class="sf-qd-filter-btn" data-mode="summary">📊 إجمالي المطلوب</button>
-                        <button type="button" class="sf-qd-filter-btn" data-mode="rewards">🎁 المكافآت</button>
+                        <button type="button" class="sf-qd-filter-btn active" data-mode="upcoming">🔥 الطلبات الحالية والقادمة</button>
                         <button type="button" class="sf-qd-filter-btn" data-mode="all">📋 كل المراحل</button>
                     </div>
-                    <div class="sf-qd-stats" id="sf-qd-stats"></div>
                 </div>
                 <div class="sf-qd-body" id="sf-qd-body"></div>
             </div>
@@ -32538,19 +32673,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (e.target === backdrop) this.closeDrawer();
         });
         backdrop.querySelector('#sf-qd-close').addEventListener('click', () => this.closeDrawer());
-        const finderBtn = backdrop.querySelector('#sf-qd-open-finder');
-        if (finderBtn) {
-            finderBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const finder = this._uw().SF?.ownershipFinder || window.SF?.ownershipFinder;
-                if (finder && typeof finder.openFinder === 'function') {
-                    finder.openFinder('');
-                }
-            });
-        }
         backdrop.querySelectorAll('.sf-qd-filter-btn').forEach((btn) => {
             btn.addEventListener('click', () => {
-                this._filterMode = btn.dataset.mode || 'upcoming';
+                this._filterMode = btn.dataset.mode === 'all' ? 'all' : 'upcoming';
                 backdrop.querySelectorAll('.sf-qd-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
                 this._renderDrawer();
             });
@@ -32572,10 +32697,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 this._updateCtxButtonBadge(fresh);
             }
         }
-        if (this._currentCtx?.isSpinWin && (!this._currentCtx.stages || this._currentCtx.stages.length === 0)) {
-            this._filterMode = 'rewards';
-            this._drawerBackdrop.querySelectorAll('.sf-qd-filter-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === 'rewards'));
+        if (this._filterMode !== 'upcoming' && this._filterMode !== 'all') {
+            this._filterMode = 'upcoming';
         }
+        this._drawerBackdrop.querySelectorAll('.sf-qd-filter-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === this._filterMode));
         this._renderDrawer();
     }
 
@@ -32597,84 +32722,51 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const ctx = this._currentCtx;
             const titleEl = this._drawerBackdrop.querySelector('#sf-qd-title');
             const subEl = this._drawerBackdrop.querySelector('#sf-qd-subtitle');
-            const statsEl = this._drawerBackdrop.querySelector('#sf-qd-stats');
             const bodyEl = this._drawerBackdrop.querySelector('#sf-qd-body');
 
             if (!ctx || (!ctx.stages?.length && !ctx.grandPrizes?.length)) {
                 titleEl.textContent = 'طلبات المهمة';
                 subEl.textContent = '';
-                statsEl.innerHTML = '';
                 bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد مراحل أو طلبات متاحة لهذه النافذة حالياً.</div>';
                 return;
             }
 
             titleEl.textContent = `${ctx.isSpinWin ? '🎡' : '📋'} ${ctx.title}`;
 
-            let totalActiveItems = 0;
-            let readyActiveItems = 0;
-            let missingActiveItems = 0;
             const activeStages = ctx.stages.filter(s => s.status !== 'completed');
-
-            for (const st of activeStages) {
-                for (const it of st.items) {
-                    totalActiveItems++;
-                    if (it.isReady) readyActiveItems++;
-                    else missingActiveItems++;
-                }
-            }
-
-            if (ctx.isSpinWin) {
+            if (ctx.isSpinWin && (!ctx.stages || ctx.stages.length === 0)) {
                 subEl.textContent = ctx.subtitle || `${ctx.grandPrizes?.length || 0} جائزة`;
-                statsEl.innerHTML = `<span class="sf-qd-stat-pill ok">🎁 الجوائز: ${ctx.grandPrizes?.length || 0}</span>`;
-            } else {
-                subEl.textContent = `${ctx.stages.length} مرحلة إجمالاً • ${activeStages.length} متبقية/جارية`;
-                statsEl.innerHTML = `
-                    <span class="sf-qd-stat-pill ok">✅ جاهز: ${readyActiveItems}</span>
-                    <span class="sf-qd-stat-pill err">❌ ينقصك: ${missingActiveItems}</span>
-                `;
-            }
-
-            const frag = document.createDocumentFragment();
-
-            if (this._filterMode === 'rewards') {
+                const frag = document.createDocumentFragment();
                 const hasRw = this._renderRewardsSection(frag, ctx, true);
                 if (hasRw) bodyEl.replaceChildren(frag);
-                else bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد مكافآت مسجلة لهذه المهمة/الفعالية.</div>';
+                else bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد جوائز مسجلة لهذه النافذة حالياً.</div>';
                 return;
             }
 
-            if (this._filterMode === 'summary') {
-                const hasSum = this._renderAggregatedSummary(frag, activeStages);
-                if (hasSum) bodyEl.replaceChildren(frag);
-                else bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد طلبات متبقية.</div>';
-                return;
-            }
+            subEl.textContent = `${ctx.stages.length} مرحلة • ${activeStages.length} متبقية/جارية`;
 
-            let hasRenderedRewards = false;
-            if (this._filterMode === 'upcoming' || this._filterMode === 'all') {
-                hasRenderedRewards = this._renderRewardsSection(frag, ctx, Boolean(ctx.isSpinWin));
-            }
-
+            const frag = document.createDocumentFragment();
             let stagesToRender = ctx.stages;
-            if (this._filterMode === 'upcoming' || this._filterMode === 'missing') {
-                stagesToRender = activeStages.length > 0 ? activeStages : ctx.stages;
+            if (this._filterMode !== 'all') {
+                const currentOnly = activeStages.filter(s => s.status === 'current');
+                const upcomingOnly = activeStages.filter(s => s.status !== 'current');
+                stagesToRender = [...currentOnly, ...upcomingOnly];
+                if (stagesToRender.length === 0) stagesToRender = ctx.stages;
             }
 
             let renderedCount = 0;
             for (const st of stagesToRender) {
-                const itemsToShow = this._filterMode === 'missing'
-                    ? st.items.filter(it => !it.isReady)
-                    : st.items;
+                const itemsToShow = st.items || [];
                 if (!itemsToShow.length) continue;
                 renderedCount++;
 
                 const stageDiv = document.createElement('div');
                 stageDiv.className = `sf-qd-stage is-${st.status}`;
                 const statusTxt = st.status === 'current'
-                    ? '🔥 المرحلة الحالية'
+                    ? '🔥 المرحلة الحالية الآن'
                     : st.status === 'completed'
                         ? '✅ مكتملة'
-                        : '⏳ قادمة';
+                        : '⏳ مرحلة قادمة';
 
                 stageDiv.innerHTML = `
                     <div class="sf-qd-stage-head">
@@ -32694,10 +32786,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 frag.appendChild(stageDiv);
             }
 
-            if (renderedCount === 0 && !hasRenderedRewards) {
-                bodyEl.innerHTML = this._filterMode === 'missing'
-                    ? '<div class="sf-qd-empty">🎉 جميع طلبات المراحل الحالية والقادمة متوفرة لديك في الحظيرة!</div>'
-                    : '<div class="sf-qd-empty">لا توجد طلبات مطابقة للفلتر المحدد.</div>';
+            if (renderedCount === 0) {
+                bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد طلبات متاحة للعرض حالياً.</div>';
                 return;
             }
             bodyEl.replaceChildren(frag);
@@ -32841,15 +32931,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const badgeHtml = isCompletedStage
             ? '<span class="sf-qd-badge ok">✅ منجز</span>'
             : it.isReady
-                ? '<span class="sf-qd-badge ok">✅ جاهز</span>'
-                : `<span class="sf-qd-badge err">❌ ينقصك: ${missing}</span>`;
+                ? '<span class="sf-qd-badge ok">✅ متوفر</span>'
+                : `<span class="sf-qd-badge err">❌ ينقص: ${missing}</span>`;
 
         const finder = this._uw().SF?.ownershipFinder || window.SF?.ownershipFinder;
-        const isCollectible = Boolean(finder && it.itemId > 0 && typeof finder.isCollectibleCategory === 'function' && finder.isCollectibleCategory(it.itemId, it.itemData));
-        const own = (finder && it.itemId > 0) ? finder.getOwnershipInfo(it.itemId) : null;
-        const ownBadgeHtml = own
-            ? `<span class="sf-qd-own-badge ${own.isOwned ? 'ok' : ((own.cat.isMachine || own.cat.isHabitat) ? 'warn' : 'err')}">${this._esc(finder.formatOwnershipBadgeText(own))}</span>`
-            : '';
+        const isCollectible = Boolean(!it.canLocate && finder && it.itemId > 0 && typeof finder.isCollectibleCategory === 'function' && finder.isCollectibleCategory(it.itemId, it.itemData));
 
         row.innerHTML = `
             <div class="sf-qd-row-left">
@@ -32857,19 +32943,15 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 <div class="sf-qd-info">
                     <div class="sf-qd-name-line">
                         <span class="sf-qd-name">${this._esc(it.name)}</span>
-                        <span class="sf-qd-source">${this._esc(it.sourceName)}</span>
                     </div>
                     <div class="sf-qd-meta-line">
                         <span>المطلوب: <b>${it.required}</b> | لديك: <b>${it.have}</b></span>
                         ${badgeHtml}
-                        ${ownBadgeHtml}
                     </div>
-                    ${it.subDesc ? `<div class="sf-qd-subdesc">${this._esc(it.subDesc)}</div>` : ''}
                 </div>
             </div>
             <div class="sf-qd-row-actions">
-                ${isCollectible ? '<button type="button" class="sf-qd-where-btn">📍 أين أجده؟</button>' : ''}
-                ${it.canLocate ? '<button type="button" class="sf-qd-locate-btn">🔍 تصنيع / بحث</button>' : ''}
+                ${it.canLocate ? '<button type="button" class="sf-qd-locate-btn">🔍 تصنيع / بحث</button>' : (isCollectible ? '<button type="button" class="sf-qd-where-btn">📍 أين أجده؟</button>' : '')}
             </div>
         `;
 
