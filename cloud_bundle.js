@@ -1143,6 +1143,27 @@ SF.Styles = `
         border-color: rgba(56, 189, 248, 0.52);
         color: #f8fafc;
     }
+    .sf-ext-badge {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: #0284c7;
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 800;
+        line-height: 18px;
+        flex-shrink: 0;
+    }
+    .sf-ext-badge.ready {
+        background: #10b981;
+    }
+    .sf-ext-badge.alert {
+        background: #e53935;
+    }
 `;
 
 // --- File: ui/SplashScreen.js ---
@@ -1418,7 +1439,7 @@ SF.UIManager = class UIManager {
 
         this.mainMenuBtn = document.createElement('div');
         this.mainMenuBtn.className = 'sf-menu-btn';
-        this.mainMenuBtn.innerHTML = '🌾 أدوات SupremeFarm ⬇️';
+        this.mainMenuBtn.innerHTML = '<span class="sf-menu-label">🌾 أدوات SupremeFarm ⬇️</span><span id="sf-menu-summary-badge" class="sf-ext-badge"></span>';
 
         this.dropdownMenu = document.createElement('div');
         this.dropdownMenu.className = 'sf-dropdown-menu sf-hidden';
@@ -1426,7 +1447,8 @@ SF.UIManager = class UIManager {
         this._syncMenuBtnState = () => {
             const isOpen = !this.dropdownMenu.classList.contains('sf-hidden');
             this.mainMenuBtn.classList.toggle('sf-open', isOpen);
-            this.mainMenuBtn.innerHTML = isOpen ? '🌾 أدوات SupremeFarm ⬆️' : '🌾 أدوات SupremeFarm ⬇️';
+            const lbl = this.mainMenuBtn.querySelector('.sf-menu-label');
+            if (lbl) lbl.textContent = isOpen ? '🌾 أدوات SupremeFarm ⬆️' : '🌾 أدوات SupremeFarm ⬇️';
             if (!isOpen && this._closeNotifPopover) this._closeNotifPopover();
             if (!isOpen && this._closeProExtraPopover) this._closeProExtraPopover();
             if (!isOpen && this._closeLevelUpPopover) this._closeLevelUpPopover();
@@ -1439,6 +1461,7 @@ SF.UIManager = class UIManager {
 
         this.topBar.appendChild(this.mainMenuBtn);
         this.topBar.appendChild(this.dropdownMenu);
+        this._appendExternalLaunchers();
         this.levelUpSection = this._createLevelUpToolsMenu();
         this.dropdownMenu.appendChild(this.levelUpSection);
         this.proExtraSection = this._createProExtraToolsMenu();
@@ -1887,6 +1910,108 @@ SF.UIManager = class UIManager {
         wrap.appendChild(parentBtn);
         wrap.appendChild(subPanel);
         return wrap;
+    }
+
+    /** Consolidates standalone floating tool launchers inside the unified أدوات SupremeFarm menu. */
+    _appendExternalLaunchers() {
+        const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+        const launchers = [
+            {
+                id: 'sf-ext-truck',
+                badgeId: 'sf-ext-truck-badge',
+                icon: '🛻',
+                label: 'طلبات التسوق',
+                onClick: () => {
+                    const helper = uw.friendTruckHelper || window.friendTruckHelper;
+                    if (helper && typeof helper.toggle === 'function') helper.toggle();
+                    else if (helper && typeof helper.open === 'function') helper.open();
+                }
+            },
+            {
+                id: 'sf-ext-album',
+                badgeId: '',
+                icon: '📖',
+                label: 'ألبوم أوتو برو',
+                onClick: () => {
+                    const fn = uw.toggleAlbumDealsModal || window.toggleAlbumDealsModal || uw.openAlbumDealsModal || window.openAlbumDealsModal;
+                    if (typeof fn === 'function') fn();
+                }
+            },
+            {
+                id: 'sf-ext-craft',
+                badgeId: 'sf-ext-craft-badge',
+                icon: '⏱️',
+                label: 'جدولة المعامل',
+                onClick: () => {
+                    const fn = uw.craft_max_run || window.craft_max_run;
+                    if (typeof fn === 'function') fn(true);
+                }
+            }
+        ];
+
+        this._extBadges = this._extBadges || {};
+        launchers.forEach(item => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sf-tab';
+            btn.id = item.id;
+            btn.innerHTML = `<span class="sf-tab-icon">${item.icon}</span><span class="sf-tab-label">${item.label}</span>${item.badgeId ? `<span class="sf-ext-badge" id="${item.badgeId}"></span>` : ''}`;
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.dropdownMenu.classList.add('sf-hidden');
+                if (this._syncMenuBtnState) this._syncMenuBtnState();
+                item.onClick();
+            });
+            this.dropdownMenu.appendChild(btn);
+            if (item.badgeId) {
+                this._extBadges[item.id] = btn.querySelector('#' + item.badgeId);
+            }
+        });
+        if (this._pendingExtBadges) {
+            for (const [k, args] of Object.entries(this._pendingExtBadges)) {
+                this.updateExternalBadge(k, ...args);
+            }
+            this._pendingExtBadges = null;
+        }
+    }
+
+    updateExternalBadge(key, count, isReady = false, isAlert = false, titleText = '') {
+        const map = { truck: 'sf-ext-truck', craft: 'sf-ext-craft' };
+        const btnId = map[key];
+        if (!btnId) return;
+        const badge = this._extBadges?.[btnId] || document.getElementById(key === 'truck' ? 'sf-ext-truck-badge' : 'sf-ext-craft-badge');
+        const btn = document.getElementById(btnId);
+        if (!badge || !btn) {
+            this._pendingExtBadges = this._pendingExtBadges || {};
+            this._pendingExtBadges[key] = [count, isReady, isAlert, titleText];
+            return;
+        }
+        const n = Number(count || 0);
+        if (badge) {
+            badge.classList.toggle('ready', Boolean(isReady));
+            badge.classList.toggle('alert', Boolean(isAlert));
+            if (n > 0) {
+                badge.textContent = n > 99 ? '99+' : String(n);
+                badge.style.display = 'inline-flex';
+            } else {
+                badge.textContent = '';
+                badge.style.display = 'none';
+            }
+        }
+        if (btn && titleText) btn.title = titleText;
+        if (key === 'truck') {
+            const sumBadge = document.getElementById('sf-menu-summary-badge');
+            if (sumBadge) {
+                sumBadge.classList.toggle('ready', Boolean(isReady));
+                if (n > 0) {
+                    sumBadge.textContent = n > 99 ? '99+' : String(n);
+                    sumBadge.style.display = 'inline-flex';
+                } else {
+                    sumBadge.textContent = '';
+                    sumBadge.style.display = 'none';
+                }
+            }
+        }
     }
 };
 
@@ -5181,8 +5306,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                 bottom: '80px',
                 left: '50%',
                 transform: 'translateX(-50%)',
-                background: 'rgba(15, 23, 42, 0.9)',
-                backdropFilter: 'blur(12px)',
+                background: 'rgba(15, 23, 42, 0.96)',
                 color: '#fff',
                 padding: '15px 30px',
                 borderRadius: '16px',
@@ -7104,16 +7228,13 @@ if (window.SF && window.SF.modules) {
     }
 
     function createAlbumLauncher() {
-        if (document.getElementById('AM_LAUNCHER_BTN')) return;
-        const btn = document.createElement('div');
-        btn.id = 'AM_LAUNCHER_BTN';
-        btn.innerHTML = '📖';
-        btn.title = 'ألبوم أوتو برو - العروض والتبادل';
-        btn.style.cssText = 'position:fixed; bottom:85px; right:20px; width:46px; height:46px; border-radius:50%; background:linear-gradient(135deg, #10b981, #059669); color:#fff; display:flex; align-items:center; justify-content:center; font-size:22px; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.3); z-index:9999998; border:2px solid #fff; transition:transform 0.15s ease; user-select:none;';
-        btn.onmouseenter = () => btn.style.transform = 'scale(1.08)';
-        btn.onmouseleave = () => btn.style.transform = 'scale(1)';
-        btn.onclick = () => toggleDealsModal();
-        document.body.appendChild(btn);
+        // Consolidated inside unified أدوات SupremeFarm menu (no floating outer button)
+        const existing = document.getElementById('AM_LAUNCHER_BTN');
+        if (existing) existing.remove();
+        try {
+            uw.toggleAlbumDealsModal = toggleDealsModal;
+            window.toggleAlbumDealsModal = toggleDealsModal;
+        } catch (e) {}
     }
 
     // =========================================================================
@@ -8204,7 +8325,7 @@ if (window.SF && window.SF.modules) {
     // =====================================================================
     // 1. AUTO PRO CRAFT SHOP SCHEDULER (_0x4de83a -> uw.craft_max_run)
     // =====================================================================
-    function _0x4de83a(_0x10dcd3){const _0x149e81={_0x2c6414:0x4d17,_0x1b390d:0x6761,_0x441897:0xd870,_0x3b63c9:0x8bae,_0x50a043:0x4fdc,_0x2383b4:0x4cb2,_0xf8fd4f:0x68fd,_0x1e054f:0xa53f,_0x2aae50:0x32fc,_0x83ea8:0x2756},_0x5d2239={_0xde007f:0x2640,_0x1f33ff:0x56e0,_0x189b31:0x5f3f,_0xc2821a:0x11a7,_0x2319d7:0x8e2c,_0x3ab9a2:0x32c8,_0x15632b:0x3554,_0x3d1975:0xa07c,_0x41ce34:0x91e,_0x4dc920:0x923a,_0x412328:0x900a,_0x2b1cd7:0x94f9,_0x4a7911:0x45ce,_0x2a1c79:0x8d7e,_0xe1a5a2:0x41f7,_0x1b53ca:0x7c6f},_0x4e1b0c={_0x1f6383:0x74e0},_0x431300={_0x4a56df:0x438e},_0x300a1a={_0x8f0541:0x1cd},_0x1bb08f={_0x4c0bc5:0x8e7d,_0x5a5917:0x7032},_0x320eb3={_0x4eef58:0xcb8,_0x1f687c:0x4343,_0x299f5a:0x4cc0,_0x51bf46:0x4ea,_0x5c640a:0x5d08,_0x15a74a:0xa0de,_0x433618:0x72ab,_0x501f82:0x176c,_0x3b1713:0x937e,_0x2b727a:0x2f87,_0x6766c7:0x4d2c,_0x1a3269:0xa551,_0x1cfc85:0x629,_0xad0e62:0x7289,_0x274735:0xb63a,_0x2393da:0x8d21,_0xcef064:0x689d,_0x249eda:0x2c97,_0x2ba451:0x79,_0x362360:0x600b,_0x48b6e0:0x8558,_0x153b5b:0x56d4,_0x498351:0x4312,_0x5a1b69:0x5e93,_0x78f118:0x3cfc,_0x179005:0x84aa,_0x26673d:0x3791,_0x4e270b:0x235,_0x352064:0x4554,_0x91dddc:0x50a7,_0x2a985f:0x72ab,_0x9fe9d0:0x225f,_0x3737cf:0x85c7,_0x96375a:0x662e,_0x36c63a:0x3f20,_0x46f195:0x189c,_0x222385:0xb894,_0x2d5bb7:0x6f49,_0x22f0db:0x7255,_0x4f682e:0x70a0,_0x206d7a:0x532a,_0x49a682:0x879f,_0x23b442:0x3abc,_0x44be27:0x3ec3,_0x1ba656:0xa060,_0x3221ba:0x7176,_0x51eed8:0x72ab,_0x13e4a0:0x50a7,_0x5393b3:0x1453,_0x1632bc:0x1c71,_0x3257ed:0xa0dc,_0x35d55f:0x1b58,_0x505a2d:0x123b,_0xa3f701:0x1f0c,_0xfc92e:0x5884,_0x2baef9:0x6ba3,_0xc1016c:0x7947,_0x241b01:0x23ed,_0x5323b9:0xbc90,_0x383742:0x72ab,_0x30524b:0x1462,_0x245f56:0x5937,_0x2cd5cd:0x3448,_0x1c1f13:0x7176,_0x24057d:0xb237,_0x2b9490:0x5bb5,_0xfded48:0x4753,_0x26a3d8:0x958c,_0x164663:0x48cb,_0x34d93d:0x687c,_0x7ae534:0x551c,_0x19450f:0x16f3,_0x925f2a:0x2353,_0x255f54:0xa636,_0x16fa9e:0x98f6,_0x34e845:0x4b25,_0x297be0:0x618d,_0x41aeab:0x6d9c,_0x1cc383:0x8374,_0x621d1c:0xc67b,_0x13b4bc:0x78d3,_0x3962e8:0x13f3,_0x41cab3:0xff9,_0x4258ec:0x4d61,_0x45e827:0x9308,_0x1e1456:0x72ab,_0x49d419:0x72ab,_0x52b0f9:0xab1,_0x8dec0a:0x1060,_0x3ea378:0xb2a,_0xdf0ef6:0x9279,_0x2353c8:0x440a,_0x353579:0x3ac8,_0x24409f:0x200,_0x54bf8c:0x22a0,_0x4cd2ce:0x9caa,_0x23f359:0x7856,_0x52aa39:0x62b0,_0x4cb76a:0x4fdb,_0x43422a:0x7176,_0x21e93d:0x7e6b,_0x57a000:0x47a0,_0x4ec255:0x3ee4,_0x41144d:0x1297,_0x1da288:0x6f04,_0x2f4a73:0x72da,_0x52cc3e:0x7176,_0x463daa:0x9064,_0x370509:0x223b,_0x205fc3:0x7e34,_0x16a7da:0x6ccf,_0x12a871:0x33f0,_0x999165:0x6067,_0x3d89cc:0x64df,_0x18679d:0x214a,_0x231daf:0x3c39,_0x4c3e53:0x72ab,_0x50dbc6:0x776c,_0x14fe8e:0x41f8,_0x1c540f:0x8829,_0x1dd4ac:0x7176,_0x180fe5:0x45b,_0x176b46:0x417,_0x199018:0x3e3,_0x4db51c:0x8f2f,_0x102659:0x388b,_0x1a78f1:0x5873,_0x516201:0x803a,_0x5d4786:0x33f0,_0x10cf7c:0x7b4b,_0x1b645f:0x652b,_0x49b199:0x3c37,_0x47de9e:0xcddc,_0x132324:0x67b7,_0x497d91:0x72ab,_0x4f5f6d:0xa538,_0x32d86b:0x31f8,_0x4523d6:0xa129,_0x10e0a8:0x14d4,_0x538cd7:0x5724,_0xa57eca:0x5442,_0xc943f3:0x4b0e,_0x5756c1:0x5578,_0x1db6c9:0x8dc5,_0x3c3d79:0x3b22,_0x1ec06b:0x5dc,_0x362f2f:0x4ff3,_0x3b9749:0x6829,_0x235174:0x3852,_0xe472ea:0xb8d3,_0x481be0:0xadf8,_0x818f5b:0x72ab,_0x17cf2e:0x69f4,_0x2cc45f:0xc21,_0x2dd59b:0x4003,_0x3d38af:0x1350,_0x57cd0a:0x99df,_0xd7d953:0x6fdf,_0x43e381:0x6f41,_0x216b37:0x1ca3,_0x358371:0x169e,_0x534255:0x4de3,_0x210f6b:0x1efb,_0x3d2b9b:0x2310,_0x1dd1d0:0x8abf,_0x38f931:0xec6,_0x4c1f0e:0x4153,_0x460af1:0x50b1,_0x40e7c6:0x2969,_0x545ead:0x9f84,_0x18fe03:0x7b36,_0x19662a:0x8f28,_0x2167f0:0x7332,_0x40966d:0x1c90,_0x2111cb:0x5db1,_0x2ccdd2:0x7114,_0x2ab089:0x51b5,_0x1df6d1:0x480e,_0x406463:0x7cb4,_0x388c26:0x4b39,_0x964e26:0x9fb7,_0xeacaa4:0x84b2,_0x29b7e0:0x2a30,_0x1aef13:0x317c,_0x1b7d74:0x1734,_0x5de5b0:0x5707,_0x41aaf5:0xc32,_0xd54921:0x30ca,_0x5cd5d5:0x8897,_0x12c833:0x992f,_0x10cf1f:0x31ff,_0x22e4b4:0x6232,_0x4ee197:0x2bce,_0x44f77d:0xcbfd,_0x1ee814:0x99e5,_0x200778:0x73c3},_0x28dd12={_0x15991f:0x5342,_0x1d4df4:0xa19e,_0x1d86ac:0xc11a},_0x52532b={_0x24d259:0x772c,_0xae7787:0x7ac4},_0x49c1d5={_0x30249f:0xc4e2,_0x33e1b6:0x44ce,_0x2acce4:0x84e0},_0x450e64={_0xb1eef7:0x7fc2,_0x213e9d:0x7fc2},_0x2549df={_0x2f05e3:0x35a},_0x890cba={_0x41ef34:0x73a6,_0x5d8bbc:0x8a28,_0x15a232:0x6a30},_0x86a0a8={_0x43b8d1:0x2956,_0x14d1da:0x61fa,_0x23606f:0x56a9},_0x41a478={_0x56e1c6:0x337e},_0x3a8c67={_0x3afab8:0x3672,_0x2b3a93:0x3e8e,_0x22e5b4:0x53a,_0x2dc70b:0x6897,_0x778254:0x467e,_0x59c736:0x8fe5,_0xb7af88:0x8ff2,_0x3a0097:0x90d0,_0x42efe6:0x6e9e,_0x24021d:0x3b4c,_0x3260d7:0x7fd0,_0x50fa5b:0x6636,_0x4d0980:0x93dc,_0x39dbca:0x68ce,_0x3ab1e8:0x3556,_0x4c2d1e:0x596c,_0x34e6e1:0x6b97,_0x27623e:0x81b0,_0x1fdf14:0x7fd0,_0x1f3fc7:0x4bc4,_0x563a7f:0x1d36,_0x1ad327:0x362,_0x35f9ae:0xc86},_0x38af59={_0x594a34:0x74bd},_0x3b2aa7={_0x3731a1:0x4222,_0x56638c:0x9032,_0x148db1:0x3b95,_0x5e464a:0x3749,_0x57bc3e:0x3b22,_0x3ca04b:0x156,_0x5382d5:0x6af,_0xbc7abc:0x4b40,_0x29b682:0x67c7,_0x42b50f:0x5e1d,_0x34a1a2:0x2d40,_0x48a62b:0x5d9b,_0xcf75d:0x7263,_0x25fd39:0x97bd,_0x28f38a:0x8144,_0xeab8ab:0xae28,_0x335bfa:0x6a6b,_0xd25037:0x23e7},_0xc0ff98={_0xfc1da4:0x8362,_0xc70d9c:0x6c1c,_0x2f3bb0:0x745a,_0x38fd3b:0x54ec,_0x170e52:0x2daa,_0x4072f8:0xa3fe,_0x5402f1:0x8b32,_0x2eea18:0x2322},_0x2ffab2={_0x4e4208:0x570e,_0x10d9c9:0x94ef,_0x311bfb:0x5a79,_0x33c0a6:0x5d79,_0x3d21ee:0x3bdf,_0x46aa05:0x9938,_0x313bb1:0x92a6,_0x4e4d34:0x1956,_0xc43dd3:0xde9b,_0x17c261:0x1d51,_0x20ca3f:0x7ecf,_0x5c5525:0x69d,_0xcdf1f8:0x10fe,_0x2d4a93:0x106c,_0x4e8b27:0x7934,_0xa99594:0xa157,_0x4c409d:0x8aaf,_0x3a0894:0x33b8,_0x22a9c9:0x9ba5,_0x18ab61:0x1acf,_0x510875:0x18c0,_0x27556b:0xb19f,_0x7531b1:0x73b8,_0x426f40:0x2ed9,_0x438d2a:0x2381,_0x34a730:0xe46,_0x475300:0x5bf5,_0x4703ad:0x35db,_0x228e88:0xdc9f,_0x2c196c:0x6e41,_0x4c99b7:0x4ce0,_0x40c199:0x4fd,_0x1b1dfe:0x7f3b,_0x5134c2:0x4dc7,_0x153658:0x6378,_0x3a630d:0x1d9a,_0x561795:0x7b31,_0x22f3fe:0x4019,_0x29cf69:0x8495,_0x2e3692:0x5deb,_0x2e4145:0x8686,_0x161e91:0x545a,_0x24f9af:0x6eba,_0x5e89fe:0xd72,_0x964d97:0x6cff,_0x2f2354:0xc950,_0x23db74:0x99c7,_0x1e416a:0x20af,_0x4d1b12:0x6908,_0x111117:0x94fc,_0x47efab:0x64b7,_0x535c28:0x343e,_0x1205a2:0x6ea,_0x442a89:0x1227,_0x1c1b3a:0x53c7,_0x26b51a:0x945e,_0x42bc9f:0xc5a4,_0x50206f:0x7c52,_0x1a421b:0x10d0,_0x362204:0x3f9b,_0x2c1a52:0x890d,_0x538967:0x8053,_0x3166fa:0x7a31,_0x260acb:0x38d3,_0x134d2a:0x4bb8,_0x366a10:0x137c,_0x90bbff:0x26a2,_0x1156b5:0x12ab,_0xfeb5f3:0x1ace,_0x504232:0xbf9,_0x255c1d:0x1e27,_0x5848dc:0x9f41,_0x51ef76:0x3b0e,_0xf0addc:0x8d8,_0xa9d04c:0x9c7a,_0x78d22e:0xb4e3,_0x16e451:0x781f,_0x3f1fb4:0x1d5b,_0x564118:0xb5b0,_0x28b81e:0x390f,_0x2c38f7:0x9217,_0x2c0879:0x46f4,_0x2e6ecb:0x3e5e,_0x5c818c:0xe1fc,_0x5a8f3d:0xfd5,_0x1ab77e:0x166b,_0x4cba8c:0x11d8,_0x3fcf3d:0x924f,_0x3356e7:0x56f8,_0x702462:0x874d,_0x863911:0x16c4,_0x48bb04:0x3f79,_0x9e2c36:0x181c,_0x3cc791:0x9d5,_0x53af1d:0x5d18,_0x3835c5:0x80ea,_0x189196:0x5c8a,_0x2777b8:0x1abd,_0x8f2eba:0x896f,_0x5d9c5f:0xc933,_0x29c9ce:0xc8b,_0x22635a:0x4aa,_0x1f1d91:0x11,_0x19c859:0x3572,_0x25b03b:0x2050,_0x1c58d8:0x1a5f,_0x4fad1:0x330a,_0x457781:0x191,_0x5b04fc:0x2c5,_0x27cf0a:0x34ee,_0x421aef:0x71b4,_0x1ccd64:0x8ef,_0x18b59a:0x503a,_0x3d931c:0x51f9,_0x16436a:0x2bcb,_0x1bfd55:0x66b7,_0x383fc5:0x96cf,_0x4f5c45:0x9d33,_0x50b68b:0x7d7b,_0x595417:0x99c,_0x29a07f:0x142,_0x1c7225:0x8307,_0x5d255b:0xb4a2,_0x213b64:0x303a,_0x26b10e:0x7cb1,_0x4a66f2:0x56f,_0x225d7b:0x98b8,_0x156bce:0x2a0f,_0x40a4ba:0x2411,_0x86b2d8:0x799e,_0x378581:0x537c,_0x3824c5:0x3b91,_0x555768:0x4ce4,_0x5f18ee:0x1707,_0xde068:0x5091,_0x2d13ef:0x2d62,_0x307434:0x88d2,_0x1b5f2a:0x2dfb,_0xd060b8:0x418,_0x1034da:0xd21,_0x41031b:0x60f,_0x54d6ae:0x19d0,_0x374821:0x2774,_0x35a380:0x138a,_0x53b985:0x2544,_0x424e77:0x1a5b,_0x433ac4:0x6a6a,_0xc7e2ab:0x1537,_0x5a1359:0x46c2,_0xabc0db:0x8370,_0x22f5b5:0x22b0,_0x5c9e75:0x8820,_0x1c1d97:0xc881,_0x12036d:0x8f30,_0x268b7c:0x5f85,_0x9a700a:0x8dd0,_0x3df109:0x740,_0x25557:0x2df6,_0xceb500:0x9b02,_0x32c6d6:0x5126,_0xc88259:0x6f2d,_0x39a408:0x9993,_0x5a4352:0x9024,_0x4176ed:0xed,_0x199fef:0xac7e,_0x625cd2:0x3c4e,_0x4ac84f:0x91f5,_0x50cf08:0x93bd,_0x314757:0x4e4a,_0x481524:0x6ac2,_0x5af3dd:0x5802,_0x50693c:0x59cf,_0x50e25e:0x532e,_0x2aadd2:0xf2b,_0x25dfbd:0x7555,_0x5a5774:0x7795,_0x51618a:0x5f5a,_0x1f0d7e:0x73ce,_0x680824:0x72df,_0x462ff3:0x6482,_0x4ca8d1:0x19ae,_0x3dbb98:0x1649,_0x1d3bcf:0x3c10,_0xb32710:0x941c,_0x11c7f0:0x36a5,_0x590d9f:0x3b32,_0x1b946d:0x4a4a,_0xa7d6e0:0x47ac,_0x4fae57:0x7e96,_0x3c82dc:0x3af3,_0x29d272:0x5204,_0x3625fd:0x7dc7,_0x596b62:0x991b,_0x3994ac:0x5b1f,_0xd3d219:0xa98,_0x531587:0x16b,_0x3a23ea:0x1237,_0x3388b7:0x5c19,_0x2bae2d:0x7b30,_0x56e2a8:0x1d3d,_0x3c0591:0x437b,_0x41996e:0x1dfc,_0x2d2400:0x3840,_0x102dc2:0x2ef7,_0x281227:0x7c39,_0x31915b:0x40ea,_0x3e87d8:0x385a,_0x365e77:0x52e7,_0x109f14:0x736e,_0x1f677f:0xb64e,_0x3218e1:0x2289,_0xf99c81:0x9fff,_0x3114b4:0x91c0,_0x31e812:0x4606,_0x57e827:0xc6b1,_0x53f9b0:0x3fc2,_0x1d3511:0x9b33,_0x1885b1:0x4be4,_0x2337bf:0x7b2,_0x2cb9cd:0x1cc0,_0x48f367:0x5a99,_0x288afe:0x3032,_0x381afd:0x41e3,_0x96a9a4:0x4c3f,_0x587501:0x7d12,_0x205e70:0x93ee,_0x52bddb:0x79ca,_0x32faad:0xba2,_0xc87ae:0x7f59,_0x4f6b4d:0x4374,_0x3d9296:0x8fdc,_0x3cfa15:0x4bcd,_0x5f56c4:0x74c1,_0x5c92cd:0x21ed,_0x4e2cb4:0x64f6,_0x57bd70:0x8b24,_0x4679f7:0x2e7c,_0x1c024d:0x4f94,_0x2bea20:0xa1b1,_0x55a283:0x24c0,_0x2b434b:0x71ef,_0x232bd1:0xcb76,_0x65fbb9:0x3e46,_0x1d355c:0x12c2,_0x5e6b25:0x3cd5,_0x1d8cc9:0xcd4b,_0x6ccbf4:0x16f5,_0x2ea1c7:0x6465,_0x39dddf:0x1382,_0x143802:0xb792,_0x47bf83:0x6d4f,_0x1d435e:0x67c8,_0xe73d10:0x7a9b,_0x591e80:0x3f9,_0xee70a1:0x7c2,_0x704d74:0x7f59,_0x246b55:0x6d13,_0x12e330:0x7bb3,_0x3b7b90:0x8389,_0x5eec9c:0x83fa,_0x52c5bf:0x2c35,_0x333f2c:0x81c8,_0x508be7:0x8ca,_0x223b58:0xa54e,_0x487424:0xa00f,_0x21bc8e:0x9d3e,_0x44f0a4:0x4803,_0x1c5fa4:0x58f6,_0x5c6093:0x9253,_0x3504e8:0x2755,_0x868d7c:0x2529,_0x438277:0x7f2f,_0x178736:0x2ce3,_0x4041b5:0x33d2,_0x571131:0xbba,_0x1cd093:0x511f,_0x21dabf:0x15c3,_0x4b4190:0x6771,_0x3fb34f:0xc49c,_0x3e322f:0x2fe6,_0x4d1852:0x13a0,_0x2be5a0:0x41b0,_0xad4483:0x3af5,_0x2a5d48:0x729e,_0x3cf1a8:0x189a,_0x4c4aa7:0x8458,_0x45cd67:0x22f1,_0x898edd:0x180d,_0x2c7767:0x2572,_0x3d0549:0x6df7,_0x37264d:0x4009,_0x20976f:0x108,_0x3dc780:0x1474,_0x2bdf8f:0xaa2,_0x11cf9a:0x4a5d,_0x469a66:0x8401,_0x1d810e:0x544e,_0x1184aa:0x70e1,_0x2890ec:0x3c6f,_0x1046ef:0xd9c,_0x563a8f:0x107b,_0x1e6c5c:0xeb3,_0x26907e:0x9b5,_0x252e4f:0x8384,_0x982a33:0x40cf,_0x161a17:0x8518,_0x1387d6:0x5961,_0x43fc65:0x75dd,_0x5616db:0x5aa7,_0x179ffb:0x4d84,_0x5c11da:0x28c8,_0x3fa09c:0xe6b,_0x162daf:0x4b6c,_0x4e522c:0x9e9,_0x3a84ea:0x5e5d,_0x2f792c:0x48d2,_0x1de6f4:0x8657,_0x346877:0x29a4,_0x5898eb:0x4d10,_0x317fd4:0x36cd,_0x1e71d6:0x5fbc,_0x5085c8:0x1ca2,_0x317616:0x4ddf,_0x50836d:0x654c,_0x5013b8:0x582e,_0x1d7955:0x90e3,_0x492a2b:0x227d,_0x56fe41:0x55df,_0x26a21e:0x2fc3,_0x260d17:0x13f9,_0xdd0c8e:0x214,_0x5da782:0x2342,_0x55270b:0x4c74,_0x4cc409:0x880e,_0x167055:0x3b70,_0x4c7223:0x7633,_0x2fcc3b:0x6d7c,_0x5261be:0x9905,_0x1438f7:0x6f34,_0x4d76be:0x9b21,_0x57251e:0x5e35,_0x5bcb97:0x2164,_0x3034db:0x4b6c,_0x3337ad:0x98dc,_0x704ce0:0x7700,_0x4626e8:0x6437,_0x90fa91:0x3f9,_0x2cecbe:0x8ae1,_0xf54126:0x3cb8,_0x28777c:0x3dd,_0x1a444a:0x9e47,_0x3b50c1:0x9a8e,_0x41f84a:0x4bd1,_0x7d80a1:0x197f,_0x54a07d:0x2c6b,_0x518987:0x7c78,_0x377e2d:0x9a6e,_0x163f07:0x4614,_0x405d31:0x2e1a,_0x1e9eba:0x4694,_0x212099:0x55a3,_0x209d0c:0x9aea,_0x52d442:0x59be,_0x22663a:0x15e2,_0x332b21:0x5df0,_0xe379d2:0x4763,_0x5cb519:0x530,_0x4736a6:0xb80,_0x5363d8:0x3230,_0x4cfc31:0x8989,_0x3f5c7c:0x807a,_0x3bf3fe:0x310c,_0xa73ba3:0x6a44,_0xe45f5:0x3595,_0x384eef:0x2499,_0x5c1d08:0xa9ea,_0xc7328d:0x164e,_0x40e64d:0x9cca,_0x3943a9:0xe560,_0x5d2b7e:0x8518,_0x4c5018:0x2da0,_0x5a9d79:0xc2,_0x592786:0xaf3,_0x5767fd:0x98db,_0x31d2bc:0x8451,_0x1a08b3:0x3081,_0x33f0fd:0x4c1a,_0x2cd276:0x5663,_0x4f5cc2:0x6c61,_0x240121:0x57ab,_0x529557:0x3c4b,_0x329f98:0x3b71,_0x2110a7:0x9445,_0x45a4cc:0x12c9,_0x432885:0x1bf5,_0x550604:0x8c6a,_0x79c467:0xf68,_0x2b2b3e:0x1afb,_0x825db7:0xb118,_0x34c8ef:0x725d,_0x2de190:0xad7c,_0xc4829c:0x8b8e,_0x3ec80f:0x1591,_0xe6458a:0x85f2,_0x4f71fc:0x3916,_0x593df1:0x8c6e,_0x2ae6ec:0x3e7d,_0x9560a6:0x605e,_0x264349:0x180c,_0x1b722c:0x5d7a,_0x31f21d:0x2828,_0x5a6ef2:0x3c2e,_0x49a603:0x19b9,_0x2261ef:0x1833,_0x51a8c5:0x585,_0xdf0c54:0x26dd,_0x483f96:0x5d8e,_0x6c2114:0x2c0e,_0xf4dcbe:0x480,_0x485584:0x111c,_0x190df8:0x79e2,_0x3556c7:0x4525,_0x5348fa:0x5081,_0x43048d:0x73dd,_0x28eeba:0x1198,_0x460b4d:0x408a,_0x17d5b1:0x384b,_0xa73f49:0xa6e2,_0x364ec5:0x5e6e,_0x32d4a5:0x7dfa,_0x5f5750:0x7297,_0x3d4502:0x61a1,_0xbfa338:0x35a6,_0x3444ff:0x2bc6,_0x25a95c:0x7bc,_0x2e6928:0x5989,_0x2b638d:0x86e7,_0x2b3259:0xbd1f,_0x567b72:0x71a9,_0x1da3c2:0x1197,_0x4ac30d:0x93ea,_0x1a6782:0x843e,_0x39ec72:0x1e33,_0x4e0669:0x3082,_0x670250:0x4dcd,_0x337438:0x8e72,_0x1b6945:0x399d,_0x16eee5:0x19cf,_0xc19c20:0x2cc4,_0x556cc7:0x4553,_0x2a9777:0x8f24,_0x4d5c98:0x4066,_0x174a07:0x5715,_0x58b300:0x10d0,_0x3b7be2:0x4d1b,_0x20043d:0x3f83,_0x2e3bff:0x7045,_0x26ae23:0x7bbc,_0x42c450:0x9e5d,_0x466290:0x7af8,_0x4451b5:0x9e3a,_0x3cc1c8:0x44d,_0xea7dc5:0x21b2,_0x49f49d:0x1f0b,_0x5833aa:0x3b46,_0x11c959:0x64bd,_0x319ee5:0x5252,_0x4925cf:0x372a,_0x5a037e:0x6565,_0x5f0859:0x8c15,_0x27091f:0x3d25,_0x2ce138:0x928d,_0x222dc8:0x9fb5,_0x19960a:0x824f,_0x250591:0x65fa,_0xc7e53d:0xb56e,_0x14a396:0x5220,_0x3874b7:0x5d3a,_0x6538a:0x25f4,_0x51fd76:0x2bdb,_0x162141:0x7bab,_0x574043:0x4b3f,_0x5a9249:0x7023,_0x29c2e2:0x17ae,_0x51d514:0x2199,_0x34e754:0x173e,_0x2708b7:0x1822,_0x202c4b:0x1f34,_0x218353:0x6dfa,_0x469670:0xc0c7,_0x241ce0:0x4ce2,_0x172a06:0x1f4d,_0x2d55ab:0x7b00,_0x129c23:0x4330,_0x2b6936:0x65d3,_0x5a3087:0xab3f,_0x4a926c:0x9087,_0x14c015:0x5dfa,_0x11053b:0x4290,_0x15b0d0:0x494d,_0x2277ae:0x67b8,_0x5c43ce:0x44d0,_0xa7c425:0x492,_0x517f1e:0x3f44,_0x119110:0x59c4,_0xca087a:0xcb30,_0x1395ff:0x358a,_0x3160bf:0x1b2a,_0x9078ad:0x91d6,_0x338099:0x7219,_0x14a079:0x697,_0x3649e5:0x9da2},_0x35b41e={_0xf391d5:0x5937,_0x2a122b:0x2f64,_0x3eb0fa:0x1933,_0x1b1533:0x3c2,_0x4adea5:0x3c2,_0x2d7bba:0x605,_0x2eb7d1:0x4596,_0x4b7766:0x74ec,_0xb02885:0x48c6,_0x101154:0x4a46,_0x220bc6:0x6c38,_0x3cffbf:0x87ed,_0x5a2708:0x23af,_0x487913:0x6acc,_0x234fe0:0x226a,_0x2922f7:0xa134,_0x3a30d0:0x10a5,_0x2debfa:0x6474,_0x1226ed:0x2f7d,_0x3bb75a:0x6144,_0x56d280:0x6803,_0xb0e4ba:0x7e0c,_0x497d25:0x2d0f,_0x1e6aec:0x7fc7,_0x4dd394:0x46e,_0x3dee73:0x7999,_0x974b04:0x809c,_0x56c821:0x46ee,_0x1440df:0x26df,_0x4e592c:0x2a2a,_0x2d373f:0x9209,_0x550d13:0x55c9},_0x49f4e2={_0x6c5761:0x459},_0x5840a4={_0x5a6f4a:0x198},_0x23fbf8={_0x318f4a:0x83f2,_0x4caec5:0x780d,_0x27f083:0x3706,_0x551e4d:0x60f,_0x305478:0x3eac},_0x108159={_0x3ae135:0x2f60,_0x44496d:0x3ee7,_0x51758a:0x46aa},_0x46ef1c={_0x9a298f:0xa},_0x21a626={_0xdb3ac7:0xce},_0x1b8aef={_0x30bf22:0x5f15,_0x16effd:0x73be,_0x4448c2:0x970e,_0x43868f:0x7290,_0x2eb951:0x7273,_0x49866c:0x7cf4,_0x1237e:0x1e1,_0x67921c:0x4e96,_0x1425bd:0x24b6,_0xead810:0x4989,_0x4d7c16:0x1917,_0x487b44:0x6f55,_0x511bc7:0x6fd5,_0x524136:0xb7fe,_0x356985:0x845e,_0x425cb7:0x8313,_0x27cd64:0x9ec5,_0x531fe0:0xb29,_0x1d937c:0x4363,_0x15ea7c:0x1e4d,_0x52ff79:0x9d,_0x817054:0x20d6,_0x1fb2f6:0x36b5,_0x19bd0b:0x69f5,_0xb5031b:0x195e,_0x2b4cea:0x74a1,_0x1af220:0x515e,_0x27327d:0x74a2,_0x4ae7a2:0x7382,_0x53bed6:0x4688,_0x386149:0x58a6,_0x2c52db:0x765d,_0x46f3c8:0x833f,_0x12fdc0:0x288e,_0x537cbf:0x75cf},_0x97c7a0={_0x3e1a6a:0x1fed,_0xac3cb2:0x20fe,_0x562dd9:0x2b35},_0x1fd016={_0x518d16:0x2e6},_0x2b9086={_0x2deccf:0x7f83,_0x4b464f:0x580d,_0x2a9340:0x2c3a,_0x504940:0x4d0f,_0x4d138d:0x98b6,_0x36fc82:0x8b78,_0x253e1e:0x3f8f,_0x566f38:0x65f2,_0x169472:0x20e,_0x3539c9:0xbab,_0x533761:0x97e2,_0x3cee56:0x55c0,_0x5a4bd2:0x3ba5,_0x1caa2b:0x4f3b,_0x3b88f1:0x91bf,_0x51ba02:0xc942,_0x407d04:0x8850,_0x1eccf3:0x1a6a,_0x1f2bc8:0x38d,_0x1aa075:0x7582,_0x4257e1:0x7c30,_0x160285:0xc546},_0x3540b6={_0x147dba:0x3136,_0x1ec0bd:0x6cd,_0x4c930b:0x64bd},_0x4ec200={_0x4543c2:0xbb95,_0x3ac0d5:0x8e42,_0x239325:0x1324,_0x5ef092:0x14cf,_0x99c0b6:0x5559},_0x108ac0={_0x3d85db:0x9cf},_0x1c704d={'dmPea':"<div class=\"mac-max-empty\">لا توجد نتائج مطابقة للبحث</div>",'Ixcpu':function(_0x574f52,_0x58643d){return _0x574f52(_0x58643d);},'IhZIx':function(_0x16c9db,_0x32a50f){return _0x16c9db<_0x32a50f;},'JpZCM':function(_0x11c068,_0x4f303d){return _0x11c068-_0x4f303d;},'OPbtj':function(_0x12d91d,_0x4354b1){return _0x12d91d>_0x4354b1;},'iVnwy':function(_0x59c111,_0x297188){return (_0x59c111 + _0x297188);},'fWcIP':function(_0x456e36,_0x136317){return _0x456e36==_0x136317;},'WWUGw':function(_0x443eef,_0x55be85){return (_0x443eef > _0x55be85);},'FJIpO':function(_0x26a92c,_0x1ac447){return _0x26a92c+_0x1ac447;},'SdmDk':function(_0x3a1287,_0x9bdd63){return _0x3a1287+_0x9bdd63;},'wgBfk':function(_0x5b1fb5,_0x44c364){return _0x5b1fb5===_0x44c364;},'fbypn':'mteka','vjxVK':"الآن",'mOgYe':function(_0x549dd9,_0x5df810){return (_0x549dd9 / _0x5df810);},'qgdmF':function(_0x121c7d,_0xaa7a8f){return _0x121c7d===_0xaa7a8f;},'wlRUs':function(_0x811f3f,_0xd498a9){return _0x811f3f===_0xd498a9;},'yloAC':"Mabzr",'QXJYV':"lq_fab",'BdBnq':"مدير التصنيع",'BOOOJ':function(_0x262e89,_0x1f98e8){return _0x262e89!==_0x1f98e8;},'ChMDc':"cNxQQ",'REmVC':"lq_fab_badge",'PJPJY':"flex",'hjFDH':"lq_badge_alert",'oRzmR':"lq_status_warn",'RMkZR':function(_0x2d7579,_0xedcb35){return _0x2d7579(_0xedcb35);},'DIafF':".lq_op_bar",'qMPuX':"lq_stopped",'CJgQe':function(_0x17f6a5,_0xc246df){return _0x17f6a5===_0xc246df;},'lFYls':function(_0x4f2f7b){return _0x4f2f7b();},'MIeTv':function(_0x4ea0ad,_0x26a501,_0x2f6689){return _0x4ea0ad(_0x26a501,_0x2f6689);},'vyQvF':function(_0x4f7c8c,_0x1251cc,_0x493d02){return _0x4f7c8c(_0x1251cc,_0x493d02);},'MhBKk':function(_0x1ce3ed,_0x489817,_0x1ad297,_0x1a82fa){return _0x1ce3ed(_0x489817, _0x1ad297, _0x1a82fa);},'gluuQ':function(_0x9f210d,_0x3e5a23,_0x12e072,_0x3420da){return _0x9f210d(_0x3e5a23,_0x12e072,_0x3420da);},'ydaVd':"WcWRf",'gkNOq':function(_0x23cb1e,_0x24d1e9){return _0x23cb1e(_0x24d1e9);}};if(_0x4656e5["craft_max_run"])return _0x4656e5["craft_max_run"](_0x10dcd3);const _0x3642f5=unsafeWindow||window,_0x4562ec=_0x10dcd3!== false;let _0x29d0e4= false;let _0x5a78f1= false;const _0x2697e2={};_0x4656e5["craft_max_run"]=_0x588ecb=>{if((_0x588ecb === false)){_0x5a78f1= false,document["getElementById"]("lq_drawer_overlay")?.["remove"]();return;}if(!_0x29d0e4){{ _0x5a78f1=!_0x5a78f1;return; }}const _0x13fcf8=document["getElementById"]("lq_drawer_overlay");if(_0x13fcf8){{ _0x13fcf8["remove"](); }}else _0x27f06a();};if(_0x3642f5["_lapqty_initialized"])return;_0x3642f5["_lapqty_initialized"]= true;function _0x1ed490(_0x2be5b2){const _0x4ffd36={_0x260a5f:0x9f};const _0x7f9341=_0x3642f5["Config"];if(!_0x7f9341||!_0x2be5b2)return null;return _0x7f9341["BeautyShop"]?.[_0x2be5b2]||_0x7f9341["NewBeautyShop"]?.[_0x2be5b2]||_0x7f9341["CandyShop"]?.['craft']?.["items"]?.[_0x2be5b2]||_0x7f9341["RefreshmentBar"]?.["craft"]?.['items']?.[_0x2be5b2]||_0x7f9341['DollShop']?.["data"]?.[_0x2be5b2]||_0x7f9341["WaterShop"]?.[_0x2be5b2]||_0x7f9341["AquaEcoSculptureShop"]?.["items"]?.[_0x2be5b2]||null;}function _0x53d028(_0x10978c){const _0x24a2dd=_0x10978c?.["productId"]||_0x1ed490(_0x10978c?.['itemId']||_0x10978c)?.['product']||_0x10978c;return _0x284402(_0x24a2dd);}function _0x11f3ab(_0xb3d765,_0x11da6d,_0x222a81,_0x519aa3){const _0x5a30a7={_0x1539c0:0x3f9},_0x515c05=_0x1ed490(_0xb3d765),_0x4af0a0=_0x515c05?.["product"]||_0xb3d765,_0x4adac4=_0x3642f5['Config']?.["Store_GetItemData"]?.(_0x4af0a0)?.["name"]||_0x515c05?.["name"]||'عنصر\x20#'["concat"](_0xb3d765),_0x447c88={};_0x447c88["dessert"]="متجر الحلويات",_0x447c88["refreshment"]="متجر العصائر";_0x447c88["candy"]="متجر الحلوى";_0x447c88["aquaSculpture"]="متجر المنحوتات",_0x447c88["doll"]="متجر الدمى",_0x447c88["aqua"]="المتجر المائي",_0x447c88["beauty"]="متجر التجميل";const _0x2e471b=_0x447c88;return{'itemId':+_0xb3d765,'productId':+_0x4af0a0,'shopId':_0x11da6d,'shopName':_0x2e471b[_0x11da6d]||_0x222a81||"متجر التصنيع",'name':_0x4adac4,'sceneId':(_0x519aa3 || -0x1114+-0x1b02+0x42*0xab),'materials':_0x515c05?.["materials"]};}function _0x4c62e9(_0x38eb2f,_0x2298ed){const _0x25751c={};_0x25751c["fRksT"]="trees";const _0x2a8f0=_0x25751c;{ const _0x1efdc5=_0x3642f5['GF']?.["loginModel"],_0x3a1188=_0x3642f5["ServerTime"]?.["timestamp"]||Math["floor"](Date["now"]()/(-0x1daa*-0x1+-0x24bf+0x1*0xafd)),_0x26363c=_0x1ed490(_0x38eb2f),_0x67ba4a=_0x26363c?.['time']||_0x26363c?.["collectIn"]||-0xb2d*-0x1+-0x478+-0x6b5,_0x4aeb38=_0x1efdc5?.['AppData']?.["beauty_data"];if(_0x4aeb38)for(let _0xb16fb0=-0x5+0x12a3+-0x2*0x94f;_0xb16fb0<_0x4aeb38["length"];_0xb16fb0++){const _0x172180=_0x4aeb38[_0xb16fb0];if(_0x172180["itemid"]==_0x38eb2f&&(_0x172180["maketime"] > 0xa7b+0x596+0x1011*-0x1)){const _0x5c825e=Math["max"](0x805*-0x3+0x1280+0x1*0x58f,_0x1c704d["iVnwy"](_0x172180['maketime'],_0x67ba4a)-_0x3a1188),_0x347dd1={};return _0x347dd1['crafting']= true,_0x347dd1["rem"]=_0x5c825e,_0x347dd1;}}const _0x1d7c19=_0x1efdc5?.["AppData"]?.["allnewbeauty_data"];if(_0x1d7c19)for(let _0x4dd737=-0x711+-0x2104*0x1+-0x1*-0x2815;_0x4dd737<_0x1d7c19["length"];_0x4dd737++){const _0x22a840=_0x1d7c19[_0x4dd737];if((_0x22a840["itemid"] == _0x38eb2f)&&_0x22a840["maketime"]>0x1970+-0x1*0xe77+-0xaf9){const _0x337060=Math["max"](-0x1667*-0x1+-0x65*0x26+-0x7*0x10f,_0x22a840["maketime"]+_0x67ba4a-_0x3a1188),_0xc14541={};return _0xc14541["crafting"]= true,_0xc14541["rem"]=_0x337060,_0xc14541;}}const _0x30b6f8=_0x3642f5['GF']?.["refreshmentShopController"]?.["refreshmentShopModel"]?.["CraftData"]?.["work"];if(_0x30b6f8)for(const _0x2f6b6d in _0x30b6f8){const _0x3b656c=_0x30b6f8[_0x2f6b6d];if(_0x3b656c?.["itemId"]==_0x38eb2f&&_0x1c704d["WWUGw"](_0x3b656c?.['ts'],-0x1606+0x150b+0xfb*0x1)){const _0x4386b1=Math["max"](-0x2081+0x179*-0x9+0x2dc2*0x1,_0x3b656c['ts']+_0x67ba4a-_0x3a1188),_0x30257e={};return _0x30257e["crafting"]= true,_0x30257e["rem"]=_0x4386b1,_0x30257e;}}const _0x288390=_0x3642f5['GF']?.["candyShopController"]?.["refreshmentShopModel"]?.["CraftData"]?.['work'];if(_0x288390)for(const _0x2cfff6 in _0x288390){{ const _0x2e7a96=_0x288390[_0x2cfff6];if((_0x2e7a96?.["itemId"] == _0x38eb2f)&&_0x2e7a96?.['ts']>-0x1efa*-0x1+-0x2*0x4ed+-0x1520){const _0x1054cd=Math['max'](-0xa2b*0x1+-0x2*-0xb55+0x1c9*-0x7,(_0x2e7a96['ts'] + _0x67ba4a)-_0x3a1188),_0x534dbe={};return _0x534dbe["crafting"]= true,_0x534dbe['rem']=_0x1054cd,_0x534dbe;} }}const _0xf797cf=_0x1efdc5?.["AppData"]?.["allWaterShopData"];if(_0xf797cf)for(let _0x380738=-0x8c+0x2c*0x79+-0x1440;_0x380738<_0xf797cf['length'];_0x380738++){const _0x4d621c=_0xf797cf[_0x380738];if(_0x4d621c["itemid"]==_0x38eb2f&&_0x4d621c["maketime"]>-0x62e*0x2+-0x1fd8+0x3*0xebc){const _0x2cde1f=Math['max'](0x1e7c*0x1+-0x1cf9+-0x183,_0x4d621c["maketime"]+_0x67ba4a-_0x3a1188),_0x438f39={};return _0x438f39["crafting"]= true,_0x438f39["rem"]=_0x2cde1f,_0x438f39;}}const _0x52072e=(_0x3642f5['GF']?.["aquaSculptureHouseController"]?.["getAquaSculptureModel"]?.()||_0x3642f5['GF']?.["aquaSculptureHouseModel"])?.["CraftData"]?.["work"];if(_0x52072e)for(const _0x5ed3b2 in _0x52072e){const _0x4387b7=_0x52072e[_0x5ed3b2];if((_0x4387b7?.['itemId'] == _0x38eb2f)&&_0x4387b7?.['ts']>0xbc4*0x1+0x33f*-0x5+0x477){const _0x22c96a=Math["max"](-0x1c6*0x16+0x1c02+-0xb02*-0x1,(_0x4387b7['ts'] + _0x67ba4a)-_0x3a1188),_0x4ea12f={};return _0x4ea12f["crafting"]= true,_0x4ea12f["rem"]=_0x22c96a,_0x4ea12f;}}const _0x142d26=_0x3642f5['GF']?.["dollShopController"]?.["dollShopModel"]?.["dollUserData"]?.["id2item"]?.[_0x38eb2f];if(_0x142d26&&_0x142d26['endTime']>_0x3a1188){const _0x3baa18=Math['max'](-0xa97*0x1+0x1c0d+0x6*-0x2e9,_0x142d26['endTime']-_0x3a1188),_0x286284={};return _0x286284["crafting"]= true,_0x286284["rem"]=_0x3baa18,_0x286284;}const _0x25fa4c={};return _0x25fa4c["crafting"]= false,_0x25fa4c["rem"]=0x0,_0x25fa4c; }}function _0x13c813(_0x50317f){if(!_0x50317f)return"جاهز للحصاد";const _0x714fa8=Math["floor"](_0x50317f/(0x12ae+-0x1b*-0xa2+-0x471*0x8));const _0x1192a8=_0x50317f%(0x1*0x101+-0x1746+0x1681);return''["concat"](_0x714fa8<0x1b2f*-0x1+0x17d0+0x9*0x61?'0':'')['concat'](_0x714fa8,':')['concat'](_0x1192a8<0x2298+-0x3dc+-0x2*0xf59?'0':'')["concat"](_0x1192a8);}function _0x421382(_0x525726){{ const _0x4dea47=_0x4c62e9(_0x525726?.["itemId"],_0x525726?.["shopId"]);if(_0x4dea47['crafting'])return{'stopped': false,'reason':_0x4dea47["rem"]>-0x1e10+0x1889+0x587?("جاري الإنتاج (")["concat"](_0x13c813(_0x4dea47["rem"]),')'):"جاهز للحصاد"};const _0x41192a=_0x3642f5['GF']?.["loginModel"];if(_0x41192a?.["isMeetUseOP"]&&!_0x41192a["isMeetUseOP"](-0x227b*0x1+-0x679*-0x1+-0x47*-0x65, false)){const _0x443414={};return _0x443414["stopped"]= true,_0x443414["reason"]="متوقف (نقص OP)",_0x443414;}const _0x6aaa54=_0x1ed490(_0x525726?.["itemId"]);let _0x4ebc8f=_0x525726?.["materials"]||_0x6aaa54?.["materials"];if(_0x4ebc8f){if(!_0x4ebc8f["length"]){const _0x41a0ad=[];for(const _0x1f2adf in _0x4ebc8f)_0x41a0ad["push"]({'id':+_0x1f2adf,'qty':+_0x4ebc8f[_0x1f2adf]});_0x4ebc8f=_0x41a0ad;}for(const _0x4a0cd0 of _0x4ebc8f){const _0x11149d=_0x4a0cd0['id']||_0x4a0cd0["itemId"],_0x326053=_0x4a0cd0["qty"]||_0x4a0cd0["num"]||0x3a9*0xa+-0xb2e+-0x1b*0xf1,_0x280b76=_0x41192a?.["getItemSumNum"]?_0x41192a["getItemSumNum"](+_0x11149d):null;if(_0x280b76!==null&&(_0x280b76 < _0x326053)){const _0x41263a=_0x3642f5["Config"]?.["Store_GetItemData"]?.(_0x11149d),_0x2bc1ea=_0x41263a?.["name"]||"مادة #"['concat'](_0x11149d);return{'stopped': true,'reason':("متوقف (نقص: ")['concat'](_0x2bc1ea,')')};}}}const _0x338afa={};return _0x338afa["stopped"]= false,_0x338afa["reason"]="في الانتظار",_0x338afa; }}const _0x496cb7=_0x3a06ad=>{const _0x5e7a42={'NJFNT':".eve-al-tab",'hZqTw':function(_0x16a5e8){return _0x16a5e8();},'ucqQQ':function(_0x9c5f87){return _0x9c5f87();}};{ const _0x9043b7=_0x3a06ad?.["productId"]||_0x1ed490(_0x3a06ad?.["itemId"]||_0x3a06ad)?.['product']||_0x3a06ad;let _0x58fb05=_0x3642f5["Config"]?.["Store_GetItemData"]?.(_0x9043b7),_0x38069f=_0x58fb05&&(_0x58fb05["product"]||_0x58fb05['producer']);if(_0x38069f&&_0x3642f5['GF']?.["infoController"]?.["onShowFrom"])("HlRCc" === "qthZD")?(_0x110f0a(_0x4e0302),_0xf27580=null):_0x3642f5['GF']["infoController"]["onShowFrom"](_0x9043b7);else{{ _0x3642f5['GF']?.["infoController"]?.["onShowInfo"]?.(_0x9043b7); }} }};function _0x352d24(){const _0x2edb50=_0x3642f5['MY']?.["snsid"]||_0x3642f5["App"]?.["Platform"]?.['snsID']?.()||_0x3642f5["flashVars"]?.["uid"]||'default';return''["concat"](_0x2edb50,"_shop_auto_qty");}function _0x2e7d19(_0x2e6c5d){const _0x5051e7={_0xa0e101:0x14f},_0x20048f=Date["now"]();let _0x480743= false;const _0x5d5ea2=Object["entries"](_0x2e6c5d)["filter"](([_0x267401,_0x10995d])=>_0x10995d["completed"])["sort"]((_0xf82256,_0x2d08b2)=>(_0x2d08b2[-0x5ed+0x420+0x1ce]["completedAt"]||0x26ea*0x1+0x2e*0x1+-0x2718)-(_0xf82256[0xcf6+-0x69d*-0x1+-0x1392]["completedAt"]||-0x265b+0x254+0x191*0x17));for(let _0x229955=0x1c4b*0x1+-0x1e1c+0x1d5;_0x229955<_0x5d5ea2["length"];_0x229955++){const [_0x199a02,_0x131af2]=_0x5d5ea2[_0x229955];_0x131af2["seen"]&&_0x131af2["completedAt"]&&_0x20048f-_0x131af2["completedAt"]>-0x189a897*0xc+-0xa7a4275+0x273ae189&&(delete _0x2e6c5d[_0x199a02],_0x480743= true);}return _0x480743;}function _0x1e43a8(_0x4d7796){if(!_0x4d7796)return "مكتمل";const _0x519add=Math["floor"]((Date['now']()-_0x4d7796)/(0x13e58+-0xe47a*0x1+0x1*0x9082));if(_0x519add<-0x1b1a+0x692+-0x1*-0x1489)return "الآن";if(_0x519add<-0x21fc+-0x22*-0xc+0x74*0x48)return "منذ "["concat"](_0x519add,'\x20د');const _0x4b115c=Math["floor"](_0x1c704d["mOgYe"](_0x519add,-0x137*-0x2+-0x2*0xaec+-0x13a6*-0x1));if(_0x4b115c<-0xcad*0x1+0x23c4+0x349*-0x7)return "منذ "["concat"](_0x4b115c,'\x20س');const _0x4f0203=Math["floor"](_0x4b115c/(0x2f*-0x63+-0x1a82+0x2cc7));return "منذ "["concat"](_0x4f0203," يوم");}function _0x462295(){const _0x383685={_0x5bdf72:0x4fd};try{const _0xadc7d3=(_0x3642f5['CryStorg']||localStorage)["getItem"](_0x352d24()),_0x21d2d9=_0xadc7d3?JSON["parse"](_0xadc7d3):{};if(_0x2e7d19(_0x21d2d9)){{ const _0x1b99e4=_0x3642f5["CryStorg"]||localStorage;_0x1b99e4['setItem'](_0x352d24(),JSON["stringify"](_0x21d2d9)); }}return _0x21d2d9;}catch{return{};}}function _0x187499(_0x1c8af8){try{const _0x4c99da=_0x3642f5["CryStorg"]||localStorage,_0x568289=_0x352d24();!_0x1c8af8||(Object["keys"](_0x1c8af8)['length'] === -0x129c+0xb5c+0x40*0x1d)?_0x4c99da["removeItem"](_0x568289):_0x4c99da["setItem"](_0x568289,JSON["stringify"](_0x1c8af8));}catch{}_0x58ab22();}function _0x670b4e(_0x1852ea,_0x4e9821){const _0x5d3704={_0x42ea66:0x23e};delete _0x2697e2[_0x1852ea];if(_0x4e9821["productId"])delete _0x2697e2[_0x4e9821["productId"]];const _0x1b7f9e=_0x462295();_0x1b7f9e[_0x1852ea]={..._0x4e9821,'completed': false,'seen': false,'createdAt':Date["now"]()};_0x187499(_0x1b7f9e);}function _0x4548df(_0x2333f5){const _0x24e89d=_0x462295();let _0xc01a90= false;for(const _0xe9bb7e in _0x24e89d){!_0x24e89d[_0xe9bb7e]["completed"]&&((_0xe9bb7e == _0x2333f5)||(_0x24e89d[_0xe9bb7e]["itemId"] == _0x2333f5)||_0x24e89d[_0xe9bb7e]["productId"]==_0x2333f5)&&(delete _0x24e89d[_0xe9bb7e],_0xc01a90= true);}if(_0xc01a90)_0x187499(_0x24e89d);}function _0x501afe(){const _0x2bb966={_0x4d8c3f:0x21f8,_0x57dad1:0x8404},_0x32642c={};_0x32642c["YoYSQ"]=function(_0x20931c,_0x1858fe){return _0x20931c>_0x1858fe;};const _0xad328e=_0x32642c,_0x3d6495=[],_0x4509c6=new Set();const _0x4b8d28=(_0x5ec56f,_0x4978f8,_0x67ea5)=>{const _0x4878bb={_0x9ea89f:0x291};if(!_0x4978f8)return;const _0x17610e=''["concat"](_0x5ec56f,'_')['concat'](_0x4978f8);if(_0x4509c6["has"](_0x17610e))return;_0x4509c6['add'](_0x17610e);_0x3d6495['push'](_0x11f3ab(_0x4978f8,_0x5ec56f,null,_0x67ea5));},_0xb56715=_0x3642f5['GF']?.["loginModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["Login"]);try{const _0x5ebacf=_0xb56715?.["AppData"]?.["newbeauty_auto_data"];if(_0x5ebacf)for(const _0x2988d1 in _0x5ebacf){const _0x5787c2=_0x5ebacf[_0x2988d1];_0x5787c2&&_0x5787c2['auto']==-0x174+0x1bf*0x13+0x196*-0x14&&_0x5787c2["itemid"]&&_0x4b8d28("beauty",_0x5787c2["itemid"],_0x5787c2["sceneid"]||0x1b68+-0x65b+-0x1*0x150d);}}catch(_0x4795c6){}try{const _0x39586a=_0xb56715?.["AppData"]?.["beauty_auto_data"];if(_0x39586a)for(const _0x22a78e in _0x39586a){const _0x25ae43=_0x39586a[_0x22a78e];_0x25ae43&&_0x25ae43["auto"]==0x8f7*0x3+0xb4d*0x1+-0x2631&&_0x25ae43["itemid"]&&_0x4b8d28("dessert",_0x25ae43["itemid"],_0x25ae43["sceneid"]||0xb80+-0x12b*-0x17+-0x265d);}}catch(_0x1b2423){}try{const _0x1e57d8=_0xb56715?.["AppData"]?.["watershop_auto_data"];if(_0x1e57d8)for(const _0x33f755 in _0x1e57d8){const _0x165b0c=_0x1e57d8[_0x33f755];_0x165b0c&&_0x165b0c['auto']==-0x2293+0xc9a+0x2*0xafd&&_0x165b0c["itemid"]&&_0x4b8d28("aqua", _0x165b0c["itemid"], _0x165b0c["sceneid"]||0x5ab*0x3+-0x21*0x106+-0x51*-0x35);}}catch(_0x3db14a){}try{const _0x2d1094=_0x3642f5['GF']?.["refreshmentShopController"]||_0x3642f5['App']?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["RefreshmentShop"]),_0x379de4=_0x2d1094?.["refreshmentShopModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["RefreshmentShop"]),_0x404dfa=_0x379de4?.["CraftData"]?.["stations"],_0x532bf3=_0x379de4?.["CraftData"]?.["work"];if(_0x404dfa&&_0x532bf3)for(const _0x202fc7 in _0x404dfa){_0x404dfa[_0x202fc7]?.['auto']&&_0x532bf3[_0x202fc7]?.["itemId"]&&_0x4b8d28("refreshment",_0x532bf3[_0x202fc7]["itemId"],-0x101d+0x1*0x1f8b+0xa*-0x18b);}(_0x379de4?.["getAutoItemList"]?.()||[])["forEach"](_0x476a10=>_0x4b8d28("refreshment",_0x476a10['id']||_0x476a10['itemId'],0x8*-0xed+-0x2212+-0x2*-0x14bd));}catch(_0x544683){}try{{ const _0xb6fb1=_0x3642f5['GF']?.["candyShopController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["CandyShop"]),_0x17a6b4=_0xb6fb1?.["refreshmentShopModel"]||_0x3642f5['App']?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["CandyShop"]),_0x12cb0a=_0x17a6b4?.["CraftData"]?.["stations"],_0x2314c5=_0x17a6b4?.["CraftData"]?.["work"];if(_0x12cb0a&&_0x2314c5)for(const _0x3455cc in _0x12cb0a){_0x12cb0a[_0x3455cc]?.["auto"]&&_0x2314c5[_0x3455cc]?.["itemId"]&&_0x4b8d28("candy", _0x2314c5[_0x3455cc]["itemId"], -0xe*-0x5f+-0x109+-0x429);}(_0x17a6b4?.["getAutoItemList"]?.()||[])["forEach"](_0x464aab=>_0x4b8d28("candy",_0x464aab['id']||_0x464aab["itemId"],0xe06+0x2101+-0x2f07)); }}catch(_0x1eed38){}try{const _0x56d3ee=_0x3642f5['GF']?.["aquaSculptureHouseController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["AquaSculptureHouse"]),_0x33bc86=_0x56d3ee?.["getAquaSculptureModel"]?.()||_0x3642f5['GF']?.["aquaSculptureHouseModel"]||_0x3642f5['App']?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["AquaSculptureHouse"]),_0x2ec469=_0x33bc86?.["CraftData"]?.["stations"],_0x21093e=_0x33bc86?.["CraftData"]?.["work"];if(_0x2ec469&&_0x21093e)for(const _0x5334c5 in _0x2ec469){{ _0x2ec469[_0x5334c5]?.['auto']&&_0x21093e[_0x5334c5]?.["itemId"]&&_0x4b8d28("aquaSculpture",_0x21093e[_0x5334c5]["itemId"],0x1*0x1fa1+-0x27*0xa7+0xb*-0x90); }}(_0x33bc86?.["getAutoItemList"]?.()||[])["forEach"](_0x5934b4=>_0x4b8d28("aquaSculpture",_0x5934b4['id']||_0x5934b4["itemId"],-0xcf7*-0x3+-0x25e8+-0xfd));}catch(_0x397c50){}try{{ const _0x58bea9=_0x3642f5['GF']?.["dollShopController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.['DollShop']),_0x451651=_0x58bea9?.["dollShopModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["DollShop"]),_0x3df8c8=_0x451651?.["dollUserData"]?.["id2item"];if(_0x3df8c8)for(const _0xf7d4d1 in _0x3df8c8){const _0x43e667=_0x3df8c8[_0xf7d4d1];_0x43e667&&(_0x43e667["isAuto"]?_0x43e667['isAuto']():_0x43e667["auto"]==0x387+0x1d5a+-0x20e0)&&_0x4b8d28('doll',_0xf7d4d1,-0x1d3*0x13+0x266*-0x3+0x29db);}(_0x451651?.["getListByStat"]?.(-0x1*0x12bf+-0x1*0x58d+0x184d*0x1)||[])["forEach"](_0x314471=>_0x4b8d28("doll",_0x314471['id'],0x257e+0xd*-0xd5+-0x1aad)); }}catch(_0x1e936b){}return _0x3d6495;}function _0x3b1163(_0xb5f898,_0x14c268){const _0x4c546d={_0x58d839:0x24},_0x2287c1={'rGrHQ':function(_0x364412){return _0x364412();},'gZChA':function(_0x4ec96c,_0x38ea51,_0x1b97e6){return _0x4ec96c(_0x38ea51, _0x1b97e6);}};{ try{{ const _0x251bac=_0x3642f5['GF']?.["loginModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["Login"]);if(_0xb5f898==="beauty"){const _0x266c76=_0x251bac?.["AppData"]?.["newbeauty_auto_data"];if(_0x266c76)for(const _0x5ec607 in _0x266c76){if("IHnsi"==="gzdrT"){for(;_0x30e402!==_0x3f7756;)_0x47e5e8(_0x14f2cd),_0x40e528=_0x361e3b["parent"];_0x10fdfb(_0x3875ac);}else{if((_0x266c76[_0x5ec607]?.["itemid"] == _0x14c268)&&_0x266c76[_0x5ec607]?.["auto"]==0x1122+-0xc3d+-0x4e4)return true;}}}if(_0xb5f898==="dessert"){const _0x275628=_0x251bac?.["AppData"]?.["beauty_auto_data"];if(_0x275628)for(const _0xe41ffd in _0x275628){if(_0x275628[_0xe41ffd]?.["itemid"]==_0x14c268&&_0x275628[_0xe41ffd]?.["auto"]==0x1*0x13ed+-0x5a5+-0xe47)return true;}}if(_0xb5f898==='aqua'){const _0x956aaf=_0x251bac?.["AppData"]?.["watershop_auto_data"];if(_0x956aaf)for(const _0x411e53 in _0x956aaf){if(_0x956aaf[_0x411e53]?.["itemid"]==_0x14c268&&_0x956aaf[_0x411e53]?.['auto']==-0x1*0x1b77+-0x1*0x17e0+0x8*0x66b)return true;}}if(_0xb5f898==="refreshment"||_0xb5f898==="candy"){const _0x248d5b=_0xb5f898==="candy"?_0x3642f5['GF']?.["candyShopController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["CandyShop"]):_0x3642f5['GF']?.["refreshmentShopController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["RefreshmentShop"]),_0x484e0f=_0x248d5b?.["refreshmentShopModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0xb5f898==="candy"?_0x3642f5["ControllerConst"]?.["CandyShop"]:_0x3642f5["ControllerConst"]?.["RefreshmentShop"]),_0x2f91d6=_0x484e0f?.["getCraftItemWorkStationId"]?.(_0x14c268);return!!((_0x2f91d6 !== undefined)&&_0x2f91d6!==null&&_0x2f91d6!== false&&_0x484e0f?.["CraftData"]?.["stations"]?.[_0x2f91d6]?.["auto"]);}if((_0xb5f898 === "aquaSculpture")){const _0x76be83=_0x3642f5['GF']?.["aquaSculptureHouseController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["AquaSculptureHouse"]),_0x9ac0b6=_0x76be83?.["getAquaSculptureModel"]?.()||_0x3642f5['GF']?.["aquaSculptureHouseModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["AquaSculptureHouse"]);return!!_0x9ac0b6?.["getAutoById"]?.(_0x14c268);}if((_0xb5f898 === "doll")){const _0x53c7fc=_0x3642f5['GF']?.["dollShopController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["DollShop"]),_0x4e9048=_0x53c7fc?.["dollShopModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["DollShop"]),_0xf90caa=_0x4e9048?.["dollUserData"]?.['id2item']?.[_0x14c268]||_0x4e9048?.["getUserData"]?.(_0x14c268);return!!(_0xf90caa&&(_0xf90caa['isAuto']?_0xf90caa["isAuto"]():(_0xf90caa["auto"] == -0xb32+0xe29+-0x2f6)));} }}catch(_0x53b684){}return false; }}function _0xbb0f10(_0x33ffa1,_0x130914){const _0xa1d41f={_0x324c23:0x2df};const _0x1255f4={};_0x1255f4["BAfvs"]="trackRef";const _0x229f8b=_0x1255f4,_0x41c567=_0x130914?.["itemId"]||_0x130914?.['id']||_0x130914,_0x4a35df=_0x3642f5["ControllerConst"];try{if(_0x33ffa1==="dessert"||_0x33ffa1==_0x4a35df?.["DessertShop"])_0x3642f5['App']["ControllerManager"]["applyFunc"](_0x4a35df?.["DessertShop"],_0x3642f5["DessertShopConst"]?.["AUTO_MAKE_ON_OFF"],_0x41c567,_0x130914?.['sceneId']||-0xa7a+-0x25a9+0x3023, false);else{if(_0x33ffa1==="refreshment"||(_0x33ffa1 === "candy")){const _0x313b26=_0x33ffa1==='candy'?_0x3642f5['GF']?.["candyShopController"]:_0x3642f5['GF']?.["refreshmentShopController"],_0xac89fd=_0x313b26?.["refreshmentShopModel"],_0xaa0674=_0xac89fd?.["getCraftItemWorkStationId"]?.(_0x41c567);if(_0xaa0674!==undefined&&(_0xaa0674 !== null)&&_0xaa0674!== false&&_0xac89fd?.["CraftData"]?.["stations"]?.[_0xaa0674])_0xac89fd["CraftData"]["stations"][_0xaa0674]["auto"]= false,_0x313b26["onAutoMakeOnOff"](_0x41c567, false,0x15*-0x30+-0x9*-0x191+0x3*-0x363);else{if(_0xac89fd?.["CraftData"]?.["stations"])for(const _0x43717d in _0xac89fd["CraftData"]["stations"]){if(_0xac89fd["CraftData"]['stations'][_0x43717d]?.["auto"]){{ _0xac89fd["CraftData"]["stations"][_0x43717d]['auto']= false,_0x313b26?.["sendAutoCraft"]?.( false,Number(_0x43717d)); }}}}}else{if(_0x33ffa1==="aquaSculpture"||_0x33ffa1==_0x4a35df?.["AquaSculptureHouse"]){const _0x4235e7=_0x3642f5['GF']?.["aquaSculptureHouseController"],_0xfcbc82=_0x4235e7?.["getAquaSculptureModel"]?.()||_0x3642f5['GF']?.["aquaSculptureHouseModel"];if(_0xfcbc82?.["getAutoById"]?.(_0x41c567))_0x4235e7?.["onAutoMakeOnOff"]?.(_0x41c567);}else{if((_0x33ffa1 === "doll")||(_0x33ffa1 == _0x4a35df?.['DollShop'])){const _0x3ffc99=_0x3642f5['GF']?.["dollShopController"]?.["dollShopModel"]?.["getUserData"]?.(_0x41c567);if(!_0x3ffc99||_0x3ffc99["isAuto"]?.())_0x3642f5['App']["ControllerManager"]["applyFunc"](_0x4a35df?.['DollShop'],_0x3642f5["DollShopConst"]?.["AUTO_CHANGE"],_0x41c567);}else{if(_0x33ffa1==="aqua"||_0x33ffa1==_0x4a35df?.["AquaShop"])_0x3642f5["App"]["ControllerManager"]["applyFunc"](_0x4a35df?.['AquaShop'],_0x3642f5["AquaShopConst"]?.["AUTO_MAKE_ON_OFF"],_0x41c567,_0x130914?.["sceneId"]||0x2*-0x2f2+0x1a34+-0x14*0x104, false);else(_0x33ffa1==="beauty"||(_0x33ffa1 == _0x4a35df?.["BeautyShop"]))&&_0x3642f5["App"]["ControllerManager"]["applyFunc"](_0x4a35df?.["BeautyShop"],_0x3642f5["BeautyShopConst"]?.["AUTO_MAKE_ON_OFF"],_0x41c567,_0x130914?.["sceneId"]||-0x6e6*0x2+-0x5*-0x556+-0xce2, false);}}}}}catch(_0x48f653){_0x15c622("يجب شراء المبنى 🛑!",'warning',0x13*0x1+-0xa9b+0x1e10, true);}}function _0xa8c0a9(_0x20bda9,_0x5b7606,_0x4088f5){const _0x38c4ba={_0x4b12d7:0x59ae,_0x1ba545:0x3c69},_0x20fdad={_0x32adc2:0x1f0},_0x8ef54a={_0x1001b9:0x23b};const _0x55466e=_0x462295();let _0x15e7ff=null,_0x2ac6d6=null;for(const _0x4736cf in _0x55466e){if(!_0x55466e[_0x4736cf]["completed"]&&((_0x55466e[_0x4736cf]["itemId"] == _0x5b7606)||_0x55466e[_0x4736cf]["productId"]==_0x5b7606||(_0x4736cf == _0x5b7606))){_0x15e7ff=_0x4736cf,_0x2ac6d6=_0x55466e[_0x4736cf];break;}}if(!_0x2ac6d6)return;_0x4088f5!==undefined&&_0x4088f5!==null&&((_0x20bda9 === 'beauty')||(_0x20bda9 === "aqua")||(_0x20bda9 === "dessert"))&&(_0x2ac6d6["sceneId"]=_0x4088f5);_0x2ac6d6["current"]=(_0x2ac6d6["current"]||-0x1520+0x2*-0xc5b+0x2dd6*0x1)+(0x2*0xe87+-0x1*-0x196f+-0x367c);if((_0x2ac6d6["current"] >= _0x2ac6d6["target"])){_0x2697e2[_0x2ac6d6["itemId"]]= true;if(_0x2ac6d6["productId"])_0x2697e2[_0x2ac6d6["productId"]]= true;_0xbb0f10(_0x2ac6d6['shopId']||_0x20bda9,_0x2ac6d6),_0x2ac6d6["completed"]= true,_0x2ac6d6["completedAt"]=Date['now'](),_0x2ac6d6["seen"]= false;const _0x158e84="done_"+_0x2ac6d6["itemId"]+'_'+Date["now"](),_0x237c2b={..._0x2ac6d6};_0x55466e[_0x158e84]=_0x237c2b,delete _0x55466e[_0x15e7ff],_0x187499(_0x55466e),setTimeout(()=>{_0x3b1163(_0x2ac6d6["shopId"]||_0x20bda9,_0x2ac6d6["itemId"])&&_0xbb0f10(_0x2ac6d6["shopId"]||_0x20bda9,_0x2ac6d6);}, 0x2a1*-0x7+-0x3d*0x49+0x24c6);const _0x39e581=("⏱️ مدير التصنيع: تم اكتمال (")["concat"](_0x2ac6d6["target"],") وتم إيقاف التلقائي لـ ")["concat"](_0x2ac6d6["name"]||'العنصر'," بنجاح!");_0x15c622(_0x39e581,"success",-0x1c4b*-0x2+-0x4135+-0x377f*-0x1, true, true);}else _0x187499(_0x55466e);document["getElementById"]("lq_drawer_overlay")&&_0x27f06a(_0x48e712);}function _0x57a605(_0x9029b1){const _0x3640d9=_0x3642f5["SpecialMoId"],_0x40ba72=_0x3642f5["GameGridData"],_0x30057c=_0x3642f5["App"]?.["ControllerManager"];const _0x37456f=_0x3642f5["ControllerConst"],_0x578d7a={};_0x578d7a["dessert"]=[_0x3640d9?.["DessertShop"],_0x37456f?.["DessertShop"],_0x3642f5["DessertShopConst"]?.["OPEN"]];_0x578d7a["refreshment"]=[_0x3640d9?.["RefreshmentShop"]],_0x578d7a["candy"]=[_0x3640d9?.["CandyShop"]],_0x578d7a["aquaSculpture"]=[_0x3640d9?.["AquaSculptureHouse"],_0x37456f?.["AquaSculptureHouse"],_0x3642f5["CommonShopConst"]?.["OPEN"]],_0x578d7a["doll"]=[_0x3640d9?.["DollShop"],_0x37456f?.["DollShop"],_0x3642f5["DollShopConst"]?.["OPEN"]],_0x578d7a["aqua"]=[_0x3640d9?.["AquaShop"],_0x37456f?.["AquaShop"],_0x3642f5["AquaShopConst"]?.["OPEN"]],_0x578d7a["beauty"]=[_0x3640d9?.["BeautyShop"],_0x37456f?.["BeautyShop"],_0x3642f5["BeautyShopConst"]?.["OPEN"]];const _0x1c8e7e=_0x578d7a,_0x3e4485=_0x1c8e7e[_0x9029b1];if(!_0x3e4485)return;const _0x49a73a=_0x3e4485[-0x856+-0xd0d+-0x447*-0x5],_0x29acc8=_0x49a73a&&(_0x40ba72?.["getMO"]?.(_0x49a73a)||_0x40ba72?.["getMOInAllSceneAndShopStreet"]?.(_0x49a73a))||null;if(_0x9029b1==="refreshment")_0x3642f5['GF']?.["refreshmentShopController"]?.["onOpen"]?.(_0x29acc8);else{if(_0x9029b1==="candy")_0x3642f5['GF']?.["candyShopController"]?.["onOpen"]?.(_0x29acc8);else _0x3e4485[-0x1d*0x75+-0x231b+0x305d*0x1]&&_0x3e4485[0x170e+0x2d4*-0xd+0xdb8]&&((_0x30057c?.["applyFunc"]?.(_0x3e4485[-0x2*-0xd09+-0x925*-0x3+-0x3580],_0x3e4485[-0x2128+0x3*0x8c9+0x6cf],_0x29acc8)));}}function _0x37a1e(){const _0x4cd558={_0x2b606f:0xf0};if(document["getElementById"]("lq_styles"))return;const _0x4f6fe8=document["createElement"]("style");_0x4f6fe8['id']="lq_styles",_0x4f6fe8["textContent"]=["#lq_fab{position:fixed;bottom:8px;left:10px;width:60px;height:36px;border-radius:10px;background:#ffffb9;border:1px solid #777;box-shadow:0 6px 18px rgba(0,0,0,0.35);cursor:pointer;z-index:999998;display:flex;justify-content:center;font-size:25px;user-select:none;}","#lq_fab:hover{background:#6cff00;border:1px solid #ffff00;}","#lq_fab:active{transform:scale(0.95);}","#lq_fab_badge{position:absolute;top:-9px;right:-9px;background:#972b00;color:#ffffff;font-size:11px;font-weight:bold;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,0.3);}","#lq_fab_badge.lq_badge_alert{background:#e53935;}","#lq_drawer_overlay{position:absolute;top:75px;left:5px;z-index:999999;font-family:'Alexandria',sans-serif;}","#lq_drawer{background:linear-gradient(to top,rgb(255,241,187) 0%,rgb(255,255,255) 100%);border:1px inset #1d0505;border-radius:15px;width:495px;max-width:95vw;max-height:85vh;padding:12px;box-shadow:0 0 20px rgba(0,0,0,0.4);position:relative;color:#2c251e;display:flex;flex-direction:column;box-sizing:border-box;}",".lq_drawer_header{display:flex;align-items:center;justify-content:space-between;padding-bottom:8px;border-bottom:1px dashed #ccc;margin-bottom:8px;}",".lq_drawer_title{font-size:17px;font-weight:bold;display:flex;gap:5px;align-items:flex-start;flex-direction:column;color:#972b00;}",".lq_drawer_sub{font-size:12px;color:#972b00;align-items:center;font-weight:600;}","#lq_drawer_close{width:55px;height:33px;border-radius:8px;background:#ffffff;border:1px solid #777;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#e94b4b;font-size:14px;transition:0.2s;}","#lq_drawer_close:hover{background:#ff4d4d;color:#fff;border-color:#b30000;}",".lq_tabs{display:flex;justify-content:space-around;margin-bottom:8px;border-bottom:2px solid #ddd;flex:0 0 auto;direction:rtl;gap:4px;}",".lq_tab{font-family:'Alexandria',sans-serif;flex:1;padding:7px 4px !important;cursor:pointer !important;background:none !important;border:none !important;font-weight:bold !important;color:#555 !important;transition:0.3s !important;border-bottom:3px solid transparent !important;font-size:12.5px !important;box-shadow:none !important;display:flex;align-items:center;justify-content:center;gap:5px;}",".lq_tab:hover{color:#4a2c06 !important;}",".lq_tab.active,.lq_tab_active{color:#972b00 !important;border-bottom:3px solid #972b00 !important;background:rgba(255,255,255,0.5) !important;}",".lq_tab_badge{background:#e53935;color:#fff;font-size:10px;font-weight:bold;padding:1px 6px;border-radius:10px;line-height:1.2;}",".lq_drawer_list{padding:8px;max-height:505px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:0;flex:1 1 auto;border:0.7pt solid #0000004f;border-radius:12px;background:#0000001c;direction:ltr;}",".lq_drawer_list::-webkit-scrollbar{width:6px;height:4px;}",".lq_drawer_list::-webkit-scrollbar-track{background:transparent;}",".lq_drawer_list::-webkit-scrollbar-thumb{background:#f2d871;border-radius:4px;border:.2px solid #999898ab;}",".lq_empty{text-align:center;padding:25px 10px;color:#777;font-size:13px;font-weight:bold;direction:rtl;}",".lq_guide_box{background:#fffef5;border:none;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;direction:rtl;text-align:right;}",".lq_guide_title{font-size:13px;font-weight:700;color:#972b00;display:flex;align-items:center;gap:4px;}",".lq_guide_desc{font-size:11px;color:#666;line-height:1.4;}",".lq_guide_step{font-size:11px;color:#4a2c06;padding-right:4px;line-height:1.5;}",".lq_guide_shops_title{font-size:11px;font-weight:700;color:#7a582e;margin-top:4px;}",".lq_guide_tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;}",".lq_tag{background:#fdf2cf;border:1px solid #e2cb92;color:#6d4814;padding:8px 10px;border-radius:5px;font-size:10px;font-weight:600;cursor:pointer;transition:0.15s;}",".lq_tag:hover{background:#fae092;border-color:#b58a36;}",".lq_op_card{display:flex;align-items:center;background:rgb(255 255 255);border:1px solid #999;border-radius:8px;padding:8px;gap:8px;box-sizing:border-box;transition:border-color 0.2s;direction:ltr;}",".lq_op_card:hover{outline:0.5px solid #00000050;}",".lq_card_done{border-color:#999;background:#f9fff9;}",".lq_card_infinite{border-color:#b0bec5;background:#fbfdfe;}",".lq_op_icon{width:45px;height:45px;object-fit:contain;background:#fff;border-radius:8px;padding:1px 5px;flex-shrink:0;filter:contrast(1.1);}",".lq_op_info{flex:1;min-width:0;}",".lq_op_name{font-size:13px;font-weight:bold;color:#972b00;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",".lq_op_shop{font-size:11px;color:rgb(0,95,156);margin-bottom:4px;}",".lq_op_bar_wrap{width:100%;height:7px;background:rgb(215 215 215 / 25%);border-radius:4px;overflow:hidden;margin-bottom:3px;border:1px solid #999;}",".lq_op_bar{height:100%;background:linear-gradient(90deg,#5bc836,#85e042);border-radius:4px;transition:width .3s;}",".lq_op_bar.lq_stopped{background:linear-gradient(90deg,#e6a100,#f7cf47);}",".lq_op_bar.lq_bar_inf{background:linear-gradient(90deg,#0288d1,#29b6f6);width:100%;}",".lq_op_progress_row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;}",".lq_op_progress_txt{font-size:11px;color:#555;font-weight:600;}",".lq_op_status{font-size:11px;font-weight:700;}",".lq_op_status.lq_status_warn{color:#b36200;}",".lq_op_status.lq_status_ok{color:#2e7d32;}",".lq_op_actions{display:flex;flex-direction:column;gap:5px;flex-shrink:0;}",".lq_btn{font-family:'Alexandria',sans-serif;padding:4px 8px;border-width:0.1pt 0.1pt 3px;border-style:solid;border-color:rgba(0,0,0,0.72);border-radius:6px;cursor:pointer;font-weight:bold;font-size:11px;transition:0.1s;white-space:nowrap;text-align:center;}",".lq_btn:hover{border-color:brown !important;filter:brightness(1.1) !important;}",".lq_btn:disabled{opacity:0.6;cursor:not-allowed;}",".lq_btn_blue{background:rgb(189,224,254);color:rgb(0,95,156);}",".lq_btn_green{background:rgb(198,239,198);color:rgb(0,97,0);}",".lq_btn_red{background:#ffcdd2;color:#b71c1c;}",".lq_btn_orange{background:#ffe0b2;color:#b36200;}",".lq_btn_sm{padding:4px 14px;font-size:10px;border-radius:5px;}",".lq_preset_btn{width:40px;height:25px;font-size:15px;display:inline-flex;align-items:center;justify-content:center;padding:0;}","#lq_overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.65);z-index:9999999;display:flex;align-items:center;justify-content:center;direction:rtl;font-family:'Alexandria',sans-serif;}","#lq_modal{background:linear-gradient(to top,rgb(250 242 211) 0%,rgb(255,255,255) 100%);border:1px inset #1d0505;border-radius:15px;width:370px;max-width:92vw;padding:8px 10px 8px;box-shadow:0 0 20px rgba(0,0,0,0.4);position:relative;color:#2c251e;box-sizing:border-box;}","#lq_close{position:absolute;top:10px;right:10px;width:50px;height:25px;border-radius:8px;background:#ffffff;border:1px solid #777;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#e94b4b;font-size:14px;transition:0.2s;}","#lq_close:hover{background:#ff4d4d;color:#fff;border-color:#b30000;}",".lq_header{display:flex;align-items:center;gap:10px;margin-bottom:12px;border-bottom:1px dashed #ccc;padding-bottom:8px;flex-direction:row-reverse;}",".lq_icon{width:50px;height:50px;object-fit:contain;background:#fff;border:1px solid #ddd;border-radius:8px;padding:2px;}",".lq_info{flex:1;}",".lq_title{font-size:14px;font-weight:700;color:#972b00;margin-bottom:2px;}",".lq_subtitle{font-size:11px;color:#777;}",".lq_current_progress{background:#e5ffdd;border:1px solid #c6efce;color:#006100;padding:5px 8px;border-radius:6px;font-size:11px;margin-bottom:10px;text-align:center;font-weight:bold;}",".lq_row{display:flex;flex-direction:column;gap:5px;padding:10px 20px;margin:5px 0 10px;border-radius:7px;background:rgb(255 255 175);border:1px solid #777;box-sizing:border-box;}",".lq_qty_inp{background:#fffbee;border:1px solid rgba(17,24,39,0.5019607843);color:#333;padding:4px 6px;border-radius:5px;width:60px;text-align:center;font-family:'Alexandria',sans-serif;font-size:13px;font-weight:bold;}",".lq_qty_rng{flex:1;cursor:pointer;accent-color:#972b00;margin:0 4px;min-width:50px;}",".lq_divider{display:flex;align-items:center;margin:8px 0;color:#888;font-size:11px;}",".lq_divider::before{content:'';flex:1;border-bottom:1px dashed #ccc;}",".lq_divider::after{content:'';flex:1;border-bottom:1px dashed #ccc;}",".lq_divider:not(:empty)::before{margin-left:.7em;}",".lq_divider:not(:empty)::after{margin-right:.7em;}","@keyframes lqPulse{0%{transform:scale(1);}50%{transform:scale(1.18);}100%{transform:scale(1);}}","@keyframes lqInfFlow{0%{background-position:0% 50%;}100%{background-position:100% 50%;}}"]["join"]('\x0a'),document["head"]["appendChild"](_0x4f6fe8);}function _0x75bc5d(){const _0x5bab3={_0x298d96:0x28c};if(document["getElementById"]("lq_fab"))return;_0x37a1e();const _0x26beab=document["createElement"]("div");_0x26beab['id']="lq_fab",_0x26beab["title"]="مدير التصنيع",_0x26beab["innerHTML"]="⏱️<span id=\"lq_fab_badge\">0</span>";document["body"]["appendChild"](_0x26beab),_0x26beab["onclick"]=()=>_0x27f06a();_0x58ab22();}function _0x58ab22(){const _0x536e8={_0x33ed45:0x230};{ const _0xf30bba=document["getElementById"]('lq_fab'),_0x30cc71=document["getElementById"]("lq_fab_badge");if(!_0xf30bba||!_0x30cc71)return;const _0x5be63e=_0x462295(),_0xebc979=Object["values"](_0x5be63e),_0x45560c=_0xebc979["filter"](_0x263711=>!_0x263711["completed"]),_0x22bc98=_0x45560c["length"],_0x45a915=_0xebc979["filter"](_0x33fcd4=>_0x33fcd4["completed"]&&!_0x33fcd4["seen"])['length'],_0x3ac480=_0x22bc98>0x73*-0x13+0x26*-0x47+0x1313||(_0x45a915 > -0x59*-0x14+0xa2d+-0x1121*0x1);_0xf30bba["style"]["display"]=_0x3ac480?"flex":"none";if(_0x45a915>0xef*0x6+-0x344*-0x2+-0xc22)_0x30cc71["textContent"]=_0x45a915,_0x30cc71["style"]["display"]="flex",_0x30cc71["className"]="lq_badge_alert";else _0x22bc98>0x10*0x1a3+0x2054+0x2*-0x1d42?(_0x30cc71["textContent"]=_0x22bc98,_0x30cc71["style"]["display"]="flex",_0x30cc71["className"]=''):_0x30cc71['style']['display']="none"; }}let _0x48e712="scheduled",_0x732270=null;function _0x27f06a(_0x255344){const _0x3b5bed={_0x3ddab2:0x1f5},_0xe8074d={_0x352337:0x69e2,_0x9a4486:0x343f,_0x156757:0x8ec9},_0x31805e={_0x23fbd4:0x2afa,_0x5a218a:0x3428,_0x31e1fe:0x97d5},_0x15a7f6={_0x162697:0x9207,_0x49709f:0x191b},_0x406e72={_0x318e24:0xd6a,_0x1899ec:0x7894,_0x37c5e7:0x3d5d,_0x5ad137:0x665f,_0x12c59b:0x7b69},_0x3b9b2d={_0x74cbad:0x8c8a,_0x21c21b:0x4da4,_0x56b7bc:0x5809,_0x4d4b57:0xab3,_0x50776a:0x2c89,_0x329ced:0x9a53,_0x12f614:0x1f00,_0x27be46:0x2598,_0x1f58ee:0x2271,_0x19f837:0x7cbb,_0x5b5c31:0x246},_0x49b789={_0x3ae4d5:0x2c},_0x5422c4={_0x619dd8:0x7f},_0xbbeab0={_0xa63cdb:0x42e1,_0x24c565:0x86b4},_0x5736f0={_0x3f55e6:0x1b71},_0x5f4641={_0x437fd7:0x66a9,_0x13c2f9:0x816,_0x1e5c31:0x2f5e,_0x553d5a:0x2791},_0x2e7df9={_0x2f83d7:0x71d8,_0xd4a5da:0x10a,_0x3f7755:0x1d97,_0x485144:0x4b6c,_0x2a6f11:0x82f5,_0x48dba1:0x33cf,_0x13bc3f:0x1cd3,_0x462af2:0x389c,_0x48bdbc:0x8485,_0x1e2d45:0x8d77,_0x438620:0x94a,_0x1cd950:0x7247,_0x4882a8:0x9fdb,_0x47ae97:0x6c23,_0xc60449:0x4fc2,_0x48e06c:0x5258,_0x529cb0:0x3e89,_0x3177ab:0x729c,_0x2fcfce:0xa923,_0xe22b3e:0x218c,_0x32b5fb:0x6ccd,_0x298eaa:0xa193,_0x30b522:0x68de,_0x57f612:0x3273,_0x235ccd:0x1e4a,_0x39ae96:0x155e,_0x5bef56:0x2dff,_0x46c1a3:0x6fab,_0x4d2ea2:0x69a1,_0x2ef291:0x2ba3,_0x275e66:0x729c,_0x47e5fc:0x4066,_0x8af2dc:0xb949,_0x2ab768:0x39f4,_0x6e375d:0x66d8,_0x629e17:0x1db3,_0x4d14a8:0x6eb,_0x558d28:0x4408,_0x2f7079:0x385b,_0x95a955:0x71d8,_0x2ef1d7:0xae54,_0x1de202:0x71d8,_0x613b03:0x2cb2,_0x48edae:0x531d,_0xd2e81a:0x9dc0,_0x2cadbc:0x96a5,_0xee79c8:0x13ad,_0x24aa1b:0x9bd7,_0x5140c2:0x7f7f,_0x2475aa:0xdbe1,_0x3c9055:0x8549,_0x5726f2:0x4514,_0x2a18ad:0xbbd4,_0xefe673:0x5fc0,_0x11c411:0x5c87,_0xb89b8e:0x1a5a,_0x4b19db:0x7590,_0x19e0dd:0x8d13,_0x3f1d93:0x1d97,_0x324c40:0x657f,_0x5677b8:0x71d8,_0x59cbd9:0x8663,_0xf231ad:0x28bf,_0x4ec29d:0x8549,_0x466cd3:0xb26,_0x3af1e5:0x2a57,_0x5f2c6f:0xa014,_0x3cd63a:0x71d8,_0x55b011:0x8efb,_0x5067eb:0x729c,_0x4c6f3c:0x5109,_0xb20b2e:0x733f,_0x11bd4f:0x71d8,_0x4bb02c:0x3100,_0xaf3a90:0x9a9b,_0x3ed178:0x9363,_0x358a7a:0x71d8,_0x4a2de8:0x8652,_0x14c69c:0x7364,_0x13d99a:0x4cc6,_0x2c6b57:0x81f9,_0x13c07d:0x8cdc,_0x8c6b4a:0x510a,_0x52c56f:0x9ad0,_0x31077d:0xacc3,_0x57e3a9:0x65c8,_0x270acd:0x6b70,_0x5dff31:0x6286,_0x230c53:0x3b38,_0x2a7658:0x8415,_0x5d59d8:0x8121,_0xfbe167:0x557d,_0x10270f:0x13a9,_0x20c220:0xa077,_0x309892:0x624e,_0xf83cf8:0x7dee},_0x4b5047={_0x213d3e:0xa5},_0x38eec2={_0x141c18:0x29e9,_0x5aa937:0x38f4,_0x3c2fd2:0x3a2e,_0x5eec61:0x59c6,_0x15bc00:0x2230,_0xd1230a:0x4e4,_0x4fa524:0x2a9,_0x1e6842:0x1923,_0x1c0684:0x404,_0x4e08a0:0xddb,_0x17fd9d:0xa5a,_0x57bf4d:0x6623,_0x1ffb37:0x72b7,_0x2b5e23:0x1db3,_0x3c3048:0xab57,_0x4e5a67:0x26a0,_0x152bdc:0x8565,_0x42d468:0xfbd,_0x68e265:0x670e,_0x29be68:0x339a,_0x57f9b8:0x6c3e,_0x3c426b:0x1f43,_0x1b58da:0x869b,_0x3cca6f:0x2e5,_0x41b900:0x1984,_0x192ce2:0x51e9,_0x446fe2:0x72b8,_0x34168a:0x3618,_0x3b0764:0x69be,_0x21f8c2:0x72b7,_0x4c129a:0x3eac,_0x299ec4:0x1e65,_0xf121c2:0x55dd,_0x2bdcf6:0x946b,_0x100edd:0x31b2,_0x5a8aa2:0x87a2,_0xe24da5:0xf00,_0x2fc801:0x6cc3,_0x105b27:0x709d,_0x388af0:0x9a3b,_0xcbecd6:0x1da6,_0x4f9796:0x2404,_0x249ff3:0x295f,_0x122046:0xa9f9,_0x96f56a:0x5efb,_0x22e0b2:0x72b7,_0x341061:0x3215,_0x3a939a:0x98cf,_0xe2b1c6:0x9220,_0x149bef:0x72b8,_0x43a790:0x6a7d,_0x35ca66:0x4c1d,_0xf567bf:0x6155,_0xbf1388:0x6532,_0x688988:0x433a,_0x42f98d:0x57a0,_0x358ff8:0x72b7,_0x222df9:0x2bf6,_0x279d0f:0x7a0a,_0x4a14ec:0x57b7,_0x2ab703:0x4dcf,_0x5a8420:0xa32b,_0x560e26:0x52c2,_0x389fdc:0xb390,_0xb5ae7e:0x9235,_0x4bb0c3:0x3e14,_0xd2ef29:0x7f67,_0x5aa043:0xa360,_0x18bf8e:0x6664,_0x478736:0xa3b4,_0x5bd93a:0x7564,_0x4dbf41:0x72b7,_0x22a868:0x74ae,_0x2b4b41:0x7b42,_0x248a92:0x5b02,_0x3cceca:0x733e,_0x464176:0x95dc,_0x29ae0a:0x205a,_0x27d0f5:0x916d,_0x706ff6:0x2148,_0x2a1bc0:0x8bd5,_0x1ecff8:0x631c,_0x5956fb:0x5ec7,_0x296930:0xaff3,_0x369741:0x34ee,_0x11ba54:0x857,_0x75e480:0x49b8,_0x429347:0x4afd,_0xb99176:0x1db2,_0x3ad4f2:0x19bd,_0x22befc:0x4b1f,_0x5e9416:0x72b8,_0x7fc2e1:0x5d54,_0x154481:0x72b7,_0xa7509c:0xa2be},_0x276f97={_0x2aac14:0x546c,_0x59fae0:0x7413,_0x1f510d:0xa16a,_0x3d8709:0x274e,_0x165e9a:0x5b96,_0x2dc040:0x3453,_0x3cc3f7:0x3eb1,_0x5bd8e8:0x2164,_0x6035d5:0x60fc,_0x4b4ff6:0x1f0e,_0x508e5f:0x331a,_0x437ccb:0x3557,_0x1b6bbb:0x21ed,_0x419d19:0x9e8,_0x14ff5c:0x299,_0x2c74cd:0x8eee,_0x250d84:0x61b5,_0x4b3b31:0x845d,_0x411797:0x6e0f,_0x59d6b7:0x86b3,_0x2a06af:0x7488,_0x2b5a37:0x914,_0xbf8f83:0x3be2,_0x1ae651:0x5347,_0x4be8cf:0x1f83,_0x1ae740:0x24a9,_0x5a2360:0x37a0,_0x104221:0x7645,_0x30c862:0x747a,_0x4e2278:0x7413,_0x5a7029:0x25fe,_0x5b56d6:0x4341,_0x2bf1d7:0x9b4f,_0x38c92c:0x7488,_0x46d295:0x5595,_0x41ebc3:0x7488,_0x56320e:0x8f63,_0x431adc:0x16e5,_0x562dec:0x3c26,_0x56e658:0x6b19,_0x5aa339:0x6d3c,_0x2c5798:0x3787,_0x56f345:0x7488,_0x18d0f5:0x6f08,_0x1948cf:0x6d36,_0x3c2580:0x7601,_0x4648e7:0xae1c,_0x4b1aa0:0x9af0,_0x5ad881:0x759b,_0x3cddfe:0x7550,_0x12fa0a:0x1de9,_0x35fee0:0x29df,_0x15d882:0x725b,_0x1e0af1:0x80be,_0x36d8eb:0x97c7,_0x3517ac:0x2cc4,_0x5dbaeb:0xaf8a,_0x49c099:0x874e,_0x5684af:0x725b,_0x1557a6:0x3ef2,_0x2d2784:0x6b8e,_0x498a28:0x7488,_0x4120cb:0x3f41,_0x56bebf:0x4b6d,_0x569cb1:0x24fc,_0x58466d:0x672b,_0x2966e1:0x228f,_0x473280:0xac99,_0x2ff308:0x4e94,_0x5619f7:0x126e,_0x212744:0x3fe3,_0x334d18:0xa073,_0x1a2c3d:0x637c,_0x3a44d4:0x7147,_0x2699de:0x1f83,_0x387da5:0x4148,_0x5aadd8:0x491b,_0x546361:0x4575,_0x2ab2a4:0xa51c,_0x2a6ab8:0xbd79,_0x308e98:0x4550,_0x31d010:0x7aee,_0x1d472b:0xe2b,_0x4ac0d7:0x7f64,_0x245cfa:0x5344,_0x3e84f3:0x46ca,_0x3ac27f:0x25fb,_0x5a884d:0xb4cf,_0x585e56:0x2c0e},_0x4b4ca3={'YstUh':"url_scan",'kUhsI':"materials",'sOswA':function(_0x51095a,_0x524adf){return _0x51095a===_0x524adf;},'onHDY':".lq_op_status",'LYBus':"lq_status_ok",'fDPOf':"HQZha",'SyPhs':'data-id','DgAaT':function(_0x1a6a07,_0x44fea1){return _0x1a6a07===_0x44fea1;},'yQlyf':'XRvMq','imMaw':function(_0x25e57c,_0x1fd67d){return _0x25e57c(_0x1fd67d);},'bAatF':function(_0x538c22,_0x1dacee,_0x519eb4){return _0x538c22(_0x1dacee,_0x519eb4);},'XSrbL':function(_0x32935a){return _0x32935a();},'mIcYd':"completed"};_0x37a1e();if(_0x255344)_0x48e712=_0x255344;document["getElementById"]("lq_drawer_overlay")?.["remove"]();const _0x1ce6b5=_0x462295(),_0x4d4f41=Object["entries"](_0x1ce6b5),_0x406124=_0x4d4f41["filter"](([_0x54c0c8,_0x150437])=>!_0x150437["completed"]),_0xc9e70a=_0x4d4f41["filter"](([_0x557be3,_0x4b83d1])=>_0x4b83d1["completed"])["sort"]((_0x380cc9,_0xa93f74)=>(_0xa93f74[0x485+-0x60f+0x18b]["completedAt"]||0x245+0xbc+-0x301)-(_0x380cc9[0x7*-0x360+-0x22b7*0x1+-0xe96*-0x4]["completedAt"]||-0x54*0x4d+0x1098+0x2e4*0x3)),_0x3c9548=_0x501afe(),_0x129cc3=_0x3c9548["filter"](_0x430ae2=>!_0x406124["some"](([_0x1c4b84,_0x24dccf])=>_0x24dccf["itemId"]==_0x430ae2['itemId'])),_0x46d375=_0x406124["length"],_0x1a25ce=_0x129cc3["length"],_0x3ced64=_0xc9e70a["length"],_0x49409a=_0xc9e70a['filter'](([_0x542b4a,_0x2e0506])=>!_0x2e0506["seen"])['length'];_0x48e712==="completed"&&_0x49409a>-0x633+-0x157*-0xd+-0xb38&&(_0xc9e70a["forEach"](([_0x5edf10,_0x470a11])=>{const _0x2c4a11={_0x505750:0x111};_0x470a11["seen"]= true;}),_0x187499(_0x1ce6b5),_0x58ab22());let _0x1971a0='';if(_0x48e712==="scheduled")_0x406124["length"]===-0x11*-0x1d6+0x5*-0x39a+-0xd34?_0x1971a0="\n                        <div class=\"lq_guide_box\">\n                            <div class=\"lq_guide_title\">💡 كيفية تشغيل مدير التصنيع</div>\n                            <div class=\"lq_guide_desc\">لا توجد عمليات تصنيع نشطة حالياً. يمكنك بدء التصنيع التلقائي بكل سهولة:</div>\n                            <div class=\"lq_guide_step\">1. افتح أي متجر من المتاجر المدعومة.</div>\n                            <div class=\"lq_guide_step\">2. اضغط على زر التشغيل التلقائي (تشغيل) بجانب أي وصفة.</div>\n                            <div class=\"lq_guide_step\">3. حدد الكمية المستهدفة واضغط تأكيد لمتابعة الإنتاج تلقائياً.</div>\n                            <div class=\"lq_guide_shops_title\">🏪 المتاجر المدعومة (اضغط للفتح):</div>\n                            <div class=\"lq_guide_tags\">\n                                <span class=\"lq_tag\" data-shop=\"dessert\">🍰 الحلويات</span>\n                                <span class=\"lq_tag\" data-shop=\"refreshment\">🥤 العصائر</span>\n                                <span class=\"lq"+("_tag\" data-shop=\"candy\">🍬 الحلوى</span>\n                                <span class=\"lq_tag\" data-shop=\"aquaSculpture\">🐬 المنحوتات</span>\n                                <span class=\"lq_tag\" data-shop=\"doll\">🧸 الدمى</span>\n                                <span class=\"lq_tag\" data-shop=\"aqua\">🫧 المتجر المائي</span>\n                                <span class=\"lq_tag\" data-shop=\"beauty\">💄 التجميل</span>\n                            </div>\n                        </div>\n                    "):_0x1971a0=_0x406124['map'](([_0x17a936,_0x431d4b])=>{const _0x24c6e6=_0x431d4b['current']||0x80a+-0x35+-0x191*0x5,_0x9c127b=_0x431d4b['target']||0xd08*0x2+-0x6be+-0x5*0x3dd;const _0x4f91f5=Math["min"](-0xd*0x185+-0x59*-0x34+0x211*0x1,Math["round"](_0x24c6e6/_0x9c127b*(0x62b*-0x1+-0x1d75+-0x1202*-0x2))),_0x1297ed=_0x53d028(_0x431d4b);const _0x339504=_0x421382(_0x431d4b);return("\n                            <div class=\"lq_op_card\" id=\"lq_card_")["concat"](_0x17a936,"\">\n                                ")['concat'](_0x1297ed?("<img class=\"lq_op_icon\" src=\"")["concat"](_0x1297ed,"\" alt=\"\">"):"<div class=\"lq_op_icon\" style=\"display:flex;align-items:center;justify-content:center;font-size:22px\">⏱️</div>","\n                                <div class=\"lq_op_info\">\n                                    <div class=\"lq_op_name\">")["concat"](_0x431d4b["name"]||'عنصر',"</div>\n                                    <div class=\"lq_op_shop\">")['concat'](_0x431d4b['shopName']||"متجر التصنيع","</div>\n                                    <div class=\"lq_op_bar_wrap\">\n                                        <div class=\"lq_op_bar ")['concat'](_0x339504["stopped"]?"lq_stopped":'',"\" style=\"width: ")['concat'](_0x4f91f5,"%\"></div>\n                                    </div>\n                                    <div class=\"lq_op_progress_row\">\n                                        <div class=\"lq_op_progress_txt\">الإنتاج: ")["concat"](_0x24c6e6,'\x20من\x20')["concat"](_0x9c127b,"</div>\n                                        <div class=\"lq_op_status ")['concat'](_0x339504["stopped"]?"lq_status_warn":"lq_status_ok",'\x22>')["concat"](_0x339504["reason"],"</div>\n                                    </div>\n                                </div>\n                                <div class=\"lq_op_actions\">\n                                    <button type=\"button\" class=\"lq_btn lq_btn_red lq_btn_sm lq_op_stop_btn\" data-id=\"")["concat"](_0x17a936,"\" data-shop=\"")['concat'](_0x431d4b["shopId"],"\">إيقاف ✕</button>\n                                    <button type=\"button\" class=\"lq_btn lq_btn_blue lq_btn_sm lq_op_search_btn\" data-id=\"")["concat"](_0x17a936,"\">بحث 🔍</button>\n                                </div>\n                            </div>\n                        ");})['join']('');else{if((_0x48e712 === "infinite"))"hEsBU"==="hEsBU"?_0x129cc3['length']===-0x1*0x1727+-0xdc4+-0x24eb*-0x1?_0x1971a0="<div class=\"lq_empty\">لا توجد عمليات تعمل بالوضع التلقائي</div>":_0x1971a0=_0x129cc3["map"](_0xe4fea1=>{const _0x2daccb=_0x53d028(_0xe4fea1);const _0x1a69f6=_0x421382(_0xe4fea1),_0x121fe2=_0xe4fea1["itemId"];return("\n                            <div class=\"lq_op_card lq_card_infinite\" id=\"lq_inf_card_")["concat"](_0x121fe2,"\">\n                                ")["concat"](_0x2daccb?("<img class=\"lq_op_icon\" src=\"")["concat"](_0x2daccb,"\" alt=\"\">"):"<div class=\"lq_op_icon\" style=\"display:flex;align-items:center;justify-content:center;font-size:22px\">♾️</div>","\n                                <div class=\"lq_op_info\">\n                                    <div class=\"lq_op_name\">")["concat"](_0xe4fea1['name']||"عنصر","</div>\n                                    <div class=\"lq_op_shop\">")["concat"](_0xe4fea1['shopName']||"متجر التصنيع","</div>\n                                    <div class=\"lq_op_bar_wrap\">\n                                        <div class=\"lq_op_bar lq_bar_inf\"></div>\n                                    </div>\n                                    <div class=\"lq_op_progress_row\">\n                                        <div class=\"lq_op_progress_txt\" style=\"color:#0288d1;font-weight:bold;\">غير محدود</div>\n                                        <div class=\"lq_op_status ")['concat'](_0x1a69f6["stopped"]?"lq_status_warn":"lq_status_ok",'\x22>')["concat"](_0x1a69f6["reason"],"</div>\n                                    </div>\n                                </div>\n                                <div class=\"lq_op_actions\">\n                                    <button type=\"button\" class=\"lq_btn lq_btn_orange lq_btn_sm lq_inf_set_qty_btn\" data-id=\"")['concat'](_0x121fe2,"\" data-shop=\"")["concat"](_0xe4fea1["shopId"],"\">🎯 تحديد كمية</button>\n                                    <button type=\"button\" class=\"lq_btn lq_btn_red lq_btn_sm lq_inf_stop_btn\" data-id=\"")['concat'](_0x121fe2,"\" data-shop=\"")['concat'](_0xe4fea1["shopId"],"\">إيقاف ✕</button>\n                                    <button type=\"button\" class=\"lq_btn lq_btn_blue lq_btn_sm lq_op_search_btn\" data-id=\"")["concat"](_0x121fe2,"\">بحث 🔍</button>\n                                </div>\n                            </div>\n                        ");})["join"](''):(_0x2b2977=0x2*0x36d+0x23a7+-0x2711,_0xd4320f=_0x48aac9?-0xf47+0x259c*0x1+-0x13df*0x1:-0x132*-0x7+-0x608*0x1+-0x26);else{if(_0xc9e70a["length"]===0x10*0x112+0x8f3*0x4+0x11a4*-0x3){{ _0x1971a0="<div class=\"lq_empty\">لا توجد عمليات تصنيع تم إنجازها حتى الآن</div>"; }}else _0x1971a0=_0xc9e70a["map"](([_0x574389,_0x49dd5a])=>{const _0x2e810c=_0x53d028(_0x49dd5a);return("\n                            <div class=\"lq_op_card lq_card_done\" id=\"lq_card_")["concat"](_0x574389,"\">\n                                ")['concat'](_0x2e810c?("<img class=\"lq_op_icon\" src=\"")["concat"](_0x2e810c,"\" alt=\"\">"):"<div class=\"lq_op_icon\" style=\"display:flex;align-items:center;justify-content:center;font-size:22px\">⏱️</div>","\n                                <div class=\"lq_op_info\">\n                                    <div class=\"lq_op_name\">")['concat'](_0x49dd5a["name"]||"عنصر","</div>\n                                    <div class=\"lq_op_shop\">")["concat"](_0x49dd5a["shopName"]||"متجر التصنيع","</div>\n                                    <div class=\"lq_op_bar_wrap\">\n                                        <div class=\"lq_op_bar\" style=\"width: 100%; background: linear-gradient(90deg, #2e7d32, #4caf50);\"></div>\n                                    </div>\n                                    <div class=\"lq_op_progress_row\">\n                                        <div class=\"lq_op_progress_txt\" style=\"color:#2e7d32;font-weight:bold;\">✓ مكتمل (")['concat'](_0x49dd5a["target"]," من ")["concat"](_0x49dd5a["target"],")</div>\n                                        <div class=\"lq_op_status lq_status_ok\">")["concat"](_0x1e43a8(_0x49dd5a["completedAt"]),"</div>\n                                    </div>\n                                </div>\n                                <div class=\"lq_op_actions\">\n                                    <button type=\"button\" class=\"lq_btn lq_btn_red lq_btn_sm lq_op_del_btn\" data-id=\"")['concat'](_0x574389,"\">حذف ✕</button>\n                                    <button type=\"button\" class=\"lq_btn lq_btn_blue lq_btn_sm lq_op_search_btn\" data-id=\"")["concat"](_0x574389,"\">بحث 🔍</button>\n                                </div>\n                            </div>\n                        ");})["join"]('');}}const _0x1755d1=document["createElement"]("div");_0x1755d1['id']="lq_drawer_overlay",_0x1755d1["innerHTML"]=("\n                <div id=\"lq_drawer\">\n                    <div class=\"lq_drawer_header\">\n                        <div class=\"lq_drawer_title\">\n                            <div>⏱️ مــديــــر الــــتــــصنـــيــع</div>\n                            <div class=\"lq_drawer_sub\">العمليات النشطة: ")["concat"](_0x46d375+_0x1a25ce," | المكتملة: ")["concat"](_0x3ced64,"</div>\n                        </div>\n                        <button id=\"lq_drawer_close\" type=\"button\" title=\"إغلاق\">✕</button>\n                    </div>\n                    <div class=\"lq_tabs\">\n                        <button type=\"button\" class=\"lq_tab ")["concat"]((_0x48e712 === "scheduled")?"lq_tab_active":'',"\" id=\"lq_tab_scheduled\">\n                            ⚡ مجدول (")['concat'](_0x46d375,")\n                        </button>\n                        <button type=\"button\" class=\"lq_tab ")["concat"](_0x48e712==="infinite"?"lq_tab_active":'',"\" id=\"lq_tab_infinite\">\n                            ♾️ تلقائي (")['concat'](_0x1a25ce,")\n                        </button>\n                        <button type=\"button\" class=\"lq_tab ")["concat"](_0x48e712==="completed"?"lq_tab_active":'',"\" id=\"lq_tab_completed\">\n                            ✓ مكتمل (")["concat"](_0x3ced64,")\n                            ")["concat"](_0x49409a>-0x271*-0x5+0x49d*-0x3+0x2*0xd1&&_0x48e712!=="completed"?("<span class=\"lq_tab_badge\">")["concat"](_0x49409a,"</span>"):'',"\n                        </button>\n                    </div>\n                    <div class=\"lq_drawer_list\">\n                        ")['concat'](_0x1971a0,"\n                    </div>\n                    ")["concat"](_0x48e712==="scheduled"&&_0x46d375>0x17*-0x55+0x155b+-0xdb8?"<button type=\"button\" id=\"lq_stop_all_scheduled\" class=\"lq_btn lq_btn_red\" style=\"width:100%;height:32px;font-size:12px;margin-top:10px;\">🛑 إيقاف جميع العمليات المجدولة</button>":'',"\n                    ")["concat"](_0x48e712==="infinite"&&_0x1a25ce>0x140a+0x648+-0x1a52?"<button type=\"button\" id=\"lq_stop_all_infinite\" class=\"lq_btn lq_btn_red\" style=\"width:100%;height:32px;font-size:12px;margin-top:10px;\">🛑 إيقاف جميع العمليات التلقائية</button>":'',"\n                    ")["concat"]((_0x48e712 === "completed")&&_0x3ced64>0xe9b*0x1+-0x2f*0xc1+-0x7c*-0x2b?"<button type=\"button\" id=\"lq_clear_completed\" class=\"lq_btn lq_btn_blue\" style=\"width:100%;height:32px;font-size:12px;margin-top:10px;\">🗑️ مسح سجل المكتملات</button>":'',"\n                </div>\n            "),document["body"]["appendChild"](_0x1755d1),clearInterval(_0x732270),_0x732270=setInterval(()=>{if(!document["getElementById"]("lq_drawer_overlay")){clearInterval(_0x732270);return;}if(_0x48e712==="scheduled"){const _0x5e6b96=_0x462295();for(const [_0x523b5f,_0x12305b]of Object["entries"](_0x5e6b96)){if(_0x12305b["completed"])continue;const _0x15134b=document["getElementById"]("lq_card_"["concat"](_0x523b5f));if(!_0x15134b)continue;const _0x4b8fa1=_0x421382(_0x12305b),_0x36d258=_0x15134b["querySelector"](".lq_op_status"),_0x4fc60c=_0x15134b["querySelector"](".lq_op_bar");_0x36d258&&(_0x36d258["textContent"]=_0x4b8fa1["reason"],_0x36d258["className"]=("lq_op_status ")["concat"](_0x4b8fa1["stopped"]?"lq_status_warn":"lq_status_ok")),_0x4fc60c&&("OYFJo"!=="GWtZf"?_0x4fc60c["className"]=("lq_op_bar ")["concat"](_0x4b8fa1["stopped"]?"lq_stopped":''):_0x369c81=BUOAvn["sOswA"](_0x5165c4,_0x250914));}}else _0x48e712==='infinite'&&_0x129cc3["forEach"](_0xa14e33=>{const _0x52b0c8=document["getElementById"](("lq_inf_card_")["concat"](_0xa14e33['itemId']));if(!_0x52b0c8)return;const _0x1cca39=_0x421382(_0xa14e33),_0x226064=_0x52b0c8["querySelector"](".lq_op_status");_0x226064&&(_0x226064["textContent"]=_0x1cca39['reason'],_0x226064["className"]=("lq_op_status ")['concat'](_0x1cca39["stopped"]?"lq_status_warn":"lq_status_ok"));});},-0x2*-0x379+-0x18d1+0x15c7);const _0x3bb040=()=>{const _0x13dd04={_0x8612a3:0x174};if(_0x4b4ca3["fDPOf"]==="HQZha")clearInterval(_0x732270),_0x1755d1["remove"]();else return;};_0x1755d1["querySelector"]("#lq_drawer_close")["onclick"]=_0x3bb040,_0x1755d1["onclick"]=_0x4a931e=>{if(_0x4a931e["target"]===_0x1755d1)_0x3bb040();},_0x1755d1["querySelector"]("#lq_tab_scheduled")["onclick"]=()=>_0x27f06a("scheduled"),_0x1755d1["querySelector"]("#lq_tab_infinite")['onclick']=()=>_0x27f06a("infinite"),_0x1755d1["querySelector"]("#lq_tab_completed")['onclick']=()=>_0x27f06a("completed"),_0x1755d1["querySelectorAll"](".lq_op_stop_btn")["forEach"](_0x1b8346=>{const _0x287ae2={_0x5e1503:0xbff1,_0x53b9fb:0x960b,_0x848816:0x964f,_0xaa5932:0x49a5,_0x156a82:0x4435,_0x3a3dd3:0x5866,_0x4196b0:0x172a,_0x6d4e62:0x3a64};_0x1b8346["onclick"]=()=>{const _0x30addf=_0x1b8346["getAttribute"]("data-id"),_0x229d3c=_0x462295()[_0x30addf];if(_0x229d3c){if("QFToW"!=='QFToW')for(let _0x1e4372 in _0x12fb98["itemTypeCfg"]){let _0x55dc1f=_0x2befda["itemTypeCfg"][_0x1e4372];if(_0x50e89d["isArray"](_0x55dc1f))_0x55dc1f["forEach"](_0xfd27c5);}else _0x2697e2[_0x229d3c["itemId"]]= true,_0xbb0f10(_0x229d3c["shopId"],_0x229d3c),_0x4548df(_0x30addf),_0x58ab22(),_0x27f06a("scheduled");}};}),_0x1755d1["querySelectorAll"](".lq_inf_stop_btn")['forEach'](_0x56ecb5=>{const _0x29071a={_0x44f4fb:0x3462,_0x5691bc:0x7b6a,_0xfd86ac:0x73fe,_0x540b55:0x47b9},_0x1ef208={_0x3c275d:0x46};('psTNR' === "cRrjF")?_0x24574b="<button type=\"button\" class=\"am-btn am-btn-green\" id=\"AM_MODAL_SEND_BTN\" disabled style=\"width:100%;padding:7px;font-size:12px;opacity:0.4;cursor:not-allowed;\" title=\"تم إهداء هذا الكرت\">إهداء الكرت 🎁 (تم الإرسال)</button>":_0x56ecb5["onclick"]=()=>{const _0x50c206=_0x56ecb5["getAttribute"]("data-id"),_0x3b6e13=_0x56ecb5["getAttribute"]("data-shop");const _0x361b11=_0x129cc3['find'](_0x36dc00=>_0x36dc00["itemId"]==_0x50c206);_0x361b11&&(_0x2697e2[_0x361b11['itemId']]= true,_0xbb0f10(_0x3b6e13,_0x361b11),_0x58ab22(),setTimeout(()=>_0x27f06a("infinite"),0x1ff3*0x1+0x6c+-0x1f33));};}),_0x1755d1["querySelectorAll"](".lq_inf_set_qty_btn")["forEach"](_0x15f551=>{const _0x3c51e0={_0x1d88a1:0x4abb,_0xf21d37:0x29f1,_0xbd2a6d:0x75d0},_0x2e01f8={_0x2b1816:0x10f},_0x25fe3f={};_0x25fe3f['lrpUo']="data-id";const _0x52d52a=_0x25fe3f;_0x15f551["onclick"]=()=>{const _0x9d5e62={_0x183996:0x6cc},_0x26f7a5={_0x200075:0x8c};const _0x4a504e={'TwEtV':function(_0x58d148,_0x1f6939){return _0x58d148(_0x1f6939);}},_0x49b64f=_0x15f551["getAttribute"](_0x52d52a["lrpUo"]);const _0x5ddbaa=_0x129cc3["find"](_0x6856bc=>_0x6856bc["itemId"]==_0x49b64f);if(!_0x5ddbaa)return;_0x3474f9({'shopId':_0x5ddbaa["shopId"],'shopName':_0x5ddbaa["shopName"],'itemId':_0x5ddbaa["itemId"],'productId':_0x5ddbaa["productId"],'sceneId':_0x5ddbaa["sceneId"],'productName':_0x5ddbaa["name"],'materials':_0x5ddbaa["materials"],'onConfirm':_0x374bf8=>{_0x670b4e(_0x5ddbaa['itemId'],{'shopId':_0x5ddbaa["shopId"],'shopName':_0x5ddbaa['shopName'],'itemId':_0x5ddbaa["itemId"],'productId':_0x5ddbaa["productId"],'sceneId':_0x5ddbaa["sceneId"],'name':_0x5ddbaa['name'],'target':_0x374bf8,'current':0x0,'materials':_0x5ddbaa["materials"]});_0x27f06a("scheduled");},'onAuto':()=>{_0x27f06a("infinite");}});};}),_0x1755d1["querySelectorAll"](".lq_op_search_btn")['forEach'](_0x121edd=>{const _0x32719c={_0x34df15:0x482};_0x121edd["onclick"]=()=>{{ const _0x2fe1d3=_0x121edd["getAttribute"]("data-id"),_0x3fa8ee=_0x462295()[_0x2fe1d3]||_0x129cc3["find"](_0x499592=>_0x499592["itemId"]==_0x2fe1d3)||_0xc9e70a['find'](_0x10bd9d=>_0x10bd9d[0xe09*0x2+0x17e7+-0x33f9]==_0x2fe1d3||_0x10bd9d[-0x2458+-0x1c9a+0x40f3]["itemId"]==_0x2fe1d3)?.[-0x26de+-0x77b+0x2e5a];if(_0x3fa8ee)_0x496cb7(_0x3fa8ee); }};}),_0x1755d1["querySelectorAll"](".lq_op_del_btn")["forEach"](_0x3a1242=>{const _0x436635={_0x431174:0x6a0},_0x321c2c={_0x50fba9:0x5d4};_0x3a1242["onclick"]=()=>{if(_0x4b4ca3["yQlyf"]==="XRvMq"){const _0x49c438=_0x3a1242["getAttribute"]('data-id'),_0x2da0e2=_0x462295();delete _0x2da0e2[_0x49c438],_0x187499(_0x2da0e2),_0x58ab22(),_0x27f06a("completed");}else{const _0x352af1=_0x19326f["getCompleteDisplayItem"](_0x385c2b);if(_0x352af1)_0xd2384d=_0x352af1;}};});_0x1755d1["querySelectorAll"](".lq_tag[data-shop]")["forEach"](_0x36c265=>{const _0x250438={_0x5d4dc8:0x3179};_0x36c265["onclick"]=()=>{const _0x2d4ffb=_0x36c265["getAttribute"]("data-shop");_0x57a605(_0x2d4ffb);};});const _0x21eeff=_0x1755d1["querySelector"]("#lq_stop_all_scheduled");_0x21eeff&&(_0x21eeff['onclick']=()=>{const _0x290f18={_0x1e20f0:0x8e4c};const _0x1407b7={'gynlX':function(_0x473b58,_0x2042ec){return _0x473b58(_0x2042ec);}};{ const _0x3ac1a2=_0x462295();for(const _0x1e4427 in _0x3ac1a2){!_0x3ac1a2[_0x1e4427]["completed"]&&(_0x2697e2[_0x3ac1a2[_0x1e4427]["itemId"]]= true,_0xbb0f10(_0x3ac1a2[_0x1e4427]["shopId"],_0x3ac1a2[_0x1e4427]),delete _0x3ac1a2[_0x1e4427]);}_0x187499(_0x3ac1a2),_0x58ab22(),_0x27f06a("scheduled"); }});const _0x135876=_0x1755d1["querySelector"]("#lq_stop_all_infinite");if(_0x135876){{ _0x135876["onclick"]=()=>{_0x129cc3["forEach"](_0x20c783=>{_0x2697e2[_0x20c783["itemId"]]= true;_0xbb0f10(_0x20c783['shopId'], _0x20c783);});_0x58ab22(),setTimeout(()=>_0x27f06a("infinite"),0xa9*0xe+-0x216d+0x198d*0x1);}; }}const _0x107e02=_0x1755d1["querySelector"]("#lq_clear_completed");_0x107e02&&(_0x107e02["onclick"]=()=>{const _0x1ba36f=_0x462295();for(const _0x18f382 in _0x1ba36f){_0x1ba36f[_0x18f382]["completed"]&&delete _0x1ba36f[_0x18f382];}_0x187499(_0x1ba36f);_0x58ab22(),_0x27f06a("completed");});}function _0x3474f9(_0x1bf3fd){const _0x479d62={_0x7b58ec:0x48a},_0x5843ad={_0x580eb0:0x56ae},_0x2e301d={_0x511718:0x2fd},_0x22cdf8={_0x3bdb23:0x8c7e,_0x503603:0xb308,_0xe401f5:0x2524,_0x56b789:0xc96,_0x2135f8:0x6ab0,_0x4b485a:0x7758,_0x44c6d9:0xc96},_0x520a1f={_0x8ce342:0x228},_0x5623ba={_0x5d84d0:0x8949,_0x1d03f2:0x45ed},_0x5f9c39={_0x425e08:0x52a},_0x399cfb={};_0x399cfb['qZUKG']='EWSEf';const _0x1881f4=_0x399cfb;_0x37a1e(),document["getElementById"]("lq_overlay")?.["remove"]();const _0x3119cb=_0x462295()[_0x1bf3fd["itemId"]],_0x4b2387=!_0x3119cb?.["completed"]&&_0x3119cb?.["target"]?_0x3119cb["target"]:0x24ef+-0x4d5*-0x6+-0x41e3,_0x3b0ce3=_0x53d028(_0x1bf3fd),_0x362d80=document["createElement"]("div");_0x362d80['id']="lq_overlay",_0x362d80["innerHTML"]=("\n                <div id=\"lq_modal\">\n                    <button id=\"lq_close\" type=\"button\" title=\"إغلاق\">✕</button>\n                    <div class=\"lq_header\">\n                        ")["concat"](_0x3b0ce3?("<img class=\"lq_icon\" src=\"")["concat"](_0x3b0ce3,"\" alt=\"\">"):"<div class=\"lq_icon\" style=\"display:flex;align-items:center;justify-content:center;font-size:24px\">⏱️</div>","\n                        <div class=\"lq_info\">\n                            <div class=\"lq_title\">")["concat"](_0x1bf3fd["productName"]||"تشغيل تلقائي","</div>\n                            <div class=\"lq_subtitle\">")["concat"](_0x1bf3fd["shopName"]||"متجر التصنيع","</div>\n                        </div>\n                    </div>\n                    ")["concat"](_0x3119cb&&!_0x3119cb["completed"]?("<div class=\"lq_current_progress\">الإنتاج الحالي: ")['concat'](_0x3119cb["current"]||0x3e1+-0x2e2+0x3*-0x55," من ")['concat'](_0x3119cb['target'],"</div>"):'',"\n                    <div class=\"lq_row\">\n                        <div style=\"display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px;\">\n                            <span style=\"font-weight:bold;color:#333;font-size:13px;white-space:nowrap;\">الكمية:</span>\n                            <div style=\"display:flex;gap:5px;align-items:center;justify-content:center;\">\n                                <button type=\"button\" class=\"lq_btn lq_btn_blue lq_preset_btn\" data-val=\"3\">3</button>\n                                <button type=\"button\" class=\"lq_btn lq_btn_blue lq_preset_btn\" data-val=\"5\">5</button>\n                                <button type=\"button\" class=\"lq_btn lq_btn_blue lq_preset_btn\" data-val=\"10\">10</button>\n                                <button type=\"button\" class=\"lq_btn lq_btn_blue lq_preset_btn\" data-val=\"20\">20</button>\n                            </div>\n                            <input type=\"number\" class=\"lq_qty_inp\" id=\"lq_qty_input\" min=\"1\" max"+("=\"99999\" value=\""))["concat"](_0x4b2387,"\">\n                        </div>\n                        <div style=\"width:100%;display:flex;flex-direction:column;gap:3px;\">\n                            <input type=\"range\" class=\"lq_qty_rng\" id=\"lq_qty_slider\" min=\"1\" max=\"100\" value=\"")['concat'](Math["min"](Math["max"](-0x1708+-0xdf*0x28+0x39e1,_0x4b2387),0x14d3+-0x1cc2+-0x1*-0x853),"\" style=\"width:100%;margin:0;\">\n                            <div style=\"display:flex;justify-content:space-between;font-size:10px;color: #972b00;font-weight:600;padding:0 2px;\"><span>1</span><span>25</span><span>50</span><span>75</span><span>100</span></div>\n                        </div>\n                    </div>\n                    <button type=\"button\" id=\"lq_confirm_btn\" class=\"lq_btn lq_btn_green\" style=\"width:100%;height:32px;font-size:12.5px;margin-bottom:6px;\">⚡ تشغيل بالكمية المحددة</button>\n                    <div class=\"lq_divider\">أو</div>\n                    <button type=\"button\" id=\"lq_auto_btn\" class=\"lq_btn lq_btn_blue\" style=\"width:100%;height:30px;font-size:12px;\">♾️ تشغيل تلقائي بدون حد</button>\n                </div>\n            "),document["body"]["appendChild"](_0x362d80);const _0x2139dd=_0x362d80["querySelector"]("#lq_qty_input"),_0x4e3492=_0x362d80["querySelector"]("#lq_qty_slider");_0x4e3492&&_0x2139dd&&(_0x4e3492["oninput"]=()=>{const _0x368ad5={_0x4b7d76:0x558};_0x2139dd["value"]=_0x4e3492["value"];},_0x2139dd["oninput"]=()=>{const _0x368f1e={_0x2e48ec:0x14e},_0x502ae2=parseInt(_0x2139dd["value"])||-0xb32*0x1+-0x1dd9+0x290b;if(_0x502ae2>=-0x1316+-0x636*0x4+0x2bef&&_0x502ae2<=-0x1*-0x8a5+0x16f8+-0x1f39)_0x4e3492["value"]=_0x502ae2;}),_0x362d80["querySelectorAll"](".lq_preset_btn")["forEach"](_0x7f4d1e=>{const _0x47fba0={_0x390b45:0x37};const _0x28561a={};_0x28561a['lsFgM']="UDknR";const _0x575935=_0x28561a;if('ajXbA'===_0x1881f4["qZUKG"])return;else _0x7f4d1e['onclick']=()=>{if('UDknR'===_0x575935["lsFgM"]){const _0x3d04aa=_0x7f4d1e["getAttribute"]('data-val');if(_0x2139dd)_0x2139dd["value"]=_0x3d04aa;if(_0x4e3492)_0x4e3492["value"]=_0x3d04aa;}else _0x6e10f8["tools"]["pickaxe"]= true,_0xf942f5["tools"]["explosive"]= true,_0x1e14d7["tools"]["tnt"]= true;};}),_0x362d80["querySelector"]("#lq_close")["onclick"]=()=>_0x362d80["remove"](),_0x362d80['onclick']=_0x4fa65c=>{if((_0x4fa65c["target"] === _0x362d80))_0x362d80['remove']();},_0x362d80["querySelector"]("#lq_confirm_btn")["onclick"]=()=>{const _0x1c8a67=Math["max"](0xd79+0x1*-0x7a+-0xcfe,parseInt(_0x2139dd["value"])||0x1453+-0x173d+0x2eb*0x1);_0x362d80['remove']();_0x1bf3fd["onConfirm"](_0x1c8a67);},_0x362d80["querySelector"]("#lq_auto_btn")["onclick"]=()=>{const _0x1a8e8f={_0x3475e0:0x248};_0x362d80["remove"](),_0x1bf3fd["onAuto"]();},_0x2139dd["focus"](),_0x2139dd['select']();}function _0x2d5e6a(_0xcd3d02,_0x394cf0,_0x2c6bb1,_0x3d4616){const _0x4ee538={_0x3aec63:0x342},_0x2057d6={_0x32d32a:0x7124,_0x2556b9:0x5465},_0x378ab3={_0x28d2f3:0x193};if(_0xcd3d02["imgLock"]&&_0xcd3d02["imgLock"]["visible"])return _0x3d4616["call"](_0xcd3d02);const _0x2697cd=_0x3642f5["CandyShopItem"]&&_0xcd3d02 instanceof _0x3642f5["CandyShopItem"]||(_0xcd3d02["refreshmentShopController"] === _0x3642f5['GF']?.["candyShopController"]),_0x5316fd=_0x2697cd?'candy':_0x394cf0,_0x35d8f2=_0x2697cd?"متجر الحلوى":_0x2c6bb1,_0x8bb0c4=_0xcd3d02["configData"]||_0xcd3d02["data"]?.["configData"]||_0xcd3d02["itemData"]?.["configData"]||_0xcd3d02["dollItemConfig"]||_0xcd3d02["getConfig"]?.(),_0xe25e19=_0xcd3d02['itemId']||_0xcd3d02["getItemId"]?.()||_0x8bb0c4?.['id'],_0x2705ff=_0x8bb0c4?.["product"]||_0x1ed490(_0xe25e19)?.["product"]||_0xe25e19;const _0x2976c9=_0xcd3d02['data']?.["productName"]||_0xcd3d02["getProductName"]?.()||_0xcd3d02["getItemName"]?.()||_0x3642f5["Config"]?.["Store_GetItemData"]?.(_0x2705ff)?.["name"]||_0x8bb0c4?.["name"]||"عنصر",_0x156d46=_0x8bb0c4?.["materials"],_0x3c8b91=_0xcd3d02["sceneId"]||_0xcd3d02["data"]?.['sceneId']||0x2d7*-0xb+0xd7e*0x2+0x441;_0x3474f9({'shopId':_0x5316fd,'shopName':_0x35d8f2,'itemId':_0xe25e19,'productId':_0x2705ff,'sceneId':_0x3c8b91,'productName':_0x2976c9,'materials':_0x156d46,'onConfirm':_0x199800=>{const _0x2a6132={_0xee0784:0xc9};_0x670b4e(_0xe25e19,{'shopId':_0x5316fd,'shopName':_0x35d8f2,'itemId':_0xe25e19,'productId':_0x2705ff,'sceneId':_0x3c8b91,'name':_0x2976c9,'target':_0x199800,'current':0x0,'materials':_0x156d46});_0x3d4616["call"](_0xcd3d02),setTimeout(()=>_0x3a4c56(_0xcd3d02,_0xe25e19,_0x5316fd),0x1*-0x146d+0x1f33+-0xa62*0x1),setTimeout(()=>_0x3a4c56(_0xcd3d02,_0xe25e19,_0x5316fd),0x120a*0x1+-0x1f56+0x4f4*0x3);},'onAuto':()=>{delete _0x2697e2[_0xe25e19],_0x4548df(_0xe25e19),_0x3d4616["call"](_0xcd3d02),setTimeout(()=>_0x3a4c56(_0xcd3d02,_0xe25e19,_0x5316fd), 0x4*-0x1a9+0x24f3+0xcf*-0x25);setTimeout(()=>_0x3a4c56(_0xcd3d02,_0xe25e19,_0x5316fd), 0x1173*-0x1+0x153e+-0x23b);}});}function _0x3a4c56(_0x473b5c,_0x3994c1,_0x4cbd77){const _0xe21b7f={_0xa3b603:0xe0},_0x5e0d29={_0x3e740f:0x228},_0x587021=_0x473b5c["btnAutoOn"]||_0x473b5c["onGroup"];if(!_0x587021||!_0x3642f5["egret"]?.["GlowFilter"])return;const _0x5a5def=_0x462295()[_0x3994c1];if(_0x5a5def&&!_0x5a5def["completed"])_0x587021["filters"]=[new _0x3642f5[("egret")][("GlowFilt")+'er'](-0xf2f4d0+0x4539a0*0x1+-0x1*-0x157bc2f,-0x7*-0x346+-0xb70*0x1+-0xb79*0x1,0x6a6+-0x2e*0x56+-0x2*-0x46c,-0xa69*0x1+-0x10eb*0x1+0x1b5e,0x3*0x795+-0x2c*-0x13+0x19ff*-0x1)];else _0x587021["visible"]||_0x3b1163(_0x4cbd77,_0x3994c1)?_0x587021["filters"]=[new _0x3642f5['egret'][("GlowFilt")+'er'](0x45b46+-0x2f95+-0x1a2e0,-0x1d8d+-0x218e+0xe*0x482,0x10dc+0x1e2+-0x12b4,-0x3b*-0x2e+-0x19*0x19+-0x81f,-0x8*0xe+-0x214e+-0x10e1*-0x2)]:_0x587021["filters"]=null;}function _0x1b8e65(_0x1ec7bc,_0x5d58ee,_0x2a6ce8,_0x52ccaa){const _0xea7ff1={_0x587a2e:0x383},_0x1a46a6={_0x39d055:0x3c43},_0x4428a9={_0x3a892f:0x13b9,_0x5bfc4d:0x220a,_0x432708:0x7058},_0x41ca99={'QPImG':function(_0x313f95,_0x514fe0,_0x224947,_0x5278b3,_0x483f19){return _0x313f95(_0x514fe0,_0x224947,_0x5278b3,_0x483f19);},'RlbQY':function(_0x39f241,_0x4faeb1,_0x32e926,_0x4a79bb){return _0x39f241(_0x4faeb1, _0x32e926, _0x4a79bb);},'fdRQX':"ewvmV",'fKtzD':"tdwBj",'xuIib':function(_0x4724c8,_0x2c89a3){return _0x4724c8(_0x2c89a3);},'nKjqH':function(_0x4693e2,_0x5801ba,_0x2c309d,_0x2ab583){return _0x4693e2(_0x5801ba,_0x2c309d,_0x2ab583);}};if(!_0x1ec7bc||_0x1ec7bc["prototype"]["_lapqty_hooked"])return;_0x1ec7bc["prototype"]["_lapqty_hooked"]= true;const _0x2445f6=_0x1ec7bc["prototype"];const _0x2f4013=_0x2445f6["onOpenAuto"]||_0x2445f6["tapFun"];if(_0x2445f6["dataChanged"]){const _0x3d5efa=_0x2445f6["dataChanged"];_0x2445f6["dataChanged"]=function(){_0x3d5efa["apply"](this,arguments);if(!_0x2445f6["updateView"])_0x3a4c56(this,_0x52ccaa(this),_0x5d58ee);};}else{if(_0x2445f6["setDollItemConfig"]){const _0x3816cb=_0x2445f6["setDollItemConfig"];_0x2445f6["setDollItemConfig"]=function(){const _0x364096={_0x1b568e:0x94};_0x3816cb["apply"](this,arguments);_0x3a4c56(this, _0x52ccaa(this), _0x5d58ee);};}}if(_0x2445f6["updateView"]){const _0x1c567f=_0x2445f6["updateView"];_0x2445f6["updateView"]=function(){if(this["_in_uv"])return;this['_in_uv']= true;try{_0x1c567f['apply'](this,arguments),_0x3a4c56(this,_0x52ccaa(this),_0x5d58ee);}finally{this["_in_uv"]= false;}};}if(_0x2445f6["tapFun"])_0x2445f6['tapFun']=function(){const _0x5b73c9={_0x1e9ede:0x57d},_0x41f0f8=this["dollUserItem"];const _0xd0e030=_0x41f0f8&&(_0x41f0f8["isAuto"]?_0x41f0f8['isAuto']():_0x41f0f8["auto"]==-0x2*-0x136d+0x1*-0x14b3+0x1226*-0x1);if(!_0xd0e030)return _0x2d5e6a(this, _0x5d58ee, _0x2a6ce8, _0x2f4013);return _0x4548df(_0x52ccaa(this)),_0x3a4c56(this, _0x52ccaa(this), _0x5d58ee),_0x2f4013["call"](this);};else{_0x2445f6["onOpenAuto"]=function(){"ewvmV"!=="ewvmV"?(_0x2c3a50["useAllEnergy"]= true,_0xd345b9["maxEnergyToSpend"]=_0x2047a0["max"](0x12cd*-0x1+0xdef+0x542,_0x1b482b(_0x358c05()?.["energy"]))):_0x2d5e6a(this,_0x5d58ee,_0x2a6ce8,_0x2f4013);};const _0x2519a5=_0x2445f6["onCloseAuto"];_0x2445f6["onCloseAuto"]=function(){return _0x4548df(_0x52ccaa(this)),_0x3a4c56(this, _0x52ccaa(this), _0x5d58ee),_0x2519a5?.['call'](this);};}}_0x1b8e65(_0x3642f5["DessertShopItem"], "dessert", "متجر الحلويات", _0x3dcaa2=>_0x3dcaa2["data"]?.["configData"]?.['id']||_0x3dcaa2["configData"]?.['id']||_0x3dcaa2["itemId"]),_0x1b8e65(_0x3642f5["RefreshmentShopItem"], "refreshment", "متجر العصائر", _0x1a2b6c=>_0x1a2b6c['itemData']?.["configData"]?.['id']||_0x1a2b6c["data"]?.["configData"]?.['id']||_0x1a2b6c["configData"]?.['id']),_0x1b8e65(_0x3642f5["AquaSculptureHouseItem"],"aquaSculpture","متجر المنحوتات",_0x415cec=>_0x415cec["getConfig"]?.()?.['id']||_0x415cec["data"]?.['id']),_0x1b8e65(_0x3642f5["AquaSculptureMakeItem"],"aquaSculpture","متجر المنحوتات",_0x352dfb=>_0x352dfb["getItemId"]?.()),_0x1b8e65(_0x3642f5["DollShopMakeInfo"],'doll',"متجر الدمى",_0x176dc7=>_0x176dc7["dollItemConfig"]?.['id']),_0x1b8e65(_0x3642f5["AquaShopItem"],"aqua","المتجر المائي",_0x4830e7=>_0x4830e7["data"]?.["configData"]?.['id']||_0x4830e7["configData"]?.['id']||_0x4830e7["itemId"]),_0x1b8e65(_0x3642f5["BeautyShopItem"],"beauty","متجر التجميل",_0xfae1e2=>_0xfae1e2["data"]?.["configData"]?.['id']||_0xfae1e2["configData"]?.['id']||_0xfae1e2["itemId"]);if(_0x3642f5["DollShopController"]?.["prototype"]&&!_0x3642f5["DollShopController"]["prototype"]["_lapqty_make_hooked"]){_0x3642f5["DollShopController"]["prototype"]["_lapqty_make_hooked"]= true;const _0x5665a3=_0x3642f5["DollShopController"]["prototype"]["onMake"];_0x3642f5["DollShopController"]["prototype"]["onMake"]=function(_0x5a3e07,_0x4f4eee){if(_0x5a3e07&&_0x2697e2[_0x5a3e07])return;return _0x5665a3['apply'](this,arguments);};}if(_0x3642f5["RefreshmentShopController"]?.["prototype"]&&!_0x3642f5["RefreshmentShopController"]["prototype"]["_lapqty_automake_hooked"]){_0x3642f5["RefreshmentShopController"]["prototype"]["_lapqty_automake_hooked"]= true;const _0x386e98=_0x3642f5["RefreshmentShopController"]["prototype"]["_onAutoMake"];_0x3642f5["RefreshmentShopController"]["prototype"]["_onAutoMake"]=function(_0x1ce2d6,_0x5aa561){const _0x2b6964=_0x1ce2d6?.['id']||_0x1ce2d6;if(_0x2b6964&&_0x2697e2[_0x2b6964])return;return _0x386e98['apply'](this,arguments);};}if(_0x3642f5["DessertShopController"]?.["prototype"]&&!_0x3642f5["DessertShopController"]["prototype"]["_lapqty_automake_hooked"]){{ _0x3642f5["DessertShopController"]["prototype"]["_lapqty_automake_hooked"]= true;const _0x12ad23=_0x3642f5["DessertShopController"]["prototype"]["onAutoMake"];_0x3642f5["DessertShopController"]["prototype"]["onAutoMake"]=function(_0x5c9347,_0x171aba){const _0x29ca4b=_0x5c9347?.['id']||_0x5c9347?.["itemid"]||_0x171aba?.["itemid"]||_0x5c9347;if(_0x29ca4b&&_0x2697e2[_0x29ca4b])return;return _0x12ad23["apply"](this,arguments);}; }}if(_0x3642f5["BeautyShopController"]?.["prototype"]&&!_0x3642f5["BeautyShopController"]["prototype"]["_lapqty_automake_hooked"]){_0x3642f5["BeautyShopController"]["prototype"]["_lapqty_automake_hooked"]= true;const _0x4ae9ba=_0x3642f5["BeautyShopController"]["prototype"]["onAutoMake"];_0x3642f5["BeautyShopController"]["prototype"]["onAutoMake"]=function(_0x5a1a4b,_0x18bc2e){const _0x41bc6f={_0x386f48:0x1f9},_0x4c3e9c=_0x5a1a4b?.['id']||_0x5a1a4b?.['itemid']||_0x18bc2e?.["itemid"]||_0x5a1a4b;if(_0x4c3e9c&&_0x2697e2[_0x4c3e9c])return;return _0x4ae9ba["apply"](this,arguments);};}if(_0x3642f5["AquaShopController"]?.["prototype"]&&!_0x3642f5["AquaShopController"]["prototype"]["_lapqty_automake_hooked"]){{ _0x3642f5["AquaShopController"]["prototype"]["_lapqty_automake_hooked"]= true;const _0x4a49bd=_0x3642f5["AquaShopController"]["prototype"]["onAutoMake"];_0x3642f5["AquaShopController"]["prototype"]["onAutoMake"]=function(_0x3e8722,_0x3111b5){const _0xf1c821=_0x3e8722?.['id']||_0x3e8722?.["itemid"]||_0x3111b5?.["itemid"]||_0x3e8722;if(_0xf1c821&&_0x2697e2[_0xf1c821])return;return _0x4a49bd['apply'](this,arguments);}; }}if(_0x3642f5["AquaSculptureHouseController"]?.["prototype"]&&!_0x3642f5["AquaSculptureHouseController"]["prototype"]["_lapqty_make_hooked"]){_0x3642f5["AquaSculptureHouseController"]["prototype"]["_lapqty_make_hooked"]= true;const _0x3af1c0=_0x3642f5["AquaSculptureHouseController"]["prototype"]["make"];_0x3642f5["AquaSculptureHouseController"]["prototype"]["make"]=function(_0x19b9d4,_0x319c89){const _0x3e04ff=_0x19b9d4?.['id']||_0x19b9d4;if(_0x3e04ff&&_0x2697e2[_0x3e04ff])return;return _0x3af1c0['apply'](this,arguments);};}const _0x1a4d0b=[[_0x3642f5["DessertShopController"],"dessert","_onHarvest"],[_0x3642f5["RefreshmentShopController"],"refreshment","_onHarvest",_0x23d180=>_0x3642f5["CandyShopController"]&&_0x23d180 instanceof _0x3642f5["CandyShopController"]||_0x23d180===_0x3642f5['GF']?.["candyShopController"]?'candy':"refreshment"],[_0x3642f5["AquaSculptureHouseController"],"aquaSculpture","onHarvest"],[_0x3642f5["DollShopController"],"doll","onCollect"],[_0x3642f5["AquaShopController"],"aqua","_onHarvest"],[_0x3642f5["BeautyShopController"],"beauty","_onHarvest"]];_0x1a4d0b["forEach"](([_0x1697a6,_0xe11c75,_0x23b27b,_0x1183d4])=>{if(!_0x1697a6||_0x1697a6["prototype"]["_lapqty_hooked"])return;_0x1697a6["prototype"]["_lapqty_hooked"]= true;const _0x2feb93=_0x1697a6["prototype"][_0x23b27b];_0x1697a6["prototype"][_0x23b27b]=function(_0x5ae3d1){const _0x49a33f={};_0x49a33f["vfDFc"]=function(_0xe9b2d6,_0x2379a3){return _0xe9b2d6===_0x2379a3;};const _0x35c3aa=_0x49a33f;{ if(this["_in_harvest"])return _0x2feb93["apply"](this,arguments);this["_in_harvest"]= true;try{const _0x11e29b=_0x5ae3d1?.['id']||_0x5ae3d1;if(_0x11e29b)_0xa8c0a9(_0x1183d4?_0x1183d4(this):_0xe11c75, _0x11e29b, arguments[-0x2*-0x12b9+-0x116+0x245b*-0x1]);return _0x2feb93["apply"](this,arguments);}finally{this["_in_harvest"]= false;} }};});const _0x3f1c0f=_0x462295();let _0x1105e3= false;for(const _0x392cf4 in _0x3f1c0f){const _0x300be2=_0x3f1c0f[_0x392cf4];if(!_0x300be2["completed"]&&(_0x300be2["current"] >= _0x300be2['target'])){_0x2697e2[_0x300be2["itemId"]]= true,_0x300be2["completed"]= true,_0x300be2["completedAt"]=Date['now'](),_0x300be2["seen"]= false;const _0x5c9f0b="done_"+_0x300be2['itemId']+'_'+Date["now"](),_0x198e88={..._0x300be2};_0x3f1c0f[_0x5c9f0b]=_0x198e88,delete _0x3f1c0f[_0x392cf4],_0x1105e3= true,setTimeout(()=>_0xbb0f10(_0x300be2["shopId"],_0x300be2),0x18ca+0x19*0xbd+-0x2b3f);}}if(_0x1105e3)_0x187499(_0x3f1c0f);_0x75bc5d(),_0x29d0e4= true,(_0x4562ec||_0x5a78f1)&&_0x27f06a();}
+    function _0x4de83a(_0x10dcd3){const _0x149e81={_0x2c6414:0x4d17,_0x1b390d:0x6761,_0x441897:0xd870,_0x3b63c9:0x8bae,_0x50a043:0x4fdc,_0x2383b4:0x4cb2,_0xf8fd4f:0x68fd,_0x1e054f:0xa53f,_0x2aae50:0x32fc,_0x83ea8:0x2756},_0x5d2239={_0xde007f:0x2640,_0x1f33ff:0x56e0,_0x189b31:0x5f3f,_0xc2821a:0x11a7,_0x2319d7:0x8e2c,_0x3ab9a2:0x32c8,_0x15632b:0x3554,_0x3d1975:0xa07c,_0x41ce34:0x91e,_0x4dc920:0x923a,_0x412328:0x900a,_0x2b1cd7:0x94f9,_0x4a7911:0x45ce,_0x2a1c79:0x8d7e,_0xe1a5a2:0x41f7,_0x1b53ca:0x7c6f},_0x4e1b0c={_0x1f6383:0x74e0},_0x431300={_0x4a56df:0x438e},_0x300a1a={_0x8f0541:0x1cd},_0x1bb08f={_0x4c0bc5:0x8e7d,_0x5a5917:0x7032},_0x320eb3={_0x4eef58:0xcb8,_0x1f687c:0x4343,_0x299f5a:0x4cc0,_0x51bf46:0x4ea,_0x5c640a:0x5d08,_0x15a74a:0xa0de,_0x433618:0x72ab,_0x501f82:0x176c,_0x3b1713:0x937e,_0x2b727a:0x2f87,_0x6766c7:0x4d2c,_0x1a3269:0xa551,_0x1cfc85:0x629,_0xad0e62:0x7289,_0x274735:0xb63a,_0x2393da:0x8d21,_0xcef064:0x689d,_0x249eda:0x2c97,_0x2ba451:0x79,_0x362360:0x600b,_0x48b6e0:0x8558,_0x153b5b:0x56d4,_0x498351:0x4312,_0x5a1b69:0x5e93,_0x78f118:0x3cfc,_0x179005:0x84aa,_0x26673d:0x3791,_0x4e270b:0x235,_0x352064:0x4554,_0x91dddc:0x50a7,_0x2a985f:0x72ab,_0x9fe9d0:0x225f,_0x3737cf:0x85c7,_0x96375a:0x662e,_0x36c63a:0x3f20,_0x46f195:0x189c,_0x222385:0xb894,_0x2d5bb7:0x6f49,_0x22f0db:0x7255,_0x4f682e:0x70a0,_0x206d7a:0x532a,_0x49a682:0x879f,_0x23b442:0x3abc,_0x44be27:0x3ec3,_0x1ba656:0xa060,_0x3221ba:0x7176,_0x51eed8:0x72ab,_0x13e4a0:0x50a7,_0x5393b3:0x1453,_0x1632bc:0x1c71,_0x3257ed:0xa0dc,_0x35d55f:0x1b58,_0x505a2d:0x123b,_0xa3f701:0x1f0c,_0xfc92e:0x5884,_0x2baef9:0x6ba3,_0xc1016c:0x7947,_0x241b01:0x23ed,_0x5323b9:0xbc90,_0x383742:0x72ab,_0x30524b:0x1462,_0x245f56:0x5937,_0x2cd5cd:0x3448,_0x1c1f13:0x7176,_0x24057d:0xb237,_0x2b9490:0x5bb5,_0xfded48:0x4753,_0x26a3d8:0x958c,_0x164663:0x48cb,_0x34d93d:0x687c,_0x7ae534:0x551c,_0x19450f:0x16f3,_0x925f2a:0x2353,_0x255f54:0xa636,_0x16fa9e:0x98f6,_0x34e845:0x4b25,_0x297be0:0x618d,_0x41aeab:0x6d9c,_0x1cc383:0x8374,_0x621d1c:0xc67b,_0x13b4bc:0x78d3,_0x3962e8:0x13f3,_0x41cab3:0xff9,_0x4258ec:0x4d61,_0x45e827:0x9308,_0x1e1456:0x72ab,_0x49d419:0x72ab,_0x52b0f9:0xab1,_0x8dec0a:0x1060,_0x3ea378:0xb2a,_0xdf0ef6:0x9279,_0x2353c8:0x440a,_0x353579:0x3ac8,_0x24409f:0x200,_0x54bf8c:0x22a0,_0x4cd2ce:0x9caa,_0x23f359:0x7856,_0x52aa39:0x62b0,_0x4cb76a:0x4fdb,_0x43422a:0x7176,_0x21e93d:0x7e6b,_0x57a000:0x47a0,_0x4ec255:0x3ee4,_0x41144d:0x1297,_0x1da288:0x6f04,_0x2f4a73:0x72da,_0x52cc3e:0x7176,_0x463daa:0x9064,_0x370509:0x223b,_0x205fc3:0x7e34,_0x16a7da:0x6ccf,_0x12a871:0x33f0,_0x999165:0x6067,_0x3d89cc:0x64df,_0x18679d:0x214a,_0x231daf:0x3c39,_0x4c3e53:0x72ab,_0x50dbc6:0x776c,_0x14fe8e:0x41f8,_0x1c540f:0x8829,_0x1dd4ac:0x7176,_0x180fe5:0x45b,_0x176b46:0x417,_0x199018:0x3e3,_0x4db51c:0x8f2f,_0x102659:0x388b,_0x1a78f1:0x5873,_0x516201:0x803a,_0x5d4786:0x33f0,_0x10cf7c:0x7b4b,_0x1b645f:0x652b,_0x49b199:0x3c37,_0x47de9e:0xcddc,_0x132324:0x67b7,_0x497d91:0x72ab,_0x4f5f6d:0xa538,_0x32d86b:0x31f8,_0x4523d6:0xa129,_0x10e0a8:0x14d4,_0x538cd7:0x5724,_0xa57eca:0x5442,_0xc943f3:0x4b0e,_0x5756c1:0x5578,_0x1db6c9:0x8dc5,_0x3c3d79:0x3b22,_0x1ec06b:0x5dc,_0x362f2f:0x4ff3,_0x3b9749:0x6829,_0x235174:0x3852,_0xe472ea:0xb8d3,_0x481be0:0xadf8,_0x818f5b:0x72ab,_0x17cf2e:0x69f4,_0x2cc45f:0xc21,_0x2dd59b:0x4003,_0x3d38af:0x1350,_0x57cd0a:0x99df,_0xd7d953:0x6fdf,_0x43e381:0x6f41,_0x216b37:0x1ca3,_0x358371:0x169e,_0x534255:0x4de3,_0x210f6b:0x1efb,_0x3d2b9b:0x2310,_0x1dd1d0:0x8abf,_0x38f931:0xec6,_0x4c1f0e:0x4153,_0x460af1:0x50b1,_0x40e7c6:0x2969,_0x545ead:0x9f84,_0x18fe03:0x7b36,_0x19662a:0x8f28,_0x2167f0:0x7332,_0x40966d:0x1c90,_0x2111cb:0x5db1,_0x2ccdd2:0x7114,_0x2ab089:0x51b5,_0x1df6d1:0x480e,_0x406463:0x7cb4,_0x388c26:0x4b39,_0x964e26:0x9fb7,_0xeacaa4:0x84b2,_0x29b7e0:0x2a30,_0x1aef13:0x317c,_0x1b7d74:0x1734,_0x5de5b0:0x5707,_0x41aaf5:0xc32,_0xd54921:0x30ca,_0x5cd5d5:0x8897,_0x12c833:0x992f,_0x10cf1f:0x31ff,_0x22e4b4:0x6232,_0x4ee197:0x2bce,_0x44f77d:0xcbfd,_0x1ee814:0x99e5,_0x200778:0x73c3},_0x28dd12={_0x15991f:0x5342,_0x1d4df4:0xa19e,_0x1d86ac:0xc11a},_0x52532b={_0x24d259:0x772c,_0xae7787:0x7ac4},_0x49c1d5={_0x30249f:0xc4e2,_0x33e1b6:0x44ce,_0x2acce4:0x84e0},_0x450e64={_0xb1eef7:0x7fc2,_0x213e9d:0x7fc2},_0x2549df={_0x2f05e3:0x35a},_0x890cba={_0x41ef34:0x73a6,_0x5d8bbc:0x8a28,_0x15a232:0x6a30},_0x86a0a8={_0x43b8d1:0x2956,_0x14d1da:0x61fa,_0x23606f:0x56a9},_0x41a478={_0x56e1c6:0x337e},_0x3a8c67={_0x3afab8:0x3672,_0x2b3a93:0x3e8e,_0x22e5b4:0x53a,_0x2dc70b:0x6897,_0x778254:0x467e,_0x59c736:0x8fe5,_0xb7af88:0x8ff2,_0x3a0097:0x90d0,_0x42efe6:0x6e9e,_0x24021d:0x3b4c,_0x3260d7:0x7fd0,_0x50fa5b:0x6636,_0x4d0980:0x93dc,_0x39dbca:0x68ce,_0x3ab1e8:0x3556,_0x4c2d1e:0x596c,_0x34e6e1:0x6b97,_0x27623e:0x81b0,_0x1fdf14:0x7fd0,_0x1f3fc7:0x4bc4,_0x563a7f:0x1d36,_0x1ad327:0x362,_0x35f9ae:0xc86},_0x38af59={_0x594a34:0x74bd},_0x3b2aa7={_0x3731a1:0x4222,_0x56638c:0x9032,_0x148db1:0x3b95,_0x5e464a:0x3749,_0x57bc3e:0x3b22,_0x3ca04b:0x156,_0x5382d5:0x6af,_0xbc7abc:0x4b40,_0x29b682:0x67c7,_0x42b50f:0x5e1d,_0x34a1a2:0x2d40,_0x48a62b:0x5d9b,_0xcf75d:0x7263,_0x25fd39:0x97bd,_0x28f38a:0x8144,_0xeab8ab:0xae28,_0x335bfa:0x6a6b,_0xd25037:0x23e7},_0xc0ff98={_0xfc1da4:0x8362,_0xc70d9c:0x6c1c,_0x2f3bb0:0x745a,_0x38fd3b:0x54ec,_0x170e52:0x2daa,_0x4072f8:0xa3fe,_0x5402f1:0x8b32,_0x2eea18:0x2322},_0x2ffab2={_0x4e4208:0x570e,_0x10d9c9:0x94ef,_0x311bfb:0x5a79,_0x33c0a6:0x5d79,_0x3d21ee:0x3bdf,_0x46aa05:0x9938,_0x313bb1:0x92a6,_0x4e4d34:0x1956,_0xc43dd3:0xde9b,_0x17c261:0x1d51,_0x20ca3f:0x7ecf,_0x5c5525:0x69d,_0xcdf1f8:0x10fe,_0x2d4a93:0x106c,_0x4e8b27:0x7934,_0xa99594:0xa157,_0x4c409d:0x8aaf,_0x3a0894:0x33b8,_0x22a9c9:0x9ba5,_0x18ab61:0x1acf,_0x510875:0x18c0,_0x27556b:0xb19f,_0x7531b1:0x73b8,_0x426f40:0x2ed9,_0x438d2a:0x2381,_0x34a730:0xe46,_0x475300:0x5bf5,_0x4703ad:0x35db,_0x228e88:0xdc9f,_0x2c196c:0x6e41,_0x4c99b7:0x4ce0,_0x40c199:0x4fd,_0x1b1dfe:0x7f3b,_0x5134c2:0x4dc7,_0x153658:0x6378,_0x3a630d:0x1d9a,_0x561795:0x7b31,_0x22f3fe:0x4019,_0x29cf69:0x8495,_0x2e3692:0x5deb,_0x2e4145:0x8686,_0x161e91:0x545a,_0x24f9af:0x6eba,_0x5e89fe:0xd72,_0x964d97:0x6cff,_0x2f2354:0xc950,_0x23db74:0x99c7,_0x1e416a:0x20af,_0x4d1b12:0x6908,_0x111117:0x94fc,_0x47efab:0x64b7,_0x535c28:0x343e,_0x1205a2:0x6ea,_0x442a89:0x1227,_0x1c1b3a:0x53c7,_0x26b51a:0x945e,_0x42bc9f:0xc5a4,_0x50206f:0x7c52,_0x1a421b:0x10d0,_0x362204:0x3f9b,_0x2c1a52:0x890d,_0x538967:0x8053,_0x3166fa:0x7a31,_0x260acb:0x38d3,_0x134d2a:0x4bb8,_0x366a10:0x137c,_0x90bbff:0x26a2,_0x1156b5:0x12ab,_0xfeb5f3:0x1ace,_0x504232:0xbf9,_0x255c1d:0x1e27,_0x5848dc:0x9f41,_0x51ef76:0x3b0e,_0xf0addc:0x8d8,_0xa9d04c:0x9c7a,_0x78d22e:0xb4e3,_0x16e451:0x781f,_0x3f1fb4:0x1d5b,_0x564118:0xb5b0,_0x28b81e:0x390f,_0x2c38f7:0x9217,_0x2c0879:0x46f4,_0x2e6ecb:0x3e5e,_0x5c818c:0xe1fc,_0x5a8f3d:0xfd5,_0x1ab77e:0x166b,_0x4cba8c:0x11d8,_0x3fcf3d:0x924f,_0x3356e7:0x56f8,_0x702462:0x874d,_0x863911:0x16c4,_0x48bb04:0x3f79,_0x9e2c36:0x181c,_0x3cc791:0x9d5,_0x53af1d:0x5d18,_0x3835c5:0x80ea,_0x189196:0x5c8a,_0x2777b8:0x1abd,_0x8f2eba:0x896f,_0x5d9c5f:0xc933,_0x29c9ce:0xc8b,_0x22635a:0x4aa,_0x1f1d91:0x11,_0x19c859:0x3572,_0x25b03b:0x2050,_0x1c58d8:0x1a5f,_0x4fad1:0x330a,_0x457781:0x191,_0x5b04fc:0x2c5,_0x27cf0a:0x34ee,_0x421aef:0x71b4,_0x1ccd64:0x8ef,_0x18b59a:0x503a,_0x3d931c:0x51f9,_0x16436a:0x2bcb,_0x1bfd55:0x66b7,_0x383fc5:0x96cf,_0x4f5c45:0x9d33,_0x50b68b:0x7d7b,_0x595417:0x99c,_0x29a07f:0x142,_0x1c7225:0x8307,_0x5d255b:0xb4a2,_0x213b64:0x303a,_0x26b10e:0x7cb1,_0x4a66f2:0x56f,_0x225d7b:0x98b8,_0x156bce:0x2a0f,_0x40a4ba:0x2411,_0x86b2d8:0x799e,_0x378581:0x537c,_0x3824c5:0x3b91,_0x555768:0x4ce4,_0x5f18ee:0x1707,_0xde068:0x5091,_0x2d13ef:0x2d62,_0x307434:0x88d2,_0x1b5f2a:0x2dfb,_0xd060b8:0x418,_0x1034da:0xd21,_0x41031b:0x60f,_0x54d6ae:0x19d0,_0x374821:0x2774,_0x35a380:0x138a,_0x53b985:0x2544,_0x424e77:0x1a5b,_0x433ac4:0x6a6a,_0xc7e2ab:0x1537,_0x5a1359:0x46c2,_0xabc0db:0x8370,_0x22f5b5:0x22b0,_0x5c9e75:0x8820,_0x1c1d97:0xc881,_0x12036d:0x8f30,_0x268b7c:0x5f85,_0x9a700a:0x8dd0,_0x3df109:0x740,_0x25557:0x2df6,_0xceb500:0x9b02,_0x32c6d6:0x5126,_0xc88259:0x6f2d,_0x39a408:0x9993,_0x5a4352:0x9024,_0x4176ed:0xed,_0x199fef:0xac7e,_0x625cd2:0x3c4e,_0x4ac84f:0x91f5,_0x50cf08:0x93bd,_0x314757:0x4e4a,_0x481524:0x6ac2,_0x5af3dd:0x5802,_0x50693c:0x59cf,_0x50e25e:0x532e,_0x2aadd2:0xf2b,_0x25dfbd:0x7555,_0x5a5774:0x7795,_0x51618a:0x5f5a,_0x1f0d7e:0x73ce,_0x680824:0x72df,_0x462ff3:0x6482,_0x4ca8d1:0x19ae,_0x3dbb98:0x1649,_0x1d3bcf:0x3c10,_0xb32710:0x941c,_0x11c7f0:0x36a5,_0x590d9f:0x3b32,_0x1b946d:0x4a4a,_0xa7d6e0:0x47ac,_0x4fae57:0x7e96,_0x3c82dc:0x3af3,_0x29d272:0x5204,_0x3625fd:0x7dc7,_0x596b62:0x991b,_0x3994ac:0x5b1f,_0xd3d219:0xa98,_0x531587:0x16b,_0x3a23ea:0x1237,_0x3388b7:0x5c19,_0x2bae2d:0x7b30,_0x56e2a8:0x1d3d,_0x3c0591:0x437b,_0x41996e:0x1dfc,_0x2d2400:0x3840,_0x102dc2:0x2ef7,_0x281227:0x7c39,_0x31915b:0x40ea,_0x3e87d8:0x385a,_0x365e77:0x52e7,_0x109f14:0x736e,_0x1f677f:0xb64e,_0x3218e1:0x2289,_0xf99c81:0x9fff,_0x3114b4:0x91c0,_0x31e812:0x4606,_0x57e827:0xc6b1,_0x53f9b0:0x3fc2,_0x1d3511:0x9b33,_0x1885b1:0x4be4,_0x2337bf:0x7b2,_0x2cb9cd:0x1cc0,_0x48f367:0x5a99,_0x288afe:0x3032,_0x381afd:0x41e3,_0x96a9a4:0x4c3f,_0x587501:0x7d12,_0x205e70:0x93ee,_0x52bddb:0x79ca,_0x32faad:0xba2,_0xc87ae:0x7f59,_0x4f6b4d:0x4374,_0x3d9296:0x8fdc,_0x3cfa15:0x4bcd,_0x5f56c4:0x74c1,_0x5c92cd:0x21ed,_0x4e2cb4:0x64f6,_0x57bd70:0x8b24,_0x4679f7:0x2e7c,_0x1c024d:0x4f94,_0x2bea20:0xa1b1,_0x55a283:0x24c0,_0x2b434b:0x71ef,_0x232bd1:0xcb76,_0x65fbb9:0x3e46,_0x1d355c:0x12c2,_0x5e6b25:0x3cd5,_0x1d8cc9:0xcd4b,_0x6ccbf4:0x16f5,_0x2ea1c7:0x6465,_0x39dddf:0x1382,_0x143802:0xb792,_0x47bf83:0x6d4f,_0x1d435e:0x67c8,_0xe73d10:0x7a9b,_0x591e80:0x3f9,_0xee70a1:0x7c2,_0x704d74:0x7f59,_0x246b55:0x6d13,_0x12e330:0x7bb3,_0x3b7b90:0x8389,_0x5eec9c:0x83fa,_0x52c5bf:0x2c35,_0x333f2c:0x81c8,_0x508be7:0x8ca,_0x223b58:0xa54e,_0x487424:0xa00f,_0x21bc8e:0x9d3e,_0x44f0a4:0x4803,_0x1c5fa4:0x58f6,_0x5c6093:0x9253,_0x3504e8:0x2755,_0x868d7c:0x2529,_0x438277:0x7f2f,_0x178736:0x2ce3,_0x4041b5:0x33d2,_0x571131:0xbba,_0x1cd093:0x511f,_0x21dabf:0x15c3,_0x4b4190:0x6771,_0x3fb34f:0xc49c,_0x3e322f:0x2fe6,_0x4d1852:0x13a0,_0x2be5a0:0x41b0,_0xad4483:0x3af5,_0x2a5d48:0x729e,_0x3cf1a8:0x189a,_0x4c4aa7:0x8458,_0x45cd67:0x22f1,_0x898edd:0x180d,_0x2c7767:0x2572,_0x3d0549:0x6df7,_0x37264d:0x4009,_0x20976f:0x108,_0x3dc780:0x1474,_0x2bdf8f:0xaa2,_0x11cf9a:0x4a5d,_0x469a66:0x8401,_0x1d810e:0x544e,_0x1184aa:0x70e1,_0x2890ec:0x3c6f,_0x1046ef:0xd9c,_0x563a8f:0x107b,_0x1e6c5c:0xeb3,_0x26907e:0x9b5,_0x252e4f:0x8384,_0x982a33:0x40cf,_0x161a17:0x8518,_0x1387d6:0x5961,_0x43fc65:0x75dd,_0x5616db:0x5aa7,_0x179ffb:0x4d84,_0x5c11da:0x28c8,_0x3fa09c:0xe6b,_0x162daf:0x4b6c,_0x4e522c:0x9e9,_0x3a84ea:0x5e5d,_0x2f792c:0x48d2,_0x1de6f4:0x8657,_0x346877:0x29a4,_0x5898eb:0x4d10,_0x317fd4:0x36cd,_0x1e71d6:0x5fbc,_0x5085c8:0x1ca2,_0x317616:0x4ddf,_0x50836d:0x654c,_0x5013b8:0x582e,_0x1d7955:0x90e3,_0x492a2b:0x227d,_0x56fe41:0x55df,_0x26a21e:0x2fc3,_0x260d17:0x13f9,_0xdd0c8e:0x214,_0x5da782:0x2342,_0x55270b:0x4c74,_0x4cc409:0x880e,_0x167055:0x3b70,_0x4c7223:0x7633,_0x2fcc3b:0x6d7c,_0x5261be:0x9905,_0x1438f7:0x6f34,_0x4d76be:0x9b21,_0x57251e:0x5e35,_0x5bcb97:0x2164,_0x3034db:0x4b6c,_0x3337ad:0x98dc,_0x704ce0:0x7700,_0x4626e8:0x6437,_0x90fa91:0x3f9,_0x2cecbe:0x8ae1,_0xf54126:0x3cb8,_0x28777c:0x3dd,_0x1a444a:0x9e47,_0x3b50c1:0x9a8e,_0x41f84a:0x4bd1,_0x7d80a1:0x197f,_0x54a07d:0x2c6b,_0x518987:0x7c78,_0x377e2d:0x9a6e,_0x163f07:0x4614,_0x405d31:0x2e1a,_0x1e9eba:0x4694,_0x212099:0x55a3,_0x209d0c:0x9aea,_0x52d442:0x59be,_0x22663a:0x15e2,_0x332b21:0x5df0,_0xe379d2:0x4763,_0x5cb519:0x530,_0x4736a6:0xb80,_0x5363d8:0x3230,_0x4cfc31:0x8989,_0x3f5c7c:0x807a,_0x3bf3fe:0x310c,_0xa73ba3:0x6a44,_0xe45f5:0x3595,_0x384eef:0x2499,_0x5c1d08:0xa9ea,_0xc7328d:0x164e,_0x40e64d:0x9cca,_0x3943a9:0xe560,_0x5d2b7e:0x8518,_0x4c5018:0x2da0,_0x5a9d79:0xc2,_0x592786:0xaf3,_0x5767fd:0x98db,_0x31d2bc:0x8451,_0x1a08b3:0x3081,_0x33f0fd:0x4c1a,_0x2cd276:0x5663,_0x4f5cc2:0x6c61,_0x240121:0x57ab,_0x529557:0x3c4b,_0x329f98:0x3b71,_0x2110a7:0x9445,_0x45a4cc:0x12c9,_0x432885:0x1bf5,_0x550604:0x8c6a,_0x79c467:0xf68,_0x2b2b3e:0x1afb,_0x825db7:0xb118,_0x34c8ef:0x725d,_0x2de190:0xad7c,_0xc4829c:0x8b8e,_0x3ec80f:0x1591,_0xe6458a:0x85f2,_0x4f71fc:0x3916,_0x593df1:0x8c6e,_0x2ae6ec:0x3e7d,_0x9560a6:0x605e,_0x264349:0x180c,_0x1b722c:0x5d7a,_0x31f21d:0x2828,_0x5a6ef2:0x3c2e,_0x49a603:0x19b9,_0x2261ef:0x1833,_0x51a8c5:0x585,_0xdf0c54:0x26dd,_0x483f96:0x5d8e,_0x6c2114:0x2c0e,_0xf4dcbe:0x480,_0x485584:0x111c,_0x190df8:0x79e2,_0x3556c7:0x4525,_0x5348fa:0x5081,_0x43048d:0x73dd,_0x28eeba:0x1198,_0x460b4d:0x408a,_0x17d5b1:0x384b,_0xa73f49:0xa6e2,_0x364ec5:0x5e6e,_0x32d4a5:0x7dfa,_0x5f5750:0x7297,_0x3d4502:0x61a1,_0xbfa338:0x35a6,_0x3444ff:0x2bc6,_0x25a95c:0x7bc,_0x2e6928:0x5989,_0x2b638d:0x86e7,_0x2b3259:0xbd1f,_0x567b72:0x71a9,_0x1da3c2:0x1197,_0x4ac30d:0x93ea,_0x1a6782:0x843e,_0x39ec72:0x1e33,_0x4e0669:0x3082,_0x670250:0x4dcd,_0x337438:0x8e72,_0x1b6945:0x399d,_0x16eee5:0x19cf,_0xc19c20:0x2cc4,_0x556cc7:0x4553,_0x2a9777:0x8f24,_0x4d5c98:0x4066,_0x174a07:0x5715,_0x58b300:0x10d0,_0x3b7be2:0x4d1b,_0x20043d:0x3f83,_0x2e3bff:0x7045,_0x26ae23:0x7bbc,_0x42c450:0x9e5d,_0x466290:0x7af8,_0x4451b5:0x9e3a,_0x3cc1c8:0x44d,_0xea7dc5:0x21b2,_0x49f49d:0x1f0b,_0x5833aa:0x3b46,_0x11c959:0x64bd,_0x319ee5:0x5252,_0x4925cf:0x372a,_0x5a037e:0x6565,_0x5f0859:0x8c15,_0x27091f:0x3d25,_0x2ce138:0x928d,_0x222dc8:0x9fb5,_0x19960a:0x824f,_0x250591:0x65fa,_0xc7e53d:0xb56e,_0x14a396:0x5220,_0x3874b7:0x5d3a,_0x6538a:0x25f4,_0x51fd76:0x2bdb,_0x162141:0x7bab,_0x574043:0x4b3f,_0x5a9249:0x7023,_0x29c2e2:0x17ae,_0x51d514:0x2199,_0x34e754:0x173e,_0x2708b7:0x1822,_0x202c4b:0x1f34,_0x218353:0x6dfa,_0x469670:0xc0c7,_0x241ce0:0x4ce2,_0x172a06:0x1f4d,_0x2d55ab:0x7b00,_0x129c23:0x4330,_0x2b6936:0x65d3,_0x5a3087:0xab3f,_0x4a926c:0x9087,_0x14c015:0x5dfa,_0x11053b:0x4290,_0x15b0d0:0x494d,_0x2277ae:0x67b8,_0x5c43ce:0x44d0,_0xa7c425:0x492,_0x517f1e:0x3f44,_0x119110:0x59c4,_0xca087a:0xcb30,_0x1395ff:0x358a,_0x3160bf:0x1b2a,_0x9078ad:0x91d6,_0x338099:0x7219,_0x14a079:0x697,_0x3649e5:0x9da2},_0x35b41e={_0xf391d5:0x5937,_0x2a122b:0x2f64,_0x3eb0fa:0x1933,_0x1b1533:0x3c2,_0x4adea5:0x3c2,_0x2d7bba:0x605,_0x2eb7d1:0x4596,_0x4b7766:0x74ec,_0xb02885:0x48c6,_0x101154:0x4a46,_0x220bc6:0x6c38,_0x3cffbf:0x87ed,_0x5a2708:0x23af,_0x487913:0x6acc,_0x234fe0:0x226a,_0x2922f7:0xa134,_0x3a30d0:0x10a5,_0x2debfa:0x6474,_0x1226ed:0x2f7d,_0x3bb75a:0x6144,_0x56d280:0x6803,_0xb0e4ba:0x7e0c,_0x497d25:0x2d0f,_0x1e6aec:0x7fc7,_0x4dd394:0x46e,_0x3dee73:0x7999,_0x974b04:0x809c,_0x56c821:0x46ee,_0x1440df:0x26df,_0x4e592c:0x2a2a,_0x2d373f:0x9209,_0x550d13:0x55c9},_0x49f4e2={_0x6c5761:0x459},_0x5840a4={_0x5a6f4a:0x198},_0x23fbf8={_0x318f4a:0x83f2,_0x4caec5:0x780d,_0x27f083:0x3706,_0x551e4d:0x60f,_0x305478:0x3eac},_0x108159={_0x3ae135:0x2f60,_0x44496d:0x3ee7,_0x51758a:0x46aa},_0x46ef1c={_0x9a298f:0xa},_0x21a626={_0xdb3ac7:0xce},_0x1b8aef={_0x30bf22:0x5f15,_0x16effd:0x73be,_0x4448c2:0x970e,_0x43868f:0x7290,_0x2eb951:0x7273,_0x49866c:0x7cf4,_0x1237e:0x1e1,_0x67921c:0x4e96,_0x1425bd:0x24b6,_0xead810:0x4989,_0x4d7c16:0x1917,_0x487b44:0x6f55,_0x511bc7:0x6fd5,_0x524136:0xb7fe,_0x356985:0x845e,_0x425cb7:0x8313,_0x27cd64:0x9ec5,_0x531fe0:0xb29,_0x1d937c:0x4363,_0x15ea7c:0x1e4d,_0x52ff79:0x9d,_0x817054:0x20d6,_0x1fb2f6:0x36b5,_0x19bd0b:0x69f5,_0xb5031b:0x195e,_0x2b4cea:0x74a1,_0x1af220:0x515e,_0x27327d:0x74a2,_0x4ae7a2:0x7382,_0x53bed6:0x4688,_0x386149:0x58a6,_0x2c52db:0x765d,_0x46f3c8:0x833f,_0x12fdc0:0x288e,_0x537cbf:0x75cf},_0x97c7a0={_0x3e1a6a:0x1fed,_0xac3cb2:0x20fe,_0x562dd9:0x2b35},_0x1fd016={_0x518d16:0x2e6},_0x2b9086={_0x2deccf:0x7f83,_0x4b464f:0x580d,_0x2a9340:0x2c3a,_0x504940:0x4d0f,_0x4d138d:0x98b6,_0x36fc82:0x8b78,_0x253e1e:0x3f8f,_0x566f38:0x65f2,_0x169472:0x20e,_0x3539c9:0xbab,_0x533761:0x97e2,_0x3cee56:0x55c0,_0x5a4bd2:0x3ba5,_0x1caa2b:0x4f3b,_0x3b88f1:0x91bf,_0x51ba02:0xc942,_0x407d04:0x8850,_0x1eccf3:0x1a6a,_0x1f2bc8:0x38d,_0x1aa075:0x7582,_0x4257e1:0x7c30,_0x160285:0xc546},_0x3540b6={_0x147dba:0x3136,_0x1ec0bd:0x6cd,_0x4c930b:0x64bd},_0x4ec200={_0x4543c2:0xbb95,_0x3ac0d5:0x8e42,_0x239325:0x1324,_0x5ef092:0x14cf,_0x99c0b6:0x5559},_0x108ac0={_0x3d85db:0x9cf},_0x1c704d={'dmPea':"<div class=\"mac-max-empty\">لا توجد نتائج مطابقة للبحث</div>",'Ixcpu':function(_0x574f52,_0x58643d){return _0x574f52(_0x58643d);},'IhZIx':function(_0x16c9db,_0x32a50f){return _0x16c9db<_0x32a50f;},'JpZCM':function(_0x11c068,_0x4f303d){return _0x11c068-_0x4f303d;},'OPbtj':function(_0x12d91d,_0x4354b1){return _0x12d91d>_0x4354b1;},'iVnwy':function(_0x59c111,_0x297188){return (_0x59c111 + _0x297188);},'fWcIP':function(_0x456e36,_0x136317){return _0x456e36==_0x136317;},'WWUGw':function(_0x443eef,_0x55be85){return (_0x443eef > _0x55be85);},'FJIpO':function(_0x26a92c,_0x1ac447){return _0x26a92c+_0x1ac447;},'SdmDk':function(_0x3a1287,_0x9bdd63){return _0x3a1287+_0x9bdd63;},'wgBfk':function(_0x5b1fb5,_0x44c364){return _0x5b1fb5===_0x44c364;},'fbypn':'mteka','vjxVK':"الآن",'mOgYe':function(_0x549dd9,_0x5df810){return (_0x549dd9 / _0x5df810);},'qgdmF':function(_0x121c7d,_0xaa7a8f){return _0x121c7d===_0xaa7a8f;},'wlRUs':function(_0x811f3f,_0xd498a9){return _0x811f3f===_0xd498a9;},'yloAC':"Mabzr",'QXJYV':"lq_fab",'BdBnq':"مدير التصنيع",'BOOOJ':function(_0x262e89,_0x1f98e8){return _0x262e89!==_0x1f98e8;},'ChMDc':"cNxQQ",'REmVC':"lq_fab_badge",'PJPJY':"flex",'hjFDH':"lq_badge_alert",'oRzmR':"lq_status_warn",'RMkZR':function(_0x2d7579,_0xedcb35){return _0x2d7579(_0xedcb35);},'DIafF':".lq_op_bar",'qMPuX':"lq_stopped",'CJgQe':function(_0x17f6a5,_0xc246df){return _0x17f6a5===_0xc246df;},'lFYls':function(_0x4f2f7b){return _0x4f2f7b();},'MIeTv':function(_0x4ea0ad,_0x26a501,_0x2f6689){return _0x4ea0ad(_0x26a501,_0x2f6689);},'vyQvF':function(_0x4f7c8c,_0x1251cc,_0x493d02){return _0x4f7c8c(_0x1251cc,_0x493d02);},'MhBKk':function(_0x1ce3ed,_0x489817,_0x1ad297,_0x1a82fa){return _0x1ce3ed(_0x489817, _0x1ad297, _0x1a82fa);},'gluuQ':function(_0x9f210d,_0x3e5a23,_0x12e072,_0x3420da){return _0x9f210d(_0x3e5a23,_0x12e072,_0x3420da);},'ydaVd':"WcWRf",'gkNOq':function(_0x23cb1e,_0x24d1e9){return _0x23cb1e(_0x24d1e9);}};if(_0x4656e5["craft_max_run"])return _0x4656e5["craft_max_run"](_0x10dcd3);const _0x3642f5=unsafeWindow||window,_0x4562ec=_0x10dcd3!== false;let _0x29d0e4= false;let _0x5a78f1= false;const _0x2697e2={};_0x4656e5["craft_max_run"]=_0x588ecb=>{if((_0x588ecb === false)){_0x5a78f1= false,document["getElementById"]("lq_drawer_overlay")?.["remove"]();return;}if(!_0x29d0e4){{ _0x5a78f1=!_0x5a78f1;return; }}const _0x13fcf8=document["getElementById"]("lq_drawer_overlay");if(_0x13fcf8){{ _0x13fcf8["remove"](); }}else _0x27f06a();};if(_0x3642f5["_lapqty_initialized"])return;_0x3642f5["_lapqty_initialized"]= true;function _0x1ed490(_0x2be5b2){const _0x4ffd36={_0x260a5f:0x9f};const _0x7f9341=_0x3642f5["Config"];if(!_0x7f9341||!_0x2be5b2)return null;return _0x7f9341["BeautyShop"]?.[_0x2be5b2]||_0x7f9341["NewBeautyShop"]?.[_0x2be5b2]||_0x7f9341["CandyShop"]?.['craft']?.["items"]?.[_0x2be5b2]||_0x7f9341["RefreshmentBar"]?.["craft"]?.['items']?.[_0x2be5b2]||_0x7f9341['DollShop']?.["data"]?.[_0x2be5b2]||_0x7f9341["WaterShop"]?.[_0x2be5b2]||_0x7f9341["AquaEcoSculptureShop"]?.["items"]?.[_0x2be5b2]||null;}function _0x53d028(_0x10978c){const _0x24a2dd=_0x10978c?.["productId"]||_0x1ed490(_0x10978c?.['itemId']||_0x10978c)?.['product']||_0x10978c;return _0x284402(_0x24a2dd);}function _0x11f3ab(_0xb3d765,_0x11da6d,_0x222a81,_0x519aa3){const _0x5a30a7={_0x1539c0:0x3f9},_0x515c05=_0x1ed490(_0xb3d765),_0x4af0a0=_0x515c05?.["product"]||_0xb3d765,_0x4adac4=_0x3642f5['Config']?.["Store_GetItemData"]?.(_0x4af0a0)?.["name"]||_0x515c05?.["name"]||'عنصر\x20#'["concat"](_0xb3d765),_0x447c88={};_0x447c88["dessert"]="متجر الحلويات",_0x447c88["refreshment"]="متجر العصائر";_0x447c88["candy"]="متجر الحلوى";_0x447c88["aquaSculpture"]="متجر المنحوتات",_0x447c88["doll"]="متجر الدمى",_0x447c88["aqua"]="المتجر المائي",_0x447c88["beauty"]="متجر التجميل";const _0x2e471b=_0x447c88;return{'itemId':+_0xb3d765,'productId':+_0x4af0a0,'shopId':_0x11da6d,'shopName':_0x2e471b[_0x11da6d]||_0x222a81||"متجر التصنيع",'name':_0x4adac4,'sceneId':(_0x519aa3 || -0x1114+-0x1b02+0x42*0xab),'materials':_0x515c05?.["materials"]};}function _0x4c62e9(_0x38eb2f,_0x2298ed){const _0x25751c={};_0x25751c["fRksT"]="trees";const _0x2a8f0=_0x25751c;{ const _0x1efdc5=_0x3642f5['GF']?.["loginModel"],_0x3a1188=_0x3642f5["ServerTime"]?.["timestamp"]||Math["floor"](Date["now"]()/(-0x1daa*-0x1+-0x24bf+0x1*0xafd)),_0x26363c=_0x1ed490(_0x38eb2f),_0x67ba4a=_0x26363c?.['time']||_0x26363c?.["collectIn"]||-0xb2d*-0x1+-0x478+-0x6b5,_0x4aeb38=_0x1efdc5?.['AppData']?.["beauty_data"];if(_0x4aeb38)for(let _0xb16fb0=-0x5+0x12a3+-0x2*0x94f;_0xb16fb0<_0x4aeb38["length"];_0xb16fb0++){const _0x172180=_0x4aeb38[_0xb16fb0];if(_0x172180["itemid"]==_0x38eb2f&&(_0x172180["maketime"] > 0xa7b+0x596+0x1011*-0x1)){const _0x5c825e=Math["max"](0x805*-0x3+0x1280+0x1*0x58f,_0x1c704d["iVnwy"](_0x172180['maketime'],_0x67ba4a)-_0x3a1188),_0x347dd1={};return _0x347dd1['crafting']= true,_0x347dd1["rem"]=_0x5c825e,_0x347dd1;}}const _0x1d7c19=_0x1efdc5?.["AppData"]?.["allnewbeauty_data"];if(_0x1d7c19)for(let _0x4dd737=-0x711+-0x2104*0x1+-0x1*-0x2815;_0x4dd737<_0x1d7c19["length"];_0x4dd737++){const _0x22a840=_0x1d7c19[_0x4dd737];if((_0x22a840["itemid"] == _0x38eb2f)&&_0x22a840["maketime"]>0x1970+-0x1*0xe77+-0xaf9){const _0x337060=Math["max"](-0x1667*-0x1+-0x65*0x26+-0x7*0x10f,_0x22a840["maketime"]+_0x67ba4a-_0x3a1188),_0xc14541={};return _0xc14541["crafting"]= true,_0xc14541["rem"]=_0x337060,_0xc14541;}}const _0x30b6f8=_0x3642f5['GF']?.["refreshmentShopController"]?.["refreshmentShopModel"]?.["CraftData"]?.["work"];if(_0x30b6f8)for(const _0x2f6b6d in _0x30b6f8){const _0x3b656c=_0x30b6f8[_0x2f6b6d];if(_0x3b656c?.["itemId"]==_0x38eb2f&&_0x1c704d["WWUGw"](_0x3b656c?.['ts'],-0x1606+0x150b+0xfb*0x1)){const _0x4386b1=Math["max"](-0x2081+0x179*-0x9+0x2dc2*0x1,_0x3b656c['ts']+_0x67ba4a-_0x3a1188),_0x30257e={};return _0x30257e["crafting"]= true,_0x30257e["rem"]=_0x4386b1,_0x30257e;}}const _0x288390=_0x3642f5['GF']?.["candyShopController"]?.["refreshmentShopModel"]?.["CraftData"]?.['work'];if(_0x288390)for(const _0x2cfff6 in _0x288390){{ const _0x2e7a96=_0x288390[_0x2cfff6];if((_0x2e7a96?.["itemId"] == _0x38eb2f)&&_0x2e7a96?.['ts']>-0x1efa*-0x1+-0x2*0x4ed+-0x1520){const _0x1054cd=Math['max'](-0xa2b*0x1+-0x2*-0xb55+0x1c9*-0x7,(_0x2e7a96['ts'] + _0x67ba4a)-_0x3a1188),_0x534dbe={};return _0x534dbe["crafting"]= true,_0x534dbe['rem']=_0x1054cd,_0x534dbe;} }}const _0xf797cf=_0x1efdc5?.["AppData"]?.["allWaterShopData"];if(_0xf797cf)for(let _0x380738=-0x8c+0x2c*0x79+-0x1440;_0x380738<_0xf797cf['length'];_0x380738++){const _0x4d621c=_0xf797cf[_0x380738];if(_0x4d621c["itemid"]==_0x38eb2f&&_0x4d621c["maketime"]>-0x62e*0x2+-0x1fd8+0x3*0xebc){const _0x2cde1f=Math['max'](0x1e7c*0x1+-0x1cf9+-0x183,_0x4d621c["maketime"]+_0x67ba4a-_0x3a1188),_0x438f39={};return _0x438f39["crafting"]= true,_0x438f39["rem"]=_0x2cde1f,_0x438f39;}}const _0x52072e=(_0x3642f5['GF']?.["aquaSculptureHouseController"]?.["getAquaSculptureModel"]?.()||_0x3642f5['GF']?.["aquaSculptureHouseModel"])?.["CraftData"]?.["work"];if(_0x52072e)for(const _0x5ed3b2 in _0x52072e){const _0x4387b7=_0x52072e[_0x5ed3b2];if((_0x4387b7?.['itemId'] == _0x38eb2f)&&_0x4387b7?.['ts']>0xbc4*0x1+0x33f*-0x5+0x477){const _0x22c96a=Math["max"](-0x1c6*0x16+0x1c02+-0xb02*-0x1,(_0x4387b7['ts'] + _0x67ba4a)-_0x3a1188),_0x4ea12f={};return _0x4ea12f["crafting"]= true,_0x4ea12f["rem"]=_0x22c96a,_0x4ea12f;}}const _0x142d26=_0x3642f5['GF']?.["dollShopController"]?.["dollShopModel"]?.["dollUserData"]?.["id2item"]?.[_0x38eb2f];if(_0x142d26&&_0x142d26['endTime']>_0x3a1188){const _0x3baa18=Math['max'](-0xa97*0x1+0x1c0d+0x6*-0x2e9,_0x142d26['endTime']-_0x3a1188),_0x286284={};return _0x286284["crafting"]= true,_0x286284["rem"]=_0x3baa18,_0x286284;}const _0x25fa4c={};return _0x25fa4c["crafting"]= false,_0x25fa4c["rem"]=0x0,_0x25fa4c; }}function _0x13c813(_0x50317f){if(!_0x50317f)return"جاهز للحصاد";const _0x714fa8=Math["floor"](_0x50317f/(0x12ae+-0x1b*-0xa2+-0x471*0x8));const _0x1192a8=_0x50317f%(0x1*0x101+-0x1746+0x1681);return''["concat"](_0x714fa8<0x1b2f*-0x1+0x17d0+0x9*0x61?'0':'')['concat'](_0x714fa8,':')['concat'](_0x1192a8<0x2298+-0x3dc+-0x2*0xf59?'0':'')["concat"](_0x1192a8);}function _0x421382(_0x525726){{ const _0x4dea47=_0x4c62e9(_0x525726?.["itemId"],_0x525726?.["shopId"]);if(_0x4dea47['crafting'])return{'stopped': false,'reason':_0x4dea47["rem"]>-0x1e10+0x1889+0x587?("جاري الإنتاج (")["concat"](_0x13c813(_0x4dea47["rem"]),')'):"جاهز للحصاد"};const _0x41192a=_0x3642f5['GF']?.["loginModel"];if(_0x41192a?.["isMeetUseOP"]&&!_0x41192a["isMeetUseOP"](-0x227b*0x1+-0x679*-0x1+-0x47*-0x65, false)){const _0x443414={};return _0x443414["stopped"]= true,_0x443414["reason"]="متوقف (نقص OP)",_0x443414;}const _0x6aaa54=_0x1ed490(_0x525726?.["itemId"]);let _0x4ebc8f=_0x525726?.["materials"]||_0x6aaa54?.["materials"];if(_0x4ebc8f){if(!_0x4ebc8f["length"]){const _0x41a0ad=[];for(const _0x1f2adf in _0x4ebc8f)_0x41a0ad["push"]({'id':+_0x1f2adf,'qty':+_0x4ebc8f[_0x1f2adf]});_0x4ebc8f=_0x41a0ad;}for(const _0x4a0cd0 of _0x4ebc8f){const _0x11149d=_0x4a0cd0['id']||_0x4a0cd0["itemId"],_0x326053=_0x4a0cd0["qty"]||_0x4a0cd0["num"]||0x3a9*0xa+-0xb2e+-0x1b*0xf1,_0x280b76=_0x41192a?.["getItemSumNum"]?_0x41192a["getItemSumNum"](+_0x11149d):null;if(_0x280b76!==null&&(_0x280b76 < _0x326053)){const _0x41263a=_0x3642f5["Config"]?.["Store_GetItemData"]?.(_0x11149d),_0x2bc1ea=_0x41263a?.["name"]||"مادة #"['concat'](_0x11149d);return{'stopped': true,'reason':("متوقف (نقص: ")['concat'](_0x2bc1ea,')')};}}}const _0x338afa={};return _0x338afa["stopped"]= false,_0x338afa["reason"]="في الانتظار",_0x338afa; }}const _0x496cb7=_0x3a06ad=>{const _0x5e7a42={'NJFNT':".eve-al-tab",'hZqTw':function(_0x16a5e8){return _0x16a5e8();},'ucqQQ':function(_0x9c5f87){return _0x9c5f87();}};{ const _0x9043b7=_0x3a06ad?.["productId"]||_0x1ed490(_0x3a06ad?.["itemId"]||_0x3a06ad)?.['product']||_0x3a06ad;let _0x58fb05=_0x3642f5["Config"]?.["Store_GetItemData"]?.(_0x9043b7),_0x38069f=_0x58fb05&&(_0x58fb05["product"]||_0x58fb05['producer']);if(_0x38069f&&_0x3642f5['GF']?.["infoController"]?.["onShowFrom"])("HlRCc" === "qthZD")?(_0x110f0a(_0x4e0302),_0xf27580=null):_0x3642f5['GF']["infoController"]["onShowFrom"](_0x9043b7);else{{ _0x3642f5['GF']?.["infoController"]?.["onShowInfo"]?.(_0x9043b7); }} }};function _0x352d24(){const _0x2edb50=_0x3642f5['MY']?.["snsid"]||_0x3642f5["App"]?.["Platform"]?.['snsID']?.()||_0x3642f5["flashVars"]?.["uid"]||'default';return''["concat"](_0x2edb50,"_shop_auto_qty");}function _0x2e7d19(_0x2e6c5d){const _0x5051e7={_0xa0e101:0x14f},_0x20048f=Date["now"]();let _0x480743= false;const _0x5d5ea2=Object["entries"](_0x2e6c5d)["filter"](([_0x267401,_0x10995d])=>_0x10995d["completed"])["sort"]((_0xf82256,_0x2d08b2)=>(_0x2d08b2[-0x5ed+0x420+0x1ce]["completedAt"]||0x26ea*0x1+0x2e*0x1+-0x2718)-(_0xf82256[0xcf6+-0x69d*-0x1+-0x1392]["completedAt"]||-0x265b+0x254+0x191*0x17));for(let _0x229955=0x1c4b*0x1+-0x1e1c+0x1d5;_0x229955<_0x5d5ea2["length"];_0x229955++){const [_0x199a02,_0x131af2]=_0x5d5ea2[_0x229955];_0x131af2["seen"]&&_0x131af2["completedAt"]&&_0x20048f-_0x131af2["completedAt"]>-0x189a897*0xc+-0xa7a4275+0x273ae189&&(delete _0x2e6c5d[_0x199a02],_0x480743= true);}return _0x480743;}function _0x1e43a8(_0x4d7796){if(!_0x4d7796)return "مكتمل";const _0x519add=Math["floor"]((Date['now']()-_0x4d7796)/(0x13e58+-0xe47a*0x1+0x1*0x9082));if(_0x519add<-0x1b1a+0x692+-0x1*-0x1489)return "الآن";if(_0x519add<-0x21fc+-0x22*-0xc+0x74*0x48)return "منذ "["concat"](_0x519add,'\x20د');const _0x4b115c=Math["floor"](_0x1c704d["mOgYe"](_0x519add,-0x137*-0x2+-0x2*0xaec+-0x13a6*-0x1));if(_0x4b115c<-0xcad*0x1+0x23c4+0x349*-0x7)return "منذ "["concat"](_0x4b115c,'\x20س');const _0x4f0203=Math["floor"](_0x4b115c/(0x2f*-0x63+-0x1a82+0x2cc7));return "منذ "["concat"](_0x4f0203," يوم");}function _0x462295(){const _0x383685={_0x5bdf72:0x4fd};try{const _0xadc7d3=(_0x3642f5['CryStorg']||localStorage)["getItem"](_0x352d24()),_0x21d2d9=_0xadc7d3?JSON["parse"](_0xadc7d3):{};if(_0x2e7d19(_0x21d2d9)){{ const _0x1b99e4=_0x3642f5["CryStorg"]||localStorage;_0x1b99e4['setItem'](_0x352d24(),JSON["stringify"](_0x21d2d9)); }}return _0x21d2d9;}catch{return{};}}function _0x187499(_0x1c8af8){try{const _0x4c99da=_0x3642f5["CryStorg"]||localStorage,_0x568289=_0x352d24();!_0x1c8af8||(Object["keys"](_0x1c8af8)['length'] === -0x129c+0xb5c+0x40*0x1d)?_0x4c99da["removeItem"](_0x568289):_0x4c99da["setItem"](_0x568289,JSON["stringify"](_0x1c8af8));}catch{}_0x58ab22();}function _0x670b4e(_0x1852ea,_0x4e9821){const _0x5d3704={_0x42ea66:0x23e};delete _0x2697e2[_0x1852ea];if(_0x4e9821["productId"])delete _0x2697e2[_0x4e9821["productId"]];const _0x1b7f9e=_0x462295();_0x1b7f9e[_0x1852ea]={..._0x4e9821,'completed': false,'seen': false,'createdAt':Date["now"]()};_0x187499(_0x1b7f9e);}function _0x4548df(_0x2333f5){const _0x24e89d=_0x462295();let _0xc01a90= false;for(const _0xe9bb7e in _0x24e89d){!_0x24e89d[_0xe9bb7e]["completed"]&&((_0xe9bb7e == _0x2333f5)||(_0x24e89d[_0xe9bb7e]["itemId"] == _0x2333f5)||_0x24e89d[_0xe9bb7e]["productId"]==_0x2333f5)&&(delete _0x24e89d[_0xe9bb7e],_0xc01a90= true);}if(_0xc01a90)_0x187499(_0x24e89d);}function _0x501afe(){const _0x2bb966={_0x4d8c3f:0x21f8,_0x57dad1:0x8404},_0x32642c={};_0x32642c["YoYSQ"]=function(_0x20931c,_0x1858fe){return _0x20931c>_0x1858fe;};const _0xad328e=_0x32642c,_0x3d6495=[],_0x4509c6=new Set();const _0x4b8d28=(_0x5ec56f,_0x4978f8,_0x67ea5)=>{const _0x4878bb={_0x9ea89f:0x291};if(!_0x4978f8)return;const _0x17610e=''["concat"](_0x5ec56f,'_')['concat'](_0x4978f8);if(_0x4509c6["has"](_0x17610e))return;_0x4509c6['add'](_0x17610e);_0x3d6495['push'](_0x11f3ab(_0x4978f8,_0x5ec56f,null,_0x67ea5));},_0xb56715=_0x3642f5['GF']?.["loginModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["Login"]);try{const _0x5ebacf=_0xb56715?.["AppData"]?.["newbeauty_auto_data"];if(_0x5ebacf)for(const _0x2988d1 in _0x5ebacf){const _0x5787c2=_0x5ebacf[_0x2988d1];_0x5787c2&&_0x5787c2['auto']==-0x174+0x1bf*0x13+0x196*-0x14&&_0x5787c2["itemid"]&&_0x4b8d28("beauty",_0x5787c2["itemid"],_0x5787c2["sceneid"]||0x1b68+-0x65b+-0x1*0x150d);}}catch(_0x4795c6){}try{const _0x39586a=_0xb56715?.["AppData"]?.["beauty_auto_data"];if(_0x39586a)for(const _0x22a78e in _0x39586a){const _0x25ae43=_0x39586a[_0x22a78e];_0x25ae43&&_0x25ae43["auto"]==0x8f7*0x3+0xb4d*0x1+-0x2631&&_0x25ae43["itemid"]&&_0x4b8d28("dessert",_0x25ae43["itemid"],_0x25ae43["sceneid"]||0xb80+-0x12b*-0x17+-0x265d);}}catch(_0x1b2423){}try{const _0x1e57d8=_0xb56715?.["AppData"]?.["watershop_auto_data"];if(_0x1e57d8)for(const _0x33f755 in _0x1e57d8){const _0x165b0c=_0x1e57d8[_0x33f755];_0x165b0c&&_0x165b0c['auto']==-0x2293+0xc9a+0x2*0xafd&&_0x165b0c["itemid"]&&_0x4b8d28("aqua", _0x165b0c["itemid"], _0x165b0c["sceneid"]||0x5ab*0x3+-0x21*0x106+-0x51*-0x35);}}catch(_0x3db14a){}try{const _0x2d1094=_0x3642f5['GF']?.["refreshmentShopController"]||_0x3642f5['App']?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["RefreshmentShop"]),_0x379de4=_0x2d1094?.["refreshmentShopModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["RefreshmentShop"]),_0x404dfa=_0x379de4?.["CraftData"]?.["stations"],_0x532bf3=_0x379de4?.["CraftData"]?.["work"];if(_0x404dfa&&_0x532bf3)for(const _0x202fc7 in _0x404dfa){_0x404dfa[_0x202fc7]?.['auto']&&_0x532bf3[_0x202fc7]?.["itemId"]&&_0x4b8d28("refreshment",_0x532bf3[_0x202fc7]["itemId"],-0x101d+0x1*0x1f8b+0xa*-0x18b);}(_0x379de4?.["getAutoItemList"]?.()||[])["forEach"](_0x476a10=>_0x4b8d28("refreshment",_0x476a10['id']||_0x476a10['itemId'],0x8*-0xed+-0x2212+-0x2*-0x14bd));}catch(_0x544683){}try{{ const _0xb6fb1=_0x3642f5['GF']?.["candyShopController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["CandyShop"]),_0x17a6b4=_0xb6fb1?.["refreshmentShopModel"]||_0x3642f5['App']?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["CandyShop"]),_0x12cb0a=_0x17a6b4?.["CraftData"]?.["stations"],_0x2314c5=_0x17a6b4?.["CraftData"]?.["work"];if(_0x12cb0a&&_0x2314c5)for(const _0x3455cc in _0x12cb0a){_0x12cb0a[_0x3455cc]?.["auto"]&&_0x2314c5[_0x3455cc]?.["itemId"]&&_0x4b8d28("candy", _0x2314c5[_0x3455cc]["itemId"], -0xe*-0x5f+-0x109+-0x429);}(_0x17a6b4?.["getAutoItemList"]?.()||[])["forEach"](_0x464aab=>_0x4b8d28("candy",_0x464aab['id']||_0x464aab["itemId"],0xe06+0x2101+-0x2f07)); }}catch(_0x1eed38){}try{const _0x56d3ee=_0x3642f5['GF']?.["aquaSculptureHouseController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["AquaSculptureHouse"]),_0x33bc86=_0x56d3ee?.["getAquaSculptureModel"]?.()||_0x3642f5['GF']?.["aquaSculptureHouseModel"]||_0x3642f5['App']?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["AquaSculptureHouse"]),_0x2ec469=_0x33bc86?.["CraftData"]?.["stations"],_0x21093e=_0x33bc86?.["CraftData"]?.["work"];if(_0x2ec469&&_0x21093e)for(const _0x5334c5 in _0x2ec469){{ _0x2ec469[_0x5334c5]?.['auto']&&_0x21093e[_0x5334c5]?.["itemId"]&&_0x4b8d28("aquaSculpture",_0x21093e[_0x5334c5]["itemId"],0x1*0x1fa1+-0x27*0xa7+0xb*-0x90); }}(_0x33bc86?.["getAutoItemList"]?.()||[])["forEach"](_0x5934b4=>_0x4b8d28("aquaSculpture",_0x5934b4['id']||_0x5934b4["itemId"],-0xcf7*-0x3+-0x25e8+-0xfd));}catch(_0x397c50){}try{{ const _0x58bea9=_0x3642f5['GF']?.["dollShopController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.['DollShop']),_0x451651=_0x58bea9?.["dollShopModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["DollShop"]),_0x3df8c8=_0x451651?.["dollUserData"]?.["id2item"];if(_0x3df8c8)for(const _0xf7d4d1 in _0x3df8c8){const _0x43e667=_0x3df8c8[_0xf7d4d1];_0x43e667&&(_0x43e667["isAuto"]?_0x43e667['isAuto']():_0x43e667["auto"]==0x387+0x1d5a+-0x20e0)&&_0x4b8d28('doll',_0xf7d4d1,-0x1d3*0x13+0x266*-0x3+0x29db);}(_0x451651?.["getListByStat"]?.(-0x1*0x12bf+-0x1*0x58d+0x184d*0x1)||[])["forEach"](_0x314471=>_0x4b8d28("doll",_0x314471['id'],0x257e+0xd*-0xd5+-0x1aad)); }}catch(_0x1e936b){}return _0x3d6495;}function _0x3b1163(_0xb5f898,_0x14c268){const _0x4c546d={_0x58d839:0x24},_0x2287c1={'rGrHQ':function(_0x364412){return _0x364412();},'gZChA':function(_0x4ec96c,_0x38ea51,_0x1b97e6){return _0x4ec96c(_0x38ea51, _0x1b97e6);}};{ try{{ const _0x251bac=_0x3642f5['GF']?.["loginModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["Login"]);if(_0xb5f898==="beauty"){const _0x266c76=_0x251bac?.["AppData"]?.["newbeauty_auto_data"];if(_0x266c76)for(const _0x5ec607 in _0x266c76){if("IHnsi"==="gzdrT"){for(;_0x30e402!==_0x3f7756;)_0x47e5e8(_0x14f2cd),_0x40e528=_0x361e3b["parent"];_0x10fdfb(_0x3875ac);}else{if((_0x266c76[_0x5ec607]?.["itemid"] == _0x14c268)&&_0x266c76[_0x5ec607]?.["auto"]==0x1122+-0xc3d+-0x4e4)return true;}}}if(_0xb5f898==="dessert"){const _0x275628=_0x251bac?.["AppData"]?.["beauty_auto_data"];if(_0x275628)for(const _0xe41ffd in _0x275628){if(_0x275628[_0xe41ffd]?.["itemid"]==_0x14c268&&_0x275628[_0xe41ffd]?.["auto"]==0x1*0x13ed+-0x5a5+-0xe47)return true;}}if(_0xb5f898==='aqua'){const _0x956aaf=_0x251bac?.["AppData"]?.["watershop_auto_data"];if(_0x956aaf)for(const _0x411e53 in _0x956aaf){if(_0x956aaf[_0x411e53]?.["itemid"]==_0x14c268&&_0x956aaf[_0x411e53]?.['auto']==-0x1*0x1b77+-0x1*0x17e0+0x8*0x66b)return true;}}if(_0xb5f898==="refreshment"||_0xb5f898==="candy"){const _0x248d5b=_0xb5f898==="candy"?_0x3642f5['GF']?.["candyShopController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["CandyShop"]):_0x3642f5['GF']?.["refreshmentShopController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["RefreshmentShop"]),_0x484e0f=_0x248d5b?.["refreshmentShopModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0xb5f898==="candy"?_0x3642f5["ControllerConst"]?.["CandyShop"]:_0x3642f5["ControllerConst"]?.["RefreshmentShop"]),_0x2f91d6=_0x484e0f?.["getCraftItemWorkStationId"]?.(_0x14c268);return!!((_0x2f91d6 !== undefined)&&_0x2f91d6!==null&&_0x2f91d6!== false&&_0x484e0f?.["CraftData"]?.["stations"]?.[_0x2f91d6]?.["auto"]);}if((_0xb5f898 === "aquaSculpture")){const _0x76be83=_0x3642f5['GF']?.["aquaSculptureHouseController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["AquaSculptureHouse"]),_0x9ac0b6=_0x76be83?.["getAquaSculptureModel"]?.()||_0x3642f5['GF']?.["aquaSculptureHouseModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["AquaSculptureHouse"]);return!!_0x9ac0b6?.["getAutoById"]?.(_0x14c268);}if((_0xb5f898 === "doll")){const _0x53c7fc=_0x3642f5['GF']?.["dollShopController"]||_0x3642f5["App"]?.["ControllerManager"]?.["getController"]?.(_0x3642f5["ControllerConst"]?.["DollShop"]),_0x4e9048=_0x53c7fc?.["dollShopModel"]||_0x3642f5["App"]?.["ControllerManager"]?.["getControllerModel"]?.(_0x3642f5["ControllerConst"]?.["DollShop"]),_0xf90caa=_0x4e9048?.["dollUserData"]?.['id2item']?.[_0x14c268]||_0x4e9048?.["getUserData"]?.(_0x14c268);return!!(_0xf90caa&&(_0xf90caa['isAuto']?_0xf90caa["isAuto"]():(_0xf90caa["auto"] == -0xb32+0xe29+-0x2f6)));} }}catch(_0x53b684){}return false; }}function _0xbb0f10(_0x33ffa1,_0x130914){const _0xa1d41f={_0x324c23:0x2df};const _0x1255f4={};_0x1255f4["BAfvs"]="trackRef";const _0x229f8b=_0x1255f4,_0x41c567=_0x130914?.["itemId"]||_0x130914?.['id']||_0x130914,_0x4a35df=_0x3642f5["ControllerConst"];try{if(_0x33ffa1==="dessert"||_0x33ffa1==_0x4a35df?.["DessertShop"])_0x3642f5['App']["ControllerManager"]["applyFunc"](_0x4a35df?.["DessertShop"],_0x3642f5["DessertShopConst"]?.["AUTO_MAKE_ON_OFF"],_0x41c567,_0x130914?.['sceneId']||-0xa7a+-0x25a9+0x3023, false);else{if(_0x33ffa1==="refreshment"||(_0x33ffa1 === "candy")){const _0x313b26=_0x33ffa1==='candy'?_0x3642f5['GF']?.["candyShopController"]:_0x3642f5['GF']?.["refreshmentShopController"],_0xac89fd=_0x313b26?.["refreshmentShopModel"],_0xaa0674=_0xac89fd?.["getCraftItemWorkStationId"]?.(_0x41c567);if(_0xaa0674!==undefined&&(_0xaa0674 !== null)&&_0xaa0674!== false&&_0xac89fd?.["CraftData"]?.["stations"]?.[_0xaa0674])_0xac89fd["CraftData"]["stations"][_0xaa0674]["auto"]= false,_0x313b26["onAutoMakeOnOff"](_0x41c567, false,0x15*-0x30+-0x9*-0x191+0x3*-0x363);else{if(_0xac89fd?.["CraftData"]?.["stations"])for(const _0x43717d in _0xac89fd["CraftData"]["stations"]){if(_0xac89fd["CraftData"]['stations'][_0x43717d]?.["auto"]){{ _0xac89fd["CraftData"]["stations"][_0x43717d]['auto']= false,_0x313b26?.["sendAutoCraft"]?.( false,Number(_0x43717d)); }}}}}else{if(_0x33ffa1==="aquaSculpture"||_0x33ffa1==_0x4a35df?.["AquaSculptureHouse"]){const _0x4235e7=_0x3642f5['GF']?.["aquaSculptureHouseController"],_0xfcbc82=_0x4235e7?.["getAquaSculptureModel"]?.()||_0x3642f5['GF']?.["aquaSculptureHouseModel"];if(_0xfcbc82?.["getAutoById"]?.(_0x41c567))_0x4235e7?.["onAutoMakeOnOff"]?.(_0x41c567);}else{if((_0x33ffa1 === "doll")||(_0x33ffa1 == _0x4a35df?.['DollShop'])){const _0x3ffc99=_0x3642f5['GF']?.["dollShopController"]?.["dollShopModel"]?.["getUserData"]?.(_0x41c567);if(!_0x3ffc99||_0x3ffc99["isAuto"]?.())_0x3642f5['App']["ControllerManager"]["applyFunc"](_0x4a35df?.['DollShop'],_0x3642f5["DollShopConst"]?.["AUTO_CHANGE"],_0x41c567);}else{if(_0x33ffa1==="aqua"||_0x33ffa1==_0x4a35df?.["AquaShop"])_0x3642f5["App"]["ControllerManager"]["applyFunc"](_0x4a35df?.['AquaShop'],_0x3642f5["AquaShopConst"]?.["AUTO_MAKE_ON_OFF"],_0x41c567,_0x130914?.["sceneId"]||0x2*-0x2f2+0x1a34+-0x14*0x104, false);else(_0x33ffa1==="beauty"||(_0x33ffa1 == _0x4a35df?.["BeautyShop"]))&&_0x3642f5["App"]["ControllerManager"]["applyFunc"](_0x4a35df?.["BeautyShop"],_0x3642f5["BeautyShopConst"]?.["AUTO_MAKE_ON_OFF"],_0x41c567,_0x130914?.["sceneId"]||-0x6e6*0x2+-0x5*-0x556+-0xce2, false);}}}}}catch(_0x48f653){_0x15c622("يجب شراء المبنى 🛑!",'warning',0x13*0x1+-0xa9b+0x1e10, true);}}function _0xa8c0a9(_0x20bda9,_0x5b7606,_0x4088f5){const _0x38c4ba={_0x4b12d7:0x59ae,_0x1ba545:0x3c69},_0x20fdad={_0x32adc2:0x1f0},_0x8ef54a={_0x1001b9:0x23b};const _0x55466e=_0x462295();let _0x15e7ff=null,_0x2ac6d6=null;for(const _0x4736cf in _0x55466e){if(!_0x55466e[_0x4736cf]["completed"]&&((_0x55466e[_0x4736cf]["itemId"] == _0x5b7606)||_0x55466e[_0x4736cf]["productId"]==_0x5b7606||(_0x4736cf == _0x5b7606))){_0x15e7ff=_0x4736cf,_0x2ac6d6=_0x55466e[_0x4736cf];break;}}if(!_0x2ac6d6)return;_0x4088f5!==undefined&&_0x4088f5!==null&&((_0x20bda9 === 'beauty')||(_0x20bda9 === "aqua")||(_0x20bda9 === "dessert"))&&(_0x2ac6d6["sceneId"]=_0x4088f5);_0x2ac6d6["current"]=(_0x2ac6d6["current"]||-0x1520+0x2*-0xc5b+0x2dd6*0x1)+(0x2*0xe87+-0x1*-0x196f+-0x367c);if((_0x2ac6d6["current"] >= _0x2ac6d6["target"])){_0x2697e2[_0x2ac6d6["itemId"]]= true;if(_0x2ac6d6["productId"])_0x2697e2[_0x2ac6d6["productId"]]= true;_0xbb0f10(_0x2ac6d6['shopId']||_0x20bda9,_0x2ac6d6),_0x2ac6d6["completed"]= true,_0x2ac6d6["completedAt"]=Date['now'](),_0x2ac6d6["seen"]= false;const _0x158e84="done_"+_0x2ac6d6["itemId"]+'_'+Date["now"](),_0x237c2b={..._0x2ac6d6};_0x55466e[_0x158e84]=_0x237c2b,delete _0x55466e[_0x15e7ff],_0x187499(_0x55466e),setTimeout(()=>{_0x3b1163(_0x2ac6d6["shopId"]||_0x20bda9,_0x2ac6d6["itemId"])&&_0xbb0f10(_0x2ac6d6["shopId"]||_0x20bda9,_0x2ac6d6);}, 0x2a1*-0x7+-0x3d*0x49+0x24c6);const _0x39e581=("⏱️ مدير التصنيع: تم اكتمال (")["concat"](_0x2ac6d6["target"],") وتم إيقاف التلقائي لـ ")["concat"](_0x2ac6d6["name"]||'العنصر'," بنجاح!");_0x15c622(_0x39e581,"success",-0x1c4b*-0x2+-0x4135+-0x377f*-0x1, true, true);}else _0x187499(_0x55466e);document["getElementById"]("lq_drawer_overlay")&&_0x27f06a(_0x48e712);}function _0x57a605(_0x9029b1){const _0x3640d9=_0x3642f5["SpecialMoId"],_0x40ba72=_0x3642f5["GameGridData"],_0x30057c=_0x3642f5["App"]?.["ControllerManager"];const _0x37456f=_0x3642f5["ControllerConst"],_0x578d7a={};_0x578d7a["dessert"]=[_0x3640d9?.["DessertShop"],_0x37456f?.["DessertShop"],_0x3642f5["DessertShopConst"]?.["OPEN"]];_0x578d7a["refreshment"]=[_0x3640d9?.["RefreshmentShop"]],_0x578d7a["candy"]=[_0x3640d9?.["CandyShop"]],_0x578d7a["aquaSculpture"]=[_0x3640d9?.["AquaSculptureHouse"],_0x37456f?.["AquaSculptureHouse"],_0x3642f5["CommonShopConst"]?.["OPEN"]],_0x578d7a["doll"]=[_0x3640d9?.["DollShop"],_0x37456f?.["DollShop"],_0x3642f5["DollShopConst"]?.["OPEN"]],_0x578d7a["aqua"]=[_0x3640d9?.["AquaShop"],_0x37456f?.["AquaShop"],_0x3642f5["AquaShopConst"]?.["OPEN"]],_0x578d7a["beauty"]=[_0x3640d9?.["BeautyShop"],_0x37456f?.["BeautyShop"],_0x3642f5["BeautyShopConst"]?.["OPEN"]];const _0x1c8e7e=_0x578d7a,_0x3e4485=_0x1c8e7e[_0x9029b1];if(!_0x3e4485)return;const _0x49a73a=_0x3e4485[-0x856+-0xd0d+-0x447*-0x5],_0x29acc8=_0x49a73a&&(_0x40ba72?.["getMO"]?.(_0x49a73a)||_0x40ba72?.["getMOInAllSceneAndShopStreet"]?.(_0x49a73a))||null;if(_0x9029b1==="refreshment")_0x3642f5['GF']?.["refreshmentShopController"]?.["onOpen"]?.(_0x29acc8);else{if(_0x9029b1==="candy")_0x3642f5['GF']?.["candyShopController"]?.["onOpen"]?.(_0x29acc8);else _0x3e4485[-0x1d*0x75+-0x231b+0x305d*0x1]&&_0x3e4485[0x170e+0x2d4*-0xd+0xdb8]&&((_0x30057c?.["applyFunc"]?.(_0x3e4485[-0x2*-0xd09+-0x925*-0x3+-0x3580],_0x3e4485[-0x2128+0x3*0x8c9+0x6cf],_0x29acc8)));}}function _0x37a1e(){const _0x4cd558={_0x2b606f:0xf0};if(document["getElementById"]("lq_styles"))return;const _0x4f6fe8=document["createElement"]("style");_0x4f6fe8['id']="lq_styles",_0x4f6fe8["textContent"]=["#lq_fab{position:fixed;bottom:8px;left:10px;width:60px;height:36px;border-radius:10px;background:#ffffb9;border:1px solid #777;box-shadow:0 6px 18px rgba(0,0,0,0.35);cursor:pointer;z-index:999998;display:flex;justify-content:center;font-size:25px;user-select:none;}","#lq_fab:hover{background:#6cff00;border:1px solid #ffff00;}","#lq_fab:active{transform:scale(0.95);}","#lq_fab_badge{position:absolute;top:-9px;right:-9px;background:#972b00;color:#ffffff;font-size:11px;font-weight:bold;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,0.3);}","#lq_fab_badge.lq_badge_alert{background:#e53935;}","#lq_drawer_overlay{position:absolute;top:75px;left:5px;z-index:999999;font-family:'Alexandria',sans-serif;}","#lq_drawer{background:linear-gradient(to top,rgb(255,241,187) 0%,rgb(255,255,255) 100%);border:1px inset #1d0505;border-radius:15px;width:495px;max-width:95vw;max-height:85vh;padding:12px;box-shadow:0 0 20px rgba(0,0,0,0.4);position:relative;color:#2c251e;display:flex;flex-direction:column;box-sizing:border-box;}",".lq_drawer_header{display:flex;align-items:center;justify-content:space-between;padding-bottom:8px;border-bottom:1px dashed #ccc;margin-bottom:8px;}",".lq_drawer_title{font-size:17px;font-weight:bold;display:flex;gap:5px;align-items:flex-start;flex-direction:column;color:#972b00;}",".lq_drawer_sub{font-size:12px;color:#972b00;align-items:center;font-weight:600;}","#lq_drawer_close{width:55px;height:33px;border-radius:8px;background:#ffffff;border:1px solid #777;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#e94b4b;font-size:14px;transition:0.2s;}","#lq_drawer_close:hover{background:#ff4d4d;color:#fff;border-color:#b30000;}",".lq_tabs{display:flex;justify-content:space-around;margin-bottom:8px;border-bottom:2px solid #ddd;flex:0 0 auto;direction:rtl;gap:4px;}",".lq_tab{font-family:'Alexandria',sans-serif;flex:1;padding:7px 4px !important;cursor:pointer !important;background:none !important;border:none !important;font-weight:bold !important;color:#555 !important;transition:0.3s !important;border-bottom:3px solid transparent !important;font-size:12.5px !important;box-shadow:none !important;display:flex;align-items:center;justify-content:center;gap:5px;}",".lq_tab:hover{color:#4a2c06 !important;}",".lq_tab.active,.lq_tab_active{color:#972b00 !important;border-bottom:3px solid #972b00 !important;background:rgba(255,255,255,0.5) !important;}",".lq_tab_badge{background:#e53935;color:#fff;font-size:10px;font-weight:bold;padding:1px 6px;border-radius:10px;line-height:1.2;}",".lq_drawer_list{padding:8px;max-height:505px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:0;flex:1 1 auto;border:0.7pt solid #0000004f;border-radius:12px;background:#0000001c;direction:ltr;}",".lq_drawer_list::-webkit-scrollbar{width:6px;height:4px;}",".lq_drawer_list::-webkit-scrollbar-track{background:transparent;}",".lq_drawer_list::-webkit-scrollbar-thumb{background:#f2d871;border-radius:4px;border:.2px solid #999898ab;}",".lq_empty{text-align:center;padding:25px 10px;color:#777;font-size:13px;font-weight:bold;direction:rtl;}",".lq_guide_box{background:#fffef5;border:none;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;direction:rtl;text-align:right;}",".lq_guide_title{font-size:13px;font-weight:700;color:#972b00;display:flex;align-items:center;gap:4px;}",".lq_guide_desc{font-size:11px;color:#666;line-height:1.4;}",".lq_guide_step{font-size:11px;color:#4a2c06;padding-right:4px;line-height:1.5;}",".lq_guide_shops_title{font-size:11px;font-weight:700;color:#7a582e;margin-top:4px;}",".lq_guide_tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;}",".lq_tag{background:#fdf2cf;border:1px solid #e2cb92;color:#6d4814;padding:8px 10px;border-radius:5px;font-size:10px;font-weight:600;cursor:pointer;transition:0.15s;}",".lq_tag:hover{background:#fae092;border-color:#b58a36;}",".lq_op_card{display:flex;align-items:center;background:rgb(255 255 255);border:1px solid #999;border-radius:8px;padding:8px;gap:8px;box-sizing:border-box;transition:border-color 0.2s;direction:ltr;}",".lq_op_card:hover{outline:0.5px solid #00000050;}",".lq_card_done{border-color:#999;background:#f9fff9;}",".lq_card_infinite{border-color:#b0bec5;background:#fbfdfe;}",".lq_op_icon{width:45px;height:45px;object-fit:contain;background:#fff;border-radius:8px;padding:1px 5px;flex-shrink:0;filter:contrast(1.1);}",".lq_op_info{flex:1;min-width:0;}",".lq_op_name{font-size:13px;font-weight:bold;color:#972b00;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",".lq_op_shop{font-size:11px;color:rgb(0,95,156);margin-bottom:4px;}",".lq_op_bar_wrap{width:100%;height:7px;background:rgb(215 215 215 / 25%);border-radius:4px;overflow:hidden;margin-bottom:3px;border:1px solid #999;}",".lq_op_bar{height:100%;background:linear-gradient(90deg,#5bc836,#85e042);border-radius:4px;transition:width .3s;}",".lq_op_bar.lq_stopped{background:linear-gradient(90deg,#e6a100,#f7cf47);}",".lq_op_bar.lq_bar_inf{background:linear-gradient(90deg,#0288d1,#29b6f6);width:100%;}",".lq_op_progress_row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;}",".lq_op_progress_txt{font-size:11px;color:#555;font-weight:600;}",".lq_op_status{font-size:11px;font-weight:700;}",".lq_op_status.lq_status_warn{color:#b36200;}",".lq_op_status.lq_status_ok{color:#2e7d32;}",".lq_op_actions{display:flex;flex-direction:column;gap:5px;flex-shrink:0;}",".lq_btn{font-family:'Alexandria',sans-serif;padding:4px 8px;border-width:0.1pt 0.1pt 3px;border-style:solid;border-color:rgba(0,0,0,0.72);border-radius:6px;cursor:pointer;font-weight:bold;font-size:11px;transition:0.1s;white-space:nowrap;text-align:center;}",".lq_btn:hover{border-color:brown !important;filter:brightness(1.1) !important;}",".lq_btn:disabled{opacity:0.6;cursor:not-allowed;}",".lq_btn_blue{background:rgb(189,224,254);color:rgb(0,95,156);}",".lq_btn_green{background:rgb(198,239,198);color:rgb(0,97,0);}",".lq_btn_red{background:#ffcdd2;color:#b71c1c;}",".lq_btn_orange{background:#ffe0b2;color:#b36200;}",".lq_btn_sm{padding:4px 14px;font-size:10px;border-radius:5px;}",".lq_preset_btn{width:40px;height:25px;font-size:15px;display:inline-flex;align-items:center;justify-content:center;padding:0;}","#lq_overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.65);z-index:9999999;display:flex;align-items:center;justify-content:center;direction:rtl;font-family:'Alexandria',sans-serif;}","#lq_modal{background:linear-gradient(to top,rgb(250 242 211) 0%,rgb(255,255,255) 100%);border:1px inset #1d0505;border-radius:15px;width:370px;max-width:92vw;padding:8px 10px 8px;box-shadow:0 0 20px rgba(0,0,0,0.4);position:relative;color:#2c251e;box-sizing:border-box;}","#lq_close{position:absolute;top:10px;right:10px;width:50px;height:25px;border-radius:8px;background:#ffffff;border:1px solid #777;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#e94b4b;font-size:14px;transition:0.2s;}","#lq_close:hover{background:#ff4d4d;color:#fff;border-color:#b30000;}",".lq_header{display:flex;align-items:center;gap:10px;margin-bottom:12px;border-bottom:1px dashed #ccc;padding-bottom:8px;flex-direction:row-reverse;}",".lq_icon{width:50px;height:50px;object-fit:contain;background:#fff;border:1px solid #ddd;border-radius:8px;padding:2px;}",".lq_info{flex:1;}",".lq_title{font-size:14px;font-weight:700;color:#972b00;margin-bottom:2px;}",".lq_subtitle{font-size:11px;color:#777;}",".lq_current_progress{background:#e5ffdd;border:1px solid #c6efce;color:#006100;padding:5px 8px;border-radius:6px;font-size:11px;margin-bottom:10px;text-align:center;font-weight:bold;}",".lq_row{display:flex;flex-direction:column;gap:5px;padding:10px 20px;margin:5px 0 10px;border-radius:7px;background:rgb(255 255 175);border:1px solid #777;box-sizing:border-box;}",".lq_qty_inp{background:#fffbee;border:1px solid rgba(17,24,39,0.5019607843);color:#333;padding:4px 6px;border-radius:5px;width:60px;text-align:center;font-family:'Alexandria',sans-serif;font-size:13px;font-weight:bold;}",".lq_qty_rng{flex:1;cursor:pointer;accent-color:#972b00;margin:0 4px;min-width:50px;}",".lq_divider{display:flex;align-items:center;margin:8px 0;color:#888;font-size:11px;}",".lq_divider::before{content:'';flex:1;border-bottom:1px dashed #ccc;}",".lq_divider::after{content:'';flex:1;border-bottom:1px dashed #ccc;}",".lq_divider:not(:empty)::before{margin-left:.7em;}",".lq_divider:not(:empty)::after{margin-right:.7em;}","@keyframes lqPulse{0%{transform:scale(1);}50%{transform:scale(1.18);}100%{transform:scale(1);}}","@keyframes lqInfFlow{0%{background-position:0% 50%;}100%{background-position:100% 50%;}}"]["join"]('\x0a'),document["head"]["appendChild"](_0x4f6fe8);}function _0x75bc5d(){_0x37a1e();const _old=document["getElementById"]("lq_fab");if(_old)_old["remove"]();_0x58ab22();}function _0x58ab22(){const _0x5be63e=_0x462295(),_0xebc979=Object["values"](_0x5be63e),_0x45560c=_0xebc979["filter"](_0x263711=>!_0x263711["completed"]),_0x22bc98=_0x45560c["length"],_0x45a915=_0xebc979["filter"](_0x33fcd4=>_0x33fcd4["completed"]&&!_0x33fcd4["seen"])['length'];try{const _ui=window["SF"]?.["ui"]||_0x3642f5["SF"]?.["ui"];if(_ui&&typeof _ui["updateExternalBadge"]==="function"){_ui["updateExternalBadge"]("craft",_0x45a915>0?_0x45a915:_0x22bc98,false,_0x45a915>0);}}catch(_e){}}let _0x48e712="scheduled",_0x732270=null;function _0x27f06a(_0x255344){const _0x3b5bed={_0x3ddab2:0x1f5},_0xe8074d={_0x352337:0x69e2,_0x9a4486:0x343f,_0x156757:0x8ec9},_0x31805e={_0x23fbd4:0x2afa,_0x5a218a:0x3428,_0x31e1fe:0x97d5},_0x15a7f6={_0x162697:0x9207,_0x49709f:0x191b},_0x406e72={_0x318e24:0xd6a,_0x1899ec:0x7894,_0x37c5e7:0x3d5d,_0x5ad137:0x665f,_0x12c59b:0x7b69},_0x3b9b2d={_0x74cbad:0x8c8a,_0x21c21b:0x4da4,_0x56b7bc:0x5809,_0x4d4b57:0xab3,_0x50776a:0x2c89,_0x329ced:0x9a53,_0x12f614:0x1f00,_0x27be46:0x2598,_0x1f58ee:0x2271,_0x19f837:0x7cbb,_0x5b5c31:0x246},_0x49b789={_0x3ae4d5:0x2c},_0x5422c4={_0x619dd8:0x7f},_0xbbeab0={_0xa63cdb:0x42e1,_0x24c565:0x86b4},_0x5736f0={_0x3f55e6:0x1b71},_0x5f4641={_0x437fd7:0x66a9,_0x13c2f9:0x816,_0x1e5c31:0x2f5e,_0x553d5a:0x2791},_0x2e7df9={_0x2f83d7:0x71d8,_0xd4a5da:0x10a,_0x3f7755:0x1d97,_0x485144:0x4b6c,_0x2a6f11:0x82f5,_0x48dba1:0x33cf,_0x13bc3f:0x1cd3,_0x462af2:0x389c,_0x48bdbc:0x8485,_0x1e2d45:0x8d77,_0x438620:0x94a,_0x1cd950:0x7247,_0x4882a8:0x9fdb,_0x47ae97:0x6c23,_0xc60449:0x4fc2,_0x48e06c:0x5258,_0x529cb0:0x3e89,_0x3177ab:0x729c,_0x2fcfce:0xa923,_0xe22b3e:0x218c,_0x32b5fb:0x6ccd,_0x298eaa:0xa193,_0x30b522:0x68de,_0x57f612:0x3273,_0x235ccd:0x1e4a,_0x39ae96:0x155e,_0x5bef56:0x2dff,_0x46c1a3:0x6fab,_0x4d2ea2:0x69a1,_0x2ef291:0x2ba3,_0x275e66:0x729c,_0x47e5fc:0x4066,_0x8af2dc:0xb949,_0x2ab768:0x39f4,_0x6e375d:0x66d8,_0x629e17:0x1db3,_0x4d14a8:0x6eb,_0x558d28:0x4408,_0x2f7079:0x385b,_0x95a955:0x71d8,_0x2ef1d7:0xae54,_0x1de202:0x71d8,_0x613b03:0x2cb2,_0x48edae:0x531d,_0xd2e81a:0x9dc0,_0x2cadbc:0x96a5,_0xee79c8:0x13ad,_0x24aa1b:0x9bd7,_0x5140c2:0x7f7f,_0x2475aa:0xdbe1,_0x3c9055:0x8549,_0x5726f2:0x4514,_0x2a18ad:0xbbd4,_0xefe673:0x5fc0,_0x11c411:0x5c87,_0xb89b8e:0x1a5a,_0x4b19db:0x7590,_0x19e0dd:0x8d13,_0x3f1d93:0x1d97,_0x324c40:0x657f,_0x5677b8:0x71d8,_0x59cbd9:0x8663,_0xf231ad:0x28bf,_0x4ec29d:0x8549,_0x466cd3:0xb26,_0x3af1e5:0x2a57,_0x5f2c6f:0xa014,_0x3cd63a:0x71d8,_0x55b011:0x8efb,_0x5067eb:0x729c,_0x4c6f3c:0x5109,_0xb20b2e:0x733f,_0x11bd4f:0x71d8,_0x4bb02c:0x3100,_0xaf3a90:0x9a9b,_0x3ed178:0x9363,_0x358a7a:0x71d8,_0x4a2de8:0x8652,_0x14c69c:0x7364,_0x13d99a:0x4cc6,_0x2c6b57:0x81f9,_0x13c07d:0x8cdc,_0x8c6b4a:0x510a,_0x52c56f:0x9ad0,_0x31077d:0xacc3,_0x57e3a9:0x65c8,_0x270acd:0x6b70,_0x5dff31:0x6286,_0x230c53:0x3b38,_0x2a7658:0x8415,_0x5d59d8:0x8121,_0xfbe167:0x557d,_0x10270f:0x13a9,_0x20c220:0xa077,_0x309892:0x624e,_0xf83cf8:0x7dee},_0x4b5047={_0x213d3e:0xa5},_0x38eec2={_0x141c18:0x29e9,_0x5aa937:0x38f4,_0x3c2fd2:0x3a2e,_0x5eec61:0x59c6,_0x15bc00:0x2230,_0xd1230a:0x4e4,_0x4fa524:0x2a9,_0x1e6842:0x1923,_0x1c0684:0x404,_0x4e08a0:0xddb,_0x17fd9d:0xa5a,_0x57bf4d:0x6623,_0x1ffb37:0x72b7,_0x2b5e23:0x1db3,_0x3c3048:0xab57,_0x4e5a67:0x26a0,_0x152bdc:0x8565,_0x42d468:0xfbd,_0x68e265:0x670e,_0x29be68:0x339a,_0x57f9b8:0x6c3e,_0x3c426b:0x1f43,_0x1b58da:0x869b,_0x3cca6f:0x2e5,_0x41b900:0x1984,_0x192ce2:0x51e9,_0x446fe2:0x72b8,_0x34168a:0x3618,_0x3b0764:0x69be,_0x21f8c2:0x72b7,_0x4c129a:0x3eac,_0x299ec4:0x1e65,_0xf121c2:0x55dd,_0x2bdcf6:0x946b,_0x100edd:0x31b2,_0x5a8aa2:0x87a2,_0xe24da5:0xf00,_0x2fc801:0x6cc3,_0x105b27:0x709d,_0x388af0:0x9a3b,_0xcbecd6:0x1da6,_0x4f9796:0x2404,_0x249ff3:0x295f,_0x122046:0xa9f9,_0x96f56a:0x5efb,_0x22e0b2:0x72b7,_0x341061:0x3215,_0x3a939a:0x98cf,_0xe2b1c6:0x9220,_0x149bef:0x72b8,_0x43a790:0x6a7d,_0x35ca66:0x4c1d,_0xf567bf:0x6155,_0xbf1388:0x6532,_0x688988:0x433a,_0x42f98d:0x57a0,_0x358ff8:0x72b7,_0x222df9:0x2bf6,_0x279d0f:0x7a0a,_0x4a14ec:0x57b7,_0x2ab703:0x4dcf,_0x5a8420:0xa32b,_0x560e26:0x52c2,_0x389fdc:0xb390,_0xb5ae7e:0x9235,_0x4bb0c3:0x3e14,_0xd2ef29:0x7f67,_0x5aa043:0xa360,_0x18bf8e:0x6664,_0x478736:0xa3b4,_0x5bd93a:0x7564,_0x4dbf41:0x72b7,_0x22a868:0x74ae,_0x2b4b41:0x7b42,_0x248a92:0x5b02,_0x3cceca:0x733e,_0x464176:0x95dc,_0x29ae0a:0x205a,_0x27d0f5:0x916d,_0x706ff6:0x2148,_0x2a1bc0:0x8bd5,_0x1ecff8:0x631c,_0x5956fb:0x5ec7,_0x296930:0xaff3,_0x369741:0x34ee,_0x11ba54:0x857,_0x75e480:0x49b8,_0x429347:0x4afd,_0xb99176:0x1db2,_0x3ad4f2:0x19bd,_0x22befc:0x4b1f,_0x5e9416:0x72b8,_0x7fc2e1:0x5d54,_0x154481:0x72b7,_0xa7509c:0xa2be},_0x276f97={_0x2aac14:0x546c,_0x59fae0:0x7413,_0x1f510d:0xa16a,_0x3d8709:0x274e,_0x165e9a:0x5b96,_0x2dc040:0x3453,_0x3cc3f7:0x3eb1,_0x5bd8e8:0x2164,_0x6035d5:0x60fc,_0x4b4ff6:0x1f0e,_0x508e5f:0x331a,_0x437ccb:0x3557,_0x1b6bbb:0x21ed,_0x419d19:0x9e8,_0x14ff5c:0x299,_0x2c74cd:0x8eee,_0x250d84:0x61b5,_0x4b3b31:0x845d,_0x411797:0x6e0f,_0x59d6b7:0x86b3,_0x2a06af:0x7488,_0x2b5a37:0x914,_0xbf8f83:0x3be2,_0x1ae651:0x5347,_0x4be8cf:0x1f83,_0x1ae740:0x24a9,_0x5a2360:0x37a0,_0x104221:0x7645,_0x30c862:0x747a,_0x4e2278:0x7413,_0x5a7029:0x25fe,_0x5b56d6:0x4341,_0x2bf1d7:0x9b4f,_0x38c92c:0x7488,_0x46d295:0x5595,_0x41ebc3:0x7488,_0x56320e:0x8f63,_0x431adc:0x16e5,_0x562dec:0x3c26,_0x56e658:0x6b19,_0x5aa339:0x6d3c,_0x2c5798:0x3787,_0x56f345:0x7488,_0x18d0f5:0x6f08,_0x1948cf:0x6d36,_0x3c2580:0x7601,_0x4648e7:0xae1c,_0x4b1aa0:0x9af0,_0x5ad881:0x759b,_0x3cddfe:0x7550,_0x12fa0a:0x1de9,_0x35fee0:0x29df,_0x15d882:0x725b,_0x1e0af1:0x80be,_0x36d8eb:0x97c7,_0x3517ac:0x2cc4,_0x5dbaeb:0xaf8a,_0x49c099:0x874e,_0x5684af:0x725b,_0x1557a6:0x3ef2,_0x2d2784:0x6b8e,_0x498a28:0x7488,_0x4120cb:0x3f41,_0x56bebf:0x4b6d,_0x569cb1:0x24fc,_0x58466d:0x672b,_0x2966e1:0x228f,_0x473280:0xac99,_0x2ff308:0x4e94,_0x5619f7:0x126e,_0x212744:0x3fe3,_0x334d18:0xa073,_0x1a2c3d:0x637c,_0x3a44d4:0x7147,_0x2699de:0x1f83,_0x387da5:0x4148,_0x5aadd8:0x491b,_0x546361:0x4575,_0x2ab2a4:0xa51c,_0x2a6ab8:0xbd79,_0x308e98:0x4550,_0x31d010:0x7aee,_0x1d472b:0xe2b,_0x4ac0d7:0x7f64,_0x245cfa:0x5344,_0x3e84f3:0x46ca,_0x3ac27f:0x25fb,_0x5a884d:0xb4cf,_0x585e56:0x2c0e},_0x4b4ca3={'YstUh':"url_scan",'kUhsI':"materials",'sOswA':function(_0x51095a,_0x524adf){return _0x51095a===_0x524adf;},'onHDY':".lq_op_status",'LYBus':"lq_status_ok",'fDPOf':"HQZha",'SyPhs':'data-id','DgAaT':function(_0x1a6a07,_0x44fea1){return _0x1a6a07===_0x44fea1;},'yQlyf':'XRvMq','imMaw':function(_0x25e57c,_0x1fd67d){return _0x25e57c(_0x1fd67d);},'bAatF':function(_0x538c22,_0x1dacee,_0x519eb4){return _0x538c22(_0x1dacee,_0x519eb4);},'XSrbL':function(_0x32935a){return _0x32935a();},'mIcYd':"completed"};_0x37a1e();if(_0x255344)_0x48e712=_0x255344;document["getElementById"]("lq_drawer_overlay")?.["remove"]();const _0x1ce6b5=_0x462295(),_0x4d4f41=Object["entries"](_0x1ce6b5),_0x406124=_0x4d4f41["filter"](([_0x54c0c8,_0x150437])=>!_0x150437["completed"]),_0xc9e70a=_0x4d4f41["filter"](([_0x557be3,_0x4b83d1])=>_0x4b83d1["completed"])["sort"]((_0x380cc9,_0xa93f74)=>(_0xa93f74[0x485+-0x60f+0x18b]["completedAt"]||0x245+0xbc+-0x301)-(_0x380cc9[0x7*-0x360+-0x22b7*0x1+-0xe96*-0x4]["completedAt"]||-0x54*0x4d+0x1098+0x2e4*0x3)),_0x3c9548=_0x501afe(),_0x129cc3=_0x3c9548["filter"](_0x430ae2=>!_0x406124["some"](([_0x1c4b84,_0x24dccf])=>_0x24dccf["itemId"]==_0x430ae2['itemId'])),_0x46d375=_0x406124["length"],_0x1a25ce=_0x129cc3["length"],_0x3ced64=_0xc9e70a["length"],_0x49409a=_0xc9e70a['filter'](([_0x542b4a,_0x2e0506])=>!_0x2e0506["seen"])['length'];_0x48e712==="completed"&&_0x49409a>-0x633+-0x157*-0xd+-0xb38&&(_0xc9e70a["forEach"](([_0x5edf10,_0x470a11])=>{const _0x2c4a11={_0x505750:0x111};_0x470a11["seen"]= true;}),_0x187499(_0x1ce6b5),_0x58ab22());let _0x1971a0='';if(_0x48e712==="scheduled")_0x406124["length"]===-0x11*-0x1d6+0x5*-0x39a+-0xd34?_0x1971a0="\n                        <div class=\"lq_guide_box\">\n                            <div class=\"lq_guide_title\">💡 كيفية تشغيل مدير التصنيع</div>\n                            <div class=\"lq_guide_desc\">لا توجد عمليات تصنيع نشطة حالياً. يمكنك بدء التصنيع التلقائي بكل سهولة:</div>\n                            <div class=\"lq_guide_step\">1. افتح أي متجر من المتاجر المدعومة.</div>\n                            <div class=\"lq_guide_step\">2. اضغط على زر التشغيل التلقائي (تشغيل) بجانب أي وصفة.</div>\n                            <div class=\"lq_guide_step\">3. حدد الكمية المستهدفة واضغط تأكيد لمتابعة الإنتاج تلقائياً.</div>\n                            <div class=\"lq_guide_shops_title\">🏪 المتاجر المدعومة (اضغط للفتح):</div>\n                            <div class=\"lq_guide_tags\">\n                                <span class=\"lq_tag\" data-shop=\"dessert\">🍰 الحلويات</span>\n                                <span class=\"lq_tag\" data-shop=\"refreshment\">🥤 العصائر</span>\n                                <span class=\"lq"+("_tag\" data-shop=\"candy\">🍬 الحلوى</span>\n                                <span class=\"lq_tag\" data-shop=\"aquaSculpture\">🐬 المنحوتات</span>\n                                <span class=\"lq_tag\" data-shop=\"doll\">🧸 الدمى</span>\n                                <span class=\"lq_tag\" data-shop=\"aqua\">🫧 المتجر المائي</span>\n                                <span class=\"lq_tag\" data-shop=\"beauty\">💄 التجميل</span>\n                            </div>\n                        </div>\n                    "):_0x1971a0=_0x406124['map'](([_0x17a936,_0x431d4b])=>{const _0x24c6e6=_0x431d4b['current']||0x80a+-0x35+-0x191*0x5,_0x9c127b=_0x431d4b['target']||0xd08*0x2+-0x6be+-0x5*0x3dd;const _0x4f91f5=Math["min"](-0xd*0x185+-0x59*-0x34+0x211*0x1,Math["round"](_0x24c6e6/_0x9c127b*(0x62b*-0x1+-0x1d75+-0x1202*-0x2))),_0x1297ed=_0x53d028(_0x431d4b);const _0x339504=_0x421382(_0x431d4b);return("\n                            <div class=\"lq_op_card\" id=\"lq_card_")["concat"](_0x17a936,"\">\n                                ")['concat'](_0x1297ed?("<img class=\"lq_op_icon\" src=\"")["concat"](_0x1297ed,"\" alt=\"\">"):"<div class=\"lq_op_icon\" style=\"display:flex;align-items:center;justify-content:center;font-size:22px\">⏱️</div>","\n                                <div class=\"lq_op_info\">\n                                    <div class=\"lq_op_name\">")["concat"](_0x431d4b["name"]||'عنصر',"</div>\n                                    <div class=\"lq_op_shop\">")['concat'](_0x431d4b['shopName']||"متجر التصنيع","</div>\n                                    <div class=\"lq_op_bar_wrap\">\n                                        <div class=\"lq_op_bar ")['concat'](_0x339504["stopped"]?"lq_stopped":'',"\" style=\"width: ")['concat'](_0x4f91f5,"%\"></div>\n                                    </div>\n                                    <div class=\"lq_op_progress_row\">\n                                        <div class=\"lq_op_progress_txt\">الإنتاج: ")["concat"](_0x24c6e6,'\x20من\x20')["concat"](_0x9c127b,"</div>\n                                        <div class=\"lq_op_status ")['concat'](_0x339504["stopped"]?"lq_status_warn":"lq_status_ok",'\x22>')["concat"](_0x339504["reason"],"</div>\n                                    </div>\n                                </div>\n                                <div class=\"lq_op_actions\">\n                                    <button type=\"button\" class=\"lq_btn lq_btn_red lq_btn_sm lq_op_stop_btn\" data-id=\"")["concat"](_0x17a936,"\" data-shop=\"")['concat'](_0x431d4b["shopId"],"\">إيقاف ✕</button>\n                                    <button type=\"button\" class=\"lq_btn lq_btn_blue lq_btn_sm lq_op_search_btn\" data-id=\"")["concat"](_0x17a936,"\">بحث 🔍</button>\n                                </div>\n                            </div>\n                        ");})['join']('');else{if((_0x48e712 === "infinite"))"hEsBU"==="hEsBU"?_0x129cc3['length']===-0x1*0x1727+-0xdc4+-0x24eb*-0x1?_0x1971a0="<div class=\"lq_empty\">لا توجد عمليات تعمل بالوضع التلقائي</div>":_0x1971a0=_0x129cc3["map"](_0xe4fea1=>{const _0x2daccb=_0x53d028(_0xe4fea1);const _0x1a69f6=_0x421382(_0xe4fea1),_0x121fe2=_0xe4fea1["itemId"];return("\n                            <div class=\"lq_op_card lq_card_infinite\" id=\"lq_inf_card_")["concat"](_0x121fe2,"\">\n                                ")["concat"](_0x2daccb?("<img class=\"lq_op_icon\" src=\"")["concat"](_0x2daccb,"\" alt=\"\">"):"<div class=\"lq_op_icon\" style=\"display:flex;align-items:center;justify-content:center;font-size:22px\">♾️</div>","\n                                <div class=\"lq_op_info\">\n                                    <div class=\"lq_op_name\">")["concat"](_0xe4fea1['name']||"عنصر","</div>\n                                    <div class=\"lq_op_shop\">")["concat"](_0xe4fea1['shopName']||"متجر التصنيع","</div>\n                                    <div class=\"lq_op_bar_wrap\">\n                                        <div class=\"lq_op_bar lq_bar_inf\"></div>\n                                    </div>\n                                    <div class=\"lq_op_progress_row\">\n                                        <div class=\"lq_op_progress_txt\" style=\"color:#0288d1;font-weight:bold;\">غير محدود</div>\n                                        <div class=\"lq_op_status ")['concat'](_0x1a69f6["stopped"]?"lq_status_warn":"lq_status_ok",'\x22>')["concat"](_0x1a69f6["reason"],"</div>\n                                    </div>\n                                </div>\n                                <div class=\"lq_op_actions\">\n                                    <button type=\"button\" class=\"lq_btn lq_btn_orange lq_btn_sm lq_inf_set_qty_btn\" data-id=\"")['concat'](_0x121fe2,"\" data-shop=\"")["concat"](_0xe4fea1["shopId"],"\">🎯 تحديد كمية</button>\n                                    <button type=\"button\" class=\"lq_btn lq_btn_red lq_btn_sm lq_inf_stop_btn\" data-id=\"")['concat'](_0x121fe2,"\" data-shop=\"")['concat'](_0xe4fea1["shopId"],"\">إيقاف ✕</button>\n                                    <button type=\"button\" class=\"lq_btn lq_btn_blue lq_btn_sm lq_op_search_btn\" data-id=\"")["concat"](_0x121fe2,"\">بحث 🔍</button>\n                                </div>\n                            </div>\n                        ");})["join"](''):(_0x2b2977=0x2*0x36d+0x23a7+-0x2711,_0xd4320f=_0x48aac9?-0xf47+0x259c*0x1+-0x13df*0x1:-0x132*-0x7+-0x608*0x1+-0x26);else{if(_0xc9e70a["length"]===0x10*0x112+0x8f3*0x4+0x11a4*-0x3){{ _0x1971a0="<div class=\"lq_empty\">لا توجد عمليات تصنيع تم إنجازها حتى الآن</div>"; }}else _0x1971a0=_0xc9e70a["map"](([_0x574389,_0x49dd5a])=>{const _0x2e810c=_0x53d028(_0x49dd5a);return("\n                            <div class=\"lq_op_card lq_card_done\" id=\"lq_card_")["concat"](_0x574389,"\">\n                                ")['concat'](_0x2e810c?("<img class=\"lq_op_icon\" src=\"")["concat"](_0x2e810c,"\" alt=\"\">"):"<div class=\"lq_op_icon\" style=\"display:flex;align-items:center;justify-content:center;font-size:22px\">⏱️</div>","\n                                <div class=\"lq_op_info\">\n                                    <div class=\"lq_op_name\">")['concat'](_0x49dd5a["name"]||"عنصر","</div>\n                                    <div class=\"lq_op_shop\">")["concat"](_0x49dd5a["shopName"]||"متجر التصنيع","</div>\n                                    <div class=\"lq_op_bar_wrap\">\n                                        <div class=\"lq_op_bar\" style=\"width: 100%; background: linear-gradient(90deg, #2e7d32, #4caf50);\"></div>\n                                    </div>\n                                    <div class=\"lq_op_progress_row\">\n                                        <div class=\"lq_op_progress_txt\" style=\"color:#2e7d32;font-weight:bold;\">✓ مكتمل (")['concat'](_0x49dd5a["target"]," من ")["concat"](_0x49dd5a["target"],")</div>\n                                        <div class=\"lq_op_status lq_status_ok\">")["concat"](_0x1e43a8(_0x49dd5a["completedAt"]),"</div>\n                                    </div>\n                                </div>\n                                <div class=\"lq_op_actions\">\n                                    <button type=\"button\" class=\"lq_btn lq_btn_red lq_btn_sm lq_op_del_btn\" data-id=\"")['concat'](_0x574389,"\">حذف ✕</button>\n                                    <button type=\"button\" class=\"lq_btn lq_btn_blue lq_btn_sm lq_op_search_btn\" data-id=\"")["concat"](_0x574389,"\">بحث 🔍</button>\n                                </div>\n                            </div>\n                        ");})["join"]('');}}const _0x1755d1=document["createElement"]("div");_0x1755d1['id']="lq_drawer_overlay",_0x1755d1["innerHTML"]=("\n                <div id=\"lq_drawer\">\n                    <div class=\"lq_drawer_header\">\n                        <div class=\"lq_drawer_title\">\n                            <div>⏱️ مــديــــر الــــتــــصنـــيــع</div>\n                            <div class=\"lq_drawer_sub\">العمليات النشطة: ")["concat"](_0x46d375+_0x1a25ce," | المكتملة: ")["concat"](_0x3ced64,"</div>\n                        </div>\n                        <button id=\"lq_drawer_close\" type=\"button\" title=\"إغلاق\">✕</button>\n                    </div>\n                    <div class=\"lq_tabs\">\n                        <button type=\"button\" class=\"lq_tab ")["concat"]((_0x48e712 === "scheduled")?"lq_tab_active":'',"\" id=\"lq_tab_scheduled\">\n                            ⚡ مجدول (")['concat'](_0x46d375,")\n                        </button>\n                        <button type=\"button\" class=\"lq_tab ")["concat"](_0x48e712==="infinite"?"lq_tab_active":'',"\" id=\"lq_tab_infinite\">\n                            ♾️ تلقائي (")['concat'](_0x1a25ce,")\n                        </button>\n                        <button type=\"button\" class=\"lq_tab ")["concat"](_0x48e712==="completed"?"lq_tab_active":'',"\" id=\"lq_tab_completed\">\n                            ✓ مكتمل (")["concat"](_0x3ced64,")\n                            ")["concat"](_0x49409a>-0x271*-0x5+0x49d*-0x3+0x2*0xd1&&_0x48e712!=="completed"?("<span class=\"lq_tab_badge\">")["concat"](_0x49409a,"</span>"):'',"\n                        </button>\n                    </div>\n                    <div class=\"lq_drawer_list\">\n                        ")['concat'](_0x1971a0,"\n                    </div>\n                    ")["concat"](_0x48e712==="scheduled"&&_0x46d375>0x17*-0x55+0x155b+-0xdb8?"<button type=\"button\" id=\"lq_stop_all_scheduled\" class=\"lq_btn lq_btn_red\" style=\"width:100%;height:32px;font-size:12px;margin-top:10px;\">🛑 إيقاف جميع العمليات المجدولة</button>":'',"\n                    ")["concat"](_0x48e712==="infinite"&&_0x1a25ce>0x140a+0x648+-0x1a52?"<button type=\"button\" id=\"lq_stop_all_infinite\" class=\"lq_btn lq_btn_red\" style=\"width:100%;height:32px;font-size:12px;margin-top:10px;\">🛑 إيقاف جميع العمليات التلقائية</button>":'',"\n                    ")["concat"]((_0x48e712 === "completed")&&_0x3ced64>0xe9b*0x1+-0x2f*0xc1+-0x7c*-0x2b?"<button type=\"button\" id=\"lq_clear_completed\" class=\"lq_btn lq_btn_blue\" style=\"width:100%;height:32px;font-size:12px;margin-top:10px;\">🗑️ مسح سجل المكتملات</button>":'',"\n                </div>\n            "),document["body"]["appendChild"](_0x1755d1),clearInterval(_0x732270),_0x732270=setInterval(()=>{if(!document["getElementById"]("lq_drawer_overlay")){clearInterval(_0x732270);return;}if(_0x48e712==="scheduled"){const _0x5e6b96=_0x462295();for(const [_0x523b5f,_0x12305b]of Object["entries"](_0x5e6b96)){if(_0x12305b["completed"])continue;const _0x15134b=document["getElementById"]("lq_card_"["concat"](_0x523b5f));if(!_0x15134b)continue;const _0x4b8fa1=_0x421382(_0x12305b),_0x36d258=_0x15134b["querySelector"](".lq_op_status"),_0x4fc60c=_0x15134b["querySelector"](".lq_op_bar");_0x36d258&&(_0x36d258["textContent"]=_0x4b8fa1["reason"],_0x36d258["className"]=("lq_op_status ")["concat"](_0x4b8fa1["stopped"]?"lq_status_warn":"lq_status_ok")),_0x4fc60c&&("OYFJo"!=="GWtZf"?_0x4fc60c["className"]=("lq_op_bar ")["concat"](_0x4b8fa1["stopped"]?"lq_stopped":''):_0x369c81=BUOAvn["sOswA"](_0x5165c4,_0x250914));}}else _0x48e712==='infinite'&&_0x129cc3["forEach"](_0xa14e33=>{const _0x52b0c8=document["getElementById"](("lq_inf_card_")["concat"](_0xa14e33['itemId']));if(!_0x52b0c8)return;const _0x1cca39=_0x421382(_0xa14e33),_0x226064=_0x52b0c8["querySelector"](".lq_op_status");_0x226064&&(_0x226064["textContent"]=_0x1cca39['reason'],_0x226064["className"]=("lq_op_status ")['concat'](_0x1cca39["stopped"]?"lq_status_warn":"lq_status_ok"));});},-0x2*-0x379+-0x18d1+0x15c7);const _0x3bb040=()=>{const _0x13dd04={_0x8612a3:0x174};if(_0x4b4ca3["fDPOf"]==="HQZha")clearInterval(_0x732270),_0x1755d1["remove"]();else return;};_0x1755d1["querySelector"]("#lq_drawer_close")["onclick"]=_0x3bb040,_0x1755d1["onclick"]=_0x4a931e=>{if(_0x4a931e["target"]===_0x1755d1)_0x3bb040();},_0x1755d1["querySelector"]("#lq_tab_scheduled")["onclick"]=()=>_0x27f06a("scheduled"),_0x1755d1["querySelector"]("#lq_tab_infinite")['onclick']=()=>_0x27f06a("infinite"),_0x1755d1["querySelector"]("#lq_tab_completed")['onclick']=()=>_0x27f06a("completed"),_0x1755d1["querySelectorAll"](".lq_op_stop_btn")["forEach"](_0x1b8346=>{const _0x287ae2={_0x5e1503:0xbff1,_0x53b9fb:0x960b,_0x848816:0x964f,_0xaa5932:0x49a5,_0x156a82:0x4435,_0x3a3dd3:0x5866,_0x4196b0:0x172a,_0x6d4e62:0x3a64};_0x1b8346["onclick"]=()=>{const _0x30addf=_0x1b8346["getAttribute"]("data-id"),_0x229d3c=_0x462295()[_0x30addf];if(_0x229d3c){if("QFToW"!=='QFToW')for(let _0x1e4372 in _0x12fb98["itemTypeCfg"]){let _0x55dc1f=_0x2befda["itemTypeCfg"][_0x1e4372];if(_0x50e89d["isArray"](_0x55dc1f))_0x55dc1f["forEach"](_0xfd27c5);}else _0x2697e2[_0x229d3c["itemId"]]= true,_0xbb0f10(_0x229d3c["shopId"],_0x229d3c),_0x4548df(_0x30addf),_0x58ab22(),_0x27f06a("scheduled");}};}),_0x1755d1["querySelectorAll"](".lq_inf_stop_btn")['forEach'](_0x56ecb5=>{const _0x29071a={_0x44f4fb:0x3462,_0x5691bc:0x7b6a,_0xfd86ac:0x73fe,_0x540b55:0x47b9},_0x1ef208={_0x3c275d:0x46};('psTNR' === "cRrjF")?_0x24574b="<button type=\"button\" class=\"am-btn am-btn-green\" id=\"AM_MODAL_SEND_BTN\" disabled style=\"width:100%;padding:7px;font-size:12px;opacity:0.4;cursor:not-allowed;\" title=\"تم إهداء هذا الكرت\">إهداء الكرت 🎁 (تم الإرسال)</button>":_0x56ecb5["onclick"]=()=>{const _0x50c206=_0x56ecb5["getAttribute"]("data-id"),_0x3b6e13=_0x56ecb5["getAttribute"]("data-shop");const _0x361b11=_0x129cc3['find'](_0x36dc00=>_0x36dc00["itemId"]==_0x50c206);_0x361b11&&(_0x2697e2[_0x361b11['itemId']]= true,_0xbb0f10(_0x3b6e13,_0x361b11),_0x58ab22(),setTimeout(()=>_0x27f06a("infinite"),0x1ff3*0x1+0x6c+-0x1f33));};}),_0x1755d1["querySelectorAll"](".lq_inf_set_qty_btn")["forEach"](_0x15f551=>{const _0x3c51e0={_0x1d88a1:0x4abb,_0xf21d37:0x29f1,_0xbd2a6d:0x75d0},_0x2e01f8={_0x2b1816:0x10f},_0x25fe3f={};_0x25fe3f['lrpUo']="data-id";const _0x52d52a=_0x25fe3f;_0x15f551["onclick"]=()=>{const _0x9d5e62={_0x183996:0x6cc},_0x26f7a5={_0x200075:0x8c};const _0x4a504e={'TwEtV':function(_0x58d148,_0x1f6939){return _0x58d148(_0x1f6939);}},_0x49b64f=_0x15f551["getAttribute"](_0x52d52a["lrpUo"]);const _0x5ddbaa=_0x129cc3["find"](_0x6856bc=>_0x6856bc["itemId"]==_0x49b64f);if(!_0x5ddbaa)return;_0x3474f9({'shopId':_0x5ddbaa["shopId"],'shopName':_0x5ddbaa["shopName"],'itemId':_0x5ddbaa["itemId"],'productId':_0x5ddbaa["productId"],'sceneId':_0x5ddbaa["sceneId"],'productName':_0x5ddbaa["name"],'materials':_0x5ddbaa["materials"],'onConfirm':_0x374bf8=>{_0x670b4e(_0x5ddbaa['itemId'],{'shopId':_0x5ddbaa["shopId"],'shopName':_0x5ddbaa['shopName'],'itemId':_0x5ddbaa["itemId"],'productId':_0x5ddbaa["productId"],'sceneId':_0x5ddbaa["sceneId"],'name':_0x5ddbaa['name'],'target':_0x374bf8,'current':0x0,'materials':_0x5ddbaa["materials"]});_0x27f06a("scheduled");},'onAuto':()=>{_0x27f06a("infinite");}});};}),_0x1755d1["querySelectorAll"](".lq_op_search_btn")['forEach'](_0x121edd=>{const _0x32719c={_0x34df15:0x482};_0x121edd["onclick"]=()=>{{ const _0x2fe1d3=_0x121edd["getAttribute"]("data-id"),_0x3fa8ee=_0x462295()[_0x2fe1d3]||_0x129cc3["find"](_0x499592=>_0x499592["itemId"]==_0x2fe1d3)||_0xc9e70a['find'](_0x10bd9d=>_0x10bd9d[0xe09*0x2+0x17e7+-0x33f9]==_0x2fe1d3||_0x10bd9d[-0x2458+-0x1c9a+0x40f3]["itemId"]==_0x2fe1d3)?.[-0x26de+-0x77b+0x2e5a];if(_0x3fa8ee)_0x496cb7(_0x3fa8ee); }};}),_0x1755d1["querySelectorAll"](".lq_op_del_btn")["forEach"](_0x3a1242=>{const _0x436635={_0x431174:0x6a0},_0x321c2c={_0x50fba9:0x5d4};_0x3a1242["onclick"]=()=>{if(_0x4b4ca3["yQlyf"]==="XRvMq"){const _0x49c438=_0x3a1242["getAttribute"]('data-id'),_0x2da0e2=_0x462295();delete _0x2da0e2[_0x49c438],_0x187499(_0x2da0e2),_0x58ab22(),_0x27f06a("completed");}else{const _0x352af1=_0x19326f["getCompleteDisplayItem"](_0x385c2b);if(_0x352af1)_0xd2384d=_0x352af1;}};});_0x1755d1["querySelectorAll"](".lq_tag[data-shop]")["forEach"](_0x36c265=>{const _0x250438={_0x5d4dc8:0x3179};_0x36c265["onclick"]=()=>{const _0x2d4ffb=_0x36c265["getAttribute"]("data-shop");_0x57a605(_0x2d4ffb);};});const _0x21eeff=_0x1755d1["querySelector"]("#lq_stop_all_scheduled");_0x21eeff&&(_0x21eeff['onclick']=()=>{const _0x290f18={_0x1e20f0:0x8e4c};const _0x1407b7={'gynlX':function(_0x473b58,_0x2042ec){return _0x473b58(_0x2042ec);}};{ const _0x3ac1a2=_0x462295();for(const _0x1e4427 in _0x3ac1a2){!_0x3ac1a2[_0x1e4427]["completed"]&&(_0x2697e2[_0x3ac1a2[_0x1e4427]["itemId"]]= true,_0xbb0f10(_0x3ac1a2[_0x1e4427]["shopId"],_0x3ac1a2[_0x1e4427]),delete _0x3ac1a2[_0x1e4427]);}_0x187499(_0x3ac1a2),_0x58ab22(),_0x27f06a("scheduled"); }});const _0x135876=_0x1755d1["querySelector"]("#lq_stop_all_infinite");if(_0x135876){{ _0x135876["onclick"]=()=>{_0x129cc3["forEach"](_0x20c783=>{_0x2697e2[_0x20c783["itemId"]]= true;_0xbb0f10(_0x20c783['shopId'], _0x20c783);});_0x58ab22(),setTimeout(()=>_0x27f06a("infinite"),0xa9*0xe+-0x216d+0x198d*0x1);}; }}const _0x107e02=_0x1755d1["querySelector"]("#lq_clear_completed");_0x107e02&&(_0x107e02["onclick"]=()=>{const _0x1ba36f=_0x462295();for(const _0x18f382 in _0x1ba36f){_0x1ba36f[_0x18f382]["completed"]&&delete _0x1ba36f[_0x18f382];}_0x187499(_0x1ba36f);_0x58ab22(),_0x27f06a("completed");});}function _0x3474f9(_0x1bf3fd){const _0x479d62={_0x7b58ec:0x48a},_0x5843ad={_0x580eb0:0x56ae},_0x2e301d={_0x511718:0x2fd},_0x22cdf8={_0x3bdb23:0x8c7e,_0x503603:0xb308,_0xe401f5:0x2524,_0x56b789:0xc96,_0x2135f8:0x6ab0,_0x4b485a:0x7758,_0x44c6d9:0xc96},_0x520a1f={_0x8ce342:0x228},_0x5623ba={_0x5d84d0:0x8949,_0x1d03f2:0x45ed},_0x5f9c39={_0x425e08:0x52a},_0x399cfb={};_0x399cfb['qZUKG']='EWSEf';const _0x1881f4=_0x399cfb;_0x37a1e(),document["getElementById"]("lq_overlay")?.["remove"]();const _0x3119cb=_0x462295()[_0x1bf3fd["itemId"]],_0x4b2387=!_0x3119cb?.["completed"]&&_0x3119cb?.["target"]?_0x3119cb["target"]:0x24ef+-0x4d5*-0x6+-0x41e3,_0x3b0ce3=_0x53d028(_0x1bf3fd),_0x362d80=document["createElement"]("div");_0x362d80['id']="lq_overlay",_0x362d80["innerHTML"]=("\n                <div id=\"lq_modal\">\n                    <button id=\"lq_close\" type=\"button\" title=\"إغلاق\">✕</button>\n                    <div class=\"lq_header\">\n                        ")["concat"](_0x3b0ce3?("<img class=\"lq_icon\" src=\"")["concat"](_0x3b0ce3,"\" alt=\"\">"):"<div class=\"lq_icon\" style=\"display:flex;align-items:center;justify-content:center;font-size:24px\">⏱️</div>","\n                        <div class=\"lq_info\">\n                            <div class=\"lq_title\">")["concat"](_0x1bf3fd["productName"]||"تشغيل تلقائي","</div>\n                            <div class=\"lq_subtitle\">")["concat"](_0x1bf3fd["shopName"]||"متجر التصنيع","</div>\n                        </div>\n                    </div>\n                    ")["concat"](_0x3119cb&&!_0x3119cb["completed"]?("<div class=\"lq_current_progress\">الإنتاج الحالي: ")['concat'](_0x3119cb["current"]||0x3e1+-0x2e2+0x3*-0x55," من ")['concat'](_0x3119cb['target'],"</div>"):'',"\n                    <div class=\"lq_row\">\n                        <div style=\"display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px;\">\n                            <span style=\"font-weight:bold;color:#333;font-size:13px;white-space:nowrap;\">الكمية:</span>\n                            <div style=\"display:flex;gap:5px;align-items:center;justify-content:center;\">\n                                <button type=\"button\" class=\"lq_btn lq_btn_blue lq_preset_btn\" data-val=\"3\">3</button>\n                                <button type=\"button\" class=\"lq_btn lq_btn_blue lq_preset_btn\" data-val=\"5\">5</button>\n                                <button type=\"button\" class=\"lq_btn lq_btn_blue lq_preset_btn\" data-val=\"10\">10</button>\n                                <button type=\"button\" class=\"lq_btn lq_btn_blue lq_preset_btn\" data-val=\"20\">20</button>\n                            </div>\n                            <input type=\"number\" class=\"lq_qty_inp\" id=\"lq_qty_input\" min=\"1\" max"+("=\"99999\" value=\""))["concat"](_0x4b2387,"\">\n                        </div>\n                        <div style=\"width:100%;display:flex;flex-direction:column;gap:3px;\">\n                            <input type=\"range\" class=\"lq_qty_rng\" id=\"lq_qty_slider\" min=\"1\" max=\"100\" value=\"")['concat'](Math["min"](Math["max"](-0x1708+-0xdf*0x28+0x39e1,_0x4b2387),0x14d3+-0x1cc2+-0x1*-0x853),"\" style=\"width:100%;margin:0;\">\n                            <div style=\"display:flex;justify-content:space-between;font-size:10px;color: #972b00;font-weight:600;padding:0 2px;\"><span>1</span><span>25</span><span>50</span><span>75</span><span>100</span></div>\n                        </div>\n                    </div>\n                    <button type=\"button\" id=\"lq_confirm_btn\" class=\"lq_btn lq_btn_green\" style=\"width:100%;height:32px;font-size:12.5px;margin-bottom:6px;\">⚡ تشغيل بالكمية المحددة</button>\n                    <div class=\"lq_divider\">أو</div>\n                    <button type=\"button\" id=\"lq_auto_btn\" class=\"lq_btn lq_btn_blue\" style=\"width:100%;height:30px;font-size:12px;\">♾️ تشغيل تلقائي بدون حد</button>\n                </div>\n            "),document["body"]["appendChild"](_0x362d80);const _0x2139dd=_0x362d80["querySelector"]("#lq_qty_input"),_0x4e3492=_0x362d80["querySelector"]("#lq_qty_slider");_0x4e3492&&_0x2139dd&&(_0x4e3492["oninput"]=()=>{const _0x368ad5={_0x4b7d76:0x558};_0x2139dd["value"]=_0x4e3492["value"];},_0x2139dd["oninput"]=()=>{const _0x368f1e={_0x2e48ec:0x14e},_0x502ae2=parseInt(_0x2139dd["value"])||-0xb32*0x1+-0x1dd9+0x290b;if(_0x502ae2>=-0x1316+-0x636*0x4+0x2bef&&_0x502ae2<=-0x1*-0x8a5+0x16f8+-0x1f39)_0x4e3492["value"]=_0x502ae2;}),_0x362d80["querySelectorAll"](".lq_preset_btn")["forEach"](_0x7f4d1e=>{const _0x47fba0={_0x390b45:0x37};const _0x28561a={};_0x28561a['lsFgM']="UDknR";const _0x575935=_0x28561a;if('ajXbA'===_0x1881f4["qZUKG"])return;else _0x7f4d1e['onclick']=()=>{if('UDknR'===_0x575935["lsFgM"]){const _0x3d04aa=_0x7f4d1e["getAttribute"]('data-val');if(_0x2139dd)_0x2139dd["value"]=_0x3d04aa;if(_0x4e3492)_0x4e3492["value"]=_0x3d04aa;}else _0x6e10f8["tools"]["pickaxe"]= true,_0xf942f5["tools"]["explosive"]= true,_0x1e14d7["tools"]["tnt"]= true;};}),_0x362d80["querySelector"]("#lq_close")["onclick"]=()=>_0x362d80["remove"](),_0x362d80['onclick']=_0x4fa65c=>{if((_0x4fa65c["target"] === _0x362d80))_0x362d80['remove']();},_0x362d80["querySelector"]("#lq_confirm_btn")["onclick"]=()=>{const _0x1c8a67=Math["max"](0xd79+0x1*-0x7a+-0xcfe,parseInt(_0x2139dd["value"])||0x1453+-0x173d+0x2eb*0x1);_0x362d80['remove']();_0x1bf3fd["onConfirm"](_0x1c8a67);},_0x362d80["querySelector"]("#lq_auto_btn")["onclick"]=()=>{const _0x1a8e8f={_0x3475e0:0x248};_0x362d80["remove"](),_0x1bf3fd["onAuto"]();},_0x2139dd["focus"](),_0x2139dd['select']();}function _0x2d5e6a(_0xcd3d02,_0x394cf0,_0x2c6bb1,_0x3d4616){const _0x4ee538={_0x3aec63:0x342},_0x2057d6={_0x32d32a:0x7124,_0x2556b9:0x5465},_0x378ab3={_0x28d2f3:0x193};if(_0xcd3d02["imgLock"]&&_0xcd3d02["imgLock"]["visible"])return _0x3d4616["call"](_0xcd3d02);const _0x2697cd=_0x3642f5["CandyShopItem"]&&_0xcd3d02 instanceof _0x3642f5["CandyShopItem"]||(_0xcd3d02["refreshmentShopController"] === _0x3642f5['GF']?.["candyShopController"]),_0x5316fd=_0x2697cd?'candy':_0x394cf0,_0x35d8f2=_0x2697cd?"متجر الحلوى":_0x2c6bb1,_0x8bb0c4=_0xcd3d02["configData"]||_0xcd3d02["data"]?.["configData"]||_0xcd3d02["itemData"]?.["configData"]||_0xcd3d02["dollItemConfig"]||_0xcd3d02["getConfig"]?.(),_0xe25e19=_0xcd3d02['itemId']||_0xcd3d02["getItemId"]?.()||_0x8bb0c4?.['id'],_0x2705ff=_0x8bb0c4?.["product"]||_0x1ed490(_0xe25e19)?.["product"]||_0xe25e19;const _0x2976c9=_0xcd3d02['data']?.["productName"]||_0xcd3d02["getProductName"]?.()||_0xcd3d02["getItemName"]?.()||_0x3642f5["Config"]?.["Store_GetItemData"]?.(_0x2705ff)?.["name"]||_0x8bb0c4?.["name"]||"عنصر",_0x156d46=_0x8bb0c4?.["materials"],_0x3c8b91=_0xcd3d02["sceneId"]||_0xcd3d02["data"]?.['sceneId']||0x2d7*-0xb+0xd7e*0x2+0x441;_0x3474f9({'shopId':_0x5316fd,'shopName':_0x35d8f2,'itemId':_0xe25e19,'productId':_0x2705ff,'sceneId':_0x3c8b91,'productName':_0x2976c9,'materials':_0x156d46,'onConfirm':_0x199800=>{const _0x2a6132={_0xee0784:0xc9};_0x670b4e(_0xe25e19,{'shopId':_0x5316fd,'shopName':_0x35d8f2,'itemId':_0xe25e19,'productId':_0x2705ff,'sceneId':_0x3c8b91,'name':_0x2976c9,'target':_0x199800,'current':0x0,'materials':_0x156d46});_0x3d4616["call"](_0xcd3d02),setTimeout(()=>_0x3a4c56(_0xcd3d02,_0xe25e19,_0x5316fd),0x1*-0x146d+0x1f33+-0xa62*0x1),setTimeout(()=>_0x3a4c56(_0xcd3d02,_0xe25e19,_0x5316fd),0x120a*0x1+-0x1f56+0x4f4*0x3);},'onAuto':()=>{delete _0x2697e2[_0xe25e19],_0x4548df(_0xe25e19),_0x3d4616["call"](_0xcd3d02),setTimeout(()=>_0x3a4c56(_0xcd3d02,_0xe25e19,_0x5316fd), 0x4*-0x1a9+0x24f3+0xcf*-0x25);setTimeout(()=>_0x3a4c56(_0xcd3d02,_0xe25e19,_0x5316fd), 0x1173*-0x1+0x153e+-0x23b);}});}function _0x3a4c56(_0x473b5c,_0x3994c1,_0x4cbd77){const _0xe21b7f={_0xa3b603:0xe0},_0x5e0d29={_0x3e740f:0x228},_0x587021=_0x473b5c["btnAutoOn"]||_0x473b5c["onGroup"];if(!_0x587021||!_0x3642f5["egret"]?.["GlowFilter"])return;const _0x5a5def=_0x462295()[_0x3994c1];if(_0x5a5def&&!_0x5a5def["completed"])_0x587021["filters"]=[new _0x3642f5[("egret")][("GlowFilt")+'er'](-0xf2f4d0+0x4539a0*0x1+-0x1*-0x157bc2f,-0x7*-0x346+-0xb70*0x1+-0xb79*0x1,0x6a6+-0x2e*0x56+-0x2*-0x46c,-0xa69*0x1+-0x10eb*0x1+0x1b5e,0x3*0x795+-0x2c*-0x13+0x19ff*-0x1)];else _0x587021["visible"]||_0x3b1163(_0x4cbd77,_0x3994c1)?_0x587021["filters"]=[new _0x3642f5['egret'][("GlowFilt")+'er'](0x45b46+-0x2f95+-0x1a2e0,-0x1d8d+-0x218e+0xe*0x482,0x10dc+0x1e2+-0x12b4,-0x3b*-0x2e+-0x19*0x19+-0x81f,-0x8*0xe+-0x214e+-0x10e1*-0x2)]:_0x587021["filters"]=null;}function _0x1b8e65(_0x1ec7bc,_0x5d58ee,_0x2a6ce8,_0x52ccaa){const _0xea7ff1={_0x587a2e:0x383},_0x1a46a6={_0x39d055:0x3c43},_0x4428a9={_0x3a892f:0x13b9,_0x5bfc4d:0x220a,_0x432708:0x7058},_0x41ca99={'QPImG':function(_0x313f95,_0x514fe0,_0x224947,_0x5278b3,_0x483f19){return _0x313f95(_0x514fe0,_0x224947,_0x5278b3,_0x483f19);},'RlbQY':function(_0x39f241,_0x4faeb1,_0x32e926,_0x4a79bb){return _0x39f241(_0x4faeb1, _0x32e926, _0x4a79bb);},'fdRQX':"ewvmV",'fKtzD':"tdwBj",'xuIib':function(_0x4724c8,_0x2c89a3){return _0x4724c8(_0x2c89a3);},'nKjqH':function(_0x4693e2,_0x5801ba,_0x2c309d,_0x2ab583){return _0x4693e2(_0x5801ba,_0x2c309d,_0x2ab583);}};if(!_0x1ec7bc||_0x1ec7bc["prototype"]["_lapqty_hooked"])return;_0x1ec7bc["prototype"]["_lapqty_hooked"]= true;const _0x2445f6=_0x1ec7bc["prototype"];const _0x2f4013=_0x2445f6["onOpenAuto"]||_0x2445f6["tapFun"];if(_0x2445f6["dataChanged"]){const _0x3d5efa=_0x2445f6["dataChanged"];_0x2445f6["dataChanged"]=function(){_0x3d5efa["apply"](this,arguments);if(!_0x2445f6["updateView"])_0x3a4c56(this,_0x52ccaa(this),_0x5d58ee);};}else{if(_0x2445f6["setDollItemConfig"]){const _0x3816cb=_0x2445f6["setDollItemConfig"];_0x2445f6["setDollItemConfig"]=function(){const _0x364096={_0x1b568e:0x94};_0x3816cb["apply"](this,arguments);_0x3a4c56(this, _0x52ccaa(this), _0x5d58ee);};}}if(_0x2445f6["updateView"]){const _0x1c567f=_0x2445f6["updateView"];_0x2445f6["updateView"]=function(){if(this["_in_uv"])return;this['_in_uv']= true;try{_0x1c567f['apply'](this,arguments),_0x3a4c56(this,_0x52ccaa(this),_0x5d58ee);}finally{this["_in_uv"]= false;}};}if(_0x2445f6["tapFun"])_0x2445f6['tapFun']=function(){const _0x5b73c9={_0x1e9ede:0x57d},_0x41f0f8=this["dollUserItem"];const _0xd0e030=_0x41f0f8&&(_0x41f0f8["isAuto"]?_0x41f0f8['isAuto']():_0x41f0f8["auto"]==-0x2*-0x136d+0x1*-0x14b3+0x1226*-0x1);if(!_0xd0e030)return _0x2d5e6a(this, _0x5d58ee, _0x2a6ce8, _0x2f4013);return _0x4548df(_0x52ccaa(this)),_0x3a4c56(this, _0x52ccaa(this), _0x5d58ee),_0x2f4013["call"](this);};else{_0x2445f6["onOpenAuto"]=function(){"ewvmV"!=="ewvmV"?(_0x2c3a50["useAllEnergy"]= true,_0xd345b9["maxEnergyToSpend"]=_0x2047a0["max"](0x12cd*-0x1+0xdef+0x542,_0x1b482b(_0x358c05()?.["energy"]))):_0x2d5e6a(this,_0x5d58ee,_0x2a6ce8,_0x2f4013);};const _0x2519a5=_0x2445f6["onCloseAuto"];_0x2445f6["onCloseAuto"]=function(){return _0x4548df(_0x52ccaa(this)),_0x3a4c56(this, _0x52ccaa(this), _0x5d58ee),_0x2519a5?.['call'](this);};}}_0x1b8e65(_0x3642f5["DessertShopItem"], "dessert", "متجر الحلويات", _0x3dcaa2=>_0x3dcaa2["data"]?.["configData"]?.['id']||_0x3dcaa2["configData"]?.['id']||_0x3dcaa2["itemId"]),_0x1b8e65(_0x3642f5["RefreshmentShopItem"], "refreshment", "متجر العصائر", _0x1a2b6c=>_0x1a2b6c['itemData']?.["configData"]?.['id']||_0x1a2b6c["data"]?.["configData"]?.['id']||_0x1a2b6c["configData"]?.['id']),_0x1b8e65(_0x3642f5["AquaSculptureHouseItem"],"aquaSculpture","متجر المنحوتات",_0x415cec=>_0x415cec["getConfig"]?.()?.['id']||_0x415cec["data"]?.['id']),_0x1b8e65(_0x3642f5["AquaSculptureMakeItem"],"aquaSculpture","متجر المنحوتات",_0x352dfb=>_0x352dfb["getItemId"]?.()),_0x1b8e65(_0x3642f5["DollShopMakeInfo"],'doll',"متجر الدمى",_0x176dc7=>_0x176dc7["dollItemConfig"]?.['id']),_0x1b8e65(_0x3642f5["AquaShopItem"],"aqua","المتجر المائي",_0x4830e7=>_0x4830e7["data"]?.["configData"]?.['id']||_0x4830e7["configData"]?.['id']||_0x4830e7["itemId"]),_0x1b8e65(_0x3642f5["BeautyShopItem"],"beauty","متجر التجميل",_0xfae1e2=>_0xfae1e2["data"]?.["configData"]?.['id']||_0xfae1e2["configData"]?.['id']||_0xfae1e2["itemId"]);if(_0x3642f5["DollShopController"]?.["prototype"]&&!_0x3642f5["DollShopController"]["prototype"]["_lapqty_make_hooked"]){_0x3642f5["DollShopController"]["prototype"]["_lapqty_make_hooked"]= true;const _0x5665a3=_0x3642f5["DollShopController"]["prototype"]["onMake"];_0x3642f5["DollShopController"]["prototype"]["onMake"]=function(_0x5a3e07,_0x4f4eee){if(_0x5a3e07&&_0x2697e2[_0x5a3e07])return;return _0x5665a3['apply'](this,arguments);};}if(_0x3642f5["RefreshmentShopController"]?.["prototype"]&&!_0x3642f5["RefreshmentShopController"]["prototype"]["_lapqty_automake_hooked"]){_0x3642f5["RefreshmentShopController"]["prototype"]["_lapqty_automake_hooked"]= true;const _0x386e98=_0x3642f5["RefreshmentShopController"]["prototype"]["_onAutoMake"];_0x3642f5["RefreshmentShopController"]["prototype"]["_onAutoMake"]=function(_0x1ce2d6,_0x5aa561){const _0x2b6964=_0x1ce2d6?.['id']||_0x1ce2d6;if(_0x2b6964&&_0x2697e2[_0x2b6964])return;return _0x386e98['apply'](this,arguments);};}if(_0x3642f5["DessertShopController"]?.["prototype"]&&!_0x3642f5["DessertShopController"]["prototype"]["_lapqty_automake_hooked"]){{ _0x3642f5["DessertShopController"]["prototype"]["_lapqty_automake_hooked"]= true;const _0x12ad23=_0x3642f5["DessertShopController"]["prototype"]["onAutoMake"];_0x3642f5["DessertShopController"]["prototype"]["onAutoMake"]=function(_0x5c9347,_0x171aba){const _0x29ca4b=_0x5c9347?.['id']||_0x5c9347?.["itemid"]||_0x171aba?.["itemid"]||_0x5c9347;if(_0x29ca4b&&_0x2697e2[_0x29ca4b])return;return _0x12ad23["apply"](this,arguments);}; }}if(_0x3642f5["BeautyShopController"]?.["prototype"]&&!_0x3642f5["BeautyShopController"]["prototype"]["_lapqty_automake_hooked"]){_0x3642f5["BeautyShopController"]["prototype"]["_lapqty_automake_hooked"]= true;const _0x4ae9ba=_0x3642f5["BeautyShopController"]["prototype"]["onAutoMake"];_0x3642f5["BeautyShopController"]["prototype"]["onAutoMake"]=function(_0x5a1a4b,_0x18bc2e){const _0x41bc6f={_0x386f48:0x1f9},_0x4c3e9c=_0x5a1a4b?.['id']||_0x5a1a4b?.['itemid']||_0x18bc2e?.["itemid"]||_0x5a1a4b;if(_0x4c3e9c&&_0x2697e2[_0x4c3e9c])return;return _0x4ae9ba["apply"](this,arguments);};}if(_0x3642f5["AquaShopController"]?.["prototype"]&&!_0x3642f5["AquaShopController"]["prototype"]["_lapqty_automake_hooked"]){{ _0x3642f5["AquaShopController"]["prototype"]["_lapqty_automake_hooked"]= true;const _0x4a49bd=_0x3642f5["AquaShopController"]["prototype"]["onAutoMake"];_0x3642f5["AquaShopController"]["prototype"]["onAutoMake"]=function(_0x3e8722,_0x3111b5){const _0xf1c821=_0x3e8722?.['id']||_0x3e8722?.["itemid"]||_0x3111b5?.["itemid"]||_0x3e8722;if(_0xf1c821&&_0x2697e2[_0xf1c821])return;return _0x4a49bd['apply'](this,arguments);}; }}if(_0x3642f5["AquaSculptureHouseController"]?.["prototype"]&&!_0x3642f5["AquaSculptureHouseController"]["prototype"]["_lapqty_make_hooked"]){_0x3642f5["AquaSculptureHouseController"]["prototype"]["_lapqty_make_hooked"]= true;const _0x3af1c0=_0x3642f5["AquaSculptureHouseController"]["prototype"]["make"];_0x3642f5["AquaSculptureHouseController"]["prototype"]["make"]=function(_0x19b9d4,_0x319c89){const _0x3e04ff=_0x19b9d4?.['id']||_0x19b9d4;if(_0x3e04ff&&_0x2697e2[_0x3e04ff])return;return _0x3af1c0['apply'](this,arguments);};}const _0x1a4d0b=[[_0x3642f5["DessertShopController"],"dessert","_onHarvest"],[_0x3642f5["RefreshmentShopController"],"refreshment","_onHarvest",_0x23d180=>_0x3642f5["CandyShopController"]&&_0x23d180 instanceof _0x3642f5["CandyShopController"]||_0x23d180===_0x3642f5['GF']?.["candyShopController"]?'candy':"refreshment"],[_0x3642f5["AquaSculptureHouseController"],"aquaSculpture","onHarvest"],[_0x3642f5["DollShopController"],"doll","onCollect"],[_0x3642f5["AquaShopController"],"aqua","_onHarvest"],[_0x3642f5["BeautyShopController"],"beauty","_onHarvest"]];_0x1a4d0b["forEach"](([_0x1697a6,_0xe11c75,_0x23b27b,_0x1183d4])=>{if(!_0x1697a6||_0x1697a6["prototype"]["_lapqty_hooked"])return;_0x1697a6["prototype"]["_lapqty_hooked"]= true;const _0x2feb93=_0x1697a6["prototype"][_0x23b27b];_0x1697a6["prototype"][_0x23b27b]=function(_0x5ae3d1){const _0x49a33f={};_0x49a33f["vfDFc"]=function(_0xe9b2d6,_0x2379a3){return _0xe9b2d6===_0x2379a3;};const _0x35c3aa=_0x49a33f;{ if(this["_in_harvest"])return _0x2feb93["apply"](this,arguments);this["_in_harvest"]= true;try{const _0x11e29b=_0x5ae3d1?.['id']||_0x5ae3d1;if(_0x11e29b)_0xa8c0a9(_0x1183d4?_0x1183d4(this):_0xe11c75, _0x11e29b, arguments[-0x2*-0x12b9+-0x116+0x245b*-0x1]);return _0x2feb93["apply"](this,arguments);}finally{this["_in_harvest"]= false;} }};});const _0x3f1c0f=_0x462295();let _0x1105e3= false;for(const _0x392cf4 in _0x3f1c0f){const _0x300be2=_0x3f1c0f[_0x392cf4];if(!_0x300be2["completed"]&&(_0x300be2["current"] >= _0x300be2['target'])){_0x2697e2[_0x300be2["itemId"]]= true,_0x300be2["completed"]= true,_0x300be2["completedAt"]=Date['now'](),_0x300be2["seen"]= false;const _0x5c9f0b="done_"+_0x300be2['itemId']+'_'+Date["now"](),_0x198e88={..._0x300be2};_0x3f1c0f[_0x5c9f0b]=_0x198e88,delete _0x3f1c0f[_0x392cf4],_0x1105e3= true,setTimeout(()=>_0xbb0f10(_0x300be2["shopId"],_0x300be2),0x18ca+0x19*0xbd+-0x2b3f);}}if(_0x1105e3)_0x187499(_0x3f1c0f);_0x75bc5d(),_0x29d0e4= true,(_0x4562ec||_0x5a78f1)&&_0x27f06a();}
 
     // =====================================================================
     // 2. AUTO PRO MACHINE & PRODUCTION MANAGER (_0xef9997 -> uw.machineMaxRun)
@@ -12147,10 +12268,6 @@ SF.modules.register(new SF.EventsListModule());
     }
 
     function updateLauncherBadge() {
-        const btn = document.getElementById('CB_LAUNCHER');
-        const badge = document.getElementById('CB_LAUNCHER_BADGE');
-        if (!btn || !badge) return;
-
         let totalOpen = 0;
         let totalReady = 0;
         let pendingFriends = 0;
@@ -12164,87 +12281,33 @@ SF.modules.register(new SF.EventsListModule());
         });
 
         const totalBadgeCount = totalOpen + pendingFriends;
-        if (totalReady > 0) {
-            badge.innerText = totalReady > 99 ? '99+' : String(totalReady);
-            badge.classList.add('ready');
-            badge.style.display = 'block';
-            btn.classList.add('cb-has-ready');
-            btn.title = `🛻 طلبات الأصدقاء | جاهز للإرسال: ${totalReady} / مفتوح: ${totalOpen}`;
-        } else if (totalBadgeCount > 0) {
-            badge.innerText = totalBadgeCount > 99 ? '99+' : String(totalBadgeCount);
-            badge.classList.remove('ready');
-            badge.style.display = 'block';
-            btn.classList.remove('cb-has-ready');
-            btn.title = totalOpen > 0
-                ? `🛻 طلبات الأصدقاء | صناديق مفتوحة: ${totalOpen}`
-                : `🛻 طلبات الأصدقاء | أصدقاء يطلبون مساعدة: ${pendingFriends}`;
-        } else {
-            badge.style.display = 'none';
-            badge.classList.remove('ready');
-            btn.classList.remove('cb-has-ready');
-            btn.title = '🛻 AUTO MAX - طلبات شاحنة الأصدقاء';
-        }
+        const badgeCount = totalReady > 0 ? totalReady : totalBadgeCount;
+        const titleText = totalReady > 0
+            ? `🛻 طلبات التسوق | جاهز للإرسال: ${totalReady} / مفتوح: ${totalOpen}`
+            : (totalOpen > 0
+                ? `🛻 طلبات التسوق | صناديق مفتوحة: ${totalOpen}`
+                : (pendingFriends > 0
+                    ? `🛻 طلبات التسوق | أصدقاء يطلبون مساعدة: ${pendingFriends}`
+                    : '🛻 طلبات التسوق - شاحنات الأصدقاء'));
+
+        try {
+            const ui = window.SF?.ui || uw.SF?.ui;
+            if (ui && typeof ui.updateExternalBadge === 'function') {
+                ui.updateExternalBadge('truck', badgeCount, totalReady > 0, false, titleText);
+            }
+        } catch (e) {}
+
+        const btn = document.getElementById('CB_LAUNCHER');
+        if (btn) btn.remove();
     }
 
-    // زر الإطلاق العائم
+    // تم دمج زر الإطلاق داخل القائمة الموحدة "أدوات SupremeFarm" لمنع تكدس الأزرار
     function createLauncher() {
         try {
-            if (document.getElementById('CB_LAUNCHER')) return;
-            const host = document.body;
-            if (!host) return;
+            const old = document.getElementById('CB_LAUNCHER');
+            if (old) old.remove();
             injectStyles();
-            const btn = document.createElement('div');
-            btn.id = 'CB_LAUNCHER';
-            btn.className = 'cb-launcher';
-            btn.title = '🛻 AUTO MAX - طلبات شاحنة الأصدقاء';
-            btn.innerHTML = '<span>🛻</span><span id="CB_LAUNCHER_BADGE" class="cb-launcher-badge"></span>';
-
-            let isDragging = false;
-            let startX = 0, startY = 0, initLeft = 0, initTop = 0;
-            let moved = false;
-
-            const onDown = (e) => {
-                isDragging = true;
-                moved = false;
-                const p = e.touches ? e.touches[0] : e;
-                startX = p.clientX;
-                startY = p.clientY;
-                const r = btn.getBoundingClientRect();
-                initLeft = r.left;
-                initTop = r.top;
-                window.addEventListener('mousemove', onMove);
-                window.addEventListener('mouseup', onUp);
-                window.addEventListener('touchmove', onMove, { passive: true });
-                window.addEventListener('touchend', onUp);
-            };
-
-            const onMove = (e) => {
-                if (!isDragging) return;
-                const p = e.touches ? e.touches[0] : e;
-                const dx = p.clientX - startX;
-                const dy = p.clientY - startY;
-                if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
-                    moved = true;
-                    btn.style.left = Math.max(5, Math.min(window.innerWidth - 55, initLeft + dx)) + 'px';
-                    btn.style.top = Math.max(5, Math.min(window.innerHeight - 55, initTop + dy)) + 'px';
-                    btn.style.bottom = 'auto';
-                }
-            };
-
-            const onUp = () => {
-                if (!isDragging) return;
-                isDragging = false;
-                window.removeEventListener('mousemove', onMove);
-                window.removeEventListener('mouseup', onUp);
-                window.removeEventListener('touchmove', onMove);
-                window.removeEventListener('touchend', onUp);
-                if (!moved) toggleUI();
-            };
-
-            btn.addEventListener('mousedown', onDown);
-            btn.addEventListener('touchstart', onDown, { passive: true });
-
-            host.appendChild(btn);
+            updateLauncherBadge();
         } catch (e) {
             console.error('[FriendTruckHelper] createLauncher error:', e);
         }
@@ -12297,7 +12360,7 @@ SF.modules.register(new SF.EventsListModule());
                     <div id="CB_PROGRESS_HOST" style="display:none;flex:0 0 auto;"></div>
                     <div id="CB_LST" class="cb-list">
                         <div data-key="empty-state" style="text-align:center;padding:34px 16px;color:#94a3b8;font-weight:700;font-size:13px;">
-                            لا توجد طلبات مساعدة محملة — اضغط على "🔍 بحث عن الصناديق" لجلب الصناديق المفتوحة
+                            لا توجد صناديق مفتوحة حالياً — تتحدث تلقائياً فور وصول إشعارات الخادم
                         </div>
                     </div>
                 </div>
@@ -12437,8 +12500,14 @@ SF.modules.register(new SF.EventsListModule());
         if (state.isOpen && !state.isLoading) {
             syncFromNativeMemory();
             updateExistingBoxCounts();
+            refreshRenderedNamesAndAvatars();
+            updateLiveCounters();
             renderList();
-            refreshNativeFeeds(false);
+            Promise.resolve().then(() => {
+                refreshNativeFeeds(false).then(() => {
+                    autoLoadNeededFriendBoxes();
+                });
+            });
         }
     }
 
@@ -12659,7 +12728,7 @@ SF.modules.register(new SF.EventsListModule());
     function getCachedHeadImageDataUrl(url) {
         if (!url || typeof url !== 'string') return '';
         try {
-            const headData = uw.HeadImageLoader?.g?.headImageData?.[url];
+            const headData = uw.ImageLoader?.headImageData?.[url] || uw.HeadImageLoader?.g?.headImageData?.[url];
             if (!headData) return '';
             const src = headData.source || headData;
             if (src && typeof src.src === 'string' && isValidAvatarHttpUrl(src.src)) {
@@ -12673,6 +12742,16 @@ SF.modules.register(new SF.EventsListModule());
                 if (ctx) {
                     ctx.drawImage(src, 0, 0, c.width, c.height);
                     return c.toDataURL('image/png');
+                }
+            }
+            if (uw.egret?.Texture) {
+                const tex = new uw.egret.Texture();
+                if (typeof tex._setBitmapData === 'function') {
+                    tex._setBitmapData(headData);
+                    if (typeof tex.toDataURL === 'function') {
+                        const d = tex.toDataURL('image/png');
+                        if (d) return d;
+                    }
                 }
             }
         } catch (e) {}
@@ -12766,38 +12845,41 @@ SF.modules.register(new SF.EventsListModule());
         return '';
     }
 
-    function resolveNativePictureOnce(keys, nativeObjects) {
+    function resolveNativePictureAll(keys, nativeObjects) {
+        const out = [];
+        const pushUrl = (raw) => {
+            if (typeof raw !== 'string') return;
+            const s = raw.trim();
+            if (!s || s.includes('playerspicture.2011.png') || s.includes('RemoveNeighborPanelSkin_Image_container1_png')) return;
+            if (isValidAvatarHttpUrl(s)) {
+                if (!out.includes(s)) out.push(s);
+                return;
+            }
+            const resResolved = getRealResourceUrl(s);
+            if (isValidAvatarHttpUrl(resResolved) && !out.includes(resResolved)) out.push(resResolved);
+        };
+
         const uniqueKeys = [];
         for (const k of keys) {
             const s = String(k || '').trim();
             if (s && s !== 'undefined' && s !== 'null' && !uniqueKeys.includes(s)) uniqueKeys.push(s);
         }
-        if (uniqueKeys.length === 0) return '';
 
         // 1. قراءة pic من كائنات GameUser / GuildMemberData في الذاكرة أولاً (بما فيها الموارد المحلية NPC_* أو روابط المنصة)
         for (const obj of nativeObjects) {
             if (!obj || typeof obj !== 'object') continue;
             try {
-                const val = obj.pic ?? obj.picture;
-                if (typeof val === 'string' && val.trim() && !val.includes('RemoveNeighborPanelSkin_Image_container1_png')) {
-                    if (isValidAvatarHttpUrl(val)) return val.trim();
-                    const resResolved = getRealResourceUrl(val.trim());
-                    if (isValidAvatarHttpUrl(resResolved)) return resResolved;
-                }
+                pushUrl(obj.pic);
+                pushUrl(obj.picture);
             } catch (e) {}
         }
 
-        // 2. استخدام دوال اللعبة الأصلية في الذاكرة (getFacebookPhoto / getDefaultPic / getWebPictureUrl)
+        // 2. استخدام دوال اللعبة الأصلية في الذاكرة (getFacebookPhoto / getDefaultPic / getWebPictureUrl) لجميع المفاتيح
         for (const idCand of uniqueKeys) {
             try {
-                const fbUrl = uw.GF?.loginModel?.getFacebookPhoto?.(idCand)
-                    || uw.GameUser?.getDefaultPic?.(idCand)
-                    || uw.JSDataManager?.ins?.getWebPictureUrl?.(idCand);
-                if (typeof fbUrl === 'string' && fbUrl.trim() && !fbUrl.includes('RemoveNeighborPanelSkin_Image_container1_png')) {
-                    if (isValidAvatarHttpUrl(fbUrl)) return fbUrl.trim();
-                    const resResolved = getRealResourceUrl(fbUrl.trim());
-                    if (isValidAvatarHttpUrl(resResolved)) return resResolved;
-                }
+                pushUrl(uw.GF?.loginModel?.getFacebookPhoto?.(idCand));
+                pushUrl(uw.GameUser?.getDefaultPic?.(idCand));
+                pushUrl(uw.JSDataManager?.ins?.getWebPictureUrl?.(idCand));
             } catch (e) {}
         }
 
@@ -12805,13 +12887,12 @@ SF.modules.register(new SF.EventsListModule());
         if (typeof uw.ext?.ExternalInterface?.call === 'function') {
             for (const idCand of uniqueKeys) {
                 try {
-                    const res = uw.ext.ExternalInterface.call('HV.getProfilePictureURL', idCand);
-                    if (isValidAvatarHttpUrl(res)) return res.trim();
+                    pushUrl(uw.ext.ExternalInterface.call('HV.getProfilePictureURL', idCand));
                 } catch (e) {}
             }
         }
 
-        return '';
+        return out;
     }
 
     function pickAvatarGradient(seed) {
@@ -12924,8 +13005,8 @@ SF.modules.register(new SF.EventsListModule());
             rawUid
         ];
         if (cUid !== '10001' && cUid !== '10002') {
-            const nativeUrl = resolveNativePictureOnce(idKeys, nativeObjects);
-            if (nativeUrl) addUrl(nativeUrl);
+            const nativeUrls = resolveNativePictureAll(idKeys, nativeObjects);
+            for (const u of nativeUrls) addUrl(u);
         }
 
         // 5. fallback لـ NPC أو أي صورة لعبة متاحة
@@ -13080,6 +13161,13 @@ SF.modules.register(new SF.EventsListModule());
             }
         } catch(e) {}
 
+        try {
+            const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+            if (finder && typeof finder.locateItemSource === 'function') {
+                if (finder.locateItemSource(itemId, itemName)) return;
+            }
+        } catch (e) {}
+
         const GF = uw.GF;
         const Config = uw.Config;
         let redirected = false;
@@ -13178,8 +13266,19 @@ SF.modules.register(new SF.EventsListModule());
             avatarFrame: avatarFrame > 0 ? avatarFrame : (existing.avatarFrame || 0),
             pic: cleanPic || existing.pic || ''
         };
-        [primary, rawUid, rawId, snsid, serverUid, merged.uid, merged.snsid, merged.serverUid].forEach(k => {
-            if (k && k !== 'undefined' && k !== 'null') _profileCache.set(k, merged);
+        const keys = [primary, rawUid, rawId, snsid, serverUid, merged.uid, merged.snsid, merged.serverUid];
+        const avatarImproved = (
+            (merged.pic && merged.pic !== existing.pic) ||
+            (merged.avatar > 0 && merged.avatar !== existing.avatar) ||
+            (merged.serverUid && merged.serverUid !== existing.serverUid)
+        );
+        keys.forEach(k => {
+            if (k && k !== 'undefined' && k !== 'null') {
+                _profileCache.set(k, merged);
+                if (avatarImproved && typeof _resolvedAvatarCache !== 'undefined') {
+                    _resolvedAvatarCache.delete(String(k));
+                }
+            }
         });
         return merged;
     }
@@ -13727,9 +13826,11 @@ SF.modules.register(new SF.EventsListModule());
             }
             syncFromNativeMemory();
             updateExistingBoxCounts();
+            updateLiveCounters();
             if (state.isOpen && state.activeTab !== 'log') {
                 renderList();
             }
+            autoLoadNeededFriendBoxes();
             return true;
         } catch (e) {
             return false;
@@ -13738,18 +13839,21 @@ SF.modules.register(new SF.EventsListModule());
         }
     }
 
-    // تحميل صناديق شاحنة صديق واحد عند النقر/التوسيع بدون المساس بـ GameUser.prototype.pic
-    async function loadSingleFriendShipOrders(friend) {
+    // تحميل صناديق شاحنة صديق واحد عبر load_farm بدون المساس بـ GameUser.prototype.pic
+    async function loadSingleFriendShipOrders(friend, opts = {}) {
+        const silent = Boolean(opts?.silent);
         if (!friend?.uid || friend.isFetchingBoxes) return;
+        const cUid = canonicalUid(friend.uid);
+        if (_inflightFarmFetches.has(cUid)) return;
         const NetUtils = uw.NetUtils;
         if (typeof NetUtils?.netManager?.loadUrl !== 'function') {
-            showToast("محرك الشبكة غير جاهز بعد!", "error");
+            if (!silent) showToast("محرك الشبكة غير جاهز بعد!", "error");
             return;
         }
 
+        _inflightFarmFetches.add(cUid);
         friend.isFetchingBoxes = true;
         const container = document.getElementById('CB_LST');
-        const cUid = canonicalUid(friend.uid);
         const promptEl = container?.querySelector(`.cb-group[data-uid="${cUid}"] .cb-fetch-prompt-text`)
             || container?.querySelector(`.cb-group[data-uid="${friend.uid}"] .cb-fetch-prompt-text`);
         if (promptEl) promptEl.textContent = '⏳ جارٍ تحميل صناديق الشاحنة...';
@@ -13783,16 +13887,20 @@ SF.modules.register(new SF.EventsListModule());
                 pic: readSafePicField(farmData?.farm) || readSafePicField(farmData?.user) || readSafePicField(friend) || '',
                 name: friend.name
             }, openBoxes);
-            if (openBoxes.length === 0) {
+            if (openBoxes.length === 0 && !silent) {
                 showToast(`ℹ️ لا توجد صناديق مفتوحة حالياً لدى ${friend.name}`, "success");
             }
         } catch (e) {
             friend.isFetchingBoxes = false;
             if (promptEl) promptEl.textContent = '📦 اضغط لتحميل صناديق الشاحنة';
-            showToast("⚠️ تعذر تحميل صناديق الصديق", "error");
+            if (!silent) showToast("⚠️ تعذر تحميل صناديق الصديق", "error");
+        } finally {
+            _inflightFarmFetches.delete(cUid);
         }
     }
 
+    const _inflightFarmFetches = new Set();
+    const _autoFetchedAt = new Map();
     let _inSyncFromMemory = false;
     let _inBulkNeighborLoad = false;
     let _inLoadNeighborData = false;
@@ -13804,17 +13912,65 @@ SF.modules.register(new SF.EventsListModule());
     let _inStorageHook = false;
     let _liveSyncQueued = false;
 
+    // تحميل تلقائي مدفوع بالأحداث فقط لمن لديهم shiporder_help > 0 أو إشارة مساعدة جديدة (بدون أي polling)
+    async function autoLoadNeededFriendBoxes(targetUids) {
+        if (uw.GF?.loginModel?.isChangeSceneing) return;
+        const NetUtils = uw.NetUtils;
+        if (typeof NetUtils?.netManager?.loadUrl !== 'function') return;
+
+        const targetSet = Array.isArray(targetUids) && targetUids.length > 0
+            ? new Set(targetUids.map(u => canonicalUid(u)))
+            : null;
+        const now = Date.now();
+        const queue = [];
+
+        for (const f of state.friendsData) {
+            if (!f?.uid || f.isFetchingBoxes) continue;
+            const cUid = canonicalUid(f.uid);
+            if (!cUid || _inflightFarmFetches.has(cUid)) continue;
+            const forcedTarget = targetSet ? targetSet.has(cUid) : false;
+            if (!f.needsFetch && !forcedTarget) continue;
+            const lastTs = _autoFetchedAt.get(cUid) || 0;
+            if (!forcedTarget && (now - lastTs) < 15000) continue;
+            _autoFetchedAt.set(cUid, now);
+            queue.push(f);
+        }
+
+        if (queue.length === 0) return;
+
+        const concurrency = Math.min(3, queue.length);
+        let cursor = 0;
+        const workers = [];
+        for (let w = 0; w < concurrency; w++) {
+            workers.push((async () => {
+                while (cursor < queue.length) {
+                    const nextFriend = queue[cursor++];
+                    if (nextFriend) {
+                        await loadSingleFriendShipOrders(nextFriend, { silent: true });
+                    }
+                }
+            })());
+        }
+        await Promise.allSettled(workers);
+        updateLiveCounters();
+        if (state.isOpen && state.activeTab !== 'log') {
+            renderList();
+        }
+    }
+
     function scheduleLiveMemorySync() {
         if (_liveSyncQueued) return;
         _liveSyncQueued = true;
         Promise.resolve().then(() => {
             _liveSyncQueued = false;
             try {
-                if (!state.isOpen && state.friendsData.length === 0) return;
                 syncFromNativeMemory();
                 updateLiveCounters();
                 if (state.isOpen && state.activeTab !== 'log') {
                     renderList();
+                }
+                if (state.friendsData.some(f => f?.needsFetch && !f.isFetchingBoxes)) {
+                    autoLoadNeededFriendBoxes();
                 }
             } catch (e) {}
         });
@@ -14237,10 +14393,28 @@ SF.modules.register(new SF.EventsListModule());
         const qty = Number(payload.qty || payload.num || payload.count || 1);
 
         if (msgType === 'orderAskNeighborHelp' && ownerRaw) {
+            const cOwner = canonicalUid(ownerRaw);
+            try {
+                const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
+                const fmUser = fm?.getUser?.(cOwner) || fm?.getUser?.(String(ownerRaw));
+                if (fmUser && Number(fmUser.shiporder_help || 0) <= 0) {
+                    _inShipHelpSetter = true;
+                    try { fmUser.shiporder_help = 1; } finally { _inShipHelpSetter = false; }
+                }
+            } catch (e) {}
+            state.cache.delete('cb_farm_' + ownerRaw);
+            if (cOwner) state.cache.delete('cb_farm_' + cOwner);
+            const existingF = state.friendsData.find(f => canonicalUid(f.uid) === cOwner || String(f.uid) === String(ownerRaw));
+            if (existingF) existingF.needsFetch = true;
             syncFromNativeMemory();
             updateLiveCounters();
+            if (state.isOpen && state.activeTab !== 'log') {
+                renderList();
+            }
+            if (cOwner) {
+                autoLoadNeededFriendBoxes([cOwner]);
+            }
             if (isNotificationsEnabled()) {
-                const cOwner = canonicalUid(ownerRaw);
                 const nk = 'rtm_ask:' + cOwner;
                 const nowTs = Date.now();
                 const last = _recentBoxNotify.get(nk) || 0;
@@ -14701,15 +14875,18 @@ SF.modules.register(new SF.EventsListModule());
                         }
 
                         if (u.includes('get_neighbors_info') || u.includes('load_rank_info') || u.includes('Guild')) {
-                            if (state.isOpen || state.friendsData.length > 0) {
-                                Promise.resolve().then(() => {
-                                    try {
-                                        syncFromNativeMemory();
-                                        resolveAllClosureLogPlaceholders();
-                                        refreshRenderedNamesAndAvatars();
-                                    } catch (e) {}
-                                });
-                            }
+                            Promise.resolve().then(() => {
+                                try {
+                                    syncFromNativeMemory();
+                                    updateLiveCounters();
+                                    resolveAllClosureLogPlaceholders();
+                                    refreshRenderedNamesAndAvatars();
+                                    if (state.isOpen && state.activeTab !== 'log') renderList();
+                                    if (state.friendsData.some(f => f?.needsFetch && !f.isFetchingBoxes)) {
+                                        autoLoadNeededFriendBoxes();
+                                    }
+                                } catch (e) {}
+                            });
                         }
 
                         // 2. اعتراض حزم execute_batch.save_data (سجل الاتحاد + طلبات المساعدة + تحديثات الشاحنة)
@@ -14760,7 +14937,7 @@ SF.modules.register(new SF.EventsListModule());
                             const actStr = String(act || '');
                             if (actStr.includes('load_farm') && payload) {
                                 handlePassiveLoadFarmResponse(payload, req);
-                            } else if ((actStr.includes('get_neighbors_info') || actStr.includes('retrieve_data')) && (state.isOpen || state.friendsData.length > 0)) {
+                            } else if (actStr.includes('get_neighbors_info') || actStr.includes('retrieve_data')) {
                                 scheduleLiveMemorySync();
                             }
                         } else if ((msgType.includes('load_farm') || msgType.includes('shiporder')) && Array.isArray(param) && param[1]) {
@@ -14864,9 +15041,7 @@ SF.modules.register(new SF.EventsListModule());
                 const friendsEvt = uw.FriendsEvent?.FRIENDS_DATA_CHANGED;
                 if (friendsEvt) {
                     nc.addListener(friendsEvt, () => {
-                        if (state.isOpen || state.friendsData.length > 0) {
-                            scheduleLiveMemorySync();
-                        }
+                        scheduleLiveMemorySync();
                     }, uw);
                 }
 
@@ -14917,9 +15092,13 @@ SF.modules.register(new SF.EventsListModule());
                     if (prev !== val && !state.isLoading && !uw.GF?.loginModel?.isChangeSceneing) {
                         _inShipHelpSetter = true;
                         try {
-                            if (state.isOpen || state.friendsData.length > 0) {
-                                scheduleLiveMemorySync();
+                            const uidStr = String(this?.uid || this?.snsid || '');
+                            if (uidStr && Number(val || 0) > 0 && Number(prev || 0) <= 0) {
+                                state.cache.delete('cb_farm_' + uidStr);
+                                const cUid = canonicalUid(uidStr);
+                                if (cUid) state.cache.delete('cb_farm_' + cUid);
                             }
+                            scheduleLiveMemorySync();
                         } finally {
                             _inShipHelpSetter = false;
                         }
@@ -14978,9 +15157,7 @@ SF.modules.register(new SF.EventsListModule());
                     if (_inLoadHelpList) return res;
                     _inLoadHelpList = true;
                     try {
-                        if (state.isOpen || state.friendsData.length > 0) {
-                            scheduleLiveMemorySync();
-                        }
+                        scheduleLiveMemorySync();
                     } catch (e) {} finally {
                         _inLoadHelpList = false;
                     }
@@ -15006,9 +15183,7 @@ SF.modules.register(new SF.EventsListModule());
                     } finally {
                         _inBulkNeighborLoad = false;
                         _inLoadNeighborData = false;
-                        if (state.isOpen || state.friendsData.length > 0) {
-                            scheduleLiveMemorySync();
-                        }
+                        scheduleLiveMemorySync();
                     }
                 };
             }
@@ -16175,10 +16350,8 @@ SF.modules.register(new SF.EventsListModule());
     function ensureDeferredUiMounted() {
         try {
             if (!document.body) return false;
-            if (!document.getElementById('CB_LAUNCHER')) {
-                createLauncher();
-            }
-            return Boolean(document.getElementById('CB_LAUNCHER'));
+            createLauncher();
+            return true;
         } catch (e) {
             return false;
         }
@@ -23036,6 +23209,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         // Global source & recipe reverse index (built lazily ONCE on first user hover/click)
         this._sourceIndex = null;
         this._recipeIndex = null;
+        this._productProducerIndex = null;
         this._catalogItems = null;
         this._spinWinRewards = null;
 
@@ -23356,8 +23530,9 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     if (oid === Number(SpecialMoId.ShopStreet)) {
                         for (const k in obj.storehouse_items) {
                             const entry = obj.storehouse_items[k];
-                            if (entry && entry.itemid) {
-                                this._addOwned(counts, details, Number(entry.itemid), 1, 'warehouse', 'شارع المتاجر');
+                            const eid = Number(entry?.itemid || entry?.id || 0);
+                            if (eid > 0) {
+                                this._addOwned(counts, details, eid, 1, 'warehouse', 'شارع المتاجر');
                             }
                         }
                     } else if (
@@ -23369,7 +23544,9 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     ) {
                         for (const k in obj.storehouse_items) {
                             const val = obj.storehouse_items[k];
-                            const q = Array.isArray(val) ? val.length : Number(val || 0);
+                            const q = Array.isArray(val)
+                                ? val.length
+                                : (val && typeof val === 'object' ? Number(val.num || val.qty || val.count || 1) : Number(val || 0));
                             if (q > 0) this._addOwned(counts, details, Number(k), q, 'warehouse', 'المستودع');
                         }
                     }
@@ -24832,7 +25009,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         if (!pid || rMap.has(pid)) continue;
                         const rid = Number(raws[i] || raws[0] || 0);
                         const mats = rid > 0 ? [{ id: rid, qty: 1, name: Config.Store_GetName?.(rid) || `#${rid}` }] : [];
-                        rMap.set(pid, { building: st.name || Config.Store_GetName?.(st.id) || 'إنتاج مباشر', materials: mats });
+                        rMap.set(pid, { producerId: Number(st.id || k || 0), building: st.name || Config.Store_GetName?.(st.id) || 'إنتاج مباشر', materials: mats });
                     }
                 }
             }
@@ -24842,8 +25019,308 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
     }
 
     // =========================================================================
-    // Global Gift / Machine / Habitat Source Indexer (Lazy, Cached)
+    // Precision Produced-Item vs Producing Tree / Code / Machine Resolver
     // =========================================================================
+
+    _ensureProductProducerIndex() {
+        if (this._productProducerIndex) return this._productProducerIndex;
+        const uw = this._uw();
+        const Config = uw.Config;
+        const idx = new Map();
+        if (!Config || !Config.Store) {
+            this._productProducerIndex = idx;
+            return idx;
+        }
+
+        const addProducer = (prodIdRaw, srcIdRaw) => {
+            const prodId = Number(prodIdRaw);
+            const srcId = Number(srcIdRaw);
+            if (!prodId || !srcId || prodId === srcId) return;
+            let arr = idx.get(prodId);
+            if (!arr) {
+                arr = [];
+                idx.set(prodId, arr);
+            }
+            if (!arr.includes(srcId)) arr.push(srcId);
+        };
+
+        for (const k in Config.Store) {
+            const st = Config.Store[k];
+            if (!st) continue;
+            const stId = Number(st.id || k || 0);
+            if (!stId) continue;
+            if (st.product) {
+                const prods = Array.isArray(st.product) ? st.product : [st.product];
+                for (const p of prods) addProducer(p, stId);
+            }
+            if (st.type === 'products' && st.producer) {
+                addProducer(stId, st.producer);
+            }
+        }
+        this._productProducerIndex = idx;
+        return idx;
+    }
+
+    resolveProducersForItem(itemId, itemData = null) {
+        const uw = this._uw();
+        const gf = this._gf();
+        const Config = uw.Config;
+        const idNum = Number(itemId);
+        const cfg = itemData || (idNum > 0 ? Config?.Store_GetItemData?.(idNum) : null);
+        const cat = this.classifyItem(idNum, cfg);
+        const name = Config?.Store_GetName?.(idNum) || cfg?.name || `#${idNum}`;
+
+        const directEntityKeys = new Set(['tree', 'seed', 'animal', 'machine', 'building', 'habitat', 'decor', 'avatar', 'scene']);
+        const isCraftable = Boolean(cfg && uw.CraftUtils?.canBeCraft?.(cfg));
+        const isDirectEntity = directEntityKeys.has(cat.key) && !isCraftable;
+
+        const producerIds = [];
+        const pushPid = (raw) => {
+            const pid = Number(raw || 0);
+            if (pid > 0 && pid !== idNum && !producerIds.includes(pid)) {
+                producerIds.push(pid);
+            }
+        };
+
+        if (!isDirectEntity && cfg) {
+            // 1. Native CraftUtils shop building for craftable items
+            if (isCraftable && uw.CraftUtils?.timeShopHash) {
+                const hash = uw.CraftUtils.timeShopHash;
+                if (cfg.cook_food) { pushPid(hash.kitchen_1); pushPid(hash.kitchen_2); }
+                else if (cfg.workshop_product) pushPid(hash.workshop);
+                else if (cfg.beautyshop_product) pushPid(hash.dessertshop);
+                else if (cfg.beautyshop2_product) pushPid(hash.beautyshop);
+                else if (cfg.floral_product) pushPid(hash.floralartshop);
+                else if (cfg.watershop_product) pushPid(hash.watershop);
+                else if (cfg.doll_product) pushPid(hash.dollshop);
+                else if (cfg.hobbyshop_product) pushPid(hash.hobbyshop);
+                else if (cfg.santaworkshop_product) pushPid(hash.santashop);
+                else if (cfg.refreshshop_product) pushPid(hash.superworkshop);
+                else if (cfg.sculptureshop_product) pushPid(hash.sculptureshop);
+                else if (cfg.candyshop_product) pushPid(hash.CandyShop);
+                else if (cfg.animalworkshop_product) pushPid(hash.animalworkshop);
+            }
+
+            // 2. Native InfoModel.getAllMachines (covers machines, animals, fishpond, craft buildings, producer)
+            try {
+                if (gf?.infoModel?.getAllMachines) {
+                    const list = gf.infoModel.getAllMachines(cfg, false);
+                    if (Array.isArray(list)) {
+                        for (const m of list) {
+                            if (m && m.id) pushPid(m.id);
+                        }
+                    }
+                }
+            } catch (e) {}
+
+            // 3. Explicit cfg.producer (trees, seeds, animals, machines, craft buildings)
+            if (cfg.producer) pushPid(cfg.producer);
+
+            // 4. Reverse Config.Store table (st.product -> producer)
+            const pIdx = this._ensureProductProducerIndex();
+            const rev = pIdx.get(idNum);
+            if (Array.isArray(rev)) {
+                for (const pid of rev) pushPid(pid);
+            }
+        }
+
+        const producers = producerIds.map((pid) => {
+            const pCfg = Config?.Store_GetItemData?.(pid) || null;
+            const pCat = this.classifyItem(pid, pCfg);
+            const pName = Config?.Store_GetName?.(pid) || pCfg?.name || `#${pid}`;
+            const pOwn = this.getOwnershipInfo(pid);
+            return {
+                id: pid,
+                cfg: pCfg,
+                cat: pCat,
+                name: pName,
+                own: pOwn
+            };
+        });
+
+        // Sort: owned producers first, then trees/seeds/machines/buildings
+        producers.sort((a, b) => Number(Boolean(b.own?.isOwned)) - Number(Boolean(a.own?.isOwned)));
+
+        return {
+            itemId: idNum,
+            cfg,
+            cat,
+            name,
+            isDirectEntity,
+            isCraftable,
+            isProduct: !isDirectEntity && (cat.key === 'product' || isCraftable || producers.length > 0),
+            producers
+        };
+    }
+
+    _showSourceToast(msg) {
+        try {
+            const uw = this._uw();
+            if (typeof uw.TipView?.showMsg === 'function') {
+                uw.TipView.showMsg(msg, uw.TipColorType?.Green);
+                return;
+            }
+            if (typeof SF.ui?.toast === 'function') {
+                SF.ui.toast(msg);
+            }
+        } catch (e) {}
+    }
+
+    _navigateToEntity(targetId, displayLabel = '') {
+        const uw = this._uw();
+        const gf = this._gf();
+        const lm = gf?.loginModel;
+        const appData = lm?.AppData;
+        const idNum = Number(targetId);
+        if (!idNum) return false;
+
+        try {
+            let objInfo = uw.NewObjectInfoManager?.getAllObjectInfo?.(idNum, true);
+            if (objInfo && !objInfo.current?.length && !objInfo.others?.length && !objInfo.giftId && typeof uw.NewObjectInfoManager?.getAllObjectInfoWithSame === 'function') {
+                objInfo = uw.NewObjectInfoManager.getAllObjectInfoWithSame(idNum);
+            }
+
+            if (objInfo && ((objInfo.current && objInfo.current.length > 0) || (objInfo.others && objInfo.others.length > 0))) {
+                const first = uw.NewTaskInfoManager?.getFirstData?.(objInfo) || objInfo.current?.[0] || objInfo.others?.[0];
+                if (first) {
+                    if (first.hasOwnProperty?.('houseData') || first.houseData) {
+                        uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Task, uw.TaskConst.GO_WHERE, first);
+                        if (displayLabel) this._showSourceToast(`📍 انتقال إلى: ${displayLabel}`);
+                        return true;
+                    }
+                    if (first.data) {
+                        uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Game, uw.GameConst.JUMP_TO_MAPOBJECT, {
+                            id: first.data.id || idNum,
+                            grid_x: first.data.x,
+                            grid_y: first.data.y
+                        });
+                        if (displayLabel) this._showSourceToast(`📍 تم التوجيه إلى: ${displayLabel}`);
+                        return true;
+                    }
+                }
+            }
+
+            // Enhanced trees in TreeStoreHouse (Scene 5 model)
+            const enhList = gf?.s5Controller?.scene5Model?.treehouse_enchanced_items || appData?.treehouse_enchanced_items;
+            if (Array.isArray(enhList) && enhList.some(et => Number(et?.item_id || et?.id) === idNum)) {
+                const treeHouseMo = uw.GameGridData?.getMOInAllScene?.(uw.SpecialMoId?.TreeStoreHouse || 200988);
+                if (treeHouseMo && uw.ControllerConst?.StoreHouse !== undefined && uw.StoreHouseConst?.Open !== undefined) {
+                    uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.StoreHouse, uw.StoreHouseConst.Open, treeHouseMo, appData?.treehouse_scene, displayLabel || undefined);
+                    if (displayLabel) this._showSourceToast(`🌳 الشجرة في مستودع الأشجار: ${displayLabel}`);
+                    return true;
+                }
+            }
+
+            // Free codes / items in Gift Box (including MakerSiblings giftId)
+            const giftQty = Number(lm?.getGiftsNumById?.(idNum) || lm?.get_gifts_num_by_id?.(idNum) || 0);
+            const giftTargetId = Number(objInfo?.giftId || (giftQty > 0 ? idNum : 0));
+            if (giftTargetId > 0 && uw.ControllerConst?.GiftBox !== undefined && uw.GiftBoxConst?.OPEN !== undefined) {
+                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.GiftBox, uw.GiftBoxConst.OPEN, { id: giftTargetId });
+                if (displayLabel) this._showSourceToast(`🎁 موجود في صندوق الهدايا: ${displayLabel}`);
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    locateItemSource(itemId, itemName = '', itemData = null) {
+        const uw = this._uw();
+        const gf = this._gf();
+        const idNum = Number(itemId);
+        if (!idNum) return false;
+
+        try {
+            if (navigator.clipboard?.writeText && itemName) {
+                navigator.clipboard.writeText(itemName).catch?.(() => {});
+            }
+        } catch (e) {}
+
+        this._ensureOwnershipIndex(false);
+        const resolved = this.resolveProducersForItem(idNum, itemData);
+        const cfg = resolved.cfg;
+        const ST = uw.Config_Store$Type || {};
+
+        // 1. Craftable dishes / shop items: open exact crafting building if owned, else GiftBox/Shop/Finder
+        if (resolved.isCraftable && uw.CraftUtils?.craftHandler) {
+            const shopProd = resolved.producers[0];
+            if (shopProd?.own?.isOwned) {
+                uw.CraftUtils.craftHandler(idNum);
+                this._showSourceToast(`🏭 تصنيع في ${shopProd.name}: ${resolved.name}`);
+                return true;
+            }
+            if (shopProd && this._navigateToEntity(shopProd.id, shopProd.name)) {
+                return true;
+            }
+        }
+
+        // 2. Direct Seed or Product whose producer is a Seed -> navigate/open Seed in Shop
+        if (cfg?.type === (ST.Seeds || 'seeds')) {
+            if (this._navigateToEntity(idNum, resolved.name)) return true;
+            if (uw.App?.ControllerManager && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
+                uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: idNum });
+                return true;
+            }
+        }
+
+        // 3. Produced product -> resolve & navigate to exact producing Tree / Code / Machine (including Gift Box free codes)
+        if (resolved.isProduct && resolved.producers.length > 0) {
+            for (const prod of resolved.producers) {
+                if (prod.cat.key === 'seed') {
+                    const seedGift = Number(gf?.loginModel?.getGiftsNumById?.(prod.id) || 0);
+                    if (seedGift > 0 && uw.ControllerConst?.GiftBox !== undefined && uw.GiftBoxConst?.OPEN !== undefined) {
+                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.GiftBox, uw.GiftBoxConst.OPEN, { id: prod.id });
+                        return true;
+                    }
+                    if (uw.App?.ControllerManager && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
+                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: prod.id });
+                        this._showSourceToast(`🌾 البذرة المنتجة: ${prod.name}`);
+                        return true;
+                    }
+                }
+                if (this._navigateToEntity(prod.id, `${prod.name} (${resolved.name})`)) {
+                    return true;
+                }
+            }
+
+            // Not owned anywhere: check if native InfoFromView has sources, else open Finder on the producing Tree/Code
+            try {
+                const machines = cfg && gf?.infoModel?.getAllMachines ? gf.infoModel.getAllMachines(cfg, false) : [];
+                if (Array.isArray(machines) && machines.length > 0 && typeof gf?.infoController?.onShowFrom === 'function') {
+                    gf.infoController.onShowFrom(idNum);
+                    return true;
+                }
+            } catch (e) {}
+
+            const primaryProd = resolved.producers[0];
+            if (primaryProd && uw.GameUtils?.isShopSaleItem?.(primaryProd.id) && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
+                uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: primaryProd.id });
+                this._showSourceToast(`🛒 المصدر غير مملوك — فتح المتجر: ${primaryProd.name}`);
+                return true;
+            }
+            this.openFinder(primaryProd?.id || idNum);
+            return true;
+        }
+
+        // 4. Direct placeable Tree / Machine / Animal / Building
+        if (this._navigateToEntity(idNum, resolved.name)) {
+            return true;
+        }
+        if (uw.GameUtils?.isShopSaleItem?.(idNum) && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
+            uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: idNum });
+            return true;
+        }
+        if (typeof gf?.infoController?.onShowFrom === 'function') {
+            try {
+                const machines = cfg && gf?.infoModel?.getAllMachines ? gf.infoModel.getAllMachines(cfg, false) : [];
+                if (Array.isArray(machines) && machines.length > 0) {
+                    gf.infoController.onShowFrom(idNum);
+                    return true;
+                }
+            } catch (e) {}
+        }
+        this.openFinder(idNum);
+        return true;
+    }
 
     _ensureSourceIndex() {
         if (this._sourceIndex && this._catalogItems) return;
@@ -26177,11 +26654,29 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         const own = this.getOwnershipInfo(entry.id);
         const sources = this.getSourcesForItem(entry.id);
         const recipe = this._getCraftingRecipeInfo(entry.id);
+        const resolved = this.resolveProducersForItem(entry.id, entry.item);
         const badgeText = this.formatOwnershipBadgeText(own);
         const pillCls = own.isOwned ? 'ok' : ((own.cat.isMachine || own.cat.isHabitat) ? 'warn' : 'err');
 
         const activeSources = sources.filter(s => s.active);
         const archivedSources = sources.filter(s => !s.active);
+
+        let producerHtml = '';
+        if (resolved.isProduct && resolved.producers.length > 0) {
+            producerHtml = resolved.producers.slice(0, 3).map((p) => {
+                const pOwn = p.own || this.getOwnershipInfo(p.id);
+                const pBadge = this.formatOwnershipBadgeText(pOwn);
+                const pColor = pOwn.isOwned ? '#86efac' : '#fca5a5';
+                const pIcon = p.cat.key === 'tree' ? '🌳' : (p.cat.key === 'seed' ? '🌾' : (p.cat.key === 'animal' ? '🐾' : '🏭'));
+                const pDetail = pOwn.breakdown?.length ? ` (${this._esc(pOwn.breakdown.join(' | '))})` : '';
+                return `
+                    <div class="sf-of-src-row ${pOwn.isOwned ? 'active' : 'archived'}">
+                        <span>${pIcon} <b>${this._esc(p.cat.label)} المنتج:</b> ${this._esc(p.name)} (#${p.id})${pDetail}</span>
+                        <span class="sf-of-src-cost" style="color:${pColor};">${this._esc(pBadge)}</span>
+                    </div>
+                `;
+            }).join('');
+        }
 
         let recipeHtml = '';
         if (recipe && recipe.materials.length > 0) {
@@ -26199,11 +26694,12 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         }
 
         let sourcesHtml = '';
-        if (sources.length === 0 && !recipeHtml) {
+        if (sources.length === 0 && !recipeHtml && !producerHtml) {
             sourcesHtml = `<div class="sf-of-src-row archived"><span>غير متاح حالياً في المتاجر النشطة أو القوائم المسجلة (قد يكون من حزمة مدفوعة أو فعالية قديمة)</span><span class="sf-of-src-cost">ID: ${entry.id}</span></div>`;
         } else {
             const ordered = activeSources.length > 0 ? [...activeSources, ...archivedSources.slice(0, 5)] : archivedSources.slice(0, 10);
-            sourcesHtml = `<div style="font-size:11px;font-weight:800;color:#7dd3fc;margin-bottom:2px;">📍 أماكن الشراء والتصنيع والحصول (${sources.length}):</div>` + recipeHtml + ordered.map((src) => {
+            const srcCountLabel = sources.length > 0 ? ` (${sources.length})` : '';
+            sourcesHtml = `<div style="font-size:11px;font-weight:800;color:#7dd3fc;margin-bottom:2px;">📍 أماكن الشراء والتصنيع والحصول${srcCountLabel}:</div>` + producerHtml + recipeHtml + ordered.map((src) => {
                 const label = src.active
                     ? `🟢 ${this._esc(src.title)}`
                     : `🟠 غير متاح حالياً في المتاجر النشطة — مصدره الأصلي: ${this._esc(src.title)}`;
@@ -26215,6 +26711,9 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 `;
             }).join('');
         }
+
+        const hasOwnedProducer = resolved.producers.some(p => p.own?.isOwned);
+        const canJump = own.isOwned || hasOwnedProducer || resolved.isCraftable;
 
         const card = document.createElement('div');
         card.className = `sf-of-card${!own.isOwned && (own.cat.isMachine || own.cat.isHabitat) ? ' is-missing-key' : ''}`;
@@ -26233,10 +26732,22 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         ${extraBanner ? `<div style="font-size:11px;color:#fde68a;margin-top:2px;">🎡 ${this._esc(extraBanner)}</div>` : ''}
                     </div>
                 </div>
-                <span class="sf-of-pill ${pillCls}">${this._esc(badgeText)}</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                    ${canJump ? `<button type="button" class="sf-of-chip active sf-of-jump-btn" style="padding:4px 9px;font-size:11px;">📍 انتقال للمصدر</button>` : ''}
+                    <span class="sf-of-pill ${pillCls}">${this._esc(badgeText)}</span>
+                </div>
             </div>
             <div class="sf-of-sources">${sourcesHtml}</div>
         `;
+
+        const jumpBtn = card.querySelector('.sf-of-jump-btn');
+        if (jumpBtn) {
+            jumpBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.closeFinder();
+                this.locateItemSource(entry.id, entry.name, entry.item);
+            });
+        }
 
         this._attachItemIcon(card.querySelector('.sf-of-icon'), entry.id, entry.name);
         return card;
@@ -32018,16 +32529,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (itemData) {
             const itemId = Number(itemData.id);
             const name = this._getItemName(itemId, itemData.name || '');
-            const have = this._getItemStock(itemId, subTask, itemData);
             const sourceName = this._getItemSourceName(itemId, itemData, subTask);
             return {
                 itemId,
                 itemData,
                 name,
                 required: total,
-                have,
                 done,
-                isReady: stageStatus === 'completed' || have >= total,
                 sourceName,
                 subDesc,
                 action: String(subTask.action || ''),
@@ -32037,22 +32545,17 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         // Non-store subtask (e.g. coins, expand, mine, neighbor help)
         let fallbackName = subDesc || String(rawFilter || subTask.action || 'مهمة');
-        let have = done;
         if (rawFilter === 'coins') {
             fallbackName = 'عملات ذهبية';
-            have = Number(gf.loginModel?.AppData?.coins || 0);
         } else if (rawFilter === 'greenery') {
             fallbackName = 'نقاط خضراء';
-            have = Number(gf.loginModel?.AppData?.greenery || 0);
         }
         return {
             itemId: 0,
             itemData: null,
             name: fallbackName,
             required: total,
-            have,
             done,
-            isReady: stageStatus === 'completed' || have >= total,
             sourceName: this._getActionFallbackSource(subTask),
             subDesc: subDesc && subDesc !== fallbackName ? subDesc : '',
             action: String(subTask.action || ''),
@@ -32065,16 +32568,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const itemData = uw.Config?.Store_GetItemData?.(Number(itemId));
         if (!itemData) return null;
         const name = this._getItemName(itemId, itemData.name || '');
-        const have = this._getItemStock(itemId, null, itemData);
         const sourceName = this._getItemSourceName(itemId, itemData, null);
         return {
             itemId: Number(itemId),
             itemData,
             name,
             required: Math.max(1, Number(required) || 1),
-            have,
             done: Number(done || 0),
-            isReady: have >= Math.max(1, Number(required) || 1),
             sourceName,
             subDesc: subDesc || '',
             action: '',
@@ -32408,50 +32908,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (!idNum) return;
 
             const cfg = itemData || uw.Config?.Store_GetItemData?.(idNum);
-            const ST = uw.Config_Store$Type || {};
 
-            // Check if InfoModel has sources for this item (true for all products, dishes, crafts)
-            let hasMachines = false;
-            try {
-                const machines = cfg && gf?.infoModel?.getAllMachines ? gf.infoModel.getAllMachines(cfg, false) : [];
-                hasMachines = Array.isArray(machines) && machines.length > 0;
-            } catch (e) {}
-
-            // If it's a seed/tree/animal/building directly (e.g. plant_seeds or add_object), jump on map or open Shop
-            if (!hasMachines && cfg && (cfg.type === (ST.Seeds || 'seeds') || cfg.type === (ST.Trees || 'trees') || cfg.type === (ST.Animals || 'animals') || cfg.type === (ST.Gear || 'gear') || cfg.type === (ST.Buildings || 'buildings'))) {
-                try {
-                    const objInfo = uw.NewObjectInfoManager?.getAllObjectInfo?.(idNum);
-                    if (objInfo && ((objInfo.current && objInfo.current.length > 0) || (objInfo.others && objInfo.others.length > 0))) {
-                        const first = uw.NewTaskInfoManager?.getFirstData?.(objInfo) || objInfo.current?.[0] || objInfo.others?.[0];
-                        if (first?.hasOwnProperty?.('houseData')) {
-                            uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Task, uw.TaskConst.GO_WHERE, first);
-                            return;
-                        }
-                        if (first?.data) {
-                            uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Game, uw.GameConst.JUMP_TO_MAPOBJECT, {
-                                id: first.data.id || idNum,
-                                grid_x: first.data.x,
-                                grid_y: first.data.y
-                            });
-                            return;
-                        }
-                    }
-                    if (cfg.product && Number(cfg.product) > 0) {
-                        const prodId = Number(cfg.product);
-                        const prodName = this._getItemName(prodId, itemName);
-                        if (typeof uw.friendTruckHelper?.searchItem === 'function') {
-                            uw.friendTruckHelper.searchItem(prodId, prodName);
-                            return;
-                        }
-                    }
-                    if (uw.App?.ControllerManager && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
-                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: idNum });
-                        return;
-                    }
-                } catch (e) {}
+            // Precision source resolver: distinguishes produced items vs producing Trees/Codes/Machines + Gift Box free codes
+            const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+            if (finder && typeof finder.locateItemSource === 'function') {
+                if (finder.locateItemSource(idNum, itemName, cfg)) {
+                    return;
+                }
             }
 
-            // Primary path: invoke the exact Marketing Orders locator handler
+            // Primary fallback: invoke Marketing Orders locator or native InfoController
             if (typeof uw.friendTruckHelper?.searchItem === 'function') {
                 uw.friendTruckHelper.searchItem(idNum, itemName);
                 return;
@@ -32516,35 +32982,24 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         }
 
         lbl.textContent = '📋 جميع طلبات المهمة';
-        // Fast O(1) 1-stage check ONLY on current taskId (zero 40-stage or getAllMachines scanning)
+        // Show requirement count for current taskId without checking Barn inventory
         try {
             const uw = this._uw();
-            const gf = this._gf();
             const Config = uw.Config;
             const taskId = Number(view.taskId || view.itemDate?.id || view.data?.taskId || view.data?.id || view._data?.id || 0);
-            if (taskId > 0 && Config?.Story_GetSubTasks && gf?.loginModel?.getStorageQtyById) {
+            if (taskId > 0 && Config?.Story_GetSubTasks) {
                 const subObj = Config.Story_GetSubTasks(taskId);
                 if (subObj && typeof subObj === 'object') {
-                    let missing = 0;
                     let totalItems = 0;
                     for (const k in subObj) {
                         const sub = subObj[k];
                         if (!sub) continue;
                         const fid = Number(sub.filter);
-                        if (!Number.isFinite(fid) || fid <= 0) continue;
-                        const req = Math.max(1, Number(gf.taskModel?.getSubTaskTotalCount?.(sub) || sub.total || 1));
-                        const have = Number(gf.loginModel.getStorageQtyById(fid) || 0);
-                        totalItems++;
-                        if (have < req) missing++;
-                    }
-                    if (missing > 0) {
-                        badge.className = 'sf-qctx-badge';
-                        badge.textContent = `ينقص ${missing}`;
-                        return;
+                        if (Number.isFinite(fid) && fid > 0) totalItems++;
                     }
                     if (totalItems > 0) {
                         badge.className = 'sf-qctx-badge ok';
-                        badge.textContent = 'جاهز ✓';
+                        badge.textContent = `${totalItems} طلب`;
                         return;
                     }
                 }
@@ -32567,22 +33022,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             return;
         }
         if (lbl) lbl.textContent = '📋 جميع طلبات المهمة';
-        let missingCount = 0;
         let activeCount = 0;
         for (const st of (ctx?.stages || [])) {
             if (st.status === 'completed') continue;
-            for (const it of st.items) {
-                activeCount++;
-                if (!it.isReady) missingCount++;
-            }
+            activeCount += (st.items?.length || 0);
         }
-        if (missingCount > 0) {
-            badge.className = 'sf-qctx-badge';
-            badge.textContent = `ينقص ${missingCount}`;
-        } else {
-            badge.className = 'sf-qctx-badge ok';
-            badge.textContent = activeCount > 0 ? 'جاهز ✓' : `${ctx?.stages?.length || 0}`;
-        }
+        badge.className = 'sf-qctx-badge ok';
+        badge.textContent = activeCount > 0 ? `${activeCount} طلب` : `${ctx?.stages?.length || 0}`;
     }
 
     _showQuickCtxButton(view, clsName) {
@@ -32823,17 +33269,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 const existing = map.get(key);
                 if (existing) {
                     existing.required += it.required;
-                    existing.isReady = existing.have >= existing.required;
                 } else {
                     map.set(key, Object.assign({}, it));
                 }
             }
         }
-        const aggItems = Array.from(map.values()).map(it => {
-            it.isReady = it.have >= it.required;
-            return it;
-        });
-        aggItems.sort((a, b) => Number(a.isReady) - Number(b.isReady));
+        const aggItems = Array.from(map.values());
 
         if (!aggItems.length) return false;
 
@@ -32943,15 +33384,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
     _createItemRow(it, stageStatus) {
         const row = document.createElement('div');
-        const isCompletedStage = stageStatus === 'completed';
-        const missing = Math.max(0, it.required - it.have);
-        row.className = `sf-qd-row${!isCompletedStage && !it.isReady ? ' lack' : ''}`;
-
-        const badgeHtml = isCompletedStage
-            ? '<span class="sf-qd-badge ok">✅ منجز</span>'
-            : it.isReady
-                ? '<span class="sf-qd-badge ok">✅ متوفر</span>'
-                : `<span class="sf-qd-badge err">❌ ينقص: ${missing}</span>`;
+        row.className = 'sf-qd-row';
 
         const finder = this._uw().SF?.ownershipFinder || window.SF?.ownershipFinder;
         const isCollectible = Boolean(!it.canLocate && finder && it.itemId > 0 && typeof finder.isCollectibleCategory === 'function' && finder.isCollectibleCategory(it.itemId, it.itemData));
@@ -32964,8 +33397,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         <span class="sf-qd-name">${this._esc(it.name)}</span>
                     </div>
                     <div class="sf-qd-meta-line">
-                        <span>المطلوب: <b>${it.required}</b> | لديك: <b>${it.have}</b></span>
-                        ${badgeHtml}
+                        <span>المطلوب: <b>${it.required}</b></span>
                     </div>
                 </div>
             </div>
