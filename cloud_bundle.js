@@ -5286,7 +5286,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             const total = friendsList.length;
             let depletedCount = 0;
             friendsList.forEach(f => {
-                if (this.blacklist[f.uid]) depletedCount++;
+                if (f?.uid && this.blacklist[f.uid]) depletedCount++;
             });
             const active = total - depletedCount;
             this.showProgressOverlay(this.totalHarvested, this.targetLimit, { total, depleted: depletedCount, active });
@@ -5298,6 +5298,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             if (!this.isRunning || this.totalHarvested >= this.targetLimit) break;
 
             let neighbor = friendsList[i];
+            if (!neighbor?.uid) continue;
             const friendId = neighbor.uid;
 
             if (this.blacklist[friendId]) continue;
@@ -10784,9 +10785,10 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
         const uw = this._uw();
         const gf = uw.GF || {};
         const scene4Id = uw.FarmScene?.SCENE4_ISLAND;
+        const selfUid = uw.App?.Platform?.snsID?.() || uw.snsid || gf.loginModel?.AppData?.uid || gf.loginModel?.AppData?.snsid || uw.flashVars?.uid;
         if (scene4Id && gf.loginModel?.hasFarmTheme?.(scene4Id)) {
             this._log('✅ جزيرة الإمارات مفتوحة بالفعل.', 'ok');
-            await gf.loginController?.loadFarm?.(uw.snsid, '1');
+            if (selfUid) await gf.loginController?.loadFarm?.(selfUid, '1');
             return;
         }
         const reqLv = uw.App?.FunOpenManager?.GetFunOpenLevel?.(uw.ViewConst?.FarmTeam) || 0;
@@ -10808,7 +10810,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
         } else {
             await uw.NetUtils.enqueue('buy_item.save_data', { id: 206006, sceneid: 3, buy_type: 'price' });
             this._log('🌴 تم إرسال طلب شراء جزيرة الإمارات (400,000 ذهب). أعد تحميل الصفحة إذا لزم.', 'ok');
-            await gf.loginController?.loadFarm?.(uw.snsid, '1');
+            if (selfUid) await gf.loginController?.loadFarm?.(selfUid, '1');
         }
         this.refreshUI();
     }
@@ -13687,10 +13689,9 @@ SF.modules.register(new SF.EventsListModule());
 
     // تحميل صناديق شاحنة صديق واحد عند النقر/التوسيع بدون المساس بـ GameUser.prototype.pic
     async function loadSingleFriendShipOrders(friend) {
-        if (!friend || friend.isFetchingBoxes) return;
+        if (!friend?.uid || friend.isFetchingBoxes) return;
         const NetUtils = uw.NetUtils;
-        const canLoad = NetUtils?.netManager?.loadUrl || NetUtils?.loadAmfUrl;
-        if (!canLoad) {
+        if (typeof NetUtils?.netManager?.loadUrl !== 'function') {
             showToast("محرك الشبكة غير جاهز بعد!", "error");
             return;
         }
@@ -13706,9 +13707,7 @@ SF.modules.register(new SF.EventsListModule());
             await flushNativeSaveQueue(6000);
             const cmd = uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm';
             const req = { id: friend.uid, sceneid: 0, tofriendfarm: true };
-            const callPromise = NetUtils.netManager?.loadUrl
-                ? NetUtils.netManager.loadUrl(cmd, req)
-                : NetUtils.loadAmfUrl(cmd, req);
+            const callPromise = NetUtils.netManager.loadUrl(cmd, req);
             const resp = await Promise.race([
                 callPromise,
                 new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000))
@@ -14536,7 +14535,7 @@ SF.modules.register(new SF.EventsListModule());
     function handlePassiveLoadFarmResponse(data, req) {
         if (!data || typeof data !== 'object') return;
         const selfUid = getSelfUid();
-        const targetId = String(req?.id || data?.farm?.id || data?.uid || data?.id || '');
+        const targetId = String(req?.id || data?.farm?.uid || data?.farm?.id || data?.user?.uid || data?.uid || data?.id || '');
         if (!targetId) return;
 
         const farmOwnerName = data?.farm?.name || data?.user?.name || data?.farm_name || '';
@@ -27619,10 +27618,15 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             const gf = this._gf;
             const curScene = gf?.loginModel?.AppData?.scene_select;
             const targetScene = sceneId == null ? curScene : sceneId;
+            const selfUid = this._uw.App?.Platform?.snsID?.() || this._uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || this._uw.flashVars?.uid;
             await this._flushNet();
-            if (gf?.loginController?.loginProxy?.send && this._uw.HttpConst?.LOAD_FARM) {
+            if (selfUid && gf?.loginController?.loginProxy?.send && this._uw.HttpConst?.LOAD_FARM) {
+                if (gf.loginModel && gf.loginModel.atMyHom === false) {
+                    gf.loginModel.farmOtherData = null;
+                    if (gf.friendsController?.model) gf.friendsController.model.friendHomeUser = null;
+                }
                 await gf.loginController.loginProxy.send(this._uw.HttpConst.LOAD_FARM, {
-                    id: this._uw.snsid || gf?.loginModel?.AppData?.snsid,
+                    id: selfUid,
                     sceneid: targetScene
                 });
             }
@@ -28483,8 +28487,9 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
         let treesRaw = [];
         try {
+            const selfUid = uw.App?.Platform?.snsID?.() || uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid;
             const res = await uw.NetUtils.loadAmfUrl('load_farm.save_data', {
-                id: uw.snsid || gf?.loginModel?.AppData?.snsid,
+                id: selfUid,
                 sceneid: 4
             });
             treesRaw = res?.data?.channel5?.treehouse_rich || [];
@@ -33497,14 +33502,104 @@ new SF.ZeroGasModule();
             return false;
         };
 
+        // حماية تغيير المشهد/المزرعة (onLoadFarmS2C / changeScene) عند زيارة مزرعة أخرى أو نقص كائن farm/uid
+        const patchFarmSceneChange = () => {
+            let lmDone = false;
+            let lcDone = false;
+            try {
+                const resolveSelfUid = (model) => {
+                    try {
+                        const platformUid = uw.App?.Platform?.snsID?.();
+                        if (platformUid !== undefined && platformUid !== null && platformUid !== '') return platformUid;
+                    } catch (_) {}
+                    return uw.snsid ?? model?._serverData?.data?.uid ?? uw.flashVars?.uid ?? null;
+                };
+
+                const normalizeFarmPayload = (payload, model) => {
+                    if (!payload || typeof payload !== 'object') return null;
+                    const unwrapped = (!payload.farm && payload.data && typeof payload.data === 'object')
+                        ? payload.data
+                        : payload;
+                    if (unwrapped.farm && typeof unwrapped.farm === 'object') {
+                        if (unwrapped === payload && unwrapped.farm.uid !== undefined) return payload;
+                        const selfUid = resolveSelfUid(model);
+                        const friendUid = uw.GF?.friendsController?.model?.friendHomeUser?.uid;
+                        const resolvedUid = unwrapped.farm.uid ?? unwrapped.user?.uid ?? unwrapped.uid ?? friendUid ?? selfUid;
+                        if (unwrapped === payload && unwrapped.farm.uid === resolvedUid) return payload;
+                        const safeFarm = resolvedUid !== undefined && resolvedUid !== null
+                            ? { ...unwrapped.farm, uid: resolvedUid }
+                            : { ...unwrapped.farm };
+                        return { ...unwrapped, farm: safeFarm };
+                    }
+                    const friendUid = uw.GF?.friendsController?.model?.friendHomeUser?.uid;
+                    const resolvedUid = unwrapped.user?.uid ?? unwrapped.uid ?? friendUid;
+                    const candidateFarm = {};
+                    if (resolvedUid !== undefined && resolvedUid !== null && resolvedUid !== '') {
+                        candidateFarm.uid = resolvedUid;
+                    }
+                    if (unwrapped.user?.farm_name) candidateFarm.farm_name = unwrapped.user.farm_name;
+                    if (unwrapped.user?.scene_select !== undefined) candidateFarm.scene_select = unwrapped.user.scene_select;
+                    return { ...unwrapped, farm: candidateFarm };
+                };
+
+                const lmCls = uw.LoginModel || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginModel'));
+                if (lmCls?.prototype) {
+                    if (!lmCls.prototype.__sf_changeScene_guarded && typeof lmCls.prototype.changeScene === 'function') {
+                        lmCls.prototype.__sf_changeScene_guarded = true;
+                        const origChangeScene = lmCls.prototype.changeScene;
+                        lmCls.prototype.changeScene = function(t) {
+                            if (!t || typeof t !== 'object') {
+                                try {
+                                    if (typeof this.dealDefaultProperty === 'function') this.dealDefaultProperty();
+                                    if (typeof this.deserializeServerData === 'function') this.deserializeServerData();
+                                    if (typeof this.dealDirtyData === 'function') this.dealDirtyData();
+                                } catch (_) {}
+                                return;
+                            }
+                            const safePayload = normalizeFarmPayload(t, this);
+                            if (!safePayload) return;
+                            return origChangeScene.call(this, safePayload);
+                        };
+                    }
+                    lmDone = true;
+                }
+
+                const lcCls = uw.LoginController || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginController'));
+                if (lcCls?.prototype) {
+                    if (!lcCls.prototype.__sf_onLoadFarmS2C_guarded && typeof lcCls.prototype.onLoadFarmS2C === 'function') {
+                        lcCls.prototype.__sf_onLoadFarmS2C_guarded = true;
+                        const origOnLoadFarmS2C = lcCls.prototype.onLoadFarmS2C;
+                        lcCls.prototype.onLoadFarmS2C = function(t, e) {
+                            if (t && (!e || typeof e !== 'object')) {
+                                try {
+                                    if (this.loginModel) this.loginModel.isChangeSceneing = false;
+                                    uw.App?.EasyLoading?.hideLoading?.();
+                                    if (uw.GF?.friendsController?.model) uw.GF.friendsController.model.useSelfLoading = false;
+                                } catch (_) {}
+                                return;
+                            }
+                            const safeArg = (t && e && typeof e === 'object' && !e.farm && !e.fourthScene && e.data && typeof e.data === 'object')
+                                ? { ...e.data }
+                                : e;
+                            return origOnLoadFarmS2C.call(this, t, safeArg);
+                        };
+                    }
+                    lcDone = true;
+                }
+            } catch (e) {}
+            return lmDone && lcDone;
+        };
+
         if (typeof window.SF?.whenReady === 'function') {
             window.SF.whenReady(patchGiftBoxModel, () => {});
             window.SF.whenReady(patchDragonBones, () => {});
             window.SF.whenReady(patchNpcHomeSkyAdventure, () => {});
+            window.SF.whenReady(patchFarmSceneChange, () => {});
         } else {
             patchGiftBoxModel();
             patchDragonBones();
             patchNpcHomeSkyAdventure();
+            patchFarmSceneChange();
         }
     } catch(e) {}
 
