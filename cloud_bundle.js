@@ -18798,6 +18798,32 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
         });
     }
 
+    function extractSessionField(html, fieldNames, isUid = false) {
+        if (!html || typeof html !== 'string') return '';
+        const badValues = new Set(['null', 'undefined', 'false', 'true', 'none', 'nan']);
+        for (const name of fieldNames) {
+            const patterns = [
+                new RegExp('(?:\\\\?["\']|&quot;)?\\b' + name + '\\b(?:\\\\?["\']|&quot;)?\\s*\\]?\\s*[:=]\\s*(?:\\\\"([^"\\\\<>\\s]{1,256})\\\\"|\\\\\'([^\'\\\\<>\\s]{1,256})\\\\\'|"([^"\\\\<>\\s]{1,256})"|\'([^\'\\\\<>\\s]{1,256})\'|&quot;([^&"\'<>\\s]{1,256})&quot;)', 'gi'),
+                new RegExp('(?:\\\\?["\']|&quot;)?\\b' + name + '\\b(?:\\\\?["\']|&quot;)?\\s*[:=]\\s*(\\d{4,32})(?=[\\s,;}\\]\\)]|$)', 'gi'),
+                new RegExp('[?&](?:amp;)?' + name + '=([a-zA-Z0-9_.:%-]{3,256})(?=[&#"\'\\s<>]|$)', 'gi'),
+                new RegExp('<input[^>]+name=["\']' + name + '["\'][^>]+value=["\']([^"\']+)["\']', 'gi')
+            ];
+            for (const rx of patterns) {
+                let m;
+                while ((m = rx.exec(html)) !== null) {
+                    let val = (m[1] || m[2] || m[3] || m[4] || m[5] || '').trim();
+                    if (!val || badValues.has(val.toLowerCase())) continue;
+                    if (isUid && val === '0') continue;
+                    if (val.includes('%')) {
+                        try { val = decodeURIComponent(val); } catch (e) {}
+                    }
+                    return val;
+                }
+            }
+        }
+        return '';
+    }
+
     function extractKeysFromCookie(cookieVal) {
         return new Promise((resolve) => {
             let safeCookie = cookieVal.trim().split('\n')[0].replace(/__Host-bf_s=/g, '').trim();
@@ -18810,6 +18836,7 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
                     "User-Agent": navigator.userAgent,
                     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
                     "Accept-Language": "en-US,en;q=0.9,ar;q=0.8",
+                    "Cookie": `__Host-bf_s=${safeCookie}`,
                     "Sec-Fetch-Dest": "document",
                     "Sec-Fetch-Mode": "navigate",
                     "Sec-Fetch-Site": "none",
@@ -18817,18 +18844,18 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
                     "Upgrade-Insecure-Requests": "1"
                 },
                 onload: function(response) {
-                    let html = response.responseText;
+                    let html = response.responseText || "";
                     let keys = {};
 
-                    let sgnSessMatch = html.match(/"sgnSession"\s*:\s*"?([^"',;}\s]+)"?/i) || html.match(/sgnSession\s*=\s*["']([^"']+)["']/i) || html.match(/var\s+sessionKey\s*=\s*["']([^"']+)["']/i);
-                    let loginSessMatch = html.match(/"loginSession"\s*:\s*"?([^"',;}\s]+)"?/i) || html.match(/loginSession\s*=\s*["']([^"']+)["']/i);
-                    let sgnKeyMatch = html.match(/"sgnKey"\s*:\s*"?([^"',;}\s]+)"?/i) || html.match(/sgnKey\s*=\s*["']([^"']+)["']/i);
-                    let uidMatch = html.match(/var\s+snsid\s*=\s*"?([\w:]+)"?/i) || html.match(/"uid"\s*:\s*"?([\w:]+)"?/i);
+                    const uidVal = extractSessionField(html, ['snsid', 'uid', 'fb_sig_user', 'user_id', 'userId'], true);
+                    const sgnSessVal = extractSessionField(html, ['sgnSession', 'sessionKey', 'plingaSession']);
+                    const loginSessVal = extractSessionField(html, ['loginSession', 'login_session']);
+                    const sgnKeyVal = extractSessionField(html, ['sgnKey', 'sgn_key', 'plingaKey']);
 
-                    if (uidMatch) keys.uid = uidMatch[1];
-                    if (sgnSessMatch) keys.sgnSession = sgnSessMatch[1];
-                    if (loginSessMatch) keys.loginSession = loginSessMatch[1];
-                    if (sgnKeyMatch) keys.sgnKey = sgnKeyMatch[1];
+                    if (uidVal) keys.uid = uidVal;
+                    if (sgnSessVal) keys.sgnSession = sgnSessVal;
+                    if (loginSessVal) keys.loginSession = loginSessVal;
+                    if (sgnKeyVal) keys.sgnKey = sgnKeyVal;
 
                     // Fallbacks exactly like CenturyPro
                     if (!keys.sgnSession && keys.loginSession) keys.sgnSession = keys.loginSession;
@@ -18837,8 +18864,11 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
                     if (keys.sgnSession && keys.uid) {
                         resolve(keys);
                     } else {
+                        let missing = [];
+                        if (!keys.uid) missing.push('uid');
+                        if (!keys.sgnSession) missing.push('session');
                         let shortResp = (html && html.length < 200) ? ` | نص الرد: ${html.replace(/\n/g, ' ')}` : "";
-                        logMsg(`[تشخيص الخطأ] فشل الاستخراج! الرابط: ${response.finalUrl || 'غير معروف'} | حجم الرد: ${html ? html.length : 0} حرف.${shortResp}`, 'error');
+                        logMsg(`[تشخيص الخطأ] فشل الاستخراج! (ناقص: ${missing.join('/')}) الرابط: ${response.finalUrl || 'غير معروف'} | حجم الرد: ${html ? html.length : 0} حرف.${shortResp}`, 'error');
                         resolve(null);
                     }
                 },
