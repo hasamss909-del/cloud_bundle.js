@@ -615,19 +615,20 @@ SF.Styles = `
         pointer-events: auto;
         background: rgba(15, 20, 28, 0.96);
         border: 1px solid rgba(56, 189, 248, 0.28);
-        border-radius: 14px;
-        padding: 12px;
+        border-radius: 12px;
+        padding: 10px;
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-auto-rows: minmax(44px, auto);
-        align-items: stretch;
-        gap: 8px;
-        width: min(500px, 94vw);
-        max-height: 78vh;
+        align-items: start;
+        align-content: start;
+        gap: 6px;
+        width: min(460px, 94vw);
+        height: auto;
+        max-height: 75vh;
         overflow-y: auto;
         margin-top: 6px;
         direction: rtl;
-        box-shadow: 0 12px 32px rgba(2, 6, 23, 0.72);
+        box-shadow: 0 10px 26px rgba(2, 6, 23, 0.72);
         animation: sf-menuIn 0.16s ease-out;
     }
 
@@ -642,57 +643,54 @@ SF.Styles = `
 
     /* Top Bar Buttons */
     .sf-tab {
-        background: rgba(30, 41, 59, 0.78);
-        border: 1px solid rgba(148, 163, 184, 0.2);
+        background: rgba(30, 41, 59, 0.82);
+        border: 1px solid rgba(148, 163, 184, 0.22);
         color: #e2e8f0;
-        padding: 8px 12px;
-        min-height: 44px;
-        height: 100%;
+        padding: 0 10px;
+        height: 34px;
+        line-height: 34px;
         width: 100%;
         box-sizing: border-box;
-        border-radius: 10px;
+        border-radius: 8px;
         cursor: pointer;
         display: flex;
         align-items: center;
-        justify-content: flex-start;
-        gap: 9px;
+        justify-content: center;
+        gap: 6px;
         font-weight: 600;
-        font-size: 12.2px;
-        line-height: 1.3;
-        text-align: right;
+        font-size: 12px;
         min-width: 0;
-        transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease, color 0.16s ease;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
     }
 
     .sf-tab-icon {
-        width: 22px;
-        height: 22px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 15px;
+        font-size: 14px;
+        line-height: 1;
         flex-shrink: 0;
     }
 
     .sf-tab-label,
     .sf-tab > span:not(.sf-tab-icon):not(.sf-notif-caret):not(.sf-pro-extra-caret):not(.sf-level-up-caret) {
-        flex: 1 1 auto;
         min-width: 0;
         overflow: hidden;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .sf-tab:hover {
-        background: rgba(51, 65, 85, 0.92);
-        border-color: rgba(56, 189, 248, 0.52);
+        background: rgba(51, 65, 85, 0.94);
+        border-color: rgba(56, 189, 248, 0.55);
         color: #ffffff;
-        transform: translateY(-1px);
     }
 
     .sf-tab:active {
-        transform: translateY(0);
+        opacity: 0.92;
     }
 
     .sf-tab.active {
@@ -865,10 +863,11 @@ SF.Styles = `
     .sf-notif-dropdown-wrap {
         grid-column: 1 / -1;
         position: relative;
-        margin-top: 2px;
-        padding-top: 8px;
+        margin: 0;
+        padding-top: 6px;
         border-top: 1px solid rgba(148, 163, 184, 0.16);
         direction: rtl;
+        height: auto;
     }
     .sf-notif-parent-btn {
         width: 100%;
@@ -878,7 +877,11 @@ SF.Styles = `
     .sf-notif-parent-left {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
     .sf-notif-caret {
         font-size: 11px;
@@ -976,10 +979,11 @@ SF.Styles = `
     .sf-pro-extra-wrap {
         grid-column: 1 / -1;
         position: relative;
-        margin-top: 2px;
-        padding-top: 8px;
+        margin: 0;
+        padding-top: 6px;
         border-top: 1px solid rgba(148, 163, 184, 0.16);
         direction: rtl;
+        height: auto;
     }
     .sf-pro-extra-parent-btn {
         width: 100%;
@@ -989,7 +993,11 @@ SF.Styles = `
     .sf-pro-extra-parent-left {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
     .sf-pro-extra-caret {
         font-size: 11px;
@@ -1006,18 +1014,17 @@ SF.Styles = `
         transform: rotate(180deg);
     }
     .sf-pro-extra-popover {
-        margin-top: 7px;
+        margin-top: 6px;
         padding: 8px;
-        border-radius: 11px;
-        max-height: 240px;
+        border-radius: 10px;
+        max-height: 200px;
         overflow-y: auto;
         background: rgba(15, 20, 28, 0.96);
         border: 1px solid rgba(56, 189, 248, 0.28);
-        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.55);
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
         gap: 6px;
-        animation: sf-menuIn 0.16s ease-out;
     }
     .sf-pro-extra-popover::-webkit-scrollbar { width: 5px; }
     .sf-pro-extra-popover::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
@@ -1028,38 +1035,42 @@ SF.Styles = `
     .sf-pro-extra-item {
         display: flex;
         align-items: center;
-        gap: 7px;
+        justify-content: center;
+        gap: 6px;
         width: 100%;
-        min-height: 36px;
-        height: 100%;
-        padding: 7px 10px;
-        border-radius: 9px;
-        background: rgba(15, 23, 42, 0.72);
-        border: 1px solid rgba(148, 163, 184, 0.16);
+        box-sizing: border-box;
+        height: 34px;
+        line-height: 34px;
+        padding: 0 10px;
+        border-radius: 8px;
+        background: rgba(15, 23, 42, 0.78);
+        border: 1px solid rgba(148, 163, 184, 0.18);
         color: #cbd5e1;
         font-family: inherit;
         font-size: 11.5px;
         font-weight: 600;
-        text-align: right;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
         cursor: pointer;
         user-select: none;
         transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
     }
     .sf-pro-extra-item:hover {
-        background: rgba(30, 41, 59, 0.9);
-        border-color: rgba(56, 189, 248, 0.48);
+        background: rgba(30, 41, 59, 0.94);
+        border-color: rgba(56, 189, 248, 0.52);
         color: #f8fafc;
-        transform: translateY(-1px);
     }
 
     /* Level-Up Tools Expandable Dropdown inside Main Menu */
     .sf-level-up-wrap {
         grid-column: 1 / -1;
         position: relative;
-        margin-top: 2px;
-        padding-top: 8px;
+        margin: 0;
+        padding-top: 6px;
         border-top: 1px solid rgba(148, 163, 184, 0.16);
         direction: rtl;
+        height: auto;
     }
     .sf-level-up-parent-btn {
         width: 100%;
@@ -1069,7 +1080,11 @@ SF.Styles = `
     .sf-level-up-parent-left {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
     .sf-level-up-caret {
         font-size: 11px;
@@ -1086,16 +1101,15 @@ SF.Styles = `
         transform: rotate(180deg);
     }
     .sf-level-up-popover {
-        margin-top: 7px;
+        margin-top: 6px;
         padding: 8px;
-        border-radius: 11px;
+        border-radius: 10px;
         background: rgba(15, 20, 28, 0.96);
         border: 1px solid rgba(56, 189, 248, 0.28);
-        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.55);
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
         gap: 6px;
-        animation: sf-menuIn 0.16s ease-out;
     }
     .sf-level-up-popover.sf-hidden {
         display: none !important;
@@ -1103,28 +1117,31 @@ SF.Styles = `
     .sf-level-up-item {
         display: flex;
         align-items: center;
-        gap: 7px;
+        justify-content: center;
+        gap: 6px;
         width: 100%;
-        min-height: 36px;
-        height: 100%;
-        padding: 7px 10px;
-        border-radius: 9px;
-        background: rgba(15, 23, 42, 0.72);
-        border: 1px solid rgba(148, 163, 184, 0.16);
+        box-sizing: border-box;
+        height: 34px;
+        line-height: 34px;
+        padding: 0 10px;
+        border-radius: 8px;
+        background: rgba(15, 23, 42, 0.78);
+        border: 1px solid rgba(148, 163, 184, 0.18);
         color: #cbd5e1;
         font-family: inherit;
         font-size: 11.5px;
         font-weight: 600;
-        text-align: right;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
         cursor: pointer;
         user-select: none;
         transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
     }
     .sf-level-up-item:hover {
-        background: rgba(30, 41, 59, 0.9);
-        border-color: rgba(56, 189, 248, 0.48);
+        background: rgba(30, 41, 59, 0.94);
+        border-color: rgba(56, 189, 248, 0.52);
         color: #f8fafc;
-        transform: translateY(-1px);
     }
 `;
 
@@ -1380,7 +1397,7 @@ SF.UIManager = class UIManager {
         SF.modules.getModules().forEach(mod => this.addModuleTab(mod));
 
         // Select first tab by default
-        const firstMod = SF.modules.getModules()[0];
+        const firstMod = SF.modules.getModules().find(m => m && !m.skipMenuTab && m.id !== 'ownership_source_finder');
         if (firstMod) {
             this.switchTab(firstMod.id);
             // Hide panel initially so it doesn't clutter the screen
@@ -1523,7 +1540,7 @@ SF.UIManager = class UIManager {
 
     addModuleTab(mod) {
         if (!this.topBar) return;
-        if (mod && mod.skipMenuTab) {
+        if (!mod || mod.skipMenuTab || mod.id === 'ownership_source_finder') {
             if (typeof this._refreshProExtraTools === 'function') this._refreshProExtraTools();
             if (typeof this._refreshLevelUpTools === 'function') this._refreshLevelUpTools();
             return;
@@ -1644,6 +1661,8 @@ SF.UIManager = class UIManager {
         parentBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             const willOpen = subPanel.classList.contains('sf-hidden');
+            if (willOpen && this._closeProExtraPopover) this._closeProExtraPopover();
+            if (willOpen && this._closeLevelUpPopover) this._closeLevelUpPopover();
             subPanel.classList.toggle('sf-hidden', !willOpen);
             parentBtn.classList.toggle('sf-open', willOpen);
         });
