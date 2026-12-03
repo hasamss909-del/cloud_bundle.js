@@ -27909,46 +27909,63 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         return 0;
     }
 
-    _getBarnStock(itemId) {
+    _getIngredientInventory(itemId) {
         const uw = this._uw();
-        const lm = uw.GF?.loginModel;
+        const gf = uw.GF;
+        const lm = gf?.loginModel;
         const id = Number(itemId) || 0;
-        if (!lm || !id) return 0;
-        try {
-            // Barn storage - animals, crops, materials stored in barn
-            if (typeof lm.getStorageQtyById === 'function') {
-                return Math.max(0, Number(lm.getStorageQtyById(id)) || 0);
-            }
-            if (lm.AppData?.storage) {
-                return Math.max(0, Number(lm.AppData.storage[String(id)]) || 0);
-            }
-            // Try barn-specific storage
-            if (lm.AppData?.barnStorage) {
-                return Math.max(0, Number(lm.AppData.barnStorage[String(id)]) || 0);
-            }
-        } catch (e) {}
-        return 0;
-    }
+        const out = { barn: 0, warehouse: 0, total: 0 };
+        if (!id || !lm) return out;
 
-    _getWarehouseStock(itemId) {
-        const uw = this._uw();
-        const lm = uw.GF?.loginModel;
-        const id = Number(itemId) || 0;
-        if (!lm || !id) return 0;
         try {
-            // Warehouse storage - general storage
-            if (typeof lm.getStorageQtyById === 'function') {
-                return Math.max(0, Number(lm.getStorageQtyById(id)) || 0);
+            // 1. Barn (BarnModel.getOwnNum -> LoginModel.getStorageQtyById -> AppData.storage)
+            if (typeof gf?.barnModel?.getOwnNum === 'function') {
+                out.barn = Math.max(0, Number(gf.barnModel.getOwnNum(id)) || 0);
+            } else {
+                out.barn = this._getStock(id);
             }
-            if (lm.AppData?.storage) {
-                return Math.max(0, Number(lm.AppData.storage[String(id)]) || 0);
+        } catch (e) {
+            out.barn = this._getStock(id);
+        }
+
+        try {
+            // 2. Warehouse / StoreHouse / AquaWarehouse / TreeStoreHouse / DryMachineManager
+            const idStr = String(id);
+            const sp = uw.SpecialMoId || {};
+            const appData = lm.AppData || {};
+            let wh = 0;
+
+            const readStoreHouseMap = (houseId) => {
+                if (!houseId) return 0;
+                const mo = uw.GameGridData?.getMOInAllScene?.(houseId);
+                const sd = mo?.storehouse_items || lm.getExistsMapData?.(houseId)?.storehouse_items;
+                const entry = sd?.[idStr];
+                if (entry === undefined || entry === null) return 0;
+                return Array.isArray(entry) ? entry.length : Math.max(0, Number(entry) || 0);
+            };
+
+            wh += readStoreHouseMap(sp.StoreHouse || 30005);
+            wh += readStoreHouseMap(sp.AquaWarehouse || 213579);
+            wh += readStoreHouseMap(sp.TreeStoreHouse || 200988);
+
+            const decoEntry = appData.decorationhouse_data?.[idStr];
+            if (decoEntry !== undefined && decoEntry !== null) {
+                wh += Array.isArray(decoEntry) ? decoEntry.length : Math.max(0, Number(decoEntry) || 0);
             }
-            // Try warehouse-specific storage
-            if (lm.AppData?.warehouseStorage) {
-                return Math.max(0, Number(lm.AppData.warehouseStorage[String(id)]) || 0);
+            const resEntry = appData.resolvehouse_data?.[idStr];
+            if (resEntry !== undefined && resEntry !== null) {
+                wh += Array.isArray(resEntry) ? resEntry.length : Math.max(0, Number(resEntry) || 0);
             }
+
+            if (typeof uw.DryMachineManager?.instance?.getCropsamount === 'function') {
+                wh += Math.max(0, Number(uw.DryMachineManager.instance.getCropsamount(id)) || 0);
+            }
+
+            out.warehouse = wh;
         } catch (e) {}
-        return 0;
+
+        out.total = out.barn + out.warehouse;
+        return out;
     }
 
     _applyItemImg(imgEl, itemId, fallbackName = '') {
@@ -28071,57 +28088,117 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }, 2600);
     }
 
-    _openMaterialSearch(itemId, itemName = '') {
-        const uw = this._uw();
-        const finder = SF?.ownershipFinder
-            || uw.SF?.ownershipFinder
-            || SF?.modules?.getModules?.().find(m => m && m.id === 'ownership_source_finder');
-        if (finder && typeof finder.openFinder === 'function') {
-            const q = Number(itemId) > 0 ? String(Number(itemId)) : String(itemName || '').trim();
-            finder.openFinder(q);
-            return;
-        }
-        this._toast(`🔍 ${itemName || `#${itemId}`} — دليل المصادر غير متاح حالياً`);
+    _closeUiForNavigation(modal = null) {
+        try {
+            if (modal && modal.parentNode) modal.remove();
+            else document.getElementById('sf-ps-modal')?.remove();
+        } catch (e) {}
+        try {
+            const appEl = window.SF?.ui?.app || this._uw().SF?.ui?.app;
+            if (appEl && !appEl.classList.contains('sf-hidden')) {
+                appEl.classList.add('sf-hidden');
+            }
+        } catch (e) {}
     }
 
-    _navigateToMaterialSource(itemId, itemName = '') {
+    _openMaterialSearch(itemId, itemName = '', modal = null) {
         const uw = this._uw();
-        const gameIndex = uw.GAME_INDEX || uw.Config?.GameIndex || {};
-        const materialEntry = gameIndex.classes && gameIndex.classes[itemId];
-        if (materialEntry && materialEntry.file && typeof uw?.infoController?.onShowFrom === 'function') {
-            const classRef = uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(materialEntry.file);
-            if (classRef) {
-                uw.infoController.onShowFrom(classRef);
-                // Close the modal after navigation
-                const modal = document.getElementById('sf-ps-modal');
-                if (modal) modal.remove();
+        const gf = uw.GF;
+        const idNum = Number(itemId) || 0;
+        if (!idNum) return;
+
+        const cfg = uw.Config?.Store_GetItemData?.(idNum);
+        const infoModel = gf?.infoModel || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.Info);
+        const infoCtrl = gf?.infoController;
+        const jumpType = uw.InfoGoToType || {};
+
+        const finishJump = () => this._closeUiForNavigation(modal);
+
+        try {
+            // 1. Native craftable items (Kitchen / Workshop / BeautyShop / etc.)
+            if (cfg && uw.CraftUtils?.canBeCraft?.(cfg) && typeof uw.CraftUtils?.craftHandler === 'function') {
+                finishJump();
+                uw.CraftUtils.craftHandler(idNum);
                 return;
             }
-        }
-        if (typeof uw?.ControllerConst?.openMaterialSource === 'function') {
-            uw.ControllerConst.openMaterialSource(itemId);
-            // Close the modal after navigation
-            const modal = document.getElementById('sf-ps-modal');
-            if (modal) modal.remove();
-            return;
-        }
-        this._toast(`📍 ${itemName || `#${itemId}`} — التنقل إلى المصدر`);
-    }
 
-    _getMachineConfigByMaterialId(materialId) {
-        const uw = this._uw();
-        const machines = uw.GF?.infoModel?.getAllMachines?.();
-        if (!machines || !Array.isArray(machines)) return null;
-        for (const mo of machines) {
-            const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
-            const rawMats = Array.isArray(cfg?.raw_material) ? cfg.raw_material : (cfg?.raw_material ? [cfg.raw_material] : []);
-            for (const rm of rawMats) {
-                if ((Array.isArray(rm) ? rm[0]?.id : rm?.id) === materialId) {
-                    return { mo, cfg };
+            // 2. Native InfoModel source & GoTo resolution (InfoFromView / InfoController.infoJumpHandler)
+            if (cfg && infoModel && typeof infoModel.getAllMachines === 'function') {
+                let sources = infoModel.getAllMachines(cfg, true) || [];
+                if (sources.length === 0 && typeof infoModel.dealGoToParam === 'function') {
+                    sources = [cfg];
+                    infoModel.dealGoToParam(sources, uw.InfoGoToBtnSize?.BIG ?? 1);
+                }
+
+                for (const src of sources) {
+                    const srcId = Number(src?.id || 0);
+                    if (!srcId) continue;
+                    const params = infoModel.gotoParam?.[srcId];
+                    const bestBtn = Array.isArray(params)
+                        ? params.find(p => p && p.type !== jumpType.NoJump)
+                        : null;
+
+                    if (bestBtn) {
+                        const targetObjId = Number(bestBtn.otherParam?.data?.id || bestBtn.otherParam?.id || srcId);
+                        if (
+                            bestBtn.type === jumpType.FindIt
+                            && bestBtn.otherParam
+                            && !bestBtn.otherParam.hasOwnProperty?.('houseData')
+                            && bestBtn.otherParam.data
+                            && bestBtn.otherParam.sceneId == gf?.loginModel?.AppData?.scene_select
+                        ) {
+                            finishJump();
+                            uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Game, uw.GameConst.JUMP_TO_MAPOBJECT, {
+                                id: targetObjId,
+                                grid_x: bestBtn.otherParam.data.x,
+                                grid_y: bestBtn.otherParam.data.y
+                            });
+                            return;
+                        }
+                        if (infoCtrl && typeof infoCtrl.infoJumpHandler === 'function') {
+                            finishJump();
+                            infoCtrl.infoJumpHandler(bestBtn, targetObjId);
+                            return;
+                        }
+                    }
+                }
+
+                if (sources.length > 0 && infoCtrl && typeof infoCtrl.onShowFrom === 'function') {
+                    finishJump();
+                    infoCtrl.onShowFrom(idNum);
+                    return;
                 }
             }
-        }
-        return null;
+
+            // 3. Direct GiftBox / Shop fallback via native controllers
+            if (gf?.loginModel?.getGiftsNumById?.(idNum) > 0 && uw.ControllerConst?.GiftBox !== undefined && uw.GiftBoxConst?.OPEN !== undefined) {
+                finishJump();
+                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.GiftBox, uw.GiftBoxConst.OPEN, { id: idNum });
+                return;
+            }
+            if (uw.GameUtils?.isShopSaleItem?.(idNum) && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
+                finishJump();
+                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: idNum });
+                return;
+            }
+            if (cfg?.producer) {
+                const prodId = Number(cfg.producer) || 0;
+                if (prodId > 0) {
+                    if (gf?.loginModel?.getGiftsNumById?.(prodId) > 0 && uw.ControllerConst?.GiftBox !== undefined && uw.GiftBoxConst?.OPEN !== undefined) {
+                        finishJump();
+                        uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.GiftBox, uw.GiftBoxConst.OPEN, { id: prodId });
+                        return;
+                    }
+                    if (uw.GameUtils?.isShopSaleItem?.(prodId) && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
+                        finishJump();
+                        uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: prodId });
+                        return;
+                    }
+                }
+            }
+        } catch (e) {}
+
+        this._toast(`📍 تعذر العثور على مصدر مباشر لـ ${itemName || `#${idNum}`}`);
     }
 
     _normalizeQueue(rawQueue, fallbackProdIdx = 0, fallbackTarget = 0, fallbackDone = 0) {
@@ -28335,20 +28412,23 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-mlbl { display:block; font-size:12px; font-weight:700; color:#cbd5e1; margin-bottom:4px; }
             .sf-ps-msel { width:100%; padding:8px; border-radius:8px; border:1px solid #475569; background:#1e293b; color:#fff; font-size:13px; font-weight:700; }
             .sf-ps-psearch { width:100%; box-sizing:border-box; padding:6px 9px; border-radius:7px; border:1px solid #334155; background:#0f172a; color:#f8fafc; font-size:12px; margin-bottom:5px; }
-            .sf-ps-plist { max-height:175px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; margin-bottom:6px; }
+            .sf-ps-plist { max-height:245px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; margin-bottom:6px; }
             .sf-ps-pitem { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; text-align:right; padding:6px 8px; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#f8fafc; cursor:pointer; box-sizing:border-box; }
             .sf-ps-pitem.active { border-color:#3b82f6; background:#172554; }
             .sf-ps-pitem-l { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
             .sf-ps-pimg { width:32px; height:32px; border-radius:6px; object-fit:contain; background:#0f172a; border:1px solid #334155; flex-shrink:0; }
             .sf-ps-pname { font-size:12.5px; font-weight:700; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
             .sf-ps-pstock { font-size:11.5px; font-weight:700; color:#93c5fd; background:#0f172a; border:1px solid #334155; border-radius:6px; padding:2px 7px; flex-shrink:0; }
-            .sf-ps-mmat { font-size:11.5px; color:#cbd5e1; background:#1e293b; border:1px solid #334155; border-radius:8px; padding:7px 9px; display:flex; flex-direction:column; gap:6px; }
-            .sf-ps-mmat-head { font-size:11.5px; font-weight:700; color:#93c5fd; }
-            .sf-ps-mat-row { display:flex; align-items:center; justify-content:space-between; gap:7px; background:#0f172a; border:1px solid #1e293b; border-radius:6px; padding:4px 7px; }
+            .sf-ps-mmat { font-size:11.5px; color:#cbd5e1; background:#162033; border:1px solid #334155; border-right:3px solid #3b82f6; border-radius:8px; padding:7px 9px; display:flex; flex-direction:column; gap:5px; margin:0 0 3px 0; }
+            .sf-ps-mmat-head { font-size:11.5px; font-weight:700; color:#93c5fd; display:flex; align-items:center; justify-content:space-between; gap:6px; }
+            .sf-ps-mat-row { width:100%; box-sizing:border-box; text-align:right; font-family:inherit; display:flex; align-items:center; justify-content:space-between; gap:7px; background:#0f172a; border:1px solid #1e293b; border-radius:6px; padding:5px 8px; cursor:pointer; color:#f8fafc; }
+            .sf-ps-mat-row:hover { border-color:#38bdf8; background:#172554; }
             .sf-ps-mat-l { display:flex; align-items:center; gap:7px; min-width:0; flex:1; }
-            .sf-ps-mat-img { width:24px; height:24px; border-radius:5px; object-fit:contain; background:#1e293b; border:1px solid #334155; flex-shrink:0; }
-            .sf-ps-mat-txt { font-size:11.5px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-            .sf-ps-mat-find { padding:3px 7px; border-radius:5px; border:1px solid #334155; background:#1e293b; color:#38bdf8; font-size:11px; font-weight:700; cursor:pointer; flex-shrink:0; }
+            .sf-ps-mat-img { width:26px; height:26px; border-radius:5px; object-fit:contain; background:#1e293b; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-mat-info { display:flex; flex-direction:column; min-width:0; flex:1; gap:1px; }
+            .sf-ps-mat-txt { font-size:12px; font-weight:700; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .sf-ps-mat-sub { font-size:10.5px; color:#94a3b8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .sf-ps-mat-qty { font-size:11px; font-weight:700; padding:2px 7px; border-radius:5px; border:1px solid #334155; background:#1e293b; flex-shrink:0; white-space:nowrap; }
             .sf-ps-qrow { display:flex; gap:7px; align-items:stretch; }
             .sf-ps-mqty { flex:1; min-width:0; box-sizing:border-box; padding:8px; border-radius:8px; border:1px solid #3b82f6; background:#1e293b; color:#fff; font-size:15px; font-weight:700; text-align:center; }
             .sf-ps-madd { padding:0 12px; border:1px solid #3b82f6; border-radius:8px; background:#1d4ed8; color:#fff; font-weight:700; font-size:12px; cursor:pointer; white-space:nowrap; }
@@ -29055,23 +29135,46 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }))
             : [];
 
-        const renderMatInfo = (prod) => {
+        const renderMatInfo = (prod, anchorBtn = null) => {
             if (!matBox) return;
             matBox.textContent = '';
-            if (!prod) return;
+            if (!prod) {
+                matBox.style.display = 'none';
+                return;
+            }
+            if (anchorBtn && anchorBtn.parentNode) {
+                anchorBtn.after(matBox);
+                matBox.style.display = anchorBtn.style.display === 'none' ? 'none' : '';
+            } else {
+                matBox.style.display = '';
+            }
+
             const frag = document.createDocumentFragment();
+            const prodInv = this._getIngredientInventory(prod.productId);
             const headRow = document.createElement('div');
             headRow.className = 'sf-ps-mmat-head';
-            headRow.textContent = `📦 مخزون المنتج: ${this._getStock(prod.productId)}`;
+            headRow.textContent = `📦 مخزون المنتج: الحظيرة ${prodInv.barn}${prodInv.warehouse > 0 ? ` • المستودع ${prodInv.warehouse}` : ''}`;
             frag.appendChild(headRow);
 
+            if (!prod.reqMats || prod.reqMats.length === 0) {
+                const emptyMat = document.createElement('div');
+                emptyMat.className = 'sf-ps-mat-sub';
+                emptyMat.textContent = 'لا يتطلب مواد أولية';
+                frag.appendChild(emptyMat);
+                matBox.appendChild(frag);
+                return;
+            }
+
             for (const rm of prod.reqMats) {
-                const st = this._getStock(rm.id);
+                const inv = this._getIngredientInventory(rm.id);
                 const reqQty = rm.qty || 1;
                 const rmName = this._getItemName(rm.id);
 
-                const row = document.createElement('div');
+                const row = document.createElement('button');
+                row.type = 'button';
                 row.className = 'sf-ps-mat-row';
+                row.title = `اضغط للانتقال إلى مصدر ${rmName} في اللعبة`;
+                row.onclick = () => this._openMaterialSearch(rm.id, rmName, modal);
 
                 const left = document.createElement('span');
                 left.className = 'sf-ps-mat-l';
@@ -29081,32 +29184,29 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 rmImg.alt = rmName;
                 this._applyItemImg(rmImg, rm.id, rmName);
 
+                const infoCol = document.createElement('span');
+                infoCol.className = 'sf-ps-mat-info';
+
                 const mSpan = document.createElement('span');
                 mSpan.className = 'sf-ps-mat-txt';
-                mSpan.style.color = st >= reqQty ? '#4ade80' : '#f87171';
-                mSpan.textContent = `${rmName}: ${st} / ${reqQty}`;
+                mSpan.textContent = rmName;
 
-                const binfo = document.createElement('span');
-                binfo.className = 'sf-ps-mat-bin';
-                const barnSt = this._getBarnStock(rm.id);
-                const whSt = this._getWarehouseStock(rm.id);
-                binfo.textContent = `مخزن: ${barnSt} | مخزن عام: ${whSt}`;
+                const subSpan = document.createElement('span');
+                subSpan.className = 'sf-ps-mat-sub';
+                subSpan.textContent = `الحظيرة: ${inv.barn} • المستودع: ${inv.warehouse}`;
 
-                const navBtn = document.createElement('button');
-                navBtn.type = 'button';
-                navBtn.className = 'sf-ps-mat-nav';
-                navBtn.title = `الانتقال إلى ${rmName}`;
-                navBtn.textContent = '🔍 اذهب';
-
-                navBtn.onclick = () => {
-                    this._navigateToMaterialSource(rm.id, rmName);
-                };
-
+                infoCol.appendChild(mSpan);
+                infoCol.appendChild(subSpan);
                 left.appendChild(rmImg);
-                left.appendChild(mSpan);
+                left.appendChild(infoCol);
+
+                const qtyBadge = document.createElement('span');
+                qtyBadge.className = 'sf-ps-mat-qty';
+                qtyBadge.style.color = inv.barn >= reqQty ? '#4ade80' : (inv.total >= reqQty ? '#fbbf24' : '#f87171');
+                qtyBadge.textContent = `${inv.total}/${reqQty} ↗`;
 
                 row.appendChild(left);
-                row.appendChild(navBtn);
+                row.appendChild(qtyBadge);
                 frag.appendChild(row);
             }
             matBox.appendChild(frag);
@@ -29121,7 +29221,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 : 'منتج الآلة:';
             pWrap.appendChild(pLbl);
 
+            matBox = document.createElement('div');
+            matBox.className = 'sf-ps-mmat';
+
             const prodRows = [];
+            let activeBtn = null;
             if (item.products.length > 6) {
                 const pSearch = document.createElement('input');
                 pSearch.type = 'text';
@@ -29132,6 +29236,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     for (const entry of prodRows) {
                         entry.btn.style.display = (!q || entry.normName.includes(q)) ? '' : 'none';
                     }
+                    if (activeBtn && matBox.parentNode) {
+                        matBox.style.display = activeBtn.style.display === 'none' ? 'none' : '';
+                    }
                 });
                 pWrap.appendChild(pSearch);
             }
@@ -29139,7 +29246,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const pList = document.createElement('div');
             pList.className = 'sf-ps-plist';
             const pFrag = document.createDocumentFragment();
-            let activeBtn = null;
 
             if (!item.products.some(x => x.index === selectedProdIdx)) {
                 selectedProdIdx = item.products[0].index;
@@ -29179,7 +29285,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     if (activeBtn && activeBtn !== pBtn) activeBtn.classList.remove('active');
                     pBtn.classList.add('active');
                     activeBtn = pBtn;
-                    renderMatInfo(p);
+                    renderMatInfo(p, pBtn);
                 };
 
                 prodRows.push({ btn: pBtn, normName: this._norm(p.name) });
@@ -29188,14 +29294,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
             pList.appendChild(pFrag);
             pWrap.appendChild(pList);
-
-            matBox = document.createElement('div');
-            matBox.className = 'sf-ps-mmat';
-            pWrap.appendChild(matBox);
             body.appendChild(pWrap);
 
             const curProdObj = item.products.find(x => x.index === selectedProdIdx) || item.products[0];
-            renderMatInfo(curProdObj);
+            if (!activeBtn && prodRows[0]) {
+                activeBtn = prodRows[0].btn;
+                activeBtn.classList.add('active');
+            }
+            renderMatInfo(curProdObj, activeBtn);
+            if (activeBtn) {
+                try { activeBtn.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+            }
         } else if (showSelect) {
             const pWrap = document.createElement('div');
             const pLbl = document.createElement('label');
