@@ -8462,6 +8462,7 @@ if (window.SF && window.SF.modules) {
 
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
+
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -8483,9 +8484,6 @@ if (window.SF && window.SF.modules) {
         console.error("[SupremeFarm] SkyAdventure Engine Error:", err107);
     }
 })();
-
-
-
 
 // --- File: features/BattlePassModule.js ---
 window.SF = window.SF || {};
@@ -12500,12 +12498,16 @@ SF.modules.register(new SF.EventsListModule());
         state.isOpen = (forceState !== undefined) ? forceState : (panel.style.display === 'none');
         panel.style.display = state.isOpen ? 'flex' : 'none';
         if (state.isOpen && !state.isLoading) {
+            invalidateStockMap();
             syncFromNativeMemory();
-            updateExistingBoxCounts();
-            refreshRenderedNamesAndAvatars();
-            updateLiveCounters();
+            updateExistingBoxCounts({ skipCounters: true, skipDom: true });
+            refreshRenderedNamesAndAvatars({ skipCacheSync: true, skipDom: true });
             renderList();
-            Promise.resolve().then(() => {
+            const scheduleFeed = typeof requestAnimationFrame === 'function'
+                ? requestAnimationFrame
+                : (fn => setTimeout(fn, 0));
+            scheduleFeed(() => {
+                if (!state.isOpen) return;
                 refreshNativeFeeds(false).then(() => {
                     autoLoadNeededFriendBoxes();
                 });
@@ -12524,25 +12526,70 @@ SF.modules.register(new SF.EventsListModule());
         }
     }
 
-    // جلب كمية المادة من الحظيرة والمخزون
+    // فهرس مخزون الحظيرة بنظام Map O(1) يُبنى مرة واحدة لكل دورة رسم أو تحديث مخزون
+    let _ownedStockMap = null;
+    let _ownedStockDirty = true;
+
+    function invalidateStockMap() {
+        _ownedStockDirty = true;
+    }
+
+    function getOwnedStockMap() {
+        if (_ownedStockMap && !_ownedStockDirty) return _ownedStockMap;
+        const map = new Map();
+        const lm = uw.GF?.loginModel;
+        const appData = lm?.AppData;
+        if (appData) {
+            const sources = [appData.storage, appData.storage?.items, appData.bag?.items];
+            for (let sIdx = 0; sIdx < sources.length; sIdx++) {
+                const src = sources[sIdx];
+                if (!src || typeof src !== 'object') continue;
+                if (Array.isArray(src)) {
+                    for (let i = 0; i < src.length; i++) {
+                        const it = src[i];
+                        if (!it) continue;
+                        const id = Number(it.id || it.itemid || 0);
+                        if (id > 0 && !map.has(id)) {
+                            const num = parseInt(it.num ?? it.count ?? it.qty ?? 0, 10) || 0;
+                            if (num > 0) map.set(id, num);
+                        }
+                    }
+                } else {
+                    for (const k in src) {
+                        if (!Object.prototype.hasOwnProperty.call(src, k)) continue;
+                        const id = Number(k);
+                        if (!id || id <= 0 || map.has(id)) continue;
+                        const v = src[k];
+                        const num = parseInt(typeof v === 'object' && v !== null ? (v.num ?? v.count ?? v.qty ?? 0) : (v ?? 0), 10) || 0;
+                        if (num > 0) map.set(id, num);
+                    }
+                }
+            }
+        }
+        _ownedStockMap = map;
+        _ownedStockDirty = false;
+        return map;
+    }
+
+    // جلب كمية المادة من الحظيرة والمخزون ببحث O(1)
     function getStock(itemId) {
+        const idNum = Number(itemId);
+        if (!idNum || idNum <= 0) return 0;
+        const map = getOwnedStockMap();
+        if (map.has(idNum)) return map.get(idNum);
         const GF = uw.GF;
         if (!GF?.loginModel) return 0;
         try {
             let q = 0;
             if (typeof GF.loginModel.getStorageQtyById === 'function') {
-                q = GF.loginModel.getStorageQtyById(itemId);
+                q = GF.loginModel.getStorageQtyById(idNum);
                 if (q === undefined || q === null || q <= 0) {
-                    q = GF.loginModel.getStorageQtyById(Number(itemId));
+                    q = GF.loginModel.getStorageQtyById(String(itemId));
                 }
             }
-            if (q === undefined || q === null || q <= 0) {
-                const storage = GF.loginModel.AppData?.storage?.items || GF.loginModel.AppData?.bag?.items;
-                if (storage) {
-                    q = storage[itemId]?.num || storage[Number(itemId)]?.num || 0;
-                }
-            }
-            return Math.max(0, parseInt(q) || 0);
+            const val = Math.max(0, parseInt(q, 10) || 0);
+            map.set(idNum, val);
+            return val;
         } catch(e) {
             return 0;
         }
@@ -12550,6 +12597,8 @@ SF.modules.register(new SF.EventsListModule());
 
     // تحديث كميات الحظيرة
     function updateStorageCounts() {
+        invalidateStockMap();
+        getOwnedStockMap();
         state.friendsData.forEach(friend => {
             friend.boxes.forEach(box => {
                 box.have = getStock(box.id);
@@ -12566,16 +12615,16 @@ SF.modules.register(new SF.EventsListModule());
 
     const DEFAULT_AVATAR_SVG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><rect fill='#1e293b' width='40' height='40' rx='20'/><circle cx='20' cy='15' r='6' fill='#64748b'/><path d='M9 33c1.8-5.5 6.2-8.5 11-8.5s9.2 3 11 8.5' fill='#64748b'/></svg>");
 
-    // تحويل مفتاح المورد (RES key) إلى رابط حقيقي أو Base64 باستخدام دوال اللعبة الأصلية
+    const _resUrlCache = new Map();
+    const _itemImgMetaCache = new Map();
+
+    // تحويل مفتاح المورد (RES key) إلى رابط مباشر خفيف بدون قراءة وحدات البكسل أو toDataURL المتزامن
     function getRealResourceUrl(resKey) {
         if (!resKey) return '';
-        if (String(resKey).startsWith('http') || String(resKey).startsWith('data:')) return resKey;
-        try {
-            const tex = uw.RES?.getRes?.(resKey);
-            if (tex && typeof tex.toDataURL === 'function') {
-                return tex.toDataURL('image/png');
-            }
-        } catch (e) {}
+        const keyStr = String(resKey);
+        if (keyStr.startsWith('http') || keyStr.startsWith('data:')) return keyStr;
+        if (_resUrlCache.has(keyStr)) return _resUrlCache.get(keyStr);
+        let result = '';
         try {
             let rawPath = '';
             if (uw.App?.ResourceUtils?.getFileRealPath) {
@@ -12587,66 +12636,32 @@ SF.modules.register(new SF.EventsListModule());
             if (rawPath) {
                 if (uw.RES?.VersionController?.getVirtualUrl) {
                     const vu = uw.RES.VersionController.getVirtualUrl(rawPath);
-                    if (vu && String(vu).startsWith('http')) return vu;
+                    if (vu && String(vu).startsWith('http')) result = vu;
                 }
-                if (String(rawPath).startsWith('http')) return rawPath;
-                const host = uw.flashVars?.host || '';
-                if (host) return host + String(rawPath).replace(/^\/+/, '');
+                if (!result && String(rawPath).startsWith('http')) result = rawPath;
+                if (!result) {
+                    const host = uw.flashVars?.host || '';
+                    if (host) result = host + String(rawPath).replace(/^\/+/, '');
+                }
             }
         } catch (e) {}
-        try {
-            if (uw.RES && typeof uw.RES.getVirtualUrl === 'function') {
-                const vu = uw.RES.getVirtualUrl(resKey);
-                if (vu && String(vu).startsWith('http')) return vu;
-            }
-        } catch (e) {}
-        return '';
-    }
-
-    // دالة ذكية وشاملة لجلب رابط صورة المادة بدقة 100% عبر Url.Store_GetUrl_75 و Config.Store_GetItemData
-    function getItemImageUrl(itemId) {
-        if (!itemId) return '';
-        if (imgCache[itemId]) return imgCache[itemId];
-
-        let resKey = '';
-        try {
-            if (uw.Url && typeof uw.Url.Store_GetUrl_75 === 'function') {
-                resKey = uw.Url.Store_GetUrl_75(Number(itemId)) || '';
-            }
-        } catch (e) {}
-
-        if (resKey) {
-            const resolved = getRealResourceUrl(resKey);
-            if (resolved) {
-                imgCache[itemId] = resolved;
-                return resolved;
-            }
+        if (!result) {
+            try {
+                if (uw.RES && typeof uw.RES.getVirtualUrl === 'function') {
+                    const vu = uw.RES.getVirtualUrl(resKey);
+                    if (vu && String(vu).startsWith('http')) result = vu;
+                }
+            } catch (e) {}
         }
-
-        let urlPart = itemId;
-        try {
-            const itemData = uw.Config?.Store_GetItemData ? uw.Config.Store_GetItemData(Number(itemId)) : null;
-            if (itemData && itemData.url) {
-                urlPart = itemData.uses ? `${itemData.url}_${itemData.uses}` : itemData.url;
-            }
-        } catch (e) {}
-
-        const host = uw.flashVars?.host || 'https://farm-cdn-cf-two.centurygame.com/static/v3/';
-        const cdnUrl = host.replace(/\/?$/, '/') + 'resource/assets/Module/images_75/' + urlPart + '.webp';
-        imgCache[itemId] = cdnUrl;
-        return cdnUrl;
+        if (result) _resUrlCache.set(keyStr, result);
+        return result;
     }
 
-    // ربط وتحميل صورة المادة في عنصر img مع تعاقب البدائل عند الفشل دون إخفائها
-    function attachItemImage(imgElement, itemId, fallbackName) {
-        if (!imgElement || !itemId) return;
+    function getItemImgMeta(itemId) {
         const idNum = Number(itemId);
-        if (imgElement.dataset.itemImgId === String(idNum) && imgElement.getAttribute('src')) return;
-        imgElement.dataset.itemImgId = String(idNum);
-        const initialUrl = getItemImageUrl(idNum);
-        if (initialUrl && imgElement.getAttribute('src') !== initialUrl) {
-            imgElement.src = initialUrl;
-        }
+        if (!idNum) return null;
+        let meta = _itemImgMetaCache.get(idNum);
+        if (meta) return meta;
 
         let resKey = '';
         try {
@@ -12654,18 +12669,10 @@ SF.modules.register(new SF.EventsListModule());
                 resKey = uw.Url.Store_GetUrl_75(idNum) || '';
             }
         } catch (e) {}
-        if (resKey) {
-            try {
-                if (uw.RES?.getResAsync) {
-                    uw.RES.getResAsync(resKey, (tex) => {
-                        if (tex && typeof tex.toDataURL === 'function') {
-                            const b64 = tex.toDataURL('image/png');
-                            imgCache[idNum] = b64;
-                            if (imgElement) imgElement.src = b64;
-                        }
-                    });
-                }
-            } catch (e) {}
+
+        let initialUrl = imgCache[itemId] || imgCache[idNum] || '';
+        if (!initialUrl && resKey) {
+            initialUrl = getRealResourceUrl(resKey);
         }
 
         let itemDataUrl = idNum;
@@ -12689,6 +12696,34 @@ SF.modules.register(new SF.EventsListModule());
             'https://familyfarm-play-fb.diandian.com/static/v3/resource/assets/Module/images_75/' + itemDataUrl + '.webp'
         );
 
+        if (!initialUrl) initialUrl = altUrls[0];
+        imgCache[itemId] = initialUrl;
+        imgCache[idNum] = initialUrl;
+        meta = { initialUrl, altUrls };
+        _itemImgMetaCache.set(idNum, meta);
+        return meta;
+    }
+
+    // دالة ذكية وشاملة لجلب رابط صورة المادة بدقة 100% عبر Url.Store_GetUrl_75 و Config.Store_GetItemData
+    function getItemImageUrl(itemId) {
+        if (!itemId) return '';
+        if (imgCache[itemId]) return imgCache[itemId];
+        return getItemImgMeta(itemId)?.initialUrl || '';
+    }
+
+    // ربط وتحميل صورة المادة في عنصر img باستخدام البيانات المخزنة مؤقتاً لكل صنف
+    function attachItemImage(imgElement, itemId, fallbackName) {
+        if (!imgElement || !itemId) return;
+        const idNum = Number(itemId);
+        if (imgElement.dataset.itemImgId === String(idNum) && imgElement.getAttribute('src')) return;
+        imgElement.dataset.itemImgId = String(idNum);
+        const meta = getItemImgMeta(idNum);
+        const initialUrl = meta?.initialUrl || '';
+        if (initialUrl && imgElement.getAttribute('src') !== initialUrl) {
+            imgElement.src = initialUrl;
+        }
+
+        const altUrls = meta?.altUrls || [];
         let fallbackIndex = 0;
         imgElement.onerror = function() {
             while (fallbackIndex < altUrls.length && altUrls[fallbackIndex] === this.src) {
@@ -12739,26 +12774,6 @@ SF.modules.register(new SF.EventsListModule());
             if (src && typeof src.src === 'string' && isValidAvatarHttpUrl(src.src)) {
                 return src.src;
             }
-            if (typeof HTMLCanvasElement !== 'undefined' && src && (src instanceof HTMLImageElement || src instanceof HTMLCanvasElement)) {
-                const c = document.createElement('canvas');
-                c.width = src.naturalWidth || src.width || 64;
-                c.height = src.naturalHeight || src.height || 64;
-                const ctx = c.getContext('2d');
-                if (ctx) {
-                    ctx.drawImage(src, 0, 0, c.width, c.height);
-                    return c.toDataURL('image/png');
-                }
-            }
-            if (uw.egret?.Texture) {
-                const tex = new uw.egret.Texture();
-                if (typeof tex._setBitmapData === 'function') {
-                    tex._setBitmapData(headData);
-                    if (typeof tex.toDataURL === 'function') {
-                        const d = tex.toDataURL('image/png');
-                        if (d) return d;
-                    }
-                }
-            }
         } catch (e) {}
         return '';
     }
@@ -12768,10 +12783,12 @@ SF.modules.register(new SF.EventsListModule());
         if (!obj || typeof obj !== 'object') return '';
         const candidates = [];
         if (typeof obj._pic === 'string') candidates.push(obj._pic);
-        try {
-            const ownPic = Object.getOwnPropertyDescriptor(obj, 'pic');
-            if (ownPic && typeof ownPic.value === 'string') candidates.push(ownPic.value);
-        } catch (e) {}
+        if (Object.prototype.hasOwnProperty.call(obj, 'pic')) {
+            try {
+                const ownPic = Object.getOwnPropertyDescriptor(obj, 'pic');
+                if (ownPic && typeof ownPic.value === 'string') candidates.push(ownPic.value);
+            } catch (e) {}
+        }
         if (typeof obj.head_url === 'string') candidates.push(obj.head_url);
         if (typeof obj.headurl === 'string') candidates.push(obj.headurl);
         if (typeof obj.headUrl === 'string') candidates.push(obj.headUrl);
@@ -12784,8 +12801,8 @@ SF.modules.register(new SF.EventsListModule());
         if (typeof obj.picUrl === 'string') candidates.push(obj.picUrl);
         if (typeof obj.igProfilePicture === 'string') candidates.push(obj.igProfilePicture);
         if (typeof obj.head === 'string') candidates.push(obj.head);
-        for (const c of candidates) {
-            if (isValidAvatarHttpUrl(c)) return c.trim();
+        for (let i = 0; i < candidates.length; i++) {
+            if (isValidAvatarHttpUrl(candidates[i])) return candidates[i].trim();
         }
         return '';
     }
@@ -12853,15 +12870,19 @@ SF.modules.register(new SF.EventsListModule());
     function resolveNativePictureAll(keys, nativeObjects) {
         const out = [];
         const pushUrl = (raw) => {
-            if (typeof raw !== 'string') return;
+            if (typeof raw !== 'string') return false;
             const s = raw.trim();
-            if (!s || s.includes('playerspicture.2011.png') || s.includes('RemoveNeighborPanelSkin_Image_container1_png')) return;
+            if (!s || s.includes('playerspicture.2011.png') || s.includes('RemoveNeighborPanelSkin_Image_container1_png')) return false;
             if (isValidAvatarHttpUrl(s)) {
                 if (!out.includes(s)) out.push(s);
-                return;
+                return true;
             }
             const resResolved = getRealResourceUrl(s);
-            if (isValidAvatarHttpUrl(resResolved) && !out.includes(resResolved)) out.push(resResolved);
+            if (isValidAvatarHttpUrl(resResolved) && !out.includes(resResolved)) {
+                out.push(resResolved);
+                return true;
+            }
+            return false;
         };
 
         const uniqueKeys = [];
@@ -12874,25 +12895,23 @@ SF.modules.register(new SF.EventsListModule());
         for (const obj of nativeObjects) {
             if (!obj || typeof obj !== 'object') continue;
             try {
-                pushUrl(obj.pic);
-                pushUrl(obj.picture);
+                pushUrl(readSafePicField(obj) || obj.picture);
             } catch (e) {}
         }
 
-        // 2. استخدام دوال اللعبة الأصلية في الذاكرة (getFacebookPhoto / getDefaultPic / getWebPictureUrl) لجميع المفاتيح
+        // 2. استخدام دوال اللعبة الأصلية في الذاكرة (getFacebookPhoto / getDefaultPic) مع إيقاف التكرار عند أول رابط صالح
         for (const idCand of uniqueKeys) {
             try {
                 pushUrl(uw.GF?.loginModel?.getFacebookPhoto?.(idCand));
                 pushUrl(uw.GameUser?.getDefaultPic?.(idCand));
-                pushUrl(uw.JSDataManager?.ins?.getWebPictureUrl?.(idCand));
             } catch (e) {}
         }
 
-        // 3. الاستعلام المباشر عبر ExternalInterface("HV.getProfilePictureURL")
-        if (typeof uw.ext?.ExternalInterface?.call === 'function') {
+        // 3. الاستعلام المباشر عبر ExternalInterface("HV.getProfilePictureURL") مرة واحدة لكل مفتاح فريد حتى أول نتيجة صالحة
+        if (out.length === 0 && typeof uw.ext?.ExternalInterface?.call === 'function') {
             for (const idCand of uniqueKeys) {
                 try {
-                    pushUrl(uw.ext.ExternalInterface.call('HV.getProfilePictureURL', idCand));
+                    if (pushUrl(uw.ext.ExternalInterface.call('HV.getProfilePictureURL', idCand))) break;
                 } catch (e) {}
             }
         }
@@ -12930,7 +12949,7 @@ SF.modules.register(new SF.EventsListModule());
         const hintPic = readSafePicField(typeof uidOrMeta === 'object' ? uidOrMeta : null);
         const bestKnownPic = hintPic || profile?.pic || '';
         const cachedEntry = _resolvedAvatarCache.get(cacheKey) || _resolvedAvatarCache.get(rawUid);
-        if (cachedEntry && cachedEntry.candidates.length > 0 && (!bestKnownPic || expandGraphPictureVariants(bestKnownPic).every(v => cachedEntry.candidates.includes(v)))) {
+        if (cachedEntry && (!bestKnownPic || cachedEntry.candidates.includes(bestKnownPic))) {
             return cachedEntry.candidates;
         }
 
@@ -12957,10 +12976,6 @@ SF.modules.register(new SF.EventsListModule());
             pushObj(gd?.getMemberByUid?.(cUid));
             pushObj(gd?.getMemberByServerUid?.(rawUid));
             pushObj(gm?.getMemberServerByUid?.(rawUid));
-            if (Array.isArray(fm?.allNeighbors)) {
-                const m = fm.allNeighbors.find(u => u && (String(u.uid) === rawUid || String(u.snsid) === rawUid || String(u.id) === rawUid || String(u.uid) === cUid || String(u.id) === cUid));
-                if (m) pushObj(m);
-            }
         } catch (e) {}
 
         const candidates = [];
@@ -13019,12 +13034,10 @@ SF.modules.register(new SF.EventsListModule());
             candidates.push(gameAvatarUrl);
         }
 
-        if (candidates.length > 0) {
-            const entry = { candidates, ts: Date.now() };
-            [cacheKey, rawUid, snsid, cUid].forEach(k => {
-                if (k && k !== 'undefined' && k !== 'null') _resolvedAvatarCache.set(k, entry);
-            });
-        }
+        const entry = { candidates, ts: Date.now() };
+        [cacheKey, rawUid, snsid, cUid].forEach(k => {
+            if (k && k !== 'undefined' && k !== 'null') _resolvedAvatarCache.set(k, entry);
+        });
         return candidates;
     }
 
@@ -13299,7 +13312,12 @@ SF.modules.register(new SF.EventsListModule());
         return merged;
     }
 
-    function syncNativeUserCaches() {
+    let _lastUserCacheSyncTs = 0;
+
+    function syncNativeUserCaches(force = false) {
+        const now = Date.now();
+        if (!force && _profileCache.size > 0 && (now - _lastUserCacheSyncTs) < 1500) return;
+        _lastUserCacheSyncTs = now;
         try {
             const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
             if (fm) {
@@ -13398,33 +13416,39 @@ SF.modules.register(new SF.EventsListModule());
         return cached || null;
     }
 
-    function refreshRenderedNamesAndAvatars() {
-        syncNativeUserCaches();
+    function refreshRenderedNamesAndAvatars(opts = {}) {
+        if (!opts.skipCacheSync) syncNativeUserCaches();
         let logChanged = false;
         for (const entry of state.closureLog) {
             if (!entry) continue;
-            const cHelper = canonicalUid(entry.helperUid);
-            if (cHelper && cHelper !== String(entry.helperUid || '')) {
-                entry.helperUid = cHelper;
-                logChanged = true;
+            const needHelper = isPlaceholderName(entry.helperName);
+            const needOwner = isPlaceholderName(entry.ownerName);
+            if (!needHelper && !needOwner) continue;
+            if (needHelper) {
+                const cHelper = canonicalUid(entry.helperUid);
+                if (cHelper && cHelper !== String(entry.helperUid || '')) {
+                    entry.helperUid = cHelper;
+                    logChanged = true;
+                }
+                const hProf = resolvePlayerProfile(entry.helperUid);
+                const hName = hProf?.name || (String(entry.helperUid) === '10001' ? 'Darryl' : (String(entry.helperUid) === '10002' ? 'Grandma' : ''));
+                if (hName && !isPlaceholderName(hName)) {
+                    entry.helperName = hName;
+                    logChanged = true;
+                }
             }
-            const hProf = resolvePlayerProfile(entry.helperUid);
-            const hName = hProf?.name || (String(entry.helperUid) === '10001' ? 'Darryl' : (String(entry.helperUid) === '10002' ? 'Grandma' : ''));
-            if (hName && !isPlaceholderName(hName) && isPlaceholderName(entry.helperName)) {
-                entry.helperName = hName;
-                logChanged = true;
-            }
-
-            const cOwner = canonicalUid(entry.ownerUid);
-            if (cOwner && cOwner !== String(entry.ownerUid || '')) {
-                entry.ownerUid = cOwner;
-                logChanged = true;
-            }
-            const oProf = resolvePlayerProfile(entry.ownerUid);
-            const oName = oProf?.name || (String(entry.ownerUid) === '10001' ? 'Darryl' : (String(entry.ownerUid) === '10002' ? 'Grandma' : ''));
-            if (oName && !isPlaceholderName(oName) && isPlaceholderName(entry.ownerName)) {
-                entry.ownerName = oName;
-                logChanged = true;
+            if (needOwner) {
+                const cOwner = canonicalUid(entry.ownerUid);
+                if (cOwner && cOwner !== String(entry.ownerUid || '')) {
+                    entry.ownerUid = cOwner;
+                    logChanged = true;
+                }
+                const oProf = resolvePlayerProfile(entry.ownerUid);
+                const oName = oProf?.name || (String(entry.ownerUid) === '10001' ? 'Darryl' : (String(entry.ownerUid) === '10002' ? 'Grandma' : ''));
+                if (oName && !isPlaceholderName(oName)) {
+                    entry.ownerName = oName;
+                    logChanged = true;
+                }
             }
         }
         if (logChanged) persistClosureLog();
@@ -13438,7 +13462,7 @@ SF.modules.register(new SF.EventsListModule());
             if (prof?.pic && !f.pic) f.pic = prof.pic;
         }
 
-        if (!state.isOpen) return;
+        if (opts.skipDom || !state.isOpen) return;
         const container = document.getElementById('CB_LST');
         if (!container) return;
         if (state.activeTab === 'log') {
@@ -13516,17 +13540,27 @@ SF.modules.register(new SF.EventsListModule());
         return 'مزارع';
     }
 
+    const _itemNameCache = new Map();
+
     function resolveItemName(itemId) {
         const id = Number(itemId || 0);
         if (!id) return 'صندوق غير معروف';
+        const cached = _itemNameCache.get(id);
+        if (cached) return cached;
         try {
             if (uw.Config?.Store_GetName) {
                 const n = uw.Config.Store_GetName(id);
-                if (n) return n;
+                if (n) {
+                    _itemNameCache.set(id, n);
+                    return n;
+                }
             }
             if (uw.Config?.Store_GetItemData) {
                 const d = uw.Config.Store_GetItemData(id);
-                if (d?.name) return d.name;
+                if (d?.name) {
+                    _itemNameCache.set(id, d.name);
+                    return d.name;
+                }
             }
         } catch (e) {}
         return 'مادة #' + id;
@@ -14200,6 +14234,7 @@ SF.modules.register(new SF.EventsListModule());
         }
 
         const nowMs = Date.now();
+        const friendsByCanonUid = new Map();
         for (let i = state.friendsData.length - 1; i >= 0; i--) {
             const f = state.friendsData[i];
             if (!f) { state.friendsData.splice(i, 1); changed = true; continue; }
@@ -14218,11 +14253,13 @@ SF.modules.register(new SF.EventsListModule());
             if (f.boxes.length === 0 && !f.needsFetch) {
                 state.friendsData.splice(i, 1);
                 changed = true;
+            } else {
+                friendsByCanonUid.set(cUid, f);
             }
         }
 
         for (const [cUid, gBoxes] of activeGuildNotices.entries()) {
-            let friendObj = state.friendsData.find(f => canonicalUid(f.uid) === cUid);
+            let friendObj = friendsByCanonUid.get(cUid);
             if (!friendObj) {
                 const prof = resolvePlayerProfile(cUid);
                 friendObj = {
@@ -14236,6 +14273,7 @@ SF.modules.register(new SF.EventsListModule());
                     boxes: []
                 };
                 state.friendsData.unshift(friendObj);
+                friendsByCanonUid.set(cUid, friendObj);
                 changed = true;
             }
             for (const gb of gBoxes) {
@@ -14272,10 +14310,19 @@ SF.modules.register(new SF.EventsListModule());
         for (const { u, uid, cUid } of neighborPool) {
             const cached = state.cache.get('cb_farm_' + uid) || state.cache.get('cb_farm_' + cUid);
             if (cached?.data) {
+                let friendObj = friendsByCanonUid.get(cUid);
+                const cacheAlreadyParsed = Boolean(
+                    friendObj &&
+                    friendObj._parsedCacheRef === cached &&
+                    !friendObj.needsFetch &&
+                    (!friendObj._parsedTruckTime || (nowSec - friendObj._parsedTruckTime) <= 86400)
+                );
+                if (cacheAlreadyParsed) continue;
+
                 ingestClosedBoxesFromShipOrders(cUid, cached.data);
                 const parsed = parseFarmBoxes(cached.data);
                 if (Array.isArray(parsed) && parsed.length > 0) {
-                    let friendObj = state.friendsData.find(f => canonicalUid(f.uid) === cUid);
+                    const truckTime = Number(parsed[0]?.truckTime || 0);
                     if (!friendObj) {
                         const prof = resolvePlayerProfile(cUid);
                         friendObj = {
@@ -14286,12 +14333,17 @@ SF.modules.register(new SF.EventsListModule());
                             pic: readSafePicField(u) || prof?.pic || '',
                             name: resolvePlayerName(cUid),
                             needsFetch: false,
+                            _parsedCacheRef: cached,
+                            _parsedTruckTime: truckTime,
                             boxes: parsed
                         };
                         state.friendsData.unshift(friendObj);
+                        friendsByCanonUid.set(cUid, friendObj);
                         changed = true;
                     } else {
                         friendObj.needsFetch = false;
+                        friendObj._parsedCacheRef = cached;
+                        friendObj._parsedTruckTime = truckTime;
                         const guildOnly = friendObj.boxes.filter(b => b.isGuild);
                         const merged = parsed.slice();
                         for (const gb of guildOnly) {
@@ -14307,10 +14359,10 @@ SF.modules.register(new SF.EventsListModule());
                 }
             } else {
                 // أي جار لديه shiporder_help > 0 يظهر فوراً في القائمة مع إمكانية تحميل صناديقه عند النقر
-                let friendObj = state.friendsData.find(f => canonicalUid(f.uid) === cUid);
+                let friendObj = friendsByCanonUid.get(cUid);
                 if (!friendObj) {
                     const prof = resolvePlayerProfile(cUid);
-                    state.friendsData.push({
+                    friendObj = {
                         id: u.id || prof?.serverUid || cUid,
                         uid: cUid,
                         snsid: u.snsid || prof?.snsid || cUid,
@@ -14320,7 +14372,9 @@ SF.modules.register(new SF.EventsListModule());
                         needsFetch: true,
                         isFetchingBoxes: false,
                         boxes: []
-                    });
+                    };
+                    state.friendsData.push(friendObj);
+                    friendsByCanonUid.set(cUid, friendObj);
                     changed = true;
                 } else if (friendObj.boxes.filter(b => !b.isGuild).length === 0 && !friendObj.needsFetch) {
                     friendObj.needsFetch = true;
@@ -14339,7 +14393,7 @@ SF.modules.register(new SF.EventsListModule());
                 ingestClosedBoxesFromShipOrders(cOther, otherData);
                 const parsedOther = parseFarmBoxes(otherData);
                 if (Array.isArray(parsedOther) && parsedOther.length > 0) {
-                    let friendObj = state.friendsData.find(f => canonicalUid(f.uid) === cOther);
+                    let friendObj = friendsByCanonUid.get(cOther);
                     if (!friendObj) {
                         const prof = resolvePlayerProfile(cOther);
                         friendObj = {
@@ -14897,12 +14951,7 @@ SF.modules.register(new SF.EventsListModule());
                 if (!id || qty <= 0) continue;
 
                 const idx = box.box_index !== undefined ? Number(box.box_index) : (box.index !== undefined ? Number(box.index) : i);
-                let name = '';
-                try {
-                    if (uw.Config?.Store_GetName) name = uw.Config.Store_GetName(id);
-                    if (!name && uw.Config?.Store_GetItemData) name = uw.Config.Store_GetItemData(id)?.name || '';
-                } catch (e) {}
-                if (!name) name = 'مادة #' + id;
+                const name = resolveItemName(id);
 
                 boxes.push({
                     idx,
@@ -14975,6 +15024,7 @@ SF.modules.register(new SF.EventsListModule());
 
     let _invSyncScheduled = false;
     function scheduleInventorySync() {
+        invalidateStockMap();
         if (_invSyncScheduled) return;
         _invSyncScheduled = true;
         Promise.resolve().then(() => {
@@ -14983,8 +15033,9 @@ SF.modules.register(new SF.EventsListModule());
         });
     }
 
-    function updateExistingBoxCounts() {
+    function updateExistingBoxCounts(opts = {}) {
         try {
+            getOwnedStockMap();
             let changed = false;
             let availabilityFlipped = false;
             const changedItems = new Map();
@@ -15015,9 +15066,9 @@ SF.modules.register(new SF.EventsListModule());
                 powerBtn.innerText = dailyHelp + " / 15";
             }
 
-            updateLiveCounters();
+            if (!opts.skipCounters) updateLiveCounters();
 
-            if (state.isOpen) {
+            if (!opts.skipDom && state.isOpen) {
                 if (state.activeTab === 'fillable' && availabilityFlipped) {
                     renderList(newlyReadyKeys);
                 } else {
@@ -16415,7 +16466,7 @@ SF.modules.register(new SF.EventsListModule());
         return rowDiv;
     }
 
-    function createFriendGroupElement(friend, animateIn = false, newlyReadyKeys = null) {
+    function createFriendGroupElement(friend, animateIn = false, newlyReadyKeys = null, preVisibleBoxes = null, preDisplayName = null) {
         if (!friend) return null;
         const groupDiv = document.createElement('div');
         groupDiv.className = 'cb-group' + (animateIn ? ' cb-slide-in' : '');
@@ -16424,7 +16475,7 @@ SF.modules.register(new SF.EventsListModule());
 
         const headDiv = document.createElement('div');
         headDiv.className = 'cb-g-head';
-        const displayName = !isPlaceholderName(friend.name) ? friend.name : resolvePlayerName(friend.uid);
+        const displayName = preDisplayName || (!isPlaceholderName(friend.name) ? friend.name : resolvePlayerName(friend.uid));
         const isPromptOnly = Boolean(friend.needsFetch && (!friend.boxes || friend.boxes.length === 0));
         headDiv.innerHTML = `
             <img class="cb-avatar" alt="${displayName}" />
@@ -16443,22 +16494,20 @@ SF.modules.register(new SF.EventsListModule());
 
         if (isPromptOnly) {
             if (state.activeTab === 'fillable') return null;
-            if (state.searchQuery && !displayName.toLowerCase().includes(state.searchQuery)) return null;
+            const q = (state.searchQuery || '').trim().toLowerCase();
+            if (q && !displayName.toLowerCase().includes(q)) return null;
             boxesDiv.appendChild(createFetchPromptRowElement(friend));
             groupDiv.appendChild(boxesDiv);
             return groupDiv;
         }
 
-        friend.boxes.forEach(box => {
-            if (state.activeTab === 'fillable' && box.have < box.qty) return;
-            if (state.searchQuery) {
-                const matchFriend = displayName.toLowerCase().includes(state.searchQuery);
-                const matchItem = String(box.name).toLowerCase().includes(state.searchQuery);
-                if (!matchFriend && !matchItem) return;
-            }
-            const justReady = Boolean(newlyReadyKeys && newlyReadyKeys.has(String(friend.uid) + ':' + box.idx));
+        const boxesToRender = preVisibleBoxes || getVisibleBoxesForFriend(friend, displayName);
+        const uidPrefix = String(friend.uid) + ':';
+        for (let i = 0; i < boxesToRender.length; i++) {
+            const box = boxesToRender[i];
+            const justReady = Boolean(newlyReadyKeys && newlyReadyKeys.has(uidPrefix + box.idx));
             boxesDiv.appendChild(createBoxRowElement(friend, box, groupDiv, false, justReady));
-        });
+        }
 
         if (boxesDiv.children.length === 0) return null;
         const countEl = headDiv.querySelector('.cb-g-count');
@@ -16546,17 +16595,21 @@ SF.modules.register(new SF.EventsListModule());
         }
     }
 
-    function getVisibleBoxesForFriend(friend, displayName) {
-        const q = (state.searchQuery || '').trim().toLowerCase();
-        return (friend.boxes || []).filter(box => {
-            if (state.activeTab === 'fillable' && box.have < box.qty) return false;
-            if (q) {
-                const matchFriend = displayName.toLowerCase().includes(q);
-                const matchItem = String(box.name || '').toLowerCase().includes(q);
-                if (!matchFriend && !matchItem) return false;
-            }
-            return true;
-        });
+    function getVisibleBoxesForFriend(friend, displayName, preLowerQ) {
+        const boxes = friend.boxes || [];
+        const q = preLowerQ !== undefined ? preLowerQ : (state.searchQuery || '').trim().toLowerCase();
+        const isFillableOnly = state.activeTab === 'fillable';
+        if (!isFillableOnly && !q) return boxes;
+        const matchFriend = q ? displayName.toLowerCase().includes(q) : true;
+        if (!isFillableOnly && matchFriend) return boxes;
+        const out = [];
+        for (let i = 0; i < boxes.length; i++) {
+            const box = boxes[i];
+            if (isFillableOnly && box.have < box.qty) continue;
+            if (q && !matchFriend && !String(box.name || '').toLowerCase().includes(q)) continue;
+            out.push(box);
+        }
+        return out;
     }
 
     function updateFriendGroupElement(groupDiv, friend, visibleBoxes, displayName, newlyReadyKeys = null) {
@@ -16716,39 +16769,56 @@ SF.modules.register(new SF.EventsListModule());
         );
     }
 
-    // رسم قائمة الأصدقاء والصناديق داخل النافذة باستخدام Keyed DOM Diffing (بدون وميض)
+    let _renderChunkRaf = 0;
+    let _renderListToken = 0;
+    const FIRST_BATCH_CRATE_LIMIT = 20;
+
+    // رسم قائمة الأصدقاء والصناديق داخل النافذة باستخدام Keyed DOM Diffing مع تقسيم الدفعات الكبيرة عبر DocumentFragment
     function renderList(newlyReadyKeys = null) {
         const container = document.getElementById('CB_LST');
         if (!container) return;
+
+        if (_renderChunkRaf) {
+            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_renderChunkRaf);
+            else clearTimeout(_renderChunkRaf);
+            _renderChunkRaf = 0;
+        }
+        const renderToken = ++_renderListToken;
 
         updateLiveCounters();
         updateClosureTabBadge();
 
         if (state.activeTab === 'log') {
+            container.dataset.lastTab = 'log';
             renderClosureLog(container);
             return;
         }
 
+        const q = (state.searchQuery || '').trim().toLowerCase();
         const visibleItems = [];
-        for (const friend of state.friendsData) {
+        let totalVisibleBoxes = 0;
+        for (let i = 0; i < state.friendsData.length; i++) {
+            const friend = state.friendsData[i];
             if (!friend) continue;
             const displayName = !isPlaceholderName(friend.name) ? friend.name : resolvePlayerName(friend.uid);
             if (friend.needsFetch && (!friend.boxes || friend.boxes.length === 0)) {
                 if (state.activeTab !== 'fillable') {
-                    const q = (state.searchQuery || '').trim().toLowerCase();
                     if (!q || displayName.toLowerCase().includes(q)) {
                         visibleItems.push({ friend, displayName, visibleBoxes: [] });
                     }
                 }
                 continue;
             }
-            const visibleBoxes = getVisibleBoxesForFriend(friend, displayName);
+            const visibleBoxes = getVisibleBoxesForFriend(friend, displayName, q);
             if (visibleBoxes.length > 0) {
+                totalVisibleBoxes += visibleBoxes.length;
                 visibleItems.push({ friend, displayName, visibleBoxes });
             }
         }
 
         if (visibleItems.length === 0) {
+            container.dataset.lastTab = state.activeTab;
+            container.dataset.lastQuery = q;
             const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
             const helpCount = Array.isArray(fm?.allNeighbors)
                 ? fm.allNeighbors.filter(u => u && Number(u.shiporder_help || 0) >= 1).length
@@ -16775,11 +16845,64 @@ SF.modules.register(new SF.EventsListModule());
             return;
         }
 
+        const shouldChunkRender = totalVisibleBoxes > FIRST_BATCH_CRATE_LIMIT && (
+            !container.querySelector('.cb-group') ||
+            container.dataset.lastTab !== state.activeTab ||
+            container.dataset.lastQuery !== q ||
+            Math.abs(visibleItems.length - container.childElementCount) > 10
+        );
+
+        container.dataset.lastTab = state.activeTab;
+        container.dataset.lastQuery = q;
+
+        if (shouldChunkRender) {
+            const firstBatch = [];
+            const restBatch = [];
+            let firstBoxCount = 0;
+            for (let i = 0; i < visibleItems.length; i++) {
+                const item = visibleItems[i];
+                const itemCardCount = item.visibleBoxes.length || 1;
+                if (restBatch.length === 0 && (firstBatch.length === 0 || (firstBoxCount + itemCardCount) <= FIRST_BATCH_CRATE_LIMIT)) {
+                    firstBatch.push(item);
+                    firstBoxCount += itemCardCount;
+                } else {
+                    restBatch.push(item);
+                }
+            }
+
+            const firstFrag = document.createDocumentFragment();
+            for (let i = 0; i < firstBatch.length; i++) {
+                const item = firstBatch[i];
+                const gEl = createFriendGroupElement(item.friend, false, newlyReadyKeys, item.visibleBoxes, item.displayName);
+                if (gEl) firstFrag.appendChild(gEl);
+            }
+            container.textContent = '';
+            container.appendChild(firstFrag);
+
+            if (restBatch.length > 0) {
+                const scheduleFrame = typeof requestAnimationFrame === 'function'
+                    ? requestAnimationFrame
+                    : (fn => setTimeout(fn, 0));
+                _renderChunkRaf = scheduleFrame(() => {
+                    _renderChunkRaf = 0;
+                    if (renderToken !== _renderListToken || !state.isOpen || state.activeTab === 'log') return;
+                    const restFrag = document.createDocumentFragment();
+                    for (let i = 0; i < restBatch.length; i++) {
+                        const item = restBatch[i];
+                        const gEl = createFriendGroupElement(item.friend, false, newlyReadyKeys, item.visibleBoxes, item.displayName);
+                        if (gEl) restFrag.appendChild(gEl);
+                    }
+                    container.appendChild(restFrag);
+                });
+            }
+            return;
+        }
+
         reconcileKeyedChildren(
             container,
             visibleItems,
             item => `friend:${item.friend.uid}`,
-            item => createFriendGroupElement(item.friend, false, newlyReadyKeys),
+            item => createFriendGroupElement(item.friend, false, newlyReadyKeys, item.visibleBoxes, item.displayName),
             (groupEl, item) => updateFriendGroupElement(groupEl, item.friend, item.visibleBoxes, item.displayName, newlyReadyKeys)
         );
     }
@@ -16839,8 +16962,9 @@ SF.modules.register(new SF.EventsListModule());
         fetchSmart: () => fetchFriendOrders(true, false),
         fetchAll: () => fetchFriendOrders(true, true),
         refreshLive: () => {
+            invalidateStockMap();
             syncFromNativeMemory();
-            updateExistingBoxCounts();
+            updateExistingBoxCounts({ skipCounters: state.isOpen, skipDom: state.isOpen });
             if (state.isOpen) renderList();
         },
         isNotificationsEnabled,
@@ -35288,7 +35412,3 @@ new SF.ZeroGasModule();
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
-
-
-
-
