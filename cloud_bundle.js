@@ -27909,6 +27909,48 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         return 0;
     }
 
+    _getBarnStock(itemId) {
+        const uw = this._uw();
+        const lm = uw.GF?.loginModel;
+        const id = Number(itemId) || 0;
+        if (!lm || !id) return 0;
+        try {
+            // Barn storage - animals, crops, materials stored in barn
+            if (typeof lm.getStorageQtyById === 'function') {
+                return Math.max(0, Number(lm.getStorageQtyById(id)) || 0);
+            }
+            if (lm.AppData?.storage) {
+                return Math.max(0, Number(lm.AppData.storage[String(id)]) || 0);
+            }
+            // Try barn-specific storage
+            if (lm.AppData?.barnStorage) {
+                return Math.max(0, Number(lm.AppData.barnStorage[String(id)]) || 0);
+            }
+        } catch (e) {}
+        return 0;
+    }
+
+    _getWarehouseStock(itemId) {
+        const uw = this._uw();
+        const lm = uw.GF?.loginModel;
+        const id = Number(itemId) || 0;
+        if (!lm || !id) return 0;
+        try {
+            // Warehouse storage - general storage
+            if (typeof lm.getStorageQtyById === 'function') {
+                return Math.max(0, Number(lm.getStorageQtyById(id)) || 0);
+            }
+            if (lm.AppData?.storage) {
+                return Math.max(0, Number(lm.AppData.storage[String(id)]) || 0);
+            }
+            // Try warehouse-specific storage
+            if (lm.AppData?.warehouseStorage) {
+                return Math.max(0, Number(lm.AppData.warehouseStorage[String(id)]) || 0);
+            }
+        } catch (e) {}
+        return 0;
+    }
+
     _applyItemImg(imgEl, itemId, fallbackName = '') {
         const idNum = Number(itemId) || 0;
         if (!imgEl || !idNum) return;
@@ -28050,11 +28092,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const classRef = uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(materialEntry.file);
             if (classRef) {
                 uw.infoController.onShowFrom(classRef);
+                // Close the modal after navigation
+                const modal = document.getElementById('sf-ps-modal');
+                if (modal) modal.remove();
                 return;
             }
         }
         if (typeof uw?.ControllerConst?.openMaterialSource === 'function') {
             uw.ControllerConst.openMaterialSource(itemId);
+            // Close the modal after navigation
+            const modal = document.getElementById('sf-ps-modal');
+            if (modal) modal.remove();
             return;
         }
         this._toast(`📍 ${itemName || `#${itemId}`} — التنقل إلى المصدر`);
@@ -29038,19 +29086,20 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 mSpan.style.color = st >= reqQty ? '#4ade80' : '#f87171';
                 mSpan.textContent = `${rmName}: ${st} / ${reqQty}`;
 
+                const binfo = document.createElement('span');
+                binfo.className = 'sf-ps-mat-bin';
+                const barnSt = this._getBarnStock(rm.id);
+                const whSt = this._getWarehouseStock(rm.id);
+                binfo.textContent = `مخزن: ${barnSt} | مخزن عام: ${whSt}`;
+
                 const navBtn = document.createElement('button');
                 navBtn.type = 'button';
                 navBtn.className = 'sf-ps-mat-nav';
                 navBtn.title = `الانتقال إلى ${rmName}`;
-                navBtn.textContent = '📍行く';
+                navBtn.textContent = '🔍 اذهب';
 
                 navBtn.onclick = () => {
-                    const cfg = this._getMachineConfigByMaterialId(rm.id);
-                    if (cfg && typeof cfg.openNavigator === 'function') {
-                        cfg.openNavigator(rm.id, rmName);
-                    } else {
-                        this._navigateToMaterialSource(rm.id, rmName);
-                    }
+                    this._navigateToMaterialSource(rm.id, rmName);
                 };
 
                 left.appendChild(rmImg);
