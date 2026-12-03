@@ -12517,6 +12517,9 @@ SF.modules.register(new SF.EventsListModule());
         document.getElementById('CB_TAB_FILL')?.classList.toggle('active', tab === 'fillable');
         document.getElementById('CB_TAB_LOG')?.classList.toggle('active', tab === 'log');
         renderList();
+        if (tab === 'log') {
+            Promise.resolve().then(() => fetchGuildHelpHistoryOnce(false));
+        }
     }
 
     // جلب كمية المادة من الحظيرة والمخزون
@@ -13720,15 +13723,55 @@ SF.modules.register(new SF.EventsListModule());
             isGuild: Boolean(isGuild)
         };
 
-        state.closureLog.unshift(entry);
+        let insertedAtTop = false;
+        if (state.closureLog.length === 0 || tsNum >= Number(state.closureLog[0]?.ts || 0)) {
+            state.closureLog.unshift(entry);
+            insertedAtTop = true;
+        } else {
+            const insertIdx = state.closureLog.findIndex(e => Number(e?.ts || 0) < tsNum);
+            if (insertIdx === -1) state.closureLog.push(entry);
+            else state.closureLog.splice(insertIdx, 0, entry);
+        }
         if (state.closureLog.length > MAX_CLOSURE_LOG) {
             const removed = state.closureLog.splice(MAX_CLOSURE_LOG);
             removed.forEach(r => { if (r?.id) _seenClosureKeys.delete(r.id); });
         }
         persistClosureLog();
         updateClosureTabBadge();
-        appendClosureLogCard(entry);
+        if (insertedAtTop) {
+            appendClosureLogCard(entry);
+        } else if (state.isOpen && state.activeTab === 'log') {
+            const container = document.getElementById('CB_LST');
+            if (container) renderClosureLog(container);
+        }
         return true;
+    }
+
+    let _lastGuildHistoryFetchTs = 0;
+    let _guildHistoryFetchInflight = false;
+    async function fetchGuildHelpHistoryOnce(force = false) {
+        if (_guildHistoryFetchInflight) return false;
+        const now = Date.now();
+        if (!force && now - _lastGuildHistoryFetchTs < 10000) return false;
+        const gm = uw.GF?.guildController?.model;
+        const net = uw.NetUtils;
+        if (!gm?.guildData || typeof net?.request !== 'function') return false;
+        _guildHistoryFetchInflight = true;
+        _lastGuildHistoryFetchTs = now;
+        try {
+            const cmd = uw.HttpConst?.GUILD_CARORDER_HELPHISTORY || 'Guild/CarOrder/HelpHistory.save_data';
+            const res = await Promise.race([
+                net.request(cmd, {}),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
+            ]);
+            const records = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : null);
+            if (records) ingestGuildHelpHistoryRecords(records);
+            return true;
+        } catch (e) {
+            return false;
+        } finally {
+            _guildHistoryFetchInflight = false;
+        }
     }
 
     function clearClosureLog() {
@@ -13761,10 +13804,10 @@ SF.modules.register(new SF.EventsListModule());
         try {
             const tasks = [];
 
-            // 1. جلب طلبات مساعدة الاتحاد عبر نقطة النهاية الأصلية (Guild/CarOrder/NoticeList)
+            // 1. جلب طلبات مساعدة الاتحاد وسجل إغلاقاته عبر نقاط النهاية الأصلية
             const gm = GF.guildController?.model;
             if (gm?.guildData) {
-                const noticeCmd = httpConst?.GUILD_GET_NOTICELIST || 'Guild/CarOrder/NoticeList.Guild/CarOrder/NoticeList';
+                const noticeCmd = httpConst?.GUILD_GET_NOTICELIST || 'Guild/CarOrder/NoticeList.save_data';
                 if (typeof net.request === 'function') {
                     tasks.push(
                         Promise.race([
@@ -13777,6 +13820,7 @@ SF.modules.register(new SF.EventsListModule());
                             }
                         }).catch(() => {})
                     );
+                    tasks.push(fetchGuildHelpHistoryOnce(force).catch(() => {}));
                 } else if (typeof GF.guildController?.getHelpList === 'function') {
                     tasks.push(new Promise(resolve => {
                         try {
@@ -13965,6 +14009,8 @@ SF.modules.register(new SF.EventsListModule());
             _liveSyncQueued = false;
             try {
                 syncFromNativeMemory();
+                resolveAllClosureLogPlaceholders();
+                refreshRenderedNamesAndAvatars();
                 updateLiveCounters();
                 if (state.isOpen && state.activeTab !== 'log') {
                     renderList();
@@ -13976,7 +14022,75 @@ SF.modules.register(new SF.EventsListModule());
         });
     }
 
-    // قراءة البيانات المحملة مسبقاً في ذاكرة اللعبة فقط (FriendsModel + GuildData/helpList) بدون أي طلبات شبكة
+    function extractShipOrdersObj(farmData) {
+        const data = farmData?.data || farmData;
+        if (!data || typeof data !== 'object') return null;
+        return data.shiporders || data.farm?.shiporders || data.farm_info?.shiporder || data.farm_info?.shiporders || null;
+    }
+
+    function areBoxListsEqual(a, b) {
+        if (!Array.isArray(a) || !Array.isArray(b)) return false;
+        if (a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+            const x = a[i], y = b[i];
+            if (!x || !y) return false;
+            if (Number(x.idx) !== Number(y.idx) || Number(x.id) !== Number(y.id) || Number(x.qty) !== Number(y.qty) || Boolean(x.isGuild) !== Boolean(y.isGuild) || String(x.guildNoticeId || '') !== String(y.guildNoticeId || '')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function ingestClosedBoxesFromShipOrders(ownerUid, farmData) {
+        try {
+            const cOwner = canonicalUid(ownerUid);
+            if (!cOwner) return;
+            const shiporders = extractShipOrdersObj(farmData);
+            if (!shiporders || typeof shiporders !== 'object') return;
+            const nowSec = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000)) + 2;
+            const truckTime = Number(shiporders.time || 0);
+            if (truckTime > 0 && (nowSec - truckTime) > 86400) return;
+
+            const rawList = Array.isArray(shiporders.data)
+                ? shiporders.data
+                : (Array.isArray(shiporders.list) ? shiporders.list : []);
+            if (!rawList.length) return;
+
+            const ownerName = resolvePlayerName(cOwner);
+            for (let i = 0; i < rawList.length; i++) {
+                const box = rawList[i];
+                if (!box || Number(box.finish) !== 1 || !box.friendid) continue;
+                const itemId = Number(box.id || box.itemid || 0);
+                const qty = Number(box.num ?? box.count ?? box.needqty ?? 1);
+                if (!itemId || qty <= 0) continue;
+
+                const helpers = Array.isArray(box.friendid) ? box.friendid : [box.friendid];
+                const boxIdx = box.box_index !== undefined ? Number(box.box_index) : (box.index !== undefined ? Number(box.index) : i);
+                const isGuildBox = Boolean(box.guildHelp && Number(box.guildHelp) !== 0 && Number(box.forhelp) !== 1);
+                for (const rawHelper of helpers) {
+                    if (!rawHelper) continue;
+                    const cHelper = canonicalUid(rawHelper);
+                    if (!cHelper) continue;
+                    recordBoxClosure({
+                        helperUid: cHelper,
+                        helperName: resolvePlayerName(cHelper),
+                        ownerUid: cOwner,
+                        ownerName,
+                        itemId,
+                        itemName: resolveItemName(itemId),
+                        qty,
+                        ts: Date.now(),
+                        dedupKey: `ship:${cOwner}:${truckTime}:${boxIdx}:${itemId}:${cHelper}`,
+                        isGuild: isGuildBox
+                    });
+                }
+            }
+        } catch (e) {}
+    }
+
+    const _knownGuildNoticeSnapshot = new Map();
+
+    // قراءة البيانات المحملة مسبقاً في ذاكرة اللعبة فقط (FriendsModel + GuildData/helpList + AppData.shiporders) بدون أي طلبات شبكة
     function syncFromNativeMemory() {
         if (_inSyncFromMemory) return false;
         _inSyncFromMemory = true;
@@ -13988,26 +14102,55 @@ SF.modules.register(new SF.EventsListModule());
         const nowSec = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
         let changed = false;
 
+        // تسجيل أي صناديق أُغلقت على شاحنة الحساب النشط من قبل الجيران أو الحسابات الأخرى
+        if (selfUid && uw.GF?.loginModel?.AppData?.shiporders) {
+            ingestClosedBoxesFromShipOrders(selfUid, { shiporders: uw.GF.loginModel.AppData.shiporders });
+        }
+
         const helpList = Array.isArray(gm?.helpList) ? gm.helpList : null;
         const activeGuildNotices = new Map();
         const activeGuildNoticeIds = new Set();
+        let guildClosureDetected = false;
 
         if (helpList) {
             for (const h of helpList) {
-                if (!h || Number(h.finish) === 1) continue;
-                if (h.deadline && Number(h.deadline) > 0 && Number(h.deadline) < nowSec) continue;
-                const itemId = Number(h.itemId || 0);
-                const qty = Number(h.qty || 1);
+                if (!h) continue;
                 const noticeId = h.id;
-                if (!itemId || qty <= 0 || !noticeId) continue;
-
                 const member = h.guildMemberData
                     || gm?.guildData?.getMemberByServerUid?.(h.uid)
                     || gm?.getMemberServerByUid?.(h.uid);
                 if (member) ingestUserRecord(member);
                 const rawUid = member?.uid || h.snsid || h.uid;
-                if (!rawUid) continue;
-                const cUid = canonicalUid(rawUid);
+                const cUid = rawUid ? canonicalUid(rawUid) : '';
+                const itemId = Number(h.itemId || 0);
+                const qty = Number(h.qty || 1);
+
+                if (Number(h.finish) === 1) {
+                    if (cUid && itemId && (h.helpUid || h.friendid)) {
+                        const cHelper = canonicalUid(h.helpUid || h.friendid);
+                        recordBoxClosure({
+                            helperUid: cHelper,
+                            helperName: resolvePlayerName(cHelper),
+                            ownerUid: cUid,
+                            ownerName: resolvePlayerName(cUid),
+                            itemId,
+                            itemName: resolveItemName(itemId),
+                            qty,
+                            ts: Date.now(),
+                            dedupKey: `guild_notice:${cUid}:${noticeId}:${cHelper}`,
+                            isGuild: true
+                        });
+                    } else if (noticeId && !_recentlyHelped.has(cUid + ':guild:' + noticeId)) {
+                        guildClosureDetected = true;
+                    }
+                    continue;
+                }
+                if (h.deadline && Number(h.deadline) > 0 && Number(h.deadline) < nowSec) continue;
+                if (!itemId || qty <= 0 || !noticeId) continue;
+
+                if (cUid && noticeId) {
+                    _knownGuildNoticeSnapshot.set(String(noticeId), { cUid, itemId, qty });
+                }
                 if (!cUid || (selfUid && cUid === selfUid)) continue;
                 if (_recentlyHelped.has(cUid + ':guild:' + noticeId)) continue;
 
@@ -14028,8 +14171,22 @@ SF.modules.register(new SF.EventsListModule());
                 });
                 activeGuildNotices.set(cUid, list);
             }
+
+            // اكتشاف اختفاء طلبات اتحاد كانت مفتوحة مسبقاً لجلب سجل إغلاقها فوراً
+            for (const [prevNoticeId, prevInfo] of _knownGuildNoticeSnapshot.entries()) {
+                if (!activeGuildNoticeIds.has(prevNoticeId)) {
+                    _knownGuildNoticeSnapshot.delete(prevNoticeId);
+                    if (!_recentlyHelped.has(prevInfo.cUid + ':guild:' + prevNoticeId)) {
+                        guildClosureDetected = true;
+                    }
+                }
+            }
+            if (guildClosureDetected) {
+                Promise.resolve().then(() => fetchGuildHelpHistoryOnce(false));
+            }
         }
 
+        const nowMs = Date.now();
         for (let i = state.friendsData.length - 1; i >= 0; i--) {
             const f = state.friendsData[i];
             if (!f) { state.friendsData.splice(i, 1); changed = true; continue; }
@@ -14039,7 +14196,8 @@ SF.modules.register(new SF.EventsListModule());
                 f.boxes = (f.boxes || []).filter(b => !b.isGuild || activeGuildNoticeIds.has(String(b.guildNoticeId)));
             }
             const fmUser = fm?.getUser?.(cUid) || fm?.getUser?.(String(f.uid));
-            if (fmUser && Number(fmUser.shiporder_help || 0) <= 0) {
+            const hasRecentDirectBoxes = Boolean(f._freshFarmBoxesAt && (nowMs - f._freshFarmBoxesAt) < 30000);
+            if (fmUser && Number(fmUser.shiporder_help || 0) <= 0 && !hasRecentDirectBoxes) {
                 f.boxes = (f.boxes || []).filter(b => b.isGuild);
                 f.needsFetch = false;
             }
@@ -14078,7 +14236,14 @@ SF.modules.register(new SF.EventsListModule());
 
         const neighborPool = [];
         const seenNeighborIds = new Set();
-        for (const arr of [fm?.allNeighbors, fm?._allUserList, fm?.allFriends]) {
+        for (const arr of [
+            fm?.allNeighbors,
+            fm?._allUserList,
+            fm?.allFriends,
+            fm?.neighbors,
+            fm?.backendFriendsData?.neighbors,
+            fm?._backendFriendsData?.neighbors
+        ]) {
             if (!Array.isArray(arr)) continue;
             for (const u of arr) {
                 if (!u || Number(u.shiporder_help || 0) <= 0) continue;
@@ -14094,6 +14259,7 @@ SF.modules.register(new SF.EventsListModule());
         for (const { u, uid, cUid } of neighborPool) {
             const cached = state.cache.get('cb_farm_' + uid) || state.cache.get('cb_farm_' + cUid);
             if (cached?.data) {
+                ingestClosedBoxesFromShipOrders(cUid, cached.data);
                 const parsed = parseFarmBoxes(cached.data);
                 if (Array.isArray(parsed) && parsed.length > 0) {
                     let friendObj = state.friendsData.find(f => canonicalUid(f.uid) === cUid);
@@ -14120,7 +14286,7 @@ SF.modules.register(new SF.EventsListModule());
                                 merged.push(gb);
                             }
                         }
-                        if (merged.length !== friendObj.boxes.length) {
+                        if (!areBoxListsEqual(merged, friendObj.boxes)) {
                             friendObj.boxes = merged;
                             changed = true;
                         }
@@ -14157,6 +14323,7 @@ SF.modules.register(new SF.EventsListModule());
             const otherUid = String(otherData?.farm?.uid || otherData?.user?.uid || fm?.friendHomeUser?.uid || '');
             if (otherData && otherUid && otherUid !== selfUid) {
                 const cOther = canonicalUid(otherUid);
+                ingestClosedBoxesFromShipOrders(cOther, otherData);
                 const parsedOther = parseFarmBoxes(otherData);
                 if (Array.isArray(parsedOther) && parsedOther.length > 0) {
                     let friendObj = state.friendsData.find(f => canonicalUid(f.uid) === cOther);
@@ -14170,12 +14337,14 @@ SF.modules.register(new SF.EventsListModule());
                             pic: readSafePicField(otherData?.farm) || prof?.pic || '',
                             name: resolvePlayerName(cOther),
                             needsFetch: false,
+                            _freshFarmBoxesAt: nowMs,
                             boxes: parsedOther
                         };
                         state.friendsData.unshift(friendObj);
                         changed = true;
                     } else {
                         friendObj.needsFetch = false;
+                        friendObj._freshFarmBoxesAt = nowMs;
                         const guildOnly = friendObj.boxes.filter(b => b.isGuild);
                         const merged = parsedOther.slice();
                         for (const gb of guildOnly) {
@@ -14183,7 +14352,7 @@ SF.modules.register(new SF.EventsListModule());
                                 merged.push(gb);
                             }
                         }
-                        if (merged.length !== friendObj.boxes.length) {
+                        if (!areBoxListsEqual(merged, friendObj.boxes)) {
                             friendObj.boxes = merged;
                             changed = true;
                         }
@@ -14232,6 +14401,33 @@ SF.modules.register(new SF.EventsListModule());
 
         if (closedBoxes.length === 0 && openedBoxes.length === 0 && !prevFriend?.needsFetch) return false;
 
+        if (closedBoxes.length > 0) {
+            let needGuildHist = false;
+            for (const cb of closedBoxes) {
+                if (!cb || !cb.id) continue;
+                if (cb.isGuild) {
+                    needGuildHist = true;
+                    continue;
+                }
+                if (_recentlyHelped.has(uid + ':' + cb.idx)) continue;
+                recordBoxClosure({
+                    helperUid: 'unknown',
+                    helperName: 'مساعدة جار',
+                    ownerUid: cUid,
+                    ownerName: friendMeta.name,
+                    itemId: cb.id,
+                    itemName: cb.name || resolveItemName(cb.id),
+                    qty: cb.qty || 1,
+                    ts: nowTs,
+                    dedupKey: `diff:${cUid}:${Number(cb.truckTime || 0)}:${cb.idx}:${cb.id}`,
+                    isGuild: false
+                });
+            }
+            if (needGuildHist) {
+                Promise.resolve().then(() => fetchGuildHelpHistoryOnce(false));
+            }
+        }
+
         const shouldNotify = (kind, key) => {
             const nk = kind + ':' + uid + ':' + key;
             const last = _recentBoxNotify.get(nk) || 0;
@@ -14256,9 +14452,15 @@ SF.modules.register(new SF.EventsListModule());
         if (filteredNewBoxes.length === 0) {
             if (existingIdx >= 0) state.friendsData.splice(existingIdx, 1);
         } else if (existingIdx >= 0) {
-            state.friendsData[existingIdx].needsFetch = false;
-            state.friendsData[existingIdx].isFetchingBoxes = false;
-            state.friendsData[existingIdx].boxes = filteredNewBoxes;
+            const existingFriend = state.friendsData[existingIdx];
+            existingFriend.needsFetch = false;
+            existingFriend.isFetchingBoxes = false;
+            existingFriend._freshFarmBoxesAt = nowTs;
+            if (Number(friendMeta.avatar || 0) > 0) existingFriend.avatar = Number(friendMeta.avatar);
+            const safePic = readSafePicField(friendMeta);
+            if (safePic) existingFriend.pic = safePic;
+            if (friendMeta.name && !isPlaceholderName(friendMeta.name)) existingFriend.name = friendMeta.name;
+            existingFriend.boxes = filteredNewBoxes;
         } else {
             state.friendsData.unshift({
                 id: friendMeta.id || uw.GF?.friendsModel?.getUser?.(uid)?.id || friendMeta.uid,
@@ -14269,6 +14471,7 @@ SF.modules.register(new SF.EventsListModule());
                 name: friendMeta.name,
                 needsFetch: false,
                 isFetchingBoxes: false,
+                _freshFarmBoxesAt: nowTs,
                 boxes: filteredNewBoxes
             });
         }
@@ -14387,9 +14590,9 @@ SF.modules.register(new SF.EventsListModule());
     function handlePassiveRtmHelpPush(msgType, payload) {
         if (!payload || typeof payload !== 'object') return;
         syncNativeUserCaches();
-        const ownerRaw = payload.snsid || payload.uid || payload.ownerUid || payload.toUid || '';
-        const helperRaw = payload.helpUid || payload.fromUid || payload.helperUid || '';
-        const itemId = Number(payload.itemId || payload.itemid || payload.id || 0);
+        const ownerRaw = payload.snsid || payload.uid || payload.ownerUid || payload.toUid || payload.id || '';
+        const helperRaw = payload.helpUid || payload.fromUid || payload.helperUid || payload.friendid || payload.helper || '';
+        const itemId = Number(payload.itemId || payload.itemid || (payload.box_index !== undefined ? payload.id : 0) || 0);
         const qty = Number(payload.qty || payload.num || payload.count || 1);
 
         if (msgType === 'orderAskNeighborHelp' && ownerRaw) {
@@ -14429,8 +14632,8 @@ SF.modules.register(new SF.EventsListModule());
                 }
             }
         } else if (msgType === 'orderGotNeighborHelp' && ownerRaw) {
+            const cOwner = canonicalUid(ownerRaw);
             if (helperRaw && itemId) {
-                const cOwner = canonicalUid(ownerRaw);
                 const cHelper = canonicalUid(helperRaw);
                 recordBoxClosure({
                     helperUid: cHelper,
@@ -14442,10 +14645,14 @@ SF.modules.register(new SF.EventsListModule());
                     qty,
                     ts: Date.now(),
                     dedupKey: `rtm:${cOwner}:${cHelper}:${itemId}:${payload.box_index ?? payload.index ?? Math.floor(Date.now() / 5000)}`,
-                    isGuild: true
+                    isGuild: Boolean(payload.guildHelp || payload.guildNoticeId || payload.noticeId)
                 });
-            } else if (payload.shiporder_help !== undefined && Number(payload.shiporder_help) <= 0) {
-                handleNeighborHelpStateChange(ownerRaw, 0);
+            } else if (payload.shiporder_help !== undefined) {
+                if (Number(payload.shiporder_help) <= 0) {
+                    handleNeighborHelpStateChange(ownerRaw, 0);
+                } else {
+                    handlePassiveRtmHelpPush('orderAskNeighborHelp', { snsid: cOwner || ownerRaw });
+                }
             }
         } else if (msgType === 'orderAskNeighborHelpCancel' && ownerRaw) {
             const cOwner = canonicalUid(ownerRaw);
@@ -14466,14 +14673,21 @@ SF.modules.register(new SF.EventsListModule());
                 });
             } else {
                 const existingFriend = state.friendsData.find(f => canonicalUid(f.uid) === cOwner || String(f.uid) === String(ownerRaw));
-                if (existingFriend && Array.isArray(existingFriend.boxes)) {
-                    for (const box of existingFriend.boxes) {
+                let boxesToLog = (existingFriend && Array.isArray(existingFriend.boxes)) ? existingFriend.boxes : null;
+                if (!boxesToLog || boxesToLog.length === 0) {
+                    const cachedFarm = state.cache.get('cb_farm_' + ownerRaw) || (cOwner ? state.cache.get('cb_farm_' + cOwner) : null);
+                    if (cachedFarm?.data) {
+                        boxesToLog = parseFarmBoxes(cachedFarm.data) || [];
+                    }
+                }
+                if (Array.isArray(boxesToLog)) {
+                    for (const box of boxesToLog) {
                         if (!box || box.isGuild || !box.id) continue;
                         recordBoxClosure({
                             helperUid: 'unknown',
                             helperName: 'مساعدة جار',
                             ownerUid: cOwner,
-                            ownerName: existingFriend.name || ownerName,
+                            ownerName: existingFriend?.name || ownerName,
                             itemId: box.id,
                             itemName: box.name || resolveItemName(box.id),
                             qty: box.qty || 1,
@@ -14486,6 +14700,23 @@ SF.modules.register(new SF.EventsListModule());
             }
             handleNeighborHelpStateChange(ownerRaw, 0);
         }
+    }
+
+    function processRtmPacketForHelp(pkt) {
+        try {
+            if (!pkt || !pkt.msg) return;
+            const outer = JSON.parse(pkt.msg);
+            const inner = outer?.msg ? (typeof outer.msg === 'string' ? JSON.parse(outer.msg) : outer.msg) : outer;
+            const msgType = inner?.type || outer?.type;
+            if (msgType === 'orderAskNeighborHelp' || msgType === 'orderAskNeighborHelpCancel' || msgType === 'orderGotNeighborHelp') {
+                handlePassiveRtmHelpPush(msgType, inner || outer);
+            } else if (String(msgType || '').startsWith('Notify_') || pkt.mtype === 57) {
+                Promise.resolve().then(() => {
+                    try { uw.GF?.guildController?.getHelpList?.(); } catch (e) {}
+                    fetchGuildHelpHistoryOnce(false);
+                });
+            }
+        } catch (err) {}
     }
 
     function hookGuildChatEvents() {
@@ -14528,6 +14759,33 @@ SF.modules.register(new SF.EventsListModule());
                 }
             }
 
+            // 1.4 اعتراض RTMManager.listenClient لالتقاط مستمعي GuildRtmCallback المربوطين مسبقاً
+            const RM = uw.RTMManager;
+            if (RM?.prototype && typeof RM.prototype.listenClient === 'function' && !RM.prototype.__cbRtmListenHooked) {
+                RM.prototype.__cbRtmListenHooked = true;
+                const origListen = RM.prototype.listenClient;
+                RM.prototype.listenClient = function(cbObj) {
+                    try {
+                        if (cbObj && cbObj._listeners && !cbObj._listeners.__cbWrappedListeners) {
+                            cbObj._listeners.__cbWrappedListeners = true;
+                            for (const k of Object.keys(cbObj._listeners)) {
+                                const origCb = cbObj._listeners[k];
+                                if (typeof origCb === 'function' && !origCb.__cbWrapped) {
+                                    const wrappedCb = function(pkt) {
+                                        const r = origCb.apply(this, arguments);
+                                        processRtmPacketForHelp(pkt);
+                                        return r;
+                                    };
+                                    wrappedCb.__cbWrapped = true;
+                                    cbObj._listeners[k] = wrappedCb;
+                                }
+                            }
+                        }
+                    } catch (e) {}
+                    return origListen.apply(this, arguments);
+                };
+            }
+
             // 1.5 اعتراض GuildRtmCallback لإشارات الخادم المباشرة (SERVER_PUSH)
             const GRtm = uw.GuildRtmCallback;
             if (GRtm?.prototype && !GRtm.prototype.__cbRtmHooked) {
@@ -14537,24 +14795,41 @@ SF.modules.register(new SF.EventsListModule());
                     if (typeof origFn === 'function') {
                         GRtm.prototype[fn] = function(pkt) {
                             const res = origFn.apply(this, arguments);
-                            try {
-                                if (pkt && pkt.msg) {
-                                    const outer = JSON.parse(pkt.msg);
-                                    const inner = outer?.msg ? JSON.parse(outer.msg) : outer;
-                                    const msgType = inner?.type || outer?.type;
-                                    if (msgType === 'orderAskNeighborHelp' || msgType === 'orderAskNeighborHelpCancel' || msgType === 'orderGotNeighborHelp') {
-                                        handlePassiveRtmHelpPush(msgType, inner || outer);
-                                    }
-                                }
-                            } catch (err) {}
+                            processRtmPacketForHelp(pkt);
                             return res;
                         };
                     }
                 });
             }
 
-            // 2. الاستماع لأحداث EventDispatcher الأصلية
+            const GMCls = uw.GuildModel;
+            if (GMCls?.prototype && typeof GMCls.prototype.initRTM === 'function' && !GMCls.prototype.__cbInitRtmHooked) {
+                GMCls.prototype.__cbInitRtmHooked = true;
+                const origInitRtm = GMCls.prototype.initRTM;
+                GMCls.prototype.initRTM = function() {
+                    const res = origInitRtm.apply(this, arguments);
+                    if (!_inGuildChatHook) Promise.resolve().then(hookGuildChatEvents);
+                    return res;
+                };
+            }
+
+            // 2. الاستماع لأحداث EventDispatcher الأصلية وربط مثيل _rtmCallBack النشط إن وجد
             const gcm = GCM?.getInstance?.() || GCM?.instance;
+            if (gcm?._rtmCallBack?._listeners && !gcm._rtmCallBack._listeners.__cbWrappedListeners) {
+                gcm._rtmCallBack._listeners.__cbWrappedListeners = true;
+                for (const k of Object.keys(gcm._rtmCallBack._listeners)) {
+                    const origCb = gcm._rtmCallBack._listeners[k];
+                    if (typeof origCb === 'function' && !origCb.__cbWrapped) {
+                        const wrappedCb = function(pkt) {
+                            const r = origCb.apply(this, arguments);
+                            processRtmPacketForHelp(pkt);
+                            return r;
+                        };
+                        wrappedCb.__cbWrapped = true;
+                        gcm._rtmCallBack._listeners[k] = wrappedCb;
+                    }
+                }
+            }
             const ed = gcm?.eventDispatcher;
             if (!ed || ed.__cbGuildHooked || typeof ed.addEventListener !== 'function') return;
             ed.__cbGuildHooked = true;
@@ -14574,9 +14849,7 @@ SF.modules.register(new SF.EventsListModule());
 
     function parseFarmBoxes(farmData) {
         try {
-            const data = farmData?.data || farmData;
-            if (!data) return null;
-            const shiporders = data.shiporders || data.farm_info?.shiporder;
+            const shiporders = extractShipOrdersObj(farmData);
             if (!shiporders) return null;
             if (shiporders.construction !== undefined && Number(shiporders.construction) !== 1) {
                 return [];
@@ -14779,8 +15052,6 @@ SF.modules.register(new SF.EventsListModule());
         for (const rec of records) {
             if (!rec || !rec.uid || !rec.helpUid || !rec.itemId) continue;
             const recTsMs = rec.time ? Number(rec.time) * 1000 : Date.now();
-            // تسجيل الإغلاقات الحية ضمن الجلسة الحالية فقط — تجاهل السجل التاريخي القديم
-            if (recTsMs < SESSION_START_TS - 5000) continue;
             const cOwner = canonicalUid(rec.uid);
             const cHelper = canonicalUid(rec.helpUid);
             recordBoxClosure({
@@ -14824,12 +15095,19 @@ SF.modules.register(new SF.EventsListModule());
             state.cache.set('cb_farm_' + cUid, { data, ts: Date.now() });
         }
 
-        const so = data?.shiporders || data?.farm_info?.shiporder;
+        const so = extractShipOrdersObj(data);
+        if (so) {
+            ingestClosedBoxesFromShipOrders(cUid || targetId, data);
+        }
         if (so && cUid !== selfUid) {
             const newBoxes = parseFarmBoxes(data);
             if (Array.isArray(newBoxes)) {
+                const fmUser = uw.GF?.friendsModel?.getUser?.(targetId) || uw.GF?.friendsController?.model?.getUser?.(targetId) || uw.GF?.friendsModel?.getUser?.(cUid);
+                if (fmUser && newBoxes.some(b => !b.isGuild) && Number(fmUser.shiporder_help || 0) <= 0) {
+                    _inShipHelpSetter = true;
+                    try { fmUser.shiporder_help = 1; } finally { _inShipHelpSetter = false; }
+                }
                 const ownerName = resolvePlayerName(cUid);
-                const fmUser = uw.GF?.friendsModel?.getUser?.(targetId) || uw.GF?.friendsController?.model?.getUser?.(targetId);
                 const prof = resolvePlayerProfile(cUid);
                 applyFriendBoxesDiff({
                     id: fmUser?.id || data?.farm?.id || targetId,
@@ -14892,27 +15170,35 @@ SF.modules.register(new SF.EventsListModule());
                         // 2. اعتراض حزم execute_batch.save_data (سجل الاتحاد + طلبات المساعدة + تحديثات الشاحنة)
                         if (u === (uw.HttpConst?.BATCH || 'execute_batch.save_data') && Array.isArray(data.objects_to_update)) {
                             let batchShipChanged = false;
+                            const selfUid = getSelfUid();
                             for (const item of data.objects_to_update) {
                                 if (!item) continue;
+                                if (item.shiporders) {
+                                    if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, { shiporders: item.shiporders });
+                                    batchShipChanged = true;
+                                }
                                 const nr = item.needResponse;
                                 if (nr && nr.channel) {
                                     const ch = String(nr.channel);
                                     const nrData = nr.data;
-                                    if (ch === (uw.HttpConst?.GUILD_CARORDER_HELPHISTORY || 'Guild/CarOrder/HelpHistory.Guild/CarOrder/HelpHistory')) {
-                                        ingestGuildHelpHistoryRecords(nrData);
-                                    } else if (ch === (uw.HttpConst?.GUILD_GET_NOTICELIST || 'Guild/CarOrder/NoticeList.Guild/CarOrder/NoticeList') || ch.includes('CarOrder/NoticeList')) {
+                                    if (ch.includes('CarOrder/HelpHistory')) {
+                                        ingestGuildHelpHistoryRecords(Array.isArray(nrData) ? nrData : nrData?.data);
+                                    } else if (ch.includes('CarOrder/NoticeList')) {
                                         const gm = uw.GF?.guildController?.model;
                                         if (Array.isArray(nrData) && gm && typeof gm.loadHelpList === 'function') {
                                             gm.loadHelpList(nrData);
                                             batchShipChanged = true;
                                         }
-                                    } else if (nrData && (nrData.shiporders || nrData.farm_info?.shiporder)) {
+                                    } else if (ch.includes('CarOrder/Help') || ch.includes('finish_shiporder_story') || ch.includes('forhelp_shiporder_story') || ch.includes('CarOrder/AskForHelp')) {
+                                        batchShipChanged = true;
+                                    } else if (nrData && extractShipOrdersObj(nrData)) {
                                         handlePassiveLoadFarmResponse(nrData, req);
                                         batchShipChanged = true;
                                     }
                                 }
                             }
                             if (data.shiporders) {
+                                if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, { shiporders: data.shiporders });
                                 updateExistingBoxCounts();
                                 batchShipChanged = true;
                             }
@@ -14938,10 +15224,21 @@ SF.modules.register(new SF.EventsListModule());
                             if (actStr.includes('load_farm') && payload) {
                                 handlePassiveLoadFarmResponse(payload, req);
                             } else if (actStr.includes('get_neighbors_info') || actStr.includes('retrieve_data')) {
+                                if (payload?.shiporders || payload?.data?.shiporders) {
+                                    const selfUid = getSelfUid();
+                                    if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, payload?.data || payload);
+                                }
                                 scheduleLiveMemorySync();
                             }
-                        } else if ((msgType.includes('load_farm') || msgType.includes('shiporder')) && Array.isArray(param) && param[1]) {
-                            handlePassiveLoadFarmResponse(param[1], param[2]);
+                        } else if (Array.isArray(param) && param[1]) {
+                            const payload = param[1];
+                            if (msgType.includes('load_farm') || msgType.includes('shiporder')) {
+                                handlePassiveLoadFarmResponse(payload, param[2]);
+                            } else if (msgType.includes('CarOrder/HelpHistory')) {
+                                ingestGuildHelpHistoryRecords(Array.isArray(payload) ? payload : payload?.data);
+                            } else if (msgType.includes('CarOrder/NoticeList') || msgType.includes('get_neighbors_info') || msgType.includes('retrieve_data')) {
+                                scheduleLiveMemorySync();
+                            }
                         }
                     } catch (e) {}
                     return res;
@@ -14960,9 +15257,9 @@ SF.modules.register(new SF.EventsListModule());
                             _inNetRequestHook = true;
                             try {
                                 const u = String(cmd || '');
-                                if (u === (uw.HttpConst?.GUILD_CARORDER_HELPHISTORY || 'Guild/CarOrder/HelpHistory.Guild/CarOrder/HelpHistory') || u.includes('CarOrder/HelpHistory')) {
-                                    ingestGuildHelpHistoryRecords(res?.data || res);
-                                } else if (u === (uw.HttpConst?.GUILD_GET_NOTICELIST || 'Guild/CarOrder/NoticeList.Guild/CarOrder/NoticeList') || u.includes('CarOrder/NoticeList')) {
+                                if (u === (uw.HttpConst?.GUILD_CARORDER_HELPHISTORY || 'Guild/CarOrder/HelpHistory.save_data') || u.includes('CarOrder/HelpHistory')) {
+                                    ingestGuildHelpHistoryRecords(Array.isArray(res) ? res : res?.data);
+                                } else if (u === (uw.HttpConst?.GUILD_GET_NOTICELIST || 'Guild/CarOrder/NoticeList.save_data') || u.includes('CarOrder/NoticeList')) {
                                     const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : null);
                                     const gm = uw.GF?.guildController?.model;
                                     if (list && gm && typeof gm.loadHelpList === 'function') {
@@ -14971,6 +15268,8 @@ SF.modules.register(new SF.EventsListModule());
                                     scheduleLiveMemorySync();
                                 } else if (u.includes('load_farm') && res) {
                                     handlePassiveLoadFarmResponse(res?.data || res, reqData);
+                                } else if (u.includes('finish_shiporder_story') || u.includes('CarOrder/Help')) {
+                                    scheduleLiveMemorySync();
                                 } else if (res && (res.shiporders || res.data?.shiporders)) {
                                     scheduleLiveMemorySync();
                                 }
@@ -15187,6 +15486,137 @@ SF.modules.register(new SF.EventsListModule());
                     }
                 };
             }
+            const origPlat = FM.prototype.loadPlatUserData;
+            if (typeof origPlat === 'function' && !FM.prototype.__cbLoadPlatHooked) {
+                FM.prototype.__cbLoadPlatHooked = true;
+                FM.prototype.loadPlatUserData = function() {
+                    const res = origPlat.apply(this, arguments);
+                    Promise.resolve().then(() => {
+                        try { refreshRenderedNamesAndAvatars(); } catch (e) {}
+                    });
+                    return res;
+                };
+            }
+        } catch (e) {}
+    }
+
+    function hookNativeShipOrderActions() {
+        try {
+            const SOC = uw.ShipOrderController;
+            if (SOC?.prototype && !SOC.prototype.__cbShipCtrlHooked) {
+                SOC.prototype.__cbShipCtrlHooked = true;
+                const origUpdate = SOC.prototype.onUpdataData;
+                if (typeof origUpdate === 'function') {
+                    SOC.prototype.onUpdataData = function(t) {
+                        const res = origUpdate.apply(this, arguments);
+                        try {
+                            const selfUid = getSelfUid();
+                            if (selfUid && t) ingestClosedBoxesFromShipOrders(selfUid, { shiporders: t });
+                            scheduleLiveMemorySync();
+                        } catch (e) {}
+                        return res;
+                    };
+                }
+                const origFinish = SOC.prototype.onFinish;
+                if (typeof origFinish === 'function') {
+                    SOC.prototype.onFinish = function(idx, box) {
+                        const res = origFinish.apply(this, arguments);
+                        try {
+                            const som = this.model || uw.GF?.shipOrderModel;
+                            const selfUid = getSelfUid();
+                            if (som?.isFriend && box && selfUid) {
+                                const cOwner = canonicalUid(som.friendId);
+                                const cHelper = canonicalUid(selfUid);
+                                const truckTime = Number(som.friendsShipOrders?.time || 0);
+                                recordBoxClosure({
+                                    helperUid: cHelper,
+                                    helperName: resolvePlayerName(cHelper),
+                                    ownerUid: cOwner,
+                                    ownerName: resolvePlayerName(cOwner),
+                                    itemId: Number(box.id),
+                                    itemName: resolveItemName(box.id),
+                                    qty: Number(box.num || box.qty || 1),
+                                    ts: Date.now(),
+                                    dedupKey: `${cOwner}:${truckTime}:${Number(idx || 0)}:${Number(box.id)}:${cHelper}`,
+                                    isGuild: false
+                                });
+                                _recentlyHelped.set(String(som.friendId) + ':' + Number(idx || 0), Date.now());
+                                scheduleLiveMemorySync();
+                            }
+                        } catch (e) {}
+                        return res;
+                    };
+                }
+                const origFinishGuild = SOC.prototype.onFinishByGuild;
+                if (typeof origFinishGuild === 'function') {
+                    SOC.prototype.onFinishByGuild = function(idx, box) {
+                        const res = origFinishGuild.apply(this, arguments);
+                        try {
+                            const som = this.model || uw.GF?.shipOrderModel;
+                            const selfUid = getSelfUid();
+                            if (box && selfUid) {
+                                const cOwner = canonicalUid(som?.friendId || '');
+                                const cHelper = canonicalUid(selfUid);
+                                const truckTime = Number(som?.friendsShipOrders?.time || 0);
+                                if (cOwner) {
+                                    recordBoxClosure({
+                                        helperUid: cHelper,
+                                        helperName: resolvePlayerName(cHelper),
+                                        ownerUid: cOwner,
+                                        ownerName: resolvePlayerName(cOwner),
+                                        itemId: Number(box.id),
+                                        itemName: resolveItemName(box.id),
+                                        qty: Number(box.num || box.qty || 1),
+                                        ts: Date.now(),
+                                        dedupKey: `${cOwner}:${truckTime}:${Number(idx || 0)}:${Number(box.id)}:${cHelper}`,
+                                        isGuild: true
+                                    });
+                                }
+                                scheduleLiveMemorySync();
+                            }
+                        } catch (e) {}
+                        return res;
+                    };
+                }
+            }
+
+            const GC = uw.GuildController;
+            if (GC?.prototype && !GC.prototype.__cbGuildHelpCtrlHooked) {
+                GC.prototype.__cbGuildHelpCtrlHooked = true;
+                const origHelpGuild = GC.prototype.help_guild_shiporder_story;
+                if (typeof origHelpGuild === 'function') {
+                    GC.prototype.help_guild_shiporder_story = function(notice) {
+                        const res = origHelpGuild.apply(this, arguments);
+                        try {
+                            const selfUid = getSelfUid();
+                            if (notice && selfUid) {
+                                const member = notice.guildMemberData
+                                    || this.model?.guildData?.getMemberByServerUid?.(notice.uid)
+                                    || this.model?.getMemberServerByUid?.(notice.uid);
+                                const cOwner = canonicalUid(member?.uid || notice.snsid || notice.uid);
+                                const cHelper = canonicalUid(selfUid);
+                                if (cOwner && notice.itemId) {
+                                    recordBoxClosure({
+                                        helperUid: cHelper,
+                                        helperName: resolvePlayerName(cHelper),
+                                        ownerUid: cOwner,
+                                        ownerName: resolvePlayerName(cOwner),
+                                        itemId: Number(notice.itemId),
+                                        itemName: resolveItemName(notice.itemId),
+                                        qty: Number(notice.qty || 1),
+                                        ts: Date.now(),
+                                        dedupKey: `${cOwner}:${Number(notice.deadline || 0)}:${Number(notice.index ?? notice.box_index ?? 0)}:${Number(notice.itemId)}:${cHelper}`,
+                                        isGuild: true
+                                    });
+                                    if (notice.id) _recentlyHelped.set(cOwner + ':guild:' + notice.id, Date.now());
+                                    scheduleLiveMemorySync();
+                                }
+                            }
+                        } catch (e) {}
+                        return res;
+                    };
+                }
+            }
         } catch (e) {}
     }
 
@@ -15197,6 +15627,7 @@ SF.modules.register(new SF.EventsListModule());
         hookFriendsModelLoadNeighbor();
         hookGuildModelLoadHelpList();
         hookStorageProductionUpdates();
+        hookNativeShipOrderActions();
 
         state.__allHooksBound = Boolean(
             uw.App?.MessageCenter?.__cbNetworkHooked &&
@@ -15205,7 +15636,8 @@ SF.modules.register(new SF.EventsListModule());
             uw.LoginModel?.prototype?.__cbStorageHooked &&
             uw.LoginModel?.prototype?.__cbChangeSceneHooked &&
             uw.GameUser?.prototype?.__cbShipHelpHooked &&
-            uw.GuildModel?.prototype?.__cbHelpListHooked
+            uw.GuildModel?.prototype?.__cbHelpListHooked &&
+            uw.ShipOrderController?.prototype?.__cbShipCtrlHooked
         );
     }
 
@@ -26863,9 +27295,24 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
     _getMoKey(mo) {
         const sd = mo?.serverData || {};
+        const cfgId = Number(mo?.id || mo?.configData?.id || sd?.id || 0);
+        const persistentId = sd.objectId ?? sd.uid ?? sd.wid ?? sd.__sfPsId;
+        if (persistentId !== undefined && persistentId !== null && persistentId !== '') {
+            return `${cfgId}_${persistentId}`;
+        }
+        const runtimeUid = mo?.map_unique_id;
+        if (runtimeUid !== undefined && runtimeUid !== null && runtimeUid !== '') {
+            const tag = `u${runtimeUid}`;
+            if (sd && typeof sd === 'object') {
+                try {
+                    Object.defineProperty(sd, '__sfPsId', { value: tag, configurable: true, enumerable: false });
+                } catch (e) {}
+            }
+            return `${cfgId}_${tag}`;
+        }
         const x = sd.x ?? mo?.grid_x ?? 0;
         const y = sd.y ?? mo?.grid_y ?? 0;
-        return `${mo?.id}_${x}_${y}`;
+        return `${cfgId}_${x}_${y}`;
     }
 
     _isScheduleActiveEntry(s) {
@@ -26966,7 +27413,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 copy.uid = uid;
                 copy.key = k;
                 copy.id = copy.id || itemMeta?.id || Number(k.split('_')[0]) || 0;
-                copy.objectId = copy.objectId || itemMeta?.objectId || itemMeta?.uid || k;
+                copy.objectId = itemMeta?.objectId || copy.objectId || itemMeta?.uid || k;
+                if (itemMeta) {
+                    copy.x = itemMeta.x;
+                    copy.y = itemMeta.y;
+                }
                 activePersisted[`${uid}::${k}`] = copy;
                 cleanSchedules[k] = copy;
             }
@@ -27310,6 +27761,39 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
     }
 
+    _onEntityMoved(target) {
+        try {
+            const movedList = [];
+            if (Array.isArray(target)) {
+                target.forEach(m => { if (m) movedList.push(m); });
+            } else if (target?.Trees && Array.isArray(target.Trees)) {
+                target.Trees.forEach(m => { if (m) movedList.push(m); });
+            } else if (target) {
+                movedList.push(target);
+            }
+
+            this._syncItems();
+            this._syncCanvasBadges();
+            this._save();
+
+            for (const mo of movedList) {
+                if (!mo || mo.isDestroyed) continue;
+                const key = this._getMoKey(mo);
+                const sched = this.schedules[key];
+                if (sched?.running) {
+                    if (sched.__timer) {
+                        clearTimeout(sched.__timer);
+                        sched.__timer = null;
+                    }
+                    sched.__lastFeed = 0;
+                    sched.__lastRefill = 0;
+                    this._startLoop();
+                    this._triggerKeyDebounced(key, 60);
+                }
+            }
+        } catch (e) {}
+    }
+
     _hookNativeProductionEvents() {
         const uw = this._uw();
         const self = this;
@@ -27336,10 +27820,31 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (uw.Machine?.prototype) {
             hookProtoMethod(uw.Machine.prototype, 'onProductComplete');
             hookProtoMethod(uw.Machine.prototype, 'collect');
+            hookProtoMethod(uw.Machine.prototype, 'refill');
         }
         if (uw.Animal?.prototype) {
             hookProtoMethod(uw.Animal.prototype, 'onProductComplete');
             hookProtoMethod(uw.Animal.prototype, 'collect');
+            hookProtoMethod(uw.Animal.prototype, 'feed');
+        }
+
+        const gc = uw.GF?.gameController;
+        const gcProto = gc ? Object.getPrototypeOf(gc) : uw.GameController?.prototype;
+        if (gcProto) {
+            ['_moveMapObject', 'moveMapObject'].forEach(fnName => {
+                if (typeof gcProto[fnName] === 'function' && !gcProto[fnName].__sfPsMoveHooked) {
+                    const origMove = gcProto[fnName];
+                    const wrappedMove = function(target) {
+                        const res = origMove.apply(this, arguments);
+                        try {
+                            queueMicrotask(() => self._onEntityMoved(target));
+                        } catch (e) {}
+                        return res;
+                    };
+                    wrappedMove.__sfPsMoveHooked = true;
+                    gcProto[fnName] = wrappedMove;
+                }
+            });
         }
 
         if (!this._nativeEventsHooked) {
@@ -27347,16 +27852,22 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const mc = uw.App?.MessageCenter;
             if (mc && typeof mc.addListener === 'function') {
                 try {
-                    mc.addListener('HTTP_SUCCESS', (url) => {
+                    mc.addListener('HTTP_SUCCESS', (url, data, sent) => {
                         const hasRunning = Object.values(self.schedules || {}).some(s => s?.running) ||
                             Object.values(self.shopQueues || {}).some(sq => sq?.running);
                         if (!hasRunning) return;
                         const u = String(url || '');
-                        if (u.includes('buy_object') || u.includes('move_object') || u.includes('sell_object') || u.includes('retrieve_data')) {
+                        const isBatchMove = u.includes('execute_batch') && Array.isArray(sent?.queue) &&
+                            sent.queue.some(q => {
+                                const m = String(q?.method || '');
+                                return m.includes('move_object') || m.includes('buy_object') || m.includes('sell_object');
+                            });
+                        if (isBatchMove || u.includes('buy_object') || u.includes('move_object') || u.includes('sell_object') || u.includes('retrieve_data')) {
                             setTimeout(() => {
                                 self._syncItems();
+                                self._syncCanvasBadges();
                                 self._kickRunningSchedules();
-                            }, 150);
+                            }, 120);
                         }
                     }, uw);
                 } catch (e) {}
@@ -27632,6 +28143,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (!dict) return;
 
         const nextItems = [];
+        const activeMatchedKeys = new Set();
         for (const uid of Object.keys(dict)) {
             const mo = dict[uid];
             if (!mo || mo.isDestroyed) continue;
@@ -27641,8 +28153,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const isAnimal = !isMachine && ((uw.Animal && mo instanceof uw.Animal) || cfg.type === 'animal');
             if (!isMachine && !isAnimal) continue;
 
+            const cfgId = Number(mo.id || cfg.id || 0);
+            const x = Number(sd.x ?? mo.grid_x ?? 0);
+            const y = Number(sd.y ?? mo.grid_y ?? 0);
+            const persistentObjId = sd.objectId ?? sd.uid ?? sd.wid ?? '';
             const key = this._getMoKey(mo);
             const oldKey = this._uidToKey.get(uid);
+
             if (oldKey && oldKey !== key && this.schedules[oldKey]) {
                 this.schedules[key] = this.schedules[oldKey];
                 delete this.schedules[oldKey];
@@ -27657,17 +28174,48 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 }
                 if (this.activeMachineKey === oldKey) this.activeMachineKey = key;
                 this._save();
+            } else if (!this.schedules[key]) {
+                // استعادة الجدولة المحفوظة بعد إعادة تحميل المشهد عبر objectId أو الإحداثيات المحفوظة
+                const legacyCoordKey = `${cfgId}_${x}_${y}`;
+                let matchedKey = null;
+                if (this.schedules[legacyCoordKey] && !activeMatchedKeys.has(legacyCoordKey)) {
+                    matchedKey = legacyCoordKey;
+                } else {
+                    for (const candKey of Object.keys(this.schedules)) {
+                        if (activeMatchedKeys.has(candKey)) continue;
+                        const s = this.schedules[candKey];
+                        if (!s || typeof s !== 'object') continue;
+                        if (persistentObjId && s.objectId && String(s.objectId) === String(persistentObjId) && Number(s.id || cfgId) === cfgId) {
+                            matchedKey = candKey;
+                            break;
+                        }
+                        if (Number(s.id) === cfgId && Number(s.x) === x && Number(s.y) === y) {
+                            matchedKey = candKey;
+                            break;
+                        }
+                    }
+                }
+                if (matchedKey && matchedKey !== key) {
+                    this.schedules[key] = this.schedules[matchedKey];
+                    delete this.schedules[matchedKey];
+                    if (this.favorites[matchedKey]) {
+                        this.favorites[key] = true;
+                        delete this.favorites[matchedKey];
+                    }
+                    if (this.activeMachineKey === matchedKey) this.activeMachineKey = key;
+                }
             }
+
+            activeMatchedKeys.add(key);
             this._uidToKey.set(uid, key);
 
             const products = isMachine ? this._extractMachineProducts(mo) : [];
-            const x = Number(sd.x ?? mo.grid_x ?? 0);
-            const y = Number(sd.y ?? mo.grid_y ?? 0);
             nextItems.push({
                 key,
                 uid,
-                objectId: sd.objectId ?? sd.id ?? uid,
-                id: Number(mo.id || cfg.id || 0),
+                objectId: persistentObjId || sd.__sfPsId || uid,
+                serverData: sd,
+                id: cfgId,
                 x,
                 y,
                 type: isMachine ? 'Machine' : 'Animal',
@@ -27681,6 +28229,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     ? { running: false, queue: [], currentQueueIdx: 0, error: null }
                     : { running: false, targetCycles: 0, completedCycles: 0, error: null };
             }
+            this.schedules[key].x = x;
+            this.schedules[key].y = y;
+            this.schedules[key].id = cfgId;
+            if (persistentObjId) this.schedules[key].objectId = persistentObjId;
         }
         this.items = nextItems;
         this._hookMapObjectAutoToggle();
@@ -27692,13 +28244,25 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
     _getFreshMO(item) {
         const dict = this._uw().GameGridData?.uidDictionary;
         if (!dict) return null;
-        if (item.uid && dict[item.uid] && !dict[item.uid].isDestroyed) return dict[item.uid];
+        if (item.uid && dict[item.uid] && !dict[item.uid].isDestroyed) {
+            const cur = dict[item.uid];
+            const csd = cur.serverData || {};
+            item.x = Number(csd.x ?? cur.grid_x ?? item.x);
+            item.y = Number(csd.y ?? cur.grid_y ?? item.y);
+            return cur;
+        }
         for (const uid of Object.keys(dict)) {
             const mo = dict[uid];
             if (!mo || mo.isDestroyed) continue;
             const sd = mo.serverData || {};
-            if (Number(mo.id) === item.id && Number(sd.x) === item.x && Number(sd.y) === item.y) {
+            const keyMatch = item.key && this._getMoKey(mo) === item.key;
+            const sdMatch = item.serverData && sd === item.serverData;
+            const coordMatch = Number(mo.id) === item.id && Number(sd.x ?? mo.grid_x) === item.x && Number(sd.y ?? mo.grid_y) === item.y;
+            if (keyMatch || sdMatch || coordMatch) {
                 item.uid = uid;
+                item.serverData = sd;
+                item.x = Number(sd.x ?? mo.grid_x ?? item.x);
+                item.y = Number(sd.y ?? mo.grid_y ?? item.y);
                 return mo;
             }
         }
@@ -28141,11 +28705,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 try { mo.setRawMaterial(next.productIndex); } catch (e) {}
             }
             sd.selected_raw_material = next.productIndex;
+            const liveX = Number(sd.x ?? mo.grid_x ?? item.x);
+            const liveY = Number(sd.y ?? mo.grid_y ?? item.y);
+            item.x = liveX;
+            item.y = liveY;
             if (uw.NetUtils?.enqueue) {
                 uw.NetUtils.enqueue('save_selected_material.save_data', {
                     id: item.id,
-                    x: item.x,
-                    y: item.y,
+                    x: liveX,
+                    y: liveY,
                     flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.flip ? 1 : 0),
                     material: Number(next.productIndex)
                 });
@@ -28197,12 +28765,16 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
             this._log(`▶ تشغيل ${item.name}: ${next.name}`);
         } else if (uw.NetUtils?.enqueue) {
+            const liveX = Number(sd.x ?? mo.grid_x ?? item.x);
+            const liveY = Number(sd.y ?? mo.grid_y ?? item.y);
+            item.x = liveX;
+            item.y = liveY;
             reqMats.forEach((rm, slotIdx) => {
                 uw.NetUtils.enqueue('refill_object.save_data', {
                     unique_id: mo.map_unique_id,
                     id: item.id,
-                    x: item.x,
-                    y: item.y,
+                    x: liveX,
+                    y: liveY,
                     raw_material: Number(rm.id),
                     startTime_log: Date.now()
                 });
@@ -28265,10 +28837,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         sched.__lastFeed = now;
 
         if (uw.NetUtils?.enqueue) {
+            const liveX = Number(sd.x ?? mo.grid_x ?? item.x);
+            const liveY = Number(sd.y ?? mo.grid_y ?? item.y);
+            item.x = liveX;
+            item.y = liveY;
             uw.NetUtils.enqueue('feed_object.save_data', {
                 id: item.id,
-                x: item.x,
-                y: item.y,
+                x: liveX,
+                y: liveY,
                 flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.flip ? 1 : 0),
                 material: matId,
                 material_id: matId
@@ -30921,7 +31497,59 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 border-radius: 6px !important;
                 padding: 1px 6px !important;
                 font-size: 10.5px !important;
+                font-weight: 800 !important;
                 line-height: 1.3 !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-1 {
+                border-inline-start: 4px solid #3b82f6 !important;
+                border-color: rgba(59, 130, 246, 0.45) !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-1.is-current {
+                border-color: #facc15 !important;
+                border-inline-start: 4px solid #3b82f6 !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-1 .sf-qd-stage-head {
+                background: linear-gradient(135deg, rgba(59, 130, 246, 0.16), #0f172a) !important;
+                border-bottom-color: rgba(59, 130, 246, 0.35) !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-1 .sf-qd-chain-tag {
+                background: rgba(59, 130, 246, 0.22) !important;
+                color: #93c5fd !important;
+                border-color: rgba(59, 130, 246, 0.55) !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-2 {
+                border-inline-start: 4px solid #10b981 !important;
+                border-color: rgba(16, 185, 129, 0.45) !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-2.is-current {
+                border-color: #facc15 !important;
+                border-inline-start: 4px solid #10b981 !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-2 .sf-qd-stage-head {
+                background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), #0f172a) !important;
+                border-bottom-color: rgba(16, 185, 129, 0.35) !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-2 .sf-qd-chain-tag {
+                background: rgba(16, 185, 129, 0.22) !important;
+                color: #6ee7b7 !important;
+                border-color: rgba(16, 185, 129, 0.55) !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-3 {
+                border-inline-start: 4px solid #a855f7 !important;
+                border-color: rgba(168, 85, 247, 0.45) !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-3.is-current {
+                border-color: #facc15 !important;
+                border-inline-start: 4px solid #a855f7 !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-3 .sf-qd-stage-head {
+                background: linear-gradient(135deg, rgba(168, 85, 247, 0.16), #0f172a) !important;
+                border-bottom-color: rgba(168, 85, 247, 0.35) !important;
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-3 .sf-qd-chain-tag {
+                background: rgba(168, 85, 247, 0.22) !important;
+                color: #d8b4fe !important;
+                border-color: rgba(168, 85, 247, 0.55) !important;
             }
             #sf-quest-drawer .sf-qd-stage-status {
                 display: inline-flex !important;
@@ -31976,22 +32604,23 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
         } catch (e) {}
 
-        // Order chains so the focused chain (if inside HoneymoonSonataTask) appears first
-        let chains = model.configLists.slice();
+        // Order chains so the focused chain (if inside HoneymoonSonataTask) appears first while keeping stable track indices
+        const trackNames = ['المسار الأول', 'المسار الثاني', 'المسار الثالث'];
+        let chains = model.configLists.map((cfg, origIdx) => ({ cfg, trackIndex: origIdx + 1 }));
         if (taskId > 0) {
             chains.sort((a, b) => {
-                const hasA = Array.isArray(a.ids) && a.ids.includes(taskId) ? 0 : 1;
-                const hasB = Array.isArray(b.ids) && b.ids.includes(taskId) ? 0 : 1;
+                const hasA = Array.isArray(a.cfg?.ids) && a.cfg.ids.includes(taskId) ? 0 : 1;
+                const hasB = Array.isArray(b.cfg?.ids) && b.cfg.ids.includes(taskId) ? 0 : 1;
                 return hasA - hasB;
             });
         }
 
-        chains.forEach((cfg, chainIdx) => {
+        chains.forEach(({ cfg, trackIndex }) => {
             const ids = Array.isArray(cfg.ids) ? cfg.ids : [];
             const isAllFinished = Boolean(gf.taskModel?.checkCompleteMission?.(cfg.storyName));
             const curTaskId = Number(model.getTaskId?.(cfg.storyName) || -1);
             const curIdx = curTaskId > 0 ? ids.indexOf(curTaskId) : -1;
-            const chainLabel = chains.length > 1 ? `مسار ${chainIdx + 1}` : '';
+            const chainLabel = chains.length > 1 ? (trackNames[trackIndex - 1] || `المسار ${trackIndex}`) : '';
 
             this._collectStoryTypeGrandPrizes(cfg.storyName, null, grandPrizes);
             if (cfg.reward || cfg.final_reward) {
@@ -32002,7 +32631,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 let status = 'upcoming';
                 if (isAllFinished || (curIdx >= 0 && idx < curIdx)) status = 'completed';
                 else if (curIdx >= 0 && idx === curIdx) status = 'current';
-                const built = this._buildStoryStage(Number(sid), idx + 1, ids.length, status, chainLabel);
+                const built = this._buildStoryStage(Number(sid), idx + 1, ids.length, status, chainLabel, chains.length > 1 ? trackIndex : 0);
                 if (built) stages.push(built);
             });
         });
@@ -32080,7 +32709,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 let status = 'upcoming';
                 if (isPartDone || (curIdx >= 0 && idx < curIdx)) status = 'completed';
                 else if (curIdx >= 0 && idx === curIdx) status = 'current';
-                const built = this._buildStoryStage(Number(sid), idx + 1, ids.length, status, chainLabel);
+                const built = this._buildStoryStage(Number(sid), idx + 1, ids.length, status, chainLabel, partTypes.length > 1 ? partIdx + 1 : 0);
                 if (built) stages.push(built);
             });
         });
@@ -32162,7 +32791,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         const activeTasks = Array.isArray(model.activeTasks) ? model.activeTasks : [];
         activeTasks.forEach((tid, idx) => {
-            const st = this._buildStoryStage(Number(tid), idx + 1, activeTasks.length, 'current', 'المهام');
+            const st = this._buildStoryStage(Number(tid), idx + 1, activeTasks.length, 'current', 'المهام', 1);
             if (st) stages.push(st);
         });
 
@@ -32177,6 +32806,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     stageId: `bs_order_${idx}`,
                     label: `طلب توصيل ${idx + 1}`,
                     chainLabel: 'طلبات التوصيل',
+                    trackIndex: 2,
                     status: ord.finish ? 'completed' : 'current',
                     items: [builtItem]
                 });
@@ -32389,7 +33019,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         return stages;
     }
 
-    _buildStoryStage(taskId, stepNum, totalSteps, status, chainLabel) {
+    _buildStoryStage(taskId, stepNum, totalSteps, status, chainLabel, trackIndex = 0) {
         const uw = this._uw();
         const gf = this._gf();
         const Config = uw.Config;
@@ -32418,6 +33048,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             stageId: taskId,
             label: totalSteps > 1 ? `المرحلة ${stepNum}/${totalSteps}${storyData.attributes?.title ? ' — ' + storyData.attributes.title : ''}` : stageTitle,
             chainLabel: chainLabel || '',
+            trackIndex: Number(trackIndex) || 0,
             status,
             items,
             rewards
@@ -33226,7 +33857,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 renderedCount++;
 
                 const stageDiv = document.createElement('div');
-                stageDiv.className = `sf-qd-stage is-${st.status}`;
+                const trackCls = st.trackIndex > 0 ? ` sf-qd-track-${((st.trackIndex - 1) % 3) + 1}` : '';
+                stageDiv.className = `sf-qd-stage is-${st.status}${trackCls}`;
                 const statusTxt = st.status === 'current'
                     ? '🔥 المرحلة الحالية الآن'
                     : st.status === 'completed'
