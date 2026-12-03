@@ -29586,6 +29586,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._filterMode = 'upcoming'; // 'upcoming' | 'all' | 'missing' | 'summary'
         this._imgCache = Object.create(null);
         this._machineCache = Object.create(null);
+        this._cooldownHooksBound = false;
+        this._inlinePreview = {
+            soilfairy: { all: false, hidden: new Set(), slots: new Set() },
+            decoratearea: { all: false, hidden: new Set(), slots: new Set() },
+            decoratemascot: { all: false, hidden: new Set(), slots: new Set() }
+        };
 
         // DOM references
         this._ctxBtn = null;
@@ -30477,7 +30483,327 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
         } catch (e) {}
 
+        this._hookCooldownSlotRenderers();
         this._hooksBound = true;
+    }
+
+    _getInlineCooldownKind(clsName, view) {
+        if (clsName === 'SoilFairyView' || view?.soilFairyModel) return 'soilfairy';
+        if (clsName === 'DecorateAreaOrderView') return 'decoratearea';
+        if (clsName === 'DecorateMascotOrderView' || clsName === 'DecorateMascotView') return 'decoratemascot';
+        return '';
+    }
+
+    _isSlotPreviewOn(kind, slotKey) {
+        const st = this._inlinePreview?.[kind];
+        if (!st) return false;
+        return st.all ? !st.hidden.has(slotKey) : st.slots.has(slotKey);
+    }
+
+    _toggleSlotPreview(kind, slotKey) {
+        const st = this._inlinePreview?.[kind];
+        if (!st) return;
+        if (st.all) {
+            if (st.hidden.has(slotKey)) st.hidden.delete(slotKey);
+            else st.hidden.add(slotKey);
+        } else {
+            if (st.slots.has(slotKey)) st.slots.delete(slotKey);
+            else st.slots.add(slotKey);
+        }
+    }
+
+    _toggleAllPreview(kind) {
+        const st = this._inlinePreview?.[kind];
+        if (!st) return;
+        st.all = !st.all;
+        st.hidden.clear();
+        if (!st.all) st.slots.clear();
+    }
+
+    _resetPreviewState(kind) {
+        const st = this._inlinePreview?.[kind];
+        if (!st) return;
+        st.all = false;
+        st.hidden.clear();
+        st.slots.clear();
+    }
+
+    _syncEgretPerOrderBtn(host, visible, previewOn, bounds, onTap) {
+        const uw = this._uw();
+        if (!host || !uw.egret?.Sprite) return;
+        let btn = host.__sfPerOrderBtn;
+        if (!visible) {
+            if (btn) btn.visible = false;
+            return;
+        }
+        if (!btn || btn.parent !== host) {
+            if (btn && btn.parent) {
+                try { btn.parent.removeChild(btn); } catch (e) {}
+            }
+            btn = new uw.egret.Sprite();
+            btn.name = 'sf_quest_per_order_btn';
+            btn.touchEnabled = true;
+            btn.touchChildren = false;
+            const bg = new uw.egret.Shape();
+            const tf = new uw.egret.TextField();
+            tf.size = 13;
+            tf.bold = true;
+            tf.textColor = 0xffffff;
+            tf.textAlign = uw.egret.HorizontalAlign.CENTER;
+            tf.verticalAlign = uw.egret.VerticalAlign.MIDDLE;
+            tf.touchEnabled = false;
+            btn.addChild(bg);
+            btn.addChild(tf);
+            btn.__sfBg = bg;
+            btn.__sfTf = tf;
+            if (uw.mouse && typeof uw.mouse.setButtonMode === 'function') {
+                try { uw.mouse.setButtonMode(btn, true); } catch (e) {}
+            }
+            btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, (ev) => {
+                try {
+                    ev?.stopPropagation?.();
+                    ev?.stopImmediatePropagation?.();
+                } catch (e) {}
+                if (typeof btn.__sfTapHandler === 'function') btn.__sfTapHandler();
+            }, host);
+            host.addChild(btn);
+            host.__sfPerOrderBtn = btn;
+        }
+        btn.__sfTapHandler = onTap;
+        const w = bounds.w || 134;
+        const h = bounds.h || 28;
+        btn.x = bounds.x;
+        btn.y = bounds.y;
+        btn.width = w;
+        btn.height = h;
+        btn.visible = true;
+        btn.touchEnabled = true;
+        btn.__sfTf.width = w;
+        btn.__sfTf.height = h;
+        btn.__sfTf.text = previewOn ? '🔒 إخفاء' : '👁️ كشف الطلب';
+        const g = btn.__sfBg.graphics;
+        g.clear();
+        g.lineStyle(1.5, 0xfde047, 0.95);
+        g.beginFill(previewOn ? 0x0f766e : 0x0284c7, 0.96);
+        g.drawRoundRect(0, 0, w, h, 14);
+        g.endFill();
+        if (typeof host.setChildIndex === 'function' && host.numChildren > 0) {
+            try { host.setChildIndex(btn, host.numChildren - 1); } catch (e) {}
+        }
+    }
+
+    _hookCooldownSlotRenderers() {
+        const uw = this._uw();
+        const self = this;
+        const resolveCls = (name) => uw[name] || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(name));
+        let allBound = true;
+
+        // 1. SoilFairyView2Item ("جنية تربة الكريسماس" order slots)
+        const SFItem = resolveCls('SoilFairyView2Item');
+        if (SFItem?.prototype) {
+            if (!SFItem.prototype.__sfCooldownHooked) {
+                SFItem.prototype.__sfCooldownHooked = true;
+                const origDataChanged = SFItem.prototype.dataChanged;
+                if (typeof origDataChanged === 'function') {
+                    SFItem.prototype.dataChanged = function(...args) {
+                        const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                        const d = this.data;
+                        if (d && Array.isArray(d.input)) {
+                            for (let idx = 0; idx < d.input.length; idx++) {
+                                const parts = String(d.input[idx]).split(':');
+                                if (parts.length > 2) d.input[idx] = `${parts[0]}:${parts[1]}`;
+                            }
+                        }
+                        const realStart = Number(d?.start_time || 0);
+                        const realLock = Number(d?.lock_time || 0);
+                        const orderId = Number(d?.id || 0);
+                        const isServerLocked = Boolean(d && realStart === 0 && realLock > nowTs);
+                        const previewOn = isServerLocked && self._isSlotPreviewOn('soilfairy', orderId);
+
+                        if (previewOn) {
+                            try {
+                                d.lock_time = 0;
+                                origDataChanged.apply(this, args);
+                            } finally {
+                                if (d) d.lock_time = realLock;
+                            }
+                            this.lockTime = realLock;
+                            try { uw.App?.TimerManager?.remove?.(this.onTimer, this); } catch (e) {}
+                            if (this.btnMake) {
+                                this.btnMake.enabled = false;
+                                this.btnMake.touchEnabled = false;
+                                try { uw.App?.EffectUtils?.setDisplayObjectGray?.(this.btnMake); } catch (e) {}
+                            }
+                            if (this.btnRef) this.btnRef.visible = false;
+                            if (this.btnSkipTime) this.btnSkipTime.visible = false;
+                        } else {
+                            origDataChanged.apply(this, args);
+                            if (this.btnMake && !isServerLocked) {
+                                this.btnMake.touchEnabled = Boolean(this.btnMake.enabled);
+                            }
+                        }
+
+                        self._syncEgretPerOrderBtn(this, isServerLocked, previewOn, { x: 445, y: 8, w: 134, h: 28 }, () => {
+                            self._toggleSlotPreview('soilfairy', orderId);
+                            this.dataChanged();
+                            if (self._currentView && self._ctxBtn && self._ctxBtn.style.display !== 'none') {
+                                self._updateQuickCtxButton(self._currentView, self._getViewClassName(self._currentView));
+                            }
+                        });
+                    };
+                }
+                const origOnTimer = SFItem.prototype.onTimer;
+                if (typeof origOnTimer === 'function') {
+                    SFItem.prototype.onTimer = function(...args) {
+                        const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                        const d = this.data;
+                        if (d && Number(d.start_time || 0) === 0 && Number(d.lock_time || 0) > nowTs && self._isSlotPreviewOn('soilfairy', Number(d.id || 0))) {
+                            try { uw.App?.TimerManager?.remove?.(this.onTimer, this); } catch (e) {}
+                            return;
+                        }
+                        return origOnTimer.apply(this, args);
+                    };
+                }
+            }
+        } else {
+            allBound = false;
+        }
+
+        // 2. DecorateAreaOrderView (similar NPC order slots with cd cooldown)
+        const DAView = resolveCls('DecorateAreaOrderView');
+        if (DAView?.prototype) {
+            if (!DAView.prototype.__sfCooldownHooked) {
+                DAView.prototype.__sfCooldownHooked = true;
+                const origUpdateOper = DAView.prototype.updateOperState;
+                if (typeof origUpdateOper === 'function') {
+                    DAView.prototype.updateOperState = function(...args) {
+                        origUpdateOper.apply(this, args);
+                        const t = this.currOrder;
+                        const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                        const slotKey = Number(this.currSlot ?? -1);
+                        const isServerLocked = Boolean(t && Number(t.cd || 0) > nowTs);
+                        const previewOn = isServerLocked && self._isSlotPreviewOn('decoratearea', slotKey);
+                        if (previewOn) {
+                            if (this.lockGroup) this.lockGroup.visible = false;
+                            if (this.cdGroup) this.cdGroup.visible = false;
+                            if (this.sendBtn) this.sendBtn.visible = false;
+                            if (this.rcBtnGroup) this.rcBtnGroup.visible = true;
+                        }
+                        self._syncEgretPerOrderBtn(this, isServerLocked, previewOn, { x: 640, y: 98, w: 132, h: 28 }, () => {
+                            self._toggleSlotPreview('decoratearea', slotKey);
+                            this.updateOperState();
+                            if (self._currentView && self._ctxBtn && self._ctxBtn.style.display !== 'none') {
+                                self._updateQuickCtxButton(self._currentView, self._getViewClassName(self._currentView));
+                            }
+                        });
+                    };
+                }
+                const origRunTimer = DAView.prototype.runTimer;
+                if (typeof origRunTimer === 'function') {
+                    DAView.prototype.runTimer = function(...args) {
+                        origRunTimer.apply(this, args);
+                        const t = this.currOrder;
+                        const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                        if (t && Number(t.cd || 0) > nowTs && self._isSlotPreviewOn('decoratearea', Number(this.currSlot ?? -1))) {
+                            if (this.lockGroup) this.lockGroup.visible = false;
+                            if (this.cdGroup) this.cdGroup.visible = false;
+                        }
+                    };
+                }
+            }
+        } else {
+            allBound = false;
+        }
+
+        // 3. DecorateMascotOrderItem (similar train order slots with lock cooldown)
+        const DMItem = resolveCls('DecorateMascotOrderItem');
+        if (DMItem?.prototype) {
+            if (!DMItem.prototype.__sfCooldownHooked) {
+                DMItem.prototype.__sfCooldownHooked = true;
+                const origUpdateView = DMItem.prototype.updateView;
+                if (typeof origUpdateView === 'function') {
+                    DMItem.prototype.updateView = function(...args) {
+                        const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                        const d = this.data;
+                        const realLock = Number(d?.lock || 0);
+                        const isServerLocked = Boolean(d && d.finish && d.finish.length >= (d.item?.length || 0) && realLock > nowTs);
+                        const slotKey = Number(d?.id ?? this.itemIndex ?? 0);
+                        const previewOn = isServerLocked && self._isSlotPreviewOn('decoratemascot', slotKey);
+                        if (previewOn) {
+                            try {
+                                d.lock = 0;
+                                origUpdateView.apply(this, args);
+                            } finally {
+                                if (d) d.lock = realLock;
+                            }
+                            try { uw.App?.TimerManager?.remove?.(this.onTimer, this); } catch (e) {}
+                            if (this.list) {
+                                this.list.touchChildren = false;
+                                if (typeof this.onClaimReward === 'function') {
+                                    try { this.list.removeEventListener(uw.egret.TouchEvent.TOUCH_TAP, this.onClaimReward, this); } catch (e) {}
+                                }
+                            }
+                        } else {
+                            origUpdateView.apply(this, args);
+                        }
+                        self._syncEgretPerOrderBtn(this, isServerLocked, previewOn, { x: 12, y: 8, w: 126, h: 26 }, () => {
+                            self._toggleSlotPreview('decoratemascot', slotKey);
+                            this.updateView();
+                            if (self._currentView && self._ctxBtn && self._ctxBtn.style.display !== 'none') {
+                                self._updateQuickCtxButton(self._currentView, self._getViewClassName(self._currentView));
+                            }
+                        });
+                    };
+                }
+                const origDmTimer = DMItem.prototype.onTimer;
+                if (typeof origDmTimer === 'function') {
+                    DMItem.prototype.onTimer = function(...args) {
+                        const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                        const d = this.data;
+                        if (d && Number(d.lock || 0) > nowTs && self._isSlotPreviewOn('decoratemascot', Number(d.id ?? this.itemIndex ?? 0))) {
+                            try { uw.App?.TimerManager?.remove?.(this.onTimer, this); } catch (e) {}
+                            return;
+                        }
+                        return origDmTimer.apply(this, args);
+                    };
+                }
+            }
+        } else {
+            allBound = false;
+        }
+
+        this._cooldownHooksBound = allBound;
+    }
+
+    _toggleInlineAllOrders(view, clsName, inlineKind) {
+        if (!view || !inlineKind) return;
+        this._hookCooldownSlotRenderers();
+        this._toggleAllPreview(inlineKind);
+
+        if (inlineKind === 'soilfairy') {
+            if (view.tab && view.tab.selectedValue !== 1) {
+                view.tab.selectedValue = 1;
+                if (typeof view.onTabChanged === 'function') view.onTabChanged();
+            } else if (typeof view.updatePage2 === 'function') {
+                view.updatePage2();
+            }
+            try { view.page2?.order1?.dataChanged?.(); } catch (e) {}
+            try { view.page2?.order2?.dataChanged?.(); } catch (e) {}
+        } else if (inlineKind === 'decoratearea') {
+            try { view.updateOperState?.(); } catch (e) {}
+        } else if (inlineKind === 'decoratemascot') {
+            if (clsName === 'DecorateMascotView' && typeof view.onOrderClick === 'function') {
+                view.onOrderClick();
+            } else {
+                try { view.updateTrain?.(); } catch (e) {}
+                for (const key of ['order1', 'order2', 'order3']) {
+                    try { view[key]?.updateView?.(); } catch (e) {}
+                }
+            }
+        }
+
+        this._updateQuickCtxButton(view, clsName);
+        this._positionCtxButton(view);
     }
 
     _scheduleActiveRefresh() {
@@ -30591,6 +30917,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const clsName = this._getViewClassName(view);
             if (this._isExcludedView(view, clsName)) return;
             if (!this._canHaveQuestContext(view, clsName)) return;
+            if (!this._cooldownHooksBound && this._getInlineCooldownKind(clsName, view)) {
+                this._hookCooldownSlotRenderers();
+            }
 
             // Attach one-time stage removal listener so closing without close() still cleans up
             const uw = this._uw();
@@ -30627,7 +30956,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (this._inCloseHandler) return;
         this._inCloseHandler = true;
         try {
+            const closedCls = this._getViewClassName(view);
+            const closedKind = this._getInlineCooldownKind(closedCls, view);
             this._activeViews = this._activeViews.filter(v => v && v !== view && v.stage && v.visible);
+            if (closedKind && !this._activeViews.some(v => this._getInlineCooldownKind(this._getViewClassName(v), v) === closedKind)) {
+                this._resetPreviewState(closedKind);
+            }
             if (this._currentView === view || !this._currentView || !this._currentView.stage) {
                 const nextTop = this._activeViews[this._activeViews.length - 1] || null;
                 if (nextTop) {
@@ -32322,6 +32656,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (!this._currentView) return;
+            const clsName = this._getViewClassName(this._currentView);
+            const inlineKind = this._getInlineCooldownKind(clsName, this._currentView);
+            if (inlineKind) {
+                this._toggleInlineAllOrders(this._currentView, clsName, inlineKind);
+                return;
+            }
             this.openDrawer();
         });
         document.body.appendChild(btn);
@@ -32342,27 +32682,49 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             return;
         }
 
-        lbl.textContent = '📋 الطلبات القادمة';
-        if (clsName === 'SoilFairyView' || view?.soilFairyModel) {
-            try {
-                const uw = this._uw();
-                const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-                const m = view?.soilFairyModel || this._gf()?.soilFairyModel;
-                const orders = m?.sfData?.order || {};
-                let cnt = 0;
-                for (const k in orders) {
-                    const ord = orders[k];
-                    if (!ord || Number(ord.start_time || 0) > 0 || Number(ord.lock_time || 0) > nowTs) continue;
-                    if (Array.isArray(ord.input)) {
-                        const uniq = new Set(ord.input.map(x => Number(String(x).split(':')[0])).filter(Boolean));
-                        cnt += uniq.size;
+        const inlineKind = this._getInlineCooldownKind(clsName, view);
+        if (inlineKind) {
+            const uw = this._uw();
+            const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+            const allOn = Boolean(this._inlinePreview?.[inlineKind]?.all);
+            lbl.textContent = allOn ? '🔒 إخفاء الكل' : '🔓 لكل الطلبات';
+            badge.className = 'sf-qctx-badge ok';
+            if (inlineKind === 'soilfairy') {
+                try {
+                    const m = view?.soilFairyModel || this._gf()?.soilFairyModel;
+                    const orders = m?.sfData?.order || {};
+                    let lockedCount = 0;
+                    let activeCount = 0;
+                    for (const k in orders) {
+                        const ord = orders[k];
+                        if (!ord) continue;
+                        if (Number(ord.start_time || 0) === 0 && Number(ord.lock_time || 0) > nowTs) lockedCount++;
+                        else if (Number(ord.start_time || 0) === 0) activeCount++;
                     }
-                }
-                badge.className = 'sf-qctx-badge ok';
-                badge.textContent = cnt > 0 ? `${cnt} طلب` : 'عرض الكل';
-                return;
-            } catch (e) {}
+                    badge.textContent = allOn ? 'مكشوف' : (lockedCount > 0 ? `${lockedCount} مقفل` : `${activeCount} متاح`);
+                    return;
+                } catch (e) {}
+            } else if (inlineKind === 'decoratearea') {
+                try {
+                    const m = view?.myModel || this._gf()?.decorateAreaController?.myModel;
+                    const lockedCount = (m?.orderData || []).filter(o => o && Number(o.cd || 0) > nowTs).length;
+                    badge.textContent = allOn ? 'مكشوف' : (lockedCount > 0 ? `${lockedCount} مقفل` : 'متاح');
+                    return;
+                } catch (e) {}
+            } else if (inlineKind === 'decoratemascot') {
+                try {
+                    const m = view?.myModel || this._gf()?.decorateMascotController?.myModel;
+                    const orders = Object.values(m?.orderData || {});
+                    const lockedCount = orders.filter(o => o && o.finish && o.finish.length >= (o.item?.length || 0) && Number(o.lock || 0) > nowTs).length;
+                    badge.textContent = allOn ? 'مكشوف' : (lockedCount > 0 ? `${lockedCount} مقفل` : 'متاح');
+                    return;
+                } catch (e) {}
+            }
+            badge.textContent = allOn ? 'مكشوف' : 'عرض الكل';
+            return;
         }
+
+        lbl.textContent = '📋 الطلبات القادمة';
         // Show requirement count for current taskId without checking Barn inventory
         try {
             const uw = this._uw();
