@@ -29390,33 +29390,36 @@ window.SF = window.SF || {};
 SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.ModuleBase {
     constructor() {
         super('production_scheduler', 'جدولة الإنتاج', '🏭');
+
         this.items = [];
+        this.itemsByKey = new Map();
         this.schedules = {};
-        this.favorites = {};
-        this.shopQueues = {};
-        this.loopTimer = null;
-        this.syncTimer = null;
-        this.autoInitTimer = null;
-        this._shopTimer = null;
-        this._eventDebounceTimers = new Map();
-        this._nativeEventsHooked = false;
-        this.loopSpeed = 3000;
         this.activeTab = 'machines';
         this.activeFilter = 'all';
-        this.activeMachineKey = null;
-        this.activeShopId = 'BeautyShop';
-        this.searchMachine = '';
-        this.searchAnimal = '';
-        this.searchShop = '';
-        this._checkBusy = false;
+        this.searchText = '';
+
+        this._moToKey = new WeakMap();
+        this._keyToMo = new Map();
         this._canvasBadges = new Map();
-        this._uidToKey = new Map();
+        this._domRows = new Map();
+        this._itemTimers = new Map();
+        this._debounceTimers = new Map();
+        this._lastActionAt = new Map();
+
         this._storageLoaded = false;
         this._loadedUid = null;
-        this._farmLifecycleHooked = false;
-        this._lastCheckTime = 0;
-        this._lastProcessTime = {};
-        this.selectedAnimals = new Set();
+        this._internalAction = false;
+        this._hooksInstalled = false;
+        this._dealMsgHooked = false;
+        this._lifecycleHooked = false;
+        this._renderToken = 0;
+
+        this._injectStyles();
+        this._bootstrap();
+    }
+
+    _uw() {
+        return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     }
 
     _getAccountUid() {
@@ -29429,97 +29432,40 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         return fallback ? String(fallback) : 'default';
     }
 
-    _getScheduleStorageKey(uid = this._getAccountUid()) {
+    _getSceneId(mo = null) {
+        const uw = this._uw();
+        const sdScene = mo?.serverData?.sceneId;
+        if (sdScene !== undefined && sdScene !== null && sdScene !== '') return Number(sdScene) || 0;
+        return Number(uw.GF?.loginModel?.AppData?.scene_select ?? 0) || 0;
+    }
+
+    _getStorageKey(uid = this._getAccountUid()) {
+        return `sf_ps_v2_${uid || 'default'}`;
+    }
+
+    _getLegacyStorageKey(uid = this._getAccountUid()) {
         return `sf_ps_schedules_${uid || 'default'}`;
     }
 
+    _getPersistentId(sd) {
+        if (!sd || typeof sd !== 'object') return '';
+        const raw = sd.objectId ?? sd.uid ?? sd.guid ?? sd.wid ?? '';
+        if (raw === undefined || raw === null || raw === '') return '';
+        const str = String(raw);
+        if (/^u\d+$/.test(str)) return '';
+        return str;
+    }
+
     _getMoKey(mo) {
-        const sd = mo?.serverData || {};
-        const cfgId = Number(mo?.id || mo?.configData?.id || sd?.id || 0);
-        const persistentId = sd.objectId ?? sd.uid ?? sd.wid ?? sd.guid;
-        if (persistentId !== undefined && persistentId !== null && persistentId !== '') {
-            return `${cfgId}_${persistentId}`;
-        }
-        const x = Number(sd.x ?? mo?.grid_x ?? 0);
-        const y = Number(sd.y ?? mo?.grid_y ?? 0);
-        return `${cfgId}_xy_${x}_${y}`;
-    }
-
-    _isScheduleActiveEntry(s) {
-        if (!s || typeof s !== 'object' || !s.running) return false;
-        if (Array.isArray(s.queue)) {
-            return s.queue.some(q => q && (Number(q.target) === 0 || (Number(q.done) || 0) < Number(q.target)));
-        }
-        const targetCycles = Number(s.targetCycles) || 0;
-        const completedCycles = Number(s.completedCycles) || 0;
-        return targetCycles === 0 || completedCycles < targetCycles;
-    }
-
-    _loadStorage(forceReload = false) {
-        const uid = this._getAccountUid();
-        if (!forceReload && this._storageLoaded && this._loadedUid === uid) return;
-        this._storageLoaded = true;
-        this._loadedUid = uid;
-
-        let loaded = null;
-        try {
-            const raw = localStorage.getItem(this._getScheduleStorageKey(uid));
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed && typeof parsed === 'object') loaded = parsed;
-            }
-        } catch (e) {}
-
-        // ترحيل لمرة واحدة من التخزين القديم إذا لم يوجد مفتاح الحساب في localStorage
-        if (!loaded && SF.StorageManager) {
-            const legacy = SF.StorageManager.get('sf-production-schedules', {}) || {};
-            if (legacy && typeof legacy === 'object' && Object.keys(legacy).length > 0) {
-                loaded = legacy;
-            }
-        }
-
-        const nextSchedules = {};
-        if (loaded && typeof loaded === 'object') {
-            Object.keys(loaded).forEach(rawKey => {
-                const s = loaded[rawKey];
-                if (!s || typeof s !== 'object') return;
-                const copy = Object.assign({}, s);
-                delete copy.__timer;
-                delete copy.__lastCollect;
-                delete copy.__lastFeed;
-                delete copy.__lastRefill;
-                let schedKey = copy.key || (rawKey.includes('::') ? rawKey.split('::').slice(1).join('::') : rawKey);
-                // Heal legacy ephemeral map_unique_id keys (e.g. "2001_u42") to deterministic coordinate keys
-                if (/^\d+_u\d+$/.test(schedKey) && copy.x !== undefined && copy.y !== undefined) {
-                    const cId = Number(copy.id || schedKey.split('_')[0] || 0);
-                    if (cId > 0) schedKey = `${cId}_xy_${Number(copy.x)}_${Number(copy.y)}`;
-                }
-                if (typeof copy.objectId === 'string' && /^u\d+$/.test(copy.objectId)) {
-                    delete copy.objectId;
-                }
-                copy.key = schedKey;
-                if (this._isScheduleActiveEntry(copy)) {
-                    copy.running = true;
-                    nextSchedules[schedKey] = copy;
-                }
-            });
-        }
-        this.schedules = nextSchedules;
-
-        if (SF.StorageManager) {
-            this.favorites = SF.StorageManager.get('sf-ps-favorites', {}) || {};
-            this.shopQueues = SF.StorageManager.get('sf-shop-queues', {}) || {};
-            Object.keys(this.shopQueues).forEach(k => {
-                const sq = this.shopQueues[k];
-                if (sq && typeof sq === 'object') {
-                    sq.running = false;
-                }
-            });
-        }
-    }
-
-    _uw() {
-        return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        if (!mo) return '';
+        const sd = mo.serverData || {};
+        const sceneId = this._getSceneId(mo);
+        const cfgId = Number(mo.id || mo.configData?.id || sd.id || 0);
+        const pid = this._getPersistentId(sd);
+        if (pid) return `${sceneId}_${cfgId}_${pid}`;
+        const x = Number(sd.x ?? mo.grid_x ?? 0);
+        const y = Number(sd.y ?? mo.grid_y ?? 0);
+        return `${sceneId}_${cfgId}_xy_${x}_${y}`;
     }
 
     _norm(text) {
@@ -29531,62 +29477,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .toLowerCase();
     }
 
-    _save() {
-        if (!this._storageLoaded) return; // تجنب الكتابة فوق بيانات محفوظة قبل تحميلها
-        const uid = this._getAccountUid();
-        const storageKey = this._getScheduleStorageKey(uid);
-        const activePersisted = {};
-        const cleanSchedules = {};
-
-        for (const k of Object.keys(this.schedules)) {
-            const s = this.schedules[k];
-            if (!s || typeof s !== 'object') continue;
-            const copy = Object.assign({}, s);
-            delete copy.__timer;
-            delete copy.__lastCollect;
-            delete copy.__lastFeed;
-            delete copy.__lastRefill;
-
-            if (this._isScheduleActiveEntry(copy)) {
-                const itemMeta = this.items.find(i => i.key === k);
-                copy.uid = uid;
-                copy.key = k;
-                copy.id = copy.id || itemMeta?.id || Number(k.split('_')[0]) || 0;
-                copy.objectId = itemMeta?.objectId || copy.objectId || itemMeta?.uid || k;
-                if (itemMeta) {
-                    copy.x = itemMeta.x;
-                    copy.y = itemMeta.y;
-                }
-                activePersisted[`${uid}::${k}`] = copy;
-                cleanSchedules[k] = copy;
-            }
-        }
-
-        try {
-            if (Object.keys(activePersisted).length > 0) {
-                localStorage.setItem(storageKey, JSON.stringify(activePersisted));
-            } else {
-                localStorage.removeItem(storageKey);
-            }
-        } catch (e) {}
-
-        if (SF.StorageManager) {
-            SF.StorageManager.set('sf-production-schedules', cleanSchedules);
-            SF.StorageManager.set('sf-ps-favorites', this.favorites);
-            SF.StorageManager.set('sf-shop-queues', this.shopQueues || {});
-        }
-    }
-
-    _log(msg) {
-        console.log(`[Scheduler] ${msg}`);
-    }
-
     _getStock(itemId) {
         const lm = this._uw().GF?.loginModel;
-        if (!lm || !itemId) return 0;
+        const id = Number(itemId) || 0;
+        if (!lm || !id) return 0;
         try {
             if (typeof lm.getStorageQtyById === 'function') {
-                return Math.max(0, Number(lm.getStorageQtyById(Number(itemId))) || 0);
+                return Math.max(0, Number(lm.getStorageQtyById(id)) || 0);
             }
         } catch (e) {}
         return 0;
@@ -29594,205 +29491,587 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
     _getItemName(id, fallback = '') {
         const uw = this._uw();
+        const numId = Number(id) || 0;
         try {
             if (uw.Config?.Store_GetName) {
-                const n = uw.Config.Store_GetName(Number(id));
+                const n = uw.Config.Store_GetName(numId);
                 if (n) return n;
             }
             if (uw.Config?.Store_GetItemData) {
-                const d = uw.Config.Store_GetItemData(Number(id));
+                const d = uw.Config.Store_GetItemData(numId);
                 if (d?.name) return d.name;
             }
         } catch (e) {}
-        return fallback || ('عنصر #' + id);
+        return fallback || `#${numId}`;
     }
 
-    _getItemIcon(id) {
+    _toast(msg) {
         const uw = this._uw();
         try {
-            const d = uw.Config?.Store_GetItemData?.(Number(id));
-            if (d?.url) {
-                return `https://farm-cdn-cf-two.centurygame.com/static/v3/resource/assets/Module/images_75/${d.url}.webp`;
+            if (typeof uw.toast === 'function') {
+                uw.toast(msg);
+                return;
             }
         } catch (e) {}
-        return '';
+        let box = document.getElementById('sf-ps-toast');
+        if (!box && document.body) {
+            box = document.createElement('div');
+            box.id = 'sf-ps-toast';
+            document.body.appendChild(box);
+        }
+        if (!box) return;
+        box.textContent = msg;
+        box.style.display = 'block';
+        clearTimeout(this._toastTimer);
+        this._toastTimer = setTimeout(() => {
+            if (box) box.style.display = 'none';
+        }, 2600);
     }
 
-    render() {
-        return `
-        <div class="sf-card" style="padding:18px;display:flex;flex-direction:column;height:100%;box-sizing:border-box;direction:rtl;">
-            <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-                <button id="sf-ps-tab-machines" class="sf-btn" style="flex:1;min-width:110px;background:#3498db;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#fff;box-shadow:0 0 10px rgba(52,152,219,0.45);">⚙️ الآلات</button>
-                <button id="sf-ps-tab-animals" class="sf-btn" style="flex:1;min-width:110px;background:#333;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#bbb;">🐄 الحيوانات</button>
-                <button id="sf-ps-tab-shops" class="sf-btn" style="flex:1;min-width:130px;background:#333;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#bbb;">🛍️ جدولة المتاجر</button>
-            </div>
-
-            <div id="sf-ps-filter-bar" style="display:flex;gap:6px;margin-bottom:10px;background:#1a1a2e;padding:5px;border-radius:6px;border:1px solid #333;">
-                <button class="sf-ps-filter-btn sf-btn" data-filter="all" style="flex:1;background:#8e44ad;font-size:12px;padding:7px;border-radius:4px;color:#fff;font-weight:bold;">الكل</button>
-                <button class="sf-ps-filter-btn sf-btn" data-filter="running" style="flex:1;background:transparent;font-size:12px;padding:7px;border-radius:4px;color:#aaa;font-weight:bold;">🟢 تعمل حالياً</button>
-                <button class="sf-ps-filter-btn sf-btn" data-filter="idle" style="flex:1;background:transparent;font-size:12px;padding:7px;border-radius:4px;color:#aaa;font-weight:bold;">⚪ متوقفة</button>
-            </div>
-
-            <div id="sf-ps-view-machines" style="flex:1;display:flex;flex-direction:column;min-height:0;">
-                <input id="sf-ps-search-machine" type="text" placeholder="🔍 ابحث عن آلة أو منتج..." style="width:100%;box-sizing:border-box;padding:8px 12px;margin-bottom:8px;border-radius:6px;border:1px solid #444;background:#12121f;color:#fff;font-size:13px;">
-                <div id="sf-ps-machines-list" style="flex:1;overflow-y:auto;padding-right:4px;min-height:220px;"></div>
-            </div>
-
-            <div id="sf-ps-view-animals" style="flex:1;display:none;flex-direction:column;min-height:0;">
-                <input id="sf-ps-search-animal" type="text" placeholder="🔍 ابحث عن حيوان..." style="width:100%;box-sizing:border-box;padding:8px 12px;margin-bottom:8px;border-radius:6px;border:1px solid #444;background:#12121f;color:#fff;font-size:13px;">
-                <div id="sf-ps-animals-list" style="flex:1;overflow-y:auto;padding-right:4px;min-height:220px;"></div>
-            </div>
-
-            <div id="sf-ps-view-shops" style="flex:1;display:none;flex-direction:column;min-height:0;">
-                <div id="sf-ps-shops-host" style="flex:1;display:flex;flex-direction:column;overflow-y:auto;min-height:220px;"></div>
-            </div>
-
-            <div id="sf-ps-footer-actions" style="display:flex;gap:10px;margin-top:12px;">
-                <button id="sf-ps-start-all" class="sf-btn" style="flex:1;background:#27ae60;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#fff;">▶ تشغيل كل المجدول</button>
-                <button id="sf-ps-stop-all" class="sf-btn" style="flex:1;background:#c0392b;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#fff;">⏹ إيقاف الكل</button>
-            </div>
-        </div>`;
+    _isScheduleActive(s) {
+        if (!s || typeof s !== 'object' || !s.running) return false;
+        const target = Math.max(0, Number(s.target) || 0);
+        const done = Math.max(0, Number(s.done) || 0);
+        return target === 0 || done < target;
     }
 
-    bindEvents() {
-        const c = this.container;
-        if (!c) return;
+    _loadStorage(force = false) {
+        const uid = this._getAccountUid();
+        if (!force && this._storageLoaded && this._loadedUid === uid) return;
+        this._storageLoaded = true;
+        this._loadedUid = uid;
 
-        this._loadStorage();
-        this._syncItems();
+        const next = {};
+        let rawObj = null;
+        try {
+            const raw = localStorage.getItem(this._getStorageKey(uid));
+            if (raw) rawObj = JSON.parse(raw);
+        } catch (e) {}
 
-        const switchTab = (tab) => {
-            this.activeTab = tab;
-            const tabs = {
-                machines: c.querySelector('#sf-ps-tab-machines'),
-                animals: c.querySelector('#sf-ps-tab-animals'),
-                shops: c.querySelector('#sf-ps-tab-shops')
+        // One-time migration from legacy storage format if present
+        if (!rawObj) {
+            try {
+                const legRaw = localStorage.getItem(this._getLegacyStorageKey(uid));
+                if (legRaw) {
+                    const legObj = JSON.parse(legRaw);
+                    if (legObj && typeof legObj === 'object') {
+                        rawObj = {};
+                        for (const k of Object.keys(legObj)) {
+                            const ls = legObj[k];
+                            if (!ls || !ls.running) continue;
+                            const sceneId = Number(ls.sceneId ?? 0);
+                            const id = Number(ls.id || 0);
+                            if (!id) continue;
+                            if (Array.isArray(ls.queue)) {
+                                const q = ls.queue.find(x => x && (Number(x.target) === 0 || (Number(x.done) || 0) < Number(x.target)));
+                                if (!q) continue;
+                                rawObj[k] = {
+                                    sceneId,
+                                    id,
+                                    persistentId: (ls.objectId && !/^u\d+$/.test(String(ls.objectId))) ? String(ls.objectId) : '',
+                                    x: Number(ls.x || 0),
+                                    y: Number(ls.y || 0),
+                                    type: 'Machine',
+                                    productIndex: Math.max(0, Number(q.productIndex) || 0),
+                                    target: Math.max(0, Number(q.target) || 0),
+                                    done: Math.max(0, Number(q.done) || 0),
+                                    running: true
+                                };
+                            } else {
+                                rawObj[k] = {
+                                    sceneId,
+                                    id,
+                                    persistentId: (ls.objectId && !/^u\d+$/.test(String(ls.objectId))) ? String(ls.objectId) : '',
+                                    x: Number(ls.x || 0),
+                                    y: Number(ls.y || 0),
+                                    type: 'Animal',
+                                    productIndex: 0,
+                                    target: Math.max(0, Number(ls.targetCycles) || 0),
+                                    done: Math.max(0, Number(ls.completedCycles) || 0),
+                                    running: true
+                                };
+                            }
+                        }
+                    }
+                }
+            } catch (e) {}
+        }
+
+        if (rawObj && typeof rawObj === 'object') {
+            for (const rawKey of Object.keys(rawObj)) {
+                const s = rawObj[rawKey];
+                if (!this._isScheduleActive(s)) continue;
+                const sceneId = Number(s.sceneId ?? 0);
+                const id = Number(s.id || 0);
+                const pid = (s.persistentId && !/^u\d+$/.test(String(s.persistentId))) ? String(s.persistentId) : '';
+                const x = Number(s.x ?? 0);
+                const y = Number(s.y ?? 0);
+                const key = pid ? `${sceneId}_${id}_${pid}` : `${sceneId}_${id}_xy_${x}_${y}`;
+                next[key] = {
+                    key,
+                    sceneId,
+                    id,
+                    persistentId: pid,
+                    x,
+                    y,
+                    type: s.type === 'Machine' ? 'Machine' : 'Animal',
+                    productIndex: Math.max(0, Number(s.productIndex) || 0),
+                    target: Math.max(0, Number(s.target) || 0),
+                    done: Math.max(0, Number(s.done) || 0),
+                    running: true,
+                    error: null,
+                    missingItemId: null
+                };
+            }
+        }
+        this.schedules = next;
+    }
+
+    _save() {
+        if (!this._storageLoaded) return;
+        const uid = this._getAccountUid();
+        const storageKey = this._getStorageKey(uid);
+        const persisted = {};
+
+        for (const key of Object.keys(this.schedules)) {
+            const s = this.schedules[key];
+            if (!this._isScheduleActive(s)) continue;
+            persisted[key] = {
+                key,
+                sceneId: Number(s.sceneId ?? 0),
+                id: Number(s.id || 0),
+                persistentId: s.persistentId || '',
+                x: Number(s.x ?? 0),
+                y: Number(s.y ?? 0),
+                type: s.type === 'Machine' ? 'Machine' : 'Animal',
+                productIndex: Math.max(0, Number(s.productIndex) || 0),
+                target: Math.max(0, Number(s.target) || 0),
+                done: Math.max(0, Number(s.done) || 0),
+                running: true
             };
-            const views = {
-                machines: c.querySelector('#sf-ps-view-machines'),
-                animals: c.querySelector('#sf-ps-view-animals'),
-                shops: c.querySelector('#sf-ps-view-shops')
+        }
+
+        try {
+            if (Object.keys(persisted).length > 0) {
+                localStorage.setItem(storageKey, JSON.stringify(persisted));
+            } else {
+                localStorage.removeItem(storageKey);
+            }
+        } catch (e) {}
+    }
+
+    _injectStyles() {
+        if (document.getElementById('sf-ps-static-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-ps-static-styles';
+        style.textContent = `
+            .sf-ps-wrap { padding:14px; display:flex; flex-direction:column; height:100%; box-sizing:border-box; direction:rtl; color:#e2e8f0; gap:10px; }
+            .sf-ps-tabs { display:flex; gap:8px; }
+            .sf-ps-tab { flex:1; padding:9px; border:1px solid #334155; border-radius:8px; background:#1e293b; color:#cbd5e1; font-weight:700; font-size:13px; cursor:pointer; }
+            .sf-ps-tab.active { background:#2563eb; border-color:#60a5fa; color:#fff; }
+            .sf-ps-filters { display:flex; gap:6px; background:#0f172a; padding:4px; border-radius:8px; border:1px solid #1e293b; }
+            .sf-ps-flt { flex:1; padding:6px; border:none; border-radius:6px; background:transparent; color:#94a3b8; font-weight:700; font-size:12px; cursor:pointer; }
+            .sf-ps-flt.active { background:#7c3aed; color:#fff; }
+            .sf-ps-search { width:100%; box-sizing:border-box; padding:8px 12px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#fff; font-size:13px; }
+            .sf-ps-list { flex:1; overflow-y:auto; min-height:220px; display:flex; flex-direction:column; gap:8px; padding-left:2px; }
+            .sf-ps-row { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#161b2e; padding:9px 10px; border-radius:8px; border:1px solid #2a324b; }
+            .sf-ps-row.running { border-color:#22c55e; }
+            .sf-ps-row.error { border-color:#ef4444; }
+            .sf-ps-info { min-width:0; flex:1; }
+            .sf-ps-name { font-size:13px; font-weight:700; color:#f8fafc; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+            .sf-ps-idx { background:#1e3a8a; color:#93c5fd; font-size:10.5px; padding:1px 6px; border-radius:4px; }
+            .sf-ps-coord { color:#64748b; font-size:11px; font-weight:400; }
+            .sf-ps-status { font-size:11.5px; color:#94a3b8; margin-top:2px; }
+            .sf-ps-status.err { color:#f87171; }
+            .sf-ps-status.ok { color:#4ade80; }
+            .sf-ps-ctrl { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+            .sf-ps-sel { max-width:135px; padding:4px 6px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:11.5px; }
+            .sf-ps-qty { width:52px; padding:4px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#fff; text-align:center; font-size:12px; font-weight:700; }
+            .sf-ps-btn { padding:6px 10px; border:none; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; color:#fff; }
+            .sf-ps-btn-loc { background:#334155; padding:6px 8px; }
+            .sf-ps-btn-go { background:#16a34a; }
+            .sf-ps-btn-stop { background:#dc2626; }
+            .sf-ps-footer { display:flex; gap:8px; }
+            .sf-ps-empty { text-align:center; color:#94a3b8; padding:28px 10px; font-size:13px; }
+            #sf-ps-modal { position:fixed; inset:0; z-index:2200000; background:rgba(10,14,22,0.82); display:flex; align-items:center; justify-content:center; direction:rtl; font-family:Tahoma,Arial,sans-serif; }
+            .sf-ps-mbox { width:92%; max-width:360px; background:#0f172a; border:1px solid #334155; border-radius:12px; overflow:hidden; color:#f8fafc; }
+            .sf-ps-mhead { background:#1e293b; padding:11px 14px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #334155; }
+            .sf-ps-mclose { background:#334155; color:#fca5a5; border:none; border-radius:6px; width:26px; height:24px; font-weight:700; cursor:pointer; }
+            .sf-ps-mbody { padding:14px; display:flex; flex-direction:column; gap:11px; }
+            .sf-ps-mlbl { display:block; font-size:12px; font-weight:700; color:#cbd5e1; margin-bottom:4px; }
+            .sf-ps-msel { width:100%; padding:8px; border-radius:8px; border:1px solid #475569; background:#1e293b; color:#fff; font-size:13px; font-weight:700; }
+            .sf-ps-mmat { font-size:11.5px; color:#cbd5e1; background:#1e293b; border:1px solid #334155; border-radius:8px; padding:6px 8px; display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; }
+            .sf-ps-mqty { width:100%; box-sizing:border-box; padding:8px; border-radius:8px; border:1px solid #3b82f6; background:#1e293b; color:#fff; font-size:15px; font-weight:700; text-align:center; }
+            .sf-ps-qchips { display:flex; gap:6px; justify-content:center; margin-top:7px; }
+            .sf-ps-qchip { padding:5px 10px; border-radius:6px; border:1px solid #475569; background:#1e293b; color:#e2e8f0; font-weight:700; font-size:12px; cursor:pointer; }
+            .sf-ps-mrun { padding:10px; border:none; border-radius:8px; background:#16a34a; color:#fff; font-weight:700; font-size:13.5px; cursor:pointer; }
+            #sf-ps-toast { position:fixed; bottom:74px; left:50%; transform:translateX(-50%); z-index:2200001; background:#0f172a; color:#f8fafc; border:1px solid #38bdf8; border-radius:16px; padding:7px 16px; font-size:12.5px; font-weight:700; pointer-events:none; display:none; }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+    }
+
+    _bootstrap() {
+        const uw = this._uw();
+        this._installHooks();
+
+        if (typeof SF?.whenReady === 'function') {
+            SF.whenReady(() => {
+                const u = this._uw();
+                return Boolean(u.App?.MessageCenter && u.App?.NotificationCenter && (u.GameController?.prototype || u.GF?.gameController));
+            }, () => {
+                this._installHooks();
+            });
+
+            SF.whenReady(() => {
+                const u = this._uw();
+                const d = u.GameGridData?.uidDictionary;
+                return Boolean(
+                    d && Object.keys(d).length > 0 &&
+                    u.GF?.gameController &&
+                    u.GF?.loginModel?.atMyHom &&
+                    !u.GF?.loginModel?.isChangeSceneing
+                );
+            }, () => {
+                this._restoreOnFarmReady();
+            });
+        }
+    }
+
+    _installHooks() {
+        const uw = this._uw();
+        const self = this;
+
+        // 1. Native App.MessageCenter.dealMsg hook (Article 3)
+        const mc = uw.App?.MessageCenter;
+        if (mc && typeof mc.dealMsg === 'function' && !this._dealMsgHooked) {
+            this._dealMsgHooked = true;
+            const origDealMsg = mc.dealMsg;
+            mc.dealMsg = function(msgVo) {
+                const res = origDealMsg.apply(this, arguments);
+                try {
+                    self._onMessageCenterDealMsg(msgVo);
+                } catch (e) {}
+                return res;
             };
-            Object.entries(tabs).forEach(([k, btn]) => {
-                if (!btn) return;
-                if (k === tab) {
-                    btn.style.background = k === 'shops' ? 'linear-gradient(135deg,#e65100,#f57c00)' : '#3498db';
-                    btn.style.color = '#fff';
-                } else {
-                    btn.style.background = '#333';
-                    btn.style.color = '#bbb';
+        }
+
+        // 2. NotificationCenter farm lifecycle listeners
+        const nc = uw.App?.NotificationCenter;
+        if (nc && typeof nc.addListener === 'function' && !this._lifecycleHooked) {
+            this._lifecycleHooked = true;
+            const NC = uw.NotificationConst || {};
+            const onFarmReady = () => queueMicrotask(() => self._restoreOnFarmReady());
+            nc.addListener(NC.GAME_OBJECT_INIT_COMPLETE || 'gameObjectInitComplete', onFarmReady, this);
+            nc.addListener(NC.ENTER_GAME_SCENE || 'enterGameScene', onFarmReady, this);
+        }
+
+        // 3. LoginController.onLoadFarmS2C & GameController.initMapObjectsComplete & clearGame
+        try {
+            const lcCls = uw.LoginController || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginController'));
+            if (lcCls?.prototype && typeof lcCls.prototype.onLoadFarmS2C === 'function' && !lcCls.prototype.__sfPsLoadFarmHooked) {
+                lcCls.prototype.__sfPsLoadFarmHooked = true;
+                const origLoadFarm = lcCls.prototype.onLoadFarmS2C;
+                lcCls.prototype.onLoadFarmS2C = function() {
+                    const res = origLoadFarm.apply(this, arguments);
+                    queueMicrotask(() => self._restoreOnFarmReady());
+                    return res;
+                };
+            }
+        } catch (e) {}
+
+        const gc = uw.GF?.gameController;
+        const gcProto = gc ? Object.getPrototypeOf(gc) : (uw.GameController?.prototype || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('GameController')?.prototype));
+
+        if (gcProto) {
+            if (typeof gcProto.initMapObjectsComplete === 'function' && !gcProto.initMapObjectsComplete.__sfPsInitHooked) {
+                const origInitDone = gcProto.initMapObjectsComplete;
+                const wrappedInitDone = function() {
+                    const res = origInitDone.apply(this, arguments);
+                    queueMicrotask(() => self._restoreOnFarmReady());
+                    return res;
+                };
+                wrappedInitDone.__sfPsInitHooked = true;
+                gcProto.initMapObjectsComplete = wrappedInitDone;
+            }
+
+            if (typeof gcProto.clearGame === 'function' && !gcProto.clearGame.__sfPsClearHooked) {
+                const origClear = gcProto.clearGame;
+                const wrappedClear = function() {
+                    self._onClearSceneObjects();
+                    return origClear.apply(this, arguments);
+                };
+                wrappedClear.__sfPsClearHooked = true;
+                gcProto.clearGame = wrappedClear;
+            }
+
+            ['_moveMapObject', 'moveMapObject'].forEach(fnName => {
+                if (typeof gcProto[fnName] === 'function' && !gcProto[fnName].__sfPsMoveHooked) {
+                    const origMove = gcProto[fnName];
+                    const wrappedMove = function(target) {
+                        const res = origMove.apply(this, arguments);
+                        try { queueMicrotask(() => self._onEntityMoved(target)); } catch (e) {}
+                        return res;
+                    };
+                    wrappedMove.__sfPsMoveHooked = true;
+                    gcProto[fnName] = wrappedMove;
                 }
             });
-            Object.entries(views).forEach(([k, v]) => {
-                if (v) v.style.display = k === tab ? 'flex' : 'none';
-            });
-            const fb = c.querySelector('#sf-ps-filter-bar');
-            const fa = c.querySelector('#sf-ps-footer-actions');
-            if (fb) fb.style.display = tab === 'shops' ? 'none' : 'flex';
-            if (fa) fa.style.display = tab === 'shops' ? 'none' : 'flex';
-            if (tab === 'shops') this._renderShops();
-        };
-        this._switchTab = switchTab;
 
-        c.querySelector('#sf-ps-tab-machines')?.addEventListener('click', () => switchTab('machines'));
-        c.querySelector('#sf-ps-tab-animals')?.addEventListener('click', () => switchTab('animals'));
-        c.querySelector('#sf-ps-tab-shops')?.addEventListener('click', () => switchTab('shops'));
+            if (typeof gcProto.moveToStoreHouse === 'function' && !gcProto.moveToStoreHouse.__sfPsStoreHooked) {
+                const origStore = gcProto.moveToStoreHouse;
+                const wrappedStore = function(house, mo) {
+                    try { self._onEntityStored(mo); } catch (e) {}
+                    return origStore.apply(this, arguments);
+                };
+                wrappedStore.__sfPsStoreHooked = true;
+                gcProto.moveToStoreHouse = wrappedStore;
+            }
+        }
 
-        c.querySelector('#sf-ps-search-machine')?.addEventListener('input', (e) => {
-            this.searchMachine = this._norm(e.target.value.trim());
-            this._renderMachines();
-        });
-        c.querySelector('#sf-ps-search-animal')?.addEventListener('input', (e) => {
-            this.searchAnimal = this._norm(e.target.value.trim());
-            this._renderAnimals();
-        });
+        // 4. Precision AutomationTool & MAPOBJECT_TOGGLE_AUTOMATION hooks
+        this._hookAutomationPrecision(gc, gcProto);
 
-        c.querySelectorAll('.sf-ps-filter-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                c.querySelectorAll('.sf-ps-filter-btn').forEach(b => {
-                    b.style.background = 'transparent';
-                    b.style.color = '#aaa';
+        // 5. Machine & Animal native lifecycle hooks
+        this._hookEntityPrototypes();
+    }
+
+    _hookAutomationPrecision(gc, gcProto) {
+        const uw = this._uw();
+        const self = this;
+
+        try {
+            const atCls = uw.AutomationTool || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('AutomationTool'));
+            if (atCls?.prototype && !atCls.prototype.__sfPsExactTargetHooked) {
+                atCls.prototype.__sfPsExactTargetHooked = true;
+
+                const syncExactTarget = function() {
+                    try {
+                        const t = this.target;
+                        if (this.last_processor && this.last_processor !== t) {
+                            if (typeof this.last_processor.automation_enabled === 'function') {
+                                this.last_processor.automation_enabled(false);
+                            }
+                            this.last_processor = null;
+                            this.button_mode = false;
+                        }
+                        if (t && !t.isDestroyed && typeof this.need_automation === 'function' && this.need_automation(t)) {
+                            if (typeof t.automation_over === 'function' && t.automation_over(this.curMouseX, this.curMouseY)) {
+                                this.last_processor = t;
+                                this.button_mode = true;
+                                if (typeof t.automation_enabled === 'function') t.automation_enabled(true);
+                            }
+                        }
+                    } catch (e) {}
+                };
+
+                ['mouse', 'mouseOver', 'mouseMove', 'mouseUp', 'action_confirmed'].forEach(fn => {
+                    if (typeof atCls.prototype[fn] === 'function') {
+                        const orig = atCls.prototype[fn];
+                        atCls.prototype[fn] = function() {
+                            if (fn === 'mouse') {
+                                const res = orig.apply(this, arguments);
+                                syncExactTarget.call(this);
+                                return res;
+                            }
+                            syncExactTarget.call(this);
+                            return orig.apply(this, arguments);
+                        };
+                    }
                 });
-                e.currentTarget.style.background = '#8e44ad';
-                e.currentTarget.style.color = '#fff';
-                this.activeFilter = e.currentTarget.dataset.filter || 'all';
-                this._renderMachines();
-                this._renderAnimals();
-            });
-        });
-
-        c.querySelector('#sf-ps-start-all')?.addEventListener('click', () => this._startAll());
-        c.querySelector('#sf-ps-stop-all')?.addEventListener('click', () => this._stopAll());
-
-        c.addEventListener('change', (e) => {
-            const chk = e.target.closest('.sf-ps-animal-chk');
-            if (!chk) return;
-            const k = chk.dataset.key;
-            if (!k) return;
-            if (chk.checked) this.selectedAnimals.add(k);
-            else this.selectedAnimals.delete(k);
-            this._updateAnimalSelectionBar();
-        });
-
-        c.addEventListener('click', (e) => {
-            const tgt = e.target.closest('button, .sf-ps-fav-btn');
-            if (!tgt) return;
-            const key = tgt.dataset.key;
-            if (tgt.classList.contains('sf-ps-start-btn')) this._startOne(key);
-            else if (tgt.classList.contains('sf-ps-stop-btn')) this._stopOne(key);
-            else if (tgt.classList.contains('sf-ps-manage-btn')) { this.activeMachineKey = key; this._renderMachines(); }
-            else if (tgt.classList.contains('sf-ps-back-btn')) { this.activeMachineKey = null; this._renderMachines(); }
-            else if (tgt.classList.contains('sf-ps-fav-btn')) this._toggleFavorite(key);
-            else if (tgt.classList.contains('sf-ps-rmq')) this._removeFromQueue(key, parseInt(tgt.dataset.idx, 10));
-            else if (tgt.classList.contains('sf-ps-move-btn')) this._moveQueueItem(key, parseInt(tgt.dataset.idx, 10), parseInt(tgt.dataset.dir, 10));
-            else if (tgt.classList.contains('sf-ps-locate-btn')) this._locateOnFarm(key);
-            else if (tgt.id === 'sf-ps-run-selected-animals') this._runCheckedAnimals();
-            else if (tgt.id === 'sf-ps-clear-selected-animals') {
-                this.selectedAnimals.clear();
-                this._renderAnimals();
             }
-            else if (tgt.classList.contains('sf-ps-add-prod-btn')) {
-                const idx = parseInt(tgt.dataset.idx, 10);
-                const row = tgt.closest('.sf-ps-prod-item');
-                const qty = parseInt(row?.querySelector('.sf-ps-prod-qty')?.value, 10) || 0;
-                this._addToQueue(key, idx, qty);
-            } else if (tgt.classList.contains('sf-ps-animal-smart-btn')) {
-                const card = tgt.closest('.sf-ps-item-animal');
-                const cycles = parseInt(card?.querySelector('.sf-ps-cycles')?.value, 10) || 0;
-                const item = this.items.find(i => i.key === key);
-                if (item && item.sameTypeCount > 1) {
-                    this._showAnimalScopeConfirmModal(item, cycles);
-                } else {
-                    this._startAnimal(key, cycles);
+        } catch (e) {}
+
+        const wrapToggle = (origFn) => {
+            if (typeof origFn !== 'function' || origFn.__sfPsToggleHooked) return origFn;
+            const wrapped = function(mo) {
+                try {
+                    const loginModel = uw.GF?.loginModel;
+                    if (mo && !mo.isDestroyed && (!loginModel || loginModel.atMyHom) && !(typeof mo.is_under_construction === 'function' && mo.is_under_construction())) {
+                        const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
+                        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
+                        const isTarget = (machineCls && mo instanceof machineCls) || (animalCls && mo instanceof animalCls);
+                        if (isTarget) {
+                            self._onFarmEntityAutoClick(mo);
+                            return;
+                        }
+                    }
+                } catch (e) {}
+                return origFn.apply(this, arguments);
+            };
+            wrapped.__sfPsToggleHooked = true;
+            return wrapped;
+        };
+
+        if (gcProto && typeof gcProto.mapObjectToggleAutomation === 'function') {
+            gcProto.mapObjectToggleAutomation = wrapToggle(gcProto.mapObjectToggleAutomation);
+        }
+        const msgKey = uw.GameConst?.MAPOBJECT_TOGGLE_AUTOMATION;
+        if (gc?._messages && msgKey && Array.isArray(gc._messages[msgKey]) && typeof gc._messages[msgKey][0] === 'function') {
+            gc._messages[msgKey][0] = wrapToggle(gc._messages[msgKey][0]);
+        }
+    }
+
+    _hookEntityPrototypes() {
+        const uw = this._uw();
+        const self = this;
+
+        const hookMethod = (proto, name) => {
+            if (!proto || typeof proto[name] !== 'function' || proto[name].__sfPsEntityHooked) return;
+            const orig = proto[name];
+            const wrapped = function() {
+                const res = orig.apply(this, arguments);
+                if (!self._internalAction && this && !this.isDestroyed) {
+                    const key = self._moToKey.get(this) || self._getMoKey(this);
+                    if (self.schedules[key]?.running) {
+                        self._triggerKeyDebounced(key, 80);
+                    }
+                }
+                return res;
+            };
+            wrapped.__sfPsEntityHooked = true;
+            proto[name] = wrapped;
+        };
+
+        const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
+        if (machineCls?.prototype) {
+            ['onProduction', 'onProductComplete', 'collect', 'refill', 'update'].forEach(m => hookMethod(machineCls.prototype, m));
+        }
+        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
+        if (animalCls?.prototype) {
+            ['onProduction', 'onProductComplete', 'collect', 'feed', 'update'].forEach(m => hookMethod(animalCls.prototype, m));
+        }
+    }
+
+    _onMessageCenterDealMsg(msgVo) {
+        if (!msgVo || !msgVo.type) return;
+        const uw = this._uw();
+        const HC = uw.HttpConst || {};
+        const type = msgVo.type;
+        const param = msgVo.param || [];
+
+        if (type === HC.LOAD_FARM || type === 'load_farm.load_farm' || type === HC.LOGIN || type === 'retrieve_data.retrieve') {
+            queueMicrotask(() => this._restoreOnFarmReady());
+            return;
+        }
+
+        if (type !== 'HTTP_SUCCESS') return;
+        const url = String(param[0] || '');
+        const data = param[1];
+        const sent = param[2];
+
+        const activeKeys = Object.keys(this.schedules).filter(k => this.schedules[k]?.running);
+        if (activeKeys.length === 0) return;
+
+        const queueMethods = (url.includes('execute_batch') && Array.isArray(sent?.queue))
+            ? sent.queue.map(q => String(q?.method || ''))
+            : [];
+
+        const isStructure = url.includes('load_farm') || url.includes('retrieve_data') ||
+            url.includes('add_object') || url.includes('move_object') || url.includes('remove_object') ||
+            queueMethods.some(m => m.includes('add_object') || m.includes('move_object') || m.includes('remove_object'));
+
+        if (isStructure) {
+            queueMicrotask(() => this._restoreOnFarmReady());
+            return;
+        }
+
+        const updates = Array.isArray(data?.objects_to_update) ? data.objects_to_update : [];
+        if (updates.length > 0 && uw.GameGridData?.getMOByUniqueId) {
+            let matchedAny = false;
+            for (const upd of updates) {
+                if (!upd?.unique_id) continue;
+                const mo = uw.GameGridData.getMOByUniqueId(upd.unique_id);
+                if (mo && !mo.isDestroyed) {
+                    const key = this._moToKey.get(mo) || this._getMoKey(mo);
+                    if (this.schedules[key]?.running) {
+                        matchedAny = true;
+                        this._triggerKeyDebounced(key, 60);
+                    }
                 }
             }
-        });
+            if (matchedAny) return;
+        }
 
-        this._scheduleInit();
-    }
-
-    update() {
-        this._syncItems();
-        this._renderMachines();
-        this._renderAnimals();
-        if (Object.values(this.schedules).some(s => s?.running) || Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
-            this._startLoop();
-            this._kickRunningSchedules();
+        // If storage gained items (e.g. crop harvest, barn collect, gift box), retry items waiting on missing materials
+        const hasMissing = activeKeys.some(k => this.schedules[k]?.missingItemId);
+        if (hasMissing) {
+            const isStorageEvent = url.includes('harvest') || url.includes('collect') || url.includes('use_gift') || url.includes('buy_item') ||
+                queueMethods.some(m => m.includes('harvest') || m.includes('collect') || m.includes('use_gift') || m.includes('buy_item'));
+            if (isStorageEvent) {
+                for (const k of activeKeys) {
+                    const s = this.schedules[k];
+                    if (s?.missingItemId && this._getStock(s.missingItemId) >= 1) {
+                        this._triggerKeyDebounced(k, 80);
+                    }
+                }
+            }
         }
     }
 
-    destroy() {
-        this._stopLoop();
-        for (const badge of this._canvasBadges.values()) {
-            try { if (badge?.parent) badge.parent.removeChild(badge); } catch (e) {}
-        }
+    _onClearSceneObjects() {
+        for (const t of this._itemTimers.values()) clearTimeout(t);
+        this._itemTimers.clear();
+        for (const t of this._debounceTimers.values()) clearTimeout(t);
+        this._debounceTimers.clear();
+        for (const badge of this._canvasBadges.values()) this._removeEgretBadge(badge);
         this._canvasBadges.clear();
-        if (this.syncTimer) { clearInterval(this.syncTimer); this.syncTimer = null; }
-        if (this.autoInitTimer) { clearTimeout(this.autoInitTimer); this.autoInitTimer = null; }
-        if (this._shopTimer) { clearTimeout(this._shopTimer); this._shopTimer = null; }
-        if (this._eventDebounceTimers) {
-            for (const t of this._eventDebounceTimers.values()) clearTimeout(t);
-            this._eventDebounceTimers.clear();
+        this._keyToMo.clear();
+        this._moToKey = new WeakMap();
+    }
+
+    _onEntityStored(mo) {
+        if (!mo) return;
+        const key = this._moToKey.get(mo) || this._getMoKey(mo);
+        if (this.schedules[key]?.running) {
+            this._stopOne(key);
+        }
+    }
+
+    _onEntityMoved(target) {
+        const list = Array.isArray(target) ? target : (target?.Trees && Array.isArray(target.Trees) ? target.Trees : [target]);
+        let changed = false;
+        for (const mo of list) {
+            if (!mo || mo.isDestroyed) continue;
+            const oldKey = this._moToKey.get(mo);
+            const newKey = this._getMoKey(mo);
+            if (!newKey) continue;
+            const sd = mo.serverData || {};
+            const nx = Number(mo.grid_x ?? sd.x ?? 0);
+            const ny = Number(mo.grid_y ?? sd.y ?? 0);
+
+            if (oldKey && oldKey !== newKey && this.schedules[oldKey]) {
+                const s = this.schedules[oldKey];
+                delete this.schedules[oldKey];
+                s.key = newKey;
+                s.x = nx;
+                s.y = ny;
+                this.schedules[newKey] = s;
+                const oldBadge = this._canvasBadges.get(oldKey);
+                if (oldBadge) {
+                    this._canvasBadges.set(newKey, oldBadge);
+                    this._canvasBadges.delete(oldKey);
+                }
+                const oldTimer = this._itemTimers.get(oldKey);
+                if (oldTimer) {
+                    clearTimeout(oldTimer);
+                    this._itemTimers.delete(oldKey);
+                }
+                changed = true;
+            } else if (this.schedules[newKey]) {
+                this.schedules[newKey].x = nx;
+                this.schedules[newKey].y = ny;
+            }
+            this._moToKey.set(mo, newKey);
+            this._keyToMo.set(newKey, mo);
+        }
+        this._syncItems();
+        if (changed) this._save();
+        this._syncAllBadges();
+        this._renderList();
+        for (const mo of list) {
+            if (!mo || mo.isDestroyed) continue;
+            const k = this._moToKey.get(mo);
+            if (k && this.schedules[k]?.running) this._triggerKeyDebounced(k, 60);
         }
     }
 
@@ -29802,793 +30081,168 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const dict = uw.GameGridData?.uidDictionary;
         if (!dict || Object.keys(dict).length === 0) return;
 
-        const currentUid = this._getAccountUid();
-        if (!this._storageLoaded || this._loadedUid !== currentUid) {
-            this._loadStorage(true);
-        }
-
-        this._hookMapObjectAutoToggle();
-        this._hookNativeProductionEvents();
+        this._installHooks();
+        this._loadStorage(true);
         this._syncItems();
-        this._renderMachines();
-        this._renderAnimals();
-        this._syncCanvasBadges();
-        if (Object.values(this.schedules).some(s => s?.running) || Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
-            this._startLoop();
-            this._kickRunningSchedules();
-        }
-    }
+        this._syncAllBadges();
+        this._renderList();
 
-    _hookFarmLifecycle() {
-        const uw = this._uw();
-        const self = this;
-
-        if (!this._farmLifecycleHooked) {
-            const nc = uw.App?.NotificationCenter;
-            if (nc && typeof nc.addListener === 'function') {
-                this._farmLifecycleHooked = true;
-                const onSceneEvent = () => {
-                    queueMicrotask(() => self._restoreOnFarmReady());
-                };
-                const NC = uw.NotificationConst || {};
-                nc.addListener(NC.GAME_OBJECT_INIT_COMPLETE || 'gameObjectInitComplete', onSceneEvent, uw);
-                nc.addListener(NC.SCENE_CHANGE || 'SCENE_CHANGE', onSceneEvent, uw);
-                nc.addListener(NC.ENTER_GAME_SCENE || 'enterGameScene', onSceneEvent, uw);
-            }
-        }
-
-        try {
-            const lcCls = uw.LoginController || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginController'));
-            if (lcCls?.prototype && !lcCls.prototype.__sfPsLoadFarmHooked && typeof lcCls.prototype.onLoadFarmS2C === 'function') {
-                lcCls.prototype.__sfPsLoadFarmHooked = true;
-                const origOnLoadFarm = lcCls.prototype.onLoadFarmS2C;
-                lcCls.prototype.onLoadFarmS2C = function() {
-                    const res = origOnLoadFarm.apply(this, arguments);
-                    queueMicrotask(() => self._restoreOnFarmReady());
-                    return res;
-                };
-            }
-        } catch (e) {}
-
-        try {
-            const lmCls = uw.LoginModel || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginModel'));
-            if (lmCls?.prototype && !lmCls.prototype.__sfPsChangeSceneHooked && typeof lmCls.prototype.changeScene === 'function') {
-                lmCls.prototype.__sfPsChangeSceneHooked = true;
-                const origChangeScene = lmCls.prototype.changeScene;
-                lmCls.prototype.changeScene = function() {
-                    const res = origChangeScene.apply(this, arguments);
-                    queueMicrotask(() => self._restoreOnFarmReady());
-                    return res;
-                };
-            }
-        } catch (e) {}
-
-        try {
-            const gcCls = uw.GameController || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('GameController'));
-            if (gcCls?.prototype && !gcCls.prototype.__sfPsInitObjsHooked && typeof gcCls.prototype.initMapObjectsComplete === 'function') {
-                gcCls.prototype.__sfPsInitObjsHooked = true;
-                const origInitObjsComplete = gcCls.prototype.initMapObjectsComplete;
-                gcCls.prototype.initMapObjectsComplete = function() {
-                    const res = origInitObjsComplete.apply(this, arguments);
-                    queueMicrotask(() => self._restoreOnFarmReady());
-                    return res;
-                };
-            }
-        } catch (e) {}
-    }
-
-    _scheduleInit() {
-        if (this.autoInitTimer) {
-            clearTimeout(this.autoInitTimer);
-            this.autoInitTimer = null;
-        }
-        this._hookFarmLifecycle();
-        this._hookMapObjectAutoToggle();
-        this._hookNativeProductionEvents();
-        const uw = this._uw();
-        const dict = uw.GameGridData?.uidDictionary;
-        if (dict && Object.keys(dict).length > 0 && (!uw.GF?.loginModel || (uw.GF.loginModel.atMyHom && !uw.GF.loginModel.isChangeSceneing))) {
-            this._restoreOnFarmReady();
-            return;
-        }
-        if (typeof SF?.whenReady === 'function') {
-            if (!this._lifecycleWaiterRegistered) {
-                this._lifecycleWaiterRegistered = true;
-                SF.whenReady(() => {
-                    const u = this._uw();
-                    return Boolean(u.App?.NotificationCenter && u.App?.MessageCenter && (u.GameController?.prototype || u.GF?.gameController));
-                }, () => {
-                    this._lifecycleWaiterRegistered = false;
-                    this._hookFarmLifecycle();
-                    this._hookMapObjectAutoToggle();
-                    this._hookNativeProductionEvents();
-                });
-            }
-            if (!this._initWaiterRegistered) {
-                this._initWaiterRegistered = true;
-                SF.whenReady(() => {
-                    const u = this._uw();
-                    const d = u.GameGridData?.uidDictionary;
-                    return Boolean(
-                        d && Object.keys(d).length > 0 &&
-                        u.GF?.gameController &&
-                        u.GF?.loginModel?.atMyHom &&
-                        !u.GF?.loginModel?.isChangeSceneing
-                    );
-                }, () => {
-                    this._initWaiterRegistered = false;
-                    this._scheduleInit();
-                });
+        for (const item of this.items) {
+            if (this.schedules[item.key]?.running) {
+                this._triggerKeyDebounced(item.key, 60);
             }
         }
     }
 
-    _triggerKeyDebounced(key, delay = 80) {
-        if (!key || !this.schedules[key]?.running) return;
-        const prev = this._eventDebounceTimers.get(key);
-        if (prev) clearTimeout(prev);
-        const timer = setTimeout(() => {
-            this._eventDebounceTimers.delete(key);
-            this._processItem(key);
-        }, delay);
-        this._eventDebounceTimers.set(key, timer);
-    }
-
-    _kickRunningSchedules() {
-        const uw = this._uw();
-        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
-        for (const key of Object.keys(this.schedules)) {
-            if (this.schedules[key]?.running) {
-                this._triggerKeyDebounced(key, 50);
-            }
-        }
-        if (Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
-            this._processShops();
-        }
-    }
-
-    _onEntityMoved(target) {
-        try {
-            const movedList = [];
-            if (Array.isArray(target)) {
-                target.forEach(m => { if (m) movedList.push(m); });
-            } else if (target?.Trees && Array.isArray(target.Trees)) {
-                target.Trees.forEach(m => { if (m) movedList.push(m); });
-            } else if (target) {
-                movedList.push(target);
-            }
-
-            this._syncItems();
-            this._syncCanvasBadges();
-            this._save();
-
-            for (const mo of movedList) {
-                if (!mo || mo.isDestroyed) continue;
-                const key = this._getMoKey(mo);
-                const sched = this.schedules[key];
-                if (sched?.running) {
-                    if (sched.__timer) {
-                        clearTimeout(sched.__timer);
-                        sched.__timer = null;
-                    }
-                    sched.__lastFeed = 0;
-                    sched.__lastRefill = 0;
-                    this._startLoop();
-                    this._triggerKeyDebounced(key, 60);
-                }
-            }
-        } catch (e) {}
-    }
-
-    _hookNativeProductionEvents() {
-        const uw = this._uw();
-        const self = this;
-
-        const hookProtoMethod = (proto, methodName) => {
-            if (!proto || typeof proto[methodName] !== 'function' || proto[methodName].__sfPsEventHooked) return;
-            const orig = proto[methodName];
-            const wrapped = function() {
-                const res = orig.apply(this, arguments);
-                try {
-                    if (this && !this.isDestroyed) {
-                        const key = self._getMoKey(this);
-                        if (self.schedules[key]?.running) {
-                            self._triggerKeyDebounced(key, 80);
-                        }
-                    }
-                } catch (e) {}
-                return res;
-            };
-            wrapped.__sfPsEventHooked = true;
-            proto[methodName] = wrapped;
-        };
-
-        const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
-        if (machineCls?.prototype) {
-            hookProtoMethod(machineCls.prototype, 'onProduction');
-            hookProtoMethod(machineCls.prototype, 'onProductComplete');
-            hookProtoMethod(machineCls.prototype, 'collect');
-            hookProtoMethod(machineCls.prototype, 'refill');
-            hookProtoMethod(machineCls.prototype, 'update');
-        }
-        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
-        if (animalCls?.prototype) {
-            hookProtoMethod(animalCls.prototype, 'onProduction');
-            hookProtoMethod(animalCls.prototype, 'onProductComplete');
-            hookProtoMethod(animalCls.prototype, 'collect');
-            hookProtoMethod(animalCls.prototype, 'feed');
-            hookProtoMethod(animalCls.prototype, 'update');
-        }
-
-        const gc = uw.GF?.gameController;
-        const gcProto = gc ? Object.getPrototypeOf(gc) : (uw.GameController?.prototype || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('GameController')?.prototype));
-        if (gcProto) {
-            ['_moveMapObject', 'moveMapObject'].forEach(fnName => {
-                if (typeof gcProto[fnName] === 'function' && !gcProto[fnName].__sfPsMoveHooked) {
-                    const origMove = gcProto[fnName];
-                    const wrappedMove = function(target) {
-                        const res = origMove.apply(this, arguments);
-                        try {
-                            queueMicrotask(() => self._onEntityMoved(target));
-                        } catch (e) {}
-                        return res;
-                    };
-                    wrappedMove.__sfPsMoveHooked = true;
-                    gcProto[fnName] = wrappedMove;
-                }
-            });
-        }
-
-        const handleS2C = (url, data, sent) => {
-            const activeKeys = Object.keys(self.schedules || {}).filter(k => self.schedules[k]?.running);
-            const hasActiveShop = Object.values(self.shopQueues || {}).some(sq => sq?.running);
-            if (activeKeys.length === 0 && !hasActiveShop) return;
-            const u = String(url || '');
-            const queueMethods = (u.includes('execute_batch') && Array.isArray(sent?.queue))
-                ? sent.queue.map(q => String(q?.method || ''))
-                : [];
-            const isStructureEvent = queueMethods.some(m => m.includes('move_object') || m.includes('buy_object') || m.includes('sell_object')) ||
-                u.includes('buy_object') || u.includes('move_object') || u.includes('sell_object') || u.includes('retrieve_data') || u.includes('load_farm');
-            if (isStructureEvent) {
-                setTimeout(() => {
-                    self._syncItems();
-                    self._syncCanvasBadges();
-                    self._kickRunningSchedules();
-                }, 120);
-                return;
-            }
-            const hasUpdates = Array.isArray(data?.objects_to_update) && data.objects_to_update.length > 0;
-            const isProdEvent = hasUpdates ||
-                queueMethods.some(m => m.includes('collect_product') || m.includes('feed_object') || m.includes('refill_object') || m.includes('speed_up') || m.includes('save_selected_material')) ||
-                u.includes('collect_product') || u.includes('feed_object') || u.includes('refill_object') || u.includes('speed_up');
-            if (!isProdEvent) return;
-            setTimeout(() => {
-                const targeted = new Set();
-                if (hasUpdates && uw.GameGridData?.getMOByUniqueId) {
-                    for (const upd of data.objects_to_update) {
-                        if (!upd?.unique_id) continue;
-                        const mo = uw.GameGridData.getMOByUniqueId(upd.unique_id);
-                        if (mo && !mo.isDestroyed) {
-                            const k = self._getMoKey(mo);
-                            if (self.schedules[k]?.running) targeted.add(k);
-                        }
-                    }
-                }
-                const keysToCheck = targeted.size > 0 ? Array.from(targeted) : activeKeys;
-                for (const k of keysToCheck) {
-                    self._triggerKeyDebounced(k, 60);
-                }
-            }, 80);
-        };
-
-        try {
-            const lpCls = uw.LoginProxy || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginProxy'));
-            if (lpCls?.prototype && typeof lpCls.prototype.dealHttpSuccess === 'function' && !lpCls.prototype.dealHttpSuccess.__sfPsHooked) {
-                const origDeal = lpCls.prototype.dealHttpSuccess;
-                lpCls.prototype.dealHttpSuccess = function(url, data, sent) {
-                    const res = origDeal.apply(this, arguments);
-                    try { handleS2C(url, data, sent); } catch (e) {}
-                    return res;
-                };
-                lpCls.prototype.dealHttpSuccess.__sfPsHooked = true;
-            }
-        } catch (e) {}
-
-        if (!this._nativeEventsHooked) {
-            const mc = uw.App?.MessageCenter;
-            if (mc && typeof mc.addListener === 'function') {
-                this._nativeEventsHooked = true;
-                try {
-                    mc.addListener('HTTP_SUCCESS', (url, data, sent) => {
-                        try { handleS2C(url, data, sent); } catch (e) {}
-                    }, uw);
-                } catch (e) {}
-            }
-        }
-    }
-
-    _hookMapObjectAutoToggle() {
-        const uw = this._uw();
-        const gc = uw.GF?.gameController;
-        const proto = gc ? Object.getPrototypeOf(gc) : uw.GameController?.prototype;
-        const self = this;
-
-        const wrapToggle = (origFn) => {
-            if (typeof origFn !== 'function' || origFn.__sfUnifiedAutoHooked) return origFn;
-            const wrapped = function(mo) {
-                try {
-                    if (mo && !mo.isDestroyed) {
-                        self._syncItems();
-                        const item = self.items.find(i => i.serverData && mo.serverData && i.serverData === mo.serverData)
-                            || self.items.find(i => i.key === self._getMoKey(mo));
-                        const key = item ? item.key : self._getMoKey(mo);
-                        if (item) {
-                            const sched = self.schedules[key];
-                            if (sched?.running) {
-                                self._stopOne(key);
-                                if (typeof uw.toast === 'function') uw.toast(`⏹ تم إيقاف تشغيل ${self._getItemName(mo.id)}${item.sameTypeCount > 1 ? ` #${item.typeIndex}` : ''}`);
-                                return;
-                            }
-                            self._showAutoQuantityModal(mo, item);
-                            return;
-                        }
-                    }
-                } catch (e) {}
-                return origFn.apply(this, arguments);
-            };
-            wrapped.__sfUnifiedAutoHooked = true;
-            return wrapped;
-        };
-
-        // Fix native AutomationTool.last_processor sticking to a neighboring identical animal on quick clicks
-        try {
-            const atCls = uw.AutomationTool || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('AutomationTool'));
-            if (atCls?.prototype && !atCls.prototype.__sfPsExactTargetHooked) {
-                atCls.prototype.__sfPsExactTargetHooked = true;
-                const syncTargetToProcessor = function() {
-                    try {
-                        if (this.target && !this.target.isDestroyed && typeof this.need_automation === 'function' && this.need_automation(this.target)) {
-                            if (typeof this.target.automation_over === 'function' && this.target.automation_over(this.curMouseX, this.curMouseY)) {
-                                this.last_processor = this.target;
-                                this.button_mode = true;
-                            }
-                        }
-                    } catch (e) {}
-                };
-                if (typeof atCls.prototype.mouseUp === 'function') {
-                    const origMouseUp = atCls.prototype.mouseUp;
-                    atCls.prototype.mouseUp = function() {
-                        syncTargetToProcessor.call(this);
-                        return origMouseUp.apply(this, arguments);
-                    };
-                }
-                if (typeof atCls.prototype.action_confirmed === 'function') {
-                    const origActionConfirmed = atCls.prototype.action_confirmed;
-                    atCls.prototype.action_confirmed = function() {
-                        syncTargetToProcessor.call(this);
-                        return origActionConfirmed.apply(this, arguments);
-                    };
-                }
-            }
-        } catch (e) {}
-
-        if (proto && typeof proto.mapObjectToggleAutomation === 'function' && !proto.mapObjectToggleAutomation.__sfUnifiedAutoHooked) {
-            proto.mapObjectToggleAutomation = wrapToggle(proto.mapObjectToggleAutomation);
-        }
-        const msgKey = uw.GameConst?.MAPOBJECT_TOGGLE_AUTOMATION;
-        if (gc?._messages && msgKey && Array.isArray(gc._messages[msgKey]) && typeof gc._messages[msgKey][0] === 'function' && !gc._messages[msgKey][0].__sfUnifiedAutoHooked) {
-            gc._messages[msgKey][0] = wrapToggle(gc._messages[msgKey][0]);
-        }
-
-        // ربط أتمتة الموائل (CircleOfAnimals / CircleOfMachines / BeeHouse) بنفس نافذة تحديد العدد
-        [uw.GF?.beeHouseController, uw.GF?.circleOfAnimalsController, uw.GF?.circleOfMachinesController].forEach(ctrl => {
-            if (!ctrl) return;
-            const cProto = Object.getPrototypeOf(ctrl);
-            if (cProto && typeof cProto.onAutoMakeOnOff === 'function' && !cProto.onAutoMakeOnOff.__sfHouseAutoHooked) {
-                const origHouseAuto = cProto.onAutoMakeOnOff;
-                const houseWrapped = function(slotItem, enable) {
-                    if (!enable || !slotItem) {
-                        return origHouseAuto.apply(this, arguments);
-                    }
-                    const ctx = this;
-                    const args = arguments;
-                    self._showHouseQuantityModal(slotItem, () => origHouseAuto.apply(ctx, args));
-                };
-                houseWrapped.__sfHouseAutoHooked = true;
-                cProto.onAutoMakeOnOff = houseWrapped;
-            }
-        });
-
-        const icot = uw.InviteCollectableObjectTool?.prototype;
-        if (icot && typeof icot.show_tip === 'function' && !icot.show_tip.__sfSafeTipHooked) {
-            const origShowTip = icot.show_tip;
-            const safeTip = function() {
-                const obj = this.inviteCollectableObject;
-                if (!obj || obj.isDestroyed || !obj.serverData) {
-                    if (typeof this.stop_timer === 'function') this.stop_timer();
-                    return;
-                }
-                return origShowTip.apply(this, arguments);
-            };
-            safeTip.__sfSafeTipHooked = true;
-            icot.show_tip = safeTip;
-        }
-    }
-
-    _showHouseQuantityModal(slotItem, onConfirmNative) {
-        const uw = this._uw();
-        const old = document.getElementById('sf-ps-auto-modal');
-        if (old) old.remove();
-        const itemName = this._getItemName(slotItem.id, 'عنصر الموئل');
-        const modal = document.createElement('div');
-        modal.id = 'sf-ps-auto-modal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:2200000;background:rgba(15,20,28,0.94);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Alexandria,Cairo,Tahoma,sans-serif;';
-        modal.innerHTML = `
-            <div style="width:92%;max-width:360px;background:rgba(255,253,247,0.98);border:1.5px solid rgba(255,255,255,0.65);border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,0.35);overflow:hidden;">
-                <div style="background:linear-gradient(135deg,#7c2d12,#9a3412);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
-                    <strong style="font-size:14px;">🏡 جدولة داخل الموئل: ${itemName}</strong>
-                    <button id="sf-am-close" style="background:#ffded1;color:#b71c1c;border:none;border-radius:8px;width:28px;height:24px;font-weight:bold;cursor:pointer;">✕</button>
-                </div>
-                <div style="padding:16px;display:flex;flex-direction:column;gap:12px;color:#4e342e;">
-                    <div>
-                        <label style="display:block;font-size:12px;font-weight:bold;margin-bottom:5px;">كم عدد الدورات المطلوب تشغيلها؟ (0 = مستمر)</label>
-                        <input id="sf-am-qty" type="number" min="0" value="5" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1.5px solid #d97706;background:#fff;font-size:15px;font-weight:bold;text-align:center;color:#7c2d12;">
-                        <div style="display:flex;gap:6px;margin-top:8px;justify-content:center;">
-                            ${[1, 5, 10, 20, 50, 0].map(n => `<button type="button" class="sf-am-qbtn" data-q="${n}" style="padding:5px 10px;border-radius:8px;border:1px solid #d7ccc8;background:#fff8e7;color:#7c2d12;font-weight:bold;cursor:pointer;font-size:12px;">${n === 0 ? '∞' : n}</button>`).join('')}
-                        </div>
-                    </div>
-                    <div style="font-size:11px;color:#15803d;font-weight:bold;text-align:center;background:#f0fdf4;padding:6px;border-radius:8px;border:1px solid #bbf7d0;">
-                        ✅ تشغيل آمن بدون خصم أي نقاط تشغيل تلقائي (Zero-OP)
-                    </div>
-                    <button id="sf-am-run" style="padding:10px;border:none;border-radius:10px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">▶ تفعيل الجدولة</button>
-                </div>
-            </div>`;
-        (document.body || document.documentElement).appendChild(modal);
-        modal.querySelector('#sf-am-close').onclick = () => modal.remove();
-        modal.querySelectorAll('.sf-am-qbtn').forEach(b => { b.onclick = () => { modal.querySelector('#sf-am-qty').value = b.dataset.q; }; });
-        modal.querySelector('#sf-am-run').onclick = () => {
-            const qty = Math.max(0, parseInt(modal.querySelector('#sf-am-qty').value, 10) || 0);
-            modal.remove();
-            if (typeof onConfirmNative === 'function') onConfirmNative();
-            if (typeof uw.toast === 'function') uw.toast(`✅ تم تفعيل جدولة ${itemName} (${qty === 0 ? 'مستمر' : qty + 'x'}) بدون خصم OP`);
-        };
-    }
-
-    _showAutoQuantityModal(mo, preMatchedItem = null) {
-        const uw = this._uw();
-        this._syncItems();
-        const sd = mo.serverData || {};
-        const item = preMatchedItem
-            || this.items.find(i => i.serverData && sd && i.serverData === sd)
-            || this.items.find(i => i.key === this._getMoKey(mo));
-        if (!item) return;
-        const key = item.key;
-
-        const old = document.getElementById('sf-ps-auto-modal');
-        if (old) old.remove();
-
-        const isMachine = item.type === 'Machine';
-        const sameTypeAnimals = !isMachine ? this.items.filter(x => x.type === 'Animal' && x.id === item.id) : [];
-        const hasMultipleSameAnimal = !isMachine && sameTypeAnimals.length > 1;
-        const titleBadge = hasMultipleSameAnimal ? ` #${item.typeIndex} (${item.x},${item.y})` : '';
-        const curSel = parseInt(sd.selected_raw_material, 10) || 0;
-        const prodOpts = isMachine && item.products.length > 0
-            ? item.products.map(p => `<option value="${p.index}" ${p.index === curSel ? 'selected' : ''}>${p.name} (المخزون: ${this._getStock(p.productId)})</option>`).join('')
-            : '';
-
-        const modal = document.createElement('div');
-        modal.id = 'sf-ps-auto-modal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:2200000;background:rgba(15,20,28,0.88);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Alexandria,Cairo,Tahoma,sans-serif;';
-        const actionButtonsHtml = hasMultipleSameAnimal
-            ? `
-                <div style="display:flex;flex-direction:column;gap:7px;">
-                    <button id="sf-am-run" style="padding:10px;border:none;border-radius:10px;background:#16a34a;color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">✅ تأكيد لهذا الحيوان فقط (#${item.typeIndex})</button>
-                    <button id="sf-am-run-all-type" style="padding:10px;border:none;border-radius:10px;background:#0284c7;color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">🐄 تأكيد لكل حيوانات هذا النوع (${sameTypeAnimals.length})</button>
-                    <button id="sf-am-open-tab" style="padding:8px;border:none;border-radius:10px;background:#334155;color:#fff;font-weight:bold;font-size:12px;cursor:pointer;">📋 فتح قائمة الجدول</button>
-                </div>`
-            : `
-                <div style="display:flex;gap:8px;">
-                    <button id="sf-am-run" style="flex:2;padding:10px;border:none;border-radius:10px;background:#16a34a;color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">▶ ابدأ الجدولة</button>
-                    <button id="sf-am-open-tab" style="flex:1;padding:10px;border:none;border-radius:10px;background:#334155;color:#fff;font-weight:bold;font-size:12px;cursor:pointer;">📋 الجدول</button>
-                </div>`;
-
-        modal.innerHTML = `
-            <div style="width:92%;max-width:390px;background:#fffdf7;border:1.5px solid #e2e8f0;border-radius:14px;overflow:hidden;">
-                <div style="background:#7c2d12;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
-                    <strong style="font-size:14px;">⚙️ جدولة: ${item.name}${titleBadge}</strong>
-                    <button id="sf-am-close" style="background:#ffded1;color:#b71c1c;border:none;border-radius:8px;width:28px;height:24px;font-weight:bold;cursor:pointer;">✕</button>
-                </div>
-                <div style="padding:16px;display:flex;flex-direction:column;gap:12px;color:#4e342e;">
-                    ${isMachine && prodOpts ? `
-                        <div>
-                            <label style="display:block;font-size:12px;font-weight:bold;margin-bottom:5px;">اختر المنتج:</label>
-                            <select id="sf-am-prod" style="width:100%;padding:8px;border-radius:8px;border:1px solid #d7ccc8;background:#fff;font-size:13px;font-weight:bold;color:#4e342e;">${prodOpts}</select>
-                            <div id="sf-am-mat-info" style="margin-top:6px;font-size:11.5px;background:#fff8e7;border:1px solid #fde68a;border-radius:8px;padding:6px 8px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;"></div>
-                        </div>
-                    ` : ''}
-                    <div>
-                        <label style="display:block;font-size:12px;font-weight:bold;margin-bottom:5px;">${isMachine ? 'كم عدد المنتجات المطلوب إنتاجها؟ (0 = مستمر)' : 'كم عدد الدورات المطلوب تشغيلها؟ (0 = مستمر)'}</label>
-                        <input id="sf-am-qty" type="number" min="0" value="5" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1.5px solid #d97706;background:#fff;font-size:15px;font-weight:bold;text-align:center;color:#7c2d12;">
-                        <div style="display:flex;gap:6px;margin-top:8px;justify-content:center;">
-                            ${[1, 5, 10, 20, 50, 0].map(n => `<button type="button" class="sf-am-qbtn" data-q="${n}" style="padding:5px 10px;border-radius:8px;border:1px solid #d7ccc8;background:#fff8e7;color:#7c2d12;font-weight:bold;cursor:pointer;font-size:12px;">${n === 0 ? '∞' : n}</button>`).join('')}
-                        </div>
-                    </div>
-                    <div style="font-size:11px;color:#15803d;font-weight:bold;text-align:center;background:#f0fdf4;padding:6px;border-radius:8px;border:1px solid #bbf7d0;">
-                        ✅ تشغيل آمن بدون خصم أي نقاط تشغيل تلقائي (Zero-OP)
-                    </div>
-                    ${actionButtonsHtml}
-                </div>
-            </div>`;
-        (document.body || document.documentElement).appendChild(modal);
-
-        const updateMatInfo = () => {
-            const box = modal.querySelector('#sf-am-mat-info');
-            const sel = modal.querySelector('#sf-am-prod');
-            if (!box || !sel) return;
-            const p = item.products.find(x => x.index === parseInt(sel.value, 10));
-            if (!p) { box.innerHTML = ''; return; }
-            const prodStock = this._getStock(p.productId);
-            const matsHtml = (p.reqMats || []).map(rm => {
-                const st = this._getStock(rm.id);
-                const ok = st >= (rm.qty || 1);
-                return `<span style="color:${ok ? '#15803d' : '#dc2626'};font-weight:bold;">${this._getItemName(rm.id)}: ${st}/${rm.qty || 1}</span> <button type="button" class="sf-am-craft-src" data-itemid="${rm.id}" style="padding:2px 6px;border:none;border-radius:5px;background:#0284c7;color:#fff;font-size:10px;cursor:pointer;">🏭 إحضار/تصنيع</button>`;
-            }).join(' • ');
-            box.innerHTML = `<span>📦 لديك: <b>${prodStock}</b></span><div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${matsHtml}</div>`;
-            box.querySelectorAll('.sf-am-craft-src').forEach(btn => {
-                btn.onclick = () => { modal.remove(); this._openQuickCraftOrSource(Number(btn.dataset.itemid)); };
-            });
-        };
-        modal.querySelector('#sf-am-prod')?.addEventListener('change', updateMatInfo);
-        updateMatInfo();
-
-        modal.querySelector('#sf-am-close').onclick = () => modal.remove();
-        modal.querySelectorAll('.sf-am-qbtn').forEach(b => {
-            b.onclick = () => { modal.querySelector('#sf-am-qty').value = b.dataset.q; };
-        });
-        modal.querySelector('#sf-am-run').onclick = () => {
-            const qty = Math.max(0, parseInt(modal.querySelector('#sf-am-qty').value, 10) || 0);
-            if (isMachine) {
-                const prodIdx = parseInt(modal.querySelector('#sf-am-prod')?.value, 10) || 0;
-                const sched = this.schedules[key];
-                if (sched) {
-                    sched.queue = [];
-                    this._addToQueue(key, prodIdx, qty);
-                    this._startOne(key);
-                }
-            } else {
-                this._startAnimal(key, qty);
-            }
-            modal.remove();
-            if (typeof uw.toast === 'function') uw.toast(`✅ بدأت جدولة ${item.name}${titleBadge} (${qty === 0 ? 'مستمر' : qty + 'x'}) بدون خصم OP`);
-        };
-        const runAllBtn = modal.querySelector('#sf-am-run-all-type');
-        if (runAllBtn) {
-            runAllBtn.onclick = () => {
-                const qty = Math.max(0, parseInt(modal.querySelector('#sf-am-qty').value, 10) || 0);
-                this._startAnimalList(sameTypeAnimals.map(a => a.key), qty);
-                modal.remove();
-                if (typeof uw.toast === 'function') uw.toast(`✅ بدأت جدولة جميع ${item.name} (${sameTypeAnimals.length}) (${qty === 0 ? 'مستمر' : qty + 'x'})`);
-            };
-        }
-        modal.querySelector('#sf-am-open-tab').onclick = () => {
-            modal.remove();
-            if (uw.SF?.ui?.showTab) uw.SF.ui.showTab('production_scheduler');
-            else if (uw.SF?.ui?.toggle) uw.SF.ui.toggle(true);
-        };
-    }
-
-    _showAnimalScopeConfirmModal(item, cycles) {
-        const uw = this._uw();
-        const old = document.getElementById('sf-ps-auto-modal');
-        if (old) old.remove();
-
-        const sameTypeAnimals = this.items.filter(x => x.type === 'Animal' && x.id === item.id);
-        const checkedSameType = sameTypeAnimals.filter(x => this.selectedAnimals.has(x.key));
-        const selectedTargets = checkedSameType.length > 0 ? checkedSameType : [item];
-        const selectedLabel = checkedSameType.length > 1
-            ? `تأكيد للمحدد فقط (${selectedTargets.map(x => '#' + x.typeIndex).join('، ')})`
-            : `تأكيد لهذا الحيوان فقط (#${selectedTargets[0].typeIndex})`;
-        const cyclesLabel = cycles === 0 ? 'مستمر (∞)' : `${cycles} دورة`;
-
-        const modal = document.createElement('div');
-        modal.id = 'sf-ps-auto-modal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:2200000;background:rgba(15,20,28,0.88);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Alexandria,Cairo,Tahoma,sans-serif;';
-        modal.innerHTML = `
-            <div style="width:92%;max-width:390px;background:#0f172a;color:#f8fafc;border:1.5px solid #334155;border-radius:14px;overflow:hidden;">
-                <div style="background:#1e293b;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;">
-                    <strong style="font-size:14px;">🐄 تأكيد جدولة: ${item.name} #${item.typeIndex}</strong>
-                    <button id="sf-sc-close" style="background:#334155;color:#fca5a5;border:none;border-radius:8px;width:28px;height:24px;font-weight:bold;cursor:pointer;">✕</button>
-                </div>
-                <div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
-                    <div style="font-size:12.5px;color:#cbd5e1;line-height:1.55;background:#1e293b;padding:10px;border-radius:8px;border:1px solid #334155;">
-                        يوجد <b>${sameTypeAnimals.length}</b> من <b>${item.name}</b> في المزرعة.<br>
-                        الوضع المطلوب: <b style="color:#38bdf8;">${cyclesLabel}</b> — الإحداثيات: <b>(${item.x}, ${item.y})</b>
-                    </div>
-                    <button id="sf-sc-one" style="padding:10px;border:none;border-radius:10px;background:#16a34a;color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">✅ ${selectedLabel}</button>
-                    <button id="sf-sc-all" style="padding:10px;border:none;border-radius:10px;background:#0284c7;color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">🐄 تأكيد لكل حيوانات هذا النوع (${sameTypeAnimals.length})</button>
-                    <button id="sf-sc-cancel" style="padding:8px;border:1px solid #475569;border-radius:8px;background:transparent;color:#94a3b8;font-weight:bold;font-size:12px;cursor:pointer;">إلغاء</button>
-                </div>
-            </div>`;
-        (document.body || document.documentElement).appendChild(modal);
-
-        modal.querySelector('#sf-sc-close').onclick = () => modal.remove();
-        modal.querySelector('#sf-sc-cancel').onclick = () => modal.remove();
-        modal.querySelector('#sf-sc-one').onclick = () => {
-            this._startAnimalList(selectedTargets.map(x => x.key), cycles);
-            modal.remove();
-            if (typeof uw.toast === 'function') uw.toast(`✅ تم تشغيل ${selectedTargets.length} (${item.name})`);
-        };
-        modal.querySelector('#sf-sc-all').onclick = () => {
-            this._startAnimalList(sameTypeAnimals.map(x => x.key), cycles);
-            modal.remove();
-            if (typeof uw.toast === 'function') uw.toast(`✅ تم تشغيل كل حيوانات ${item.name} (${sameTypeAnimals.length})`);
-        };
-    }
-
-    _extractMachineProducts(mo) {
+    _extractProducts(mo, isMachine) {
         const uw = this._uw();
         const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
-        const products = [];
-        const rawList = Array.isArray(cfg.product) ? cfg.product : (cfg.product ? [cfg.product] : []);
+        const prodList = Array.isArray(cfg.product) ? cfg.product : (cfg.product ? [cfg.product] : []);
         const rawMats = Array.isArray(cfg.raw_material) ? cfg.raw_material : (cfg.raw_material ? [cfg.raw_material] : []);
+        const out = [];
 
-        for (let i = 0; i < rawList.length; i++) {
-            const pEntry = rawList[i];
-            const prodId = Number(typeof pEntry === 'object' ? (pEntry.id || pEntry.product) : pEntry);
+        for (let i = 0; i < prodList.length; i++) {
+            const pEntry = prodList[i];
+            const prodId = Number(typeof pEntry === 'object' ? (pEntry.id || pEntry.product) : pEntry) || 0;
             if (!prodId) continue;
-
-            let reqMats = [];
-            if (Array.isArray(rawMats[0])) {
-                const slot1Mat = Number(rawMats[0][i]?.id || rawMats[0][i] || 0);
-                if (slot1Mat > 0) reqMats.push({ id: slot1Mat, qty: 1 });
-                for (let s = 1; s < rawMats.length; s++) {
-                    const extra = rawMats[s];
-                    const extraId = Number(extra?.id || extra || 0);
-                    if (extraId > 0) reqMats.push({ id: extraId, qty: Number(extra?.qty || 1) });
+            const reqMats = [];
+            if (isMachine) {
+                if (Array.isArray(rawMats[0])) {
+                    const m1 = Number(rawMats[0][i]?.id ?? rawMats[0][i] ?? 0);
+                    if (m1 > 0) reqMats.push({ id: m1, qty: 1 });
+                    for (let s = 1; s < rawMats.length; s++) {
+                        const ex = rawMats[s];
+                        const exVal = Array.isArray(ex) ? (ex[i] ?? ex[0]) : ex;
+                        const exId = Number(exVal?.id ?? exVal ?? 0);
+                        if (exId > 0) reqMats.push({ id: exId, qty: Number(exVal?.qty || 1) });
+                    }
+                } else {
+                    const mEntry = rawMats[i] ?? rawMats[0];
+                    const mId = Number(mEntry?.id ?? mEntry ?? 0);
+                    if (mId > 0) reqMats.push({ id: mId, qty: Number(mEntry?.qty || 1) });
                 }
             } else {
-                const matEntry = rawMats[i] ?? rawMats[0];
-                if (Array.isArray(matEntry)) {
-                    reqMats = matEntry.map(m => ({ id: Number(m.id || m), qty: Number(m.qty || 1) })).filter(m => m.id > 0);
-                } else if (matEntry && typeof matEntry === 'object') {
-                    reqMats = [{ id: Number(matEntry.id || 0), qty: Number(matEntry.qty || 1) }].filter(m => m.id > 0);
-                } else if (Number(matEntry) > 0) {
-                    reqMats = [{ id: Number(matEntry), qty: 1 }];
-                }
+                const mId = Number(mo.raw_material_id || mo.raw_material || (Array.isArray(rawMats[0]) ? rawMats[0][0] : rawMats[0]) || 0);
+                if (mId > 0) reqMats.push({ id: mId, qty: 1 });
             }
-
-            products.push({
+            out.push({
                 index: i,
                 productId: prodId,
-                rawMaterialId: reqMats[0]?.id || 0,
                 reqMats,
-                name: this._getItemName(prodId),
-                icon: this._getItemIcon(prodId)
+                name: this._getItemName(prodId)
             });
         }
-        return products;
+        return out;
     }
 
     _syncItems() {
         const uw = this._uw();
         if (uw.GF?.loginModel && (!uw.GF.loginModel.atMyHom || uw.GF.loginModel.isChangeSceneing)) return;
-        const currentUid = this._getAccountUid();
-        if (!this._storageLoaded || this._loadedUid !== currentUid) {
-            this._loadStorage(true);
-        }
         const dict = uw.GameGridData?.uidDictionary;
         if (!dict) return;
 
-        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
+        const uid = this._getAccountUid();
+        if (!this._storageLoaded || this._loadedUid !== uid) {
+            this._loadStorage(true);
+        }
+
         const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
+        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
         const nextItems = [];
-        const activeMatchedKeys = new Set();
-        for (const uid of Object.keys(dict)) {
-            const mo = dict[uid];
+        const nextByKey = new Map();
+        const nextKeyToMo = new Map();
+        const nextMoToKey = new WeakMap();
+        const claimedScheduleKeys = new Set();
+
+        for (const mapUid of Object.keys(dict)) {
+            const mo = dict[mapUid];
             if (!mo || mo.isDestroyed) continue;
-            const sd = mo.serverData || {};
-            const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
-            const cfgType = String(cfg.type || '').toLowerCase();
-            const isAnimal = (animalCls && mo instanceof animalCls) || cfgType === 'animals' || cfgType === 'ancientanimals' || cfgType === 'animal';
-            const isMachine = !isAnimal && ((machineCls && mo instanceof machineCls) || cfgType === 'machine' || Array.isArray(cfg.product));
+            const isMachine = Boolean(machineCls && mo instanceof machineCls);
+            const isAnimal = Boolean(animalCls && mo instanceof animalCls);
             if (!isMachine && !isAnimal) continue;
 
-            const cfgId = Number(mo.id || cfg.id || 0);
+            const sd = mo.serverData || {};
+            const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
+            const sceneId = this._getSceneId(mo);
+            const cfgId = Number(mo.id || cfg.id || sd.id || 0);
             const x = Number(sd.x ?? mo.grid_x ?? 0);
             const y = Number(sd.y ?? mo.grid_y ?? 0);
-            const persistentObjId = sd.objectId ?? sd.uid ?? sd.wid ?? sd.guid ?? '';
-            const key = this._getMoKey(mo);
-            const sdTrackedKey = sd.__sfPsKey;
-            const oldKey = (sdTrackedKey && this.schedules[sdTrackedKey]) ? sdTrackedKey : this._uidToKey.get(uid);
+            const pid = this._getPersistentId(sd);
 
-            if (oldKey && oldKey !== key && this.schedules[oldKey] && Number(this.schedules[oldKey].id || cfgId) === cfgId) {
-                this.schedules[key] = this.schedules[oldKey];
-                delete this.schedules[oldKey];
-                if (this.favorites[oldKey]) {
-                    this.favorites[key] = true;
-                    delete this.favorites[oldKey];
-                }
-                const oldBadge = this._canvasBadges.get(oldKey);
-                if (oldBadge) {
-                    this._canvasBadges.set(key, oldBadge);
-                    this._canvasBadges.delete(oldKey);
-                }
-                if (this.activeMachineKey === oldKey) this.activeMachineKey = key;
-                this._save();
+            let key = this._getMoKey(mo);
+            const prevKey = this._moToKey.get(mo);
+
+            if (prevKey && prevKey !== key && this.schedules[prevKey] && !claimedScheduleKeys.has(prevKey)) {
+                this.schedules[key] = this.schedules[prevKey];
+                this.schedules[key].key = key;
+                delete this.schedules[prevKey];
             } else if (!this.schedules[key]) {
-                // استعادة الجدولة المحفوظة بعد إعادة تحميل المشهد عبر objectId أو الإحداثيات المحفوظة
-                const legacyCoordKey = `${cfgId}_${x}_${y}`;
-                let matchedKey = null;
-                if (this.schedules[legacyCoordKey] && !activeMatchedKeys.has(legacyCoordKey)) {
-                    matchedKey = legacyCoordKey;
-                } else {
-                    for (const candKey of Object.keys(this.schedules)) {
-                        if (activeMatchedKeys.has(candKey)) continue;
-                        const s = this.schedules[candKey];
-                        if (!s || typeof s !== 'object') continue;
-                        if (persistentObjId && s.objectId && String(s.objectId) === String(persistentObjId) && Number(s.id || cfgId) === cfgId) {
-                            matchedKey = candKey;
-                            break;
-                        }
-                        if (Number(s.id) === cfgId && Number(s.x) === x && Number(s.y) === y) {
-                            matchedKey = candKey;
-                            break;
-                        }
+                // Match persisted schedule by persistentId or exact (sceneId, id, x, y)
+                let matchKey = null;
+                for (const candKey of Object.keys(this.schedules)) {
+                    if (claimedScheduleKeys.has(candKey)) continue;
+                    const s = this.schedules[candKey];
+                    if (!s || Number(s.sceneId ?? 0) !== sceneId || Number(s.id) !== cfgId) continue;
+                    if (pid && s.persistentId && String(s.persistentId) === pid) {
+                        matchKey = candKey;
+                        break;
+                    }
+                    if (Number(s.x) === x && Number(s.y) === y) {
+                        matchKey = candKey;
+                        break;
                     }
                 }
-                if (matchedKey && matchedKey !== key) {
-                    this.schedules[key] = this.schedules[matchedKey];
-                    delete this.schedules[matchedKey];
-                    if (this.favorites[matchedKey]) {
-                        this.favorites[key] = true;
-                        delete this.favorites[matchedKey];
-                    }
-                    if (this.activeMachineKey === matchedKey) this.activeMachineKey = key;
+                if (matchKey && matchKey !== key) {
+                    this.schedules[key] = this.schedules[matchKey];
+                    this.schedules[key].key = key;
+                    delete this.schedules[matchKey];
                 }
             }
 
-            if (sd && typeof sd === 'object') {
-                try {
-                    Object.defineProperty(sd, '__sfPsKey', { value: key, writable: true, configurable: true, enumerable: false });
-                } catch (e) {}
-            }
-            activeMatchedKeys.add(key);
-            this._uidToKey.set(uid, key);
+            claimedScheduleKeys.add(key);
+            nextMoToKey.set(mo, key);
+            nextKeyToMo.set(key, mo);
 
-            const products = isMachine ? this._extractMachineProducts(mo) : [];
-            nextItems.push({
+            const products = this._extractProducts(mo, isMachine);
+            const defaultProdIdx = isMachine
+                ? (parseInt(mo.selected_raw_material ?? sd.selected_raw_material, 10) || 0)
+                : (mo.isMulti ? (parseInt(mo.selected_product ?? sd.selected_product, 10) || 0) : 0);
+
+            if (this.schedules[key]) {
+                this.schedules[key].sceneId = sceneId;
+                this.schedules[key].id = cfgId;
+                this.schedules[key].x = x;
+                this.schedules[key].y = y;
+                if (pid) this.schedules[key].persistentId = pid;
+            }
+
+            const item = {
                 key,
-                uid,
-                objectId: persistentObjId || key,
-                serverData: sd,
+                sceneId,
                 id: cfgId,
+                persistentId: pid,
                 x,
                 y,
                 type: isMachine ? 'Machine' : 'Animal',
-                name: this._getItemName(mo.id || cfg.id, cfg.name),
-                icon: this._getItemIcon(mo.id || cfg.id),
-                products
-            });
+                isMulti: Boolean(mo.isMulti ?? cfg.is_multi),
+                name: this._getItemName(cfgId, cfg.name),
+                products,
+                defaultProdIdx,
+                typeIndex: 1,
+                sameTypeCount: 1
+            };
+            nextItems.push(item);
+            nextByKey.set(key, item);
+        }
 
-            if (!this.schedules[key]) {
-                this.schedules[key] = isMachine
-                    ? { running: false, queue: [], currentQueueIdx: 0, error: null }
-                    : { running: false, targetCycles: 0, completedCycles: 0, error: null };
-            }
-            this.schedules[key].key = key;
-            this.schedules[key].x = x;
-            this.schedules[key].y = y;
-            this.schedules[key].id = cfgId;
-            if (persistentObjId) this.schedules[key].objectId = persistentObjId;
-        }
-        // Assign deterministic #1/#2/... per-type numbers so identical neighboring animals are clearly distinguishable
-        const typeGroups = new Map();
+        // Deterministic #1, #2, ... numbering per type+id on current farm
+        const groups = new Map();
         for (const it of nextItems) {
-            const gKey = `${it.type}:${it.id}`;
-            if (!typeGroups.has(gKey)) typeGroups.set(gKey, []);
-            typeGroups.get(gKey).push(it);
+            const gk = `${it.type}:${it.id}`;
+            if (!groups.has(gk)) groups.set(gk, []);
+            groups.get(gk).push(it);
         }
-        for (const grp of typeGroups.values()) {
+        for (const grp of groups.values()) {
             grp.sort((a, b) => (a.y - b.y) || (a.x - b.x) || a.key.localeCompare(b.key));
             const total = grp.length;
             grp.forEach((it, idx) => {
@@ -30596,335 +30250,577 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 it.sameTypeCount = total;
             });
         }
-        if (this.selectedAnimals && this.selectedAnimals.size > 0) {
-            const validKeys = new Set(nextItems.filter(i => i.type === 'Animal').map(i => i.key));
-            for (const k of Array.from(this.selectedAnimals)) {
-                if (!validKeys.has(k)) this.selectedAnimals.delete(k);
-            }
-        }
+
         this.items = nextItems;
-        this._hookMapObjectAutoToggle();
-        if (this._canvasBadges.size > 0 || Object.values(this.schedules).some(s => s?.running)) {
-            this._syncCanvasBadges();
-        }
+        this.itemsByKey = nextByKey;
+        this._keyToMo = nextKeyToMo;
+        this._moToKey = nextMoToKey;
     }
 
-    _getFreshMO(item) {
-        const dict = this._uw().GameGridData?.uidDictionary;
-        if (!dict) return null;
-        if (item.uid && dict[item.uid] && !dict[item.uid].isDestroyed) {
-            const cur = dict[item.uid];
-            const csd = cur.serverData || {};
-            const sameServerRef = !item.serverData || csd === item.serverData;
-            if (sameServerRef && Number(cur.id || cur.configData?.id || 0) === Number(item.id)) {
-                item.x = Number(csd.x ?? cur.grid_x ?? item.x);
-                item.y = Number(csd.y ?? cur.grid_y ?? item.y);
-                return cur;
-            }
-        }
-        // Pass 1: exact unique serverData object reference match (prevents cross-targeting adjacent identical animals)
-        if (item.serverData) {
-            for (const uid of Object.keys(dict)) {
-                const mo = dict[uid];
-                if (!mo || mo.isDestroyed) continue;
-                const sd = mo.serverData;
-                if (sd && sd === item.serverData) {
-                    item.uid = uid;
-                    item.x = Number(sd.x ?? mo.grid_x ?? item.x);
-                    item.y = Number(sd.y ?? mo.grid_y ?? item.y);
-                    return mo;
-                }
-            }
-        }
-        // Pass 2: persistent objectId / key or exact coordinate fallback
-        for (const uid of Object.keys(dict)) {
-            const mo = dict[uid];
-            if (!mo || mo.isDestroyed) continue;
-            const sd = mo.serverData || {};
-            const keyMatch = item.key && this._getMoKey(mo) === item.key;
-            const coordMatch = Number(mo.id) === item.id && Number(sd.x ?? mo.grid_x) === item.x && Number(sd.y ?? mo.grid_y) === item.y;
-            if (keyMatch || coordMatch) {
-                item.uid = uid;
-                item.serverData = sd;
-                item.x = Number(sd.x ?? mo.grid_x ?? item.x);
-                item.y = Number(sd.y ?? mo.grid_y ?? item.y);
-                return mo;
-            }
-        }
-        return null;
-    }
+    _onFarmEntityAutoClick(mo) {
+        this._syncItems();
+        const key = this._moToKey.get(mo) || this._getMoKey(mo);
+        const item = this.itemsByKey.get(key);
+        if (!item) return;
 
-    _toggleFavorite(key) {
-        if (this.favorites[key]) delete this.favorites[key];
-        else this.favorites[key] = true;
-        this._save();
-        this._renderMachines();
-        this._renderAnimals();
-    }
-
-    _recalcIdx(sched) {
-        if (!Array.isArray(sched.queue) || sched.queue.length === 0) {
-            sched.currentQueueIdx = 0;
+        const sched = this.schedules[key];
+        if (sched?.running) {
+            this._stopOne(key);
+            const tag = item.sameTypeCount > 1 ? ` #${item.typeIndex}` : '';
+            this._toast(`⏹ تم إيقاف ${item.name}${tag}`);
             return;
         }
-        const idx = sched.queue.findIndex(q => q.target === 0 || q.done < q.target);
-        sched.currentQueueIdx = idx >= 0 ? idx : sched.queue.length;
+        this._openScheduleModal(item, mo);
     }
 
-    _addToQueue(key, prodIdx, target) {
-        const item = this.items.find(i => i.key === key);
-        const sched = this.schedules[key];
-        if (!item || !sched) return;
-        const prod = item.products.find(p => p.index === prodIdx);
-        if (!prod) return;
-        sched.queue.push({
-            productIndex: prod.index,
-            productId: prod.productId,
-            rawMaterialId: prod.rawMaterialId,
-            name: prod.name,
-            target: Math.max(0, Number(target) || 0),
-            done: 0
+    _openScheduleModal(item, mo) {
+        const old = document.getElementById('sf-ps-modal');
+        if (old) old.remove();
+
+        const isMachine = item.type === 'Machine';
+        const showSelect = item.products.length > 1 && (isMachine || item.isMulti);
+        const curSel = isMachine
+            ? (parseInt(mo?.selected_raw_material ?? mo?.serverData?.selected_raw_material, 10) || 0)
+            : (parseInt(mo?.selected_product ?? mo?.serverData?.selected_product, 10) || 0);
+        const tag = item.sameTypeCount > 1 ? ` #${item.typeIndex}` : '';
+
+        const modal = document.createElement('div');
+        modal.id = 'sf-ps-modal';
+
+        const box = document.createElement('div');
+        box.className = 'sf-ps-mbox';
+
+        const head = document.createElement('div');
+        head.className = 'sf-ps-mhead';
+        const titleEl = document.createElement('strong');
+        titleEl.style.fontSize = '13.5px';
+        titleEl.textContent = `${isMachine ? '⚙️' : '🐄'} ${item.name}${tag} (${item.x},${item.y})`;
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'sf-ps-mclose';
+        closeBtn.textContent = '✕';
+        closeBtn.onclick = () => modal.remove();
+        head.appendChild(titleEl);
+        head.appendChild(closeBtn);
+
+        const body = document.createElement('div');
+        body.className = 'sf-ps-mbody';
+
+        let prodSelect = null;
+        let matBox = null;
+        if (showSelect) {
+            const pWrap = document.createElement('div');
+            const pLbl = document.createElement('label');
+            pLbl.className = 'sf-ps-mlbl';
+            pLbl.textContent = 'اختر المنتج:';
+            prodSelect = document.createElement('select');
+            prodSelect.className = 'sf-ps-msel';
+            for (const p of item.products) {
+                const opt = document.createElement('option');
+                opt.value = String(p.index);
+                opt.textContent = `${p.name} (المخزون: ${this._getStock(p.productId)})`;
+                if (p.index === curSel) opt.selected = true;
+                prodSelect.appendChild(opt);
+            }
+            matBox = document.createElement('div');
+            matBox.className = 'sf-ps-mmat';
+            pWrap.appendChild(pLbl);
+            pWrap.appendChild(prodSelect);
+            pWrap.appendChild(matBox);
+            body.appendChild(pWrap);
+
+            const renderMatInfo = () => {
+                const idx = parseInt(prodSelect.value, 10) || 0;
+                const p = item.products.find(x => x.index === idx);
+                matBox.textContent = '';
+                if (!p) return;
+                const sSpan = document.createElement('span');
+                sSpan.textContent = `📦 المنتج: ${this._getStock(p.productId)}`;
+                matBox.appendChild(sSpan);
+                for (const rm of p.reqMats) {
+                    const st = this._getStock(rm.id);
+                    const mSpan = document.createElement('span');
+                    mSpan.style.color = st >= (rm.qty || 1) ? '#4ade80' : '#f87171';
+                    mSpan.textContent = `${this._getItemName(rm.id)}: ${st}/${rm.qty || 1}`;
+                    matBox.appendChild(mSpan);
+                }
+            };
+            prodSelect.addEventListener('change', renderMatInfo);
+            renderMatInfo();
+        }
+
+        const qWrap = document.createElement('div');
+        const qLbl = document.createElement('label');
+        qLbl.className = 'sf-ps-mlbl';
+        qLbl.textContent = 'العدد المطلوب (0 = مستمر ∞):';
+        const qInp = document.createElement('input');
+        qInp.type = 'number';
+        qInp.min = '0';
+        qInp.value = String(this.schedules[item.key]?.target || 5);
+        qInp.className = 'sf-ps-mqty';
+
+        const chips = document.createElement('div');
+        chips.className = 'sf-ps-qchips';
+        [1, 5, 10, 20, 50, 0].forEach(n => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sf-ps-qchip';
+            btn.textContent = n === 0 ? '∞' : String(n);
+            btn.onclick = () => { qInp.value = String(n); };
+            chips.appendChild(btn);
         });
-        this._recalcIdx(sched);
-        this._save();
-        this._renderMachines();
+        qWrap.appendChild(qLbl);
+        qWrap.appendChild(qInp);
+        qWrap.appendChild(chips);
+        body.appendChild(qWrap);
+
+        const runBtn = document.createElement('button');
+        runBtn.type = 'button';
+        runBtn.className = 'sf-ps-mrun';
+        runBtn.textContent = '▶ تشغيل';
+        runBtn.onclick = () => {
+            const qty = Math.max(0, parseInt(qInp.value, 10) || 0);
+            const prodIdx = prodSelect ? (parseInt(prodSelect.value, 10) || 0) : curSel;
+            modal.remove();
+            this._startEntity(item.key, prodIdx, qty);
+            this._toast(`✅ تشغيل ${item.name}${tag} (${qty === 0 ? '∞' : qty + '×'})`);
+        };
+        body.appendChild(runBtn);
+
+        box.appendChild(head);
+        box.appendChild(body);
+        modal.appendChild(box);
+        modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+        (document.body || document.documentElement).appendChild(modal);
+        qInp.focus();
+        qInp.select();
     }
 
-    _removeFromQueue(key, idx) {
-        const sched = this.schedules[key];
-        if (!sched?.queue) return;
-        sched.queue.splice(idx, 1);
-        this._recalcIdx(sched);
-        if (sched.queue.length === 0 || sched.currentQueueIdx >= sched.queue.length) {
-            sched.running = false;
-            if (sched.__timer) { clearTimeout(sched.__timer); sched.__timer = null; }
+    _startEntity(key, productIndex, targetCount) {
+        const item = this.itemsByKey.get(key);
+        if (!item) return;
+
+        const prevTimer = this._itemTimers.get(key);
+        if (prevTimer) {
+            clearTimeout(prevTimer);
+            this._itemTimers.delete(key);
         }
-        this._save();
-        this._renderMachines();
-        this._syncCanvasBadges();
-    }
 
-    _moveQueueItem(key, idx, dir) {
-        const sched = this.schedules[key];
-        if (!sched?.queue) return;
-        const to = idx + dir;
-        if (to < 0 || to >= sched.queue.length) return;
-        const [moved] = sched.queue.splice(idx, 1);
-        sched.queue.splice(to, 0, moved);
-        this._recalcIdx(sched);
+        const target = Math.max(0, Number(targetCount) || 0);
+        const pIdx = Math.max(0, Number(productIndex) || 0);
+        this.schedules[key] = {
+            key,
+            sceneId: item.sceneId,
+            id: item.id,
+            persistentId: item.persistentId || '',
+            x: item.x,
+            y: item.y,
+            type: item.type,
+            productIndex: pIdx,
+            target,
+            done: 0,
+            running: true,
+            error: null,
+            missingItemId: null
+        };
         this._save();
-        this._renderMachines();
-    }
-
-    _startOne(key) {
-        const sched = this.schedules[key];
-        if (!sched) return;
-        sched.running = true;
-        sched.error = null;
-        if (sched.__timer) {
-            clearTimeout(sched.__timer);
-            sched.__timer = null;
-        }
-        this._save();
-        this._startLoop();
-        this._processItem(key);
-        this._renderMachines();
-        this._renderAnimals();
-        this._syncCanvasBadges();
+        this._syncBadgeForKey(key);
+        this._updateRowDom(key);
+        this._processEntity(key);
     }
 
     _stopOne(key) {
-        const sched = this.schedules[key];
-        if (!sched) return;
-        sched.running = false;
-        if (sched.__timer) { clearTimeout(sched.__timer); sched.__timer = null; }
+        const prevTimer = this._itemTimers.get(key);
+        if (prevTimer) {
+            clearTimeout(prevTimer);
+            this._itemTimers.delete(key);
+        }
+        const deb = this._debounceTimers.get(key);
+        if (deb) {
+            clearTimeout(deb);
+            this._debounceTimers.delete(key);
+        }
+        if (this.schedules[key]) {
+            this.schedules[key].running = false;
+            this.schedules[key].error = null;
+            this.schedules[key].missingItemId = null;
+        }
         this._save();
-        this._renderMachines();
-        this._renderAnimals();
-        this._syncCanvasBadges();
-    }
-
-    _startAnimal(key, cycles) {
-        const sched = this.schedules[key];
-        if (!sched) return;
-        sched.targetCycles = Math.max(0, Number(cycles) || 0);
-        sched.completedCycles = 0;
-        this._startOne(key);
-    }
-
-    _startAnimalList(keys, cycles) {
-        if (!Array.isArray(keys) || keys.length === 0) return;
-        const n = Math.max(0, Number(cycles) || 0);
-        for (const key of keys) {
-            const sched = this.schedules[key];
-            if (!sched) continue;
-            sched.targetCycles = n;
-            sched.completedCycles = 0;
-            this._startOne(key);
-        }
-    }
-
-    _locateOnFarm(key) {
-        const item = this.items.find(i => i.key === key);
-        if (!item) return;
-        const mo = this._getFreshMO(item);
-        if (mo && typeof mo.startShowMeEffect === 'function') {
-            mo.startShowMeEffect();
-        }
-    }
-
-    _updateAnimalSelectionBar() {
-        const bar = this.container?.querySelector('#sf-ps-animal-sel-bar');
-        if (!bar) return;
-        const count = this.selectedAnimals ? this.selectedAnimals.size : 0;
-        const cntEl = bar.querySelector('#sf-ps-animal-sel-count');
-        if (cntEl) cntEl.textContent = String(count);
-        bar.style.display = count > 0 ? 'flex' : 'none';
-    }
-
-    _runCheckedAnimals() {
-        const keys = Array.from(this.selectedAnimals || []).filter(k => this.schedules[k]);
-        if (keys.length === 0) return;
-        const row = this.container?.querySelector(`.sf-ps-animal-smart-btn[data-key="${keys[0]}"]`)?.closest('.sf-ps-item-animal');
-        const cycles = Math.max(0, Number(row?.querySelector('.sf-ps-cycles')?.value ?? this.schedules[keys[0]]?.targetCycles ?? 0) || 0);
-        this._startAnimalList(keys, cycles);
-        this.selectedAnimals.clear();
-        this._renderAnimals();
+        this._syncBadgeForKey(key);
+        this._updateRowDom(key);
     }
 
     _startAll() {
-        let started = false;
-        const startedKeys = [];
+        this._syncItems();
+        let any = false;
         for (const item of this.items) {
             const s = this.schedules[item.key];
             if (!s) continue;
-            if (item.type === 'Machine' && s.queue?.length > 0) {
+            if (!s.running && Number(s.target) > 0) {
+                s.done = 0;
                 s.running = true;
                 s.error = null;
-                started = true;
-                startedKeys.push(item.key);
-            } else if (item.type === 'Animal' && s.targetCycles >= 0 && this.favorites[item.key]) {
-                s.running = true;
-                s.error = null;
-                started = true;
-                startedKeys.push(item.key);
+                s.missingItemId = null;
+                any = true;
+                this._syncBadgeForKey(item.key);
+                this._triggerKeyDebounced(item.key, 50);
             }
         }
-        if (started) {
+        if (any) {
             this._save();
-            this._startLoop();
-            for (const k of startedKeys) this._triggerKeyDebounced(k, 40);
-            this._renderMachines();
-            this._renderAnimals();
-            this._syncCanvasBadges();
+            this._renderList();
         }
     }
 
     _stopAll() {
-        Object.keys(this.schedules).forEach(k => {
+        for (const t of this._itemTimers.values()) clearTimeout(t);
+        this._itemTimers.clear();
+        for (const t of this._debounceTimers.values()) clearTimeout(t);
+        this._debounceTimers.clear();
+        for (const k of Object.keys(this.schedules)) {
             this.schedules[k].running = false;
-            if (this.schedules[k].__timer) {
-                clearTimeout(this.schedules[k].__timer);
-                this.schedules[k].__timer = null;
-            }
-        });
-        this._stopLoop();
+            this.schedules[k].error = null;
+            this.schedules[k].missingItemId = null;
+        }
         this._save();
-        this._renderMachines();
-        this._renderAnimals();
-        this._syncCanvasBadges();
+        this._syncAllBadges();
+        this._renderList();
     }
 
-    _startLoop() {
-        // Event-driven: native Machine/Animal hooks + per-item remain timers drive execution.
-        // Shops use a dedicated one-shot cooldown timer inside _processShops().
-        this._hookNativeProductionEvents();
-        if (Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
-            this._processShops();
-        }
+    _triggerKeyDebounced(key, delay = 80) {
+        if (!key || !this.schedules[key]?.running) return;
+        const prev = this._debounceTimers.get(key);
+        if (prev) clearTimeout(prev);
+        const t = setTimeout(() => {
+            this._debounceTimers.delete(key);
+            this._processEntity(key);
+        }, delay);
+        this._debounceTimers.set(key, t);
     }
 
-    _stopLoop() {
-        if (this.loopTimer) {
-            clearInterval(this.loopTimer);
-            this.loopTimer = null;
-        }
-        if (this._shopTimer) {
-            clearTimeout(this._shopTimer);
-            this._shopTimer = null;
-        }
-        if (this._eventDebounceTimers) {
-            for (const t of this._eventDebounceTimers.values()) clearTimeout(t);
-            this._eventDebounceTimers.clear();
-        }
-        this._checkBusy = false;
+    _armItemTimer(key, delayMs) {
+        if (!this.schedules[key]?.running) return;
+        const wait = Math.max(250, Math.round(Number(delayMs) || 1000));
+        const prev = this._itemTimers.get(key);
+        if (prev) clearTimeout(prev);
+        const t = setTimeout(() => {
+            this._itemTimers.delete(key);
+            this._processEntity(key);
+        }, wait);
+        this._itemTimers.set(key, t);
     }
 
-    _getRemainingLabel(item, sched) {
-        if (!sched || !sched.running) return null;
-        if (item.type === 'Machine') {
-            const qList = Array.isArray(sched.queue) ? sched.queue : [];
-            let total = 0;
-            for (const q of qList) {
-                const target = Number(q.target) || 0;
-                const done = Number(q.done) || 0;
-                if (target === 0) return '∞';
-                if (target > done) total += (target - done);
-            }
-            return total > 0 ? String(total) : null;
-        }
-        if (item.type === 'Animal') {
-            const target = Number(sched.targetCycles) || 0;
-            const done = Number(sched.completedCycles) || 0;
-            if (target === 0) return '∞';
-            const rem = target - done;
-            return rem > 0 ? String(rem) : null;
-        }
+    _getExactMO(key) {
+        const mo = this._keyToMo.get(key);
+        if (mo && !mo.isDestroyed && mo.parent) return mo;
         return null;
     }
 
-    _createEgretBadge(uw, label) {
+    _syncLiveServerCoords(mo) {
+        const sd = mo?.serverData;
+        if (!sd || !mo.parent || mo.waiting_to_process) return;
+        const gx = Number(mo.grid_x);
+        const gy = Number(mo.grid_y);
+        if (Number.isFinite(gx)) sd.x = gx;
+        if (Number.isFinite(gy)) sd.y = gy;
+    }
+
+    _processEntity(key) {
+        const uw = this._uw();
+        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
+
+        const sched = this.schedules[key];
+        const item = this.itemsByKey.get(key);
+        if (!sched || !sched.running || !item) return;
+
+        if (sched.target > 0 && sched.done >= sched.target) {
+            this._completeSchedule(key, item, sched);
+            return;
+        }
+
+        const mo = this._getExactMO(key);
+        if (!mo || (typeof mo.is_under_construction === 'function' && mo.is_under_construction())) return;
+        if (!mo.usable || mo.waiting_to_process) {
+            this._armItemTimer(key, 600);
+            return;
+        }
+
+        this._internalAction = true;
+        try {
+            if (typeof mo.checkProducts === 'function') {
+                try { mo.checkProducts(); } catch (e) {}
+            }
+
+            const pCount = typeof mo.getProducts === 'function'
+                ? Number(mo.getProducts()) || 0
+                : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
+            const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (pCount > 0);
+
+            // Phase A: Collect ready product(s) from this exact MO
+            if (pCount > 0 && canCollect) {
+                this._syncLiveServerCoords(mo);
+                const gc = uw.GF?.gameController;
+                if (gc && typeof gc._collectMapObject === 'function') {
+                    gc._collectMapObject(mo);
+                } else if (typeof mo.collect === 'function') {
+                    mo.collect();
+                }
+                if (uw.NetUtils?.flush) uw.NetUtils.flush();
+
+                sched.done++;
+                if (sched.target > 0 && sched.done >= sched.target) {
+                    this._completeSchedule(key, item, sched);
+                    return;
+                }
+                this._save();
+                this._syncBadgeForKey(key);
+                this._updateRowDom(key);
+                this._armItemTimer(key, 250);
+                return;
+            }
+
+            // Phase B: Wait for in-progress production
+            const rem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
+            if (mo.is_working || rem > 0) {
+                this._armItemTimer(key, (Math.max(1, rem) + 0.6) * 1000);
+                return;
+            }
+
+            // Phase C: Start production if raw materials already loaded
+            const isMachine = item.type === 'Machine';
+            const isPoll = !isMachine && Boolean(uw.PollinizerManager?.instance?.isPollAnimal?.(mo));
+            const hasRaw = isMachine
+                ? (typeof mo.hasEnoughRawMaterials === 'function' && mo.hasEnoughRawMaterials())
+                : (!isPoll && (typeof mo.getRawMaterials === 'function' ? mo.getRawMaterials() > 0 : false));
+
+            const maxProd = Number(mo.max_products || 3);
+            if (hasRaw && pCount < maxProd && typeof mo.produce === 'function') {
+                mo.produce();
+                const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 2;
+                this._armItemTimer(key, (nextRem + 0.6) * 1000);
+                return;
+            }
+
+            // Phase D: Pollination animal (Bee/Butterfly) or Feed / Refill (Zero OP)
+            if (isPoll) {
+                if (typeof uw.PollinizerManager?.instance?.checkAnimalPoll === 'function') {
+                    uw.PollinizerManager.instance.checkAnimalPoll(mo);
+                }
+                this._armItemTimer(key, (Number(mo.collect_in) || 5) * 1000);
+                return;
+            }
+
+            const now = Date.now();
+            const lastAt = this._lastActionAt.get(key) || 0;
+            if (now - lastAt < 1500) {
+                this._armItemTimer(key, 1550 - (now - lastAt));
+                return;
+            }
+
+            if (isMachine) {
+                this._refillExactMachine(key, item, mo, sched, now);
+            } else {
+                this._feedExactAnimal(key, item, mo, sched, now);
+            }
+        } finally {
+            this._internalAction = false;
+        }
+    }
+
+    _refillExactMachine(key, item, mo, sched, now) {
+        const uw = this._uw();
+        const sd = mo.serverData || {};
+        const targetIdx = Math.max(0, Number(sched.productIndex) || 0);
+        const curSel = parseInt(mo.selected_raw_material ?? sd.selected_raw_material, 10) || 0;
+
+        if (curSel !== targetIdx) {
+            if (typeof mo.setRawMaterial === 'function') mo.setRawMaterial(targetIdx);
+            sd.selected_raw_material = targetIdx;
+            if (uw.GF?.loginController?.loginProxy?.onSaveMaterial) {
+                uw.GF.loginController.loginProxy.onSaveMaterial(mo, targetIdx);
+            } else if (uw.NetUtils?.enqueue && uw.HttpConst?.SAVE_MATERIAL) {
+                uw.NetUtils.enqueue(uw.HttpConst.SAVE_MATERIAL, {
+                    id: mo.id,
+                    x: mo.grid_x,
+                    y: mo.grid_y,
+                    flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : 0,
+                    material: targetIdx
+                });
+            }
+        }
+
+        const slotCount = Array.isArray(mo.raw_material) ? mo.raw_material.length : 1;
+        const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
+        const slotsToFill = [];
+
+        for (let slotNum = 1; slotNum <= slotCount; slotNum++) {
+            const needSlot = isMulti
+                ? (typeof mo.can_auto_refill_with === 'function' ? mo.can_auto_refill_with(slotNum) : mo.getRawMaterials(slotNum - 1) < 1)
+                : (typeof mo.getRawMaterials === 'function' ? mo.getRawMaterials(0) < 1 : true);
+            if (!needSlot) continue;
+            const matId = Number(typeof mo.getRawMaterialId === 'function' ? mo.getRawMaterialId(slotNum) : 0) || 0;
+            if (matId > 0) slotsToFill.push({ slotNum, matId });
+        }
+
+        if (slotsToFill.length === 0) return;
+
+        for (const { matId } of slotsToFill) {
+            if (this._getStock(matId) < 1) {
+                sched.error = `ينقص: ${this._getItemName(matId)}`;
+                sched.missingItemId = matId;
+                this._syncBadgeForKey(key);
+                this._updateRowDom(key);
+                return;
+            }
+        }
+
+        sched.error = null;
+        sched.missingItemId = null;
+        this._lastActionAt.set(key, now);
+        this._syncLiveServerCoords(mo);
+
+        const gc = uw.GF?.gameController;
+        if (gc) {
+            for (const { slotNum, matId } of slotsToFill) {
+                if (isMulti && typeof gc._refillMapObject === 'function') {
+                    gc._refillMapObject(mo, matId, slotNum, false);
+                } else if (!isMulti && typeof gc._feedMapObject === 'function') {
+                    gc._feedMapObject(mo, matId, false);
+                }
+            }
+            if (uw.NetUtils?.flush) uw.NetUtils.flush();
+        }
+
+        this._syncBadgeForKey(key);
+        this._updateRowDom(key);
+        const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
+        this._armItemTimer(key, (nextRem + 0.6) * 1000);
+    }
+
+    _feedExactAnimal(key, item, mo, sched, now) {
+        const uw = this._uw();
+        const sd = mo.serverData || {};
+        const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
+
+        if (isMulti) {
+            const targetProd = Math.max(0, Number(sched.productIndex) || 0);
+            const curProd = parseInt(mo.selected_product ?? sd.selected_product, 10) || 0;
+            if (curProd !== targetProd && typeof mo.switchProduct === 'function') {
+                mo.switchProduct(targetProd);
+                if (uw.NetUtils?.enqueue && uw.HttpConst?.SAVE_SELECTED_PRODUCT) {
+                    uw.NetUtils.enqueue(uw.HttpConst.SAVE_SELECTED_PRODUCT, {
+                        id: mo.id,
+                        x: mo.grid_x,
+                        y: mo.grid_y,
+                        flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : 0,
+                        product: mo.selected_product
+                    });
+                }
+            }
+        }
+
+        const rawCfg = mo.configData?.raw_material;
+        const fallbackMat = Array.isArray(rawCfg) ? (Array.isArray(rawCfg[0]) ? rawCfg[0][0] : rawCfg[0]) : rawCfg;
+        const matId = Number(mo.raw_material_id || mo.raw_material || fallbackMat || 0);
+        if (!matId) return;
+
+        if (this._getStock(matId) < 1) {
+            sched.error = `ينقص: ${this._getItemName(matId)}`;
+            sched.missingItemId = matId;
+            this._syncBadgeForKey(key);
+            this._updateRowDom(key);
+            return;
+        }
+
+        sched.error = null;
+        sched.missingItemId = null;
+        this._lastActionAt.set(key, now);
+        this._syncLiveServerCoords(mo);
+
+        const gc = uw.GF?.gameController;
+        if (gc) {
+            if (isMulti && typeof gc._refillMapObject === 'function') {
+                gc._refillMapObject(mo, matId, 0, false);
+            } else if (!isMulti && typeof gc._feedMapObject === 'function') {
+                gc._feedMapObject(mo, matId, false);
+            }
+            if (uw.NetUtils?.flush) uw.NetUtils.flush();
+        }
+
+        this._syncBadgeForKey(key);
+        this._updateRowDom(key);
+        const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
+        this._armItemTimer(key, (nextRem + 0.6) * 1000);
+    }
+
+    _completeSchedule(key, item, sched) {
+        sched.running = false;
+        sched.error = null;
+        sched.missingItemId = null;
+        const prevTimer = this._itemTimers.get(key);
+        if (prevTimer) {
+            clearTimeout(prevTimer);
+            this._itemTimers.delete(key);
+        }
+        this._save();
+        this._syncBadgeForKey(key);
+        this._updateRowDom(key);
+        const tag = item.sameTypeCount > 1 ? ` #${item.typeIndex}` : '';
+        this._toast(`🎉 اكتمل: ${item.name}${tag} (${sched.done}/${sched.target})`);
+    }
+
+    _getRemainingLabel(sched) {
+        if (!sched || !sched.running) return null;
+        if (sched.error) return '!';
+        const target = Number(sched.target) || 0;
+        if (target === 0) return '∞';
+        const rem = target - (Number(sched.done) || 0);
+        return rem > 0 ? String(rem) : null;
+    }
+
+    _createEgretBadge(uw, label, isErr) {
         const egret = uw.egret;
-        if (!egret || !egret.Sprite || !egret.TextField) return null;
+        if (!egret?.Sprite || !egret?.TextField) return null;
         const wrap = new egret.Sprite();
-        wrap.name = 'sf_ps_native_badge';
+        wrap.name = 'sf_ps_badge';
         wrap.touchEnabled = false;
         wrap.touchChildren = false;
 
         const bg = new egret.Shape();
         const txt = new egret.TextField();
-        txt.size = 16;
+        txt.size = 15;
         txt.bold = true;
-        txt.textColor = 0x78350f;
         txt.textAlign = egret.HorizontalAlign.CENTER;
         txt.verticalAlign = egret.VerticalAlign.MIDDLE;
-        txt.height = 28;
+        txt.height = 26;
 
         wrap.addChild(bg);
         wrap.addChild(txt);
         wrap.__sfBg = bg;
         wrap.__sfTxt = txt;
-        this._updateEgretBadge(wrap, label);
+        this._updateEgretBadge(wrap, label, isErr);
         return wrap;
     }
 
-    _updateEgretBadge(wrap, label) {
+    _updateEgretBadge(wrap, label, isErr) {
         if (!wrap || !wrap.__sfTxt || !wrap.__sfBg) return;
-        if (wrap.__sfLabel === label) return;
-        wrap.__sfLabel = label;
+        const stateKey = `${label}|${isErr ? 1 : 0}`;
+        if (wrap.__sfStateKey === stateKey) return;
+        wrap.__sfStateKey = stateKey;
 
         const txt = wrap.__sfTxt;
+        txt.textColor = isErr ? 0xfef2f2 : 0x78350f;
         txt.text = label;
-        const w = Math.max(30, Math.ceil(txt.textWidth || (label.length * 10)) + 16);
+        const w = Math.max(28, Math.ceil(txt.textWidth || (label.length * 10)) + 14);
         txt.width = w;
         txt.x = -w / 2;
-        txt.y = -14;
+        txt.y = -13;
 
         const g = wrap.__sfBg.graphics;
         g.clear();
-        g.lineStyle(2.5, 0xb45309, 1);
-        g.beginFill(0xfffbeb, 0.98);
-        g.drawRoundRect(-w / 2, -14, w, 28, 14);
+        g.lineStyle(2, isErr ? 0xdc2626 : 0xb45309, 1);
+        g.beginFill(isErr ? 0xef4444 : 0xfffbeb, 0.96);
+        g.drawRoundRect(-w / 2, -13, w, 26, 13);
         g.endFill();
     }
 
@@ -30935,48 +30831,51 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         } catch (e) {}
     }
 
-    _syncCanvasBadges() {
+    _syncBadgeForKey(key) {
         const uw = this._uw();
-        const activeKeys = new Set();
-        let needsRedraw = false;
+        const sched = this.schedules[key];
+        const label = this._getRemainingLabel(sched);
+        const mo = this._getExactMO(key);
+        const existing = this._canvasBadges.get(key);
 
-        for (const item of this.items) {
-            const label = this._getRemainingLabel(item, this.schedules[item.key]);
-            if (label === null) continue;
-
-            const mo = this._getFreshMO(item);
-            if (!mo || mo.isDestroyed || typeof mo.addChild !== 'function') continue;
-
-            activeKeys.add(item.key);
-            let badge = this._canvasBadges.get(item.key);
-
-            // Only create badge if not already present
-            if (!badge || badge.parent !== mo) {
-                if (badge) this._removeEgretBadge(badge);
-                const existing = typeof mo.getChildByName === 'function' ? mo.getChildByName('sf_ps_native_badge') : null;
-                badge = existing || this._createEgretBadge(uw, label);
-                if (!badge) continue;
-
-                const pos = uw.GameUtils?.getPos
-                    ? uw.GameUtils.getPos((mo.size_x || 1) / 2, (mo.size_y || 1) / 2)
-                    : { x: 0, y: 0 };
-                badge.x = pos.x || 0;
-                badge.y = (pos.y || 0) - 52;
-                mo.addChild(badge);
-                if (typeof mo.setChildIndex === 'function' && mo.numChildren > 0) {
-                    try { mo.setChildIndex(badge, mo.numChildren - 1); } catch (e) {}
-                }
-                this._canvasBadges.set(item.key, badge);
+        if (label === null || !mo || typeof mo.addChild !== 'function') {
+            if (existing) {
+                this._removeEgretBadge(existing);
+                this._canvasBadges.delete(key);
             }
-
-            // Only update badge text/colors if label actually changed
-            if (badge.__sfLabel !== label) {
-                needsRedraw = true;
-                this._updateEgretBadge(badge, label);
-            }
+            return;
         }
 
-        // Clean up badges for stopped or removed items
+        let badge = existing;
+        if (!badge || badge.parent !== mo) {
+            if (badge) this._removeEgretBadge(badge);
+            badge = (typeof mo.getChildByName === 'function' ? mo.getChildByName('sf_ps_badge') : null)
+                || this._createEgretBadge(uw, label, Boolean(sched.error));
+            if (!badge) return;
+
+            const pos = uw.GameUtils?.getPos
+                ? uw.GameUtils.getPos((mo.size_x || 1) / 2, (mo.size_y || 1) / 2)
+                : { x: 0, y: 0 };
+            badge.x = pos.x || 0;
+            badge.y = (pos.y || 0) - 52;
+            mo.addChild(badge);
+            if (typeof mo.setChildIndex === 'function' && mo.numChildren > 0) {
+                try { mo.setChildIndex(badge, mo.numChildren - 1); } catch (e) {}
+            }
+            this._canvasBadges.set(key, badge);
+        }
+
+        this._updateEgretBadge(badge, label, Boolean(sched.error));
+    }
+
+    _syncAllBadges() {
+        const activeKeys = new Set();
+        for (const item of this.items) {
+            if (this._getRemainingLabel(this.schedules[item.key]) !== null) {
+                activeKeys.add(item.key);
+                this._syncBadgeForKey(item.key);
+            }
+        }
         for (const [k, badge] of this._canvasBadges.entries()) {
             if (!activeKeys.has(k)) {
                 this._removeEgretBadge(badge);
@@ -30985,918 +30884,256 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
     }
 
-    _checkAll() {
-        // Throttle: only run once every 500ms to prevent main-thread flooding
-        const now = Date.now();
-        if (now - this._lastCheckTime < 500) return;
-        this._lastCheckTime = now;
-
-        if (this._checkBusy) return;
-        this._checkBusy = true;
-        try {
-            const activeKeys = Object.keys(this.schedules).filter(k => this.schedules[k]?.running);
-            const activeShops = Object.keys(this.shopQueues || {}).filter(k => this.shopQueues[k]?.running);
-            if (activeKeys.length === 0 && activeShops.length === 0) {
-                this._stopLoop();
-                return;
-            }
-            // Process only running machines, batch network calls
-            for (const key of activeKeys) {
-                this._processItemThrottled(key);
-            }
-            if (activeShops.length > 0) {
-                this._processShops();
-            }
-        } finally {
-            this._checkBusy = false;
-        }
+    _formatStatus(sched) {
+        if (!sched || !sched.running) return '⚪ متوقف';
+        if (sched.error) return `⚠️ ${sched.error}`;
+        const done = Number(sched.done) || 0;
+        const target = Number(sched.target) || 0;
+        if (target === 0) return `🟢 يعمل (∞ — أنتج ${done})`;
+        const rem = Math.max(0, target - done);
+        return `🟢 يعمل (متبقي ${rem} • ${done}/${target})`;
     }
 
-    // Throttled wrapper: only process if enough time has passed since last network request
-    _lastProcessTime = {};
-    _processItemThrottled(key) {
-        const uw = this._uw();
-        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
-        const last = this._lastProcessTime[key] || 0;
-        // Only process this key once every 2 seconds to limit network I/O
-        if (Date.now() - last < 2000) return;
-        this._lastProcessTime[key] = Date.now();
-        this._processItem(key);
-    }
-
-    _armItemTimer(key, sched, delayMs) {
-        if (!sched || !sched.running) return;
-        const wait = Math.max(250, Math.round(Number(delayMs) || 1000));
-        const targetAt = Date.now() + wait;
-        if (sched.__timer && sched.__timerAt && Math.abs(sched.__timerAt - targetAt) <= 1200) return;
-        if (sched.__timer) {
-            clearTimeout(sched.__timer);
-            sched.__timer = null;
-        }
-        sched.__timerAt = targetAt;
-        sched.__timer = setTimeout(() => {
-            sched.__timer = null;
-            sched.__timerAt = 0;
-            this._processItem(key);
-        }, wait);
-    }
-
-    _processItem(key) {
-        const uw = this._uw();
-        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
+    _updateRowDom(key) {
+        const entry = this._domRows.get(key);
+        if (!entry) return;
         const sched = this.schedules[key];
-        const item = this.items.find(i => i.key === key);
-        if (!item || !sched?.running) return;
-        const mo = this._getFreshMO(item);
-        if (!mo || mo.isDestroyed) return;
-        if (typeof mo.is_under_construction === 'function' && mo.is_under_construction()) return;
+        const isRunning = Boolean(sched?.running);
+        const isErr = Boolean(isRunning && sched?.error);
 
-        if (typeof mo.checkProducts === 'function') { try { mo.checkProducts(); } catch (e) {} }
-        const pCount = typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
-        const remain = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
-        const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (typeof mo.isReady === 'function' ? mo.isReady() : true);
-        const hasProducts = pCount > 0 && canCollect;
-
-        if (!hasProducts && remain > 0) {
-            this._armItemTimer(key, sched, (remain + 1) * 1000);
-            return;
-        }
-        if (!hasProducts && mo.is_working) {
-            this._armItemTimer(key, sched, 1000);
-            return;
-        }
-
-        if (item.type === 'Machine') this._processMachine(key, item, mo, sched);
-        else this._processAnimal(key, item, mo, sched);
+        entry.row.className = `sf-ps-row${isRunning ? ' running' : ''}${isErr ? ' error' : ''}`;
+        entry.statusEl.className = `sf-ps-status${isErr ? ' err' : (isRunning ? ' ok' : '')}`;
+        entry.statusEl.textContent = this._formatStatus(sched);
+        entry.toggleBtn.className = `sf-ps-btn ${isRunning ? 'sf-ps-btn-stop' : 'sf-ps-btn-go'}`;
+        entry.toggleBtn.textContent = isRunning ? '⏹' : '▶';
     }
 
-    _collectNative(mo) {
-        const uw = this._uw();
-        const gc = uw.GF?.gameController;
-        const sd = mo?.serverData;
-        if (sd && mo.parent && !mo.waiting_to_process) {
-            if (Number.isFinite(Number(mo.grid_x))) sd.x = Number(mo.grid_x);
-            if (Number.isFinite(Number(mo.grid_y))) sd.y = Number(mo.grid_y);
-        }
-        if (gc && typeof gc._collectMapObject === 'function') {
-            gc._collectMapObject(mo);
-        } else if (typeof mo.collect === 'function') {
-            mo.collect();
-        }
-        if (uw.NetUtils && typeof uw.NetUtils.flush === 'function') {
-            uw.NetUtils.flush();
-        }
+    render() {
+        return `
+        <div class="sf-ps-wrap">
+            <div class="sf-ps-tabs">
+                <button type="button" id="sf-ps-tab-machines" class="sf-ps-tab active">⚙️ الآلات</button>
+                <button type="button" id="sf-ps-tab-animals" class="sf-ps-tab">🐄 الحيوانات</button>
+            </div>
+            <div class="sf-ps-filters">
+                <button type="button" class="sf-ps-flt active" data-filter="all">الكل</button>
+                <button type="button" class="sf-ps-flt" data-filter="running">🟢 تعمل</button>
+                <button type="button" class="sf-ps-flt" data-filter="idle">⚪ متوقفة</button>
+            </div>
+            <input id="sf-ps-search" class="sf-ps-search" type="text" placeholder="🔍 ابحث بالاسم أو المنتج...">
+            <div id="sf-ps-list" class="sf-ps-list"></div>
+            <div class="sf-ps-footer">
+                <button type="button" id="sf-ps-start-all" class="sf-ps-btn sf-ps-btn-go" style="flex:1;padding:9px;">▶ تشغيل كل المجدول</button>
+                <button type="button" id="sf-ps-stop-all" class="sf-ps-btn sf-ps-btn-stop" style="flex:1;padding:9px;">⏹ إيقاف الكل</button>
+            </div>
+        </div>`;
     }
 
-    _processMachine(key, item, mo, sched, _depth = 0) {
-        const uw = this._uw();
-        const sd = mo.serverData || {};
-        if (typeof mo.checkProducts === 'function') { try { mo.checkProducts(); } catch (e) {} }
-        const pCount = typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
-        const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (typeof mo.isReady === 'function' ? mo.isReady() : true);
-        const hasProducts = pCount > 0 && canCollect;
+    bindEvents() {
+        const c = this.container;
+        if (!c) return;
 
-        if (hasProducts) {
-            const now = Date.now();
-            if (sched.__lastCollect && now - sched.__lastCollect < 4000) {
-                this._armItemTimer(key, sched, 4050 - (now - sched.__lastCollect));
+        this._installHooks();
+        this._loadStorage();
+        this._syncItems();
+        this._renderList();
+
+        const tabMachines = c.querySelector('#sf-ps-tab-machines');
+        const tabAnimals = c.querySelector('#sf-ps-tab-animals');
+        const switchTab = (tab) => {
+            this.activeTab = tab;
+            tabMachines?.classList.toggle('active', tab === 'machines');
+            tabAnimals?.classList.toggle('active', tab === 'animals');
+            this._renderList();
+        };
+        tabMachines?.addEventListener('click', () => switchTab('machines'));
+        tabAnimals?.addEventListener('click', () => switchTab('animals'));
+
+        c.querySelectorAll('.sf-ps-flt').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                c.querySelectorAll('.sf-ps-flt').forEach(b => b.classList.remove('active'));
+                e.currentTarget.classList.add('active');
+                this.activeFilter = e.currentTarget.dataset.filter || 'all';
+                this._renderList();
+            });
+        });
+
+        c.querySelector('#sf-ps-search')?.addEventListener('input', (e) => {
+            this.searchText = this._norm(e.target.value.trim());
+            this._renderList();
+        });
+
+        c.querySelector('#sf-ps-start-all')?.addEventListener('click', () => this._startAll());
+        c.querySelector('#sf-ps-stop-all')?.addEventListener('click', () => this._stopAll());
+
+        c.querySelector('#sf-ps-list')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button');
+            if (!btn) return;
+            const row = btn.closest('.sf-ps-row');
+            const key = row?.dataset.key;
+            if (!key) return;
+
+            if (btn.classList.contains('sf-ps-btn-loc')) {
+                const mo = this._getExactMO(key);
+                if (mo && typeof mo.startShowMeEffect === 'function') mo.startShowMeEffect();
                 return;
             }
-            sched.__lastCollect = now;
-
-            try { this._collectNative(mo); } catch (e) {}
-            const curSel = parseInt(mo.selected_raw_material ?? sd.selected_raw_material, 10) || 0;
-            const targetEntry = sched.queue.find(q => q.productIndex === curSel && (q.target === 0 || q.done < q.target)) || sched.queue[sched.currentQueueIdx];
-            if (targetEntry) targetEntry.done++;
-            this._recalcIdx(sched);
-            if (sched.currentQueueIdx >= sched.queue.length) {
-                sched.running = false;
-                this._log(`🎉 ${item.name}: اكتمل الطابور!`);
+            if (btn.classList.contains('sf-ps-btn-stop')) {
+                this._stopOne(key);
+                return;
             }
-            this._save();
-            this._renderMachines();
-            this._syncCanvasBadges();
-            if (sched.running) {
-                this._triggerKeyDebounced(key, 150);
+            if (btn.classList.contains('sf-ps-btn-go')) {
+                const qty = Math.max(0, parseInt(row.querySelector('.sf-ps-qty')?.value, 10) || 0);
+                const sel = row.querySelector('.sf-ps-sel');
+                const item = this.itemsByKey.get(key);
+                const prodIdx = sel ? (parseInt(sel.value, 10) || 0) : (item?.defaultProdIdx || 0);
+                this._startEntity(key, prodIdx, qty);
             }
-            return;
-        }
+        });
+    }
 
-        const isWorking = !!mo.is_working;
-        const hasEnough = typeof mo.hasEnoughRawMaterials === 'function' ? mo.hasEnoughRawMaterials() : false;
-        if (isWorking) {
-            const rem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
-            this._armItemTimer(key, sched, (rem + 1) * 1000);
-            return;
-        }
-        if (hasEnough) {
-            const maxProd = Number(mo.max_products || 3);
-            if (pCount < maxProd && typeof mo.produce === 'function') {
-                try { mo.produce(); } catch (e) {}
-                const rem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 1;
-                this._armItemTimer(key, sched, (rem + 1) * 1000);
-            }
-            return;
-        }
+    update() {
+        this._syncItems();
+        this._syncAllBadges();
+        this._renderList();
+    }
 
-        this._recalcIdx(sched);
-        if (sched.currentQueueIdx >= sched.queue.length) {
-            sched.running = false;
-            this._save();
-            this._renderMachines();
-            this._syncCanvasBadges();
-            return;
+    _buildRow(item) {
+        const sched = this.schedules[item.key];
+        const isRunning = Boolean(sched?.running);
+        const isErr = Boolean(isRunning && sched?.error);
+
+        const row = document.createElement('div');
+        row.className = `sf-ps-row${isRunning ? ' running' : ''}${isErr ? ' error' : ''}`;
+        row.dataset.key = item.key;
+
+        const info = document.createElement('div');
+        info.className = 'sf-ps-info';
+
+        const nameLine = document.createElement('div');
+        nameLine.className = 'sf-ps-name';
+        nameLine.textContent = item.name;
+
+        if (item.sameTypeCount > 1) {
+            const idxBadge = document.createElement('span');
+            idxBadge.className = 'sf-ps-idx';
+            idxBadge.textContent = `#${item.typeIndex}`;
+            nameLine.appendChild(idxBadge);
         }
 
-        const next = sched.queue[sched.currentQueueIdx];
-        if (!next) return;
+        const coord = document.createElement('span');
+        coord.className = 'sf-ps-coord';
+        coord.textContent = `(${item.x},${item.y})`;
+        nameLine.appendChild(coord);
 
-        const now = Date.now();
-        if (sched.__lastRefill && now - sched.__lastRefill < 4000) {
-            this._armItemTimer(key, sched, 4050 - (now - sched.__lastRefill));
-            return;
-        }
+        const statusEl = document.createElement('div');
+        statusEl.className = `sf-ps-status${isErr ? ' err' : (isRunning ? ' ok' : '')}`;
+        statusEl.textContent = this._formatStatus(sched);
 
-        const curSel = parseInt(mo.selected_raw_material ?? sd.selected_raw_material, 10) || 0;
-        // Guard: skip if next.productIndex is not a valid non-negative integer
-        // This prevents sending NaN to the server which causes "not products" error
-        if (typeof next.productIndex !== 'number' || isNaN(next.productIndex) || next.productIndex < 0) {
-            // Cannot proceed with invalid product index — do not send save packets
-            if (curSel !== 0 && typeof mo.setRawMaterial === 'function') {
-                try { mo.setRawMaterial(curSel); } catch (e) {}
+        info.appendChild(nameLine);
+        info.appendChild(statusEl);
+
+        const ctrl = document.createElement('div');
+        ctrl.className = 'sf-ps-ctrl';
+
+        if (item.products.length > 1 && (item.type === 'Machine' || item.isMulti)) {
+            const sel = document.createElement('select');
+            sel.className = 'sf-ps-sel';
+            const selIdx = sched?.productIndex ?? item.defaultProdIdx;
+            for (const p of item.products) {
+                const opt = document.createElement('option');
+                opt.value = String(p.index);
+                opt.textContent = p.name;
+                if (p.index === selIdx) opt.selected = true;
+                sel.appendChild(opt);
             }
-            sd.selected_raw_material = curSel;
-            return;
-        }
-        if (curSel !== next.productIndex) {
-            if (typeof mo.setRawMaterial === 'function') {
-                try { mo.setRawMaterial(next.productIndex); } catch (e) {}
-            }
-            sd.selected_raw_material = next.productIndex;
-            const liveX = Number(sd.x ?? mo.grid_x ?? item.x);
-            const liveY = Number(sd.y ?? mo.grid_y ?? item.y);
-            item.x = liveX;
-            item.y = liveY;
-            if (uw.NetUtils?.enqueue) {
-                uw.NetUtils.enqueue('save_selected_material.save_data', {
-                    id: item.id,
-                    x: liveX,
-                    y: liveY,
-                    flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.flip ? 1 : 0),
-                    material: Number(next.productIndex)
-                });
-            }
+            ctrl.appendChild(sel);
         }
 
-        const prod = item.products.find(p => p.index === next.productIndex);
-        let reqMats = prod?.reqMats?.length ? prod.reqMats : (next.rawMaterialId ? [{ id: next.rawMaterialId, qty: 1 }] : []);
-        if (typeof mo.getRawMaterialId === 'function') {
-            const cfgMats = mo.raw_material || mo.configData?.raw_material;
-            const slotCount = Array.isArray(cfgMats) ? cfgMats.length : 1;
-            const engineMats = [];
-            for (let s = 1; s <= slotCount; s++) {
-                const mid = Number(mo.getRawMaterialId(s)) || 0;
-                if (mid > 0) engineMats.push({ id: mid, qty: 1 });
-            }
-            if (engineMats.length > 0) reqMats = engineMats;
-        }
-        const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
-        const slotsToFill = reqMats
-            .map((rm, idx) => ({ rm, slotNum: idx + 1 }))
-            .filter(({ slotNum }) => {
-                if (!isMulti) return true;
-                if (typeof mo.can_auto_refill_with === 'function') return mo.can_auto_refill_with(slotNum);
-                if (typeof mo.getRawMaterials === 'function') return mo.getRawMaterials(slotNum - 1) < 1;
+        const locBtn = document.createElement('button');
+        locBtn.type = 'button';
+        locBtn.className = 'sf-ps-btn sf-ps-btn-loc';
+        locBtn.title = 'إظهار على المزرعة';
+        locBtn.textContent = '📍';
+
+        const qty = document.createElement('input');
+        qty.type = 'number';
+        qty.min = '0';
+        qty.className = 'sf-ps-qty';
+        qty.value = String(sched?.target ?? 5);
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = `sf-ps-btn ${isRunning ? 'sf-ps-btn-stop' : 'sf-ps-btn-go'}`;
+        toggleBtn.textContent = isRunning ? '⏹' : '▶';
+
+        ctrl.appendChild(locBtn);
+        ctrl.appendChild(qty);
+        ctrl.appendChild(toggleBtn);
+
+        row.appendChild(info);
+        row.appendChild(ctrl);
+
+        this._domRows.set(item.key, { row, statusEl, toggleBtn });
+        return row;
+    }
+
+    _renderList() {
+        const list = this.container?.querySelector('#sf-ps-list');
+        if (!list) return;
+
+        const targetType = this.activeTab === 'animals' ? 'Animal' : 'Machine';
+        const filtered = this.items
+            .filter(it => it.type === targetType)
+            .filter(it => {
+                const isRun = Boolean(this.schedules[it.key]?.running);
+                if (this.activeFilter === 'running') return isRun;
+                if (this.activeFilter === 'idle') return !isRun;
                 return true;
+            })
+            .filter(it => {
+                if (!this.searchText) return true;
+                if (this._norm(it.name).includes(this.searchText)) return true;
+                return it.products.some(p => this._norm(p.name).includes(this.searchText));
+            })
+            .sort((a, b) => {
+                const ra = this.schedules[a.key]?.running ? 1 : 0;
+                const rb = this.schedules[b.key]?.running ? 1 : 0;
+                return (rb - ra) || (a.id - b.id) || (a.typeIndex - b.typeIndex);
             });
-        for (const { rm } of slotsToFill) {
-            if (this._getStock(rm.id) < (rm.qty || 1)) {
-                sched.error = `ينقص: ${this._getItemName(rm.id)}`;
-                sched.missingItemId = rm.id;
-                // التخطي التلقائي للمنتج التالي الجاهز في الطابور إذا وجد
-                const altIdx = sched.queue.findIndex((q, idx) => {
-                    if (idx === sched.currentQueueIdx || (q.target > 0 && q.done >= q.target)) return false;
-                    const altProd = item.products.find(p => p.index === q.productIndex);
-                    const altMats = altProd?.reqMats?.length ? altProd.reqMats : (q.rawMaterialId ? [{ id: q.rawMaterialId, qty: 1 }] : []);
-                    return altMats.every(m => this._getStock(m.id) >= (m.qty || 1));
-                });
-                if (altIdx !== -1 && _depth < 3) {
-                    sched.currentQueueIdx = altIdx;
-                    this._save();
-                    this._renderMachines();
-                    return this._processMachine(key, item, mo, sched, _depth + 1);
-                }
-                this._renderMachines();
-                return;
-            }
-        }
-        if (slotsToFill.length === 0) return;
-        sched.error = null;
-        sched.missingItemId = null;
-        sched.__lastRefill = now;
 
-        const gc = uw.GF?.gameController;
-        if (gc && isMulti && typeof gc._refillMapObject === 'function') {
-            slotsToFill.forEach(({ rm, slotNum }) => {
-                try { gc._refillMapObject(mo, Number(rm.id), slotNum, false); } catch (e) {}
-            });
-            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
-            this._log(`▶ تشغيل ${item.name}: ${next.name}`);
-        } else if (gc && !isMulti && typeof gc._feedMapObject === 'function') {
-            try { gc._feedMapObject(mo, Number(slotsToFill[0].rm.id), false); } catch (e) {}
-            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
-            this._log(`▶ تشغيل ${item.name}: ${next.name}`);
-        } else if (uw.NetUtils?.enqueue) {
-            const liveX = Number(sd.x ?? mo.grid_x ?? item.x);
-            const liveY = Number(sd.y ?? mo.grid_y ?? item.y);
-            item.x = liveX;
-            item.y = liveY;
-            if (isMulti) {
-                slotsToFill.forEach(({ rm, slotNum }) => {
-                    try { uw.GF?.loginModel?.useStorageItem?.(Number(rm.id)); } catch (e) {}
-                    uw.NetUtils.enqueue('refill_object.save_data', {
-                        unique_id: mo.map_unique_id,
-                        id: item.id,
-                        x: liveX,
-                        y: liveY,
-                        raw_material: Number(rm.id),
-                        startTime_log: Date.now()
-                    });
-                    if (typeof mo.refill === 'function') { try { mo.refill(slotNum); } catch (e) {} }
-                });
-            } else {
-                const rmId = Number(slotsToFill[0].rm.id);
-                try { uw.GF?.loginModel?.useStorageItem?.(rmId); } catch (e) {}
-                uw.NetUtils.enqueue('feed_object.save_data', {
-                    id: item.id,
-                    x: liveX,
-                    y: liveY,
-                    flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.flip ? 1 : 0)
-                });
-                if (typeof mo.refill === 'function') { try { mo.refill(1); } catch (e) {} }
-            }
-            if (typeof uw.NetUtils.flush === 'function') uw.NetUtils.flush();
-            this._log(`▶ تشغيل ${item.name}: ${next.name}`);
-        }
-
-        const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
-        this._armItemTimer(key, sched, (nextRem + 1) * 1000);
-    }
-
-    _processAnimal(key, item, mo, sched) {
-        const uw = this._uw();
-        const sd = mo.serverData || {};
-        if (sched.targetCycles > 0 && sched.completedCycles >= sched.targetCycles) {
-            sched.running = false;
-            this._save();
-            this._renderAnimals();
-            this._syncCanvasBadges();
-            return;
-        }
-
-        if (typeof mo.checkProducts === 'function') { try { mo.checkProducts(); } catch (e) {} }
-        const pCount = typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
-        const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (typeof mo.isReady === 'function' ? mo.isReady() : true);
-        const hasProducts = pCount > 0 && canCollect;
-        if (hasProducts) {
-            const now = Date.now();
-            if (sched.__lastCollect && now - sched.__lastCollect < 4000) {
-                this._armItemTimer(key, sched, 4050 - (now - sched.__lastCollect));
-                return;
-            }
-            sched.__lastCollect = now;
-            try { this._collectNative(mo); } catch (e) {}
-            sched.completedCycles++;
-            if (sched.targetCycles > 0 && sched.completedCycles >= sched.targetCycles) {
-                sched.running = false;
-            }
-            this._save();
-            this._renderAnimals();
-            this._syncCanvasBadges();
-            if (sched.running) {
-                this._triggerKeyDebounced(key, 150);
-            }
-            return;
-        }
-
-        const rawMatsCount = typeof mo.getRawMaterials === 'function'
-            ? mo.getRawMaterials()
-            : (Array.isArray(mo.raw_materials) ? (mo.raw_materials[0]?.length || 0) : (Number(mo.raw_materials ?? sd.raw_materials) || 0));
-        if (mo.is_working) {
-            const rem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
-            this._armItemTimer(key, sched, (rem + 1) * 1000);
-            return;
-        }
-        if (rawMatsCount >= 1) {
-            const maxProd = Number(mo.max_products || 3);
-            if (pCount < maxProd && typeof mo.produce === 'function') {
-                try { mo.produce(); } catch (e) {}
-                const rem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 1;
-                this._armItemTimer(key, sched, (rem + 1) * 1000);
-            }
-            return;
-        }
-
-        const now = Date.now();
-        if (sched.__lastFeed && now - sched.__lastFeed < 4000) {
-            this._armItemTimer(key, sched, 4050 - (now - sched.__lastFeed));
-            return;
-        }
-        const rawCfgMat = mo.configData?.raw_material;
-        const fallbackMat = Array.isArray(rawCfgMat)
-            ? (Array.isArray(rawCfgMat[0]) ? rawCfgMat[0][0] : rawCfgMat[0])
-            : rawCfgMat;
-        const matId = Number(mo.raw_material_id || mo.raw_material || (typeof mo.getRawMaterialId === 'function' ? mo.getRawMaterialId(1) : 0) || fallbackMat || 0);
-        if (!matId) return;
-
-        if (this._getStock(matId) < 1) {
-            sched.error = `ينقص: ${this._getItemName(matId)}`;
-            return;
-        }
-        sched.error = null;
-        sched.__lastFeed = now;
-
-        // Ensure serverData coordinates match the exact scheduled entity before native feed dispatch
-        const liveX = Number(mo.grid_x ?? sd.x ?? item.x);
-        const liveY = Number(mo.grid_y ?? sd.y ?? item.y);
-        if (mo.parent && !mo.waiting_to_process && sd && typeof sd === 'object') {
-            sd.x = liveX;
-            sd.y = liveY;
-        }
-        item.x = liveX;
-        item.y = liveY;
-
-        const gc = uw.GF?.gameController;
-        const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
-        if (gc && isMulti && typeof gc._refillMapObject === 'function') {
-            try { gc._refillMapObject(mo, matId, 0, false); } catch (e) {}
-            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
-        } else if (gc && !isMulti && typeof gc._feedMapObject === 'function') {
-            try { gc._feedMapObject(mo, matId, false); } catch (e) {}
-            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
-        } else if (uw.NetUtils?.enqueue) {
-            try { uw.GF?.loginModel?.useStorageItem?.(matId); } catch (e) {}
-            if (isMulti) {
-                uw.NetUtils.enqueue('refill_object.save_data', {
-                    unique_id: mo.map_unique_id,
-                    id: item.id,
-                    x: liveX,
-                    y: liveY,
-                    raw_material: matId,
-                    startTime_log: Date.now()
-                });
-            } else {
-                uw.NetUtils.enqueue('feed_object.save_data', {
-                    id: item.id,
-                    x: liveX,
-                    y: liveY,
-                    flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.flip ? 1 : 0)
-                });
-            }
-            if (typeof mo.feed === 'function') { try { mo.feed(); } catch (e) {} }
-            if (typeof uw.NetUtils.flush === 'function') uw.NetUtils.flush();
-        }
-
-        const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
-        this._armItemTimer(key, sched, (nextRem + 1) * 1000);
-    }
-
-    _matchesFilter(sched) {
-        if (this.activeFilter === 'running') return !!sched?.running;
-        if (this.activeFilter === 'idle') return !sched?.running;
-        return true;
-    }
-
-    _renderMachines() {
-        const list = this.container?.querySelector('#sf-ps-machines-list');
-        if (!list) return;
-
-        if (this.activeMachineKey) {
-            const item = this.items.find(i => i.key === this.activeMachineKey);
-            const sched = this.schedules[this.activeMachineKey];
-            if (!item || !sched) {
-                this.activeMachineKey = null;
-            } else {
-                const queueHtml = (sched.queue || []).map((q, idx) => `
-                    <div style="display:flex;align-items:center;justify-content:space-between;background:#1e293b;padding:6px 10px;border-radius:6px;margin-bottom:5px;border-right:3px solid ${idx === sched.currentQueueIdx ? '#22c55e' : '#64748b'};">
-                        <span style="color:#fff;font-size:12px;font-weight:bold;">${q.name} (${q.done}/${q.target || '∞'})</span>
-                        <div style="display:flex;gap:4px;">
-                            <button class="sf-ps-move-btn sf-btn" data-key="${item.key}" data-idx="${idx}" data-dir="-1" style="padding:2px 6px;background:#334155;color:#fff;">▲</button>
-                            <button class="sf-ps-move-btn sf-btn" data-key="${item.key}" data-idx="${idx}" data-dir="1" style="padding:2px 6px;background:#334155;color:#fff;">▼</button>
-                            <button class="sf-ps-rmq sf-btn" data-key="${item.key}" data-idx="${idx}" style="padding:2px 6px;background:#dc2626;color:#fff;">✕</button>
-                        </div>
-                    </div>`).join('') || '<div style="color:#94a3b8;font-size:12px;padding:6px;">الطابور فارغ — أضف منتجات من الأسفل</div>';
-
-                const errBanner = sched.error ? `
-                    <div style="background:#450a0a;border:1px solid #ef4444;color:#fecaca;padding:8px 10px;border-radius:6px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">
-                        <span>⚠️ توقف على منتج: <b>${sched.error}</b></span>
-                        ${sched.missingItemId ? `<button class="sf-ps-craft-src-btn sf-btn" data-itemid="${sched.missingItemId}" style="padding:4px 10px;background:#0284c7;color:#fff;border-radius:6px;font-size:11px;">🏭 تصنيع / إحضار</button>` : ''}
-                    </div>` : '';
-
-                const prodsHtml = item.products.map(p => {
-                    const pStock = this._getStock(p.productId);
-                    const matsTxt = (p.reqMats || []).map(rm => {
-                        const st = this._getStock(rm.id);
-                        return `<span style="color:${st >= (rm.qty || 1) ? '#86efac' : '#fca5a5'};">${this._getItemName(rm.id)} (${st}/${rm.qty || 1})</span>`;
-                    }).join('، ');
-                    return `
-                    <div class="sf-ps-prod-item" style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:8px;border-radius:6px;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
-                        <div>
-                            <div style="color:#e2e8f0;font-size:13px;font-weight:bold;">${p.name} <span style="color:#38bdf8;font-size:11px;">(المخزون: ${pStock})</span></div>
-                            ${matsTxt ? `<div style="font-size:11px;margin-top:2px;">المكونات: ${matsTxt}</div>` : ''}
-                        </div>
-                        <div style="display:flex;align-items:center;gap:6px;">
-                            <button class="sf-ps-craft-src-btn sf-btn" data-itemid="${p.productId}" style="padding:4px 8px;background:#0284c7;color:#fff;border-radius:4px;font-size:11px;">🏭 تصنيع</button>
-                            <input type="number" class="sf-ps-prod-qty" value="5" min="0" style="width:55px;padding:4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#fff;text-align:center;">
-                            <button class="sf-ps-add-prod-btn sf-btn" data-key="${item.key}" data-idx="${p.index}" style="padding:5px 10px;background:#2563eb;color:#fff;border-radius:4px;font-weight:bold;">+ أضف</button>
-                        </div>
-                    </div>`;
-                }).join('');
-
-                list.innerHTML = `
-                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-                        <button class="sf-ps-back-btn sf-btn" style="padding:6px 12px;background:#475569;color:#fff;border-radius:6px;">← رجوع</button>
-                        <strong style="color:#fff;font-size:15px;">${item.name}</strong>
-                        <button class="${sched.running ? 'sf-ps-stop-btn' : 'sf-ps-start-btn'} sf-btn" data-key="${item.key}" style="padding:6px 12px;background:${sched.running ? '#dc2626' : '#16a34a'};color:#fff;border-radius:6px;">${sched.running ? '⏹ إيقاف' : '▶ تشغيل'}</button>
-                    </div>
-                    ${errBanner}
-                    <div style="margin-bottom:12px;">${queueHtml}</div>
-                    <div>${prodsHtml}</div>`;
-                list.querySelectorAll('.sf-ps-craft-src-btn').forEach(btn => {
-                    btn.onclick = () => this._openQuickCraftOrSource(Number(btn.dataset.itemid));
-                });
-                return;
-            }
-        }
-
-        const machines = this.items
-            .filter(i => i.type === 'Machine')
-            .filter(i => this._matchesFilter(this.schedules[i.key]))
-            .filter(i => !this.searchMachine || this._norm(i.name).includes(this.searchMachine) || i.products.some(p => this._norm(p.name).includes(this.searchMachine)))
-            .sort((a, b) => Number(!!this.favorites[b.key]) - Number(!!this.favorites[a.key]));
-
-        if (machines.length === 0) {
-            list.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:30px;">لا توجد آلات مطابقة حالياً</div>';
-            return;
-        }
-
-        list.innerHTML = machines.map(m => {
-            const s = this.schedules[m.key] || {};
-            const isFav = !!this.favorites[m.key];
-            return `
-            <div style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:10px;border-radius:8px;margin-bottom:8px;border:1px solid ${s.running ? '#22c55e' : '#2a324b'};">
-                <div style="display:flex;align-items:center;gap:8px;">
-                    <span class="sf-ps-fav-btn" data-key="${m.key}" style="cursor:pointer;font-size:16px;">${isFav ? '⭐' : '☆'}</span>
-                    <div>
-                        <div style="color:#fff;font-weight:bold;font-size:13px;">${m.name} <span style="color:#64748b;font-size:10.5px;">(${m.x},${m.y})</span></div>
-                        <div style="color:${s.error ? '#f87171' : '#94a3b8'};font-size:11px;">${s.error || (s.running ? `🟢 يعمل (${s.queue?.length || 0} في الطابور)` : `⚪ متوقف (${s.queue?.length || 0} في الطابور)`)}</div>
-                    </div>
-                </div>
-                <div style="display:flex;gap:6px;">
-                    <button class="sf-ps-manage-btn sf-btn" data-key="${m.key}" style="padding:6px 10px;background:#2563eb;color:#fff;border-radius:6px;font-size:12px;">إدارة</button>
-                    <button class="${s.running ? 'sf-ps-stop-btn' : 'sf-ps-start-btn'} sf-btn" data-key="${m.key}" style="padding:6px 10px;background:${s.running ? '#dc2626' : '#16a34a'};color:#fff;border-radius:6px;font-size:12px;">${s.running ? '⏹' : '▶'}</button>
-                </div>
-            </div>`;
-        }).join('');
-    }
-
-    _renderAnimals() {
-        const list = this.container?.querySelector('#sf-ps-animals-list');
-        if (!list) return;
-
-        const animals = this.items
-            .filter(i => i.type === 'Animal')
-            .filter(i => this._matchesFilter(this.schedules[i.key]))
-            .filter(i => !this.searchAnimal || this._norm(i.name).includes(this.searchAnimal))
-            .sort((a, b) => Number(!!this.favorites[b.key]) - Number(!!this.favorites[a.key]) || (a.id - b.id) || (a.typeIndex - b.typeIndex));
-
-        this._animalRenderToken = (this._animalRenderToken || 0) + 1;
-        const renderToken = this._animalRenderToken;
+        this._renderToken++;
+        const token = this._renderToken;
+        this._domRows.clear();
         list.textContent = '';
 
-        const selBar = document.createElement('div');
-        selBar.id = 'sf-ps-animal-sel-bar';
-        const selCount = this.selectedAnimals ? this.selectedAnimals.size : 0;
-        selBar.style.cssText = `display:${selCount > 0 ? 'flex' : 'none'};align-items:center;justify-content:space-between;background:#1e293b;border:1px solid #38bdf8;border-radius:8px;padding:8px 10px;margin-bottom:8px;gap:8px;`;
-        selBar.innerHTML = `
-            <span style="color:#e0f2fe;font-size:12px;">المحدد: <strong id="sf-ps-animal-sel-count">${selCount}</strong></span>
-            <div style="display:flex;gap:6px;">
-                <button id="sf-ps-run-selected-animals" class="sf-btn" style="padding:5px 10px;background:#0284c7;color:#fff;border-radius:6px;font-size:11.5px;border:none;cursor:pointer;">▶ تشغيل المحدد فقط</button>
-                <button id="sf-ps-clear-selected-animals" class="sf-btn" style="padding:5px 8px;background:#334155;color:#cbd5e1;border-radius:6px;font-size:11.5px;border:none;cursor:pointer;">إلغاء التحديد</button>
-            </div>`;
-        list.appendChild(selBar);
-
-        if (animals.length === 0) {
+        if (filtered.length === 0) {
             const empty = document.createElement('div');
-            empty.style.cssText = 'text-align:center;color:#94a3b8;padding:30px;';
-            empty.textContent = 'لا توجد حيوانات مطابقة حالياً';
+            empty.className = 'sf-ps-empty';
+            empty.textContent = targetType === 'Machine' ? 'لا توجد آلات مطابقة حالياً' : 'لا توجد حيوانات مطابقة حالياً';
             list.appendChild(empty);
             return;
         }
 
-        const buildAnimalRow = (a) => {
-            const s = this.schedules[a.key] || {};
-            const isFav = !!this.favorites[a.key];
-            const isChecked = !!(this.selectedAnimals && this.selectedAnimals.has(a.key));
-            const idxBadge = a.sameTypeCount > 1 ? `#${a.typeIndex}` : '';
-
-            const row = document.createElement('div');
-            row.className = 'sf-ps-item-animal';
-            row.style.cssText = `display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:10px;border-radius:8px;margin-bottom:8px;border:1px solid ${s.running ? '#22c55e' : (isChecked ? '#38bdf8' : '#2a324b')};`;
-
-            const left = document.createElement('div');
-            left.style.cssText = 'display:flex;align-items:center;gap:8px;';
-
-            const chk = document.createElement('input');
-            chk.type = 'checkbox';
-            chk.className = 'sf-ps-animal-chk';
-            chk.dataset.key = a.key;
-            chk.checked = isChecked;
-            chk.style.cssText = 'width:15px;height:15px;cursor:pointer;accent-color:#38bdf8;';
-
-            const fav = document.createElement('span');
-            fav.className = 'sf-ps-fav-btn';
-            fav.dataset.key = a.key;
-            fav.style.cssText = 'cursor:pointer;font-size:16px;';
-            fav.textContent = isFav ? '⭐' : '☆';
-
-            const info = document.createElement('div');
-            const title = document.createElement('div');
-            title.style.cssText = 'color:#fff;font-weight:bold;font-size:13px;display:flex;align-items:center;gap:6px;';
-            title.textContent = a.name + ' ';
-            if (idxBadge) {
-                const badge = document.createElement('span');
-                badge.style.cssText = 'background:#1e3a8a;color:#93c5fd;font-size:10.5px;padding:1px 6px;border-radius:4px;';
-                badge.textContent = idxBadge;
-                title.appendChild(badge);
-            }
-            const coords = document.createElement('span');
-            coords.style.cssText = 'color:#64748b;font-size:10.5px;';
-            coords.textContent = `(${a.x},${a.y})`;
-            title.appendChild(coords);
-
-            const status = document.createElement('div');
-            status.style.cssText = `color:${s.error ? '#f87171' : '#94a3b8'};font-size:11px;`;
-            status.textContent = s.error || (s.running ? `🟢 يعمل (${s.completedCycles || 0}/${s.targetCycles || '∞'})` : '⚪ متوقف');
-
-            info.appendChild(title);
-            info.appendChild(status);
-            left.appendChild(chk);
-            left.appendChild(fav);
-            left.appendChild(info);
-
-            const right = document.createElement('div');
-            right.style.cssText = 'display:flex;align-items:center;gap:6px;';
-
-            const locBtn = document.createElement('button');
-            locBtn.className = 'sf-ps-locate-btn sf-btn';
-            locBtn.dataset.key = a.key;
-            locBtn.title = 'إظهار على المزرعة';
-            locBtn.style.cssText = 'padding:5px 7px;background:#334155;color:#e2e8f0;border-radius:6px;font-size:12px;border:none;cursor:pointer;';
-            locBtn.textContent = '📍';
-
-            const cyc = document.createElement('input');
-            cyc.type = 'number';
-            cyc.className = 'sf-ps-cycles';
-            cyc.value = String(s.targetCycles || 0);
-            cyc.min = '0';
-            cyc.style.cssText = 'width:52px;padding:4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#fff;text-align:center;';
-
-            const actBtn = document.createElement('button');
-            actBtn.dataset.key = a.key;
-            if (s.running) {
-                actBtn.className = 'sf-ps-stop-btn sf-btn';
-                actBtn.style.cssText = 'padding:6px 10px;background:#dc2626;color:#fff;border-radius:6px;font-size:12px;border:none;cursor:pointer;';
-                actBtn.textContent = '⏹ إيقاف';
-            } else {
-                actBtn.className = 'sf-ps-animal-smart-btn sf-btn';
-                actBtn.style.cssText = 'padding:6px 10px;background:#16a34a;color:#fff;border-radius:6px;font-size:12px;border:none;cursor:pointer;';
-                actBtn.textContent = '▶ تشغيل';
-            }
-
-            right.appendChild(locBtn);
-            right.appendChild(cyc);
-            right.appendChild(actBtn);
-            row.appendChild(left);
-            row.appendChild(right);
-            return row;
-        };
-
         const CHUNK = 20;
         let idx = 0;
         const appendChunk = () => {
-            if (this._animalRenderToken !== renderToken) return;
+            if (this._renderToken !== token) return;
             const frag = document.createDocumentFragment();
-            const end = Math.min(idx + CHUNK, animals.length);
-            for (; idx < end; idx++) frag.appendChild(buildAnimalRow(animals[idx]));
+            const end = Math.min(idx + CHUNK, filtered.length);
+            for (; idx < end; idx++) {
+                frag.appendChild(this._buildRow(filtered[idx]));
+            }
             list.appendChild(frag);
-            if (idx < animals.length) {
+            if (idx < filtered.length) {
                 requestAnimationFrame(appendChunk);
             }
         };
         appendChunk();
     }
 
-    _getShopDefs() {
-        return [
-            { id: 'BeautyShop', name: '💄 محل التجميل', cfgKey: 'NewBeautyShop', ctrlKey: 'beautyShopController', modelKey: 'beautyShopModel' },
-            { id: 'DessertShop', name: '🍰 محل الحلوى', cfgKey: 'DessertShop', ctrlKey: 'dessertShopController', modelKey: 'dessertShopModel' },
-            { id: 'WorkShop', name: '🛠️ ورشة العمل', cfgKey: 'WorkShop', ctrlKey: 'workShopController', modelKey: 'workShopModel' },
-            { id: 'FloralArtShop', name: '💐 محل الأزهار', cfgKey: 'FloralShop', ctrlKey: 'floralArtShopController', modelKey: 'floralArtShopModel' },
-            { id: 'HobbyShop', name: '🎨 محل الهوايات', cfgKey: 'HobbyShop', ctrlKey: 'hobbyShopController', modelKey: 'hobbyShopModel' },
-            { id: 'RefreshmentShop', name: '🍹 محل المشروبات', cfgKey: 'RefreshmentShop', ctrlKey: 'refreshmentShopController', modelKey: 'refreshmentShopModel' },
-            { id: 'WaterShop', name: '🌊 المتجر المائي', cfgKey: 'WaterShop', ctrlKey: 'waterShopController', modelKey: 'waterShopModel' }
-        ];
-    }
-
-    _getShopRecipes(shopDef) {
-        const uw = this._uw();
-        const rawCfg = uw.Config?.GetData?.(shopDef.cfgKey) || uw.Config?.[shopDef.cfgKey] || uw.Config?.[shopDef.id] || {};
-        const list = [];
-        for (const k of Object.keys(rawCfg)) {
-            const r = rawCfg[k];
-            if (!r || (!r.id && !k)) continue;
-            const id = Number(r.id || k);
-            if (!id) continue;
-            const reqMats = [];
-            const matsRaw = r.materials || r.material || r.raw_material || r.need || {};
-            if (Array.isArray(matsRaw)) {
-                matsRaw.forEach(m => {
-                    const mid = Number(m?.id || m);
-                    if (mid > 0) reqMats.push({ id: mid, qty: Number(m?.qty || m?.num || 1) });
-                });
-            } else if (typeof matsRaw === 'string') {
-                matsRaw.split(',').forEach(part => {
-                    const [midStr, qStr] = part.split(':');
-                    const mid = Number(midStr);
-                    if (mid > 0) reqMats.push({ id: mid, qty: Number(qStr || 1) });
-                });
-            } else if (matsRaw && typeof matsRaw === 'object') {
-                Object.keys(matsRaw).forEach(midStr => {
-                    const mid = Number(midStr);
-                    if (mid > 0) reqMats.push({ id: mid, qty: Number(matsRaw[midStr] || 1) });
-                });
-            }
-            list.push({
-                id,
-                name: this._getItemName(id, r.name),
-                time: Number(r.time || 0),
-                reqMats,
-                raw: r
-            });
-        }
-        return list;
-    }
-
-    _ensureShopQueue(shopId) {
-        if (!this.shopQueues[shopId]) {
-            this.shopQueues[shopId] = { running: false, queue: [], error: null };
-        }
-        return this.shopQueues[shopId];
-    }
-
-    _renderShops() {
-        const host = this.container?.querySelector('#sf-ps-shops-host');
-        if (!host) return;
-        const defs = this._getShopDefs();
-        const activeDef = defs.find(d => d.id === this.activeShopId) || defs[0];
-        this.activeShopId = activeDef.id;
-        const sq = this._ensureShopQueue(activeDef.id);
-        const recipes = this._getShopRecipes(activeDef).filter(r => !this.searchShop || this._norm(r.name).includes(this.searchShop) || String(r.id).includes(this.searchShop));
-
-        const shopTabsHtml = defs.map(d => {
-            const qState = this.shopQueues[d.id];
-            const isAct = d.id === activeDef.id;
-            const runDot = qState?.running ? '🟢 ' : '';
-            return `<button class="sf-ps-shop-pill sf-btn" data-shop="${d.id}" style="padding:6px 10px;border-radius:8px;font-size:12px;font-weight:bold;background:${isAct ? '#e65100' : '#1e293b'};color:#fff;border:1px solid ${isAct ? '#fb923c' : '#334155'};">${runDot}${d.name}</button>`;
-        }).join('');
-
-        const queueHtml = (sq.queue || []).map((q, idx) => `
-            <div style="display:flex;align-items:center;justify-content:space-between;background:#1e293b;padding:6px 10px;border-radius:6px;margin-bottom:5px;border-right:3px solid ${q.error ? '#f59e0b' : '#22c55e'};">
-                <div>
-                    <div style="color:#fff;font-size:12px;font-weight:bold;">${q.name} (${q.done || 0}/${q.target || '∞'})</div>
-                    ${q.error ? `<div style="color:#fbbf24;font-size:10.5px;">⏭ تم التخطي مؤقتاً (${q.error})</div>` : ''}
-                </div>
-                <button class="sf-ps-shop-rmq sf-btn" data-idx="${idx}" style="padding:2px 8px;background:#dc2626;color:#fff;border-radius:4px;">✕</button>
-            </div>`).join('') || '<div style="color:#94a3b8;font-size:12px;padding:6px;">طابور هذا المتجر فارغ — أضف منتجات من الأسفل</div>';
-
-        const recipesHtml = recipes.slice(0, 60).map(r => {
-            const pStock = this._getStock(r.id);
-            const matsTxt = r.reqMats.map(m => {
-                const st = this._getStock(m.id);
-                return `<span style="color:${st >= m.qty ? '#86efac' : '#fca5a5'};">${this._getItemName(m.id)} (${st}/${m.qty})</span>`;
-            }).join('، ');
-            return `
-            <div class="sf-ps-shop-rec" style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:8px;border-radius:6px;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
-                <div>
-                    <div style="color:#e2e8f0;font-size:13px;font-weight:bold;">${r.name} <span style="color:#38bdf8;font-size:11px;">(المخزون: ${pStock})</span></div>
-                    ${matsTxt ? `<div style="font-size:11px;margin-top:2px;">المكونات: ${matsTxt}</div>` : ''}
-                </div>
-                <div style="display:flex;align-items:center;gap:6px;">
-                    <input type="number" class="sf-ps-shop-qty" value="3" min="0" style="width:52px;padding:4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#fff;text-align:center;">
-                    <button class="sf-ps-shop-add sf-btn" data-id="${r.id}" style="padding:5px 10px;background:#2563eb;color:#fff;border-radius:4px;font-weight:bold;">+ أضف</button>
-                </div>
-            </div>`;
-        }).join('') || '<div style="color:#94a3b8;text-align:center;padding:18px;">افتح المتجر في اللعبة مرة واحدة أو ابحث عن منتج آخر</div>';
-
-        host.innerHTML = `
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${shopTabsHtml}</div>
-            <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:10px;margin-bottom:10px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                    <strong style="color:#fff;font-size:14px;">${activeDef.name}</strong>
-                    <button id="sf-ps-shop-toggle" class="sf-btn" style="padding:6px 14px;border-radius:6px;background:${sq.running ? '#dc2626' : '#16a34a'};color:#fff;font-weight:bold;">${sq.running ? '⏹ إيقاف المتجر' : '▶ تشغيل المتجر'}</button>
-                </div>
-                ${sq.error ? `<div style="color:#fca5a5;font-size:11.5px;margin-bottom:6px;">⚠️ ${sq.error}</div>` : ''}
-                <div>${queueHtml}</div>
-            </div>
-            <input id="sf-ps-search-shop" type="text" value="${this.searchShop || ''}" placeholder="🔍 ابحث داخل ${activeDef.name}..." style="width:100%;box-sizing:border-box;padding:8px 12px;margin-bottom:8px;border-radius:6px;border:1px solid #444;background:#12121f;color:#fff;font-size:13px;">
-            <div style="flex:1;overflow-y:auto;">${recipesHtml}</div>
-        `;
-
-        host.querySelectorAll('.sf-ps-shop-pill').forEach(b => {
-            b.onclick = () => { this.activeShopId = b.dataset.shop; this._renderShops(); };
-        });
-        host.querySelector('#sf-ps-search-shop')?.addEventListener('input', (e) => {
-            this.searchShop = this._norm(e.target.value.trim());
-            this._renderShops();
-        });
-        host.querySelector('#sf-ps-shop-toggle')?.addEventListener('click', () => {
-            sq.running = !sq.running;
-            sq.error = null;
-            this._save();
-            if (sq.running) this._startLoop();
-            this._renderShops();
-        });
-        host.querySelectorAll('.sf-ps-shop-rmq').forEach(b => {
-            b.onclick = () => {
-                sq.queue.splice(parseInt(b.dataset.idx, 10), 1);
-                this._save();
-                this._renderShops();
-            };
-        });
-        host.querySelectorAll('.sf-ps-shop-add').forEach(b => {
-            b.onclick = () => {
-                const rid = Number(b.dataset.id);
-                const qty = Math.max(0, parseInt(b.closest('.sf-ps-shop-rec')?.querySelector('.sf-ps-shop-qty')?.value, 10) || 0);
-                const rec = recipes.find(x => x.id === rid);
-                if (!rec) return;
-                sq.queue.push({ id: rec.id, name: rec.name, target: qty, done: 0, reqMats: rec.reqMats, error: null });
-                this._save();
-                this._renderShops();
-            };
-        });
-    }
-
-    _processShops() {
-        const uw = this._uw();
-        const defs = this._getShopDefs();
-        for (const def of defs) {
-            const sq = this.shopQueues[def.id];
-            if (!sq?.running) continue;
-            const ctrl = uw.GF?.[def.ctrlKey];
-            const model = uw.GF?.[def.modelKey] || ctrl?.[def.modelKey];
-            if (!ctrl) continue;
-
-            // تخطي المنتجات المكتملة أو التي ينقصها مكونات إلى المنتج الجاهز التالي مباشرة
-            let runnableIdx = -1;
-            let firstMissing = null;
-            for (let i = 0; i < sq.queue.length; i++) {
-                const q = sq.queue[i];
-                if (q.target > 0 && (q.done || 0) >= q.target) continue;
-                const missing = (q.reqMats || []).find(m => this._getStock(m.id) < (m.qty || 1));
-                if (missing) {
-                    q.error = `ينقص ${this._getItemName(missing.id)}`;
-                    if (!firstMissing) firstMissing = q.error;
-                    continue;
-                }
-                q.error = null;
-                runnableIdx = i;
-                break;
-            }
-
-            if (runnableIdx === -1) {
-                if (sq.queue.every(q => q.target > 0 && (q.done || 0) >= q.target)) {
-                    sq.running = false;
-                    sq.error = null;
-                } else {
-                    sq.error = firstMissing || 'بانتظار توفر المكونات';
-                }
-                this._save();
-                if (this.activeTab === 'shops') this._renderShops();
-                continue;
-            }
-
-            const q = sq.queue[runnableIdx];
-            const now = Date.now();
-            if (sq.__lastCraft && now - sq.__lastCraft < 4000) continue;
-            const rawCfg = uw.Config?.GetData?.(def.cfgKey)?.[q.id] || uw.Config?.[def.cfgKey]?.[q.id] || uw.Config?.[def.id]?.[q.id];
-            if (!rawCfg) continue;
-
-            try {
-                if (typeof ctrl.onMake === 'function') {
-                    const sceneId = Number(uw.GF?.loginModel?.AppData?.scene_select || 0);
-                    ctrl.onMake(rawCfg, sceneId, 1);
-                    q.done = (q.done || 0) + 1;
-                    sq.error = null;
-                    sq.__lastCraft = now;
-                    if (sq.queue.every(x => x.target > 0 && (x.done || 0) >= x.target)) {
-                        sq.running = false;
-                    }
-                    this._save();
-                    if (this.activeTab === 'shops') this._renderShops();
-                } else if (typeof ctrl.make === 'function') {
-                    ctrl.make(q.id, 1);
-                    q.done = (q.done || 0) + 1;
-                    sq.error = null;
-                    sq.__lastCraft = now;
-                    this._save();
-                    if (this.activeTab === 'shops') this._renderShops();
-                }
-            } catch (e) {}
-        }
-
-        // Schedule a one-shot cooldown timer ONLY if at least one shop queue is still running
-        if (this._shopTimer) { clearTimeout(this._shopTimer); this._shopTimer = null; }
-        const anyShopRunning = defs.some(d => this.shopQueues[d.id]?.running);
-        if (anyShopRunning) {
-            this._shopTimer = setTimeout(() => {
-                this._shopTimer = null;
-                this._processShops();
-            }, 4100);
-        }
-    }
-
-    _openQuickCraftOrSource(itemId) {
-        const uw = this._uw();
-        const id = Number(itemId);
-        if (!id) return;
-        for (const def of this._getShopDefs()) {
-            const recs = this._getShopRecipes(def);
-            if (recs.some(r => r.id === id)) {
-                this.activeShopId = def.id;
-                this.searchShop = this._norm(this._getItemName(id));
-                if (uw.SF?.ui?.showTab) uw.SF.ui.showTab('production_scheduler');
-                else if (uw.SF?.ui?.toggle) uw.SF.ui.toggle(true);
-                if (typeof this._switchTab === 'function') this._switchTab('shops');
-                return;
-            }
-        }
-        const machine = this.items.find(m => m.type === 'Machine' && m.products.some(p => p.productId === id));
-        if (machine) {
-            this.activeMachineKey = machine.key;
-            if (uw.SF?.ui?.showTab) uw.SF.ui.showTab('production_scheduler');
-            else if (uw.SF?.ui?.toggle) uw.SF.ui.toggle(true);
-            if (typeof this._switchTab === 'function') this._switchTab('machines');
-            this._renderMachines();
-            return;
-        }
-        try {
-            if (uw.App?.ControllerManager && uw.ControllerConst?.Info && uw.InfoConst?.SHOW_FROM_BEST) {
-                uw.App.ControllerManager.applyFunc(uw.ControllerConst.Info, uw.InfoConst.SHOW_FROM_BEST, id, 450, 300, null);
-                return;
-            }
-        } catch (e) {}
-        if (typeof uw.toast === 'function') uw.toast(`🔍 مصدر ${this._getItemName(id)} (#${id}): تحقق من المتجر أو المزرعة`);
+    destroy() {
+        this._onClearSceneObjects();
     }
 };
 
