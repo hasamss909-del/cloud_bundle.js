@@ -27815,6 +27815,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         this._moToKey = new WeakMap();
         this._keyToMo = new Map();
+        this._duplicatePids = new Set();
         this._canvasBadges = new Map();
         this._domRows = new Map();
         this._itemTimers = new Map();
@@ -27862,13 +27863,22 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         return `sf_ps_schedules_${uid || 'default'}`;
     }
 
+    _sanitizePersistentId(raw) {
+        if (raw === undefined || raw === null || raw === '') return '';
+        const str = String(raw).trim();
+        if (!str || str === '0' || str === 'false' || str === 'null' || str === 'undefined' || /^u\d+$/i.test(str)) return '';
+        if (/^-?\d+$/.test(str) && Number(str) <= 0) return '';
+        return str;
+    }
+
     _getPersistentId(sd) {
         if (!sd || typeof sd !== 'object') return '';
-        const raw = sd.objectId ?? sd.uid ?? sd.guid ?? sd.wid ?? '';
-        if (raw === undefined || raw === null || raw === '') return '';
-        const str = String(raw);
-        if (/^u\d+$/.test(str)) return '';
-        return str;
+        const candidates = [sd.objectId, sd.uid, sd.guid, sd.wid];
+        for (let i = 0; i < candidates.length; i++) {
+            const clean = this._sanitizePersistentId(candidates[i]);
+            if (clean) return clean;
+        }
+        return '';
     }
 
     _getMoKey(mo) {
@@ -27876,7 +27886,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const sd = mo.serverData || {};
         const sceneId = this._getSceneId(mo);
         const cfgId = Number(mo.id || mo.configData?.id || sd.id || 0);
-        const pid = this._getPersistentId(sd);
+        const rawPid = this._getPersistentId(sd);
+        const pid = (rawPid && !this._duplicatePids?.has(`${sceneId}_${cfgId}_${rawPid}`)) ? rawPid : '';
         if (pid) return `${sceneId}_${cfgId}_${pid}`;
         const x = Number(sd.x ?? mo.grid_x ?? 0);
         const y = Number(sd.y ?? mo.grid_y ?? 0);
@@ -27983,7 +27994,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                 rawObj[k] = {
                                     sceneId,
                                     id,
-                                    persistentId: (ls.objectId && !/^u\d+$/.test(String(ls.objectId))) ? String(ls.objectId) : '',
+                                    persistentId: this._sanitizePersistentId(ls.objectId),
                                     x: Number(ls.x || 0),
                                     y: Number(ls.y || 0),
                                     type: 'Machine',
@@ -27996,7 +28007,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                 rawObj[k] = {
                                     sceneId,
                                     id,
-                                    persistentId: (ls.objectId && !/^u\d+$/.test(String(ls.objectId))) ? String(ls.objectId) : '',
+                                    persistentId: this._sanitizePersistentId(ls.objectId),
                                     x: Number(ls.x || 0),
                                     y: Number(ls.y || 0),
                                     type: 'Animal',
@@ -28018,7 +28029,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 if (!this._isScheduleActive(s)) continue;
                 const sceneId = Number(s.sceneId ?? 0);
                 const id = Number(s.id || 0);
-                const pid = (s.persistentId && !/^u\d+$/.test(String(s.persistentId))) ? String(s.persistentId) : '';
+                const pid = this._sanitizePersistentId(s.persistentId);
                 const x = Number(s.x ?? 0);
                 const y = Number(s.y ?? 0);
                 const key = pid ? `${sceneId}_${id}_${pid}` : `${sceneId}_${id}_xy_${x}_${y}`;
@@ -28120,6 +28131,20 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-qchips { display:flex; gap:6px; justify-content:center; margin-top:7px; }
             .sf-ps-qchip { padding:5px 10px; border-radius:6px; border:1px solid #475569; background:#1e293b; color:#e2e8f0; font-weight:700; font-size:12px; cursor:pointer; }
             .sf-ps-mrun { padding:10px; border:none; border-radius:8px; background:#16a34a; color:#fff; font-weight:700; font-size:13.5px; cursor:pointer; }
+            .sf-ps-mrun:disabled { background:#334155; color:#94a3b8; cursor:not-allowed; }
+            .sf-ps-scope { background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
+            .sf-ps-scope-opts { display:flex; flex-direction:column; gap:5px; }
+            .sf-ps-sopt { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; color:#e2e8f0; cursor:pointer; }
+            .sf-ps-sopt input { accent-color:#3b82f6; cursor:pointer; }
+            .sf-ps-slist-wrap { display:none; flex-direction:column; gap:5px; margin-top:3px; border-top:1px solid #334155; padding-top:6px; }
+            .sf-ps-slist-wrap.open { display:flex; }
+            .sf-ps-sactions { display:flex; gap:6px; justify-content:flex-end; }
+            .sf-ps-sact { padding:2px 8px; border-radius:5px; border:1px solid #475569; background:#0f172a; color:#93c5fd; font-size:11px; font-weight:700; cursor:pointer; }
+            .sf-ps-slist { max-height:132px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
+            .sf-ps-sitem { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 7px; border-radius:6px; background:#0f172a; border:1px solid #1e293b; font-size:11.5px; cursor:pointer; }
+            .sf-ps-sitem-l { display:flex; align-items:center; gap:6px; color:#f8fafc; font-weight:700; }
+            .sf-ps-sbadge { font-size:10.5px; color:#94a3b8; }
+            .sf-ps-sbadge.on { color:#4ade80; }
             #sf-ps-toast { position:fixed; bottom:74px; left:50%; transform:translateX(-50%); z-index:2200001; background:#0f172a; color:#f8fafc; border:1px solid #38bdf8; border-radius:16px; padding:7px 16px; font-size:12.5px; font-weight:700; pointer-events:none; display:none; }
         `;
         (document.head || document.documentElement).appendChild(style);
@@ -28262,24 +28287,24 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const syncExactTarget = function() {
                     try {
                         const t = this.target;
-                        if (this.last_processor && this.last_processor !== t) {
+                        const validT = Boolean(t && !t.isDestroyed && typeof this.need_automation === 'function' && this.need_automation(t));
+                        const overT = Boolean(validT && typeof t.automation_over === 'function' && t.automation_over(this.curMouseX, this.curMouseY));
+                        if (this.last_processor && (this.last_processor !== t || !overT)) {
                             if (typeof this.last_processor.automation_enabled === 'function') {
                                 this.last_processor.automation_enabled(false);
                             }
                             this.last_processor = null;
                             this.button_mode = false;
                         }
-                        if (t && !t.isDestroyed && typeof this.need_automation === 'function' && this.need_automation(t)) {
-                            if (typeof t.automation_over === 'function' && t.automation_over(this.curMouseX, this.curMouseY)) {
-                                this.last_processor = t;
-                                this.button_mode = true;
-                                if (typeof t.automation_enabled === 'function') t.automation_enabled(true);
-                            }
+                        if (overT) {
+                            this.last_processor = t;
+                            this.button_mode = true;
+                            if (typeof t.automation_enabled === 'function') t.automation_enabled(true);
                         }
                     } catch (e) {}
                 };
 
-                ['mouse', 'mouseOver', 'mouseMove', 'mouseUp', 'action_confirmed'].forEach(fn => {
+                ['mouse', 'mouseOver', 'mouseMove', 'mouseOut', 'mouseUp', 'action_confirmed'].forEach(fn => {
                     if (typeof atCls.prototype[fn] === 'function') {
                         const orig = atCls.prototype[fn];
                         atCls.prototype[fn] = function() {
@@ -28569,6 +28594,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const nextMoToKey = new WeakMap();
         const claimedScheduleKeys = new Set();
 
+        const liveTargets = [];
+        const pidCounts = new Map();
         for (const mapUid of Object.keys(dict)) {
             const mo = dict[mapUid];
             if (!mo || mo.isDestroyed) continue;
@@ -28580,11 +28607,31 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
             const sceneId = this._getSceneId(mo);
             const cfgId = Number(mo.id || cfg.id || sd.id || 0);
+            const rawPid = this._getPersistentId(sd);
+            if (rawPid) {
+                const pk = `${sceneId}_${cfgId}_${rawPid}`;
+                pidCounts.set(pk, (pidCounts.get(pk) || 0) + 1);
+            }
+            liveTargets.push({ mo, isMachine, sd, cfg, sceneId, cfgId, rawPid });
+        }
+
+        const nextDupPids = new Set();
+        for (const [pk, cnt] of pidCounts.entries()) {
+            if (cnt > 1) nextDupPids.add(pk);
+        }
+        this._duplicatePids = nextDupPids;
+
+        for (const entry of liveTargets) {
+            const { mo, isMachine, sd, cfg, sceneId, cfgId, rawPid } = entry;
             const x = Number(sd.x ?? mo.grid_x ?? 0);
             const y = Number(sd.y ?? mo.grid_y ?? 0);
-            const pid = this._getPersistentId(sd);
+            const pid = (rawPid && !nextDupPids.has(`${sceneId}_${cfgId}_${rawPid}`)) ? rawPid : '';
 
-            let key = this._getMoKey(mo);
+            let key = pid ? `${sceneId}_${cfgId}_${pid}` : `${sceneId}_${cfgId}_xy_${x}_${y}`;
+            if (nextByKey.has(key)) {
+                const mu = mo.map_unique_id ?? liveTargets.indexOf(entry);
+                key = `${sceneId}_${cfgId}_xy_${x}_${y}_mu_${mu}`;
+            }
             const prevKey = this._moToKey.get(mo);
 
             if (prevKey && prevKey !== key && this.schedules[prevKey] && !claimedScheduleKeys.has(prevKey)) {
@@ -28592,13 +28639,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 this.schedules[key].key = key;
                 delete this.schedules[prevKey];
             } else if (!this.schedules[key]) {
-                // Match persisted schedule by persistentId or exact (sceneId, id, x, y)
+                // Match persisted schedule by unique persistentId or exact (sceneId, id, x, y)
                 let matchKey = null;
                 for (const candKey of Object.keys(this.schedules)) {
                     if (claimedScheduleKeys.has(candKey)) continue;
                     const s = this.schedules[candKey];
                     if (!s || Number(s.sceneId ?? 0) !== sceneId || Number(s.id) !== cfgId) continue;
-                    if (pid && s.persistentId && String(s.persistentId) === pid) {
+                    const sPid = this._sanitizePersistentId(s.persistentId);
+                    if (pid && sPid && sPid === pid) {
                         matchKey = candKey;
                         break;
                     }
@@ -28692,12 +28740,30 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const old = document.getElementById('sf-ps-modal');
         if (old) old.remove();
 
+        const uw = this._uw();
+        const activeTool = uw.GF?.gameController?.gameModel?.tool;
+        if (activeTool && activeTool.TYPE === uw.ToolName?.AUTO) {
+            if (activeTool.last_processor && typeof activeTool.last_processor.automation_enabled === 'function') {
+                try { activeTool.last_processor.automation_enabled(false); } catch (e) {}
+            }
+            activeTool.last_processor = null;
+            activeTool.button_mode = false;
+        }
+
         const isMachine = item.type === 'Machine';
         const showSelect = item.products.length > 1 && (isMachine || item.isMulti);
         const curSel = isMachine
             ? (parseInt(mo?.selected_raw_material ?? mo?.serverData?.selected_raw_material, 10) || 0)
             : (parseInt(mo?.selected_product ?? mo?.serverData?.selected_product, 10) || 0);
         const tag = item.sameTypeCount > 1 ? ` #${item.typeIndex}` : '';
+
+        const siblings = !isMachine
+            ? this.items.filter(it => {
+                if (it.type !== 'Animal' || it.id !== item.id || it.sceneId !== item.sceneId) return false;
+                const sibMo = this._getExactMO(it.key);
+                return Boolean(sibMo && !(typeof sibMo.is_under_construction === 'function' && sibMo.is_under_construction()));
+            }).sort((a, b) => a.typeIndex - b.typeIndex)
+            : [item];
 
         const modal = document.createElement('div');
         modal.id = 'sf-ps-modal';
@@ -28789,16 +28855,174 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         qWrap.appendChild(chips);
         body.appendChild(qWrap);
 
+        let scopeMode = 'single';
+        const customChecks = new Map();
         const runBtn = document.createElement('button');
         runBtn.type = 'button';
         runBtn.className = 'sf-ps-mrun';
-        runBtn.textContent = '▶ تشغيل';
+
+        const getSelectedKeys = () => {
+            if (scopeMode === 'single') return [item.key];
+            if (scopeMode === 'all') return siblings.map(s => s.key);
+            const chosen = [];
+            for (const sib of siblings) {
+                if (customChecks.get(sib.key)?.checked) chosen.push(sib.key);
+            }
+            return chosen;
+        };
+
+        const syncRunBtnState = () => {
+            if (siblings.length <= 1) {
+                runBtn.disabled = false;
+                runBtn.textContent = '▶ تشغيل';
+                return;
+            }
+            if (scopeMode === 'single') {
+                runBtn.disabled = false;
+                runBtn.textContent = `▶ تشغيل (#${item.typeIndex})`;
+            } else if (scopeMode === 'all') {
+                runBtn.disabled = false;
+                runBtn.textContent = `▶ تشغيل الكل (${siblings.length})`;
+            } else {
+                const count = getSelectedKeys().length;
+                runBtn.disabled = count === 0;
+                runBtn.textContent = count > 0 ? `▶ تشغيل المحدد (${count})` : 'اختر نسخة واحدة على الأقل';
+            }
+        };
+
+        if (!isMachine && siblings.length > 1) {
+            const sWrap = document.createElement('div');
+            sWrap.className = 'sf-ps-scope';
+            const sLbl = document.createElement('label');
+            sLbl.className = 'sf-ps-mlbl';
+            sLbl.style.marginBottom = '0';
+            sLbl.textContent = `نطاق التشغيل (${siblings.length} نسخ في الأرض):`;
+            sWrap.appendChild(sLbl);
+
+            const opts = document.createElement('div');
+            opts.className = 'sf-ps-scope-opts';
+
+            const listWrap = document.createElement('div');
+            listWrap.className = 'sf-ps-slist-wrap';
+
+            const mkRadio = (val, text, checked) => {
+                const lbl = document.createElement('label');
+                lbl.className = 'sf-ps-sopt';
+                const inp = document.createElement('input');
+                inp.type = 'radio';
+                inp.name = 'sf-ps-animal-scope';
+                inp.value = val;
+                inp.checked = checked;
+                inp.addEventListener('change', () => {
+                    if (!inp.checked) return;
+                    scopeMode = val;
+                    listWrap.classList.toggle('open', val === 'custom');
+                    syncRunBtnState();
+                });
+                const sp = document.createElement('span');
+                sp.textContent = text;
+                lbl.appendChild(inp);
+                lbl.appendChild(sp);
+                return lbl;
+            };
+
+            opts.appendChild(mkRadio('single', `تشغيل هذا الحيوان فقط (#${item.typeIndex} • ${item.x},${item.y})`, true));
+            opts.appendChild(mkRadio('all', `تشغيل الكل من نفس النوع في الأرض (${siblings.length} متاح)`, false));
+            opts.appendChild(mkRadio('custom', 'تحديد نسخ معينة من القائمة', false));
+            sWrap.appendChild(opts);
+
+            const actions = document.createElement('div');
+            actions.className = 'sf-ps-sactions';
+            const mkActBtn = (txt, fn) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'sf-ps-sact';
+                b.textContent = txt;
+                b.onclick = () => { fn(); syncRunBtnState(); };
+                return b;
+            };
+            actions.appendChild(mkActBtn('تحديد الكل', () => {
+                for (const cb of customChecks.values()) cb.checked = true;
+            }));
+            actions.appendChild(mkActBtn('المتوقفة فقط', () => {
+                for (const sib of siblings) {
+                    const cb = customChecks.get(sib.key);
+                    if (cb) cb.checked = !this.schedules[sib.key]?.running;
+                }
+            }));
+            actions.appendChild(mkActBtn('الحالي فقط', () => {
+                for (const [k, cb] of customChecks.entries()) cb.checked = (k === item.key);
+            }));
+            listWrap.appendChild(actions);
+
+            const listEl = document.createElement('div');
+            listEl.className = 'sf-ps-slist';
+            const frag = document.createDocumentFragment();
+            for (const sib of siblings) {
+                const rowLbl = document.createElement('label');
+                rowLbl.className = 'sf-ps-sitem';
+
+                const left = document.createElement('span');
+                left.className = 'sf-ps-sitem-l';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.value = sib.key;
+                cb.checked = sib.key === item.key;
+                cb.addEventListener('change', syncRunBtnState);
+                customChecks.set(sib.key, cb);
+
+                const nameTxt = document.createElement('span');
+                nameTxt.textContent = `#${sib.typeIndex} (${sib.x},${sib.y})`;
+                left.appendChild(cb);
+                left.appendChild(nameTxt);
+
+                const st = document.createElement('span');
+                const sibSched = this.schedules[sib.key];
+                const isSibRun = Boolean(sibSched?.running);
+                st.className = `sf-ps-sbadge${isSibRun ? ' on' : ''}`;
+                if (isSibRun) {
+                    const rem = this._getRemainingLabel(sibSched);
+                    st.textContent = `🟢 يعمل (${rem || '∞'})`;
+                } else {
+                    st.textContent = sib.key === item.key ? '⚪ محدد حالياً' : '⚪ متوقف';
+                }
+
+                rowLbl.appendChild(left);
+                rowLbl.appendChild(st);
+                frag.appendChild(rowLbl);
+            }
+            listEl.appendChild(frag);
+            listWrap.appendChild(listEl);
+            sWrap.appendChild(listWrap);
+            body.appendChild(sWrap);
+        }
+
+        syncRunBtnState();
         runBtn.onclick = () => {
+            const targetKeys = getSelectedKeys();
+            if (targetKeys.length === 0) return;
             const qty = Math.max(0, parseInt(qInp.value, 10) || 0);
             const prodIdx = prodSelect ? (parseInt(prodSelect.value, 10) || 0) : curSel;
             modal.remove();
-            this._startEntity(item.key, prodIdx, qty);
-            this._toast(`✅ تشغيل ${item.name}${tag} (${qty === 0 ? '∞' : qty + '×'})`);
+
+            let startedCount = 0;
+            for (const tKey of targetKeys) {
+                const existing = this.schedules[tKey];
+                if (scopeMode !== 'single' && existing?.running && Number(existing.target) === qty && Number(existing.productIndex) === prodIdx) {
+                    continue;
+                }
+                this._startEntity(tKey, prodIdx, qty);
+                startedCount++;
+            }
+
+            const qtyLbl = qty === 0 ? '∞' : `${qty}×`;
+            if (targetKeys.length === 1) {
+                const one = this.itemsByKey.get(targetKeys[0]) || item;
+                const oneTag = one.sameTypeCount > 1 ? ` #${one.typeIndex}` : '';
+                this._toast(`✅ تشغيل ${one.name}${oneTag} (${qtyLbl})`);
+            } else {
+                this._toast(`✅ تشغيل ${startedCount || targetKeys.length} نسخة من ${item.name} (${qtyLbl})`);
+            }
         };
         body.appendChild(runBtn);
 
@@ -28819,6 +29043,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (prevTimer) {
             clearTimeout(prevTimer);
             this._itemTimers.delete(key);
+        }
+        const prevDeb = this._debounceTimers.get(key);
+        if (prevDeb) {
+            clearTimeout(prevDeb);
+            this._debounceTimers.delete(key);
         }
 
         const target = Math.max(0, Number(targetCount) || 0);
@@ -29176,6 +29405,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (prevTimer) {
             clearTimeout(prevTimer);
             this._itemTimers.delete(key);
+        }
+        const prevDeb = this._debounceTimers.get(key);
+        if (prevDeb) {
+            clearTimeout(prevDeb);
+            this._debounceTimers.delete(key);
         }
         this._save();
         this._syncBadgeForKey(key);
