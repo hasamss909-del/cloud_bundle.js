@@ -30617,17 +30617,25 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         const realStart = Number(d?.start_time || 0);
                         const realLock = Number(d?.lock_time || 0);
                         const orderId = Number(d?.id || 0);
-                        const isServerLocked = Boolean(d && realStart === 0 && realLock > nowTs);
+                        const collectIn = Number(uw.GF?.soilFairyModel?.config?.food?.[orderId]?.collect_in || 0);
+                        const isCooldownWait = Boolean(d && realStart === 0 && realLock > nowTs);
+                        const isCookingWait = Boolean(d && realStart > 0 && collectIn > 0 && (realStart + collectIn) > nowTs);
+                        const isServerLocked = isCooldownWait || isCookingWait;
                         const previewOn = isServerLocked && self._isSlotPreviewOn('soilfairy', orderId);
 
                         if (previewOn) {
                             try {
+                                d.start_time = 0;
                                 d.lock_time = 0;
                                 origDataChanged.apply(this, args);
                             } finally {
-                                if (d) d.lock_time = realLock;
+                                if (d) {
+                                    d.start_time = realStart;
+                                    d.lock_time = realLock;
+                                }
                             }
                             this.lockTime = realLock;
+                            if (collectIn > 0 && realStart > 0) this.endTime = realStart + collectIn;
                             try { uw.App?.TimerManager?.remove?.(this.onTimer, this); } catch (e) {}
                             if (this.btnMake) {
                                 this.btnMake.enabled = false;
@@ -30635,6 +30643,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                                 try { uw.App?.EffectUtils?.setDisplayObjectGray?.(this.btnMake); } catch (e) {}
                             }
                             if (this.btnRef) this.btnRef.visible = false;
+                            if (this.btnSkip) this.btnSkip.visible = false;
                             if (this.btnSkipTime) this.btnSkipTime.visible = false;
                         } else {
                             origDataChanged.apply(this, args);
@@ -30657,7 +30666,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     SFItem.prototype.onTimer = function(...args) {
                         const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
                         const d = this.data;
-                        if (d && Number(d.start_time || 0) === 0 && Number(d.lock_time || 0) > nowTs && self._isSlotPreviewOn('soilfairy', Number(d.id || 0))) {
+                        const orderId = Number(d?.id || 0);
+                        const realStart = Number(d?.start_time || 0);
+                        const realLock = Number(d?.lock_time || 0);
+                        const collectIn = Number(uw.GF?.soilFairyModel?.config?.food?.[orderId]?.collect_in || 0);
+                        const isWaiting = Boolean(d && ((realStart === 0 && realLock > nowTs) || (realStart > 0 && collectIn > 0 && (realStart + collectIn) > nowTs)));
+                        if (isWaiting && self._isSlotPreviewOn('soilfairy', orderId)) {
                             try { uw.App?.TimerManager?.remove?.(this.onTimer, this); } catch (e) {}
                             return;
                         }
@@ -32698,8 +32712,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     for (const k in orders) {
                         const ord = orders[k];
                         if (!ord) continue;
-                        if (Number(ord.start_time || 0) === 0 && Number(ord.lock_time || 0) > nowTs) lockedCount++;
-                        else if (Number(ord.start_time || 0) === 0) activeCount++;
+                        const oid = Number(ord.id || k);
+                        const st = Number(ord.start_time || 0);
+                        const lt = Number(ord.lock_time || 0);
+                        const cin = Number(m?.config?.food?.[oid]?.collect_in || 0);
+                        if ((st === 0 && lt > nowTs) || (st > 0 && cin > 0 && (st + cin) > nowTs)) lockedCount++;
+                        else if (st === 0) activeCount++;
                     }
                     badge.textContent = allOn ? 'مكشوف' : (lockedCount > 0 ? `${lockedCount} مقفل` : `${activeCount} متاح`);
                     return;
