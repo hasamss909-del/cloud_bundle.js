@@ -28589,23 +28589,56 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         modal.addEventListener('click', onOutside, true);
     }
 
-    _openMaterialSearch(itemId, itemName = '', modal = null, anchorBtn = null) {
+    _openMaterialSearch(itemId, itemName = '', modal = null) {
         const uw = this._uw();
+        const gf = uw.GF;
         const idNum = Number(itemId) || 0;
         if (!idNum) return;
 
-        const sources = this._getMaterialSources(idNum, itemName);
-        if (sources.length > 1 && anchorBtn && modal) {
-            this._showSourcePopover(idNum, itemName, sources, modal, anchorBtn);
-            return;
-        }
-        if (sources.length >= 1) {
-            this._executeMaterialSourceJump(sources[0], idNum, itemName, modal);
-            return;
-        }
-
         try {
-            const cfg = uw.Config?.Store_GetItemData?.(idNum);
+            const cfg = uw.Config?.Store_GetItemData?.(idNum) || null;
+            const targetFromId = (cfg && cfg.type === (uw.Config_Store$Type?.Seeds || 'seeds') && uw.NumberUtils?.isRealNum?.(cfg.product))
+                ? (Number(cfg.product) || idNum)
+                : idNum;
+            const infoModel = gf?.infoModel || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.Info);
+            const targetCfg = uw.Config?.Store_GetItemData?.(targetFromId) || cfg;
+
+            let hasFrom = false;
+            try {
+                const machines = targetCfg && infoModel?.getAllMachines ? infoModel.getAllMachines(targetCfg, false) : null;
+                hasFrom = Array.isArray(machines) && machines.length > 0;
+            } catch (e) {}
+
+            if (hasFrom) {
+                this._closeUiForNavigation(modal);
+                if (uw.App?.ControllerManager && uw.ControllerConst?.Info !== undefined && uw.InfoConst?.SHOW_FROM !== undefined) {
+                    uw.App.ControllerManager.applyFunc(uw.ControllerConst.Info, uw.InfoConst.SHOW_FROM, targetFromId);
+                    return;
+                }
+                if (typeof gf?.infoController?.onShowFrom === 'function') {
+                    gf.infoController.onShowFrom(targetFromId);
+                    return;
+                }
+            }
+
+            if (infoModel?.canShowShopInfo?.(idNum)) {
+                this._closeUiForNavigation(modal);
+                if (uw.App?.ControllerManager && uw.ControllerConst?.Info !== undefined && uw.InfoConst?.SHOW_INFO !== undefined) {
+                    uw.App.ControllerManager.applyFunc(uw.ControllerConst.Info, uw.InfoConst.SHOW_INFO, idNum);
+                    return;
+                }
+                if (typeof gf?.infoController?.onShowInfo === 'function') {
+                    gf.infoController.onShowInfo(idNum);
+                    return;
+                }
+            }
+
+            if (uw.GameUtils?.isShopSaleItem?.(idNum) && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
+                this._closeUiForNavigation(modal);
+                uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: idNum });
+                return;
+            }
+
             if (typeof uw.SF?.ownershipFinder?.locateItemSource === 'function' && uw.SF.ownershipFinder.locateItemSource(idNum, itemName, cfg)) {
                 this._closeUiForNavigation(modal);
                 return;
@@ -28819,7 +28852,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-footer { display:flex; gap:8px; }
             .sf-ps-empty { text-align:center; color:#94a3b8; padding:28px 10px; font-size:13px; }
             #sf-ps-modal { position:fixed; inset:0; z-index:2200000; background:rgba(10,14,22,0.82); display:flex; align-items:center; justify-content:center; direction:rtl; font-family:Tahoma,Arial,sans-serif; }
-            .sf-ps-mbox { position:relative; width:94%; max-width:540px; max-height:92vh; display:flex; flex-direction:column; background:#0f172a; border:1px solid #334155; border-radius:12px; overflow:hidden; color:#f8fafc; }
+            .sf-ps-mbox { position:relative; width:94%; max-width:580px; max-height:92vh; display:flex; flex-direction:column; background:#0f172a; border:1px solid #334155; border-radius:12px; overflow:hidden; color:#f8fafc; }
             .sf-ps-mhead { background:#1e293b; padding:11px 14px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #334155; flex-shrink:0; }
             .sf-ps-mclose { background:#334155; color:#fca5a5; border:none; border-radius:6px; width:26px; height:24px; font-weight:700; cursor:pointer; }
             .sf-ps-mbody { padding:12px 14px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; }
@@ -28830,17 +28863,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-pfilters { display:flex; gap:4px; background:#0f172a; padding:3px; border-radius:7px; border:1px solid #334155; flex-shrink:0; }
             .sf-ps-pfilter { padding:4px 8px; border:none; border-radius:5px; background:transparent; color:#94a3b8; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; }
             .sf-ps-pfilter.active { background:#2563eb; color:#fff; }
-            .sf-ps-plist { max-height:248px; overflow-y:auto; display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:7px; margin-bottom:7px; padding:2px; }
+            .sf-ps-plist { max-height:248px; overflow-y:auto; display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); grid-auto-rows:1fr; align-items:stretch; gap:7px; margin-bottom:7px; padding:2px; }
             @media (max-width:460px) { .sf-ps-plist { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
             .sf-ps-pempty { grid-column:1 / -1; text-align:center; color:#94a3b8; font-size:11.5px; padding:12px 6px; background:#0f172a; border:1px dashed #334155; border-radius:7px; }
-            .sf-ps-pitem { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:5px; width:100%; text-align:center; padding:8px 6px; border-radius:9px; border:1px solid #2b3852; background:#172033; color:#f8fafc; cursor:pointer; box-sizing:border-box; min-width:0; }
+            .sf-ps-pitem { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:5px; width:100%; height:100%; text-align:center; padding:8px 6px; border-radius:9px; border:1px solid #2b3852; background:#172033; color:#f8fafc; cursor:pointer; box-sizing:border-box; min-width:0; }
             .sf-ps-pitem.active { border-color:#3b82f6; background:#172554; }
             .sf-ps-pimg { width:38px; height:38px; border-radius:8px; object-fit:contain; background:#0f172a; border:1px solid #334155; flex-shrink:0; }
-            .sf-ps-pname { font-size:11.5px; font-weight:700; color:#f8fafc; line-height:1.25; width:100%; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-            .sf-ps-pbadges { display:flex; align-items:center; justify-content:center; gap:4px; flex-wrap:wrap; width:100%; }
-            .sf-ps-pready { font-size:10px; font-weight:700; padding:2px 5px; border-radius:5px; border:1px solid #991b1b; background:#3b1219; color:#f87171; white-space:nowrap; }
+            .sf-ps-pname { font-size:11.5px; font-weight:700; color:#f8fafc; line-height:1.3; height:30px; min-height:30px; max-height:30px; width:100%; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; text-overflow:ellipsis; word-break:break-word; }
+            .sf-ps-pbadges { display:flex; align-items:center; justify-content:center; gap:4px; flex-wrap:nowrap; width:100%; margin-top:auto; }
+            .sf-ps-pready { font-size:10px; font-weight:700; padding:2px 4px; border-radius:5px; border:1px solid #991b1b; background:#3b1219; color:#f87171; white-space:nowrap; flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; text-align:center; }
             .sf-ps-pready.ok { color:#34d399; border-color:#047857; background:#063729; }
-            .sf-ps-pstock { font-size:10px; font-weight:700; color:#38bdf8; background:#0c2d48; border:1px solid #0369a1; border-radius:5px; padding:2px 5px; white-space:nowrap; }
+            .sf-ps-pstock { font-size:10px; font-weight:700; color:#38bdf8; background:#0c2d48; border:1px solid #0369a1; border-radius:5px; padding:2px 4px; white-space:nowrap; flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; text-align:center; }
             .sf-ps-mmat { font-size:11.5px; color:#cbd5e1; background:#162033; border:1px solid #334155; border-right:3px solid #3b82f6; border-radius:8px; padding:8px 9px; display:flex; flex-direction:column; gap:6px; }
             .sf-ps-mmat-head { font-size:11.5px; font-weight:700; color:#e2e8f0; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
             .sf-ps-mmat-barn { font-size:11px; font-weight:700; color:#38bdf8; background:#0c2d48; border:1px solid #0369a1; border-radius:5px; padding:2px 7px; white-space:nowrap; }
@@ -28850,22 +28883,22 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-maxnum.zero { color:#f87171; }
             .sf-ps-maxbtn { padding:4px 9px; border-radius:6px; border:1px solid #3b82f6; background:#1d4ed8; color:#fff; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; }
             .sf-ps-maxbtn:disabled { background:#334155; border-color:#475569; color:#94a3b8; cursor:not-allowed; }
-            .sf-ps-mat-card { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#0f172a; border:1px solid #1e293b; border-radius:7px; padding:6px 8px; }
+            .sf-ps-mat-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); grid-auto-rows:1fr; align-items:stretch; gap:6px; }
+            .sf-ps-mat-grid.cols-2 { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+            .sf-ps-mat-grid.cols-1 { grid-template-columns:minmax(0, 1fr); }
+            @media (max-width:500px) { .sf-ps-mat-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } .sf-ps-mat-grid.cols-1 { grid-template-columns:minmax(0, 1fr); } }
+            .sf-ps-mat-card { display:flex; flex-direction:column; justify-content:space-between; gap:5px; background:#0f172a; border:1px solid #1e293b; border-radius:7px; padding:6px 7px; min-width:0; box-sizing:border-box; }
             .sf-ps-mat-card.deficit { border-color:#991b1b; background:#231218; }
-            .sf-ps-mat-l { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
-            .sf-ps-mat-img { width:28px; height:28px; border-radius:5px; object-fit:contain; background:#1e293b; border:1px solid #334155; flex-shrink:0; }
-            .sf-ps-mat-info { display:flex; flex-direction:column; min-width:0; flex:1; gap:4px; }
-            .sf-ps-mat-top { display:flex; align-items:center; gap:5px; min-width:0; }
-            .sf-ps-mat-txt { font-size:12px; font-weight:700; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-            .sf-ps-mat-src { font-size:10px; font-weight:700; color:#cbd5e1; background:#1e293b; border:1px solid #334155; border-radius:4px; padding:1px 5px; flex-shrink:0; white-space:nowrap; }
-            .sf-ps-mat-go { display:inline-flex; align-items:center; justify-content:center; gap:2px; padding:1px 5px; min-width:22px; height:20px; border:1px solid #0284c7; border-radius:5px; background:#0c2d48; color:#38bdf8; font-size:11px; font-weight:700; cursor:pointer; flex-shrink:0; line-height:1; }
-            .sf-ps-mat-go:hover { background:#0369a1; color:#fff; }
-            .sf-ps-mat-stats { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
-            .sf-ps-mat-pill { font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:4px; white-space:nowrap; }
+            .sf-ps-mat-top { display:flex; align-items:center; gap:5px; min-width:0; width:100%; }
+            .sf-ps-mat-img { width:26px; height:26px; border-radius:5px; object-fit:contain; background:#1e293b; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-mat-txt { flex:1; min-width:0; font-size:11.5px; font-weight:700; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .sf-ps-mat-info-btn { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; min-width:20px; padding:0; border-radius:50%; border:1.5px solid #93c5fd; background:#2563eb; color:#fff; font-size:12px; font-weight:800; font-style:italic; font-family:Georgia,serif; cursor:pointer; flex-shrink:0; line-height:1; }
+            .sf-ps-mat-info-btn:hover { background:#1d4ed8; border-color:#dbeafe; }
+            .sf-ps-mat-stats { display:flex; align-items:center; gap:4px; flex-wrap:wrap; width:100%; margin-top:auto; }
+            .sf-ps-mat-pill { font-size:10px; font-weight:700; padding:1.5px 5px; border-radius:4px; white-space:nowrap; }
             .sf-ps-mat-pill.barn { color:#38bdf8; background:#0c2d48; border:1px solid #0369a1; }
             .sf-ps-mat-pill.req { color:#fbbf24; background:#3b2606; border:1px solid #b45309; }
-            .sf-ps-mat-r { display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0; }
-            .sf-ps-mat-badge { font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:5px; border:1px solid #334155; background:#1e293b; white-space:nowrap; }
+            .sf-ps-mat-badge { font-size:10px; font-weight:700; padding:1.5px 5px; border-radius:4px; border:1px solid #334155; background:#1e293b; white-space:nowrap; }
             .sf-ps-mat-badge.ok { color:#34d399; border-color:#047857; background:#063729; }
             .sf-ps-mat-badge.err { color:#f87171; border-color:#991b1b; background:#3b1219; }
             .sf-ps-srcpop { position:absolute; z-index:40; width:244px; max-width:calc(100% - 16px); background:#0b1220; border:1px solid #38bdf8; border-radius:9px; padding:7px; display:flex; flex-direction:column; gap:5px; box-sizing:border-box; }
@@ -29621,14 +29654,20 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const barnQty = ref.inv.barn;
                 const isDeficit = barnQty < needed;
                 const deficit = Math.max(0, needed - barnQty);
-                ref.reqInfoEl.textContent = `${reqLabel}: ${needed.toLocaleString('en-US')}`;
-                ref.card.classList.toggle('deficit', isDeficit);
-                if (isDeficit) {
-                    ref.badgeEl.className = 'sf-ps-mat-badge err';
-                    ref.badgeEl.textContent = `❌ عجز ${deficit.toLocaleString('en-US')}`;
-                } else {
-                    ref.badgeEl.className = 'sf-ps-mat-badge ok';
-                    ref.badgeEl.textContent = '✅ متوفر';
+                const reqText = `${reqLabel}: ${needed.toLocaleString('en-US')}`;
+                if (ref.lastReqText !== reqText) {
+                    ref.reqInfoEl.textContent = reqText;
+                    ref.lastReqText = reqText;
+                }
+                if (ref.lastDeficit !== isDeficit) {
+                    ref.card.classList.toggle('deficit', isDeficit);
+                    ref.badgeEl.className = isDeficit ? 'sf-ps-mat-badge err' : 'sf-ps-mat-badge ok';
+                    ref.lastDeficit = isDeficit;
+                }
+                const badgeText = isDeficit ? `❌ عجز ${deficit.toLocaleString('en-US')}` : '✅ متوفر';
+                if (ref.lastBadgeText !== badgeText) {
+                    ref.badgeEl.textContent = badgeText;
+                    ref.lastBadgeText = badgeText;
                 }
             }
         };
@@ -29697,54 +29736,44 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 return;
             }
 
+            const matGrid = document.createElement('div');
+            const matCount = prod.reqMats.length;
+            matGrid.className = `sf-ps-mat-grid${matCount === 1 ? ' cols-1' : (matCount === 2 ? ' cols-2' : '')}`;
+
             for (const rm of prod.reqMats) {
                 const inv = this._getIngredientInventory(rm.id);
                 const perUnit = Math.max(1, Number(rm.qty) || 1);
                 const rmName = this._getItemName(rm.id);
-                const srcInfo = this._getMaterialSourceInfo(rm.id);
-                const sources = this._getMaterialSources(rm.id, rmName);
 
                 const card = document.createElement('div');
                 card.className = 'sf-ps-mat-card';
 
-                const left = document.createElement('div');
-                left.className = 'sf-ps-mat-l';
+                const topLine = document.createElement('div');
+                topLine.className = 'sf-ps-mat-top';
 
                 const rmImg = document.createElement('img');
                 rmImg.className = 'sf-ps-mat-img';
                 rmImg.alt = rmName;
                 this._applyItemImg(rmImg, rm.id, rmName);
 
-                const infoCol = document.createElement('div');
-                infoCol.className = 'sf-ps-mat-info';
-
-                const topLine = document.createElement('div');
-                topLine.className = 'sf-ps-mat-top';
-
                 const mSpan = document.createElement('span');
                 mSpan.className = 'sf-ps-mat-txt';
                 mSpan.textContent = rmName;
+                mSpan.title = rmName;
 
-                const goBtn = document.createElement('button');
-                goBtn.type = 'button';
-                goBtn.className = 'sf-ps-mat-go';
-                goBtn.textContent = sources.length > 1 ? '↗▾' : '↗';
-                goBtn.title = sources.length > 1
-                    ? `عرض مصادر ${rmName} (${sources.length} مصادر)`
-                    : `الانتقال إلى مصدر ${rmName}`;
-                goBtn.onclick = (ev) => {
+                const infoBtn = document.createElement('button');
+                infoBtn.type = 'button';
+                infoBtn.className = 'sf-ps-mat-info-btn';
+                infoBtn.textContent = 'i';
+                infoBtn.title = `معلومات ومصدر ${rmName}`;
+                infoBtn.onclick = (ev) => {
                     ev.stopPropagation();
-                    this._openMaterialSearch(rm.id, rmName, modal, goBtn);
+                    this._openMaterialSearch(rm.id, rmName, modal);
                 };
 
-                const srcBadge = document.createElement('span');
-                srcBadge.className = 'sf-ps-mat-src';
-                srcBadge.textContent = `${srcInfo.icon} ${srcInfo.label}`;
-                if (srcInfo.producerName) srcBadge.title = `المصدر: ${srcInfo.producerName}`;
-
+                topLine.appendChild(rmImg);
                 topLine.appendChild(mSpan);
-                topLine.appendChild(goBtn);
-                topLine.appendChild(srcBadge);
+                topLine.appendChild(infoBtn);
 
                 const statsRow = document.createElement('div');
                 statsRow.className = 'sf-ps-mat-stats';
@@ -29756,29 +29785,30 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const reqInfoEl = document.createElement('span');
                 reqInfoEl.className = 'sf-ps-mat-pill req';
 
-                statsRow.appendChild(barnEl);
-                statsRow.appendChild(reqInfoEl);
-
-                infoCol.appendChild(topLine);
-                infoCol.appendChild(statsRow);
-                left.appendChild(rmImg);
-                left.appendChild(infoCol);
-
-                const rightCol = document.createElement('div');
-                rightCol.className = 'sf-ps-mat-r';
-
                 const badgeEl = document.createElement('span');
                 badgeEl.className = 'sf-ps-mat-badge';
 
-                rightCol.appendChild(badgeEl);
+                statsRow.appendChild(barnEl);
+                statsRow.appendChild(reqInfoEl);
+                statsRow.appendChild(badgeEl);
 
-                card.appendChild(left);
-                card.appendChild(rightCol);
-                frag.appendChild(card);
+                card.appendChild(topLine);
+                card.appendChild(statsRow);
+                matGrid.appendChild(card);
 
-                matCardRefs.push({ card, reqInfoEl, badgeEl, inv, perUnit });
+                matCardRefs.push({
+                    card,
+                    reqInfoEl,
+                    badgeEl,
+                    inv,
+                    perUnit,
+                    lastReqText: '',
+                    lastDeficit: null,
+                    lastBadgeText: ''
+                });
             }
 
+            frag.appendChild(matGrid);
             matBox.appendChild(frag);
             updateMatDeficits();
         };
