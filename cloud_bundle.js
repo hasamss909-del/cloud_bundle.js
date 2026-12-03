@@ -13075,6 +13075,9 @@ SF.modules.register(new SF.EventsListModule());
         const url = candidates[0] || '';
 
         if (!url) {
+            imgElement.onerror = null;
+            imgElement.onload = null;
+            if (imgElement.src !== DEFAULT_AVATAR_SVG) imgElement.src = DEFAULT_AVATAR_SVG;
             imgElement.dataset.avatarUrl = '';
             imgElement.dataset.avatarPending = '';
             imgElement.dataset.avatarLoaded = '';
@@ -13102,6 +13105,13 @@ SF.modules.register(new SF.EventsListModule());
             imgElement.onerror = function() {
                 if (this.dataset.avatarUrl !== nextUrl) return;
                 _failedAvatarUrls.add(nextUrl);
+                if (/fbcdn\.net|fbsbx\.com/i.test(nextUrl)) {
+                    for (let i = 0; i < candidates.length; i++) {
+                        if (/fbcdn\.net|fbsbx\.com/i.test(candidates[i])) {
+                            _failedAvatarUrls.add(candidates[i]);
+                        }
+                    }
+                }
                 while (candIndex < candidates.length && _failedAvatarUrls.has(candidates[candIndex])) {
                     candIndex++;
                 }
@@ -13111,6 +13121,7 @@ SF.modules.register(new SF.EventsListModule());
                 } else {
                     this.onerror = null;
                     this.onload = null;
+                    this.src = DEFAULT_AVATAR_SVG;
                     this.dataset.avatarUrl = '';
                     this.dataset.avatarPending = '';
                     this.dataset.avatarLoaded = '';
