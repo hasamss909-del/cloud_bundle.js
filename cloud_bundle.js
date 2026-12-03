@@ -11026,7 +11026,7 @@ SF.modules.register(new SF.EventsListModule());
         const t = document.createElement("div");
         t.style.cssText = "position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:9999999;padding:10px 22px;border-radius:10px;font-weight:bold;font-family:'Alexandria',Tahoma,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,0.35);font-size:13px;pointer-events:none;transition:opacity 0.3s;" + 
             (type === "error" ? "background:#b71c1c;color:#fff;" : "background:#2e7d32;color:#fff;");
-        t.innerText = msg;
+        t.textContent = msg;
         (document.body || document.documentElement).appendChild(t);
         setTimeout(() => {
             t.style.opacity = "0";
@@ -12607,7 +12607,7 @@ SF.modules.register(new SF.EventsListModule());
         const powerBtn = document.getElementById('CB_power');
         if (powerBtn) {
             const dailyHelp = Math.max(0, 15 - (uw.GF?.loginModel?.AppData?.shipordershelptimes || 0));
-            powerBtn.innerText = dailyHelp + " / 15";
+            powerBtn.textContent = dailyHelp + " / 15";
         }
         renderList();
         showToast("تم تحديث كميات الحظيرة والمخزون", "success");
@@ -13566,6 +13566,17 @@ SF.modules.register(new SF.EventsListModule());
         return 'مادة #' + id;
     }
 
+    let _closureFlushScheduled = false;
+    function scheduleClosureFlush() {
+        if (_closureFlushScheduled) return;
+        _closureFlushScheduled = true;
+        Promise.resolve().then(() => {
+            _closureFlushScheduled = false;
+            persistClosureLog();
+            updateClosureTabBadge();
+        });
+    }
+
     function persistClosureLog() {
         try {
             localStorage.setItem(CLOSURE_LOG_STORAGE_KEY, JSON.stringify(state.closureLog.slice(0, 100)));
@@ -13575,9 +13586,22 @@ SF.modules.register(new SF.EventsListModule());
     function updateClosureTabBadge() {
         const tabLog = document.getElementById('CB_TAB_LOG');
         if (tabLog) {
-            tabLog.innerText = state.closureLog.length > 0
+            const nextTxt = state.closureLog.length > 0
                 ? `📜 سجل الإغلاقات (${state.closureLog.length})`
                 : '📜 سجل الإغلاقات';
+            if (tabLog.textContent !== nextTxt) tabLog.textContent = nextTxt;
+        }
+    }
+
+    const _closureSemanticBuckets = new Map();
+    function rebuildClosureSemanticIndex() {
+        _closureSemanticBuckets.clear();
+        for (const e of state.closureLog) {
+            if (!e) continue;
+            const k = `${canonicalUid(e.ownerUid)}:${Number(e.itemId || 0)}`;
+            let arr = _closureSemanticBuckets.get(k);
+            if (!arr) { arr = []; _closureSemanticBuckets.set(k, arr); }
+            arr.push(e);
         }
     }
 
@@ -13585,6 +13609,7 @@ SF.modules.register(new SF.EventsListModule());
         if (!Array.isArray(arr)) return [];
         const out = [];
         const seenIds = new Set();
+        const buckets = new Map();
         for (const e of arr) {
             if (!e || !e.itemId) continue;
             const cOwner = canonicalUid(e.ownerUid);
@@ -13592,12 +13617,12 @@ SF.modules.register(new SF.EventsListModule());
             const itemId = Number(e.itemId || 0);
             const ts = Number(e.ts || 0);
             if (e.id && seenIds.has(e.id)) continue;
-            const dup = out.find(x =>
-                canonicalUid(x.ownerUid) === cOwner &&
+            const bKey = `${cOwner}:${itemId}`;
+            const bucket = buckets.get(bKey);
+            const dup = bucket ? bucket.find(x =>
                 canonicalUid(x.helperUid) === cHelper &&
-                Number(x.itemId) === itemId &&
                 Math.abs(Number(x.ts || 0) - ts) <= 120000
-            );
+            ) : null;
             if (dup) {
                 if (isPlaceholderName(dup.helperName) && !isPlaceholderName(e.helperName)) dup.helperName = e.helperName;
                 if (isPlaceholderName(dup.ownerName) && !isPlaceholderName(e.ownerName)) dup.ownerName = e.ownerName;
@@ -13605,12 +13630,15 @@ SF.modules.register(new SF.EventsListModule());
             }
             if (e.id) seenIds.add(e.id);
             out.push(e);
+            if (bucket) bucket.push(e);
+            else buckets.set(bKey, [e]);
         }
         return out;
     }
     state.closureLog = deduplicateClosureLogArray(state.closureLog);
     _seenClosureKeys.clear();
     state.closureLog.forEach(e => { if (e?.id) _seenClosureKeys.add(e.id); });
+    rebuildClosureSemanticIndex();
 
     function createClosureLogCardElement(entry, resolvedHelper, resolvedOwner, animateIn = false) {
         const row = document.createElement('div');
@@ -13673,30 +13701,37 @@ SF.modules.register(new SF.EventsListModule());
         const emptyEl = container.querySelector('[data-key="log-empty"]');
         if (emptyEl) emptyEl.remove();
 
+        const frag = document.createDocumentFragment();
         let toolbar = container.querySelector('[data-key="log-toolbar"]');
         if (!toolbar) {
             toolbar = createLogToolbarElement(state.closureLog.length);
-            container.insertBefore(toolbar, container.firstChild);
+            frag.appendChild(toolbar);
         } else {
             const totalEl = toolbar.querySelector('.cb-log-total');
-            const totalCount = q ? container.querySelectorAll('.cb-log-item').length + 1 : state.closureLog.length;
-            if (totalEl) totalEl.textContent = `📜 إجمالي الإغلاقات المسجلة: ${totalCount}`;
+            if (totalEl) {
+                const nextCount = q ? Math.max(1, container.childElementCount) : state.closureLog.length;
+                totalEl.textContent = `📜 إجمالي الإغلاقات المسجلة: ${nextCount}`;
+            }
         }
 
         const resolvedHelper = !isPlaceholderName(entry.helperName) ? entry.helperName : (entry.helperUid && entry.helperUid !== 'unknown' ? `لاعب #${entry.helperUid}` : 'مساعدة جار');
         const resolvedOwner = !isPlaceholderName(entry.ownerName) ? entry.ownerName : (entry.ownerUid ? `لاعب #${entry.ownerUid}` : 'جار');
-        const card = createClosureLogCardElement(entry, resolvedHelper, resolvedOwner, true);
-        container.insertBefore(card, toolbar.nextSibling);
+        const card = createClosureLogCardElement(entry, resolvedHelper, resolvedOwner, false);
+        frag.appendChild(card);
 
-        const items = container.querySelectorAll('.cb-log-item');
-        if (items.length > MAX_CLOSURE_LOG) {
-            for (let i = MAX_CLOSURE_LOG; i < items.length; i++) {
-                items[i].remove();
-            }
+        if (toolbar.parentNode === container) {
+            container.insertBefore(frag, toolbar.nextSibling);
+        } else {
+            container.insertBefore(frag, container.firstChild);
+        }
+
+        // O(1) overflow trim from tail without full querySelectorAll
+        while (container.childElementCount > MAX_CLOSURE_LOG + 1 && container.lastElementChild?.classList?.contains('cb-log-item')) {
+            container.lastElementChild.remove();
         }
     }
 
-    function recordBoxClosure({ helperUid, helperName, ownerUid, ownerName, itemId, itemName, qty, ts, dedupKey, isGuild }) {
+    function recordBoxClosure({ helperUid, helperName, ownerUid, ownerName, itemId, itemName, qty, ts, dedupKey, isGuild, deferFlush }) {
         const hUid = helperUid ? canonicalUid(helperUid) : 'unknown';
         const oUid = canonicalUid(ownerUid);
         const iId = Number(itemId || 0);
@@ -13711,14 +13746,14 @@ SF.modules.register(new SF.EventsListModule());
             : (hUid !== 'unknown' ? resolvePlayerName(hUid) : 'مساعدة جار');
         const resolvedOwnerName = !isPlaceholderName(ownerName) ? ownerName : resolvePlayerName(oUid);
 
-        // منع التكرار الدلالي عبر مصادر الجلسة الحية (RTM / HelpHistory / sendHelp)
-        const existingDup = state.closureLog.find(e =>
+        // منع التكرار الدلالي ببحث O(1) عبر فهرس (ownerUid:itemId)
+        const bKey = `${oUid}:${iId}`;
+        const bucket = _closureSemanticBuckets.get(bKey);
+        const existingDup = bucket ? bucket.find(e =>
             e &&
-            canonicalUid(e.ownerUid) === oUid &&
             (canonicalUid(e.helperUid) === hUid || e.helperUid === 'unknown' || hUid === 'unknown') &&
-            Number(e.itemId) === iId &&
             Math.abs(Number(e.ts || 0) - tsNum) <= 120000
-        );
+        ) : null;
         if (existingDup) {
             _seenClosureKeys.add(key);
             let upgraded = false;
@@ -13735,7 +13770,7 @@ SF.modules.register(new SF.EventsListModule());
                 upgraded = true;
             }
             if (upgraded) {
-                persistClosureLog();
+                scheduleClosureFlush();
                 if (state.isOpen && state.activeTab === 'log') {
                     const rowEl = document.getElementById('CB_LST')?.querySelector(`[data-key="log:${existingDup.id}"]`);
                     if (rowEl) {
@@ -13779,27 +13814,45 @@ SF.modules.register(new SF.EventsListModule());
             if (insertIdx === -1) state.closureLog.push(entry);
             else state.closureLog.splice(insertIdx, 0, entry);
         }
+        if (bucket) bucket.push(entry);
+        else _closureSemanticBuckets.set(bKey, [entry]);
+
         if (state.closureLog.length > MAX_CLOSURE_LOG) {
             const removed = state.closureLog.splice(MAX_CLOSURE_LOG);
             removed.forEach(r => { if (r?.id) _seenClosureKeys.delete(r.id); });
+            rebuildClosureSemanticIndex();
         }
-        persistClosureLog();
-        updateClosureTabBadge();
-        if (insertedAtTop) {
-            appendClosureLogCard(entry);
-        } else if (state.isOpen && state.activeTab === 'log') {
-            const container = document.getElementById('CB_LST');
-            if (container) renderClosureLog(container);
+        scheduleClosureFlush();
+        if (!deferFlush && state.isOpen && state.activeTab === 'log') {
+            if (insertedAtTop) {
+                appendClosureLogCard(entry);
+            } else {
+                const container = document.getElementById('CB_LST');
+                if (container) renderClosureLog(container);
+            }
         }
         return true;
     }
 
     let _lastGuildHistoryFetchTs = 0;
     let _guildHistoryFetchInflight = false;
+    let _guildHistoryQueued = false;
     async function fetchGuildHelpHistoryOnce(force = false) {
-        if (_guildHistoryFetchInflight) return false;
+        if (_guildHistoryFetchInflight) {
+            _guildHistoryQueued = true;
+            return false;
+        }
         const now = Date.now();
-        if (!force && now - _lastGuildHistoryFetchTs < 10000) return false;
+        if (!force && now - _lastGuildHistoryFetchTs < 1500) {
+            if (!_guildHistoryQueued) {
+                _guildHistoryQueued = true;
+                setTimeout(() => {
+                    _guildHistoryQueued = false;
+                    fetchGuildHelpHistoryOnce(true);
+                }, 1600);
+            }
+            return false;
+        }
         const gm = uw.GF?.guildController?.model;
         const net = uw.NetUtils;
         if (!gm?.guildData || typeof net?.request !== 'function') return false;
@@ -13818,12 +13871,17 @@ SF.modules.register(new SF.EventsListModule());
             return false;
         } finally {
             _guildHistoryFetchInflight = false;
+            if (_guildHistoryQueued) {
+                _guildHistoryQueued = false;
+                Promise.resolve().then(() => fetchGuildHelpHistoryOnce(true));
+            }
         }
     }
 
     function clearClosureLog() {
         state.closureLog = [];
         _seenClosureKeys.clear();
+        _closureSemanticBuckets.clear();
         persistClosureLog();
         updateClosureTabBadge();
         if (state.isOpen && state.activeTab === 'log') {
@@ -14056,11 +14114,15 @@ SF.modules.register(new SF.EventsListModule());
             _liveSyncQueued = false;
             try {
                 syncFromNativeMemory();
-                resolveAllClosureLogPlaceholders();
-                refreshRenderedNamesAndAvatars();
                 updateLiveCounters();
-                if (state.isOpen && state.activeTab !== 'log') {
-                    renderList();
+                if (state.isOpen) {
+                    if (state.activeTab === 'log') {
+                        resolveAllClosureLogPlaceholders();
+                        refreshRenderedNamesAndAvatars({ skipCacheSync: true });
+                    } else {
+                        refreshRenderedNamesAndAvatars({ skipCacheSync: true, skipDom: true });
+                        renderList();
+                    }
                 }
                 if (state.friendsData.some(f => f?.needsFetch && !f.isFetchingBoxes)) {
                     autoLoadNeededFriendBoxes();
@@ -14103,6 +14165,7 @@ SF.modules.register(new SF.EventsListModule());
                 : (Array.isArray(shiporders.list) ? shiporders.list : []);
             if (!rawList.length) return;
 
+            let addedCount = 0;
             const ownerName = resolvePlayerName(cOwner);
             for (let i = 0; i < rawList.length; i++) {
                 const box = rawList[i];
@@ -14118,7 +14181,7 @@ SF.modules.register(new SF.EventsListModule());
                     if (!rawHelper) continue;
                     const cHelper = canonicalUid(rawHelper);
                     if (!cHelper) continue;
-                    recordBoxClosure({
+                    if (recordBoxClosure({
                         helperUid: cHelper,
                         helperName: resolvePlayerName(cHelper),
                         ownerUid: cOwner,
@@ -14128,9 +14191,16 @@ SF.modules.register(new SF.EventsListModule());
                         qty,
                         ts: Date.now(),
                         dedupKey: `ship:${cOwner}:${truckTime}:${boxIdx}:${itemId}:${cHelper}`,
-                        isGuild: isGuildBox
-                    });
+                        isGuild: isGuildBox,
+                        deferFlush: true
+                    })) {
+                        addedCount++;
+                    }
                 }
+            }
+            if (addedCount > 0 && state.isOpen && state.activeTab === 'log') {
+                const container = document.getElementById('CB_LST');
+                if (container) renderClosureLog(container);
             }
         } catch (e) {}
     }
@@ -14654,8 +14724,17 @@ SF.modules.register(new SF.EventsListModule());
         }
     }
 
-    function handlePassiveRtmHelpPush(msgType, payload) {
-        if (!payload || typeof payload !== 'object') return;
+    function handlePassiveRtmHelpPush(msgType, rawPayload) {
+        if (!rawPayload || typeof rawPayload !== 'object') return;
+        let payload = rawPayload;
+        if (typeof rawPayload.msg === 'string' && rawPayload.msg.startsWith('{')) {
+            try {
+                const parsedMsg = JSON.parse(rawPayload.msg);
+                if (parsedMsg && typeof parsedMsg === 'object') {
+                    payload = Object.assign({}, rawPayload, parsedMsg);
+                }
+            } catch (e) {}
+        }
         syncNativeUserCaches();
         const ownerRaw = payload.snsid || payload.uid || payload.ownerUid || payload.toUid || payload.id || '';
         const helperRaw = payload.helpUid || payload.fromUid || payload.helperUid || payload.friendid || payload.helper || '';
@@ -14898,6 +14977,25 @@ SF.modules.register(new SF.EventsListModule());
                 }
             }
             const ed = gcm?.eventDispatcher;
+            if (ed && typeof ed.dispatchEventWith === 'function' && !ed.__cbDispatchHooked) {
+                ed.__cbDispatchHooked = true;
+                const origDispatch = ed.dispatchEventWith;
+                ed.dispatchEventWith = function(type, bubbles, data) {
+                    const res = origDispatch.apply(this, arguments);
+                    try {
+                        const tStr = String(type || '');
+                        if (tStr === 'orderGotNeighborHelp' || tStr === 'orderAskNeighborHelp' || tStr === 'orderAskNeighborHelpCancel') {
+                            handlePassiveRtmHelpPush(tStr, data || {});
+                        } else if (tStr.startsWith('Notify_')) {
+                            Promise.resolve().then(() => {
+                                try { uw.GF?.guildController?.getHelpList?.(); } catch (e) {}
+                                fetchGuildHelpHistoryOnce(false);
+                            });
+                        }
+                    } catch (e) {}
+                    return res;
+                };
+            }
             if (!ed || ed.__cbGuildHooked || typeof ed.addEventListener !== 'function') return;
             ed.__cbGuildHooked = true;
             [
@@ -14906,7 +15004,7 @@ SF.modules.register(new SF.EventsListModule());
                 [GCM?.ORDER_ASK_NEIGHBOR_HELP_CANCEL || 'orderAskNeighborHelpCancel', 'orderAskNeighborHelpCancel']
             ].forEach(([evtName, msgType]) => {
                 ed.addEventListener(evtName, (evt) => {
-                    handlePassiveRtmHelpPush(msgType, evt?.data || {});
+                    if (!ed.__cbDispatchHooked) handlePassiveRtmHelpPush(msgType, evt?.data || {});
                 }, uw);
             });
         } catch (e) {} finally {
@@ -15063,7 +15161,7 @@ SF.modules.register(new SF.EventsListModule());
             const powerBtn = document.getElementById('CB_power');
             if (powerBtn) {
                 const dailyHelp = Math.max(0, 15 - (uw.GF?.loginModel?.AppData?.shipordershelptimes || 0));
-                powerBtn.innerText = dailyHelp + " / 15";
+                powerBtn.textContent = dailyHelp + " / 15";
             }
 
             if (!opts.skipCounters) updateLiveCounters();
@@ -15111,14 +15209,15 @@ SF.modules.register(new SF.EventsListModule());
     const INVENTORY_HTTP_RE = /(collect|harvest|craft|buy_object|feed_object|sell_object|sell|produce|machine|kitchen|workshop|dry_machine|storage|barn|animal|crop|tree|fish|gift|reward|task|order)/i;
 
     function ingestGuildHelpHistoryRecords(records) {
-        if (!Array.isArray(records)) return;
+        if (!Array.isArray(records) || records.length === 0) return;
         syncNativeUserCaches();
+        let addedCount = 0;
         for (const rec of records) {
             if (!rec || !rec.uid || !rec.helpUid || !rec.itemId) continue;
             const recTsMs = rec.time ? Number(rec.time) * 1000 : Date.now();
             const cOwner = canonicalUid(rec.uid);
             const cHelper = canonicalUid(rec.helpUid);
-            recordBoxClosure({
+            if (recordBoxClosure({
                 helperUid: cHelper,
                 helperName: resolvePlayerName(cHelper),
                 ownerUid: cOwner,
@@ -15128,8 +15227,15 @@ SF.modules.register(new SF.EventsListModule());
                 qty: rec.qty || 1,
                 ts: recTsMs,
                 dedupKey: `guild_hist:${cOwner}:${cHelper}:${rec.itemId}:${rec.time || 0}`,
-                isGuild: true
-            });
+                isGuild: true,
+                deferFlush: true
+            })) {
+                addedCount++;
+            }
+        }
+        if (addedCount > 0 && state.isOpen && state.activeTab === 'log') {
+            const container = document.getElementById('CB_LST');
+            if (container) renderClosureLog(container);
         }
     }
 
@@ -15274,7 +15380,7 @@ SF.modules.register(new SF.EventsListModule());
                 }, uw);
             }
 
-            // اعتراض MessageCenter.dealMsg مباشرة لالتقاط حزم الشاحنة والأصدقاء لحظياً من المحرك الأصلي
+            // اعتراض MessageCenter.dealMsg مباشرة لالتقاط حزم الشاحنة والأصدقاء والاتحاد لحظياً من المحرك الأصلي
             if (mc && typeof mc.dealMsg === 'function' && !mc.dealMsg.__cbDealMsgHooked) {
                 const origDealMsg = mc.dealMsg;
                 mc.dealMsg = function(vo) {
@@ -15293,6 +15399,17 @@ SF.modules.register(new SF.EventsListModule());
                                     if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, payload?.data || payload);
                                 }
                                 scheduleLiveMemorySync();
+                            } else if (actStr.includes('execute_batch') && payload && Array.isArray(payload.objects_to_update)) {
+                                if (payload.shiporders) {
+                                    const selfUid = getSelfUid();
+                                    if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, { shiporders: payload.shiporders });
+                                }
+                                scheduleLiveMemorySync();
+                            } else if (actStr.includes('shiporder') || actStr.includes('CarOrder')) {
+                                if (actStr.includes('CarOrder/HelpHistory') && payload) {
+                                    ingestGuildHelpHistoryRecords(Array.isArray(payload) ? payload : payload?.data);
+                                }
+                                scheduleLiveMemorySync();
                             }
                         } else if (Array.isArray(param) && param[1]) {
                             const payload = param[1];
@@ -15300,7 +15417,7 @@ SF.modules.register(new SF.EventsListModule());
                                 handlePassiveLoadFarmResponse(payload, param[2]);
                             } else if (msgType.includes('CarOrder/HelpHistory')) {
                                 ingestGuildHelpHistoryRecords(Array.isArray(payload) ? payload : payload?.data);
-                            } else if (msgType.includes('CarOrder/NoticeList') || msgType.includes('get_neighbors_info') || msgType.includes('retrieve_data')) {
+                            } else if (msgType.includes('CarOrder/NoticeList') || msgType.includes('CarOrder/Help') || msgType.includes('CarOrder/AskForHelp') || msgType.includes('get_neighbors_info') || msgType.includes('retrieve_data')) {
                                 scheduleLiveMemorySync();
                             }
                         }
@@ -15332,7 +15449,15 @@ SF.modules.register(new SF.EventsListModule());
                                     scheduleLiveMemorySync();
                                 } else if (u.includes('load_farm') && res) {
                                     handlePassiveLoadFarmResponse(res?.data || res, reqData);
-                                } else if (u.includes('finish_shiporder_story') || u.includes('CarOrder/Help')) {
+                                } else if (
+                                    u.includes('finish_shiporder_story') ||
+                                    u.includes('finish_allshiporder_story') ||
+                                    u.includes('forhelp_shiporder_story') ||
+                                    u.includes('decline_shiporder') ||
+                                    u.includes('story_shiporder_start') ||
+                                    u.includes('CarOrder/Help') ||
+                                    u.includes('CarOrder/AskForHelp')
+                                ) {
                                     scheduleLiveMemorySync();
                                 } else if (res && (res.shiporders || res.data?.shiporders)) {
                                     scheduleLiveMemorySync();
@@ -16108,7 +16233,7 @@ SF.modules.register(new SF.EventsListModule());
             box._isSending = false;
             if (btnElement) {
                 btnElement.disabled = false;
-                btnElement.innerText = '🛻 ارسل';
+                btnElement.textContent = '🛻 ارسل';
                 btnElement.style.background = '';
                 btnElement.style.color = '';
             }
@@ -16139,7 +16264,7 @@ SF.modules.register(new SF.EventsListModule());
         // تعطيل الزر فقط لحين رد السيرفر — لا نخصم أي عدادات ولا نحذف الصف قبل التأكيد الفعلي
         if (btnElement) {
             btnElement.disabled = true;
-            btnElement.innerText = '⏳ إرسال...';
+            btnElement.textContent = '⏳ إرسال...';
             btnElement.style.background = '#757575';
             btnElement.style.color = '#ffffff';
         }
@@ -16241,7 +16366,7 @@ SF.modules.register(new SF.EventsListModule());
             }
             const updatedDaily = Math.max(0, 15 - (lm?.AppData?.shipordershelptimes || 0));
             const powerBtn = document.getElementById('CB_power');
-            if (powerBtn) powerBtn.innerText = updatedDaily + " / 15";
+            if (powerBtn) powerBtn.textContent = updatedDaily + " / 15";
 
             try {
                 if (typeof lm?.useStorageItem === 'function') {
@@ -16302,7 +16427,7 @@ SF.modules.register(new SF.EventsListModule());
             state.sessionHelped++;
             localStorage.setItem("cb_session_boxes", state.sessionHelped);
             const footVal = document.getElementById("CB_FOOT_VAL");
-            if (footVal) footVal.innerText = state.sessionHelped;
+            if (footVal) footVal.textContent = String(state.sessionHelped);
 
             const selfUid = getSelfUid();
             const cOwner = canonicalUid(friend.uid);
@@ -16393,12 +16518,16 @@ SF.modules.register(new SF.EventsListModule());
         });
         const liveCnt = document.getElementById('CB_LIVE_COUNT');
         if (liveCnt) {
-            liveCnt.innerText = pendingFriends > 0 && totalOpenBoxes === 0
+            const nextLive = pendingFriends > 0 && totalOpenBoxes === 0
                 ? `🛻 طلبات: ${pendingFriends} | متاح: ${totalAvailableToFill}`
                 : `📦 الصناديق: ${totalOpenBoxes} | متاح: ${totalAvailableToFill}`;
+            if (liveCnt.textContent !== nextLive) liveCnt.textContent = nextLive;
         }
         const tabFill = document.getElementById('CB_TAB_FILL');
-        if (tabFill) tabFill.innerText = totalAvailableToFill > 0 ? `✅ صندوق متاح (${totalAvailableToFill})` : '✅ صندوق متاح';
+        if (tabFill) {
+            const nextFill = totalAvailableToFill > 0 ? `✅ صندوق متاح (${totalAvailableToFill})` : '✅ صندوق متاح';
+            if (tabFill.textContent !== nextFill) tabFill.textContent = nextFill;
+        }
         updateLauncherBadge();
         return { totalOpenBoxes, totalAvailableToFill, pendingFriends };
     }
@@ -16680,8 +16809,19 @@ SF.modules.register(new SF.EventsListModule());
         }
     }
 
+    let _logChunkRaf = 0;
+    let _logRenderToken = 0;
+    const LOG_CHUNK_SIZE = 20;
+
     function renderClosureLog(container) {
         if (!container) return;
+        if (_logChunkRaf) {
+            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_logChunkRaf);
+            else clearTimeout(_logChunkRaf);
+            _logChunkRaf = 0;
+        }
+        const logToken = ++_logRenderToken;
+
         syncNativeUserCaches();
         const q = (state.searchQuery || '').trim().toLowerCase();
         const items = q
@@ -16693,80 +16833,72 @@ SF.modules.register(new SF.EventsListModule());
             : state.closureLog;
 
         let logUpgraded = false;
-        const renderNodes = [{ kind: 'toolbar', count: items.length }];
-
-        if (items.length === 0) {
-            renderNodes.push({
-                kind: 'empty',
-                text: q
-                    ? '🔍 لا توجد إغلاقات مطابقة للبحث في السجل.'
-                    : '📜 لا توجد إغلاقات مسجلة بعد — سيتم تسجيل أي صندوق يُغلق لحظياً هنا.'
-            });
-        } else {
-            for (const entry of items) {
-                const rawHelper = !isPlaceholderName(entry.helperName) ? entry.helperName : resolvePlayerName(entry.helperUid);
-                const rawOwner = !isPlaceholderName(entry.ownerName) ? entry.ownerName : resolvePlayerName(entry.ownerUid);
-                if (!isPlaceholderName(rawHelper) && entry.helperName !== rawHelper) {
-                    entry.helperName = rawHelper;
-                    logUpgraded = true;
-                }
-                if (!isPlaceholderName(rawOwner) && entry.ownerName !== rawOwner) {
-                    entry.ownerName = rawOwner;
-                    logUpgraded = true;
-                }
-                const resolvedHelper = !isPlaceholderName(rawHelper) ? rawHelper : (entry.helperUid ? `لاعب #${entry.helperUid}` : 'جاري التحميل...');
-                const resolvedOwner = !isPlaceholderName(rawOwner) ? rawOwner : (entry.ownerUid ? `لاعب #${entry.ownerUid}` : 'جاري التحميل...');
-                renderNodes.push({ kind: 'entry', entry, resolvedHelper, resolvedOwner });
+        const resolvedRows = [];
+        for (let i = 0; i < items.length; i++) {
+            const entry = items[i];
+            if (!entry) continue;
+            const rawHelper = !isPlaceholderName(entry.helperName) ? entry.helperName : resolvePlayerName(entry.helperUid);
+            const rawOwner = !isPlaceholderName(entry.ownerName) ? entry.ownerName : resolvePlayerName(entry.ownerUid);
+            if (!isPlaceholderName(rawHelper) && entry.helperName !== rawHelper) {
+                entry.helperName = rawHelper;
+                logUpgraded = true;
             }
+            if (!isPlaceholderName(rawOwner) && entry.ownerName !== rawOwner) {
+                entry.ownerName = rawOwner;
+                logUpgraded = true;
+            }
+            const resolvedHelper = !isPlaceholderName(rawHelper) ? rawHelper : (entry.helperUid ? `لاعب #${entry.helperUid}` : 'جاري التحميل...');
+            const resolvedOwner = !isPlaceholderName(rawOwner) ? rawOwner : (entry.ownerUid ? `لاعب #${entry.ownerUid}` : 'جاري التحميل...');
+            resolvedRows.push({ entry, resolvedHelper, resolvedOwner });
         }
-        if (logUpgraded) persistClosureLog();
+        if (logUpgraded) scheduleClosureFlush();
 
-        reconcileKeyedChildren(
-            container,
-            renderNodes,
-            item => item.kind === 'toolbar' ? 'log-toolbar' : (item.kind === 'empty' ? 'log-empty' : `log:${item.entry.id}`),
-            item => {
-                if (item.kind === 'toolbar') {
-                    return createLogToolbarElement(item.count);
+        const frag = document.createDocumentFragment();
+        frag.appendChild(createLogToolbarElement(resolvedRows.length));
+
+        if (resolvedRows.length === 0) {
+            const empty = document.createElement('div');
+            empty.dataset.key = 'log-empty';
+            empty.style.cssText = 'text-align:center;padding:36px 20px;color:#94a3b8;font-weight:700;font-size:12.5px;line-height:1.6;';
+            empty.textContent = q
+                ? '🔍 لا توجد إغلاقات مطابقة للبحث في السجل.'
+                : '📜 لا توجد إغلاقات مسجلة بعد — سيتم تسجيل أي صندوق يُغلق لحظياً هنا.';
+            frag.appendChild(empty);
+            container.textContent = '';
+            container.appendChild(frag);
+            return;
+        }
+
+        const firstEnd = Math.min(LOG_CHUNK_SIZE, resolvedRows.length);
+        for (let i = 0; i < firstEnd; i++) {
+            const r = resolvedRows[i];
+            frag.appendChild(createClosureLogCardElement(r.entry, r.resolvedHelper, r.resolvedOwner, false));
+        }
+        container.textContent = '';
+        container.appendChild(frag);
+
+        if (firstEnd < resolvedRows.length) {
+            let cursor = firstEnd;
+            const scheduleFrame = typeof requestAnimationFrame === 'function'
+                ? requestAnimationFrame
+                : (fn => setTimeout(fn, 0));
+            const appendNextChunk = () => {
+                _logChunkRaf = 0;
+                if (logToken !== _logRenderToken || !state.isOpen || state.activeTab !== 'log') return;
+                const chunkEnd = Math.min(cursor + LOG_CHUNK_SIZE, resolvedRows.length);
+                const cFrag = document.createDocumentFragment();
+                for (let i = cursor; i < chunkEnd; i++) {
+                    const r = resolvedRows[i];
+                    cFrag.appendChild(createClosureLogCardElement(r.entry, r.resolvedHelper, r.resolvedOwner, false));
                 }
-                if (item.kind === 'empty') {
-                    const empty = document.createElement('div');
-                    empty.style.cssText = 'text-align:center;padding:36px 20px;color:#94a3b8;font-weight:700;font-size:12.5px;line-height:1.6;';
-                    empty.textContent = item.text;
-                    return empty;
+                container.appendChild(cFrag);
+                cursor = chunkEnd;
+                if (cursor < resolvedRows.length) {
+                    _logChunkRaf = scheduleFrame(appendNextChunk);
                 }
-                return createClosureLogCardElement(item.entry, item.resolvedHelper, item.resolvedOwner, false);
-            },
-            (el, item) => {
-                if (item.kind === 'toolbar') {
-                    const totalEl = el.querySelector('.cb-log-total');
-                    const txt = `📜 إجمالي الإغلاقات المسجلة: ${item.count}`;
-                    if (totalEl && totalEl.textContent !== txt) totalEl.textContent = txt;
-                } else if (item.kind === 'empty') {
-                    if (el.textContent !== item.text) el.textContent = item.text;
-                } else {
-                    const { resolvedHelper, resolvedOwner } = item;
-                    const hEl = el.querySelector('.cb-log-helper');
-                    if (hEl && hEl.textContent !== resolvedHelper) {
-                        hEl.textContent = resolvedHelper;
-                        hEl.title = resolvedHelper;
-                    }
-                    const oEl = el.querySelector('.cb-log-owner');
-                    if (oEl && oEl.textContent !== resolvedOwner) {
-                        oEl.textContent = resolvedOwner;
-                        oEl.title = resolvedOwner;
-                    }
-                    const hAvatar = el.querySelector('.cb-log-helper-avatar');
-                    if (hAvatar && item.entry.helperUid && item.entry.helperUid !== 'unknown' && !hAvatar.dataset.avatarLoaded && !hAvatar.dataset.avatarPending) {
-                        attachPlayerAvatar(hAvatar, item.entry.helperUid, resolvedHelper);
-                    }
-                    const oAvatar = el.querySelector('.cb-log-owner-avatar');
-                    if (oAvatar && item.entry.ownerUid && !oAvatar.dataset.avatarLoaded && !oAvatar.dataset.avatarPending) {
-                        attachPlayerAvatar(oAvatar, item.entry.ownerUid, resolvedOwner);
-                    }
-                }
-            }
-        );
+            };
+            _logChunkRaf = scheduleFrame(appendNextChunk);
+        }
     }
 
     let _renderChunkRaf = 0;
@@ -21258,6 +21390,544 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
+// --- File: features/MiniSlot2AutoModule.js ---
+// ==========================================
+// 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
+// شريط تحكم ذكي للعب التلقائي بعدد محدد
+// ==========================================
+(function() {
+    'use strict';
+
+    let topBarUI = null;
+    let isPlaying = false;
+    let spinTimeout = null;
+    let currentFreeSpins = 0;
+    let currentTokens = 0;
+    let todaySpinTimes = 0;
+    let targetSpins = 0;
+    let completedSpins = 0;
+    let totalRewards = {};
+    let spinLock = false; // قفل لمنع إرسال أكثر من spin في نفس الوقت
+
+    const CMD = '/Activity/MiniSlot2.save_data';
+    const TOKEN_ID = 225463; // عملة سلوت الخاصة بـ MiniSlot2
+
+    let isUIHidden = false; // لمنع إعادة الفتح التلقائي بعد الإغلاق
+
+    // ==========================================
+    // 1. نظام كشف الفعالية (Auto-Detect)
+    // ==========================================
+    function setupInterceptor() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        const tryBind = () => {
+            if (!gw.NetUtils || !gw.NetUtils.request) return false;
+            if (gw.NetUtils.request.__sfMiniSlot2Hooked) return true;
+            const originalRequest = gw.NetUtils.request.bind(gw.NetUtils);
+            gw.NetUtils.request = function(cmd, data) {
+                let result = originalRequest.apply(this, arguments);
+
+                if (cmd && cmd.includes('MiniSlot2') && result && result.then) {
+                    result.then(function(res) {
+                        let resData = res && res.data ? res.data : res;
+                        if (resData) {
+                            if (cmd === CMD) {
+                                onMiniSlot2Response(gw, resData, data);
+                            } else {
+                                // تم رصد تحديث أو فتح للفعالية، نحدث فقط الرصيد بصمت
+                                setTimeout(() => refreshFreeSpins(gw), 500);
+                            }
+                        }
+                    });
+                }
+                return result;
+            };
+            gw.NetUtils.request.__sfMiniSlot2Hooked = true;
+            readInitialData(gw);
+            console.log('[MiniSlot2Auto] ✅ تم تفعيل اعتراض الشبكة.');
+            return true;
+        };
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(tryBind, () => {});
+        } else {
+            tryBind();
+        }
+    }
+
+    // ==========================================
+    // 2. قراءة البيانات الحية (Live Data Reading)
+    // ==========================================
+    function readInitialData(gw) {
+        try {
+            refreshFreeSpins(gw);
+            if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.AppData) {
+                let appData = gw.GF.loginModel.AppData;
+                if (appData.miniSlot2Data) {
+                    todaySpinTimes = appData.miniSlot2Data.todaySpinTimes || 0;
+                }
+            }
+        } catch (e) {
+            console.warn('[MiniSlot2Auto] خطأ في قراءة البيانات:', e);
+        }
+    }
+
+    function refreshFreeSpins(gw) {
+        try {
+            currentFreeSpins = 0;
+            currentTokens = 0;
+            
+            if (gw.GF && gw.GF.loginModel) {
+                if (gw.GF.loginModel.AppData) {
+                    currentFreeSpins = gw.GF.loginModel.AppData.free_spins || 0;
+                }
+                
+                // البحث عن معرف العملة الديناميكي من الإعدادات بدلاً من الاعتماد على رقم ثابت
+                let activeTokenID = TOKEN_ID;
+                try {
+                    let cfg = gw.Config.GetData('MiniSlot2') || gw.Config.GetData('minislot2');
+                    if (cfg && cfg.item_id) {
+                        activeTokenID = Number(cfg.item_id);
+                    }
+                } catch(e) {}
+
+                // الطريقة الأصلية والمضمونة للعبة
+                if (typeof gw.GF.loginModel.get_gifts_num_by_id === 'function') {
+                    currentTokens = gw.GF.loginModel.get_gifts_num_by_id(activeTokenID) || 0;
+                }
+                
+                // قراءة احتياطية مباشرة من الذاكرة إذا فشلت الطريقة الأولى
+                if (currentTokens === 0 && gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.gifts) {
+                    let gifts = gw.GF.loginModel.AppData.gifts;
+                    if (gifts && gifts[String(activeTokenID)] !== undefined) {
+                        currentTokens = Number(gifts[String(activeTokenID)]);
+                    }
+                }
+            }
+        } catch (e) {
+            console.error("[MiniSlot2Auto] خطأ في قراءة الرصيد:", e);
+        }
+        
+        // مهم جداً: تحديث الواجهة فوراً بعد قراءة الرقم الجديد
+        updateUIData();
+    }
+
+    function onMiniSlot2Response(gw, data, requestData) {
+        // تحديث من رد السيرفر مباشرة
+        if (data.load) {
+            todaySpinTimes = data.load.todaySpinTimes || 0;
+        }
+        if (data.spin) {
+            todaySpinTimes = data.spin.todaySpinTimes || todaySpinTimes;
+            
+            // استخراج وصف الجائزة
+            let rewards = data.spin.rewards || [];
+            let rewardDesc = rewards.map(r => {
+                let name = r.id;
+                try {
+                    let item = gw.Config.Store_GetItemData(Number(r.id));
+                    if (item && item.name) name = item.name;
+                } catch(e) {}
+                return name + ' x' + r.qty;
+            }).join(', ');
+            
+            // تحديث سجل اللعب الفعلي
+            if (isPlaying) {
+                completedSpins++; // زيادة العداد فقط عند التأكد من نجاح الدورة من السيرفر
+                logMessage('🎁 (' + completedSpins + '/' + targetSpins + ') النتيجة: ' + (rewardDesc || 'لا شيء'), true);
+                
+                if (completedSpins >= targetSpins) {
+                    logMessage('✅ اكتملت الدفعة (' + completedSpins + ') بنجاح!', true);
+                    stopAutoSpin();
+                }
+            }
+        }
+
+        // تحديث الذاكرة بعد تأخير قصير جداً لضمان تحديث الـ Bag
+        setTimeout(() => {
+            refreshFreeSpins(gw);
+            updateUIData();
+        }, 300);
+    }
+
+    // ==========================================
+    // 3. تصميم الشريط العلوي الاحترافي
+    // ==========================================
+    function showTopBarUI() {
+        if (topBarUI) {
+            updateUIData();
+            topBarUI.style.display = 'flex';
+            return;
+        }
+
+        topBarUI = document.createElement('div');
+        topBarUI.id = 'sf-minislot2-topbar';
+
+        topBarUI.innerHTML = `
+            <style>
+                #sf-minislot2-topbar {
+                    position: absolute;
+                    top: 43%; /* تم التنزيل قليلاً ليكون فوق الشريط الأسود مباشرة */
+                    left: 50%;
+                    transform: translate(-50%, -50%);
+                    background: rgba(0, 0, 0, 0.85);
+                    border: 1px solid #737373;
+                    border-radius: 8px;
+                    padding: 3px 8px;
+                    display: flex;
+                    flex-direction: row;
+                    align-items: center;
+                    justify-content: space-between;
+                    color: #fff;
+                    font-family: 'Segoe UI', Tahoma, sans-serif;
+                    z-index: 9999999;
+                    direction: rtl;
+                    gap: 8px;
+                    width: 220px; /* أصغر جداً */
+                    height: 30px; /* أنحف */
+                    box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 2px 10px rgba(0,0,0,0.5);
+                }
+                .sf-ms-item {
+                    display: flex; align-items: center; gap: 3px;
+                }
+                .sf-ms-label { font-size: 10px; color: #d4b896; }
+                .sf-ms-value { font-size: 12px; font-weight: bold; color: #fbbf24; }
+                .sf-ms-input {
+                    background: rgba(255,255,255,0.1); border: 1px solid #f59e0b;
+                    color: #fff; padding: 1px 3px; border-radius: 3px;
+                    width: 30px; text-align: center; font-weight: bold; font-size: 11px;
+                }
+                .sf-ms-btn-play {
+                    background: linear-gradient(180deg, #10b981, #059669);
+                    color: white; border: 1px solid #047857; border-radius: 6px;
+                    padding: 2px 8px; font-weight: bold; cursor: pointer;
+                    font-size: 10px; transition: 0.2s;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+                }
+                .sf-ms-btn-play.stop { background: linear-gradient(180deg, #ef4444, #b91c1c); border-color: #991b1b; }
+                .sf-ms-btn-play:hover { transform: scale(1.05); }
+                .sf-ms-close {
+                    background: rgba(239, 68, 68, 0.8); color: white; border: 1px solid #fff;
+                    border-radius: 50%; width: 20px; height: 20px; line-height: 18px;
+                    font-size: 10px; cursor: pointer; text-align: center;
+                    position: absolute; left: -8px; top: -8px;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+                }
+                #sf-ms-reward-box {
+                    position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%);
+                    font-size: 13px; color: #a7f3d0; background: rgba(16, 185, 129, 0.85);
+                    padding: 5px 15px; border-radius: 8px; white-space: nowrap;
+                    display: none; border: 1px solid #10b981; font-weight: bold;
+                }
+                #sf-ms-log {
+                    position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%);
+                    font-size: 11px; color: #fca5a5; background: rgba(0,0,0,0.8);
+                    padding: 3px 8px; border-radius: 4px; display: none; white-space: nowrap;
+                }
+                #sf-ms-log.show { display: block; }
+            </style>
+
+            <div class="sf-ms-close" id="sf-ms-hide-btn">✖</div>
+
+            <div class="sf-ms-item">
+                <span class="sf-ms-label">🎰 رصيد:</span>
+                <span class="sf-ms-value" id="sf-ms-free-val">0</span>
+            </div>
+
+            <div class="sf-ms-item">
+                <span class="sf-ms-label">🔢 ألعب:</span>
+                <input type="number" id="sf-ms-count-input" class="sf-ms-input" value="1" min="1" max="999">
+            </div>
+
+            <button id="sf-ms-play-btn" class="sf-ms-btn-play">▶️ تشغيل</button>
+
+            <div id="sf-ms-log"></div>
+        `;
+
+        document.body.appendChild(topBarUI);
+
+        // ربط الأحداث
+        document.getElementById('sf-ms-hide-btn').onclick = () => {
+            topBarUI.style.display = 'none';
+            isUIHidden = true; // نمنع ظهورها مجدداً حتى يتم إعادة تحميل الصفحة
+            stopAutoSpin();
+            logMessage('تم إخفاء الواجهة وإيقاف اللعب.', true);
+        };
+
+        document.getElementById('sf-ms-play-btn').onclick = () => {
+            if (isPlaying) {
+                stopAutoSpin();
+            } else {
+                startAutoSpin();
+            }
+        };
+
+        updateUIData();
+    }
+
+    function updateUIData() {
+        if (!topBarUI) return;
+        let freeEl = document.getElementById('sf-ms-free-val');
+        let progressEl = document.getElementById('sf-ms-progress');
+
+        // عرض رصيد العملات الحقيقي ليتطابق مع اللعبة 100%
+        if (freeEl) freeEl.innerText = currentTokens;
+        
+        if (progressEl && isPlaying) {
+            progressEl.innerText = `(${completedSpins}/${targetSpins})`;
+        } else if (progressEl) {
+            progressEl.innerText = '';
+        }
+    }
+
+    function logMessage(msg, keep) {
+        if (keep === undefined) keep = false;
+        console.log('[MiniSlot2Auto] ' + msg);
+        let logEl = document.getElementById('sf-ms-log');
+        if (logEl) {
+            logEl.innerText = msg;
+            logEl.classList.add('show');
+            if (!keep) {
+                setTimeout(() => logEl.classList.remove('show'), 4000);
+            }
+        }
+    }
+
+    // ==========================================
+    // 4. محرك اللعب التلقائي (Auto-Spin Engine)
+    // ==========================================
+    function startAutoSpin() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        refreshFreeSpins(gw);
+
+        let countInput = document.getElementById('sf-ms-count-input');
+        targetSpins = parseInt(countInput.value) || 1;
+
+        if (targetSpins <= 0) {
+            logMessage('⚠️ أدخل عدد دورات صحيح!');
+            return;
+        }
+
+        if ((currentFreeSpins + currentTokens) <= 0) {
+            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!');
+            return;
+        }
+
+        isPlaying = true;
+        completedSpins = 0;
+        totalRewards = {};
+        
+        // إخفاء صندوق الجائزة السابق
+        let rewardBox = document.getElementById('sf-ms-reward-box');
+        if (rewardBox) rewardBox.style.display = 'none';
+
+        let playBtn = document.getElementById('sf-ms-play-btn');
+        playBtn.innerText = '⏸️ إيقاف';
+        playBtn.classList.add('stop');
+        countInput.disabled = true;
+
+        logMessage('▶️ جاري اللعب التلقائي... (0/' + targetSpins + ')', true);
+        updateUIData();
+        executeSpinCycle();
+    }
+
+    function stopAutoSpin() {
+        isPlaying = false;
+        if (spinTimeout) {
+            clearTimeout(spinTimeout);
+            spinTimeout = null;
+        }
+        spinLock = false;
+
+        let playBtn = document.getElementById('sf-ms-play-btn');
+        let countInput = document.getElementById('sf-ms-count-input');
+        if (playBtn) {
+            playBtn.innerText = '▶️ تشغيل';
+            playBtn.classList.remove('stop');
+        }
+        if (countInput) countInput.disabled = false;
+
+        // ملخص النتائج
+        if (completedSpins > 0) {
+            let summary = '⏸️ انتهى! ' + completedSpins + ' دورة';
+            let rewardList = Object.keys(totalRewards);
+            if (rewardList.length > 0) {
+                let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+                let names = rewardList.map(id => {
+                    let name = id;
+                    try {
+                        let item = gw.Config.Store_GetItemData(Number(id));
+                        if (item && item.name) name = item.name;
+                    } catch(e) { /* fallback to id */ }
+                    return name + ' x' + totalRewards[id];
+                });
+                summary += ' | 🎁 ' + names.join(', ');
+            }
+            logMessage(summary, true);
+        } else {
+            logMessage('⏸️ تم الإيقاف.');
+        }
+
+        updateUIData();
+    }
+
+    async function executeSpinCycle() {
+        if (!isPlaying) return;
+        if (spinLock) return;
+
+        let inputEl = document.getElementById('sf-ms-count-input');
+        let targetSpins = inputEl ? Number(inputEl.value) : 1;
+        if (isNaN(targetSpins) || targetSpins <= 0) targetSpins = 99999;
+
+        if (completedSpins >= targetSpins) {
+            logMessage('✅ اكتملت جميع الدورات! (' + completedSpins + ')', true);
+            stopAutoSpin();
+            return;
+        }
+
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        refreshFreeSpins(gw);
+
+        if ((currentFreeSpins + currentTokens) <= 0) {
+            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!', true);
+            stopAutoSpin();
+            return;
+        }
+
+        spinLock = true;
+
+        try {
+            // البحث عن اللوحة والزر
+            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
+            let slotPanel = null;
+            for (let i = 0; i < popups.length; i++) {
+                let skin = popups[i].skinName || '';
+                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
+                    slotPanel = popups[i];
+                    break;
+                }
+            }
+
+            if (slotPanel && slotPanel.btnSpin) {
+                // التحقق من حالة الزر الطبيعية (لا يمكننا تخطي الأنميشن لأن السيرفر يحظر السرعة العالية)
+                let isLocked = (slotPanel.btnSpin.touchEnabled === false) || (slotPanel.btnSpin.enabled === false) || slotPanel.isSpinning;
+                
+                if (isLocked) {
+                    spinLock = false;
+                    spinTimeout = setTimeout(executeSpinCycle, 500); // انتظر حتى يفك السيرفر واللعبة القفل طبيعياً
+                    return;
+                }
+
+                // محاكاة النقر البشري الطبيعي
+                slotPanel.btnSpin.dispatchEventWith("touchTap");
+                
+                // ننتظر 1.5 ثانية. إذا كانت الضغطة حقيقية، سيتم قفل الزر تلقائياً.
+                // وإذا كانت مجرد إغلاق لنافذة جائزة، سيبقى مفتوحاً وسنضغط مجدداً بسرعة!
+                spinLock = false;
+                spinTimeout = setTimeout(executeSpinCycle, 1500);
+
+            } else {
+                spinLock = false;
+                logMessage('⚠️ تعذر العثور على زر التشغيل الأصلي!', true);
+                stopAutoSpin();
+            }
+
+        } catch (e) {
+            spinLock = false;
+            console.error("[MiniSlot2Auto]", e);
+            logMessage('⚠️ حدث خطأ غير متوقع.', true);
+            stopAutoSpin();
+        }
+    }
+
+    // ==========================================
+    // 5. نظام رصد النوافذ الدقيق (Native Panel Detection)
+    // ==========================================
+    function setupPanelDetector() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
+        function checkSlotPanelState() {
+            if (!gw.LayerManager || !gw.LayerManager.UI_Popup) return;
+            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
+            let isSlotOpen = false;
+
+            for (let i = 0; i < popups.length; i++) {
+                let skin = popups[i].skinName || '';
+                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
+                    isSlotOpen = true;
+                    break;
+                }
+            }
+
+            if (isSlotOpen) {
+                if (!isUIHidden && (!topBarUI || topBarUI.style.display === 'none')) {
+                    refreshFreeSpins(gw);
+                    showTopBarUI();
+                }
+            } else {
+                if (topBarUI && topBarUI.style.display !== 'none') {
+                    topBarUI.style.display = 'none';
+                    isUIHidden = false;
+                    if (typeof stopAutoSpin === 'function') stopAutoSpin();
+                }
+            }
+        }
+
+        function bindEventHooks() {
+            let hooked = false;
+            try {
+                const nc = gw.App && gw.App.NotificationCenter;
+                const NC = gw.NotificationConst || {};
+                if (nc && typeof nc.addListener === 'function' && !nc.__sfMiniSlotHooked) {
+                    nc.__sfMiniSlotHooked = true;
+                    const schedule = () => setTimeout(checkSlotPanelState, 120);
+                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', schedule, null);
+                    nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, null);
+                    hooked = true;
+                }
+                const BaseView = gw.BaseGameEuiView || (gw.egret?.getDefinitionByName && gw.egret.getDefinitionByName('BaseGameEuiView'));
+                if (BaseView && BaseView.prototype && !BaseView.prototype.__sfMiniSlotHooked) {
+                    BaseView.prototype.__sfMiniSlotHooked = true;
+                    const origOpen = BaseView.prototype.open;
+                    const origClose = BaseView.prototype.close;
+                    if (typeof origOpen === 'function') {
+                        BaseView.prototype.open = function() {
+                            const res = origOpen.apply(this, arguments);
+                            setTimeout(checkSlotPanelState, 120);
+                            return res;
+                        };
+                    }
+                    if (typeof origClose === 'function') {
+                        BaseView.prototype.close = function() {
+                            const res = origClose.apply(this, arguments);
+                            setTimeout(checkSlotPanelState, 80);
+                            return res;
+                        };
+                    }
+                    hooked = true;
+                }
+            } catch(e) {}
+            return hooked;
+        }
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(bindEventHooks, () => checkSlotPanelState());
+        } else if (bindEventHooks()) {
+            checkSlotPanelState();
+        }
+
+        console.log('[MiniSlot2Auto] ✅ تم تفعيل رصد النوافذ الداخلي بدقة بدون استطلاع مستمر.');
+    }
+
+    // ==========================================
+    // 6. التشغيل الأساسي
+    // ==========================================
+    setupInterceptor();
+    setupPanelDetector();
+
+    console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
+
+})();
+
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
@@ -22780,544 +23450,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         uw.__standaloneMinerBooted = false;
         console.error('[SupremeFarm] Mining Assistant Error:', errMiner);
     }
-})();
-
-// --- File: features/MiniSlot2AutoModule.js ---
-// ==========================================
-// 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
-// شريط تحكم ذكي للعب التلقائي بعدد محدد
-// ==========================================
-(function() {
-    'use strict';
-
-    let topBarUI = null;
-    let isPlaying = false;
-    let spinTimeout = null;
-    let currentFreeSpins = 0;
-    let currentTokens = 0;
-    let todaySpinTimes = 0;
-    let targetSpins = 0;
-    let completedSpins = 0;
-    let totalRewards = {};
-    let spinLock = false; // قفل لمنع إرسال أكثر من spin في نفس الوقت
-
-    const CMD = '/Activity/MiniSlot2.save_data';
-    const TOKEN_ID = 225463; // عملة سلوت الخاصة بـ MiniSlot2
-
-    let isUIHidden = false; // لمنع إعادة الفتح التلقائي بعد الإغلاق
-
-    // ==========================================
-    // 1. نظام كشف الفعالية (Auto-Detect)
-    // ==========================================
-    function setupInterceptor() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        const tryBind = () => {
-            if (!gw.NetUtils || !gw.NetUtils.request) return false;
-            if (gw.NetUtils.request.__sfMiniSlot2Hooked) return true;
-            const originalRequest = gw.NetUtils.request.bind(gw.NetUtils);
-            gw.NetUtils.request = function(cmd, data) {
-                let result = originalRequest.apply(this, arguments);
-
-                if (cmd && cmd.includes('MiniSlot2') && result && result.then) {
-                    result.then(function(res) {
-                        let resData = res && res.data ? res.data : res;
-                        if (resData) {
-                            if (cmd === CMD) {
-                                onMiniSlot2Response(gw, resData, data);
-                            } else {
-                                // تم رصد تحديث أو فتح للفعالية، نحدث فقط الرصيد بصمت
-                                setTimeout(() => refreshFreeSpins(gw), 500);
-                            }
-                        }
-                    });
-                }
-                return result;
-            };
-            gw.NetUtils.request.__sfMiniSlot2Hooked = true;
-            readInitialData(gw);
-            console.log('[MiniSlot2Auto] ✅ تم تفعيل اعتراض الشبكة.');
-            return true;
-        };
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(tryBind, () => {});
-        } else {
-            tryBind();
-        }
-    }
-
-    // ==========================================
-    // 2. قراءة البيانات الحية (Live Data Reading)
-    // ==========================================
-    function readInitialData(gw) {
-        try {
-            refreshFreeSpins(gw);
-            if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.AppData) {
-                let appData = gw.GF.loginModel.AppData;
-                if (appData.miniSlot2Data) {
-                    todaySpinTimes = appData.miniSlot2Data.todaySpinTimes || 0;
-                }
-            }
-        } catch (e) {
-            console.warn('[MiniSlot2Auto] خطأ في قراءة البيانات:', e);
-        }
-    }
-
-    function refreshFreeSpins(gw) {
-        try {
-            currentFreeSpins = 0;
-            currentTokens = 0;
-            
-            if (gw.GF && gw.GF.loginModel) {
-                if (gw.GF.loginModel.AppData) {
-                    currentFreeSpins = gw.GF.loginModel.AppData.free_spins || 0;
-                }
-                
-                // البحث عن معرف العملة الديناميكي من الإعدادات بدلاً من الاعتماد على رقم ثابت
-                let activeTokenID = TOKEN_ID;
-                try {
-                    let cfg = gw.Config.GetData('MiniSlot2') || gw.Config.GetData('minislot2');
-                    if (cfg && cfg.item_id) {
-                        activeTokenID = Number(cfg.item_id);
-                    }
-                } catch(e) {}
-
-                // الطريقة الأصلية والمضمونة للعبة
-                if (typeof gw.GF.loginModel.get_gifts_num_by_id === 'function') {
-                    currentTokens = gw.GF.loginModel.get_gifts_num_by_id(activeTokenID) || 0;
-                }
-                
-                // قراءة احتياطية مباشرة من الذاكرة إذا فشلت الطريقة الأولى
-                if (currentTokens === 0 && gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.gifts) {
-                    let gifts = gw.GF.loginModel.AppData.gifts;
-                    if (gifts && gifts[String(activeTokenID)] !== undefined) {
-                        currentTokens = Number(gifts[String(activeTokenID)]);
-                    }
-                }
-            }
-        } catch (e) {
-            console.error("[MiniSlot2Auto] خطأ في قراءة الرصيد:", e);
-        }
-        
-        // مهم جداً: تحديث الواجهة فوراً بعد قراءة الرقم الجديد
-        updateUIData();
-    }
-
-    function onMiniSlot2Response(gw, data, requestData) {
-        // تحديث من رد السيرفر مباشرة
-        if (data.load) {
-            todaySpinTimes = data.load.todaySpinTimes || 0;
-        }
-        if (data.spin) {
-            todaySpinTimes = data.spin.todaySpinTimes || todaySpinTimes;
-            
-            // استخراج وصف الجائزة
-            let rewards = data.spin.rewards || [];
-            let rewardDesc = rewards.map(r => {
-                let name = r.id;
-                try {
-                    let item = gw.Config.Store_GetItemData(Number(r.id));
-                    if (item && item.name) name = item.name;
-                } catch(e) {}
-                return name + ' x' + r.qty;
-            }).join(', ');
-            
-            // تحديث سجل اللعب الفعلي
-            if (isPlaying) {
-                completedSpins++; // زيادة العداد فقط عند التأكد من نجاح الدورة من السيرفر
-                logMessage('🎁 (' + completedSpins + '/' + targetSpins + ') النتيجة: ' + (rewardDesc || 'لا شيء'), true);
-                
-                if (completedSpins >= targetSpins) {
-                    logMessage('✅ اكتملت الدفعة (' + completedSpins + ') بنجاح!', true);
-                    stopAutoSpin();
-                }
-            }
-        }
-
-        // تحديث الذاكرة بعد تأخير قصير جداً لضمان تحديث الـ Bag
-        setTimeout(() => {
-            refreshFreeSpins(gw);
-            updateUIData();
-        }, 300);
-    }
-
-    // ==========================================
-    // 3. تصميم الشريط العلوي الاحترافي
-    // ==========================================
-    function showTopBarUI() {
-        if (topBarUI) {
-            updateUIData();
-            topBarUI.style.display = 'flex';
-            return;
-        }
-
-        topBarUI = document.createElement('div');
-        topBarUI.id = 'sf-minislot2-topbar';
-
-        topBarUI.innerHTML = `
-            <style>
-                #sf-minislot2-topbar {
-                    position: absolute;
-                    top: 43%; /* تم التنزيل قليلاً ليكون فوق الشريط الأسود مباشرة */
-                    left: 50%;
-                    transform: translate(-50%, -50%);
-                    background: rgba(0, 0, 0, 0.85);
-                    border: 1px solid #737373;
-                    border-radius: 8px;
-                    padding: 3px 8px;
-                    display: flex;
-                    flex-direction: row;
-                    align-items: center;
-                    justify-content: space-between;
-                    color: #fff;
-                    font-family: 'Segoe UI', Tahoma, sans-serif;
-                    z-index: 9999999;
-                    direction: rtl;
-                    gap: 8px;
-                    width: 220px; /* أصغر جداً */
-                    height: 30px; /* أنحف */
-                    box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 2px 10px rgba(0,0,0,0.5);
-                }
-                .sf-ms-item {
-                    display: flex; align-items: center; gap: 3px;
-                }
-                .sf-ms-label { font-size: 10px; color: #d4b896; }
-                .sf-ms-value { font-size: 12px; font-weight: bold; color: #fbbf24; }
-                .sf-ms-input {
-                    background: rgba(255,255,255,0.1); border: 1px solid #f59e0b;
-                    color: #fff; padding: 1px 3px; border-radius: 3px;
-                    width: 30px; text-align: center; font-weight: bold; font-size: 11px;
-                }
-                .sf-ms-btn-play {
-                    background: linear-gradient(180deg, #10b981, #059669);
-                    color: white; border: 1px solid #047857; border-radius: 6px;
-                    padding: 2px 8px; font-weight: bold; cursor: pointer;
-                    font-size: 10px; transition: 0.2s;
-                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-                }
-                .sf-ms-btn-play.stop { background: linear-gradient(180deg, #ef4444, #b91c1c); border-color: #991b1b; }
-                .sf-ms-btn-play:hover { transform: scale(1.05); }
-                .sf-ms-close {
-                    background: rgba(239, 68, 68, 0.8); color: white; border: 1px solid #fff;
-                    border-radius: 50%; width: 20px; height: 20px; line-height: 18px;
-                    font-size: 10px; cursor: pointer; text-align: center;
-                    position: absolute; left: -8px; top: -8px;
-                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-                }
-                #sf-ms-reward-box {
-                    position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%);
-                    font-size: 13px; color: #a7f3d0; background: rgba(16, 185, 129, 0.85);
-                    padding: 5px 15px; border-radius: 8px; white-space: nowrap;
-                    display: none; border: 1px solid #10b981; font-weight: bold;
-                }
-                #sf-ms-log {
-                    position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%);
-                    font-size: 11px; color: #fca5a5; background: rgba(0,0,0,0.8);
-                    padding: 3px 8px; border-radius: 4px; display: none; white-space: nowrap;
-                }
-                #sf-ms-log.show { display: block; }
-            </style>
-
-            <div class="sf-ms-close" id="sf-ms-hide-btn">✖</div>
-
-            <div class="sf-ms-item">
-                <span class="sf-ms-label">🎰 رصيد:</span>
-                <span class="sf-ms-value" id="sf-ms-free-val">0</span>
-            </div>
-
-            <div class="sf-ms-item">
-                <span class="sf-ms-label">🔢 ألعب:</span>
-                <input type="number" id="sf-ms-count-input" class="sf-ms-input" value="1" min="1" max="999">
-            </div>
-
-            <button id="sf-ms-play-btn" class="sf-ms-btn-play">▶️ تشغيل</button>
-
-            <div id="sf-ms-log"></div>
-        `;
-
-        document.body.appendChild(topBarUI);
-
-        // ربط الأحداث
-        document.getElementById('sf-ms-hide-btn').onclick = () => {
-            topBarUI.style.display = 'none';
-            isUIHidden = true; // نمنع ظهورها مجدداً حتى يتم إعادة تحميل الصفحة
-            stopAutoSpin();
-            logMessage('تم إخفاء الواجهة وإيقاف اللعب.', true);
-        };
-
-        document.getElementById('sf-ms-play-btn').onclick = () => {
-            if (isPlaying) {
-                stopAutoSpin();
-            } else {
-                startAutoSpin();
-            }
-        };
-
-        updateUIData();
-    }
-
-    function updateUIData() {
-        if (!topBarUI) return;
-        let freeEl = document.getElementById('sf-ms-free-val');
-        let progressEl = document.getElementById('sf-ms-progress');
-
-        // عرض رصيد العملات الحقيقي ليتطابق مع اللعبة 100%
-        if (freeEl) freeEl.innerText = currentTokens;
-        
-        if (progressEl && isPlaying) {
-            progressEl.innerText = `(${completedSpins}/${targetSpins})`;
-        } else if (progressEl) {
-            progressEl.innerText = '';
-        }
-    }
-
-    function logMessage(msg, keep) {
-        if (keep === undefined) keep = false;
-        console.log('[MiniSlot2Auto] ' + msg);
-        let logEl = document.getElementById('sf-ms-log');
-        if (logEl) {
-            logEl.innerText = msg;
-            logEl.classList.add('show');
-            if (!keep) {
-                setTimeout(() => logEl.classList.remove('show'), 4000);
-            }
-        }
-    }
-
-    // ==========================================
-    // 4. محرك اللعب التلقائي (Auto-Spin Engine)
-    // ==========================================
-    function startAutoSpin() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        refreshFreeSpins(gw);
-
-        let countInput = document.getElementById('sf-ms-count-input');
-        targetSpins = parseInt(countInput.value) || 1;
-
-        if (targetSpins <= 0) {
-            logMessage('⚠️ أدخل عدد دورات صحيح!');
-            return;
-        }
-
-        if ((currentFreeSpins + currentTokens) <= 0) {
-            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!');
-            return;
-        }
-
-        isPlaying = true;
-        completedSpins = 0;
-        totalRewards = {};
-        
-        // إخفاء صندوق الجائزة السابق
-        let rewardBox = document.getElementById('sf-ms-reward-box');
-        if (rewardBox) rewardBox.style.display = 'none';
-
-        let playBtn = document.getElementById('sf-ms-play-btn');
-        playBtn.innerText = '⏸️ إيقاف';
-        playBtn.classList.add('stop');
-        countInput.disabled = true;
-
-        logMessage('▶️ جاري اللعب التلقائي... (0/' + targetSpins + ')', true);
-        updateUIData();
-        executeSpinCycle();
-    }
-
-    function stopAutoSpin() {
-        isPlaying = false;
-        if (spinTimeout) {
-            clearTimeout(spinTimeout);
-            spinTimeout = null;
-        }
-        spinLock = false;
-
-        let playBtn = document.getElementById('sf-ms-play-btn');
-        let countInput = document.getElementById('sf-ms-count-input');
-        if (playBtn) {
-            playBtn.innerText = '▶️ تشغيل';
-            playBtn.classList.remove('stop');
-        }
-        if (countInput) countInput.disabled = false;
-
-        // ملخص النتائج
-        if (completedSpins > 0) {
-            let summary = '⏸️ انتهى! ' + completedSpins + ' دورة';
-            let rewardList = Object.keys(totalRewards);
-            if (rewardList.length > 0) {
-                let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-                let names = rewardList.map(id => {
-                    let name = id;
-                    try {
-                        let item = gw.Config.Store_GetItemData(Number(id));
-                        if (item && item.name) name = item.name;
-                    } catch(e) { /* fallback to id */ }
-                    return name + ' x' + totalRewards[id];
-                });
-                summary += ' | 🎁 ' + names.join(', ');
-            }
-            logMessage(summary, true);
-        } else {
-            logMessage('⏸️ تم الإيقاف.');
-        }
-
-        updateUIData();
-    }
-
-    async function executeSpinCycle() {
-        if (!isPlaying) return;
-        if (spinLock) return;
-
-        let inputEl = document.getElementById('sf-ms-count-input');
-        let targetSpins = inputEl ? Number(inputEl.value) : 1;
-        if (isNaN(targetSpins) || targetSpins <= 0) targetSpins = 99999;
-
-        if (completedSpins >= targetSpins) {
-            logMessage('✅ اكتملت جميع الدورات! (' + completedSpins + ')', true);
-            stopAutoSpin();
-            return;
-        }
-
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        refreshFreeSpins(gw);
-
-        if ((currentFreeSpins + currentTokens) <= 0) {
-            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!', true);
-            stopAutoSpin();
-            return;
-        }
-
-        spinLock = true;
-
-        try {
-            // البحث عن اللوحة والزر
-            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
-            let slotPanel = null;
-            for (let i = 0; i < popups.length; i++) {
-                let skin = popups[i].skinName || '';
-                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
-                    slotPanel = popups[i];
-                    break;
-                }
-            }
-
-            if (slotPanel && slotPanel.btnSpin) {
-                // التحقق من حالة الزر الطبيعية (لا يمكننا تخطي الأنميشن لأن السيرفر يحظر السرعة العالية)
-                let isLocked = (slotPanel.btnSpin.touchEnabled === false) || (slotPanel.btnSpin.enabled === false) || slotPanel.isSpinning;
-                
-                if (isLocked) {
-                    spinLock = false;
-                    spinTimeout = setTimeout(executeSpinCycle, 500); // انتظر حتى يفك السيرفر واللعبة القفل طبيعياً
-                    return;
-                }
-
-                // محاكاة النقر البشري الطبيعي
-                slotPanel.btnSpin.dispatchEventWith("touchTap");
-                
-                // ننتظر 1.5 ثانية. إذا كانت الضغطة حقيقية، سيتم قفل الزر تلقائياً.
-                // وإذا كانت مجرد إغلاق لنافذة جائزة، سيبقى مفتوحاً وسنضغط مجدداً بسرعة!
-                spinLock = false;
-                spinTimeout = setTimeout(executeSpinCycle, 1500);
-
-            } else {
-                spinLock = false;
-                logMessage('⚠️ تعذر العثور على زر التشغيل الأصلي!', true);
-                stopAutoSpin();
-            }
-
-        } catch (e) {
-            spinLock = false;
-            console.error("[MiniSlot2Auto]", e);
-            logMessage('⚠️ حدث خطأ غير متوقع.', true);
-            stopAutoSpin();
-        }
-    }
-
-    // ==========================================
-    // 5. نظام رصد النوافذ الدقيق (Native Panel Detection)
-    // ==========================================
-    function setupPanelDetector() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-
-        function checkSlotPanelState() {
-            if (!gw.LayerManager || !gw.LayerManager.UI_Popup) return;
-            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
-            let isSlotOpen = false;
-
-            for (let i = 0; i < popups.length; i++) {
-                let skin = popups[i].skinName || '';
-                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
-                    isSlotOpen = true;
-                    break;
-                }
-            }
-
-            if (isSlotOpen) {
-                if (!isUIHidden && (!topBarUI || topBarUI.style.display === 'none')) {
-                    refreshFreeSpins(gw);
-                    showTopBarUI();
-                }
-            } else {
-                if (topBarUI && topBarUI.style.display !== 'none') {
-                    topBarUI.style.display = 'none';
-                    isUIHidden = false;
-                    if (typeof stopAutoSpin === 'function') stopAutoSpin();
-                }
-            }
-        }
-
-        function bindEventHooks() {
-            let hooked = false;
-            try {
-                const nc = gw.App && gw.App.NotificationCenter;
-                const NC = gw.NotificationConst || {};
-                if (nc && typeof nc.addListener === 'function' && !nc.__sfMiniSlotHooked) {
-                    nc.__sfMiniSlotHooked = true;
-                    const schedule = () => setTimeout(checkSlotPanelState, 120);
-                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', schedule, null);
-                    nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, null);
-                    hooked = true;
-                }
-                const BaseView = gw.BaseGameEuiView || (gw.egret?.getDefinitionByName && gw.egret.getDefinitionByName('BaseGameEuiView'));
-                if (BaseView && BaseView.prototype && !BaseView.prototype.__sfMiniSlotHooked) {
-                    BaseView.prototype.__sfMiniSlotHooked = true;
-                    const origOpen = BaseView.prototype.open;
-                    const origClose = BaseView.prototype.close;
-                    if (typeof origOpen === 'function') {
-                        BaseView.prototype.open = function() {
-                            const res = origOpen.apply(this, arguments);
-                            setTimeout(checkSlotPanelState, 120);
-                            return res;
-                        };
-                    }
-                    if (typeof origClose === 'function') {
-                        BaseView.prototype.close = function() {
-                            const res = origClose.apply(this, arguments);
-                            setTimeout(checkSlotPanelState, 80);
-                            return res;
-                        };
-                    }
-                    hooked = true;
-                }
-            } catch(e) {}
-            return hooked;
-        }
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(bindEventHooks, () => checkSlotPanelState());
-        } else if (bindEventHooks()) {
-            checkSlotPanelState();
-        }
-
-        console.log('[MiniSlot2Auto] ✅ تم تفعيل رصد النوافذ الداخلي بدقة بدون استطلاع مستمر.');
-    }
-
-    // ==========================================
-    // 6. التشغيل الأساسي
-    // ==========================================
-    setupInterceptor();
-    setupPanelDetector();
-
-    console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
-
 })();
 
 // --- File: features/MonopolySmartHelper.js ---
@@ -27382,2195 +27514,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-// --- File: features/ProductionSchedulerModule.js ---
-window.SF = window.SF || {};
-
-SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.ModuleBase {
-    constructor() {
-        super('production_scheduler', 'جدولة الإنتاج', '🏭');
-        this.items = [];
-        this.schedules = {};
-        this.favorites = {};
-        this.shopQueues = {};
-        this.loopTimer = null;
-        this.syncTimer = null;
-        this.autoInitTimer = null;
-        this._shopTimer = null;
-        this._eventDebounceTimers = new Map();
-        this._nativeEventsHooked = false;
-        this.loopSpeed = 3000;
-        this.activeTab = 'machines';
-        this.activeFilter = 'all';
-        this.activeMachineKey = null;
-        this.activeShopId = 'BeautyShop';
-        this.searchMachine = '';
-        this.searchAnimal = '';
-        this.searchShop = '';
-        this._checkBusy = false;
-        this._canvasBadges = new Map();
-        this._uidToKey = new Map();
-        this._storageLoaded = false;
-        this._loadedUid = null;
-        this._farmLifecycleHooked = false;
-        this._lastCheckTime = 0;
-        this._lastProcessTime = {};
-    }
-
-    _getAccountUid() {
-        const uw = this._uw();
-        try {
-            const pUid = uw.App?.Platform?.snsID?.();
-            if (pUid !== undefined && pUid !== null && pUid !== '') return String(pUid);
-        } catch (e) {}
-        const fallback = uw.GF?.loginModel?.AppData?.snsid ?? uw.snsid ?? uw.flashVars?.uid ?? '';
-        return fallback ? String(fallback) : 'default';
-    }
-
-    _getScheduleStorageKey(uid = this._getAccountUid()) {
-        return `sf_ps_schedules_${uid || 'default'}`;
-    }
-
-    _getMoKey(mo) {
-        const sd = mo?.serverData || {};
-        const cfgId = Number(mo?.id || mo?.configData?.id || sd?.id || 0);
-        const persistentId = sd.objectId ?? sd.uid ?? sd.wid ?? sd.__sfPsId;
-        if (persistentId !== undefined && persistentId !== null && persistentId !== '') {
-            return `${cfgId}_${persistentId}`;
-        }
-        const runtimeUid = mo?.map_unique_id;
-        if (runtimeUid !== undefined && runtimeUid !== null && runtimeUid !== '') {
-            const tag = `u${runtimeUid}`;
-            if (sd && typeof sd === 'object') {
-                try {
-                    Object.defineProperty(sd, '__sfPsId', { value: tag, configurable: true, enumerable: false });
-                } catch (e) {}
-            }
-            return `${cfgId}_${tag}`;
-        }
-        const x = sd.x ?? mo?.grid_x ?? 0;
-        const y = sd.y ?? mo?.grid_y ?? 0;
-        return `${cfgId}_${x}_${y}`;
-    }
-
-    _isScheduleActiveEntry(s) {
-        if (!s || typeof s !== 'object' || !s.running) return false;
-        if (Array.isArray(s.queue)) {
-            return s.queue.some(q => q && (Number(q.target) === 0 || (Number(q.done) || 0) < Number(q.target)));
-        }
-        const targetCycles = Number(s.targetCycles) || 0;
-        const completedCycles = Number(s.completedCycles) || 0;
-        return targetCycles === 0 || completedCycles < targetCycles;
-    }
-
-    _loadStorage(forceReload = false) {
-        const uid = this._getAccountUid();
-        if (!forceReload && this._storageLoaded && this._loadedUid === uid) return;
-        this._storageLoaded = true;
-        this._loadedUid = uid;
-
-        let loaded = null;
-        try {
-            const raw = localStorage.getItem(this._getScheduleStorageKey(uid));
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed && typeof parsed === 'object') loaded = parsed;
-            }
-        } catch (e) {}
-
-        // ترحيل لمرة واحدة من التخزين القديم إذا لم يوجد مفتاح الحساب في localStorage
-        if (!loaded && SF.StorageManager) {
-            const legacy = SF.StorageManager.get('sf-production-schedules', {}) || {};
-            if (legacy && typeof legacy === 'object' && Object.keys(legacy).length > 0) {
-                loaded = legacy;
-            }
-        }
-
-        const nextSchedules = {};
-        if (loaded && typeof loaded === 'object') {
-            Object.keys(loaded).forEach(rawKey => {
-                const s = loaded[rawKey];
-                if (!s || typeof s !== 'object') return;
-                const copy = Object.assign({}, s);
-                delete copy.__timer;
-                delete copy.__lastCollect;
-                delete copy.__lastFeed;
-                delete copy.__lastRefill;
-                const schedKey = copy.key || (rawKey.includes('::') ? rawKey.split('::').slice(1).join('::') : rawKey);
-                if (this._isScheduleActiveEntry(copy)) {
-                    copy.running = true;
-                    nextSchedules[schedKey] = copy;
-                }
-            });
-        }
-        this.schedules = nextSchedules;
-
-        if (SF.StorageManager) {
-            this.favorites = SF.StorageManager.get('sf-ps-favorites', {}) || {};
-            this.shopQueues = SF.StorageManager.get('sf-shop-queues', {}) || {};
-            Object.keys(this.shopQueues).forEach(k => {
-                const sq = this.shopQueues[k];
-                if (sq && typeof sq === 'object') {
-                    sq.running = false;
-                }
-            });
-        }
-    }
-
-    _uw() {
-        return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-    }
-
-    _norm(text) {
-        if (!text) return '';
-        return String(text)
-            .replace(/[أإآ]/g, 'ا')
-            .replace(/ة/g, 'ه')
-            .replace(/ى/g, 'ي')
-            .toLowerCase();
-    }
-
-    _save() {
-        if (!this._storageLoaded) return; // تجنب الكتابة فوق بيانات محفوظة قبل تحميلها
-        const uid = this._getAccountUid();
-        const storageKey = this._getScheduleStorageKey(uid);
-        const activePersisted = {};
-        const cleanSchedules = {};
-
-        for (const k of Object.keys(this.schedules)) {
-            const s = this.schedules[k];
-            if (!s || typeof s !== 'object') continue;
-            const copy = Object.assign({}, s);
-            delete copy.__timer;
-            delete copy.__lastCollect;
-            delete copy.__lastFeed;
-            delete copy.__lastRefill;
-
-            if (this._isScheduleActiveEntry(copy)) {
-                const itemMeta = this.items.find(i => i.key === k);
-                copy.uid = uid;
-                copy.key = k;
-                copy.id = copy.id || itemMeta?.id || Number(k.split('_')[0]) || 0;
-                copy.objectId = itemMeta?.objectId || copy.objectId || itemMeta?.uid || k;
-                if (itemMeta) {
-                    copy.x = itemMeta.x;
-                    copy.y = itemMeta.y;
-                }
-                activePersisted[`${uid}::${k}`] = copy;
-                cleanSchedules[k] = copy;
-            }
-        }
-
-        try {
-            if (Object.keys(activePersisted).length > 0) {
-                localStorage.setItem(storageKey, JSON.stringify(activePersisted));
-            } else {
-                localStorage.removeItem(storageKey);
-            }
-        } catch (e) {}
-
-        if (SF.StorageManager) {
-            SF.StorageManager.set('sf-production-schedules', cleanSchedules);
-            SF.StorageManager.set('sf-ps-favorites', this.favorites);
-            SF.StorageManager.set('sf-shop-queues', this.shopQueues || {});
-        }
-    }
-
-    _log(msg) {
-        console.log(`[Scheduler] ${msg}`);
-    }
-
-    _getStock(itemId) {
-        const lm = this._uw().GF?.loginModel;
-        if (!lm || !itemId) return 0;
-        try {
-            if (typeof lm.getStorageQtyById === 'function') {
-                return Math.max(0, Number(lm.getStorageQtyById(Number(itemId))) || 0);
-            }
-        } catch (e) {}
-        return 0;
-    }
-
-    _getItemName(id, fallback = '') {
-        const uw = this._uw();
-        try {
-            if (uw.Config?.Store_GetName) {
-                const n = uw.Config.Store_GetName(Number(id));
-                if (n) return n;
-            }
-            if (uw.Config?.Store_GetItemData) {
-                const d = uw.Config.Store_GetItemData(Number(id));
-                if (d?.name) return d.name;
-            }
-        } catch (e) {}
-        return fallback || ('عنصر #' + id);
-    }
-
-    _getItemIcon(id) {
-        const uw = this._uw();
-        try {
-            const d = uw.Config?.Store_GetItemData?.(Number(id));
-            if (d?.url) {
-                return `https://farm-cdn-cf-two.centurygame.com/static/v3/resource/assets/Module/images_75/${d.url}.webp`;
-            }
-        } catch (e) {}
-        return '';
-    }
-
-    render() {
-        return `
-        <div class="sf-card" style="padding:18px;display:flex;flex-direction:column;height:100%;box-sizing:border-box;direction:rtl;">
-            <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-                <button id="sf-ps-tab-machines" class="sf-btn" style="flex:1;min-width:110px;background:#3498db;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#fff;box-shadow:0 0 10px rgba(52,152,219,0.45);">⚙️ الآلات</button>
-                <button id="sf-ps-tab-animals" class="sf-btn" style="flex:1;min-width:110px;background:#333;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#bbb;">🐄 الحيوانات</button>
-                <button id="sf-ps-tab-shops" class="sf-btn" style="flex:1;min-width:130px;background:#333;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#bbb;">🛍️ جدولة المتاجر</button>
-            </div>
-
-            <div id="sf-ps-filter-bar" style="display:flex;gap:6px;margin-bottom:10px;background:#1a1a2e;padding:5px;border-radius:6px;border:1px solid #333;">
-                <button class="sf-ps-filter-btn sf-btn" data-filter="all" style="flex:1;background:#8e44ad;font-size:12px;padding:7px;border-radius:4px;color:#fff;font-weight:bold;">الكل</button>
-                <button class="sf-ps-filter-btn sf-btn" data-filter="running" style="flex:1;background:transparent;font-size:12px;padding:7px;border-radius:4px;color:#aaa;font-weight:bold;">🟢 تعمل حالياً</button>
-                <button class="sf-ps-filter-btn sf-btn" data-filter="idle" style="flex:1;background:transparent;font-size:12px;padding:7px;border-radius:4px;color:#aaa;font-weight:bold;">⚪ متوقفة</button>
-            </div>
-
-            <div id="sf-ps-view-machines" style="flex:1;display:flex;flex-direction:column;min-height:0;">
-                <input id="sf-ps-search-machine" type="text" placeholder="🔍 ابحث عن آلة أو منتج..." style="width:100%;box-sizing:border-box;padding:8px 12px;margin-bottom:8px;border-radius:6px;border:1px solid #444;background:#12121f;color:#fff;font-size:13px;">
-                <div id="sf-ps-machines-list" style="flex:1;overflow-y:auto;padding-right:4px;min-height:220px;"></div>
-            </div>
-
-            <div id="sf-ps-view-animals" style="flex:1;display:none;flex-direction:column;min-height:0;">
-                <input id="sf-ps-search-animal" type="text" placeholder="🔍 ابحث عن حيوان..." style="width:100%;box-sizing:border-box;padding:8px 12px;margin-bottom:8px;border-radius:6px;border:1px solid #444;background:#12121f;color:#fff;font-size:13px;">
-                <div id="sf-ps-animals-list" style="flex:1;overflow-y:auto;padding-right:4px;min-height:220px;"></div>
-            </div>
-
-            <div id="sf-ps-view-shops" style="flex:1;display:none;flex-direction:column;min-height:0;">
-                <div id="sf-ps-shops-host" style="flex:1;display:flex;flex-direction:column;overflow-y:auto;min-height:220px;"></div>
-            </div>
-
-            <div id="sf-ps-footer-actions" style="display:flex;gap:10px;margin-top:12px;">
-                <button id="sf-ps-start-all" class="sf-btn" style="flex:1;background:#27ae60;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#fff;">▶ تشغيل كل المجدول</button>
-                <button id="sf-ps-stop-all" class="sf-btn" style="flex:1;background:#c0392b;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#fff;">⏹ إيقاف الكل</button>
-            </div>
-        </div>`;
-    }
-
-    bindEvents() {
-        const c = this.container;
-        if (!c) return;
-
-        this._loadStorage();
-        this._syncItems();
-
-        const switchTab = (tab) => {
-            this.activeTab = tab;
-            const tabs = {
-                machines: c.querySelector('#sf-ps-tab-machines'),
-                animals: c.querySelector('#sf-ps-tab-animals'),
-                shops: c.querySelector('#sf-ps-tab-shops')
-            };
-            const views = {
-                machines: c.querySelector('#sf-ps-view-machines'),
-                animals: c.querySelector('#sf-ps-view-animals'),
-                shops: c.querySelector('#sf-ps-view-shops')
-            };
-            Object.entries(tabs).forEach(([k, btn]) => {
-                if (!btn) return;
-                if (k === tab) {
-                    btn.style.background = k === 'shops' ? 'linear-gradient(135deg,#e65100,#f57c00)' : '#3498db';
-                    btn.style.color = '#fff';
-                } else {
-                    btn.style.background = '#333';
-                    btn.style.color = '#bbb';
-                }
-            });
-            Object.entries(views).forEach(([k, v]) => {
-                if (v) v.style.display = k === tab ? 'flex' : 'none';
-            });
-            const fb = c.querySelector('#sf-ps-filter-bar');
-            const fa = c.querySelector('#sf-ps-footer-actions');
-            if (fb) fb.style.display = tab === 'shops' ? 'none' : 'flex';
-            if (fa) fa.style.display = tab === 'shops' ? 'none' : 'flex';
-            if (tab === 'shops') this._renderShops();
-        };
-        this._switchTab = switchTab;
-
-        c.querySelector('#sf-ps-tab-machines')?.addEventListener('click', () => switchTab('machines'));
-        c.querySelector('#sf-ps-tab-animals')?.addEventListener('click', () => switchTab('animals'));
-        c.querySelector('#sf-ps-tab-shops')?.addEventListener('click', () => switchTab('shops'));
-
-        c.querySelector('#sf-ps-search-machine')?.addEventListener('input', (e) => {
-            this.searchMachine = this._norm(e.target.value.trim());
-            this._renderMachines();
-        });
-        c.querySelector('#sf-ps-search-animal')?.addEventListener('input', (e) => {
-            this.searchAnimal = this._norm(e.target.value.trim());
-            this._renderAnimals();
-        });
-
-        c.querySelectorAll('.sf-ps-filter-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                c.querySelectorAll('.sf-ps-filter-btn').forEach(b => {
-                    b.style.background = 'transparent';
-                    b.style.color = '#aaa';
-                });
-                e.currentTarget.style.background = '#8e44ad';
-                e.currentTarget.style.color = '#fff';
-                this.activeFilter = e.currentTarget.dataset.filter || 'all';
-                this._renderMachines();
-                this._renderAnimals();
-            });
-        });
-
-        c.querySelector('#sf-ps-start-all')?.addEventListener('click', () => this._startAll());
-        c.querySelector('#sf-ps-stop-all')?.addEventListener('click', () => this._stopAll());
-
-        c.addEventListener('click', (e) => {
-            const tgt = e.target.closest('button, .sf-ps-fav-btn');
-            if (!tgt) return;
-            const key = tgt.dataset.key;
-            if (tgt.classList.contains('sf-ps-start-btn')) this._startOne(key);
-            else if (tgt.classList.contains('sf-ps-stop-btn')) this._stopOne(key);
-            else if (tgt.classList.contains('sf-ps-manage-btn')) { this.activeMachineKey = key; this._renderMachines(); }
-            else if (tgt.classList.contains('sf-ps-back-btn')) { this.activeMachineKey = null; this._renderMachines(); }
-            else if (tgt.classList.contains('sf-ps-fav-btn')) this._toggleFavorite(key);
-            else if (tgt.classList.contains('sf-ps-rmq')) this._removeFromQueue(key, parseInt(tgt.dataset.idx, 10));
-            else if (tgt.classList.contains('sf-ps-move-btn')) this._moveQueueItem(key, parseInt(tgt.dataset.idx, 10), parseInt(tgt.dataset.dir, 10));
-            else if (tgt.classList.contains('sf-ps-add-prod-btn')) {
-                const idx = parseInt(tgt.dataset.idx, 10);
-                const row = tgt.closest('.sf-ps-prod-item');
-                const qty = parseInt(row?.querySelector('.sf-ps-prod-qty')?.value, 10) || 0;
-                this._addToQueue(key, idx, qty);
-            } else if (tgt.classList.contains('sf-ps-animal-smart-btn')) {
-                const card = tgt.closest('.sf-ps-item-animal');
-                const cycles = parseInt(card?.querySelector('.sf-ps-cycles')?.value, 10) || 0;
-                this._startAnimal(key, cycles);
-            }
-        });
-
-        this._scheduleInit();
-    }
-
-    update() {
-        this._syncItems();
-        this._renderMachines();
-        this._renderAnimals();
-        if (Object.values(this.schedules).some(s => s?.running) || Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
-            this._startLoop();
-            this._kickRunningSchedules();
-        }
-    }
-
-    destroy() {
-        this._stopLoop();
-        for (const badge of this._canvasBadges.values()) {
-            try { if (badge?.parent) badge.parent.removeChild(badge); } catch (e) {}
-        }
-        this._canvasBadges.clear();
-        if (this.syncTimer) { clearInterval(this.syncTimer); this.syncTimer = null; }
-        if (this.autoInitTimer) { clearTimeout(this.autoInitTimer); this.autoInitTimer = null; }
-        if (this._shopTimer) { clearTimeout(this._shopTimer); this._shopTimer = null; }
-        if (this._eventDebounceTimers) {
-            for (const t of this._eventDebounceTimers.values()) clearTimeout(t);
-            this._eventDebounceTimers.clear();
-        }
-    }
-
-    _restoreOnFarmReady() {
-        const uw = this._uw();
-        if (uw.GF?.loginModel && (!uw.GF.loginModel.atMyHom || uw.GF.loginModel.isChangeSceneing)) return;
-        const dict = uw.GameGridData?.uidDictionary;
-        if (!dict || Object.keys(dict).length === 0) return;
-
-        const currentUid = this._getAccountUid();
-        if (!this._storageLoaded || this._loadedUid !== currentUid) {
-            this._loadStorage(true);
-        }
-
-        this._hookMapObjectAutoToggle();
-        this._hookNativeProductionEvents();
-        this._syncItems();
-        this._renderMachines();
-        this._renderAnimals();
-        this._syncCanvasBadges();
-        if (Object.values(this.schedules).some(s => s?.running) || Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
-            this._startLoop();
-            this._kickRunningSchedules();
-        }
-    }
-
-    _hookFarmLifecycle() {
-        const uw = this._uw();
-        const self = this;
-
-        if (!this._farmLifecycleHooked) {
-            const nc = uw.App?.NotificationCenter;
-            if (nc && typeof nc.addListener === 'function') {
-                this._farmLifecycleHooked = true;
-                const onSceneEvent = () => {
-                    queueMicrotask(() => self._restoreOnFarmReady());
-                };
-                const NC = uw.NotificationConst || {};
-                nc.addListener(NC.GAME_OBJECT_INIT_COMPLETE || 'gameObjectInitComplete', onSceneEvent, uw);
-                nc.addListener(NC.SCENE_CHANGE || 'SCENE_CHANGE', onSceneEvent, uw);
-                nc.addListener(NC.ENTER_GAME_SCENE || 'enterGameScene', onSceneEvent, uw);
-            }
-        }
-
-        try {
-            const lcCls = uw.LoginController || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginController'));
-            if (lcCls?.prototype && !lcCls.prototype.__sfPsLoadFarmHooked && typeof lcCls.prototype.onLoadFarmS2C === 'function') {
-                lcCls.prototype.__sfPsLoadFarmHooked = true;
-                const origOnLoadFarm = lcCls.prototype.onLoadFarmS2C;
-                lcCls.prototype.onLoadFarmS2C = function() {
-                    const res = origOnLoadFarm.apply(this, arguments);
-                    queueMicrotask(() => self._restoreOnFarmReady());
-                    return res;
-                };
-            }
-        } catch (e) {}
-
-        try {
-            const lmCls = uw.LoginModel || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginModel'));
-            if (lmCls?.prototype && !lmCls.prototype.__sfPsChangeSceneHooked && typeof lmCls.prototype.changeScene === 'function') {
-                lmCls.prototype.__sfPsChangeSceneHooked = true;
-                const origChangeScene = lmCls.prototype.changeScene;
-                lmCls.prototype.changeScene = function() {
-                    const res = origChangeScene.apply(this, arguments);
-                    queueMicrotask(() => self._restoreOnFarmReady());
-                    return res;
-                };
-            }
-        } catch (e) {}
-
-        try {
-            const gcCls = uw.GameController || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('GameController'));
-            if (gcCls?.prototype && !gcCls.prototype.__sfPsInitObjsHooked && typeof gcCls.prototype.initMapObjectsComplete === 'function') {
-                gcCls.prototype.__sfPsInitObjsHooked = true;
-                const origInitObjsComplete = gcCls.prototype.initMapObjectsComplete;
-                gcCls.prototype.initMapObjectsComplete = function() {
-                    const res = origInitObjsComplete.apply(this, arguments);
-                    queueMicrotask(() => self._restoreOnFarmReady());
-                    return res;
-                };
-            }
-        } catch (e) {}
-    }
-
-    _scheduleInit() {
-        if (this.autoInitTimer) {
-            clearTimeout(this.autoInitTimer);
-            this.autoInitTimer = null;
-        }
-        this._hookFarmLifecycle();
-        this._hookMapObjectAutoToggle();
-        this._hookNativeProductionEvents();
-        const uw = this._uw();
-        const dict = uw.GameGridData?.uidDictionary;
-        if (dict && Object.keys(dict).length > 0 && (!uw.GF?.loginModel || (uw.GF.loginModel.atMyHom && !uw.GF.loginModel.isChangeSceneing))) {
-            this._restoreOnFarmReady();
-            return;
-        }
-        if (typeof SF?.whenReady === 'function') {
-            if (!this._lifecycleWaiterRegistered) {
-                this._lifecycleWaiterRegistered = true;
-                SF.whenReady(() => {
-                    const u = this._uw();
-                    return Boolean(u.App?.NotificationCenter && u.App?.MessageCenter && (u.GameController?.prototype || u.GF?.gameController));
-                }, () => {
-                    this._lifecycleWaiterRegistered = false;
-                    this._hookFarmLifecycle();
-                    this._hookMapObjectAutoToggle();
-                    this._hookNativeProductionEvents();
-                });
-            }
-            if (!this._initWaiterRegistered) {
-                this._initWaiterRegistered = true;
-                SF.whenReady(() => {
-                    const u = this._uw();
-                    const d = u.GameGridData?.uidDictionary;
-                    return Boolean(
-                        d && Object.keys(d).length > 0 &&
-                        u.GF?.gameController &&
-                        u.GF?.loginModel?.atMyHom &&
-                        !u.GF?.loginModel?.isChangeSceneing
-                    );
-                }, () => {
-                    this._initWaiterRegistered = false;
-                    this._scheduleInit();
-                });
-            }
-        }
-    }
-
-    _triggerKeyDebounced(key, delay = 80) {
-        if (!key || !this.schedules[key]?.running) return;
-        const prev = this._eventDebounceTimers.get(key);
-        if (prev) clearTimeout(prev);
-        const timer = setTimeout(() => {
-            this._eventDebounceTimers.delete(key);
-            this._processItem(key);
-        }, delay);
-        this._eventDebounceTimers.set(key, timer);
-    }
-
-    _kickRunningSchedules() {
-        const uw = this._uw();
-        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
-        for (const key of Object.keys(this.schedules)) {
-            if (this.schedules[key]?.running) {
-                this._triggerKeyDebounced(key, 50);
-            }
-        }
-        if (Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
-            this._processShops();
-        }
-    }
-
-    _onEntityMoved(target) {
-        try {
-            const movedList = [];
-            if (Array.isArray(target)) {
-                target.forEach(m => { if (m) movedList.push(m); });
-            } else if (target?.Trees && Array.isArray(target.Trees)) {
-                target.Trees.forEach(m => { if (m) movedList.push(m); });
-            } else if (target) {
-                movedList.push(target);
-            }
-
-            this._syncItems();
-            this._syncCanvasBadges();
-            this._save();
-
-            for (const mo of movedList) {
-                if (!mo || mo.isDestroyed) continue;
-                const key = this._getMoKey(mo);
-                const sched = this.schedules[key];
-                if (sched?.running) {
-                    if (sched.__timer) {
-                        clearTimeout(sched.__timer);
-                        sched.__timer = null;
-                    }
-                    sched.__lastFeed = 0;
-                    sched.__lastRefill = 0;
-                    this._startLoop();
-                    this._triggerKeyDebounced(key, 60);
-                }
-            }
-        } catch (e) {}
-    }
-
-    _hookNativeProductionEvents() {
-        const uw = this._uw();
-        const self = this;
-
-        const hookProtoMethod = (proto, methodName) => {
-            if (!proto || typeof proto[methodName] !== 'function' || proto[methodName].__sfPsEventHooked) return;
-            const orig = proto[methodName];
-            const wrapped = function() {
-                const res = orig.apply(this, arguments);
-                try {
-                    if (this && !this.isDestroyed) {
-                        const key = self._getMoKey(this);
-                        if (self.schedules[key]?.running) {
-                            self._triggerKeyDebounced(key, 80);
-                        }
-                    }
-                } catch (e) {}
-                return res;
-            };
-            wrapped.__sfPsEventHooked = true;
-            proto[methodName] = wrapped;
-        };
-
-        const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
-        if (machineCls?.prototype) {
-            hookProtoMethod(machineCls.prototype, 'onProduction');
-            hookProtoMethod(machineCls.prototype, 'onProductComplete');
-            hookProtoMethod(machineCls.prototype, 'collect');
-            hookProtoMethod(machineCls.prototype, 'refill');
-            hookProtoMethod(machineCls.prototype, 'update');
-        }
-        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
-        if (animalCls?.prototype) {
-            hookProtoMethod(animalCls.prototype, 'onProduction');
-            hookProtoMethod(animalCls.prototype, 'onProductComplete');
-            hookProtoMethod(animalCls.prototype, 'collect');
-            hookProtoMethod(animalCls.prototype, 'feed');
-            hookProtoMethod(animalCls.prototype, 'update');
-        }
-
-        const gc = uw.GF?.gameController;
-        const gcProto = gc ? Object.getPrototypeOf(gc) : (uw.GameController?.prototype || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('GameController')?.prototype));
-        if (gcProto) {
-            ['_moveMapObject', 'moveMapObject'].forEach(fnName => {
-                if (typeof gcProto[fnName] === 'function' && !gcProto[fnName].__sfPsMoveHooked) {
-                    const origMove = gcProto[fnName];
-                    const wrappedMove = function(target) {
-                        const res = origMove.apply(this, arguments);
-                        try {
-                            queueMicrotask(() => self._onEntityMoved(target));
-                        } catch (e) {}
-                        return res;
-                    };
-                    wrappedMove.__sfPsMoveHooked = true;
-                    gcProto[fnName] = wrappedMove;
-                }
-            });
-        }
-
-        const handleS2C = (url, data, sent) => {
-            const activeKeys = Object.keys(self.schedules || {}).filter(k => self.schedules[k]?.running);
-            const hasActiveShop = Object.values(self.shopQueues || {}).some(sq => sq?.running);
-            if (activeKeys.length === 0 && !hasActiveShop) return;
-            const u = String(url || '');
-            const queueMethods = (u.includes('execute_batch') && Array.isArray(sent?.queue))
-                ? sent.queue.map(q => String(q?.method || ''))
-                : [];
-            const isStructureEvent = queueMethods.some(m => m.includes('move_object') || m.includes('buy_object') || m.includes('sell_object')) ||
-                u.includes('buy_object') || u.includes('move_object') || u.includes('sell_object') || u.includes('retrieve_data') || u.includes('load_farm');
-            if (isStructureEvent) {
-                setTimeout(() => {
-                    self._syncItems();
-                    self._syncCanvasBadges();
-                    self._kickRunningSchedules();
-                }, 120);
-                return;
-            }
-            const hasUpdates = Array.isArray(data?.objects_to_update) && data.objects_to_update.length > 0;
-            const isProdEvent = hasUpdates ||
-                queueMethods.some(m => m.includes('collect_product') || m.includes('feed_object') || m.includes('refill_object') || m.includes('speed_up') || m.includes('save_selected_material')) ||
-                u.includes('collect_product') || u.includes('feed_object') || u.includes('refill_object') || u.includes('speed_up');
-            if (!isProdEvent) return;
-            setTimeout(() => {
-                const targeted = new Set();
-                if (hasUpdates && uw.GameGridData?.getMOByUniqueId) {
-                    for (const upd of data.objects_to_update) {
-                        if (!upd?.unique_id) continue;
-                        const mo = uw.GameGridData.getMOByUniqueId(upd.unique_id);
-                        if (mo && !mo.isDestroyed) {
-                            const k = self._getMoKey(mo);
-                            if (self.schedules[k]?.running) targeted.add(k);
-                        }
-                    }
-                }
-                const keysToCheck = targeted.size > 0 ? Array.from(targeted) : activeKeys;
-                for (const k of keysToCheck) {
-                    self._triggerKeyDebounced(k, 60);
-                }
-            }, 80);
-        };
-
-        try {
-            const lpCls = uw.LoginProxy || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginProxy'));
-            if (lpCls?.prototype && typeof lpCls.prototype.dealHttpSuccess === 'function' && !lpCls.prototype.dealHttpSuccess.__sfPsHooked) {
-                const origDeal = lpCls.prototype.dealHttpSuccess;
-                lpCls.prototype.dealHttpSuccess = function(url, data, sent) {
-                    const res = origDeal.apply(this, arguments);
-                    try { handleS2C(url, data, sent); } catch (e) {}
-                    return res;
-                };
-                lpCls.prototype.dealHttpSuccess.__sfPsHooked = true;
-            }
-        } catch (e) {}
-
-        if (!this._nativeEventsHooked) {
-            const mc = uw.App?.MessageCenter;
-            if (mc && typeof mc.addListener === 'function') {
-                this._nativeEventsHooked = true;
-                try {
-                    mc.addListener('HTTP_SUCCESS', (url, data, sent) => {
-                        try { handleS2C(url, data, sent); } catch (e) {}
-                    }, uw);
-                } catch (e) {}
-            }
-        }
-    }
-
-    _hookMapObjectAutoToggle() {
-        const uw = this._uw();
-        const gc = uw.GF?.gameController;
-        const proto = gc ? Object.getPrototypeOf(gc) : uw.GameController?.prototype;
-        const self = this;
-
-        const wrapToggle = (origFn) => {
-            if (typeof origFn !== 'function' || origFn.__sfUnifiedAutoHooked) return origFn;
-            const wrapped = function(mo) {
-                try {
-                    if (mo && !mo.isDestroyed) {
-                        self._syncItems();
-                        const key = self._getMoKey(mo);
-                        const item = self.items.find(i => i.key === key);
-                        if (item) {
-                            const sched = self.schedules[key];
-                            if (sched?.running) {
-                                self._stopOne(key);
-                                if (typeof uw.toast === 'function') uw.toast(`⏹ تم إيقاف تشغيل ${self._getItemName(mo.id)}`);
-                                return;
-                            }
-                            self._showAutoQuantityModal(mo);
-                            return;
-                        }
-                    }
-                } catch (e) {}
-                return origFn.apply(this, arguments);
-            };
-            wrapped.__sfUnifiedAutoHooked = true;
-            return wrapped;
-        };
-
-        if (proto && typeof proto.mapObjectToggleAutomation === 'function' && !proto.mapObjectToggleAutomation.__sfUnifiedAutoHooked) {
-            proto.mapObjectToggleAutomation = wrapToggle(proto.mapObjectToggleAutomation);
-        }
-        const msgKey = uw.GameConst?.MAPOBJECT_TOGGLE_AUTOMATION;
-        if (gc?._messages && msgKey && Array.isArray(gc._messages[msgKey]) && typeof gc._messages[msgKey][0] === 'function' && !gc._messages[msgKey][0].__sfUnifiedAutoHooked) {
-            gc._messages[msgKey][0] = wrapToggle(gc._messages[msgKey][0]);
-        }
-
-        // ربط أتمتة الموائل (CircleOfAnimals / CircleOfMachines / BeeHouse) بنفس نافذة تحديد العدد
-        [uw.GF?.beeHouseController, uw.GF?.circleOfAnimalsController, uw.GF?.circleOfMachinesController].forEach(ctrl => {
-            if (!ctrl) return;
-            const cProto = Object.getPrototypeOf(ctrl);
-            if (cProto && typeof cProto.onAutoMakeOnOff === 'function' && !cProto.onAutoMakeOnOff.__sfHouseAutoHooked) {
-                const origHouseAuto = cProto.onAutoMakeOnOff;
-                const houseWrapped = function(slotItem, enable) {
-                    if (!enable || !slotItem) {
-                        return origHouseAuto.apply(this, arguments);
-                    }
-                    const ctx = this;
-                    const args = arguments;
-                    self._showHouseQuantityModal(slotItem, () => origHouseAuto.apply(ctx, args));
-                };
-                houseWrapped.__sfHouseAutoHooked = true;
-                cProto.onAutoMakeOnOff = houseWrapped;
-            }
-        });
-
-        const icot = uw.InviteCollectableObjectTool?.prototype;
-        if (icot && typeof icot.show_tip === 'function' && !icot.show_tip.__sfSafeTipHooked) {
-            const origShowTip = icot.show_tip;
-            const safeTip = function() {
-                const obj = this.inviteCollectableObject;
-                if (!obj || obj.isDestroyed || !obj.serverData) {
-                    if (typeof this.stop_timer === 'function') this.stop_timer();
-                    return;
-                }
-                return origShowTip.apply(this, arguments);
-            };
-            safeTip.__sfSafeTipHooked = true;
-            icot.show_tip = safeTip;
-        }
-    }
-
-    _showHouseQuantityModal(slotItem, onConfirmNative) {
-        const uw = this._uw();
-        const old = document.getElementById('sf-ps-auto-modal');
-        if (old) old.remove();
-        const itemName = this._getItemName(slotItem.id, 'عنصر الموئل');
-        const modal = document.createElement('div');
-        modal.id = 'sf-ps-auto-modal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:2200000;background:rgba(15,20,28,0.94);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Alexandria,Cairo,Tahoma,sans-serif;';
-        modal.innerHTML = `
-            <div style="width:92%;max-width:360px;background:rgba(255,253,247,0.98);border:1.5px solid rgba(255,255,255,0.65);border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,0.35);overflow:hidden;">
-                <div style="background:linear-gradient(135deg,#7c2d12,#9a3412);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
-                    <strong style="font-size:14px;">🏡 جدولة داخل الموئل: ${itemName}</strong>
-                    <button id="sf-am-close" style="background:#ffded1;color:#b71c1c;border:none;border-radius:8px;width:28px;height:24px;font-weight:bold;cursor:pointer;">✕</button>
-                </div>
-                <div style="padding:16px;display:flex;flex-direction:column;gap:12px;color:#4e342e;">
-                    <div>
-                        <label style="display:block;font-size:12px;font-weight:bold;margin-bottom:5px;">كم عدد الدورات المطلوب تشغيلها؟ (0 = مستمر)</label>
-                        <input id="sf-am-qty" type="number" min="0" value="5" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1.5px solid #d97706;background:#fff;font-size:15px;font-weight:bold;text-align:center;color:#7c2d12;">
-                        <div style="display:flex;gap:6px;margin-top:8px;justify-content:center;">
-                            ${[1, 5, 10, 20, 50, 0].map(n => `<button type="button" class="sf-am-qbtn" data-q="${n}" style="padding:5px 10px;border-radius:8px;border:1px solid #d7ccc8;background:#fff8e7;color:#7c2d12;font-weight:bold;cursor:pointer;font-size:12px;">${n === 0 ? '∞' : n}</button>`).join('')}
-                        </div>
-                    </div>
-                    <div style="font-size:11px;color:#15803d;font-weight:bold;text-align:center;background:#f0fdf4;padding:6px;border-radius:8px;border:1px solid #bbf7d0;">
-                        ✅ تشغيل آمن بدون خصم أي نقاط تشغيل تلقائي (Zero-OP)
-                    </div>
-                    <button id="sf-am-run" style="padding:10px;border:none;border-radius:10px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">▶ تفعيل الجدولة</button>
-                </div>
-            </div>`;
-        (document.body || document.documentElement).appendChild(modal);
-        modal.querySelector('#sf-am-close').onclick = () => modal.remove();
-        modal.querySelectorAll('.sf-am-qbtn').forEach(b => { b.onclick = () => { modal.querySelector('#sf-am-qty').value = b.dataset.q; }; });
-        modal.querySelector('#sf-am-run').onclick = () => {
-            const qty = Math.max(0, parseInt(modal.querySelector('#sf-am-qty').value, 10) || 0);
-            modal.remove();
-            if (typeof onConfirmNative === 'function') onConfirmNative();
-            if (typeof uw.toast === 'function') uw.toast(`✅ تم تفعيل جدولة ${itemName} (${qty === 0 ? 'مستمر' : qty + 'x'}) بدون خصم OP`);
-        };
-    }
-
-    _showAutoQuantityModal(mo) {
-        const uw = this._uw();
-        this._syncItems();
-        const sd = mo.serverData || {};
-        const key = this._getMoKey(mo);
-        const item = this.items.find(i => i.key === key);
-        if (!item) return;
-
-        const old = document.getElementById('sf-ps-auto-modal');
-        if (old) old.remove();
-
-        const isMachine = item.type === 'Machine';
-        const curSel = parseInt(sd.selected_raw_material, 10) || 0;
-        const prodOpts = isMachine && item.products.length > 0
-            ? item.products.map(p => `<option value="${p.index}" ${p.index === curSel ? 'selected' : ''}>${p.name} (المخزون: ${this._getStock(p.productId)})</option>`).join('')
-            : '';
-
-        const modal = document.createElement('div');
-        modal.id = 'sf-ps-auto-modal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:2200000;background:rgba(15,20,28,0.94);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Alexandria,Cairo,Tahoma,sans-serif;';
-        modal.innerHTML = `
-            <div style="width:92%;max-width:380px;background:rgba(255,253,247,0.98);border:1.5px solid rgba(255,255,255,0.65);border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,0.35);overflow:hidden;">
-                <div style="background:linear-gradient(135deg,#7c2d12,#9a3412);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
-                    <strong style="font-size:14px;">⚙️ جدولة: ${item.name}</strong>
-                    <button id="sf-am-close" style="background:#ffded1;color:#b71c1c;border:none;border-radius:8px;width:28px;height:24px;font-weight:bold;cursor:pointer;">✕</button>
-                </div>
-                <div style="padding:16px;display:flex;flex-direction:column;gap:12px;color:#4e342e;">
-                    ${isMachine && prodOpts ? `
-                        <div>
-                            <label style="display:block;font-size:12px;font-weight:bold;margin-bottom:5px;">اختر المنتج:</label>
-                            <select id="sf-am-prod" style="width:100%;padding:8px;border-radius:8px;border:1px solid #d7ccc8;background:#fff;font-size:13px;font-weight:bold;color:#4e342e;">${prodOpts}</select>
-                            <div id="sf-am-mat-info" style="margin-top:6px;font-size:11.5px;background:#fff8e7;border:1px solid #fde68a;border-radius:8px;padding:6px 8px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;"></div>
-                        </div>
-                    ` : ''}
-                    <div>
-                        <label style="display:block;font-size:12px;font-weight:bold;margin-bottom:5px;">${isMachine ? 'كم عدد المنتجات المطلوب إنتاجها؟ (0 = مستمر)' : 'كم عدد الدورات المطلوب تشغيلها؟ (0 = مستمر)'}</label>
-                        <input id="sf-am-qty" type="number" min="0" value="5" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1.5px solid #d97706;background:#fff;font-size:15px;font-weight:bold;text-align:center;color:#7c2d12;">
-                        <div style="display:flex;gap:6px;margin-top:8px;justify-content:center;">
-                            ${[1, 5, 10, 20, 50, 0].map(n => `<button type="button" class="sf-am-qbtn" data-q="${n}" style="padding:5px 10px;border-radius:8px;border:1px solid #d7ccc8;background:#fff8e7;color:#7c2d12;font-weight:bold;cursor:pointer;font-size:12px;">${n === 0 ? '∞' : n}</button>`).join('')}
-                        </div>
-                    </div>
-                    <div style="font-size:11px;color:#15803d;font-weight:bold;text-align:center;background:#f0fdf4;padding:6px;border-radius:8px;border:1px solid #bbf7d0;">
-                        ✅ تشغيل آمن بدون خصم أي نقاط تشغيل تلقائي (Zero-OP)
-                    </div>
-                    <div style="display:flex;gap:8px;">
-                        <button id="sf-am-run" style="flex:2;padding:10px;border:none;border-radius:10px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">▶ ابدأ الجدولة</button>
-                        <button id="sf-am-open-tab" style="flex:1;padding:10px;border:none;border-radius:10px;background:#334155;color:#fff;font-weight:bold;font-size:12px;cursor:pointer;">📋 الجدول</button>
-                    </div>
-                </div>
-            </div>`;
-        (document.body || document.documentElement).appendChild(modal);
-
-        const updateMatInfo = () => {
-            const box = modal.querySelector('#sf-am-mat-info');
-            const sel = modal.querySelector('#sf-am-prod');
-            if (!box || !sel) return;
-            const p = item.products.find(x => x.index === parseInt(sel.value, 10));
-            if (!p) { box.innerHTML = ''; return; }
-            const prodStock = this._getStock(p.productId);
-            const matsHtml = (p.reqMats || []).map(rm => {
-                const st = this._getStock(rm.id);
-                const ok = st >= (rm.qty || 1);
-                return `<span style="color:${ok ? '#15803d' : '#dc2626'};font-weight:bold;">${this._getItemName(rm.id)}: ${st}/${rm.qty || 1}</span> <button type="button" class="sf-am-craft-src" data-itemid="${rm.id}" style="padding:2px 6px;border:none;border-radius:5px;background:#0284c7;color:#fff;font-size:10px;cursor:pointer;">🏭 إحضار/تصنيع</button>`;
-            }).join(' • ');
-            box.innerHTML = `<span>📦 لديك: <b>${prodStock}</b></span><div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${matsHtml}</div>`;
-            box.querySelectorAll('.sf-am-craft-src').forEach(btn => {
-                btn.onclick = () => { modal.remove(); this._openQuickCraftOrSource(Number(btn.dataset.itemid)); };
-            });
-        };
-        modal.querySelector('#sf-am-prod')?.addEventListener('change', updateMatInfo);
-        updateMatInfo();
-
-        modal.querySelector('#sf-am-close').onclick = () => modal.remove();
-        modal.querySelectorAll('.sf-am-qbtn').forEach(b => {
-            b.onclick = () => { modal.querySelector('#sf-am-qty').value = b.dataset.q; };
-        });
-        modal.querySelector('#sf-am-run').onclick = () => {
-            const qty = Math.max(0, parseInt(modal.querySelector('#sf-am-qty').value, 10) || 0);
-            if (isMachine) {
-                const prodIdx = parseInt(modal.querySelector('#sf-am-prod')?.value, 10) || 0;
-                const sched = this.schedules[key];
-                if (sched) {
-                    sched.queue = [];
-                    this._addToQueue(key, prodIdx, qty);
-                    this._startOne(key);
-                }
-            } else {
-                this._startAnimal(key, qty);
-            }
-            modal.remove();
-            if (typeof uw.toast === 'function') uw.toast(`✅ بدأت جدولة ${item.name} (${qty === 0 ? 'مستمر' : qty + 'x'}) بدون خصم OP`);
-        };
-        modal.querySelector('#sf-am-open-tab').onclick = () => {
-            modal.remove();
-            if (uw.SF?.ui?.showTab) uw.SF.ui.showTab('production_scheduler');
-            else if (uw.SF?.ui?.toggle) uw.SF.ui.toggle(true);
-        };
-    }
-
-    _extractMachineProducts(mo) {
-        const uw = this._uw();
-        const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
-        const products = [];
-        const rawList = Array.isArray(cfg.product) ? cfg.product : (cfg.product ? [cfg.product] : []);
-        const rawMats = Array.isArray(cfg.raw_material) ? cfg.raw_material : (cfg.raw_material ? [cfg.raw_material] : []);
-
-        for (let i = 0; i < rawList.length; i++) {
-            const pEntry = rawList[i];
-            const prodId = Number(typeof pEntry === 'object' ? (pEntry.id || pEntry.product) : pEntry);
-            if (!prodId) continue;
-
-            let reqMats = [];
-            if (Array.isArray(rawMats[0])) {
-                const slot1Mat = Number(rawMats[0][i]?.id || rawMats[0][i] || 0);
-                if (slot1Mat > 0) reqMats.push({ id: slot1Mat, qty: 1 });
-                for (let s = 1; s < rawMats.length; s++) {
-                    const extra = rawMats[s];
-                    const extraId = Number(extra?.id || extra || 0);
-                    if (extraId > 0) reqMats.push({ id: extraId, qty: Number(extra?.qty || 1) });
-                }
-            } else {
-                const matEntry = rawMats[i] ?? rawMats[0];
-                if (Array.isArray(matEntry)) {
-                    reqMats = matEntry.map(m => ({ id: Number(m.id || m), qty: Number(m.qty || 1) })).filter(m => m.id > 0);
-                } else if (matEntry && typeof matEntry === 'object') {
-                    reqMats = [{ id: Number(matEntry.id || 0), qty: Number(matEntry.qty || 1) }].filter(m => m.id > 0);
-                } else if (Number(matEntry) > 0) {
-                    reqMats = [{ id: Number(matEntry), qty: 1 }];
-                }
-            }
-
-            products.push({
-                index: i,
-                productId: prodId,
-                rawMaterialId: reqMats[0]?.id || 0,
-                reqMats,
-                name: this._getItemName(prodId),
-                icon: this._getItemIcon(prodId)
-            });
-        }
-        return products;
-    }
-
-    _syncItems() {
-        const uw = this._uw();
-        if (uw.GF?.loginModel && (!uw.GF.loginModel.atMyHom || uw.GF.loginModel.isChangeSceneing)) return;
-        const currentUid = this._getAccountUid();
-        if (!this._storageLoaded || this._loadedUid !== currentUid) {
-            this._loadStorage(true);
-        }
-        const dict = uw.GameGridData?.uidDictionary;
-        if (!dict) return;
-
-        const nextItems = [];
-        const activeMatchedKeys = new Set();
-        for (const uid of Object.keys(dict)) {
-            const mo = dict[uid];
-            if (!mo || mo.isDestroyed) continue;
-            const sd = mo.serverData || {};
-            const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
-            const isMachine = (uw.Machine && mo instanceof uw.Machine) || cfg.type === 'machine' || Array.isArray(cfg.product);
-            const isAnimal = !isMachine && ((uw.Animal && mo instanceof uw.Animal) || cfg.type === 'animal');
-            if (!isMachine && !isAnimal) continue;
-
-            const cfgId = Number(mo.id || cfg.id || 0);
-            const x = Number(sd.x ?? mo.grid_x ?? 0);
-            const y = Number(sd.y ?? mo.grid_y ?? 0);
-            const persistentObjId = sd.objectId ?? sd.uid ?? sd.wid ?? '';
-            const key = this._getMoKey(mo);
-            const oldKey = this._uidToKey.get(uid);
-
-            if (oldKey && oldKey !== key && this.schedules[oldKey]) {
-                this.schedules[key] = this.schedules[oldKey];
-                delete this.schedules[oldKey];
-                if (this.favorites[oldKey]) {
-                    this.favorites[key] = true;
-                    delete this.favorites[oldKey];
-                }
-                const oldBadge = this._canvasBadges.get(oldKey);
-                if (oldBadge) {
-                    this._canvasBadges.set(key, oldBadge);
-                    this._canvasBadges.delete(oldKey);
-                }
-                if (this.activeMachineKey === oldKey) this.activeMachineKey = key;
-                this._save();
-            } else if (!this.schedules[key]) {
-                // استعادة الجدولة المحفوظة بعد إعادة تحميل المشهد عبر objectId أو الإحداثيات المحفوظة
-                const legacyCoordKey = `${cfgId}_${x}_${y}`;
-                let matchedKey = null;
-                if (this.schedules[legacyCoordKey] && !activeMatchedKeys.has(legacyCoordKey)) {
-                    matchedKey = legacyCoordKey;
-                } else {
-                    for (const candKey of Object.keys(this.schedules)) {
-                        if (activeMatchedKeys.has(candKey)) continue;
-                        const s = this.schedules[candKey];
-                        if (!s || typeof s !== 'object') continue;
-                        if (persistentObjId && s.objectId && String(s.objectId) === String(persistentObjId) && Number(s.id || cfgId) === cfgId) {
-                            matchedKey = candKey;
-                            break;
-                        }
-                        if (Number(s.id) === cfgId && Number(s.x) === x && Number(s.y) === y) {
-                            matchedKey = candKey;
-                            break;
-                        }
-                    }
-                }
-                if (matchedKey && matchedKey !== key) {
-                    this.schedules[key] = this.schedules[matchedKey];
-                    delete this.schedules[matchedKey];
-                    if (this.favorites[matchedKey]) {
-                        this.favorites[key] = true;
-                        delete this.favorites[matchedKey];
-                    }
-                    if (this.activeMachineKey === matchedKey) this.activeMachineKey = key;
-                }
-            }
-
-            activeMatchedKeys.add(key);
-            this._uidToKey.set(uid, key);
-
-            const products = isMachine ? this._extractMachineProducts(mo) : [];
-            nextItems.push({
-                key,
-                uid,
-                objectId: persistentObjId || sd.__sfPsId || uid,
-                serverData: sd,
-                id: cfgId,
-                x,
-                y,
-                type: isMachine ? 'Machine' : 'Animal',
-                name: this._getItemName(mo.id || cfg.id, cfg.name),
-                icon: this._getItemIcon(mo.id || cfg.id),
-                products
-            });
-
-            if (!this.schedules[key]) {
-                this.schedules[key] = isMachine
-                    ? { running: false, queue: [], currentQueueIdx: 0, error: null }
-                    : { running: false, targetCycles: 0, completedCycles: 0, error: null };
-            }
-            this.schedules[key].x = x;
-            this.schedules[key].y = y;
-            this.schedules[key].id = cfgId;
-            if (persistentObjId) this.schedules[key].objectId = persistentObjId;
-        }
-        this.items = nextItems;
-        this._hookMapObjectAutoToggle();
-        if (this._canvasBadges.size > 0 || Object.values(this.schedules).some(s => s?.running)) {
-            this._syncCanvasBadges();
-        }
-    }
-
-    _getFreshMO(item) {
-        const dict = this._uw().GameGridData?.uidDictionary;
-        if (!dict) return null;
-        if (item.uid && dict[item.uid] && !dict[item.uid].isDestroyed) {
-            const cur = dict[item.uid];
-            const csd = cur.serverData || {};
-            item.x = Number(csd.x ?? cur.grid_x ?? item.x);
-            item.y = Number(csd.y ?? cur.grid_y ?? item.y);
-            return cur;
-        }
-        for (const uid of Object.keys(dict)) {
-            const mo = dict[uid];
-            if (!mo || mo.isDestroyed) continue;
-            const sd = mo.serverData || {};
-            const keyMatch = item.key && this._getMoKey(mo) === item.key;
-            const sdMatch = item.serverData && sd === item.serverData;
-            const coordMatch = Number(mo.id) === item.id && Number(sd.x ?? mo.grid_x) === item.x && Number(sd.y ?? mo.grid_y) === item.y;
-            if (keyMatch || sdMatch || coordMatch) {
-                item.uid = uid;
-                item.serverData = sd;
-                item.x = Number(sd.x ?? mo.grid_x ?? item.x);
-                item.y = Number(sd.y ?? mo.grid_y ?? item.y);
-                return mo;
-            }
-        }
-        return null;
-    }
-
-    _toggleFavorite(key) {
-        if (this.favorites[key]) delete this.favorites[key];
-        else this.favorites[key] = true;
-        this._save();
-        this._renderMachines();
-        this._renderAnimals();
-    }
-
-    _recalcIdx(sched) {
-        if (!Array.isArray(sched.queue) || sched.queue.length === 0) {
-            sched.currentQueueIdx = 0;
-            return;
-        }
-        const idx = sched.queue.findIndex(q => q.target === 0 || q.done < q.target);
-        sched.currentQueueIdx = idx >= 0 ? idx : sched.queue.length;
-    }
-
-    _addToQueue(key, prodIdx, target) {
-        const item = this.items.find(i => i.key === key);
-        const sched = this.schedules[key];
-        if (!item || !sched) return;
-        const prod = item.products.find(p => p.index === prodIdx);
-        if (!prod) return;
-        sched.queue.push({
-            productIndex: prod.index,
-            productId: prod.productId,
-            rawMaterialId: prod.rawMaterialId,
-            name: prod.name,
-            target: Math.max(0, Number(target) || 0),
-            done: 0
-        });
-        this._recalcIdx(sched);
-        this._save();
-        this._renderMachines();
-    }
-
-    _removeFromQueue(key, idx) {
-        const sched = this.schedules[key];
-        if (!sched?.queue) return;
-        sched.queue.splice(idx, 1);
-        this._recalcIdx(sched);
-        if (sched.queue.length === 0 || sched.currentQueueIdx >= sched.queue.length) {
-            sched.running = false;
-            if (sched.__timer) { clearTimeout(sched.__timer); sched.__timer = null; }
-        }
-        this._save();
-        this._renderMachines();
-        this._syncCanvasBadges();
-    }
-
-    _moveQueueItem(key, idx, dir) {
-        const sched = this.schedules[key];
-        if (!sched?.queue) return;
-        const to = idx + dir;
-        if (to < 0 || to >= sched.queue.length) return;
-        const [moved] = sched.queue.splice(idx, 1);
-        sched.queue.splice(to, 0, moved);
-        this._recalcIdx(sched);
-        this._save();
-        this._renderMachines();
-    }
-
-    _startOne(key) {
-        const sched = this.schedules[key];
-        if (!sched) return;
-        sched.running = true;
-        sched.error = null;
-        if (sched.__timer) {
-            clearTimeout(sched.__timer);
-            sched.__timer = null;
-        }
-        this._save();
-        this._startLoop();
-        this._processItem(key);
-        this._renderMachines();
-        this._renderAnimals();
-        this._syncCanvasBadges();
-    }
-
-    _stopOne(key) {
-        const sched = this.schedules[key];
-        if (!sched) return;
-        sched.running = false;
-        if (sched.__timer) { clearTimeout(sched.__timer); sched.__timer = null; }
-        this._save();
-        this._renderMachines();
-        this._renderAnimals();
-        this._syncCanvasBadges();
-    }
-
-    _startAnimal(key, cycles) {
-        const sched = this.schedules[key];
-        if (!sched) return;
-        sched.targetCycles = Math.max(0, Number(cycles) || 0);
-        sched.completedCycles = 0;
-        this._startOne(key);
-    }
-
-    _startAll() {
-        let started = false;
-        const startedKeys = [];
-        for (const item of this.items) {
-            const s = this.schedules[item.key];
-            if (!s) continue;
-            if (item.type === 'Machine' && s.queue?.length > 0) {
-                s.running = true;
-                s.error = null;
-                started = true;
-                startedKeys.push(item.key);
-            } else if (item.type === 'Animal' && s.targetCycles >= 0 && this.favorites[item.key]) {
-                s.running = true;
-                s.error = null;
-                started = true;
-                startedKeys.push(item.key);
-            }
-        }
-        if (started) {
-            this._save();
-            this._startLoop();
-            for (const k of startedKeys) this._triggerKeyDebounced(k, 40);
-            this._renderMachines();
-            this._renderAnimals();
-            this._syncCanvasBadges();
-        }
-    }
-
-    _stopAll() {
-        Object.keys(this.schedules).forEach(k => {
-            this.schedules[k].running = false;
-            if (this.schedules[k].__timer) {
-                clearTimeout(this.schedules[k].__timer);
-                this.schedules[k].__timer = null;
-            }
-        });
-        this._stopLoop();
-        this._save();
-        this._renderMachines();
-        this._renderAnimals();
-        this._syncCanvasBadges();
-    }
-
-    _startLoop() {
-        // Event-driven: native Machine/Animal hooks + per-item remain timers drive execution.
-        // Shops use a dedicated one-shot cooldown timer inside _processShops().
-        this._hookNativeProductionEvents();
-        if (Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
-            this._processShops();
-        }
-    }
-
-    _stopLoop() {
-        if (this.loopTimer) {
-            clearInterval(this.loopTimer);
-            this.loopTimer = null;
-        }
-        if (this._shopTimer) {
-            clearTimeout(this._shopTimer);
-            this._shopTimer = null;
-        }
-        if (this._eventDebounceTimers) {
-            for (const t of this._eventDebounceTimers.values()) clearTimeout(t);
-            this._eventDebounceTimers.clear();
-        }
-        this._checkBusy = false;
-    }
-
-    _getRemainingLabel(item, sched) {
-        if (!sched || !sched.running) return null;
-        if (item.type === 'Machine') {
-            const qList = Array.isArray(sched.queue) ? sched.queue : [];
-            let total = 0;
-            for (const q of qList) {
-                const target = Number(q.target) || 0;
-                const done = Number(q.done) || 0;
-                if (target === 0) return '∞';
-                if (target > done) total += (target - done);
-            }
-            return total > 0 ? String(total) : null;
-        }
-        if (item.type === 'Animal') {
-            const target = Number(sched.targetCycles) || 0;
-            const done = Number(sched.completedCycles) || 0;
-            if (target === 0) return '∞';
-            const rem = target - done;
-            return rem > 0 ? String(rem) : null;
-        }
-        return null;
-    }
-
-    _createEgretBadge(uw, label) {
-        const egret = uw.egret;
-        if (!egret || !egret.Sprite || !egret.TextField) return null;
-        const wrap = new egret.Sprite();
-        wrap.name = 'sf_ps_native_badge';
-        wrap.touchEnabled = false;
-        wrap.touchChildren = false;
-
-        const bg = new egret.Shape();
-        const txt = new egret.TextField();
-        txt.size = 16;
-        txt.bold = true;
-        txt.textColor = 0x78350f;
-        txt.textAlign = egret.HorizontalAlign.CENTER;
-        txt.verticalAlign = egret.VerticalAlign.MIDDLE;
-        txt.height = 28;
-
-        wrap.addChild(bg);
-        wrap.addChild(txt);
-        wrap.__sfBg = bg;
-        wrap.__sfTxt = txt;
-        this._updateEgretBadge(wrap, label);
-        return wrap;
-    }
-
-    _updateEgretBadge(wrap, label) {
-        if (!wrap || !wrap.__sfTxt || !wrap.__sfBg) return;
-        if (wrap.__sfLabel === label) return;
-        wrap.__sfLabel = label;
-
-        const txt = wrap.__sfTxt;
-        txt.text = label;
-        const w = Math.max(30, Math.ceil(txt.textWidth || (label.length * 10)) + 16);
-        txt.width = w;
-        txt.x = -w / 2;
-        txt.y = -14;
-
-        const g = wrap.__sfBg.graphics;
-        g.clear();
-        g.lineStyle(2.5, 0xb45309, 1);
-        g.beginFill(0xfffbeb, 0.98);
-        g.drawRoundRect(-w / 2, -14, w, 28, 14);
-        g.endFill();
-    }
-
-    _removeEgretBadge(badge) {
-        if (!badge) return;
-        try {
-            if (badge.parent) badge.parent.removeChild(badge);
-        } catch (e) {}
-    }
-
-    _syncCanvasBadges() {
-        const uw = this._uw();
-        const activeKeys = new Set();
-        let needsRedraw = false;
-
-        for (const item of this.items) {
-            const label = this._getRemainingLabel(item, this.schedules[item.key]);
-            if (label === null) continue;
-
-            const mo = this._getFreshMO(item);
-            if (!mo || mo.isDestroyed || typeof mo.addChild !== 'function') continue;
-
-            activeKeys.add(item.key);
-            let badge = this._canvasBadges.get(item.key);
-
-            // Only create badge if not already present
-            if (!badge || badge.parent !== mo) {
-                if (badge) this._removeEgretBadge(badge);
-                const existing = typeof mo.getChildByName === 'function' ? mo.getChildByName('sf_ps_native_badge') : null;
-                badge = existing || this._createEgretBadge(uw, label);
-                if (!badge) continue;
-
-                const pos = uw.GameUtils?.getPos
-                    ? uw.GameUtils.getPos((mo.size_x || 1) / 2, (mo.size_y || 1) / 2)
-                    : { x: 0, y: 0 };
-                badge.x = pos.x || 0;
-                badge.y = (pos.y || 0) - 52;
-                mo.addChild(badge);
-                if (typeof mo.setChildIndex === 'function' && mo.numChildren > 0) {
-                    try { mo.setChildIndex(badge, mo.numChildren - 1); } catch (e) {}
-                }
-                this._canvasBadges.set(item.key, badge);
-            }
-
-            // Only update badge text/colors if label actually changed
-            if (badge.__sfLabel !== label) {
-                needsRedraw = true;
-                this._updateEgretBadge(badge, label);
-            }
-        }
-
-        // Clean up badges for stopped or removed items
-        for (const [k, badge] of this._canvasBadges.entries()) {
-            if (!activeKeys.has(k)) {
-                this._removeEgretBadge(badge);
-                this._canvasBadges.delete(k);
-            }
-        }
-    }
-
-    _checkAll() {
-        // Throttle: only run once every 500ms to prevent main-thread flooding
-        const now = Date.now();
-        if (now - this._lastCheckTime < 500) return;
-        this._lastCheckTime = now;
-
-        if (this._checkBusy) return;
-        this._checkBusy = true;
-        try {
-            const activeKeys = Object.keys(this.schedules).filter(k => this.schedules[k]?.running);
-            const activeShops = Object.keys(this.shopQueues || {}).filter(k => this.shopQueues[k]?.running);
-            if (activeKeys.length === 0 && activeShops.length === 0) {
-                this._stopLoop();
-                return;
-            }
-            // Process only running machines, batch network calls
-            for (const key of activeKeys) {
-                this._processItemThrottled(key);
-            }
-            if (activeShops.length > 0) {
-                this._processShops();
-            }
-        } finally {
-            this._checkBusy = false;
-        }
-    }
-
-    // Throttled wrapper: only process if enough time has passed since last network request
-    _lastProcessTime = {};
-    _processItemThrottled(key) {
-        const uw = this._uw();
-        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
-        const last = this._lastProcessTime[key] || 0;
-        // Only process this key once every 2 seconds to limit network I/O
-        if (Date.now() - last < 2000) return;
-        this._lastProcessTime[key] = Date.now();
-        this._processItem(key);
-    }
-
-    _armItemTimer(key, sched, delayMs) {
-        if (!sched || !sched.running) return;
-        const wait = Math.max(250, Math.round(Number(delayMs) || 1000));
-        const targetAt = Date.now() + wait;
-        if (sched.__timer && sched.__timerAt && Math.abs(sched.__timerAt - targetAt) <= 1200) return;
-        if (sched.__timer) {
-            clearTimeout(sched.__timer);
-            sched.__timer = null;
-        }
-        sched.__timerAt = targetAt;
-        sched.__timer = setTimeout(() => {
-            sched.__timer = null;
-            sched.__timerAt = 0;
-            this._processItem(key);
-        }, wait);
-    }
-
-    _processItem(key) {
-        const uw = this._uw();
-        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
-        const sched = this.schedules[key];
-        const item = this.items.find(i => i.key === key);
-        if (!item || !sched?.running) return;
-        const mo = this._getFreshMO(item);
-        if (!mo || mo.isDestroyed) return;
-        if (typeof mo.is_under_construction === 'function' && mo.is_under_construction()) return;
-
-        if (typeof mo.checkProducts === 'function') { try { mo.checkProducts(); } catch (e) {} }
-        const pCount = typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
-        const remain = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
-        const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (typeof mo.isReady === 'function' ? mo.isReady() : true);
-        const hasProducts = pCount > 0 && canCollect;
-
-        if (!hasProducts && remain > 0) {
-            this._armItemTimer(key, sched, (remain + 1) * 1000);
-            return;
-        }
-        if (!hasProducts && mo.is_working) {
-            this._armItemTimer(key, sched, 1000);
-            return;
-        }
-
-        if (item.type === 'Machine') this._processMachine(key, item, mo, sched);
-        else this._processAnimal(key, item, mo, sched);
-    }
-
-    _collectNative(mo) {
-        const uw = this._uw();
-        const gc = uw.GF?.gameController;
-        if (gc && typeof gc._collectMapObject === 'function') {
-            gc._collectMapObject(mo);
-        } else if (typeof mo.collect === 'function') {
-            mo.collect();
-        }
-        if (uw.NetUtils && typeof uw.NetUtils.flush === 'function') {
-            uw.NetUtils.flush();
-        }
-    }
-
-    _processMachine(key, item, mo, sched, _depth = 0) {
-        const uw = this._uw();
-        const sd = mo.serverData || {};
-        if (typeof mo.checkProducts === 'function') { try { mo.checkProducts(); } catch (e) {} }
-        const pCount = typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
-        const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (typeof mo.isReady === 'function' ? mo.isReady() : true);
-        const hasProducts = pCount > 0 && canCollect;
-
-        if (hasProducts) {
-            const now = Date.now();
-            if (sched.__lastCollect && now - sched.__lastCollect < 4000) {
-                this._armItemTimer(key, sched, 4050 - (now - sched.__lastCollect));
-                return;
-            }
-            sched.__lastCollect = now;
-
-            try { this._collectNative(mo); } catch (e) {}
-            const curSel = parseInt(mo.selected_raw_material ?? sd.selected_raw_material, 10) || 0;
-            const targetEntry = sched.queue.find(q => q.productIndex === curSel && (q.target === 0 || q.done < q.target)) || sched.queue[sched.currentQueueIdx];
-            if (targetEntry) targetEntry.done++;
-            this._recalcIdx(sched);
-            if (sched.currentQueueIdx >= sched.queue.length) {
-                sched.running = false;
-                this._log(`🎉 ${item.name}: اكتمل الطابور!`);
-            }
-            this._save();
-            this._renderMachines();
-            this._syncCanvasBadges();
-            if (sched.running) {
-                this._triggerKeyDebounced(key, 150);
-            }
-            return;
-        }
-
-        const isWorking = !!mo.is_working;
-        const hasEnough = typeof mo.hasEnoughRawMaterials === 'function' ? mo.hasEnoughRawMaterials() : false;
-        if (isWorking) {
-            const rem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
-            this._armItemTimer(key, sched, (rem + 1) * 1000);
-            return;
-        }
-        if (hasEnough) {
-            const maxProd = Number(mo.max_products || 3);
-            if (pCount < maxProd && typeof mo.produce === 'function') {
-                try { mo.produce(); } catch (e) {}
-                const rem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 1;
-                this._armItemTimer(key, sched, (rem + 1) * 1000);
-            }
-            return;
-        }
-
-        this._recalcIdx(sched);
-        if (sched.currentQueueIdx >= sched.queue.length) {
-            sched.running = false;
-            this._save();
-            this._renderMachines();
-            this._syncCanvasBadges();
-            return;
-        }
-
-        const next = sched.queue[sched.currentQueueIdx];
-        if (!next) return;
-
-        const now = Date.now();
-        if (sched.__lastRefill && now - sched.__lastRefill < 4000) {
-            this._armItemTimer(key, sched, 4050 - (now - sched.__lastRefill));
-            return;
-        }
-
-        const curSel = parseInt(mo.selected_raw_material ?? sd.selected_raw_material, 10) || 0;
-        // Guard: skip if next.productIndex is not a valid non-negative integer
-        // This prevents sending NaN to the server which causes "not products" error
-        if (typeof next.productIndex !== 'number' || isNaN(next.productIndex) || next.productIndex < 0) {
-            // Cannot proceed with invalid product index — do not send save packets
-            if (curSel !== 0 && typeof mo.setRawMaterial === 'function') {
-                try { mo.setRawMaterial(curSel); } catch (e) {}
-            }
-            sd.selected_raw_material = curSel;
-            return;
-        }
-        if (curSel !== next.productIndex) {
-            if (typeof mo.setRawMaterial === 'function') {
-                try { mo.setRawMaterial(next.productIndex); } catch (e) {}
-            }
-            sd.selected_raw_material = next.productIndex;
-            const liveX = Number(sd.x ?? mo.grid_x ?? item.x);
-            const liveY = Number(sd.y ?? mo.grid_y ?? item.y);
-            item.x = liveX;
-            item.y = liveY;
-            if (uw.NetUtils?.enqueue) {
-                uw.NetUtils.enqueue('save_selected_material.save_data', {
-                    id: item.id,
-                    x: liveX,
-                    y: liveY,
-                    flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.flip ? 1 : 0),
-                    material: Number(next.productIndex)
-                });
-            }
-        }
-
-        const prod = item.products.find(p => p.index === next.productIndex);
-        let reqMats = prod?.reqMats?.length ? prod.reqMats : (next.rawMaterialId ? [{ id: next.rawMaterialId, qty: 1 }] : []);
-        if (typeof mo.getRawMaterialId === 'function') {
-            const cfgMats = mo.raw_material || mo.configData?.raw_material;
-            const slotCount = Array.isArray(cfgMats) ? cfgMats.length : 1;
-            const engineMats = [];
-            for (let s = 1; s <= slotCount; s++) {
-                const mid = Number(mo.getRawMaterialId(s)) || 0;
-                if (mid > 0) engineMats.push({ id: mid, qty: 1 });
-            }
-            if (engineMats.length > 0) reqMats = engineMats;
-        }
-        const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
-        const slotsToFill = reqMats
-            .map((rm, idx) => ({ rm, slotNum: idx + 1 }))
-            .filter(({ slotNum }) => {
-                if (!isMulti) return true;
-                if (typeof mo.can_auto_refill_with === 'function') return mo.can_auto_refill_with(slotNum);
-                if (typeof mo.getRawMaterials === 'function') return mo.getRawMaterials(slotNum - 1) < 1;
-                return true;
-            });
-        for (const { rm } of slotsToFill) {
-            if (this._getStock(rm.id) < (rm.qty || 1)) {
-                sched.error = `ينقص: ${this._getItemName(rm.id)}`;
-                sched.missingItemId = rm.id;
-                // التخطي التلقائي للمنتج التالي الجاهز في الطابور إذا وجد
-                const altIdx = sched.queue.findIndex((q, idx) => {
-                    if (idx === sched.currentQueueIdx || (q.target > 0 && q.done >= q.target)) return false;
-                    const altProd = item.products.find(p => p.index === q.productIndex);
-                    const altMats = altProd?.reqMats?.length ? altProd.reqMats : (q.rawMaterialId ? [{ id: q.rawMaterialId, qty: 1 }] : []);
-                    return altMats.every(m => this._getStock(m.id) >= (m.qty || 1));
-                });
-                if (altIdx !== -1 && _depth < 3) {
-                    sched.currentQueueIdx = altIdx;
-                    this._save();
-                    this._renderMachines();
-                    return this._processMachine(key, item, mo, sched, _depth + 1);
-                }
-                this._renderMachines();
-                return;
-            }
-        }
-        if (slotsToFill.length === 0) return;
-        sched.error = null;
-        sched.missingItemId = null;
-        sched.__lastRefill = now;
-
-        const gc = uw.GF?.gameController;
-        if (gc && isMulti && typeof gc._refillMapObject === 'function') {
-            slotsToFill.forEach(({ rm, slotNum }) => {
-                try { gc._refillMapObject(mo, Number(rm.id), slotNum, false); } catch (e) {}
-            });
-            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
-            this._log(`▶ تشغيل ${item.name}: ${next.name}`);
-        } else if (gc && !isMulti && typeof gc._feedMapObject === 'function') {
-            try { gc._feedMapObject(mo, Number(slotsToFill[0].rm.id), false); } catch (e) {}
-            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
-            this._log(`▶ تشغيل ${item.name}: ${next.name}`);
-        } else if (uw.NetUtils?.enqueue) {
-            const liveX = Number(sd.x ?? mo.grid_x ?? item.x);
-            const liveY = Number(sd.y ?? mo.grid_y ?? item.y);
-            item.x = liveX;
-            item.y = liveY;
-            if (isMulti) {
-                slotsToFill.forEach(({ rm, slotNum }) => {
-                    try { uw.GF?.loginModel?.useStorageItem?.(Number(rm.id)); } catch (e) {}
-                    uw.NetUtils.enqueue('refill_object.save_data', {
-                        unique_id: mo.map_unique_id,
-                        id: item.id,
-                        x: liveX,
-                        y: liveY,
-                        raw_material: Number(rm.id),
-                        startTime_log: Date.now()
-                    });
-                    if (typeof mo.refill === 'function') { try { mo.refill(slotNum); } catch (e) {} }
-                });
-            } else {
-                const rmId = Number(slotsToFill[0].rm.id);
-                try { uw.GF?.loginModel?.useStorageItem?.(rmId); } catch (e) {}
-                uw.NetUtils.enqueue('feed_object.save_data', {
-                    id: item.id,
-                    x: liveX,
-                    y: liveY,
-                    flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.flip ? 1 : 0)
-                });
-                if (typeof mo.refill === 'function') { try { mo.refill(1); } catch (e) {} }
-            }
-            if (typeof uw.NetUtils.flush === 'function') uw.NetUtils.flush();
-            this._log(`▶ تشغيل ${item.name}: ${next.name}`);
-        }
-
-        const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
-        this._armItemTimer(key, sched, (nextRem + 1) * 1000);
-    }
-
-    _processAnimal(key, item, mo, sched) {
-        const uw = this._uw();
-        const sd = mo.serverData || {};
-        if (sched.targetCycles > 0 && sched.completedCycles >= sched.targetCycles) {
-            sched.running = false;
-            this._save();
-            this._renderAnimals();
-            this._syncCanvasBadges();
-            return;
-        }
-
-        if (typeof mo.checkProducts === 'function') { try { mo.checkProducts(); } catch (e) {} }
-        const pCount = typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
-        const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (typeof mo.isReady === 'function' ? mo.isReady() : true);
-        const hasProducts = pCount > 0 && canCollect;
-        if (hasProducts) {
-            const now = Date.now();
-            if (sched.__lastCollect && now - sched.__lastCollect < 4000) {
-                this._armItemTimer(key, sched, 4050 - (now - sched.__lastCollect));
-                return;
-            }
-            sched.__lastCollect = now;
-            try { this._collectNative(mo); } catch (e) {}
-            sched.completedCycles++;
-            if (sched.targetCycles > 0 && sched.completedCycles >= sched.targetCycles) {
-                sched.running = false;
-            }
-            this._save();
-            this._renderAnimals();
-            this._syncCanvasBadges();
-            if (sched.running) {
-                this._triggerKeyDebounced(key, 150);
-            }
-            return;
-        }
-
-        const rawMatsCount = typeof mo.getRawMaterials === 'function'
-            ? mo.getRawMaterials()
-            : (Array.isArray(mo.raw_materials) ? (mo.raw_materials[0]?.length || 0) : (Number(mo.raw_materials ?? sd.raw_materials) || 0));
-        if (mo.is_working) {
-            const rem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
-            this._armItemTimer(key, sched, (rem + 1) * 1000);
-            return;
-        }
-        if (rawMatsCount >= 1) {
-            const maxProd = Number(mo.max_products || 3);
-            if (pCount < maxProd && typeof mo.produce === 'function') {
-                try { mo.produce(); } catch (e) {}
-                const rem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 1;
-                this._armItemTimer(key, sched, (rem + 1) * 1000);
-            }
-            return;
-        }
-
-        const now = Date.now();
-        if (sched.__lastFeed && now - sched.__lastFeed < 4000) {
-            this._armItemTimer(key, sched, 4050 - (now - sched.__lastFeed));
-            return;
-        }
-        const matId = Number(mo.raw_material_id || (typeof mo.getRawMaterialId === 'function' ? mo.getRawMaterialId(1) : 0) || mo.configData?.raw_material || 0);
-        if (!matId) return;
-
-        if (this._getStock(matId) < 1) {
-            sched.error = `ينقص: ${this._getItemName(matId)}`;
-            return;
-        }
-        sched.error = null;
-        sched.__lastFeed = now;
-
-        const gc = uw.GF?.gameController;
-        const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
-        if (gc && isMulti && typeof gc._refillMapObject === 'function') {
-            try { gc._refillMapObject(mo, matId, 0, false); } catch (e) {}
-            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
-        } else if (gc && !isMulti && typeof gc._feedMapObject === 'function') {
-            try { gc._feedMapObject(mo, matId, false); } catch (e) {}
-            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
-        } else if (uw.NetUtils?.enqueue) {
-            const liveX = Number(sd.x ?? mo.grid_x ?? item.x);
-            const liveY = Number(sd.y ?? mo.grid_y ?? item.y);
-            item.x = liveX;
-            item.y = liveY;
-            try { uw.GF?.loginModel?.useStorageItem?.(matId); } catch (e) {}
-            if (isMulti) {
-                uw.NetUtils.enqueue('refill_object.save_data', {
-                    unique_id: mo.map_unique_id,
-                    id: item.id,
-                    x: liveX,
-                    y: liveY,
-                    raw_material: matId,
-                    startTime_log: Date.now()
-                });
-            } else {
-                uw.NetUtils.enqueue('feed_object.save_data', {
-                    id: item.id,
-                    x: liveX,
-                    y: liveY,
-                    flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.flip ? 1 : 0)
-                });
-            }
-            if (typeof mo.feed === 'function') { try { mo.feed(); } catch (e) {} }
-            if (typeof uw.NetUtils.flush === 'function') uw.NetUtils.flush();
-        }
-
-        const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
-        this._armItemTimer(key, sched, (nextRem + 1) * 1000);
-    }
-
-    _matchesFilter(sched) {
-        if (this.activeFilter === 'running') return !!sched?.running;
-        if (this.activeFilter === 'idle') return !sched?.running;
-        return true;
-    }
-
-    _renderMachines() {
-        const list = this.container?.querySelector('#sf-ps-machines-list');
-        if (!list) return;
-
-        if (this.activeMachineKey) {
-            const item = this.items.find(i => i.key === this.activeMachineKey);
-            const sched = this.schedules[this.activeMachineKey];
-            if (!item || !sched) {
-                this.activeMachineKey = null;
-            } else {
-                const queueHtml = (sched.queue || []).map((q, idx) => `
-                    <div style="display:flex;align-items:center;justify-content:space-between;background:#1e293b;padding:6px 10px;border-radius:6px;margin-bottom:5px;border-right:3px solid ${idx === sched.currentQueueIdx ? '#22c55e' : '#64748b'};">
-                        <span style="color:#fff;font-size:12px;font-weight:bold;">${q.name} (${q.done}/${q.target || '∞'})</span>
-                        <div style="display:flex;gap:4px;">
-                            <button class="sf-ps-move-btn sf-btn" data-key="${item.key}" data-idx="${idx}" data-dir="-1" style="padding:2px 6px;background:#334155;color:#fff;">▲</button>
-                            <button class="sf-ps-move-btn sf-btn" data-key="${item.key}" data-idx="${idx}" data-dir="1" style="padding:2px 6px;background:#334155;color:#fff;">▼</button>
-                            <button class="sf-ps-rmq sf-btn" data-key="${item.key}" data-idx="${idx}" style="padding:2px 6px;background:#dc2626;color:#fff;">✕</button>
-                        </div>
-                    </div>`).join('') || '<div style="color:#94a3b8;font-size:12px;padding:6px;">الطابور فارغ — أضف منتجات من الأسفل</div>';
-
-                const errBanner = sched.error ? `
-                    <div style="background:#450a0a;border:1px solid #ef4444;color:#fecaca;padding:8px 10px;border-radius:6px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">
-                        <span>⚠️ توقف على منتج: <b>${sched.error}</b></span>
-                        ${sched.missingItemId ? `<button class="sf-ps-craft-src-btn sf-btn" data-itemid="${sched.missingItemId}" style="padding:4px 10px;background:#0284c7;color:#fff;border-radius:6px;font-size:11px;">🏭 تصنيع / إحضار</button>` : ''}
-                    </div>` : '';
-
-                const prodsHtml = item.products.map(p => {
-                    const pStock = this._getStock(p.productId);
-                    const matsTxt = (p.reqMats || []).map(rm => {
-                        const st = this._getStock(rm.id);
-                        return `<span style="color:${st >= (rm.qty || 1) ? '#86efac' : '#fca5a5'};">${this._getItemName(rm.id)} (${st}/${rm.qty || 1})</span>`;
-                    }).join('، ');
-                    return `
-                    <div class="sf-ps-prod-item" style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:8px;border-radius:6px;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
-                        <div>
-                            <div style="color:#e2e8f0;font-size:13px;font-weight:bold;">${p.name} <span style="color:#38bdf8;font-size:11px;">(المخزون: ${pStock})</span></div>
-                            ${matsTxt ? `<div style="font-size:11px;margin-top:2px;">المكونات: ${matsTxt}</div>` : ''}
-                        </div>
-                        <div style="display:flex;align-items:center;gap:6px;">
-                            <button class="sf-ps-craft-src-btn sf-btn" data-itemid="${p.productId}" style="padding:4px 8px;background:#0284c7;color:#fff;border-radius:4px;font-size:11px;">🏭 تصنيع</button>
-                            <input type="number" class="sf-ps-prod-qty" value="5" min="0" style="width:55px;padding:4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#fff;text-align:center;">
-                            <button class="sf-ps-add-prod-btn sf-btn" data-key="${item.key}" data-idx="${p.index}" style="padding:5px 10px;background:#2563eb;color:#fff;border-radius:4px;font-weight:bold;">+ أضف</button>
-                        </div>
-                    </div>`;
-                }).join('');
-
-                list.innerHTML = `
-                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-                        <button class="sf-ps-back-btn sf-btn" style="padding:6px 12px;background:#475569;color:#fff;border-radius:6px;">← رجوع</button>
-                        <strong style="color:#fff;font-size:15px;">${item.name}</strong>
-                        <button class="${sched.running ? 'sf-ps-stop-btn' : 'sf-ps-start-btn'} sf-btn" data-key="${item.key}" style="padding:6px 12px;background:${sched.running ? '#dc2626' : '#16a34a'};color:#fff;border-radius:6px;">${sched.running ? '⏹ إيقاف' : '▶ تشغيل'}</button>
-                    </div>
-                    ${errBanner}
-                    <div style="margin-bottom:12px;">${queueHtml}</div>
-                    <div>${prodsHtml}</div>`;
-                list.querySelectorAll('.sf-ps-craft-src-btn').forEach(btn => {
-                    btn.onclick = () => this._openQuickCraftOrSource(Number(btn.dataset.itemid));
-                });
-                return;
-            }
-        }
-
-        const machines = this.items
-            .filter(i => i.type === 'Machine')
-            .filter(i => this._matchesFilter(this.schedules[i.key]))
-            .filter(i => !this.searchMachine || this._norm(i.name).includes(this.searchMachine) || i.products.some(p => this._norm(p.name).includes(this.searchMachine)))
-            .sort((a, b) => Number(!!this.favorites[b.key]) - Number(!!this.favorites[a.key]));
-
-        if (machines.length === 0) {
-            list.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:30px;">لا توجد آلات مطابقة حالياً</div>';
-            return;
-        }
-
-        list.innerHTML = machines.map(m => {
-            const s = this.schedules[m.key] || {};
-            const isFav = !!this.favorites[m.key];
-            return `
-            <div style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:10px;border-radius:8px;margin-bottom:8px;border:1px solid ${s.running ? '#22c55e' : '#2a324b'};">
-                <div style="display:flex;align-items:center;gap:8px;">
-                    <span class="sf-ps-fav-btn" data-key="${m.key}" style="cursor:pointer;font-size:16px;">${isFav ? '⭐' : '☆'}</span>
-                    <div>
-                        <div style="color:#fff;font-weight:bold;font-size:13px;">${m.name}</div>
-                        <div style="color:${s.error ? '#f87171' : '#94a3b8'};font-size:11px;">${s.error || (s.running ? `🟢 يعمل (${s.queue?.length || 0} في الطابور)` : `⚪ متوقف (${s.queue?.length || 0} في الطابور)`)}</div>
-                    </div>
-                </div>
-                <div style="display:flex;gap:6px;">
-                    <button class="sf-ps-manage-btn sf-btn" data-key="${m.key}" style="padding:6px 10px;background:#2563eb;color:#fff;border-radius:6px;font-size:12px;">إدارة</button>
-                    <button class="${s.running ? 'sf-ps-stop-btn' : 'sf-ps-start-btn'} sf-btn" data-key="${m.key}" style="padding:6px 10px;background:${s.running ? '#dc2626' : '#16a34a'};color:#fff;border-radius:6px;font-size:12px;">${s.running ? '⏹' : '▶'}</button>
-                </div>
-            </div>`;
-        }).join('');
-    }
-
-    _renderAnimals() {
-        const list = this.container?.querySelector('#sf-ps-animals-list');
-        if (!list) return;
-
-        const animals = this.items
-            .filter(i => i.type === 'Animal')
-            .filter(i => this._matchesFilter(this.schedules[i.key]))
-            .filter(i => !this.searchAnimal || this._norm(i.name).includes(this.searchAnimal))
-            .sort((a, b) => Number(!!this.favorites[b.key]) - Number(!!this.favorites[a.key]));
-
-        if (animals.length === 0) {
-            list.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:30px;">لا توجد حيوانات مطابقة حالياً</div>';
-            return;
-        }
-
-        list.innerHTML = animals.map(a => {
-            const s = this.schedules[a.key] || {};
-            const isFav = !!this.favorites[a.key];
-            return `
-            <div class="sf-ps-item-animal" style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:10px;border-radius:8px;margin-bottom:8px;border:1px solid ${s.running ? '#22c55e' : '#2a324b'};">
-                <div style="display:flex;align-items:center;gap:8px;">
-                    <span class="sf-ps-fav-btn" data-key="${a.key}" style="cursor:pointer;font-size:16px;">${isFav ? '⭐' : '☆'}</span>
-                    <div>
-                        <div style="color:#fff;font-weight:bold;font-size:13px;">${a.name}</div>
-                        <div style="color:${s.error ? '#f87171' : '#94a3b8'};font-size:11px;">${s.error || (s.running ? `🟢 يعمل (${s.completedCycles || 0}/${s.targetCycles || '∞'})` : '⚪ متوقف')}</div>
-                    </div>
-                </div>
-                <div style="display:flex;align-items:center;gap:6px;">
-                    <input type="number" class="sf-ps-cycles" value="${s.targetCycles || 0}" min="0" style="width:52px;padding:4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#fff;text-align:center;">
-                    ${s.running
-                        ? `<button class="sf-ps-stop-btn sf-btn" data-key="${a.key}" style="padding:6px 10px;background:#dc2626;color:#fff;border-radius:6px;font-size:12px;">⏹ إيقاف</button>`
-                        : `<button class="sf-ps-animal-smart-btn sf-btn" data-key="${a.key}" style="padding:6px 10px;background:#16a34a;color:#fff;border-radius:6px;font-size:12px;">▶ تشغيل</button>`}
-                </div>
-            </div>`;
-        }).join('');
-    }
-
-    _getShopDefs() {
-        return [
-            { id: 'BeautyShop', name: '💄 محل التجميل', cfgKey: 'NewBeautyShop', ctrlKey: 'beautyShopController', modelKey: 'beautyShopModel' },
-            { id: 'DessertShop', name: '🍰 محل الحلوى', cfgKey: 'DessertShop', ctrlKey: 'dessertShopController', modelKey: 'dessertShopModel' },
-            { id: 'WorkShop', name: '🛠️ ورشة العمل', cfgKey: 'WorkShop', ctrlKey: 'workShopController', modelKey: 'workShopModel' },
-            { id: 'FloralArtShop', name: '💐 محل الأزهار', cfgKey: 'FloralShop', ctrlKey: 'floralArtShopController', modelKey: 'floralArtShopModel' },
-            { id: 'HobbyShop', name: '🎨 محل الهوايات', cfgKey: 'HobbyShop', ctrlKey: 'hobbyShopController', modelKey: 'hobbyShopModel' },
-            { id: 'RefreshmentShop', name: '🍹 محل المشروبات', cfgKey: 'RefreshmentShop', ctrlKey: 'refreshmentShopController', modelKey: 'refreshmentShopModel' },
-            { id: 'WaterShop', name: '🌊 المتجر المائي', cfgKey: 'WaterShop', ctrlKey: 'waterShopController', modelKey: 'waterShopModel' }
-        ];
-    }
-
-    _getShopRecipes(shopDef) {
-        const uw = this._uw();
-        const rawCfg = uw.Config?.GetData?.(shopDef.cfgKey) || uw.Config?.[shopDef.cfgKey] || uw.Config?.[shopDef.id] || {};
-        const list = [];
-        for (const k of Object.keys(rawCfg)) {
-            const r = rawCfg[k];
-            if (!r || (!r.id && !k)) continue;
-            const id = Number(r.id || k);
-            if (!id) continue;
-            const reqMats = [];
-            const matsRaw = r.materials || r.material || r.raw_material || r.need || {};
-            if (Array.isArray(matsRaw)) {
-                matsRaw.forEach(m => {
-                    const mid = Number(m?.id || m);
-                    if (mid > 0) reqMats.push({ id: mid, qty: Number(m?.qty || m?.num || 1) });
-                });
-            } else if (typeof matsRaw === 'string') {
-                matsRaw.split(',').forEach(part => {
-                    const [midStr, qStr] = part.split(':');
-                    const mid = Number(midStr);
-                    if (mid > 0) reqMats.push({ id: mid, qty: Number(qStr || 1) });
-                });
-            } else if (matsRaw && typeof matsRaw === 'object') {
-                Object.keys(matsRaw).forEach(midStr => {
-                    const mid = Number(midStr);
-                    if (mid > 0) reqMats.push({ id: mid, qty: Number(matsRaw[midStr] || 1) });
-                });
-            }
-            list.push({
-                id,
-                name: this._getItemName(id, r.name),
-                time: Number(r.time || 0),
-                reqMats,
-                raw: r
-            });
-        }
-        return list;
-    }
-
-    _ensureShopQueue(shopId) {
-        if (!this.shopQueues[shopId]) {
-            this.shopQueues[shopId] = { running: false, queue: [], error: null };
-        }
-        return this.shopQueues[shopId];
-    }
-
-    _renderShops() {
-        const host = this.container?.querySelector('#sf-ps-shops-host');
-        if (!host) return;
-        const defs = this._getShopDefs();
-        const activeDef = defs.find(d => d.id === this.activeShopId) || defs[0];
-        this.activeShopId = activeDef.id;
-        const sq = this._ensureShopQueue(activeDef.id);
-        const recipes = this._getShopRecipes(activeDef).filter(r => !this.searchShop || this._norm(r.name).includes(this.searchShop) || String(r.id).includes(this.searchShop));
-
-        const shopTabsHtml = defs.map(d => {
-            const qState = this.shopQueues[d.id];
-            const isAct = d.id === activeDef.id;
-            const runDot = qState?.running ? '🟢 ' : '';
-            return `<button class="sf-ps-shop-pill sf-btn" data-shop="${d.id}" style="padding:6px 10px;border-radius:8px;font-size:12px;font-weight:bold;background:${isAct ? '#e65100' : '#1e293b'};color:#fff;border:1px solid ${isAct ? '#fb923c' : '#334155'};">${runDot}${d.name}</button>`;
-        }).join('');
-
-        const queueHtml = (sq.queue || []).map((q, idx) => `
-            <div style="display:flex;align-items:center;justify-content:space-between;background:#1e293b;padding:6px 10px;border-radius:6px;margin-bottom:5px;border-right:3px solid ${q.error ? '#f59e0b' : '#22c55e'};">
-                <div>
-                    <div style="color:#fff;font-size:12px;font-weight:bold;">${q.name} (${q.done || 0}/${q.target || '∞'})</div>
-                    ${q.error ? `<div style="color:#fbbf24;font-size:10.5px;">⏭ تم التخطي مؤقتاً (${q.error})</div>` : ''}
-                </div>
-                <button class="sf-ps-shop-rmq sf-btn" data-idx="${idx}" style="padding:2px 8px;background:#dc2626;color:#fff;border-radius:4px;">✕</button>
-            </div>`).join('') || '<div style="color:#94a3b8;font-size:12px;padding:6px;">طابور هذا المتجر فارغ — أضف منتجات من الأسفل</div>';
-
-        const recipesHtml = recipes.slice(0, 60).map(r => {
-            const pStock = this._getStock(r.id);
-            const matsTxt = r.reqMats.map(m => {
-                const st = this._getStock(m.id);
-                return `<span style="color:${st >= m.qty ? '#86efac' : '#fca5a5'};">${this._getItemName(m.id)} (${st}/${m.qty})</span>`;
-            }).join('، ');
-            return `
-            <div class="sf-ps-shop-rec" style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:8px;border-radius:6px;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
-                <div>
-                    <div style="color:#e2e8f0;font-size:13px;font-weight:bold;">${r.name} <span style="color:#38bdf8;font-size:11px;">(المخزون: ${pStock})</span></div>
-                    ${matsTxt ? `<div style="font-size:11px;margin-top:2px;">المكونات: ${matsTxt}</div>` : ''}
-                </div>
-                <div style="display:flex;align-items:center;gap:6px;">
-                    <input type="number" class="sf-ps-shop-qty" value="3" min="0" style="width:52px;padding:4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#fff;text-align:center;">
-                    <button class="sf-ps-shop-add sf-btn" data-id="${r.id}" style="padding:5px 10px;background:#2563eb;color:#fff;border-radius:4px;font-weight:bold;">+ أضف</button>
-                </div>
-            </div>`;
-        }).join('') || '<div style="color:#94a3b8;text-align:center;padding:18px;">افتح المتجر في اللعبة مرة واحدة أو ابحث عن منتج آخر</div>';
-
-        host.innerHTML = `
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${shopTabsHtml}</div>
-            <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:10px;margin-bottom:10px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                    <strong style="color:#fff;font-size:14px;">${activeDef.name}</strong>
-                    <button id="sf-ps-shop-toggle" class="sf-btn" style="padding:6px 14px;border-radius:6px;background:${sq.running ? '#dc2626' : '#16a34a'};color:#fff;font-weight:bold;">${sq.running ? '⏹ إيقاف المتجر' : '▶ تشغيل المتجر'}</button>
-                </div>
-                ${sq.error ? `<div style="color:#fca5a5;font-size:11.5px;margin-bottom:6px;">⚠️ ${sq.error}</div>` : ''}
-                <div>${queueHtml}</div>
-            </div>
-            <input id="sf-ps-search-shop" type="text" value="${this.searchShop || ''}" placeholder="🔍 ابحث داخل ${activeDef.name}..." style="width:100%;box-sizing:border-box;padding:8px 12px;margin-bottom:8px;border-radius:6px;border:1px solid #444;background:#12121f;color:#fff;font-size:13px;">
-            <div style="flex:1;overflow-y:auto;">${recipesHtml}</div>
-        `;
-
-        host.querySelectorAll('.sf-ps-shop-pill').forEach(b => {
-            b.onclick = () => { this.activeShopId = b.dataset.shop; this._renderShops(); };
-        });
-        host.querySelector('#sf-ps-search-shop')?.addEventListener('input', (e) => {
-            this.searchShop = this._norm(e.target.value.trim());
-            this._renderShops();
-        });
-        host.querySelector('#sf-ps-shop-toggle')?.addEventListener('click', () => {
-            sq.running = !sq.running;
-            sq.error = null;
-            this._save();
-            if (sq.running) this._startLoop();
-            this._renderShops();
-        });
-        host.querySelectorAll('.sf-ps-shop-rmq').forEach(b => {
-            b.onclick = () => {
-                sq.queue.splice(parseInt(b.dataset.idx, 10), 1);
-                this._save();
-                this._renderShops();
-            };
-        });
-        host.querySelectorAll('.sf-ps-shop-add').forEach(b => {
-            b.onclick = () => {
-                const rid = Number(b.dataset.id);
-                const qty = Math.max(0, parseInt(b.closest('.sf-ps-shop-rec')?.querySelector('.sf-ps-shop-qty')?.value, 10) || 0);
-                const rec = recipes.find(x => x.id === rid);
-                if (!rec) return;
-                sq.queue.push({ id: rec.id, name: rec.name, target: qty, done: 0, reqMats: rec.reqMats, error: null });
-                this._save();
-                this._renderShops();
-            };
-        });
-    }
-
-    _processShops() {
-        const uw = this._uw();
-        const defs = this._getShopDefs();
-        for (const def of defs) {
-            const sq = this.shopQueues[def.id];
-            if (!sq?.running) continue;
-            const ctrl = uw.GF?.[def.ctrlKey];
-            const model = uw.GF?.[def.modelKey] || ctrl?.[def.modelKey];
-            if (!ctrl) continue;
-
-            // تخطي المنتجات المكتملة أو التي ينقصها مكونات إلى المنتج الجاهز التالي مباشرة
-            let runnableIdx = -1;
-            let firstMissing = null;
-            for (let i = 0; i < sq.queue.length; i++) {
-                const q = sq.queue[i];
-                if (q.target > 0 && (q.done || 0) >= q.target) continue;
-                const missing = (q.reqMats || []).find(m => this._getStock(m.id) < (m.qty || 1));
-                if (missing) {
-                    q.error = `ينقص ${this._getItemName(missing.id)}`;
-                    if (!firstMissing) firstMissing = q.error;
-                    continue;
-                }
-                q.error = null;
-                runnableIdx = i;
-                break;
-            }
-
-            if (runnableIdx === -1) {
-                if (sq.queue.every(q => q.target > 0 && (q.done || 0) >= q.target)) {
-                    sq.running = false;
-                    sq.error = null;
-                } else {
-                    sq.error = firstMissing || 'بانتظار توفر المكونات';
-                }
-                this._save();
-                if (this.activeTab === 'shops') this._renderShops();
-                continue;
-            }
-
-            const q = sq.queue[runnableIdx];
-            const now = Date.now();
-            if (sq.__lastCraft && now - sq.__lastCraft < 4000) continue;
-            const rawCfg = uw.Config?.GetData?.(def.cfgKey)?.[q.id] || uw.Config?.[def.cfgKey]?.[q.id] || uw.Config?.[def.id]?.[q.id];
-            if (!rawCfg) continue;
-
-            try {
-                if (typeof ctrl.onMake === 'function') {
-                    const sceneId = Number(uw.GF?.loginModel?.AppData?.scene_select || 0);
-                    ctrl.onMake(rawCfg, sceneId, 1);
-                    q.done = (q.done || 0) + 1;
-                    sq.error = null;
-                    sq.__lastCraft = now;
-                    if (sq.queue.every(x => x.target > 0 && (x.done || 0) >= x.target)) {
-                        sq.running = false;
-                    }
-                    this._save();
-                    if (this.activeTab === 'shops') this._renderShops();
-                } else if (typeof ctrl.make === 'function') {
-                    ctrl.make(q.id, 1);
-                    q.done = (q.done || 0) + 1;
-                    sq.error = null;
-                    sq.__lastCraft = now;
-                    this._save();
-                    if (this.activeTab === 'shops') this._renderShops();
-                }
-            } catch (e) {}
-        }
-
-        // Schedule a one-shot cooldown timer ONLY if at least one shop queue is still running
-        if (this._shopTimer) { clearTimeout(this._shopTimer); this._shopTimer = null; }
-        const anyShopRunning = defs.some(d => this.shopQueues[d.id]?.running);
-        if (anyShopRunning) {
-            this._shopTimer = setTimeout(() => {
-                this._shopTimer = null;
-                this._processShops();
-            }, 4100);
-        }
-    }
-
-    _openQuickCraftOrSource(itemId) {
-        const uw = this._uw();
-        const id = Number(itemId);
-        if (!id) return;
-        for (const def of this._getShopDefs()) {
-            const recs = this._getShopRecipes(def);
-            if (recs.some(r => r.id === id)) {
-                this.activeShopId = def.id;
-                this.searchShop = this._norm(this._getItemName(id));
-                if (uw.SF?.ui?.showTab) uw.SF.ui.showTab('production_scheduler');
-                else if (uw.SF?.ui?.toggle) uw.SF.ui.toggle(true);
-                if (typeof this._switchTab === 'function') this._switchTab('shops');
-                return;
-            }
-        }
-        const machine = this.items.find(m => m.type === 'Machine' && m.products.some(p => p.productId === id));
-        if (machine) {
-            this.activeMachineKey = machine.key;
-            if (uw.SF?.ui?.showTab) uw.SF.ui.showTab('production_scheduler');
-            else if (uw.SF?.ui?.toggle) uw.SF.ui.toggle(true);
-            if (typeof this._switchTab === 'function') this._switchTab('machines');
-            this._renderMachines();
-            return;
-        }
-        try {
-            if (uw.App?.ControllerManager && uw.ControllerConst?.Info && uw.InfoConst?.SHOW_FROM_BEST) {
-                uw.App.ControllerManager.applyFunc(uw.ControllerConst.Info, uw.InfoConst.SHOW_FROM_BEST, id, 450, 300, null);
-                return;
-            }
-        } catch (e) {}
-        if (typeof uw.toast === 'function') uw.toast(`🔍 مصدر ${this._getItemName(id)} (#${id}): تحقق من المتجر أو المزرعة`);
-    }
-};
-
-SF.modules.register(new SF.ProductionSchedulerModule());
-
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -31439,6 +29382,2217 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
+
+// --- File: features/ProductionSchedulerModule.js ---
+window.SF = window.SF || {};
+
+SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.ModuleBase {
+    constructor() {
+        super('production_scheduler', 'جدولة الإنتاج', '🏭');
+        this.items = [];
+        this.schedules = {};
+        this.favorites = {};
+        this.shopQueues = {};
+        this.loopTimer = null;
+        this.syncTimer = null;
+        this.autoInitTimer = null;
+        this._shopTimer = null;
+        this._eventDebounceTimers = new Map();
+        this._nativeEventsHooked = false;
+        this.loopSpeed = 3000;
+        this.activeTab = 'machines';
+        this.activeFilter = 'all';
+        this.activeMachineKey = null;
+        this.activeShopId = 'BeautyShop';
+        this.searchMachine = '';
+        this.searchAnimal = '';
+        this.searchShop = '';
+        this._checkBusy = false;
+        this._canvasBadges = new Map();
+        this._uidToKey = new Map();
+        this._storageLoaded = false;
+        this._loadedUid = null;
+        this._farmLifecycleHooked = false;
+        this._lastCheckTime = 0;
+        this._lastProcessTime = {};
+    }
+
+    _getAccountUid() {
+        const uw = this._uw();
+        try {
+            const pUid = uw.App?.Platform?.snsID?.();
+            if (pUid !== undefined && pUid !== null && pUid !== '') return String(pUid);
+        } catch (e) {}
+        const fallback = uw.GF?.loginModel?.AppData?.snsid ?? uw.snsid ?? uw.flashVars?.uid ?? '';
+        return fallback ? String(fallback) : 'default';
+    }
+
+    _getScheduleStorageKey(uid = this._getAccountUid()) {
+        return `sf_ps_schedules_${uid || 'default'}`;
+    }
+
+    _getMoKey(mo) {
+        const sd = mo?.serverData || {};
+        const cfgId = Number(mo?.id || mo?.configData?.id || sd?.id || 0);
+        const persistentId = sd.objectId ?? sd.uid ?? sd.wid ?? sd.guid;
+        if (persistentId !== undefined && persistentId !== null && persistentId !== '') {
+            return `${cfgId}_${persistentId}`;
+        }
+        const x = Number(sd.x ?? mo?.grid_x ?? 0);
+        const y = Number(sd.y ?? mo?.grid_y ?? 0);
+        return `${cfgId}_xy_${x}_${y}`;
+    }
+
+    _isScheduleActiveEntry(s) {
+        if (!s || typeof s !== 'object' || !s.running) return false;
+        if (Array.isArray(s.queue)) {
+            return s.queue.some(q => q && (Number(q.target) === 0 || (Number(q.done) || 0) < Number(q.target)));
+        }
+        const targetCycles = Number(s.targetCycles) || 0;
+        const completedCycles = Number(s.completedCycles) || 0;
+        return targetCycles === 0 || completedCycles < targetCycles;
+    }
+
+    _loadStorage(forceReload = false) {
+        const uid = this._getAccountUid();
+        if (!forceReload && this._storageLoaded && this._loadedUid === uid) return;
+        this._storageLoaded = true;
+        this._loadedUid = uid;
+
+        let loaded = null;
+        try {
+            const raw = localStorage.getItem(this._getScheduleStorageKey(uid));
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') loaded = parsed;
+            }
+        } catch (e) {}
+
+        // ترحيل لمرة واحدة من التخزين القديم إذا لم يوجد مفتاح الحساب في localStorage
+        if (!loaded && SF.StorageManager) {
+            const legacy = SF.StorageManager.get('sf-production-schedules', {}) || {};
+            if (legacy && typeof legacy === 'object' && Object.keys(legacy).length > 0) {
+                loaded = legacy;
+            }
+        }
+
+        const nextSchedules = {};
+        if (loaded && typeof loaded === 'object') {
+            Object.keys(loaded).forEach(rawKey => {
+                const s = loaded[rawKey];
+                if (!s || typeof s !== 'object') return;
+                const copy = Object.assign({}, s);
+                delete copy.__timer;
+                delete copy.__lastCollect;
+                delete copy.__lastFeed;
+                delete copy.__lastRefill;
+                let schedKey = copy.key || (rawKey.includes('::') ? rawKey.split('::').slice(1).join('::') : rawKey);
+                // Heal legacy ephemeral map_unique_id keys (e.g. "2001_u42") to deterministic coordinate keys
+                if (/^\d+_u\d+$/.test(schedKey) && copy.x !== undefined && copy.y !== undefined) {
+                    const cId = Number(copy.id || schedKey.split('_')[0] || 0);
+                    if (cId > 0) schedKey = `${cId}_xy_${Number(copy.x)}_${Number(copy.y)}`;
+                }
+                if (typeof copy.objectId === 'string' && /^u\d+$/.test(copy.objectId)) {
+                    delete copy.objectId;
+                }
+                copy.key = schedKey;
+                if (this._isScheduleActiveEntry(copy)) {
+                    copy.running = true;
+                    nextSchedules[schedKey] = copy;
+                }
+            });
+        }
+        this.schedules = nextSchedules;
+
+        if (SF.StorageManager) {
+            this.favorites = SF.StorageManager.get('sf-ps-favorites', {}) || {};
+            this.shopQueues = SF.StorageManager.get('sf-shop-queues', {}) || {};
+            Object.keys(this.shopQueues).forEach(k => {
+                const sq = this.shopQueues[k];
+                if (sq && typeof sq === 'object') {
+                    sq.running = false;
+                }
+            });
+        }
+    }
+
+    _uw() {
+        return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+    }
+
+    _norm(text) {
+        if (!text) return '';
+        return String(text)
+            .replace(/[أإآ]/g, 'ا')
+            .replace(/ة/g, 'ه')
+            .replace(/ى/g, 'ي')
+            .toLowerCase();
+    }
+
+    _save() {
+        if (!this._storageLoaded) return; // تجنب الكتابة فوق بيانات محفوظة قبل تحميلها
+        const uid = this._getAccountUid();
+        const storageKey = this._getScheduleStorageKey(uid);
+        const activePersisted = {};
+        const cleanSchedules = {};
+
+        for (const k of Object.keys(this.schedules)) {
+            const s = this.schedules[k];
+            if (!s || typeof s !== 'object') continue;
+            const copy = Object.assign({}, s);
+            delete copy.__timer;
+            delete copy.__lastCollect;
+            delete copy.__lastFeed;
+            delete copy.__lastRefill;
+
+            if (this._isScheduleActiveEntry(copy)) {
+                const itemMeta = this.items.find(i => i.key === k);
+                copy.uid = uid;
+                copy.key = k;
+                copy.id = copy.id || itemMeta?.id || Number(k.split('_')[0]) || 0;
+                copy.objectId = itemMeta?.objectId || copy.objectId || itemMeta?.uid || k;
+                if (itemMeta) {
+                    copy.x = itemMeta.x;
+                    copy.y = itemMeta.y;
+                }
+                activePersisted[`${uid}::${k}`] = copy;
+                cleanSchedules[k] = copy;
+            }
+        }
+
+        try {
+            if (Object.keys(activePersisted).length > 0) {
+                localStorage.setItem(storageKey, JSON.stringify(activePersisted));
+            } else {
+                localStorage.removeItem(storageKey);
+            }
+        } catch (e) {}
+
+        if (SF.StorageManager) {
+            SF.StorageManager.set('sf-production-schedules', cleanSchedules);
+            SF.StorageManager.set('sf-ps-favorites', this.favorites);
+            SF.StorageManager.set('sf-shop-queues', this.shopQueues || {});
+        }
+    }
+
+    _log(msg) {
+        console.log(`[Scheduler] ${msg}`);
+    }
+
+    _getStock(itemId) {
+        const lm = this._uw().GF?.loginModel;
+        if (!lm || !itemId) return 0;
+        try {
+            if (typeof lm.getStorageQtyById === 'function') {
+                return Math.max(0, Number(lm.getStorageQtyById(Number(itemId))) || 0);
+            }
+        } catch (e) {}
+        return 0;
+    }
+
+    _getItemName(id, fallback = '') {
+        const uw = this._uw();
+        try {
+            if (uw.Config?.Store_GetName) {
+                const n = uw.Config.Store_GetName(Number(id));
+                if (n) return n;
+            }
+            if (uw.Config?.Store_GetItemData) {
+                const d = uw.Config.Store_GetItemData(Number(id));
+                if (d?.name) return d.name;
+            }
+        } catch (e) {}
+        return fallback || ('عنصر #' + id);
+    }
+
+    _getItemIcon(id) {
+        const uw = this._uw();
+        try {
+            const d = uw.Config?.Store_GetItemData?.(Number(id));
+            if (d?.url) {
+                return `https://farm-cdn-cf-two.centurygame.com/static/v3/resource/assets/Module/images_75/${d.url}.webp`;
+            }
+        } catch (e) {}
+        return '';
+    }
+
+    render() {
+        return `
+        <div class="sf-card" style="padding:18px;display:flex;flex-direction:column;height:100%;box-sizing:border-box;direction:rtl;">
+            <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                <button id="sf-ps-tab-machines" class="sf-btn" style="flex:1;min-width:110px;background:#3498db;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#fff;box-shadow:0 0 10px rgba(52,152,219,0.45);">⚙️ الآلات</button>
+                <button id="sf-ps-tab-animals" class="sf-btn" style="flex:1;min-width:110px;background:#333;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#bbb;">🐄 الحيوانات</button>
+                <button id="sf-ps-tab-shops" class="sf-btn" style="flex:1;min-width:130px;background:#333;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#bbb;">🛍️ جدولة المتاجر</button>
+            </div>
+
+            <div id="sf-ps-filter-bar" style="display:flex;gap:6px;margin-bottom:10px;background:#1a1a2e;padding:5px;border-radius:6px;border:1px solid #333;">
+                <button class="sf-ps-filter-btn sf-btn" data-filter="all" style="flex:1;background:#8e44ad;font-size:12px;padding:7px;border-radius:4px;color:#fff;font-weight:bold;">الكل</button>
+                <button class="sf-ps-filter-btn sf-btn" data-filter="running" style="flex:1;background:transparent;font-size:12px;padding:7px;border-radius:4px;color:#aaa;font-weight:bold;">🟢 تعمل حالياً</button>
+                <button class="sf-ps-filter-btn sf-btn" data-filter="idle" style="flex:1;background:transparent;font-size:12px;padding:7px;border-radius:4px;color:#aaa;font-weight:bold;">⚪ متوقفة</button>
+            </div>
+
+            <div id="sf-ps-view-machines" style="flex:1;display:flex;flex-direction:column;min-height:0;">
+                <input id="sf-ps-search-machine" type="text" placeholder="🔍 ابحث عن آلة أو منتج..." style="width:100%;box-sizing:border-box;padding:8px 12px;margin-bottom:8px;border-radius:6px;border:1px solid #444;background:#12121f;color:#fff;font-size:13px;">
+                <div id="sf-ps-machines-list" style="flex:1;overflow-y:auto;padding-right:4px;min-height:220px;"></div>
+            </div>
+
+            <div id="sf-ps-view-animals" style="flex:1;display:none;flex-direction:column;min-height:0;">
+                <input id="sf-ps-search-animal" type="text" placeholder="🔍 ابحث عن حيوان..." style="width:100%;box-sizing:border-box;padding:8px 12px;margin-bottom:8px;border-radius:6px;border:1px solid #444;background:#12121f;color:#fff;font-size:13px;">
+                <div id="sf-ps-animals-list" style="flex:1;overflow-y:auto;padding-right:4px;min-height:220px;"></div>
+            </div>
+
+            <div id="sf-ps-view-shops" style="flex:1;display:none;flex-direction:column;min-height:0;">
+                <div id="sf-ps-shops-host" style="flex:1;display:flex;flex-direction:column;overflow-y:auto;min-height:220px;"></div>
+            </div>
+
+            <div id="sf-ps-footer-actions" style="display:flex;gap:10px;margin-top:12px;">
+                <button id="sf-ps-start-all" class="sf-btn" style="flex:1;background:#27ae60;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#fff;">▶ تشغيل كل المجدول</button>
+                <button id="sf-ps-stop-all" class="sf-btn" style="flex:1;background:#c0392b;font-size:14px;padding:10px;border-radius:8px;font-weight:bold;color:#fff;">⏹ إيقاف الكل</button>
+            </div>
+        </div>`;
+    }
+
+    bindEvents() {
+        const c = this.container;
+        if (!c) return;
+
+        this._loadStorage();
+        this._syncItems();
+
+        const switchTab = (tab) => {
+            this.activeTab = tab;
+            const tabs = {
+                machines: c.querySelector('#sf-ps-tab-machines'),
+                animals: c.querySelector('#sf-ps-tab-animals'),
+                shops: c.querySelector('#sf-ps-tab-shops')
+            };
+            const views = {
+                machines: c.querySelector('#sf-ps-view-machines'),
+                animals: c.querySelector('#sf-ps-view-animals'),
+                shops: c.querySelector('#sf-ps-view-shops')
+            };
+            Object.entries(tabs).forEach(([k, btn]) => {
+                if (!btn) return;
+                if (k === tab) {
+                    btn.style.background = k === 'shops' ? 'linear-gradient(135deg,#e65100,#f57c00)' : '#3498db';
+                    btn.style.color = '#fff';
+                } else {
+                    btn.style.background = '#333';
+                    btn.style.color = '#bbb';
+                }
+            });
+            Object.entries(views).forEach(([k, v]) => {
+                if (v) v.style.display = k === tab ? 'flex' : 'none';
+            });
+            const fb = c.querySelector('#sf-ps-filter-bar');
+            const fa = c.querySelector('#sf-ps-footer-actions');
+            if (fb) fb.style.display = tab === 'shops' ? 'none' : 'flex';
+            if (fa) fa.style.display = tab === 'shops' ? 'none' : 'flex';
+            if (tab === 'shops') this._renderShops();
+        };
+        this._switchTab = switchTab;
+
+        c.querySelector('#sf-ps-tab-machines')?.addEventListener('click', () => switchTab('machines'));
+        c.querySelector('#sf-ps-tab-animals')?.addEventListener('click', () => switchTab('animals'));
+        c.querySelector('#sf-ps-tab-shops')?.addEventListener('click', () => switchTab('shops'));
+
+        c.querySelector('#sf-ps-search-machine')?.addEventListener('input', (e) => {
+            this.searchMachine = this._norm(e.target.value.trim());
+            this._renderMachines();
+        });
+        c.querySelector('#sf-ps-search-animal')?.addEventListener('input', (e) => {
+            this.searchAnimal = this._norm(e.target.value.trim());
+            this._renderAnimals();
+        });
+
+        c.querySelectorAll('.sf-ps-filter-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                c.querySelectorAll('.sf-ps-filter-btn').forEach(b => {
+                    b.style.background = 'transparent';
+                    b.style.color = '#aaa';
+                });
+                e.currentTarget.style.background = '#8e44ad';
+                e.currentTarget.style.color = '#fff';
+                this.activeFilter = e.currentTarget.dataset.filter || 'all';
+                this._renderMachines();
+                this._renderAnimals();
+            });
+        });
+
+        c.querySelector('#sf-ps-start-all')?.addEventListener('click', () => this._startAll());
+        c.querySelector('#sf-ps-stop-all')?.addEventListener('click', () => this._stopAll());
+
+        c.addEventListener('click', (e) => {
+            const tgt = e.target.closest('button, .sf-ps-fav-btn');
+            if (!tgt) return;
+            const key = tgt.dataset.key;
+            if (tgt.classList.contains('sf-ps-start-btn')) this._startOne(key);
+            else if (tgt.classList.contains('sf-ps-stop-btn')) this._stopOne(key);
+            else if (tgt.classList.contains('sf-ps-manage-btn')) { this.activeMachineKey = key; this._renderMachines(); }
+            else if (tgt.classList.contains('sf-ps-back-btn')) { this.activeMachineKey = null; this._renderMachines(); }
+            else if (tgt.classList.contains('sf-ps-fav-btn')) this._toggleFavorite(key);
+            else if (tgt.classList.contains('sf-ps-rmq')) this._removeFromQueue(key, parseInt(tgt.dataset.idx, 10));
+            else if (tgt.classList.contains('sf-ps-move-btn')) this._moveQueueItem(key, parseInt(tgt.dataset.idx, 10), parseInt(tgt.dataset.dir, 10));
+            else if (tgt.classList.contains('sf-ps-add-prod-btn')) {
+                const idx = parseInt(tgt.dataset.idx, 10);
+                const row = tgt.closest('.sf-ps-prod-item');
+                const qty = parseInt(row?.querySelector('.sf-ps-prod-qty')?.value, 10) || 0;
+                this._addToQueue(key, idx, qty);
+            } else if (tgt.classList.contains('sf-ps-animal-smart-btn')) {
+                const card = tgt.closest('.sf-ps-item-animal');
+                const cycles = parseInt(card?.querySelector('.sf-ps-cycles')?.value, 10) || 0;
+                this._startAnimal(key, cycles);
+            }
+        });
+
+        this._scheduleInit();
+    }
+
+    update() {
+        this._syncItems();
+        this._renderMachines();
+        this._renderAnimals();
+        if (Object.values(this.schedules).some(s => s?.running) || Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
+            this._startLoop();
+            this._kickRunningSchedules();
+        }
+    }
+
+    destroy() {
+        this._stopLoop();
+        for (const badge of this._canvasBadges.values()) {
+            try { if (badge?.parent) badge.parent.removeChild(badge); } catch (e) {}
+        }
+        this._canvasBadges.clear();
+        if (this.syncTimer) { clearInterval(this.syncTimer); this.syncTimer = null; }
+        if (this.autoInitTimer) { clearTimeout(this.autoInitTimer); this.autoInitTimer = null; }
+        if (this._shopTimer) { clearTimeout(this._shopTimer); this._shopTimer = null; }
+        if (this._eventDebounceTimers) {
+            for (const t of this._eventDebounceTimers.values()) clearTimeout(t);
+            this._eventDebounceTimers.clear();
+        }
+    }
+
+    _restoreOnFarmReady() {
+        const uw = this._uw();
+        if (uw.GF?.loginModel && (!uw.GF.loginModel.atMyHom || uw.GF.loginModel.isChangeSceneing)) return;
+        const dict = uw.GameGridData?.uidDictionary;
+        if (!dict || Object.keys(dict).length === 0) return;
+
+        const currentUid = this._getAccountUid();
+        if (!this._storageLoaded || this._loadedUid !== currentUid) {
+            this._loadStorage(true);
+        }
+
+        this._hookMapObjectAutoToggle();
+        this._hookNativeProductionEvents();
+        this._syncItems();
+        this._renderMachines();
+        this._renderAnimals();
+        this._syncCanvasBadges();
+        if (Object.values(this.schedules).some(s => s?.running) || Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
+            this._startLoop();
+            this._kickRunningSchedules();
+        }
+    }
+
+    _hookFarmLifecycle() {
+        const uw = this._uw();
+        const self = this;
+
+        if (!this._farmLifecycleHooked) {
+            const nc = uw.App?.NotificationCenter;
+            if (nc && typeof nc.addListener === 'function') {
+                this._farmLifecycleHooked = true;
+                const onSceneEvent = () => {
+                    queueMicrotask(() => self._restoreOnFarmReady());
+                };
+                const NC = uw.NotificationConst || {};
+                nc.addListener(NC.GAME_OBJECT_INIT_COMPLETE || 'gameObjectInitComplete', onSceneEvent, uw);
+                nc.addListener(NC.SCENE_CHANGE || 'SCENE_CHANGE', onSceneEvent, uw);
+                nc.addListener(NC.ENTER_GAME_SCENE || 'enterGameScene', onSceneEvent, uw);
+            }
+        }
+
+        try {
+            const lcCls = uw.LoginController || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginController'));
+            if (lcCls?.prototype && !lcCls.prototype.__sfPsLoadFarmHooked && typeof lcCls.prototype.onLoadFarmS2C === 'function') {
+                lcCls.prototype.__sfPsLoadFarmHooked = true;
+                const origOnLoadFarm = lcCls.prototype.onLoadFarmS2C;
+                lcCls.prototype.onLoadFarmS2C = function() {
+                    const res = origOnLoadFarm.apply(this, arguments);
+                    queueMicrotask(() => self._restoreOnFarmReady());
+                    return res;
+                };
+            }
+        } catch (e) {}
+
+        try {
+            const lmCls = uw.LoginModel || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginModel'));
+            if (lmCls?.prototype && !lmCls.prototype.__sfPsChangeSceneHooked && typeof lmCls.prototype.changeScene === 'function') {
+                lmCls.prototype.__sfPsChangeSceneHooked = true;
+                const origChangeScene = lmCls.prototype.changeScene;
+                lmCls.prototype.changeScene = function() {
+                    const res = origChangeScene.apply(this, arguments);
+                    queueMicrotask(() => self._restoreOnFarmReady());
+                    return res;
+                };
+            }
+        } catch (e) {}
+
+        try {
+            const gcCls = uw.GameController || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('GameController'));
+            if (gcCls?.prototype && !gcCls.prototype.__sfPsInitObjsHooked && typeof gcCls.prototype.initMapObjectsComplete === 'function') {
+                gcCls.prototype.__sfPsInitObjsHooked = true;
+                const origInitObjsComplete = gcCls.prototype.initMapObjectsComplete;
+                gcCls.prototype.initMapObjectsComplete = function() {
+                    const res = origInitObjsComplete.apply(this, arguments);
+                    queueMicrotask(() => self._restoreOnFarmReady());
+                    return res;
+                };
+            }
+        } catch (e) {}
+    }
+
+    _scheduleInit() {
+        if (this.autoInitTimer) {
+            clearTimeout(this.autoInitTimer);
+            this.autoInitTimer = null;
+        }
+        this._hookFarmLifecycle();
+        this._hookMapObjectAutoToggle();
+        this._hookNativeProductionEvents();
+        const uw = this._uw();
+        const dict = uw.GameGridData?.uidDictionary;
+        if (dict && Object.keys(dict).length > 0 && (!uw.GF?.loginModel || (uw.GF.loginModel.atMyHom && !uw.GF.loginModel.isChangeSceneing))) {
+            this._restoreOnFarmReady();
+            return;
+        }
+        if (typeof SF?.whenReady === 'function') {
+            if (!this._lifecycleWaiterRegistered) {
+                this._lifecycleWaiterRegistered = true;
+                SF.whenReady(() => {
+                    const u = this._uw();
+                    return Boolean(u.App?.NotificationCenter && u.App?.MessageCenter && (u.GameController?.prototype || u.GF?.gameController));
+                }, () => {
+                    this._lifecycleWaiterRegistered = false;
+                    this._hookFarmLifecycle();
+                    this._hookMapObjectAutoToggle();
+                    this._hookNativeProductionEvents();
+                });
+            }
+            if (!this._initWaiterRegistered) {
+                this._initWaiterRegistered = true;
+                SF.whenReady(() => {
+                    const u = this._uw();
+                    const d = u.GameGridData?.uidDictionary;
+                    return Boolean(
+                        d && Object.keys(d).length > 0 &&
+                        u.GF?.gameController &&
+                        u.GF?.loginModel?.atMyHom &&
+                        !u.GF?.loginModel?.isChangeSceneing
+                    );
+                }, () => {
+                    this._initWaiterRegistered = false;
+                    this._scheduleInit();
+                });
+            }
+        }
+    }
+
+    _triggerKeyDebounced(key, delay = 80) {
+        if (!key || !this.schedules[key]?.running) return;
+        const prev = this._eventDebounceTimers.get(key);
+        if (prev) clearTimeout(prev);
+        const timer = setTimeout(() => {
+            this._eventDebounceTimers.delete(key);
+            this._processItem(key);
+        }, delay);
+        this._eventDebounceTimers.set(key, timer);
+    }
+
+    _kickRunningSchedules() {
+        const uw = this._uw();
+        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
+        for (const key of Object.keys(this.schedules)) {
+            if (this.schedules[key]?.running) {
+                this._triggerKeyDebounced(key, 50);
+            }
+        }
+        if (Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
+            this._processShops();
+        }
+    }
+
+    _onEntityMoved(target) {
+        try {
+            const movedList = [];
+            if (Array.isArray(target)) {
+                target.forEach(m => { if (m) movedList.push(m); });
+            } else if (target?.Trees && Array.isArray(target.Trees)) {
+                target.Trees.forEach(m => { if (m) movedList.push(m); });
+            } else if (target) {
+                movedList.push(target);
+            }
+
+            this._syncItems();
+            this._syncCanvasBadges();
+            this._save();
+
+            for (const mo of movedList) {
+                if (!mo || mo.isDestroyed) continue;
+                const key = this._getMoKey(mo);
+                const sched = this.schedules[key];
+                if (sched?.running) {
+                    if (sched.__timer) {
+                        clearTimeout(sched.__timer);
+                        sched.__timer = null;
+                    }
+                    sched.__lastFeed = 0;
+                    sched.__lastRefill = 0;
+                    this._startLoop();
+                    this._triggerKeyDebounced(key, 60);
+                }
+            }
+        } catch (e) {}
+    }
+
+    _hookNativeProductionEvents() {
+        const uw = this._uw();
+        const self = this;
+
+        const hookProtoMethod = (proto, methodName) => {
+            if (!proto || typeof proto[methodName] !== 'function' || proto[methodName].__sfPsEventHooked) return;
+            const orig = proto[methodName];
+            const wrapped = function() {
+                const res = orig.apply(this, arguments);
+                try {
+                    if (this && !this.isDestroyed) {
+                        const key = self._getMoKey(this);
+                        if (self.schedules[key]?.running) {
+                            self._triggerKeyDebounced(key, 80);
+                        }
+                    }
+                } catch (e) {}
+                return res;
+            };
+            wrapped.__sfPsEventHooked = true;
+            proto[methodName] = wrapped;
+        };
+
+        const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
+        if (machineCls?.prototype) {
+            hookProtoMethod(machineCls.prototype, 'onProduction');
+            hookProtoMethod(machineCls.prototype, 'onProductComplete');
+            hookProtoMethod(machineCls.prototype, 'collect');
+            hookProtoMethod(machineCls.prototype, 'refill');
+            hookProtoMethod(machineCls.prototype, 'update');
+        }
+        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
+        if (animalCls?.prototype) {
+            hookProtoMethod(animalCls.prototype, 'onProduction');
+            hookProtoMethod(animalCls.prototype, 'onProductComplete');
+            hookProtoMethod(animalCls.prototype, 'collect');
+            hookProtoMethod(animalCls.prototype, 'feed');
+            hookProtoMethod(animalCls.prototype, 'update');
+        }
+
+        const gc = uw.GF?.gameController;
+        const gcProto = gc ? Object.getPrototypeOf(gc) : (uw.GameController?.prototype || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('GameController')?.prototype));
+        if (gcProto) {
+            ['_moveMapObject', 'moveMapObject'].forEach(fnName => {
+                if (typeof gcProto[fnName] === 'function' && !gcProto[fnName].__sfPsMoveHooked) {
+                    const origMove = gcProto[fnName];
+                    const wrappedMove = function(target) {
+                        const res = origMove.apply(this, arguments);
+                        try {
+                            queueMicrotask(() => self._onEntityMoved(target));
+                        } catch (e) {}
+                        return res;
+                    };
+                    wrappedMove.__sfPsMoveHooked = true;
+                    gcProto[fnName] = wrappedMove;
+                }
+            });
+        }
+
+        const handleS2C = (url, data, sent) => {
+            const activeKeys = Object.keys(self.schedules || {}).filter(k => self.schedules[k]?.running);
+            const hasActiveShop = Object.values(self.shopQueues || {}).some(sq => sq?.running);
+            if (activeKeys.length === 0 && !hasActiveShop) return;
+            const u = String(url || '');
+            const queueMethods = (u.includes('execute_batch') && Array.isArray(sent?.queue))
+                ? sent.queue.map(q => String(q?.method || ''))
+                : [];
+            const isStructureEvent = queueMethods.some(m => m.includes('move_object') || m.includes('buy_object') || m.includes('sell_object')) ||
+                u.includes('buy_object') || u.includes('move_object') || u.includes('sell_object') || u.includes('retrieve_data') || u.includes('load_farm');
+            if (isStructureEvent) {
+                setTimeout(() => {
+                    self._syncItems();
+                    self._syncCanvasBadges();
+                    self._kickRunningSchedules();
+                }, 120);
+                return;
+            }
+            const hasUpdates = Array.isArray(data?.objects_to_update) && data.objects_to_update.length > 0;
+            const isProdEvent = hasUpdates ||
+                queueMethods.some(m => m.includes('collect_product') || m.includes('feed_object') || m.includes('refill_object') || m.includes('speed_up') || m.includes('save_selected_material')) ||
+                u.includes('collect_product') || u.includes('feed_object') || u.includes('refill_object') || u.includes('speed_up');
+            if (!isProdEvent) return;
+            setTimeout(() => {
+                const targeted = new Set();
+                if (hasUpdates && uw.GameGridData?.getMOByUniqueId) {
+                    for (const upd of data.objects_to_update) {
+                        if (!upd?.unique_id) continue;
+                        const mo = uw.GameGridData.getMOByUniqueId(upd.unique_id);
+                        if (mo && !mo.isDestroyed) {
+                            const k = self._getMoKey(mo);
+                            if (self.schedules[k]?.running) targeted.add(k);
+                        }
+                    }
+                }
+                const keysToCheck = targeted.size > 0 ? Array.from(targeted) : activeKeys;
+                for (const k of keysToCheck) {
+                    self._triggerKeyDebounced(k, 60);
+                }
+            }, 80);
+        };
+
+        try {
+            const lpCls = uw.LoginProxy || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginProxy'));
+            if (lpCls?.prototype && typeof lpCls.prototype.dealHttpSuccess === 'function' && !lpCls.prototype.dealHttpSuccess.__sfPsHooked) {
+                const origDeal = lpCls.prototype.dealHttpSuccess;
+                lpCls.prototype.dealHttpSuccess = function(url, data, sent) {
+                    const res = origDeal.apply(this, arguments);
+                    try { handleS2C(url, data, sent); } catch (e) {}
+                    return res;
+                };
+                lpCls.prototype.dealHttpSuccess.__sfPsHooked = true;
+            }
+        } catch (e) {}
+
+        if (!this._nativeEventsHooked) {
+            const mc = uw.App?.MessageCenter;
+            if (mc && typeof mc.addListener === 'function') {
+                this._nativeEventsHooked = true;
+                try {
+                    mc.addListener('HTTP_SUCCESS', (url, data, sent) => {
+                        try { handleS2C(url, data, sent); } catch (e) {}
+                    }, uw);
+                } catch (e) {}
+            }
+        }
+    }
+
+    _hookMapObjectAutoToggle() {
+        const uw = this._uw();
+        const gc = uw.GF?.gameController;
+        const proto = gc ? Object.getPrototypeOf(gc) : uw.GameController?.prototype;
+        const self = this;
+
+        const wrapToggle = (origFn) => {
+            if (typeof origFn !== 'function' || origFn.__sfUnifiedAutoHooked) return origFn;
+            const wrapped = function(mo) {
+                try {
+                    if (mo && !mo.isDestroyed) {
+                        self._syncItems();
+                        const key = self._getMoKey(mo);
+                        const item = self.items.find(i => i.key === key);
+                        if (item) {
+                            const sched = self.schedules[key];
+                            if (sched?.running) {
+                                self._stopOne(key);
+                                if (typeof uw.toast === 'function') uw.toast(`⏹ تم إيقاف تشغيل ${self._getItemName(mo.id)}`);
+                                return;
+                            }
+                            self._showAutoQuantityModal(mo);
+                            return;
+                        }
+                    }
+                } catch (e) {}
+                return origFn.apply(this, arguments);
+            };
+            wrapped.__sfUnifiedAutoHooked = true;
+            return wrapped;
+        };
+
+        if (proto && typeof proto.mapObjectToggleAutomation === 'function' && !proto.mapObjectToggleAutomation.__sfUnifiedAutoHooked) {
+            proto.mapObjectToggleAutomation = wrapToggle(proto.mapObjectToggleAutomation);
+        }
+        const msgKey = uw.GameConst?.MAPOBJECT_TOGGLE_AUTOMATION;
+        if (gc?._messages && msgKey && Array.isArray(gc._messages[msgKey]) && typeof gc._messages[msgKey][0] === 'function' && !gc._messages[msgKey][0].__sfUnifiedAutoHooked) {
+            gc._messages[msgKey][0] = wrapToggle(gc._messages[msgKey][0]);
+        }
+
+        // ربط أتمتة الموائل (CircleOfAnimals / CircleOfMachines / BeeHouse) بنفس نافذة تحديد العدد
+        [uw.GF?.beeHouseController, uw.GF?.circleOfAnimalsController, uw.GF?.circleOfMachinesController].forEach(ctrl => {
+            if (!ctrl) return;
+            const cProto = Object.getPrototypeOf(ctrl);
+            if (cProto && typeof cProto.onAutoMakeOnOff === 'function' && !cProto.onAutoMakeOnOff.__sfHouseAutoHooked) {
+                const origHouseAuto = cProto.onAutoMakeOnOff;
+                const houseWrapped = function(slotItem, enable) {
+                    if (!enable || !slotItem) {
+                        return origHouseAuto.apply(this, arguments);
+                    }
+                    const ctx = this;
+                    const args = arguments;
+                    self._showHouseQuantityModal(slotItem, () => origHouseAuto.apply(ctx, args));
+                };
+                houseWrapped.__sfHouseAutoHooked = true;
+                cProto.onAutoMakeOnOff = houseWrapped;
+            }
+        });
+
+        const icot = uw.InviteCollectableObjectTool?.prototype;
+        if (icot && typeof icot.show_tip === 'function' && !icot.show_tip.__sfSafeTipHooked) {
+            const origShowTip = icot.show_tip;
+            const safeTip = function() {
+                const obj = this.inviteCollectableObject;
+                if (!obj || obj.isDestroyed || !obj.serverData) {
+                    if (typeof this.stop_timer === 'function') this.stop_timer();
+                    return;
+                }
+                return origShowTip.apply(this, arguments);
+            };
+            safeTip.__sfSafeTipHooked = true;
+            icot.show_tip = safeTip;
+        }
+    }
+
+    _showHouseQuantityModal(slotItem, onConfirmNative) {
+        const uw = this._uw();
+        const old = document.getElementById('sf-ps-auto-modal');
+        if (old) old.remove();
+        const itemName = this._getItemName(slotItem.id, 'عنصر الموئل');
+        const modal = document.createElement('div');
+        modal.id = 'sf-ps-auto-modal';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:2200000;background:rgba(15,20,28,0.94);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Alexandria,Cairo,Tahoma,sans-serif;';
+        modal.innerHTML = `
+            <div style="width:92%;max-width:360px;background:rgba(255,253,247,0.98);border:1.5px solid rgba(255,255,255,0.65);border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,0.35);overflow:hidden;">
+                <div style="background:linear-gradient(135deg,#7c2d12,#9a3412);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+                    <strong style="font-size:14px;">🏡 جدولة داخل الموئل: ${itemName}</strong>
+                    <button id="sf-am-close" style="background:#ffded1;color:#b71c1c;border:none;border-radius:8px;width:28px;height:24px;font-weight:bold;cursor:pointer;">✕</button>
+                </div>
+                <div style="padding:16px;display:flex;flex-direction:column;gap:12px;color:#4e342e;">
+                    <div>
+                        <label style="display:block;font-size:12px;font-weight:bold;margin-bottom:5px;">كم عدد الدورات المطلوب تشغيلها؟ (0 = مستمر)</label>
+                        <input id="sf-am-qty" type="number" min="0" value="5" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1.5px solid #d97706;background:#fff;font-size:15px;font-weight:bold;text-align:center;color:#7c2d12;">
+                        <div style="display:flex;gap:6px;margin-top:8px;justify-content:center;">
+                            ${[1, 5, 10, 20, 50, 0].map(n => `<button type="button" class="sf-am-qbtn" data-q="${n}" style="padding:5px 10px;border-radius:8px;border:1px solid #d7ccc8;background:#fff8e7;color:#7c2d12;font-weight:bold;cursor:pointer;font-size:12px;">${n === 0 ? '∞' : n}</button>`).join('')}
+                        </div>
+                    </div>
+                    <div style="font-size:11px;color:#15803d;font-weight:bold;text-align:center;background:#f0fdf4;padding:6px;border-radius:8px;border:1px solid #bbf7d0;">
+                        ✅ تشغيل آمن بدون خصم أي نقاط تشغيل تلقائي (Zero-OP)
+                    </div>
+                    <button id="sf-am-run" style="padding:10px;border:none;border-radius:10px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">▶ تفعيل الجدولة</button>
+                </div>
+            </div>`;
+        (document.body || document.documentElement).appendChild(modal);
+        modal.querySelector('#sf-am-close').onclick = () => modal.remove();
+        modal.querySelectorAll('.sf-am-qbtn').forEach(b => { b.onclick = () => { modal.querySelector('#sf-am-qty').value = b.dataset.q; }; });
+        modal.querySelector('#sf-am-run').onclick = () => {
+            const qty = Math.max(0, parseInt(modal.querySelector('#sf-am-qty').value, 10) || 0);
+            modal.remove();
+            if (typeof onConfirmNative === 'function') onConfirmNative();
+            if (typeof uw.toast === 'function') uw.toast(`✅ تم تفعيل جدولة ${itemName} (${qty === 0 ? 'مستمر' : qty + 'x'}) بدون خصم OP`);
+        };
+    }
+
+    _showAutoQuantityModal(mo) {
+        const uw = this._uw();
+        this._syncItems();
+        const sd = mo.serverData || {};
+        const key = this._getMoKey(mo);
+        const item = this.items.find(i => i.key === key);
+        if (!item) return;
+
+        const old = document.getElementById('sf-ps-auto-modal');
+        if (old) old.remove();
+
+        const isMachine = item.type === 'Machine';
+        const curSel = parseInt(sd.selected_raw_material, 10) || 0;
+        const prodOpts = isMachine && item.products.length > 0
+            ? item.products.map(p => `<option value="${p.index}" ${p.index === curSel ? 'selected' : ''}>${p.name} (المخزون: ${this._getStock(p.productId)})</option>`).join('')
+            : '';
+
+        const modal = document.createElement('div');
+        modal.id = 'sf-ps-auto-modal';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:2200000;background:rgba(15,20,28,0.94);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Alexandria,Cairo,Tahoma,sans-serif;';
+        modal.innerHTML = `
+            <div style="width:92%;max-width:380px;background:rgba(255,253,247,0.98);border:1.5px solid rgba(255,255,255,0.65);border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,0.35);overflow:hidden;">
+                <div style="background:linear-gradient(135deg,#7c2d12,#9a3412);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+                    <strong style="font-size:14px;">⚙️ جدولة: ${item.name}</strong>
+                    <button id="sf-am-close" style="background:#ffded1;color:#b71c1c;border:none;border-radius:8px;width:28px;height:24px;font-weight:bold;cursor:pointer;">✕</button>
+                </div>
+                <div style="padding:16px;display:flex;flex-direction:column;gap:12px;color:#4e342e;">
+                    ${isMachine && prodOpts ? `
+                        <div>
+                            <label style="display:block;font-size:12px;font-weight:bold;margin-bottom:5px;">اختر المنتج:</label>
+                            <select id="sf-am-prod" style="width:100%;padding:8px;border-radius:8px;border:1px solid #d7ccc8;background:#fff;font-size:13px;font-weight:bold;color:#4e342e;">${prodOpts}</select>
+                            <div id="sf-am-mat-info" style="margin-top:6px;font-size:11.5px;background:#fff8e7;border:1px solid #fde68a;border-radius:8px;padding:6px 8px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;"></div>
+                        </div>
+                    ` : ''}
+                    <div>
+                        <label style="display:block;font-size:12px;font-weight:bold;margin-bottom:5px;">${isMachine ? 'كم عدد المنتجات المطلوب إنتاجها؟ (0 = مستمر)' : 'كم عدد الدورات المطلوب تشغيلها؟ (0 = مستمر)'}</label>
+                        <input id="sf-am-qty" type="number" min="0" value="5" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1.5px solid #d97706;background:#fff;font-size:15px;font-weight:bold;text-align:center;color:#7c2d12;">
+                        <div style="display:flex;gap:6px;margin-top:8px;justify-content:center;">
+                            ${[1, 5, 10, 20, 50, 0].map(n => `<button type="button" class="sf-am-qbtn" data-q="${n}" style="padding:5px 10px;border-radius:8px;border:1px solid #d7ccc8;background:#fff8e7;color:#7c2d12;font-weight:bold;cursor:pointer;font-size:12px;">${n === 0 ? '∞' : n}</button>`).join('')}
+                        </div>
+                    </div>
+                    <div style="font-size:11px;color:#15803d;font-weight:bold;text-align:center;background:#f0fdf4;padding:6px;border-radius:8px;border:1px solid #bbf7d0;">
+                        ✅ تشغيل آمن بدون خصم أي نقاط تشغيل تلقائي (Zero-OP)
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <button id="sf-am-run" style="flex:2;padding:10px;border:none;border-radius:10px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">▶ ابدأ الجدولة</button>
+                        <button id="sf-am-open-tab" style="flex:1;padding:10px;border:none;border-radius:10px;background:#334155;color:#fff;font-weight:bold;font-size:12px;cursor:pointer;">📋 الجدول</button>
+                    </div>
+                </div>
+            </div>`;
+        (document.body || document.documentElement).appendChild(modal);
+
+        const updateMatInfo = () => {
+            const box = modal.querySelector('#sf-am-mat-info');
+            const sel = modal.querySelector('#sf-am-prod');
+            if (!box || !sel) return;
+            const p = item.products.find(x => x.index === parseInt(sel.value, 10));
+            if (!p) { box.innerHTML = ''; return; }
+            const prodStock = this._getStock(p.productId);
+            const matsHtml = (p.reqMats || []).map(rm => {
+                const st = this._getStock(rm.id);
+                const ok = st >= (rm.qty || 1);
+                return `<span style="color:${ok ? '#15803d' : '#dc2626'};font-weight:bold;">${this._getItemName(rm.id)}: ${st}/${rm.qty || 1}</span> <button type="button" class="sf-am-craft-src" data-itemid="${rm.id}" style="padding:2px 6px;border:none;border-radius:5px;background:#0284c7;color:#fff;font-size:10px;cursor:pointer;">🏭 إحضار/تصنيع</button>`;
+            }).join(' • ');
+            box.innerHTML = `<span>📦 لديك: <b>${prodStock}</b></span><div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${matsHtml}</div>`;
+            box.querySelectorAll('.sf-am-craft-src').forEach(btn => {
+                btn.onclick = () => { modal.remove(); this._openQuickCraftOrSource(Number(btn.dataset.itemid)); };
+            });
+        };
+        modal.querySelector('#sf-am-prod')?.addEventListener('change', updateMatInfo);
+        updateMatInfo();
+
+        modal.querySelector('#sf-am-close').onclick = () => modal.remove();
+        modal.querySelectorAll('.sf-am-qbtn').forEach(b => {
+            b.onclick = () => { modal.querySelector('#sf-am-qty').value = b.dataset.q; };
+        });
+        modal.querySelector('#sf-am-run').onclick = () => {
+            const qty = Math.max(0, parseInt(modal.querySelector('#sf-am-qty').value, 10) || 0);
+            if (isMachine) {
+                const prodIdx = parseInt(modal.querySelector('#sf-am-prod')?.value, 10) || 0;
+                const sched = this.schedules[key];
+                if (sched) {
+                    sched.queue = [];
+                    this._addToQueue(key, prodIdx, qty);
+                    this._startOne(key);
+                }
+            } else {
+                this._startAnimal(key, qty);
+            }
+            modal.remove();
+            if (typeof uw.toast === 'function') uw.toast(`✅ بدأت جدولة ${item.name} (${qty === 0 ? 'مستمر' : qty + 'x'}) بدون خصم OP`);
+        };
+        modal.querySelector('#sf-am-open-tab').onclick = () => {
+            modal.remove();
+            if (uw.SF?.ui?.showTab) uw.SF.ui.showTab('production_scheduler');
+            else if (uw.SF?.ui?.toggle) uw.SF.ui.toggle(true);
+        };
+    }
+
+    _extractMachineProducts(mo) {
+        const uw = this._uw();
+        const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
+        const products = [];
+        const rawList = Array.isArray(cfg.product) ? cfg.product : (cfg.product ? [cfg.product] : []);
+        const rawMats = Array.isArray(cfg.raw_material) ? cfg.raw_material : (cfg.raw_material ? [cfg.raw_material] : []);
+
+        for (let i = 0; i < rawList.length; i++) {
+            const pEntry = rawList[i];
+            const prodId = Number(typeof pEntry === 'object' ? (pEntry.id || pEntry.product) : pEntry);
+            if (!prodId) continue;
+
+            let reqMats = [];
+            if (Array.isArray(rawMats[0])) {
+                const slot1Mat = Number(rawMats[0][i]?.id || rawMats[0][i] || 0);
+                if (slot1Mat > 0) reqMats.push({ id: slot1Mat, qty: 1 });
+                for (let s = 1; s < rawMats.length; s++) {
+                    const extra = rawMats[s];
+                    const extraId = Number(extra?.id || extra || 0);
+                    if (extraId > 0) reqMats.push({ id: extraId, qty: Number(extra?.qty || 1) });
+                }
+            } else {
+                const matEntry = rawMats[i] ?? rawMats[0];
+                if (Array.isArray(matEntry)) {
+                    reqMats = matEntry.map(m => ({ id: Number(m.id || m), qty: Number(m.qty || 1) })).filter(m => m.id > 0);
+                } else if (matEntry && typeof matEntry === 'object') {
+                    reqMats = [{ id: Number(matEntry.id || 0), qty: Number(matEntry.qty || 1) }].filter(m => m.id > 0);
+                } else if (Number(matEntry) > 0) {
+                    reqMats = [{ id: Number(matEntry), qty: 1 }];
+                }
+            }
+
+            products.push({
+                index: i,
+                productId: prodId,
+                rawMaterialId: reqMats[0]?.id || 0,
+                reqMats,
+                name: this._getItemName(prodId),
+                icon: this._getItemIcon(prodId)
+            });
+        }
+        return products;
+    }
+
+    _syncItems() {
+        const uw = this._uw();
+        if (uw.GF?.loginModel && (!uw.GF.loginModel.atMyHom || uw.GF.loginModel.isChangeSceneing)) return;
+        const currentUid = this._getAccountUid();
+        if (!this._storageLoaded || this._loadedUid !== currentUid) {
+            this._loadStorage(true);
+        }
+        const dict = uw.GameGridData?.uidDictionary;
+        if (!dict) return;
+
+        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
+        const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
+        const nextItems = [];
+        const activeMatchedKeys = new Set();
+        for (const uid of Object.keys(dict)) {
+            const mo = dict[uid];
+            if (!mo || mo.isDestroyed) continue;
+            const sd = mo.serverData || {};
+            const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
+            const cfgType = String(cfg.type || '').toLowerCase();
+            const isAnimal = (animalCls && mo instanceof animalCls) || cfgType === 'animals' || cfgType === 'ancientanimals' || cfgType === 'animal';
+            const isMachine = !isAnimal && ((machineCls && mo instanceof machineCls) || cfgType === 'machine' || Array.isArray(cfg.product));
+            if (!isMachine && !isAnimal) continue;
+
+            const cfgId = Number(mo.id || cfg.id || 0);
+            const x = Number(sd.x ?? mo.grid_x ?? 0);
+            const y = Number(sd.y ?? mo.grid_y ?? 0);
+            const persistentObjId = sd.objectId ?? sd.uid ?? sd.wid ?? sd.guid ?? '';
+            const key = this._getMoKey(mo);
+            const sdTrackedKey = sd.__sfPsKey;
+            const oldKey = (sdTrackedKey && this.schedules[sdTrackedKey]) ? sdTrackedKey : this._uidToKey.get(uid);
+
+            if (oldKey && oldKey !== key && this.schedules[oldKey] && Number(this.schedules[oldKey].id || cfgId) === cfgId) {
+                this.schedules[key] = this.schedules[oldKey];
+                delete this.schedules[oldKey];
+                if (this.favorites[oldKey]) {
+                    this.favorites[key] = true;
+                    delete this.favorites[oldKey];
+                }
+                const oldBadge = this._canvasBadges.get(oldKey);
+                if (oldBadge) {
+                    this._canvasBadges.set(key, oldBadge);
+                    this._canvasBadges.delete(oldKey);
+                }
+                if (this.activeMachineKey === oldKey) this.activeMachineKey = key;
+                this._save();
+            } else if (!this.schedules[key]) {
+                // استعادة الجدولة المحفوظة بعد إعادة تحميل المشهد عبر objectId أو الإحداثيات المحفوظة
+                const legacyCoordKey = `${cfgId}_${x}_${y}`;
+                let matchedKey = null;
+                if (this.schedules[legacyCoordKey] && !activeMatchedKeys.has(legacyCoordKey)) {
+                    matchedKey = legacyCoordKey;
+                } else {
+                    for (const candKey of Object.keys(this.schedules)) {
+                        if (activeMatchedKeys.has(candKey)) continue;
+                        const s = this.schedules[candKey];
+                        if (!s || typeof s !== 'object') continue;
+                        if (persistentObjId && s.objectId && String(s.objectId) === String(persistentObjId) && Number(s.id || cfgId) === cfgId) {
+                            matchedKey = candKey;
+                            break;
+                        }
+                        if (Number(s.id) === cfgId && Number(s.x) === x && Number(s.y) === y) {
+                            matchedKey = candKey;
+                            break;
+                        }
+                    }
+                }
+                if (matchedKey && matchedKey !== key) {
+                    this.schedules[key] = this.schedules[matchedKey];
+                    delete this.schedules[matchedKey];
+                    if (this.favorites[matchedKey]) {
+                        this.favorites[key] = true;
+                        delete this.favorites[matchedKey];
+                    }
+                    if (this.activeMachineKey === matchedKey) this.activeMachineKey = key;
+                }
+            }
+
+            if (sd && typeof sd === 'object') {
+                try {
+                    Object.defineProperty(sd, '__sfPsKey', { value: key, writable: true, configurable: true, enumerable: false });
+                } catch (e) {}
+            }
+            activeMatchedKeys.add(key);
+            this._uidToKey.set(uid, key);
+
+            const products = isMachine ? this._extractMachineProducts(mo) : [];
+            nextItems.push({
+                key,
+                uid,
+                objectId: persistentObjId || key,
+                serverData: sd,
+                id: cfgId,
+                x,
+                y,
+                type: isMachine ? 'Machine' : 'Animal',
+                name: this._getItemName(mo.id || cfg.id, cfg.name),
+                icon: this._getItemIcon(mo.id || cfg.id),
+                products
+            });
+
+            if (!this.schedules[key]) {
+                this.schedules[key] = isMachine
+                    ? { running: false, queue: [], currentQueueIdx: 0, error: null }
+                    : { running: false, targetCycles: 0, completedCycles: 0, error: null };
+            }
+            this.schedules[key].key = key;
+            this.schedules[key].x = x;
+            this.schedules[key].y = y;
+            this.schedules[key].id = cfgId;
+            if (persistentObjId) this.schedules[key].objectId = persistentObjId;
+        }
+        this.items = nextItems;
+        this._hookMapObjectAutoToggle();
+        if (this._canvasBadges.size > 0 || Object.values(this.schedules).some(s => s?.running)) {
+            this._syncCanvasBadges();
+        }
+    }
+
+    _getFreshMO(item) {
+        const dict = this._uw().GameGridData?.uidDictionary;
+        if (!dict) return null;
+        if (item.uid && dict[item.uid] && !dict[item.uid].isDestroyed) {
+            const cur = dict[item.uid];
+            const csd = cur.serverData || {};
+            const sameServerRef = !item.serverData || csd === item.serverData;
+            if (sameServerRef && Number(cur.id || cur.configData?.id || 0) === Number(item.id)) {
+                item.x = Number(csd.x ?? cur.grid_x ?? item.x);
+                item.y = Number(csd.y ?? cur.grid_y ?? item.y);
+                return cur;
+            }
+        }
+        for (const uid of Object.keys(dict)) {
+            const mo = dict[uid];
+            if (!mo || mo.isDestroyed) continue;
+            const sd = mo.serverData || {};
+            const keyMatch = item.key && this._getMoKey(mo) === item.key;
+            const sdMatch = item.serverData && sd === item.serverData;
+            const coordMatch = Number(mo.id) === item.id && Number(sd.x ?? mo.grid_x) === item.x && Number(sd.y ?? mo.grid_y) === item.y;
+            if (keyMatch || sdMatch || coordMatch) {
+                item.uid = uid;
+                item.serverData = sd;
+                item.x = Number(sd.x ?? mo.grid_x ?? item.x);
+                item.y = Number(sd.y ?? mo.grid_y ?? item.y);
+                return mo;
+            }
+        }
+        return null;
+    }
+
+    _toggleFavorite(key) {
+        if (this.favorites[key]) delete this.favorites[key];
+        else this.favorites[key] = true;
+        this._save();
+        this._renderMachines();
+        this._renderAnimals();
+    }
+
+    _recalcIdx(sched) {
+        if (!Array.isArray(sched.queue) || sched.queue.length === 0) {
+            sched.currentQueueIdx = 0;
+            return;
+        }
+        const idx = sched.queue.findIndex(q => q.target === 0 || q.done < q.target);
+        sched.currentQueueIdx = idx >= 0 ? idx : sched.queue.length;
+    }
+
+    _addToQueue(key, prodIdx, target) {
+        const item = this.items.find(i => i.key === key);
+        const sched = this.schedules[key];
+        if (!item || !sched) return;
+        const prod = item.products.find(p => p.index === prodIdx);
+        if (!prod) return;
+        sched.queue.push({
+            productIndex: prod.index,
+            productId: prod.productId,
+            rawMaterialId: prod.rawMaterialId,
+            name: prod.name,
+            target: Math.max(0, Number(target) || 0),
+            done: 0
+        });
+        this._recalcIdx(sched);
+        this._save();
+        this._renderMachines();
+    }
+
+    _removeFromQueue(key, idx) {
+        const sched = this.schedules[key];
+        if (!sched?.queue) return;
+        sched.queue.splice(idx, 1);
+        this._recalcIdx(sched);
+        if (sched.queue.length === 0 || sched.currentQueueIdx >= sched.queue.length) {
+            sched.running = false;
+            if (sched.__timer) { clearTimeout(sched.__timer); sched.__timer = null; }
+        }
+        this._save();
+        this._renderMachines();
+        this._syncCanvasBadges();
+    }
+
+    _moveQueueItem(key, idx, dir) {
+        const sched = this.schedules[key];
+        if (!sched?.queue) return;
+        const to = idx + dir;
+        if (to < 0 || to >= sched.queue.length) return;
+        const [moved] = sched.queue.splice(idx, 1);
+        sched.queue.splice(to, 0, moved);
+        this._recalcIdx(sched);
+        this._save();
+        this._renderMachines();
+    }
+
+    _startOne(key) {
+        const sched = this.schedules[key];
+        if (!sched) return;
+        sched.running = true;
+        sched.error = null;
+        if (sched.__timer) {
+            clearTimeout(sched.__timer);
+            sched.__timer = null;
+        }
+        this._save();
+        this._startLoop();
+        this._processItem(key);
+        this._renderMachines();
+        this._renderAnimals();
+        this._syncCanvasBadges();
+    }
+
+    _stopOne(key) {
+        const sched = this.schedules[key];
+        if (!sched) return;
+        sched.running = false;
+        if (sched.__timer) { clearTimeout(sched.__timer); sched.__timer = null; }
+        this._save();
+        this._renderMachines();
+        this._renderAnimals();
+        this._syncCanvasBadges();
+    }
+
+    _startAnimal(key, cycles) {
+        const sched = this.schedules[key];
+        if (!sched) return;
+        sched.targetCycles = Math.max(0, Number(cycles) || 0);
+        sched.completedCycles = 0;
+        this._startOne(key);
+    }
+
+    _startAll() {
+        let started = false;
+        const startedKeys = [];
+        for (const item of this.items) {
+            const s = this.schedules[item.key];
+            if (!s) continue;
+            if (item.type === 'Machine' && s.queue?.length > 0) {
+                s.running = true;
+                s.error = null;
+                started = true;
+                startedKeys.push(item.key);
+            } else if (item.type === 'Animal' && s.targetCycles >= 0 && this.favorites[item.key]) {
+                s.running = true;
+                s.error = null;
+                started = true;
+                startedKeys.push(item.key);
+            }
+        }
+        if (started) {
+            this._save();
+            this._startLoop();
+            for (const k of startedKeys) this._triggerKeyDebounced(k, 40);
+            this._renderMachines();
+            this._renderAnimals();
+            this._syncCanvasBadges();
+        }
+    }
+
+    _stopAll() {
+        Object.keys(this.schedules).forEach(k => {
+            this.schedules[k].running = false;
+            if (this.schedules[k].__timer) {
+                clearTimeout(this.schedules[k].__timer);
+                this.schedules[k].__timer = null;
+            }
+        });
+        this._stopLoop();
+        this._save();
+        this._renderMachines();
+        this._renderAnimals();
+        this._syncCanvasBadges();
+    }
+
+    _startLoop() {
+        // Event-driven: native Machine/Animal hooks + per-item remain timers drive execution.
+        // Shops use a dedicated one-shot cooldown timer inside _processShops().
+        this._hookNativeProductionEvents();
+        if (Object.values(this.shopQueues || {}).some(sq => sq?.running)) {
+            this._processShops();
+        }
+    }
+
+    _stopLoop() {
+        if (this.loopTimer) {
+            clearInterval(this.loopTimer);
+            this.loopTimer = null;
+        }
+        if (this._shopTimer) {
+            clearTimeout(this._shopTimer);
+            this._shopTimer = null;
+        }
+        if (this._eventDebounceTimers) {
+            for (const t of this._eventDebounceTimers.values()) clearTimeout(t);
+            this._eventDebounceTimers.clear();
+        }
+        this._checkBusy = false;
+    }
+
+    _getRemainingLabel(item, sched) {
+        if (!sched || !sched.running) return null;
+        if (item.type === 'Machine') {
+            const qList = Array.isArray(sched.queue) ? sched.queue : [];
+            let total = 0;
+            for (const q of qList) {
+                const target = Number(q.target) || 0;
+                const done = Number(q.done) || 0;
+                if (target === 0) return '∞';
+                if (target > done) total += (target - done);
+            }
+            return total > 0 ? String(total) : null;
+        }
+        if (item.type === 'Animal') {
+            const target = Number(sched.targetCycles) || 0;
+            const done = Number(sched.completedCycles) || 0;
+            if (target === 0) return '∞';
+            const rem = target - done;
+            return rem > 0 ? String(rem) : null;
+        }
+        return null;
+    }
+
+    _createEgretBadge(uw, label) {
+        const egret = uw.egret;
+        if (!egret || !egret.Sprite || !egret.TextField) return null;
+        const wrap = new egret.Sprite();
+        wrap.name = 'sf_ps_native_badge';
+        wrap.touchEnabled = false;
+        wrap.touchChildren = false;
+
+        const bg = new egret.Shape();
+        const txt = new egret.TextField();
+        txt.size = 16;
+        txt.bold = true;
+        txt.textColor = 0x78350f;
+        txt.textAlign = egret.HorizontalAlign.CENTER;
+        txt.verticalAlign = egret.VerticalAlign.MIDDLE;
+        txt.height = 28;
+
+        wrap.addChild(bg);
+        wrap.addChild(txt);
+        wrap.__sfBg = bg;
+        wrap.__sfTxt = txt;
+        this._updateEgretBadge(wrap, label);
+        return wrap;
+    }
+
+    _updateEgretBadge(wrap, label) {
+        if (!wrap || !wrap.__sfTxt || !wrap.__sfBg) return;
+        if (wrap.__sfLabel === label) return;
+        wrap.__sfLabel = label;
+
+        const txt = wrap.__sfTxt;
+        txt.text = label;
+        const w = Math.max(30, Math.ceil(txt.textWidth || (label.length * 10)) + 16);
+        txt.width = w;
+        txt.x = -w / 2;
+        txt.y = -14;
+
+        const g = wrap.__sfBg.graphics;
+        g.clear();
+        g.lineStyle(2.5, 0xb45309, 1);
+        g.beginFill(0xfffbeb, 0.98);
+        g.drawRoundRect(-w / 2, -14, w, 28, 14);
+        g.endFill();
+    }
+
+    _removeEgretBadge(badge) {
+        if (!badge) return;
+        try {
+            if (badge.parent) badge.parent.removeChild(badge);
+        } catch (e) {}
+    }
+
+    _syncCanvasBadges() {
+        const uw = this._uw();
+        const activeKeys = new Set();
+        let needsRedraw = false;
+
+        for (const item of this.items) {
+            const label = this._getRemainingLabel(item, this.schedules[item.key]);
+            if (label === null) continue;
+
+            const mo = this._getFreshMO(item);
+            if (!mo || mo.isDestroyed || typeof mo.addChild !== 'function') continue;
+
+            activeKeys.add(item.key);
+            let badge = this._canvasBadges.get(item.key);
+
+            // Only create badge if not already present
+            if (!badge || badge.parent !== mo) {
+                if (badge) this._removeEgretBadge(badge);
+                const existing = typeof mo.getChildByName === 'function' ? mo.getChildByName('sf_ps_native_badge') : null;
+                badge = existing || this._createEgretBadge(uw, label);
+                if (!badge) continue;
+
+                const pos = uw.GameUtils?.getPos
+                    ? uw.GameUtils.getPos((mo.size_x || 1) / 2, (mo.size_y || 1) / 2)
+                    : { x: 0, y: 0 };
+                badge.x = pos.x || 0;
+                badge.y = (pos.y || 0) - 52;
+                mo.addChild(badge);
+                if (typeof mo.setChildIndex === 'function' && mo.numChildren > 0) {
+                    try { mo.setChildIndex(badge, mo.numChildren - 1); } catch (e) {}
+                }
+                this._canvasBadges.set(item.key, badge);
+            }
+
+            // Only update badge text/colors if label actually changed
+            if (badge.__sfLabel !== label) {
+                needsRedraw = true;
+                this._updateEgretBadge(badge, label);
+            }
+        }
+
+        // Clean up badges for stopped or removed items
+        for (const [k, badge] of this._canvasBadges.entries()) {
+            if (!activeKeys.has(k)) {
+                this._removeEgretBadge(badge);
+                this._canvasBadges.delete(k);
+            }
+        }
+    }
+
+    _checkAll() {
+        // Throttle: only run once every 500ms to prevent main-thread flooding
+        const now = Date.now();
+        if (now - this._lastCheckTime < 500) return;
+        this._lastCheckTime = now;
+
+        if (this._checkBusy) return;
+        this._checkBusy = true;
+        try {
+            const activeKeys = Object.keys(this.schedules).filter(k => this.schedules[k]?.running);
+            const activeShops = Object.keys(this.shopQueues || {}).filter(k => this.shopQueues[k]?.running);
+            if (activeKeys.length === 0 && activeShops.length === 0) {
+                this._stopLoop();
+                return;
+            }
+            // Process only running machines, batch network calls
+            for (const key of activeKeys) {
+                this._processItemThrottled(key);
+            }
+            if (activeShops.length > 0) {
+                this._processShops();
+            }
+        } finally {
+            this._checkBusy = false;
+        }
+    }
+
+    // Throttled wrapper: only process if enough time has passed since last network request
+    _lastProcessTime = {};
+    _processItemThrottled(key) {
+        const uw = this._uw();
+        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
+        const last = this._lastProcessTime[key] || 0;
+        // Only process this key once every 2 seconds to limit network I/O
+        if (Date.now() - last < 2000) return;
+        this._lastProcessTime[key] = Date.now();
+        this._processItem(key);
+    }
+
+    _armItemTimer(key, sched, delayMs) {
+        if (!sched || !sched.running) return;
+        const wait = Math.max(250, Math.round(Number(delayMs) || 1000));
+        const targetAt = Date.now() + wait;
+        if (sched.__timer && sched.__timerAt && Math.abs(sched.__timerAt - targetAt) <= 1200) return;
+        if (sched.__timer) {
+            clearTimeout(sched.__timer);
+            sched.__timer = null;
+        }
+        sched.__timerAt = targetAt;
+        sched.__timer = setTimeout(() => {
+            sched.__timer = null;
+            sched.__timerAt = 0;
+            this._processItem(key);
+        }, wait);
+    }
+
+    _processItem(key) {
+        const uw = this._uw();
+        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
+        const sched = this.schedules[key];
+        const item = this.items.find(i => i.key === key);
+        if (!item || !sched?.running) return;
+        const mo = this._getFreshMO(item);
+        if (!mo || mo.isDestroyed) return;
+        if (typeof mo.is_under_construction === 'function' && mo.is_under_construction()) return;
+
+        if (typeof mo.checkProducts === 'function') { try { mo.checkProducts(); } catch (e) {} }
+        const pCount = typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
+        const remain = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
+        const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (typeof mo.isReady === 'function' ? mo.isReady() : true);
+        const hasProducts = pCount > 0 && canCollect;
+
+        if (!hasProducts && remain > 0) {
+            this._armItemTimer(key, sched, (remain + 1) * 1000);
+            return;
+        }
+        if (!hasProducts && mo.is_working) {
+            this._armItemTimer(key, sched, 1000);
+            return;
+        }
+
+        if (item.type === 'Machine') this._processMachine(key, item, mo, sched);
+        else this._processAnimal(key, item, mo, sched);
+    }
+
+    _collectNative(mo) {
+        const uw = this._uw();
+        const gc = uw.GF?.gameController;
+        if (gc && typeof gc._collectMapObject === 'function') {
+            gc._collectMapObject(mo);
+        } else if (typeof mo.collect === 'function') {
+            mo.collect();
+        }
+        if (uw.NetUtils && typeof uw.NetUtils.flush === 'function') {
+            uw.NetUtils.flush();
+        }
+    }
+
+    _processMachine(key, item, mo, sched, _depth = 0) {
+        const uw = this._uw();
+        const sd = mo.serverData || {};
+        if (typeof mo.checkProducts === 'function') { try { mo.checkProducts(); } catch (e) {} }
+        const pCount = typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
+        const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (typeof mo.isReady === 'function' ? mo.isReady() : true);
+        const hasProducts = pCount > 0 && canCollect;
+
+        if (hasProducts) {
+            const now = Date.now();
+            if (sched.__lastCollect && now - sched.__lastCollect < 4000) {
+                this._armItemTimer(key, sched, 4050 - (now - sched.__lastCollect));
+                return;
+            }
+            sched.__lastCollect = now;
+
+            try { this._collectNative(mo); } catch (e) {}
+            const curSel = parseInt(mo.selected_raw_material ?? sd.selected_raw_material, 10) || 0;
+            const targetEntry = sched.queue.find(q => q.productIndex === curSel && (q.target === 0 || q.done < q.target)) || sched.queue[sched.currentQueueIdx];
+            if (targetEntry) targetEntry.done++;
+            this._recalcIdx(sched);
+            if (sched.currentQueueIdx >= sched.queue.length) {
+                sched.running = false;
+                this._log(`🎉 ${item.name}: اكتمل الطابور!`);
+            }
+            this._save();
+            this._renderMachines();
+            this._syncCanvasBadges();
+            if (sched.running) {
+                this._triggerKeyDebounced(key, 150);
+            }
+            return;
+        }
+
+        const isWorking = !!mo.is_working;
+        const hasEnough = typeof mo.hasEnoughRawMaterials === 'function' ? mo.hasEnoughRawMaterials() : false;
+        if (isWorking) {
+            const rem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
+            this._armItemTimer(key, sched, (rem + 1) * 1000);
+            return;
+        }
+        if (hasEnough) {
+            const maxProd = Number(mo.max_products || 3);
+            if (pCount < maxProd && typeof mo.produce === 'function') {
+                try { mo.produce(); } catch (e) {}
+                const rem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 1;
+                this._armItemTimer(key, sched, (rem + 1) * 1000);
+            }
+            return;
+        }
+
+        this._recalcIdx(sched);
+        if (sched.currentQueueIdx >= sched.queue.length) {
+            sched.running = false;
+            this._save();
+            this._renderMachines();
+            this._syncCanvasBadges();
+            return;
+        }
+
+        const next = sched.queue[sched.currentQueueIdx];
+        if (!next) return;
+
+        const now = Date.now();
+        if (sched.__lastRefill && now - sched.__lastRefill < 4000) {
+            this._armItemTimer(key, sched, 4050 - (now - sched.__lastRefill));
+            return;
+        }
+
+        const curSel = parseInt(mo.selected_raw_material ?? sd.selected_raw_material, 10) || 0;
+        // Guard: skip if next.productIndex is not a valid non-negative integer
+        // This prevents sending NaN to the server which causes "not products" error
+        if (typeof next.productIndex !== 'number' || isNaN(next.productIndex) || next.productIndex < 0) {
+            // Cannot proceed with invalid product index — do not send save packets
+            if (curSel !== 0 && typeof mo.setRawMaterial === 'function') {
+                try { mo.setRawMaterial(curSel); } catch (e) {}
+            }
+            sd.selected_raw_material = curSel;
+            return;
+        }
+        if (curSel !== next.productIndex) {
+            if (typeof mo.setRawMaterial === 'function') {
+                try { mo.setRawMaterial(next.productIndex); } catch (e) {}
+            }
+            sd.selected_raw_material = next.productIndex;
+            const liveX = Number(sd.x ?? mo.grid_x ?? item.x);
+            const liveY = Number(sd.y ?? mo.grid_y ?? item.y);
+            item.x = liveX;
+            item.y = liveY;
+            if (uw.NetUtils?.enqueue) {
+                uw.NetUtils.enqueue('save_selected_material.save_data', {
+                    id: item.id,
+                    x: liveX,
+                    y: liveY,
+                    flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.flip ? 1 : 0),
+                    material: Number(next.productIndex)
+                });
+            }
+        }
+
+        const prod = item.products.find(p => p.index === next.productIndex);
+        let reqMats = prod?.reqMats?.length ? prod.reqMats : (next.rawMaterialId ? [{ id: next.rawMaterialId, qty: 1 }] : []);
+        if (typeof mo.getRawMaterialId === 'function') {
+            const cfgMats = mo.raw_material || mo.configData?.raw_material;
+            const slotCount = Array.isArray(cfgMats) ? cfgMats.length : 1;
+            const engineMats = [];
+            for (let s = 1; s <= slotCount; s++) {
+                const mid = Number(mo.getRawMaterialId(s)) || 0;
+                if (mid > 0) engineMats.push({ id: mid, qty: 1 });
+            }
+            if (engineMats.length > 0) reqMats = engineMats;
+        }
+        const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
+        const slotsToFill = reqMats
+            .map((rm, idx) => ({ rm, slotNum: idx + 1 }))
+            .filter(({ slotNum }) => {
+                if (!isMulti) return true;
+                if (typeof mo.can_auto_refill_with === 'function') return mo.can_auto_refill_with(slotNum);
+                if (typeof mo.getRawMaterials === 'function') return mo.getRawMaterials(slotNum - 1) < 1;
+                return true;
+            });
+        for (const { rm } of slotsToFill) {
+            if (this._getStock(rm.id) < (rm.qty || 1)) {
+                sched.error = `ينقص: ${this._getItemName(rm.id)}`;
+                sched.missingItemId = rm.id;
+                // التخطي التلقائي للمنتج التالي الجاهز في الطابور إذا وجد
+                const altIdx = sched.queue.findIndex((q, idx) => {
+                    if (idx === sched.currentQueueIdx || (q.target > 0 && q.done >= q.target)) return false;
+                    const altProd = item.products.find(p => p.index === q.productIndex);
+                    const altMats = altProd?.reqMats?.length ? altProd.reqMats : (q.rawMaterialId ? [{ id: q.rawMaterialId, qty: 1 }] : []);
+                    return altMats.every(m => this._getStock(m.id) >= (m.qty || 1));
+                });
+                if (altIdx !== -1 && _depth < 3) {
+                    sched.currentQueueIdx = altIdx;
+                    this._save();
+                    this._renderMachines();
+                    return this._processMachine(key, item, mo, sched, _depth + 1);
+                }
+                this._renderMachines();
+                return;
+            }
+        }
+        if (slotsToFill.length === 0) return;
+        sched.error = null;
+        sched.missingItemId = null;
+        sched.__lastRefill = now;
+
+        const gc = uw.GF?.gameController;
+        if (gc && isMulti && typeof gc._refillMapObject === 'function') {
+            slotsToFill.forEach(({ rm, slotNum }) => {
+                try { gc._refillMapObject(mo, Number(rm.id), slotNum, false); } catch (e) {}
+            });
+            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
+            this._log(`▶ تشغيل ${item.name}: ${next.name}`);
+        } else if (gc && !isMulti && typeof gc._feedMapObject === 'function') {
+            try { gc._feedMapObject(mo, Number(slotsToFill[0].rm.id), false); } catch (e) {}
+            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
+            this._log(`▶ تشغيل ${item.name}: ${next.name}`);
+        } else if (uw.NetUtils?.enqueue) {
+            const liveX = Number(sd.x ?? mo.grid_x ?? item.x);
+            const liveY = Number(sd.y ?? mo.grid_y ?? item.y);
+            item.x = liveX;
+            item.y = liveY;
+            if (isMulti) {
+                slotsToFill.forEach(({ rm, slotNum }) => {
+                    try { uw.GF?.loginModel?.useStorageItem?.(Number(rm.id)); } catch (e) {}
+                    uw.NetUtils.enqueue('refill_object.save_data', {
+                        unique_id: mo.map_unique_id,
+                        id: item.id,
+                        x: liveX,
+                        y: liveY,
+                        raw_material: Number(rm.id),
+                        startTime_log: Date.now()
+                    });
+                    if (typeof mo.refill === 'function') { try { mo.refill(slotNum); } catch (e) {} }
+                });
+            } else {
+                const rmId = Number(slotsToFill[0].rm.id);
+                try { uw.GF?.loginModel?.useStorageItem?.(rmId); } catch (e) {}
+                uw.NetUtils.enqueue('feed_object.save_data', {
+                    id: item.id,
+                    x: liveX,
+                    y: liveY,
+                    flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.flip ? 1 : 0)
+                });
+                if (typeof mo.refill === 'function') { try { mo.refill(1); } catch (e) {} }
+            }
+            if (typeof uw.NetUtils.flush === 'function') uw.NetUtils.flush();
+            this._log(`▶ تشغيل ${item.name}: ${next.name}`);
+        }
+
+        const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
+        this._armItemTimer(key, sched, (nextRem + 1) * 1000);
+    }
+
+    _processAnimal(key, item, mo, sched) {
+        const uw = this._uw();
+        const sd = mo.serverData || {};
+        if (sched.targetCycles > 0 && sched.completedCycles >= sched.targetCycles) {
+            sched.running = false;
+            this._save();
+            this._renderAnimals();
+            this._syncCanvasBadges();
+            return;
+        }
+
+        if (typeof mo.checkProducts === 'function') { try { mo.checkProducts(); } catch (e) {} }
+        const pCount = typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
+        const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (typeof mo.isReady === 'function' ? mo.isReady() : true);
+        const hasProducts = pCount > 0 && canCollect;
+        if (hasProducts) {
+            const now = Date.now();
+            if (sched.__lastCollect && now - sched.__lastCollect < 4000) {
+                this._armItemTimer(key, sched, 4050 - (now - sched.__lastCollect));
+                return;
+            }
+            sched.__lastCollect = now;
+            try { this._collectNative(mo); } catch (e) {}
+            sched.completedCycles++;
+            if (sched.targetCycles > 0 && sched.completedCycles >= sched.targetCycles) {
+                sched.running = false;
+            }
+            this._save();
+            this._renderAnimals();
+            this._syncCanvasBadges();
+            if (sched.running) {
+                this._triggerKeyDebounced(key, 150);
+            }
+            return;
+        }
+
+        const rawMatsCount = typeof mo.getRawMaterials === 'function'
+            ? mo.getRawMaterials()
+            : (Array.isArray(mo.raw_materials) ? (mo.raw_materials[0]?.length || 0) : (Number(mo.raw_materials ?? sd.raw_materials) || 0));
+        if (mo.is_working) {
+            const rem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
+            this._armItemTimer(key, sched, (rem + 1) * 1000);
+            return;
+        }
+        if (rawMatsCount >= 1) {
+            const maxProd = Number(mo.max_products || 3);
+            if (pCount < maxProd && typeof mo.produce === 'function') {
+                try { mo.produce(); } catch (e) {}
+                const rem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 1;
+                this._armItemTimer(key, sched, (rem + 1) * 1000);
+            }
+            return;
+        }
+
+        const now = Date.now();
+        if (sched.__lastFeed && now - sched.__lastFeed < 4000) {
+            this._armItemTimer(key, sched, 4050 - (now - sched.__lastFeed));
+            return;
+        }
+        const rawCfgMat = mo.configData?.raw_material;
+        const fallbackMat = Array.isArray(rawCfgMat)
+            ? (Array.isArray(rawCfgMat[0]) ? rawCfgMat[0][0] : rawCfgMat[0])
+            : rawCfgMat;
+        const matId = Number(mo.raw_material_id || mo.raw_material || (typeof mo.getRawMaterialId === 'function' ? mo.getRawMaterialId(1) : 0) || fallbackMat || 0);
+        if (!matId) return;
+
+        if (this._getStock(matId) < 1) {
+            sched.error = `ينقص: ${this._getItemName(matId)}`;
+            return;
+        }
+        sched.error = null;
+        sched.__lastFeed = now;
+
+        // Ensure serverData coordinates match the exact scheduled entity before native feed dispatch
+        const liveX = Number(mo.grid_x ?? sd.x ?? item.x);
+        const liveY = Number(mo.grid_y ?? sd.y ?? item.y);
+        if (mo.parent && !mo.waiting_to_process && sd && typeof sd === 'object') {
+            sd.x = liveX;
+            sd.y = liveY;
+        }
+        item.x = liveX;
+        item.y = liveY;
+
+        const gc = uw.GF?.gameController;
+        const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
+        if (gc && isMulti && typeof gc._refillMapObject === 'function') {
+            try { gc._refillMapObject(mo, matId, 0, false); } catch (e) {}
+            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
+        } else if (gc && !isMulti && typeof gc._feedMapObject === 'function') {
+            try { gc._feedMapObject(mo, matId, false); } catch (e) {}
+            if (typeof uw.NetUtils?.flush === 'function') uw.NetUtils.flush();
+        } else if (uw.NetUtils?.enqueue) {
+            try { uw.GF?.loginModel?.useStorageItem?.(matId); } catch (e) {}
+            if (isMulti) {
+                uw.NetUtils.enqueue('refill_object.save_data', {
+                    unique_id: mo.map_unique_id,
+                    id: item.id,
+                    x: liveX,
+                    y: liveY,
+                    raw_material: matId,
+                    startTime_log: Date.now()
+                });
+            } else {
+                uw.NetUtils.enqueue('feed_object.save_data', {
+                    id: item.id,
+                    x: liveX,
+                    y: liveY,
+                    flip: typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.flip ? 1 : 0)
+                });
+            }
+            if (typeof mo.feed === 'function') { try { mo.feed(); } catch (e) {} }
+            if (typeof uw.NetUtils.flush === 'function') uw.NetUtils.flush();
+        }
+
+        const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
+        this._armItemTimer(key, sched, (nextRem + 1) * 1000);
+    }
+
+    _matchesFilter(sched) {
+        if (this.activeFilter === 'running') return !!sched?.running;
+        if (this.activeFilter === 'idle') return !sched?.running;
+        return true;
+    }
+
+    _renderMachines() {
+        const list = this.container?.querySelector('#sf-ps-machines-list');
+        if (!list) return;
+
+        if (this.activeMachineKey) {
+            const item = this.items.find(i => i.key === this.activeMachineKey);
+            const sched = this.schedules[this.activeMachineKey];
+            if (!item || !sched) {
+                this.activeMachineKey = null;
+            } else {
+                const queueHtml = (sched.queue || []).map((q, idx) => `
+                    <div style="display:flex;align-items:center;justify-content:space-between;background:#1e293b;padding:6px 10px;border-radius:6px;margin-bottom:5px;border-right:3px solid ${idx === sched.currentQueueIdx ? '#22c55e' : '#64748b'};">
+                        <span style="color:#fff;font-size:12px;font-weight:bold;">${q.name} (${q.done}/${q.target || '∞'})</span>
+                        <div style="display:flex;gap:4px;">
+                            <button class="sf-ps-move-btn sf-btn" data-key="${item.key}" data-idx="${idx}" data-dir="-1" style="padding:2px 6px;background:#334155;color:#fff;">▲</button>
+                            <button class="sf-ps-move-btn sf-btn" data-key="${item.key}" data-idx="${idx}" data-dir="1" style="padding:2px 6px;background:#334155;color:#fff;">▼</button>
+                            <button class="sf-ps-rmq sf-btn" data-key="${item.key}" data-idx="${idx}" style="padding:2px 6px;background:#dc2626;color:#fff;">✕</button>
+                        </div>
+                    </div>`).join('') || '<div style="color:#94a3b8;font-size:12px;padding:6px;">الطابور فارغ — أضف منتجات من الأسفل</div>';
+
+                const errBanner = sched.error ? `
+                    <div style="background:#450a0a;border:1px solid #ef4444;color:#fecaca;padding:8px 10px;border-radius:6px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">
+                        <span>⚠️ توقف على منتج: <b>${sched.error}</b></span>
+                        ${sched.missingItemId ? `<button class="sf-ps-craft-src-btn sf-btn" data-itemid="${sched.missingItemId}" style="padding:4px 10px;background:#0284c7;color:#fff;border-radius:6px;font-size:11px;">🏭 تصنيع / إحضار</button>` : ''}
+                    </div>` : '';
+
+                const prodsHtml = item.products.map(p => {
+                    const pStock = this._getStock(p.productId);
+                    const matsTxt = (p.reqMats || []).map(rm => {
+                        const st = this._getStock(rm.id);
+                        return `<span style="color:${st >= (rm.qty || 1) ? '#86efac' : '#fca5a5'};">${this._getItemName(rm.id)} (${st}/${rm.qty || 1})</span>`;
+                    }).join('، ');
+                    return `
+                    <div class="sf-ps-prod-item" style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:8px;border-radius:6px;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+                        <div>
+                            <div style="color:#e2e8f0;font-size:13px;font-weight:bold;">${p.name} <span style="color:#38bdf8;font-size:11px;">(المخزون: ${pStock})</span></div>
+                            ${matsTxt ? `<div style="font-size:11px;margin-top:2px;">المكونات: ${matsTxt}</div>` : ''}
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                            <button class="sf-ps-craft-src-btn sf-btn" data-itemid="${p.productId}" style="padding:4px 8px;background:#0284c7;color:#fff;border-radius:4px;font-size:11px;">🏭 تصنيع</button>
+                            <input type="number" class="sf-ps-prod-qty" value="5" min="0" style="width:55px;padding:4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#fff;text-align:center;">
+                            <button class="sf-ps-add-prod-btn sf-btn" data-key="${item.key}" data-idx="${p.index}" style="padding:5px 10px;background:#2563eb;color:#fff;border-radius:4px;font-weight:bold;">+ أضف</button>
+                        </div>
+                    </div>`;
+                }).join('');
+
+                list.innerHTML = `
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                        <button class="sf-ps-back-btn sf-btn" style="padding:6px 12px;background:#475569;color:#fff;border-radius:6px;">← رجوع</button>
+                        <strong style="color:#fff;font-size:15px;">${item.name}</strong>
+                        <button class="${sched.running ? 'sf-ps-stop-btn' : 'sf-ps-start-btn'} sf-btn" data-key="${item.key}" style="padding:6px 12px;background:${sched.running ? '#dc2626' : '#16a34a'};color:#fff;border-radius:6px;">${sched.running ? '⏹ إيقاف' : '▶ تشغيل'}</button>
+                    </div>
+                    ${errBanner}
+                    <div style="margin-bottom:12px;">${queueHtml}</div>
+                    <div>${prodsHtml}</div>`;
+                list.querySelectorAll('.sf-ps-craft-src-btn').forEach(btn => {
+                    btn.onclick = () => this._openQuickCraftOrSource(Number(btn.dataset.itemid));
+                });
+                return;
+            }
+        }
+
+        const machines = this.items
+            .filter(i => i.type === 'Machine')
+            .filter(i => this._matchesFilter(this.schedules[i.key]))
+            .filter(i => !this.searchMachine || this._norm(i.name).includes(this.searchMachine) || i.products.some(p => this._norm(p.name).includes(this.searchMachine)))
+            .sort((a, b) => Number(!!this.favorites[b.key]) - Number(!!this.favorites[a.key]));
+
+        if (machines.length === 0) {
+            list.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:30px;">لا توجد آلات مطابقة حالياً</div>';
+            return;
+        }
+
+        list.innerHTML = machines.map(m => {
+            const s = this.schedules[m.key] || {};
+            const isFav = !!this.favorites[m.key];
+            return `
+            <div style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:10px;border-radius:8px;margin-bottom:8px;border:1px solid ${s.running ? '#22c55e' : '#2a324b'};">
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="sf-ps-fav-btn" data-key="${m.key}" style="cursor:pointer;font-size:16px;">${isFav ? '⭐' : '☆'}</span>
+                    <div>
+                        <div style="color:#fff;font-weight:bold;font-size:13px;">${m.name} <span style="color:#64748b;font-size:10.5px;">(${m.x},${m.y})</span></div>
+                        <div style="color:${s.error ? '#f87171' : '#94a3b8'};font-size:11px;">${s.error || (s.running ? `🟢 يعمل (${s.queue?.length || 0} في الطابور)` : `⚪ متوقف (${s.queue?.length || 0} في الطابور)`)}</div>
+                    </div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                    <button class="sf-ps-manage-btn sf-btn" data-key="${m.key}" style="padding:6px 10px;background:#2563eb;color:#fff;border-radius:6px;font-size:12px;">إدارة</button>
+                    <button class="${s.running ? 'sf-ps-stop-btn' : 'sf-ps-start-btn'} sf-btn" data-key="${m.key}" style="padding:6px 10px;background:${s.running ? '#dc2626' : '#16a34a'};color:#fff;border-radius:6px;font-size:12px;">${s.running ? '⏹' : '▶'}</button>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    _renderAnimals() {
+        const list = this.container?.querySelector('#sf-ps-animals-list');
+        if (!list) return;
+
+        const animals = this.items
+            .filter(i => i.type === 'Animal')
+            .filter(i => this._matchesFilter(this.schedules[i.key]))
+            .filter(i => !this.searchAnimal || this._norm(i.name).includes(this.searchAnimal))
+            .sort((a, b) => Number(!!this.favorites[b.key]) - Number(!!this.favorites[a.key]));
+
+        if (animals.length === 0) {
+            list.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:30px;">لا توجد حيوانات مطابقة حالياً</div>';
+            return;
+        }
+
+        list.innerHTML = animals.map(a => {
+            const s = this.schedules[a.key] || {};
+            const isFav = !!this.favorites[a.key];
+            return `
+            <div class="sf-ps-item-animal" style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:10px;border-radius:8px;margin-bottom:8px;border:1px solid ${s.running ? '#22c55e' : '#2a324b'};">
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="sf-ps-fav-btn" data-key="${a.key}" style="cursor:pointer;font-size:16px;">${isFav ? '⭐' : '☆'}</span>
+                    <div>
+                        <div style="color:#fff;font-weight:bold;font-size:13px;">${a.name} <span style="color:#64748b;font-size:10.5px;">(${a.x},${a.y})</span></div>
+                        <div style="color:${s.error ? '#f87171' : '#94a3b8'};font-size:11px;">${s.error || (s.running ? `🟢 يعمل (${s.completedCycles || 0}/${s.targetCycles || '∞'})` : '⚪ متوقف')}</div>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                    <input type="number" class="sf-ps-cycles" value="${s.targetCycles || 0}" min="0" style="width:52px;padding:4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#fff;text-align:center;">
+                    ${s.running
+                        ? `<button class="sf-ps-stop-btn sf-btn" data-key="${a.key}" style="padding:6px 10px;background:#dc2626;color:#fff;border-radius:6px;font-size:12px;">⏹ إيقاف</button>`
+                        : `<button class="sf-ps-animal-smart-btn sf-btn" data-key="${a.key}" style="padding:6px 10px;background:#16a34a;color:#fff;border-radius:6px;font-size:12px;">▶ تشغيل</button>`}
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    _getShopDefs() {
+        return [
+            { id: 'BeautyShop', name: '💄 محل التجميل', cfgKey: 'NewBeautyShop', ctrlKey: 'beautyShopController', modelKey: 'beautyShopModel' },
+            { id: 'DessertShop', name: '🍰 محل الحلوى', cfgKey: 'DessertShop', ctrlKey: 'dessertShopController', modelKey: 'dessertShopModel' },
+            { id: 'WorkShop', name: '🛠️ ورشة العمل', cfgKey: 'WorkShop', ctrlKey: 'workShopController', modelKey: 'workShopModel' },
+            { id: 'FloralArtShop', name: '💐 محل الأزهار', cfgKey: 'FloralShop', ctrlKey: 'floralArtShopController', modelKey: 'floralArtShopModel' },
+            { id: 'HobbyShop', name: '🎨 محل الهوايات', cfgKey: 'HobbyShop', ctrlKey: 'hobbyShopController', modelKey: 'hobbyShopModel' },
+            { id: 'RefreshmentShop', name: '🍹 محل المشروبات', cfgKey: 'RefreshmentShop', ctrlKey: 'refreshmentShopController', modelKey: 'refreshmentShopModel' },
+            { id: 'WaterShop', name: '🌊 المتجر المائي', cfgKey: 'WaterShop', ctrlKey: 'waterShopController', modelKey: 'waterShopModel' }
+        ];
+    }
+
+    _getShopRecipes(shopDef) {
+        const uw = this._uw();
+        const rawCfg = uw.Config?.GetData?.(shopDef.cfgKey) || uw.Config?.[shopDef.cfgKey] || uw.Config?.[shopDef.id] || {};
+        const list = [];
+        for (const k of Object.keys(rawCfg)) {
+            const r = rawCfg[k];
+            if (!r || (!r.id && !k)) continue;
+            const id = Number(r.id || k);
+            if (!id) continue;
+            const reqMats = [];
+            const matsRaw = r.materials || r.material || r.raw_material || r.need || {};
+            if (Array.isArray(matsRaw)) {
+                matsRaw.forEach(m => {
+                    const mid = Number(m?.id || m);
+                    if (mid > 0) reqMats.push({ id: mid, qty: Number(m?.qty || m?.num || 1) });
+                });
+            } else if (typeof matsRaw === 'string') {
+                matsRaw.split(',').forEach(part => {
+                    const [midStr, qStr] = part.split(':');
+                    const mid = Number(midStr);
+                    if (mid > 0) reqMats.push({ id: mid, qty: Number(qStr || 1) });
+                });
+            } else if (matsRaw && typeof matsRaw === 'object') {
+                Object.keys(matsRaw).forEach(midStr => {
+                    const mid = Number(midStr);
+                    if (mid > 0) reqMats.push({ id: mid, qty: Number(matsRaw[midStr] || 1) });
+                });
+            }
+            list.push({
+                id,
+                name: this._getItemName(id, r.name),
+                time: Number(r.time || 0),
+                reqMats,
+                raw: r
+            });
+        }
+        return list;
+    }
+
+    _ensureShopQueue(shopId) {
+        if (!this.shopQueues[shopId]) {
+            this.shopQueues[shopId] = { running: false, queue: [], error: null };
+        }
+        return this.shopQueues[shopId];
+    }
+
+    _renderShops() {
+        const host = this.container?.querySelector('#sf-ps-shops-host');
+        if (!host) return;
+        const defs = this._getShopDefs();
+        const activeDef = defs.find(d => d.id === this.activeShopId) || defs[0];
+        this.activeShopId = activeDef.id;
+        const sq = this._ensureShopQueue(activeDef.id);
+        const recipes = this._getShopRecipes(activeDef).filter(r => !this.searchShop || this._norm(r.name).includes(this.searchShop) || String(r.id).includes(this.searchShop));
+
+        const shopTabsHtml = defs.map(d => {
+            const qState = this.shopQueues[d.id];
+            const isAct = d.id === activeDef.id;
+            const runDot = qState?.running ? '🟢 ' : '';
+            return `<button class="sf-ps-shop-pill sf-btn" data-shop="${d.id}" style="padding:6px 10px;border-radius:8px;font-size:12px;font-weight:bold;background:${isAct ? '#e65100' : '#1e293b'};color:#fff;border:1px solid ${isAct ? '#fb923c' : '#334155'};">${runDot}${d.name}</button>`;
+        }).join('');
+
+        const queueHtml = (sq.queue || []).map((q, idx) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;background:#1e293b;padding:6px 10px;border-radius:6px;margin-bottom:5px;border-right:3px solid ${q.error ? '#f59e0b' : '#22c55e'};">
+                <div>
+                    <div style="color:#fff;font-size:12px;font-weight:bold;">${q.name} (${q.done || 0}/${q.target || '∞'})</div>
+                    ${q.error ? `<div style="color:#fbbf24;font-size:10.5px;">⏭ تم التخطي مؤقتاً (${q.error})</div>` : ''}
+                </div>
+                <button class="sf-ps-shop-rmq sf-btn" data-idx="${idx}" style="padding:2px 8px;background:#dc2626;color:#fff;border-radius:4px;">✕</button>
+            </div>`).join('') || '<div style="color:#94a3b8;font-size:12px;padding:6px;">طابور هذا المتجر فارغ — أضف منتجات من الأسفل</div>';
+
+        const recipesHtml = recipes.slice(0, 60).map(r => {
+            const pStock = this._getStock(r.id);
+            const matsTxt = r.reqMats.map(m => {
+                const st = this._getStock(m.id);
+                return `<span style="color:${st >= m.qty ? '#86efac' : '#fca5a5'};">${this._getItemName(m.id)} (${st}/${m.qty})</span>`;
+            }).join('، ');
+            return `
+            <div class="sf-ps-shop-rec" style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:8px;border-radius:6px;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+                <div>
+                    <div style="color:#e2e8f0;font-size:13px;font-weight:bold;">${r.name} <span style="color:#38bdf8;font-size:11px;">(المخزون: ${pStock})</span></div>
+                    ${matsTxt ? `<div style="font-size:11px;margin-top:2px;">المكونات: ${matsTxt}</div>` : ''}
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                    <input type="number" class="sf-ps-shop-qty" value="3" min="0" style="width:52px;padding:4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#fff;text-align:center;">
+                    <button class="sf-ps-shop-add sf-btn" data-id="${r.id}" style="padding:5px 10px;background:#2563eb;color:#fff;border-radius:4px;font-weight:bold;">+ أضف</button>
+                </div>
+            </div>`;
+        }).join('') || '<div style="color:#94a3b8;text-align:center;padding:18px;">افتح المتجر في اللعبة مرة واحدة أو ابحث عن منتج آخر</div>';
+
+        host.innerHTML = `
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${shopTabsHtml}</div>
+            <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:10px;margin-bottom:10px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <strong style="color:#fff;font-size:14px;">${activeDef.name}</strong>
+                    <button id="sf-ps-shop-toggle" class="sf-btn" style="padding:6px 14px;border-radius:6px;background:${sq.running ? '#dc2626' : '#16a34a'};color:#fff;font-weight:bold;">${sq.running ? '⏹ إيقاف المتجر' : '▶ تشغيل المتجر'}</button>
+                </div>
+                ${sq.error ? `<div style="color:#fca5a5;font-size:11.5px;margin-bottom:6px;">⚠️ ${sq.error}</div>` : ''}
+                <div>${queueHtml}</div>
+            </div>
+            <input id="sf-ps-search-shop" type="text" value="${this.searchShop || ''}" placeholder="🔍 ابحث داخل ${activeDef.name}..." style="width:100%;box-sizing:border-box;padding:8px 12px;margin-bottom:8px;border-radius:6px;border:1px solid #444;background:#12121f;color:#fff;font-size:13px;">
+            <div style="flex:1;overflow-y:auto;">${recipesHtml}</div>
+        `;
+
+        host.querySelectorAll('.sf-ps-shop-pill').forEach(b => {
+            b.onclick = () => { this.activeShopId = b.dataset.shop; this._renderShops(); };
+        });
+        host.querySelector('#sf-ps-search-shop')?.addEventListener('input', (e) => {
+            this.searchShop = this._norm(e.target.value.trim());
+            this._renderShops();
+        });
+        host.querySelector('#sf-ps-shop-toggle')?.addEventListener('click', () => {
+            sq.running = !sq.running;
+            sq.error = null;
+            this._save();
+            if (sq.running) this._startLoop();
+            this._renderShops();
+        });
+        host.querySelectorAll('.sf-ps-shop-rmq').forEach(b => {
+            b.onclick = () => {
+                sq.queue.splice(parseInt(b.dataset.idx, 10), 1);
+                this._save();
+                this._renderShops();
+            };
+        });
+        host.querySelectorAll('.sf-ps-shop-add').forEach(b => {
+            b.onclick = () => {
+                const rid = Number(b.dataset.id);
+                const qty = Math.max(0, parseInt(b.closest('.sf-ps-shop-rec')?.querySelector('.sf-ps-shop-qty')?.value, 10) || 0);
+                const rec = recipes.find(x => x.id === rid);
+                if (!rec) return;
+                sq.queue.push({ id: rec.id, name: rec.name, target: qty, done: 0, reqMats: rec.reqMats, error: null });
+                this._save();
+                this._renderShops();
+            };
+        });
+    }
+
+    _processShops() {
+        const uw = this._uw();
+        const defs = this._getShopDefs();
+        for (const def of defs) {
+            const sq = this.shopQueues[def.id];
+            if (!sq?.running) continue;
+            const ctrl = uw.GF?.[def.ctrlKey];
+            const model = uw.GF?.[def.modelKey] || ctrl?.[def.modelKey];
+            if (!ctrl) continue;
+
+            // تخطي المنتجات المكتملة أو التي ينقصها مكونات إلى المنتج الجاهز التالي مباشرة
+            let runnableIdx = -1;
+            let firstMissing = null;
+            for (let i = 0; i < sq.queue.length; i++) {
+                const q = sq.queue[i];
+                if (q.target > 0 && (q.done || 0) >= q.target) continue;
+                const missing = (q.reqMats || []).find(m => this._getStock(m.id) < (m.qty || 1));
+                if (missing) {
+                    q.error = `ينقص ${this._getItemName(missing.id)}`;
+                    if (!firstMissing) firstMissing = q.error;
+                    continue;
+                }
+                q.error = null;
+                runnableIdx = i;
+                break;
+            }
+
+            if (runnableIdx === -1) {
+                if (sq.queue.every(q => q.target > 0 && (q.done || 0) >= q.target)) {
+                    sq.running = false;
+                    sq.error = null;
+                } else {
+                    sq.error = firstMissing || 'بانتظار توفر المكونات';
+                }
+                this._save();
+                if (this.activeTab === 'shops') this._renderShops();
+                continue;
+            }
+
+            const q = sq.queue[runnableIdx];
+            const now = Date.now();
+            if (sq.__lastCraft && now - sq.__lastCraft < 4000) continue;
+            const rawCfg = uw.Config?.GetData?.(def.cfgKey)?.[q.id] || uw.Config?.[def.cfgKey]?.[q.id] || uw.Config?.[def.id]?.[q.id];
+            if (!rawCfg) continue;
+
+            try {
+                if (typeof ctrl.onMake === 'function') {
+                    const sceneId = Number(uw.GF?.loginModel?.AppData?.scene_select || 0);
+                    ctrl.onMake(rawCfg, sceneId, 1);
+                    q.done = (q.done || 0) + 1;
+                    sq.error = null;
+                    sq.__lastCraft = now;
+                    if (sq.queue.every(x => x.target > 0 && (x.done || 0) >= x.target)) {
+                        sq.running = false;
+                    }
+                    this._save();
+                    if (this.activeTab === 'shops') this._renderShops();
+                } else if (typeof ctrl.make === 'function') {
+                    ctrl.make(q.id, 1);
+                    q.done = (q.done || 0) + 1;
+                    sq.error = null;
+                    sq.__lastCraft = now;
+                    this._save();
+                    if (this.activeTab === 'shops') this._renderShops();
+                }
+            } catch (e) {}
+        }
+
+        // Schedule a one-shot cooldown timer ONLY if at least one shop queue is still running
+        if (this._shopTimer) { clearTimeout(this._shopTimer); this._shopTimer = null; }
+        const anyShopRunning = defs.some(d => this.shopQueues[d.id]?.running);
+        if (anyShopRunning) {
+            this._shopTimer = setTimeout(() => {
+                this._shopTimer = null;
+                this._processShops();
+            }, 4100);
+        }
+    }
+
+    _openQuickCraftOrSource(itemId) {
+        const uw = this._uw();
+        const id = Number(itemId);
+        if (!id) return;
+        for (const def of this._getShopDefs()) {
+            const recs = this._getShopRecipes(def);
+            if (recs.some(r => r.id === id)) {
+                this.activeShopId = def.id;
+                this.searchShop = this._norm(this._getItemName(id));
+                if (uw.SF?.ui?.showTab) uw.SF.ui.showTab('production_scheduler');
+                else if (uw.SF?.ui?.toggle) uw.SF.ui.toggle(true);
+                if (typeof this._switchTab === 'function') this._switchTab('shops');
+                return;
+            }
+        }
+        const machine = this.items.find(m => m.type === 'Machine' && m.products.some(p => p.productId === id));
+        if (machine) {
+            this.activeMachineKey = machine.key;
+            if (uw.SF?.ui?.showTab) uw.SF.ui.showTab('production_scheduler');
+            else if (uw.SF?.ui?.toggle) uw.SF.ui.toggle(true);
+            if (typeof this._switchTab === 'function') this._switchTab('machines');
+            this._renderMachines();
+            return;
+        }
+        try {
+            if (uw.App?.ControllerManager && uw.ControllerConst?.Info && uw.InfoConst?.SHOW_FROM_BEST) {
+                uw.App.ControllerManager.applyFunc(uw.ControllerConst.Info, uw.InfoConst.SHOW_FROM_BEST, id, 450, 300, null);
+                return;
+            }
+        } catch (e) {}
+        if (typeof uw.toast === 'function') uw.toast(`🔍 مصدر ${this._getItemName(id)} (#${id}): تحقق من المتجر أو المزرعة`);
+    }
+};
+
+SF.modules.register(new SF.ProductionSchedulerModule());
 
 // --- File: features/QuestRequestsBreakdownModule.js ---
 window.SF = window.SF || {};
