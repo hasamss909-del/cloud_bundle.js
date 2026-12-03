@@ -10916,46 +10916,211 @@ SF.modules.register(new SF.EventsListModule());
 
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
-(function() {
+(function () {
     'use strict';
-    const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
+    const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
     if (uw.__AUTO_MAX_SHIPORDER__) return;
     uw.__AUTO_MAX_SHIPORDER__ = true;
 
-    const NOTIF_STORAGE_KEY = 'sf_market_notifs_enabled';
-    const AUTO_CLOSE_SEARCH_KEY = 'sf_market_auto_close_search';
-    const CLOSURE_LOG_STORAGE_KEY = 'cb_closure_log_v1';
-    const MAX_CLOSURE_LOG = 150;
-    const SESSION_START_TS = Date.now();
+    // -------------------------------------------------------------------------
+    // Constants & Persistent Storage Keys
+    // -------------------------------------------------------------------------
+    const STORAGE_KEYS = {
+        NOTIFS: 'sf_market_notifs_enabled',
+        AUTO_CLOSE_SEARCH: 'sf_market_auto_close_search',
+        CLOSURE_LOG: 'cb_closure_log_v1',
+        SESSION_BOXES: 'cb_session_boxes'
+    };
 
-    // حالة المساعد وتخزين البيانات
+    const MAX_CLOSURE_LOG = 150;
+    const CHUNK_LIMIT = 20;
+    const DAILY_HELP_MAX = 15;
+    const FARM_CACHE_TTL_MS = 25000;
+    const AUTO_FETCH_COOLDOWN_MS = 15000;
+    const RECENT_HELP_TTL_MS = 12000;
+    const CLOSURE_DEDUP_WINDOW_MS = 120000;
+
+    const INVENTORY_HTTP_RE = /(collect|harvest|craft|buy_object|buy_item|feed_object|sell_object|sell_storage|sell_all|sell_partial|produce|machine|kitchen|workshop|dry_machine|drier_machine|storage|barn|animal|crop|tree|fish|gift|reward|task|shiporder|CarOrder|retrieve_data)/i;
+
+    const AVATAR_PALETTE = [
+        'linear-gradient(135deg, #0284c7, #38bdf8)',
+        'linear-gradient(135deg, #059669, #34d399)',
+        'linear-gradient(135deg, #7c3aed, #a78bfa)',
+        'linear-gradient(135deg, #d97706, #fbbf24)',
+        'linear-gradient(135deg, #e11d48, #fb7185)',
+        'linear-gradient(135deg, #0d9488, #2dd4bf)',
+        'linear-gradient(135deg, #4f46e5, #818cf8)'
+    ];
+
+    const DEFAULT_AVATAR_SVG =
+        'data:image/svg+xml;charset=utf-8,' +
+        encodeURIComponent(
+            "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'>" +
+            "<rect fill='#1e293b' width='40' height='40' rx='20'/>" +
+            "<circle cx='20' cy='15' r='6' fill='#64748b'/>" +
+            "<path d='M9 33c1.8-5.5 6.2-8.5 11-8.5s9.2 3 11 8.5' fill='#64748b'/>" +
+            "</svg>"
+        );
+
+    function readStorageFlag(key, defaultVal) {
+        try {
+            const v = localStorage.getItem(key);
+            if (v === null) return defaultVal;
+            return v === '1';
+        } catch (e) {
+            return defaultVal;
+        }
+    }
+
+    function writeStorageValue(key, val) {
+        try { localStorage.setItem(key, String(val)); } catch (e) {}
+    }
+
+    // -------------------------------------------------------------------------
+    // Reactive In-Memory State (Single Source of Truth)
+    // -------------------------------------------------------------------------
     const state = {
         isOpen: false,
         isLoading: false,
-        notificationsEnabled: (() => {
-            try { return localStorage.getItem(NOTIF_STORAGE_KEY) !== '0'; } catch (e) { return true; }
-        })(),
-        autoCloseSearch: (() => {
-            try { return localStorage.getItem(AUTO_CLOSE_SEARCH_KEY) === '1'; } catch (e) { return false; }
-        })(),
-        lastCheckTs: 0,
         activeTab: 'all', // 'all' | 'fillable' | 'log'
         searchQuery: '',
-        friendsData: [], // { uid, snsid, name, boxes: [] }
+        notificationsEnabled: (() => {
+            try { return localStorage.getItem(STORAGE_KEYS.NOTIFS) !== '0'; } catch (e) { return true; }
+        })(),
+        autoCloseSearch: readStorageFlag(STORAGE_KEYS.AUTO_CLOSE_SEARCH, false),
+        sessionHelped: Number((() => {
+            try { return localStorage.getItem(STORAGE_KEYS.SESSION_BOXES); } catch (e) { return 0; }
+        })()) || 0,
+        activeAccountUid: '',
+        lastNeighborsRefreshTs: 0,
+        friendsData: [], // sorted array mirror for compatibility
+        friendsByUid: new Map(), // canonicalUid -> friendObj
+        farmCache: new Map(), // uid -> { data, ts }
         closureLog: (() => {
             try {
-                const raw = localStorage.getItem(CLOSURE_LOG_STORAGE_KEY);
+                const raw = localStorage.getItem(STORAGE_KEYS.CLOSURE_LOG);
                 const parsed = raw ? JSON.parse(raw) : [];
                 return Array.isArray(parsed) ? parsed.slice(0, MAX_CLOSURE_LOG) : [];
-            } catch (e) { return []; }
+            } catch (e) {
+                return [];
+            }
         })(),
-        sessionHelped: Number(localStorage.getItem("cb_session_boxes")) || 0,
-        cache: new Map()
+        __hooksBound: false,
+        __eventsBound: false
     };
 
+    const _profileCache = new Map();
+    const _itemNameCache = new Map();
+    const _resUrlCache = new Map();
+    const _itemImgMetaCache = new Map();
+    const _resolvedAvatarCache = new Map();
+    const _failedAvatarUrls = new Set();
+    const _recentlyHelped = new Map();
+    const _recentNotify = new Map();
+    const _knownGuildNoticeSnapshot = new Map();
+    const _inflightFarmFetches = new Set();
+    const _autoFetchedAt = new Map();
+    const _seenClosureKeys = new Set();
+    const _closureSemanticBuckets = new Map();
+
+    const imgCache = (uw.__SF_IMG_CACHE = uw.__SF_IMG_CACHE || {});
+
+    // Pre-indexed O(1) Barn Stock Cache
+    let _ownedStockMap = new Map();
+    let _ownedStockDirty = true;
+
+    // Re-entrancy & Scheduling Guards
+    let _inSyncFromMemory = false;
+    let _inBulkNeighborLoad = false;
+    let _inShipHelpSetter = false;
+    let _inStorageHook = false;
+    let _inNetRequestHook = false;
+    let _liveSyncQueued = false;
+    let _invSyncQueued = false;
+    let _closureFlushQueued = false;
+    let _nativeFeedBusy = false;
+    let _lastNativeFeedTs = 0;
+    let _guildHistoryBusy = false;
+    let _lastGuildHistoryTs = 0;
+    let _renderRaf = 0;
+    let _renderToken = 0;
+    let _audioCtx = null;
+    let _bcChannel = null;
+
+    // -------------------------------------------------------------------------
+    // Safe DOM & Utility Helpers
+    // -------------------------------------------------------------------------
+    function getSafeNowSec() {
+        return Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+    }
+
+    function getDailyHelpRemaining() {
+        const used = Number(uw.GF?.loginModel?.AppData?.shipordershelptimes || 0);
+        return Math.max(0, DAILY_HELP_MAX - used);
+    }
+
+    function isPlaceholderName(name) {
+        if (!name) return true;
+        const s = String(name).trim();
+        return !s ||
+            s === 'لاعب غير معروف' ||
+            s === 'لاعب' ||
+            s === 'مزارع' ||
+            s === 'جاري التحميل...' ||
+            s.startsWith('جار #') ||
+            s.startsWith('لاعب #');
+    }
+
+    function getSelfUid() {
+        try {
+            if (typeof uw.App?.Platform?.snsID === 'function') {
+                const sid = uw.App.Platform.snsID();
+                if (sid) return String(sid);
+            }
+        } catch (e) {}
+        return String(
+            uw.GF?.friendsController?.model?.self?.uid ||
+            uw.GF?.loginModel?.AppData?.snsid ||
+            uw.GF?.loginModel?.AppData?.uid ||
+            uw.flashVars?.uid ||
+            ''
+        );
+    }
+
+    function formatClosureTime(ts) {
+        const d = new Date(Number(ts) || Date.now());
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const ss = String(d.getSeconds()).padStart(2, '0');
+        return `${hh}:${mm}:${ss}`;
+    }
+
+    function showToast(msg, type = 'success') {
+        const parent = document.body || document.documentElement;
+        if (!parent) return;
+        const t = document.createElement('div');
+        t.className = 'cb-toast-banner ' + (type === 'error' ? 'is-error' : 'is-success');
+        t.textContent = String(msg || '');
+        parent.appendChild(t);
+        setTimeout(() => {
+            t.style.opacity = '0';
+            setTimeout(() => t.remove(), 240);
+        }, 2400);
+    }
+
+    function setElText(el, next) {
+        if (!el) return;
+        const s = String(next ?? '');
+        if (el.textContent !== s) el.textContent = s;
+    }
+
+    // -------------------------------------------------------------------------
+    // Settings & Cross-Module Notification Sync
+    // -------------------------------------------------------------------------
     function isNotificationsEnabled() {
         try {
-            return localStorage.getItem(NOTIF_STORAGE_KEY) !== '0';
+            return localStorage.getItem(STORAGE_KEYS.NOTIFS) !== '0';
         } catch (e) {
             return state.notificationsEnabled;
         }
@@ -10965,52 +11130,18 @@ SF.modules.register(new SF.EventsListModule());
         const btn = document.getElementById('CB_NOTIF_TOGGLE');
         if (!btn) return;
         const on = isNotificationsEnabled();
-        btn.textContent = on ? '🔔 الإشعارات: شغالة' : '🔕 الإشعارات: متوقفة';
+        setElText(btn, on ? '🔔 الإشعارات: شغالة' : '🔕 الإشعارات: متوقفة');
         btn.classList.toggle('is-on', on);
         btn.classList.toggle('is-off', !on);
-        btn.style.background = '';
-        btn.style.color = '';
-        btn.style.borderColor = '';
-    }
-
-    function isAutoCloseSearchEnabled() {
-        try {
-            return localStorage.getItem(AUTO_CLOSE_SEARCH_KEY) === '1';
-        } catch (e) {
-            return Boolean(state.autoCloseSearch);
-        }
-    }
-
-    function syncAutoCloseSearchBtn() {
-        const btn = document.getElementById('CB_AUTOCLOSE_SEARCH_TOGGLE');
-        if (!btn) return;
-        const on = isAutoCloseSearchEnabled();
-        btn.textContent = on ? '📌 إغلاق البحث تلقائياً: مفعل' : '📌 إغلاق البحث تلقائياً: متوقف';
-        btn.classList.toggle('is-on', on);
-        btn.classList.toggle('is-off', !on);
-    }
-
-    function setAutoCloseSearchEnabled(enabled) {
-        const next = Boolean(enabled);
-        state.autoCloseSearch = next;
-        try {
-            localStorage.setItem(AUTO_CLOSE_SEARCH_KEY, next ? '1' : '0');
-        } catch (e) {}
-        syncAutoCloseSearchBtn();
-        return next;
     }
 
     function setNotificationsEnabled(enabled) {
         const next = Boolean(enabled);
         state.notificationsEnabled = next;
-        try {
-            localStorage.setItem(NOTIF_STORAGE_KEY, next ? '1' : '0');
-        } catch (e) {}
+        writeStorageValue(STORAGE_KEYS.NOTIFS, next ? '1' : '0');
         if (!next) {
-            try {
-                const host = document.getElementById('CB_TOP_NOTIFY_HOST');
-                if (host) host.innerHTML = '';
-            } catch (e) {}
+            const host = document.getElementById('CB_TOP_NOTIFY_HOST');
+            if (host) host.textContent = '';
         }
         syncNotifToggleBtn();
         try {
@@ -11021,1525 +11152,38 @@ SF.modules.register(new SF.EventsListModule());
         return next;
     }
 
-    const imgCache = (uw.__SF_IMG_CACHE = uw.__SF_IMG_CACHE || {});
-
-    function showToast(msg, type = "success") {
-        const t = document.createElement("div");
-        t.style.cssText = "position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:9999999;padding:10px 22px;border-radius:10px;font-weight:bold;font-family:'Alexandria',Tahoma,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,0.35);font-size:13px;pointer-events:none;transition:opacity 0.3s;" + 
-            (type === "error" ? "background:#b71c1c;color:#fff;" : "background:#2e7d32;color:#fff;");
-        t.textContent = msg;
-        (document.body || document.documentElement).appendChild(t);
-        setTimeout(() => {
-            t.style.opacity = "0";
-            setTimeout(() => t.remove(), 300);
-        }, 2500);
+    function isAutoCloseSearchEnabled() {
+        return readStorageFlag(STORAGE_KEYS.AUTO_CLOSE_SEARCH, state.autoCloseSearch);
     }
 
-    // أنماط Dark-Glass Gaming UI المتناسقة مع قائمة SupremeFarm
-    function injectStyles() {
-        if (document.getElementById('CB_STYLES')) return;
-        const style = document.createElement('style');
-        style.id = 'CB_STYLES';
-        style.textContent = `
-            @keyframes cb-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-            @keyframes cb-ready-pop {
-                0% { transform: scale(0.985); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75); background: rgba(16, 185, 129, 0.28); }
-                45% { transform: scale(1.015); box-shadow: 0 0 18px 2px rgba(16, 185, 129, 0.42); background: rgba(16, 185, 129, 0.22); }
-                100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-            }
-            .cb-c, .cb-c * { box-sizing: border-box; }
-            .cb-c {
-                position: fixed;
-                top: 40px;
-                left: 20px;
-                z-index: 1000000;
-                text-align: center;
-                background: rgba(15, 20, 28, 0.94);
-                width: min(455px, 95vw);
-                max-height: 90vh;
-                height: 86vh;
-                border: 1px solid rgba(56, 189, 248, 0.28);
-                border-radius: 16px;
-                padding: 10px 12px;
-                box-shadow: 0 12px 30px rgba(2, 6, 23, 0.72);
-                font-family: 'Alexandria', 'Cairo', 'Segoe UI', Tahoma, sans-serif;
-                color: #f8fafc;
-                display: flex;
-                flex-direction: column;
-                overflow: hidden;
-                will-change: transform;
-                touch-action: none;
-                user-select: none;
-                direction: rtl;
-            }
-            .ap-exit {
-                position: absolute;
-                top: 10px;
-                right: 12px;
-                width: 30px;
-                height: 30px;
-                font-size: 13px;
-                font-weight: 700;
-                border-radius: 9px;
-                cursor: pointer;
-                background: rgba(244, 63, 94, 0.14);
-                border: 1px solid rgba(244, 63, 94, 0.35);
-                z-index: 10;
-                color: #fda4af;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                transition: all 0.18s ease;
-            }
-            .ap-exit:hover {
-                border-color: rgba(244, 63, 94, 0.8);
-                background: rgba(244, 63, 94, 0.32);
-                color: #ffffff;
-                transform: scale(1.06);
-            }
-            .cb-resize-handle {
-                position: absolute;
-                top: 10px;
-                left: 12px;
-                width: 30px;
-                height: 30px;
-                font-size: 14px;
-                font-weight: 700;
-                background: rgba(56, 189, 248, 0.12);
-                border-radius: 9px;
-                cursor: pointer;
-                border: 1px solid rgba(56, 189, 248, 0.3);
-                color: #7dd3fc;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                z-index: 10;
-                transition: all 0.18s ease;
-            }
-            .cb-resize-handle:hover {
-                border-color: rgba(56, 189, 248, 0.75);
-                background: rgba(56, 189, 248, 0.25);
-                color: #ffffff;
-                transform: scale(1.06);
-            }
-            .cb-drag {
-                text-align: center;
-                margin: 0 40px 6px 40px;
-                padding: 4px 0 6px 0;
-                cursor: move;
-                touch-action: none;
-                user-select: none;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 8px;
-            }
-            .cb-drag h1 {
-                color: #f8fafc;
-                font-family: 'Alexandria', 'Cairo', 'Segoe UI', Tahoma, sans-serif;
-                font-size: 17px;
-                font-weight: 800;
-                letter-spacing: 0.2px;
-                text-shadow: 0 2px 10px rgba(56, 189, 248, 0.35);
-                margin: 0;
-                line-height: 1.3;
-            }
-            .cb-hr1 {
-                margin: 0 0 8px 0;
-                border: none;
-                border-top: 1px solid rgba(148, 163, 184, 0.16);
-            }
-            .cb-hr2 {
-                margin: 8px 0 6px 0;
-                border: none;
-                border-top: 1px solid rgba(148, 163, 184, 0.16);
-            }
-            #CB_AREA {
-                display: flex;
-                flex-direction: column;
-                overflow: hidden;
-                min-height: 0;
-                flex: 1 1 auto;
-                gap: 7px;
-            }
-            .cb-hub {
-                display: flex;
-                flex-direction: column;
-                gap: 7px;
-                padding: 8px;
-                border-radius: 12px;
-                background: rgba(30, 41, 59, 0.55);
-                border: 1px solid rgba(148, 163, 184, 0.16);
-                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-                flex: 0 0 auto;
-            }
-            .cb-tabs {
-                display: grid;
-                grid-template-columns: repeat(3, minmax(0, 1fr));
-                gap: 6px;
-                padding: 3px;
-                background: rgba(15, 23, 42, 0.7);
-                border-radius: 10px;
-                border: 1px solid rgba(148, 163, 184, 0.14);
-                flex: 0 0 auto;
-            }
-            .cb-log-toolbar {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                padding: 7px 12px;
-                margin-bottom: 8px;
-                border-radius: 10px;
-                background: rgba(15, 23, 42, 0.72);
-                border: 1px solid rgba(148, 163, 184, 0.18);
-                font-size: 11.5px;
-                color: #cbd5e1;
-                font-weight: 700;
-                direction: rtl;
-                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-            }
-            .cb-log-item {
-                display: grid;
-                grid-template-columns: minmax(0, 1.25fr) auto minmax(0, 1.15fr);
-                align-items: center;
-                gap: 8px;
-                padding: 8px 10px;
-                border-radius: 12px;
-                background: rgba(30, 41, 59, 0.72);
-                border: 1px solid rgba(148, 163, 184, 0.18);
-                margin-bottom: 7px;
-                font-size: 11.5px;
-                color: #e2e8f0;
-                direction: rtl;
-                box-shadow: 0 3px 10px rgba(2, 6, 23, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-                transition: border-color 0.18s ease, background 0.18s ease;
-            }
-            .cb-log-item:hover {
-                border-color: rgba(56, 189, 248, 0.38);
-                background: rgba(30, 41, 59, 0.88);
-            }
-            .cb-log-side {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                min-width: 0;
-            }
-            .cb-log-owner-side {
-                justify-content: flex-end;
-                text-align: left;
-            }
-            .cb-log-meta {
-                display: flex;
-                flex-direction: column;
-                min-width: 0;
-                gap: 2px;
-            }
-            .cb-log-submeta {
-                display: inline-flex;
-                align-items: center;
-                gap: 4px;
-                flex-wrap: wrap;
-            }
-            .cb-log-time {
-                font-size: 10px;
-                font-weight: 700;
-                color: #94a3b8;
-                background: rgba(15, 23, 42, 0.72);
-                border: 1px solid rgba(148, 163, 184, 0.2);
-                border-radius: 6px;
-                padding: 1px 6px;
-                font-variant-numeric: tabular-nums;
-                direction: ltr;
-                display: inline-block;
-                width: fit-content;
-            }
-            .cb-log-guild-badge {
-                font-size: 9.5px;
-                font-weight: 800;
-                color: #7dd3fc;
-                background: rgba(14, 165, 233, 0.18);
-                border: 1px solid rgba(56, 189, 248, 0.35);
-                border-radius: 6px;
-                padding: 1px 5px;
-            }
-            .cb-log-avatar {
-                width: 28px;
-                height: 28px;
-                border-radius: 50%;
-                object-fit: cover;
-                border: 1.5px solid rgba(56, 189, 248, 0.48);
-                background: #0f172a;
-                flex-shrink: 0;
-            }
-            .cb-avatar-fallback {
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                border-radius: 50%;
-                font-weight: 800;
-                color: #f8fafc;
-                background: linear-gradient(135deg, #0284c7, #38bdf8);
-                border: 1.5px solid rgba(125, 211, 252, 0.55);
-                flex-shrink: 0;
-                user-select: none;
-                text-transform: uppercase;
-            }
-            .cb-avatar-fallback.sm {
-                width: 28px;
-                height: 28px;
-                font-size: 12px;
-            }
-            .cb-avatar-fallback.md {
-                width: 34px;
-                height: 34px;
-                font-size: 14px;
-                border-width: 2px;
-                box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
-            }
-            .cb-log-item-badge {
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                gap: 6px;
-                padding: 4px 8px;
-                border-radius: 10px;
-                background: rgba(15, 23, 42, 0.78);
-                border: 1px solid rgba(56, 189, 248, 0.28);
-                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-                max-width: 165px;
-                min-width: 0;
-            }
-            .cb-log-item-icon {
-                width: 32px;
-                height: 32px;
-                object-fit: contain;
-                flex-shrink: 0;
-                border-radius: 6px;
-                background: rgba(30, 41, 59, 0.65);
-                padding: 2px;
-            }
-            .cb-log-item-name {
-                color: #38bdf8;
-                font-weight: 800;
-                font-size: 11px;
-                line-height: 1.25;
-                white-space: normal;
-                word-break: break-word;
-            }
-            .cb-log-qty-pill {
-                font-size: 10.5px;
-                font-weight: 800;
-                color: #fde68a;
-                background: rgba(245, 158, 11, 0.18);
-                border: 1px solid rgba(251, 191, 36, 0.35);
-                border-radius: 999px;
-                padding: 1px 6px;
-                flex-shrink: 0;
-                direction: ltr;
-            }
-            .cb-log-helper {
-                color: #34d399;
-                font-weight: 800;
-                font-size: 11px;
-                line-height: 1.3;
-                white-space: normal;
-                word-break: break-word;
-                overflow-wrap: anywhere;
-            }
-            .cb-log-owner {
-                color: #fbbf24;
-                font-weight: 800;
-                font-size: 11px;
-                line-height: 1.3;
-                white-space: normal;
-                word-break: break-word;
-                overflow-wrap: anywhere;
-                text-align: left;
-            }
-            .cb-tab {
-                font-family: inherit;
-                padding: 6px 8px;
-                cursor: pointer;
-                background: transparent;
-                border: 1px solid transparent;
-                border-radius: 8px;
-                font-weight: 700;
-                color: #94a3b8;
-                transition: all 0.18s ease;
-                font-size: 12px;
-                text-align: center;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 5px;
-            }
-            .cb-tab:hover:not(.active) {
-                color: #e2e8f0;
-                background: rgba(51, 65, 85, 0.45);
-            }
-            .cb-tab.active {
-                color: #f8fafc;
-                background: linear-gradient(135deg, rgba(14, 165, 233, 0.35), rgba(56, 189, 248, 0.22));
-                border-color: rgba(56, 189, 248, 0.5);
-                box-shadow: 0 2px 8px rgba(14, 165, 233, 0.22);
-            }
-            .cb-manual-scan-btn {
-                width: 100%;
-                padding: 9px 14px;
-                border-radius: 10px;
-                border: 1px solid rgba(56, 189, 248, 0.7);
-                background: linear-gradient(135deg, #0284c7, #2563eb);
-                color: #ffffff;
-                font-family: inherit;
-                font-size: 13px;
-                font-weight: 800;
-                cursor: pointer;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 8px;
-                box-shadow: 0 4px 12px rgba(14, 165, 233, 0.28);
-                transition: filter 0.16s ease, transform 0.14s ease;
-            }
-            .cb-manual-scan-btn:hover:not(:disabled) {
-                filter: brightness(1.1);
-                transform: translateY(-1px);
-            }
-            .cb-manual-scan-btn:disabled {
-                opacity: 0.7;
-                cursor: wait;
-                transform: none;
-            }
-            .cb-search-row {
-                display: flex;
-                align-items: center;
-                width: 100%;
-                gap: 6px;
-                flex: 0 0 auto;
-            }
-            .cb-search {
-                flex: 1 1 100px;
-                padding: 6px 11px;
-                border-radius: 9px;
-                border: 1px solid rgba(148, 163, 184, 0.24);
-                text-align: right;
-                font-family: inherit;
-                min-width: 60px;
-                font-size: 12px;
-                outline: none;
-                background: rgba(15, 23, 42, 0.85);
-                color: #f8fafc;
-                transition: border-color 0.18s ease, box-shadow 0.18s ease;
-            }
-            .cb-search::placeholder {
-                color: #64748b;
-            }
-            .cb-search:focus {
-                border-color: rgba(56, 189, 248, 0.75);
-                box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
-            }
-            .cbs-btn {
-                padding: 5px 9px;
-                border: 1px solid rgba(148, 163, 184, 0.25);
-                border-radius: 8px;
-                cursor: pointer;
-                font-weight: 700;
-                font-size: 11px;
-                font-family: inherit;
-                transition: all 0.16s ease;
-                white-space: nowrap;
-                text-align: center;
-                outline: none;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                gap: 4px;
-            }
-            .cbs-btn:disabled {
-                opacity: 0.38;
-                cursor: not-allowed;
-                transform: none !important;
-                filter: grayscale(0.4);
-            }
-            .cbs-btn:hover:not(:disabled) {
-                filter: brightness(1.12);
-                transform: translateY(-1px);
-            }
-            .cb-btn-blue {
-                background: linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(37, 99, 235, 0.26));
-                border-color: rgba(56, 189, 248, 0.45);
-                color: #bae6fd;
-            }
-            .cb-btn-blue:hover:not(:disabled) {
-                border-color: rgba(56, 189, 248, 0.85);
-                box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25);
-                color: #ffffff;
-            }
-            .cb-btn-green {
-                background: linear-gradient(135deg, #10b981, #059669);
-                border-color: rgba(52, 211, 153, 0.55);
-                color: #ffffff;
-                box-shadow: 0 2px 10px rgba(16, 185, 129, 0.28);
-            }
-            .cb-btn-green:hover:not(:disabled) {
-                box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45);
-            }
-            .cb-btn-sm {
-                padding: 4px 8px;
-                font-size: 10.5px;
-            }
-            .cb-btn-md {
-                padding: 5px 9px;
-                font-size: 11px;
-            }
-            .cb-power-pill {
-                background: rgba(245, 158, 11, 0.14);
-                border: 1px solid rgba(251, 191, 36, 0.4);
-                color: #fde68a;
-                font-variant-numeric: tabular-nums;
-                direction: ltr;
-            }
-            .cb-power-pill:hover:not(:disabled) {
-                border-color: rgba(251, 191, 36, 0.8);
-                background: rgba(245, 158, 11, 0.24);
-                color: #ffffff;
-            }
-            .cb-status-row {
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: space-between;
-                align-items: center;
-                gap: 6px;
-                padding: 2px 0 0 0;
-            }
-            .cb-toggle-group {
-                display: flex;
-                align-items: center;
-                gap: 5px;
-                flex-wrap: wrap;
-            }
-            .cb-pill-toggle {
-                border: 1px solid rgba(148, 163, 184, 0.25);
-                border-radius: 999px;
-                padding: 3px 9px;
-                font-size: 10px;
-                font-weight: 700;
-                cursor: pointer;
-                font-family: inherit;
-                transition: all 0.18s ease;
-                background: rgba(15, 23, 42, 0.72);
-                color: #94a3b8;
-            }
-            .cb-pill-toggle.is-on {
-                background: rgba(16, 185, 129, 0.18);
-                border-color: rgba(52, 211, 153, 0.48);
-                color: #6ee7b7;
-                box-shadow: 0 0 10px rgba(16, 185, 129, 0.14);
-            }
-            .cb-pill-toggle.is-off {
-                background: rgba(244, 63, 94, 0.12);
-                border-color: rgba(244, 63, 94, 0.35);
-                color: #fda4af;
-            }
-            .cb-pill-toggle:hover {
-                filter: brightness(1.14);
-            }
-            .cb-stat-pill {
-                font-size: 10.5px;
-                font-weight: 700;
-                color: #cbd5e1;
-                background: rgba(15, 23, 42, 0.75);
-                border: 1px solid rgba(148, 163, 184, 0.2);
-                border-radius: 999px;
-                padding: 3px 9px;
-                white-space: nowrap;
-            }
-            .cb-list {
-                overscroll-behavior: contain;
-                overflow-y: auto;
-                overflow-x: hidden;
-                border: 1px solid rgba(148, 163, 184, 0.14);
-                padding: 7px;
-                border-radius: 12px;
-                background: rgba(2, 6, 23, 0.42);
-                display: flex;
-                flex-direction: column;
-                gap: 8px;
-                min-height: 0;
-                flex: 1 1 auto;
-            }
-            .cb-list::-webkit-scrollbar {
-                width: 6px;
-            }
-            .cb-list::-webkit-scrollbar-track {
-                background: transparent;
-            }
-            .cb-list::-webkit-scrollbar-thumb {
-                background: rgba(56, 189, 248, 0.35);
-                border-radius: 999px;
-            }
-            .cb-list::-webkit-scrollbar-thumb:hover {
-                background: rgba(56, 189, 248, 0.55);
-            }
-            .cb-group {
-                display: flex;
-                flex-direction: column;
-                background: rgba(30, 41, 59, 0.72);
-                border-radius: 12px;
-                border: 1px solid rgba(148, 163, 184, 0.18);
-                overflow: hidden;
-                flex-shrink: 0 !important;
-                min-height: fit-content;
-                box-shadow: 0 4px 14px rgba(2, 6, 23, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-                transition: border-color 0.18s ease, opacity 0.2s ease, transform 0.2s ease;
-            }
-            @keyframes cb-slide-in {
-                from { opacity: 0; transform: translateY(-10px) scale(0.98); }
-                to { opacity: 1; transform: translateY(0) scale(1); }
-            }
-            .cb-group.cb-closing {
-                opacity: 0 !important;
-                transform: scale(0.95) !important;
-                max-height: 0 !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                border: none !important;
-                overflow: hidden !important;
-            }
-            .cb-row.cb-closing {
-                opacity: 0 !important;
-                transform: translateX(30px) !important;
-                max-height: 0 !important;
-                min-height: 0 !important;
-                padding-top: 0 !important;
-                padding-bottom: 0 !important;
-                border: none !important;
-                overflow: hidden !important;
-            }
-            .cb-group:hover {
-                border-color: rgba(56, 189, 248, 0.38);
-            }
-            .cb-g-head {
-                display: flex;
-                align-items: center;
-                gap: 9px;
-                padding: 7px 10px;
-                background: rgba(15, 23, 42, 0.55);
-                border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-                min-height: 46px;
-                flex-shrink: 0 !important;
-                overflow: hidden;
-                direction: rtl;
-            }
-            .cb-avatar {
-                height: 34px;
-                width: 34px;
-                border-radius: 50%;
-                border: 2px solid rgba(56, 189, 248, 0.65);
-                box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
-                object-fit: cover;
-                flex: 0 0 34px !important;
-                background: #1e293b;
-            }
-            .cb-g-name {
-                font-weight: 800;
-                color: #f1f5f9;
-                font-size: 13px;
-                text-align: right;
-                flex: 1;
-                min-width: 0;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-                direction: rtl;
-            }
-            .cb-g-count {
-                font-size: 10.5px;
-                font-weight: 800;
-                color: #7dd3fc;
-                background: rgba(14, 165, 233, 0.16);
-                border: 1px solid rgba(56, 189, 248, 0.35);
-                border-radius: 999px;
-                padding: 2px 8px;
-                flex-shrink: 0;
-                direction: ltr;
-            }
-            .cb-boxes {
-                display: flex;
-                flex-direction: column;
-                gap: 0;
-            }
-            .cb-row {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                padding: 7px 10px;
-                gap: 9px;
-                border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-                transition: background 0.18s ease, opacity 0.2s ease, transform 0.2s ease;
-                min-height: 58px;
-                flex-shrink: 0 !important;
-                background: rgba(16, 185, 129, 0.09);
-                flex-wrap: nowrap;
-                overflow: hidden;
-                box-sizing: border-box;
-                direction: rtl;
-            }
-            .cb-row:last-child {
-                border-bottom: none;
-            }
-            .cb-row:hover {
-                background: rgba(16, 185, 129, 0.15);
-            }
-            .cb-row.lack {
-                background: rgba(15, 23, 42, 0.35);
-            }
-            .cb-row.lack:hover {
-                background: rgba(30, 41, 59, 0.6);
-            }
-            .cb-row.cb-just-ready {
-                animation: cb-ready-pop 0.85s cubic-bezier(0.22, 1, 0.36, 1);
-            }
-            .cb-img-wrap {
-                width: 44px;
-                height: 44px;
-                flex: 0 0 44px !important;
-                border-radius: 10px;
-                background: rgba(15, 23, 42, 0.85);
-                border: 1px solid rgba(148, 163, 184, 0.25);
-                padding: 3px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-            }
-            .cb-img {
-                width: 100%;
-                height: 100%;
-                object-fit: contain;
-                display: block;
-            }
-            .cb-info {
-                flex: 1 1 auto;
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-                text-align: right;
-                min-width: 0;
-                overflow: hidden;
-                gap: 3px;
-                direction: rtl;
-            }
-            .cb-info > span {
-                display: block;
-                width: 100%;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                direction: rtl;
-                line-height: 1.3;
-                font-size: 11px;
-                color: #cbd5e1;
-            }
-            .cb-info .cb-title {
-                font-weight: 800;
-                font-size: 12.5px;
-                cursor: pointer;
-                transition: color 0.18s;
-                color: #f8fafc;
-            }
-            .cb-info .cb-title:hover {
-                color: #38bdf8;
-            }
-            .cb-qty-line {
-                font-size: 10.5px;
-                color: #94a3b8;
-            }
-            .cb-qty-line b {
-                color: #f1f5f9;
-            }
-            .cb-info .cb-status {
-                display: inline-flex !important;
-                width: fit-content !important;
-                align-items: center;
-                gap: 3px;
-                font-weight: 800;
-                font-size: 10px !important;
-                padding: 1.5px 7px;
-                border-radius: 999px;
-                margin-top: 1px;
-            }
-            .cb-status-ok {
-                color: #6ee7b7 !important;
-                background: rgba(16, 185, 129, 0.18);
-                border: 1px solid rgba(52, 211, 153, 0.42);
-                box-shadow: 0 0 8px rgba(16, 185, 129, 0.18);
-            }
-            .cb-status-err {
-                color: #fda4af !important;
-                background: rgba(244, 63, 94, 0.14);
-                border: 1px solid rgba(244, 63, 94, 0.35);
-            }
-            .cb-actions {
-                display: flex;
-                gap: 4px;
-                flex: 0 0 76px;
-                flex-wrap: nowrap;
-                flex-direction: column;
-                min-width: 76px;
-                max-width: 76px;
-                align-items: stretch;
-            }
-            .cb-foot {
-                display: flex;
-                gap: 10px;
-                justify-content: center;
-                align-items: center;
-                cursor: move;
-                touch-action: none;
-                user-select: none;
-                padding-top: 2px;
-                flex-shrink: 0;
-            }
-            .cb-foot-s1 {
-                color: #94a3b8;
-                font-size: 10.5px;
-                font-weight: 700;
-            }
-            .cb-foot-s2 {
-                color: rgba(148, 163, 184, 0.35);
-                font-size: 10px;
-            }
-            .cb-foot-s3 {
-                color: #38bdf8;
-                font-size: 10.5px;
-                font-weight: 800;
-            }
-            .cb-launcher {
-                position: fixed;
-                bottom: 85px;
-                left: 15px;
-                z-index: 999990;
-                width: 48px;
-                height: 48px;
-                border-radius: 50%;
-                background: linear-gradient(135deg, #0f172a, #1e293b);
-                border: 2px solid rgba(56, 189, 248, 0.65);
-                box-shadow: 0 6px 20px rgba(2, 6, 23, 0.6), 0 0 14px rgba(56, 189, 248, 0.25);
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                font-size: 23px;
-                cursor: pointer;
-                transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
-                user-select: none;
-                touch-action: none;
-            }
-            .cb-launcher:hover {
-                transform: scale(1.1);
-                border-color: #38bdf8;
-                box-shadow: 0 8px 24px rgba(14, 165, 233, 0.45);
-            }
-            .cb-launcher.cb-has-ready {
-                border-color: #34d399;
-                box-shadow: 0 0 12px rgba(16, 185, 129, 0.55);
-            }
-            .cb-launcher-badge {
-                position: absolute;
-                top: -6px;
-                right: -6px;
-                min-width: 20px;
-                height: 20px;
-                padding: 0 5px;
-                border-radius: 10px;
-                background: #0ea5e9;
-                color: #ffffff;
-                font-size: 11px;
-                font-weight: 800;
-                line-height: 20px;
-                text-align: center;
-                border: 2px solid #0f172a;
-                box-shadow: 0 2px 6px rgba(0,0,0,0.45);
-                pointer-events: none;
-                display: none;
-            }
-            .cb-launcher-badge.ready {
-                background: #10b981;
-            }
-            @keyframes cbSlideIn {
-                from { opacity: 0; transform: translateY(-10px) scale(0.97); }
-                to { opacity: 1; transform: translateY(0) scale(1); }
-            }
-            .cb-slide-in {
-                animation: cbSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-            }
-            .cb-closing {
-                opacity: 0 !important;
-                transform: translateX(-20px) scale(0.96) !important;
-                transition: opacity 0.2s ease, transform 0.2s ease !important;
-                pointer-events: none !important;
-            }
-            #CB_TOP_NOTIFY_HOST {
-                position: fixed;
-                top: 14px;
-                left: 16px;
-                z-index: 2100050;
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 7px;
-                width: min(290px, calc(100vw - 32px));
-                max-width: 290px;
-                pointer-events: none;
-                direction: rtl;
-                font-family: 'Alexandria', Cairo, Tahoma, sans-serif;
-            }
-            .cb-top-pill {
-                pointer-events: auto;
-                width: 100%;
-                min-width: 0;
-                display: flex;
-                flex-direction: column;
-                gap: 6px;
-                padding: 7px 9px;
-                border-radius: 12px;
-                color: #f8fafc;
-                font-size: 11.5px;
-                background: rgba(15, 20, 28, 0.94);
-                border: 1px solid rgba(148, 163, 184, 0.25);
-                box-shadow: 0 10px 28px rgba(2, 6, 23, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-                animation: cbSlideIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-                transition: opacity 0.24s ease, transform 0.24s ease;
-            }
-            .cb-top-pill.open {
-                border-color: rgba(16, 185, 129, 0.55);
-                box-shadow: 0 10px 28px rgba(2, 6, 23, 0.62), 0 0 0 1px rgba(16, 185, 129, 0.2), inset 0 1px 0 rgba(16, 185, 129, 0.2);
-            }
-            .cb-top-pill.close {
-                border-color: rgba(245, 158, 11, 0.5);
-                box-shadow: 0 10px 28px rgba(2, 6, 23, 0.62), 0 0 0 1px rgba(245, 158, 11, 0.15);
-            }
-            .cb-toast-head {
-                display: flex;
-                align-items: center;
-                gap: 7px;
-            }
-            .cb-toast-avatar {
-                width: 24px;
-                height: 24px;
-                border-radius: 50%;
-                object-fit: cover;
-                border: 1.5px solid rgba(148, 163, 184, 0.4);
-                background: #1e293b;
-                flex-shrink: 0;
-            }
-            .cb-toast-title {
-                flex: 1;
-                min-width: 0;
-                font-weight: 800;
-                font-size: 11.5px;
-                line-height: 1.3;
-                color: #f8fafc;
-                display: -webkit-box;
-                -webkit-line-clamp: 2;
-                -webkit-box-orient: vertical;
-                overflow: hidden;
-            }
-            .cb-toast-close {
-                background: rgba(148, 163, 184, 0.14);
-                border: none;
-                color: #cbd5e1;
-                width: 20px;
-                height: 20px;
-                border-radius: 50%;
-                cursor: pointer;
-                font-size: 10.5px;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                flex-shrink: 0;
-                transition: background 0.15s ease, color 0.15s ease;
-            }
-            .cb-toast-close:hover {
-                background: rgba(239, 68, 68, 0.35);
-                color: #ffffff;
-            }
-            .cb-toast-items {
-                display: grid;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 5px;
-            }
-            .cb-toast-items.single {
-                grid-template-columns: minmax(0, 1fr);
-            }
-            .cb-toast-item {
-                display: flex;
-                align-items: center;
-                gap: 6px;
-                min-width: 0;
-                padding: 4px 6px;
-                border-radius: 8px;
-                background: rgba(15, 23, 42, 0.72);
-                border: 1px solid rgba(148, 163, 184, 0.16);
-            }
-            .cb-toast-item.ready {
-                border-color: rgba(16, 185, 129, 0.36);
-                background: rgba(6, 78, 59, 0.22);
-            }
-            .cb-toast-thumb {
-                position: relative;
-                width: 34px;
-                height: 34px;
-                flex-shrink: 0;
-                border-radius: 7px;
-                background: rgba(30, 41, 59, 0.85);
-                border: 1px solid rgba(148, 163, 184, 0.24);
-                padding: 2px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-            }
-            .cb-toast-item-img {
-                width: 100%;
-                height: 100%;
-                object-fit: contain;
-                display: block;
-            }
-            .cb-toast-qty-badge {
-                position: absolute;
-                bottom: -3px;
-                left: -3px;
-                background: #0ea5e9;
-                color: #ffffff;
-                font-size: 9px;
-                font-weight: 800;
-                padding: 0 4px;
-                border-radius: 999px;
-                border: 1.5px solid #0f172a;
-                line-height: 1.25;
-                direction: ltr;
-            }
-            .cb-toast-item-meta {
-                flex: 1;
-                min-width: 0;
-                display: flex;
-                flex-direction: column;
-                gap: 1px;
-            }
-            .cb-toast-item-name {
-                font-size: 10.5px;
-                font-weight: 700;
-                color: #f1f5f9;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-            .cb-toast-item-sub {
-                font-size: 9.5px;
-                font-weight: 700;
-                color: #fca5a5;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-            .cb-toast-item-sub.ready {
-                color: #34d399;
-            }
-            .cb-toast-send-btn {
-                margin-top: 2px;
-                align-self: flex-start;
-                background: linear-gradient(135deg, #10b981, #059669);
-                border: 1px solid rgba(110, 231, 183, 0.45);
-                color: #ffffff;
-                font-size: 9.5px;
-                font-weight: 800;
-                padding: 2px 7px;
-                border-radius: 6px;
-                cursor: pointer;
-                font-family: inherit;
-                line-height: 1.3;
-                transition: filter 0.15s ease, transform 0.15s ease;
-            }
-            .cb-toast-send-btn:hover:not(:disabled) {
-                filter: brightness(1.1);
-                transform: translateY(-1px);
-            }
-            .cb-toast-send-btn:disabled {
-                opacity: 0.7;
-                cursor: not-allowed;
-            }
-            .cb-toast-footer {
-                display: flex;
-                justify-content: flex-end;
-                align-items: center;
-                gap: 5px;
-            }
-            .cb-toast-action {
-                background: linear-gradient(135deg, #0284c7, #0369a1);
-                border: 1px solid rgba(56, 189, 248, 0.4);
-                color: #ffffff;
-                font-size: 10.5px;
-                font-weight: 700;
-                padding: 4px 10px;
-                border-radius: 7px;
-                cursor: pointer;
-                font-family: inherit;
-                transition: filter 0.15s ease, transform 0.15s ease;
-            }
-            .cb-toast-action:hover {
-                filter: brightness(1.08);
-                transform: translateY(-1px);
-            }
-        `;
-        document.head.appendChild(style);
+    function syncAutoCloseSearchBtn() {
+        const btn = document.getElementById('CB_AUTOCLOSE_SEARCH_TOGGLE');
+        if (!btn) return;
+        const on = isAutoCloseSearchEnabled();
+        setElText(btn, on ? '📌 إغلاق البحث تلقائياً: مفعل' : '📌 إغلاق البحث تلقائياً: متوقف');
+        btn.classList.toggle('is-on', on);
+        btn.classList.toggle('is-off', !on);
     }
 
-    let _audioCtx = null;
-    function playBoxChime(kind) {
-        try {
-            const Ctx = uw.AudioContext || uw.webkitAudioContext || window.AudioContext || window.webkitAudioContext;
-            if (!Ctx) return;
-            if (!_audioCtx) _audioCtx = new Ctx();
-            if (_audioCtx.state === 'suspended' && typeof _audioCtx.resume === 'function') {
-                _audioCtx.resume().catch(() => {});
-            }
-            const now = _audioCtx.currentTime;
-            const notes = kind === 'open'
-                ? [523.25, 659.25, 783.99, 1046.50]
-                : [440.00, 369.99, 293.66];
-            const wave = kind === 'open' ? 'sine' : 'triangle';
-            const step = kind === 'open' ? 0.085 : 0.11;
-
-            notes.forEach((freq, i) => {
-                const osc = _audioCtx.createOscillator();
-                const gain = _audioCtx.createGain();
-                osc.type = wave;
-                osc.frequency.setValueAtTime(freq, now + i * step);
-                gain.gain.setValueAtTime(0.001, now + i * step);
-                gain.gain.exponentialRampToValueAtTime(0.14, now + i * step + 0.02);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + i * step + 0.24);
-                osc.connect(gain);
-                gain.connect(_audioCtx.destination);
-                osc.start(now + i * step);
-                osc.stop(now + i * step + 0.26);
-            });
-        } catch (e) {}
+    function setAutoCloseSearchEnabled(enabled) {
+        const next = Boolean(enabled);
+        state.autoCloseSearch = next;
+        writeStorageValue(STORAGE_KEYS.AUTO_CLOSE_SEARCH, next ? '1' : '0');
+        syncAutoCloseSearchBtn();
+        return next;
     }
 
-    function notifyBoxChange(kind, message, meta) {
-        try {
-            if (!isNotificationsEnabled()) return;
-            playBoxChime(kind);
-            const parent = document.body || document.documentElement;
-            if (!parent) return;
-            let host = document.getElementById('CB_TOP_NOTIFY_HOST');
-            if (!host) {
-                host = document.createElement('div');
-                host.id = 'CB_TOP_NOTIFY_HOST';
-                parent.appendChild(host);
-            }
-            const pill = document.createElement('div');
-            pill.className = 'cb-top-pill ' + (kind === 'open' ? 'open' : 'close');
-
-            const dismiss = () => {
-                if (pill.dataset.dismissed === '1') return;
-                pill.dataset.dismissed = '1';
-                pill.style.opacity = '0';
-                pill.style.transform = 'translateY(-8px)';
-                setTimeout(() => pill.remove(), 280);
-            };
-
-            const boxes = meta && Array.isArray(meta.boxes) ? meta.boxes : [];
-            const friend = meta && meta.friend ? meta.friend : null;
-
-            const head = document.createElement('div');
-            head.className = 'cb-toast-head';
-            if (friend && (friend.snsid || friend.uid)) {
-                const avatar = document.createElement('img');
-                avatar.className = 'cb-toast-avatar';
-                avatar.alt = friend.name || '';
-                head.appendChild(avatar);
-                attachPlayerAvatar(avatar, friend);
-            }
-            const titleEl = document.createElement('div');
-            titleEl.className = 'cb-toast-title';
-            titleEl.textContent = message;
-            head.appendChild(titleEl);
-
-            const closeBtn = document.createElement('button');
-            closeBtn.type = 'button';
-            closeBtn.className = 'cb-toast-close';
-            closeBtn.textContent = '✕';
-            closeBtn.onclick = dismiss;
-            head.appendChild(closeBtn);
-            pill.appendChild(head);
-
-            if (boxes.length > 0) {
-                const itemsWrap = document.createElement('div');
-                itemsWrap.className = 'cb-toast-items' + (boxes.length === 1 ? ' single' : '');
-                boxes.forEach(box => {
-                    const have = box.have !== undefined ? box.have : getStock(box.id);
-                    const isReady = kind === 'open' && have >= box.qty;
-                    const lack = Math.max(0, box.qty - have);
-
-                    const itemCard = document.createElement('div');
-                    itemCard.className = 'cb-toast-item' + (isReady ? ' ready' : '');
-
-                    const thumb = document.createElement('div');
-                    thumb.className = 'cb-toast-thumb';
-                    const imgEl = document.createElement('img');
-                    imgEl.className = 'cb-toast-item-img';
-                    imgEl.src = box.img || getItemImageUrl(box.id);
-                    imgEl.alt = box.name || '';
-                    attachItemImage(imgEl, box.id, box.name);
-                    thumb.appendChild(imgEl);
-
-                    const qtyBadge = document.createElement('span');
-                    qtyBadge.className = 'cb-toast-qty-badge';
-                    qtyBadge.textContent = `×${box.qty}`;
-                    thumb.appendChild(qtyBadge);
-                    itemCard.appendChild(thumb);
-
-                    const itemMeta = document.createElement('div');
-                    itemMeta.className = 'cb-toast-item-meta';
-                    const nameEl = document.createElement('div');
-                    nameEl.className = 'cb-toast-item-name';
-                    nameEl.title = box.name || '';
-                    nameEl.textContent = box.name || ('مادة #' + box.id);
-                    itemMeta.appendChild(nameEl);
-
-                    const subEl = document.createElement('div');
-                    subEl.className = 'cb-toast-item-sub' + (isReady ? ' ready' : '');
-                    subEl.textContent = kind === 'open'
-                        ? (isReady ? '✅ جاهز' : `ينقصك ${lack}`)
-                        : `×${box.qty}`;
-                    itemMeta.appendChild(subEl);
-
-                    if (isReady && friend) {
-                        const sendBtn = document.createElement('button');
-                        sendBtn.type = 'button';
-                        sendBtn.className = 'cb-toast-send-btn';
-                        sendBtn.textContent = '🛻 ارسل';
-                        sendBtn.onclick = async (ev) => {
-                            ev.stopPropagation();
-                            const liveFriend = state.friendsData.find(f => String(f.uid) === String(friend.uid)) || friend;
-                            const liveBox = (liveFriend.boxes || []).find(b => Number(b.idx) === Number(box.idx)) || box;
-                            await sendHelp(liveFriend, liveBox, sendBtn, itemCard, null);
-                            if (itemsWrap.querySelectorAll('.cb-toast-item').length === 0) {
-                                dismiss();
-                            }
-                        };
-                        itemMeta.appendChild(sendBtn);
-                    }
-
-                    itemCard.appendChild(itemMeta);
-                    itemsWrap.appendChild(itemCard);
-                });
-                pill.appendChild(itemsWrap);
-            }
-
-            if (kind === 'open') {
-                const footer = document.createElement('div');
-                footer.className = 'cb-toast-footer';
-                const openBtn = document.createElement('button');
-                openBtn.type = 'button';
-                openBtn.className = 'cb-toast-action';
-                openBtn.textContent = '🛻 فتح الطلبات';
-                openBtn.onclick = () => {
-                    dismiss();
-                    toggleUI(true);
-                };
-                footer.appendChild(openBtn);
-                pill.appendChild(footer);
-            }
-
-            host.appendChild(pill);
-            while (host.children.length > 3) {
-                host.firstChild.remove();
-            }
-
-            const ttl = kind === 'open' && boxes.length > 0 ? 5500 : 3500;
-            let timer = setTimeout(dismiss, ttl);
-            pill.addEventListener('mouseenter', () => clearTimeout(timer));
-            pill.addEventListener('mouseleave', () => {
-                clearTimeout(timer);
-                timer = setTimeout(dismiss, 1800);
-            });
-        } catch (e) {}
-    }
-
-    function updateLauncherBadge() {
-        let totalOpen = 0;
-        let totalReady = 0;
-        let pendingFriends = 0;
-        state.friendsData.forEach(friend => {
-            const boxes = friend.boxes || [];
-            if (friend.needsFetch && boxes.length === 0) pendingFriends++;
-            boxes.forEach(box => {
-                totalOpen++;
-                if ((box.have ?? getStock(box.id)) >= box.qty) totalReady++;
-            });
-        });
-
-        const totalBadgeCount = totalOpen + pendingFriends;
-        const badgeCount = totalReady > 0 ? totalReady : totalBadgeCount;
-        const titleText = totalReady > 0
-            ? `🛻 طلبات التسوق | جاهز للإرسال: ${totalReady} / مفتوح: ${totalOpen}`
-            : (totalOpen > 0
-                ? `🛻 طلبات التسوق | صناديق مفتوحة: ${totalOpen}`
-                : (pendingFriends > 0
-                    ? `🛻 طلبات التسوق | أصدقاء يطلبون مساعدة: ${pendingFriends}`
-                    : '🛻 طلبات التسوق - شاحنات الأصدقاء'));
-
-        try {
-            const ui = window.SF?.ui || uw.SF?.ui;
-            if (ui && typeof ui.updateExternalBadge === 'function') {
-                ui.updateExternalBadge('truck', badgeCount, totalReady > 0, false, titleText);
-            }
-        } catch (e) {}
-
-        const btn = document.getElementById('CB_LAUNCHER');
-        if (btn) btn.remove();
-    }
-
-    // تم دمج زر الإطلاق داخل القائمة الموحدة "أدوات SupremeFarm" لمنع تكدس الأزرار
-    function createLauncher() {
-        try {
-            const old = document.getElementById('CB_LAUNCHER');
-            if (old) old.remove();
-            injectStyles();
-            updateLauncherBadge();
-        } catch (e) {
-            console.error('[FriendTruckHelper] createLauncher error:', e);
-        }
-    }
-
-    // بناء النافذة المطابقة تماماً لـ AUTO MAX
-    function createUI() {
-        try {
-            if (document.getElementById('CB_MAIN_PANEL')) return;
-            const host = document.body;
-            if (!host) return;
-            injectStyles();
-
-            const panel = document.createElement('div');
-            panel.id = 'CB_MAIN_PANEL';
-            panel.className = 'cb-c';
-            panel.style.display = 'none';
-
-            const dailyHelp = Math.max(0, 15 - (uw.GF?.loginModel?.AppData?.shipordershelptimes || 0));
-
-            panel.innerHTML = `
-                <button id="CB_BTN_EXIT" class="ap-exit" title="إغلاق">✕</button>
-                <div id="CB_RSZ" class="cb-resize-handle" title="تكبير / تصغير">●</div>
-                <div id="CB_DRAG" class="cb-drag">
-                    <h1>🛻 طلبات التسوق</h1>
-                </div>
-                <hr class="cb-hr1">
-                <div id="CB_AREA">
-                    <div class="cb-hub">
-                        <div class="cb-tabs">
-                            <button id="CB_TAB_ALL" type="button" class="cb-tab active">📦 كل الصناديق</button>
-                            <button id="CB_TAB_FILL" type="button" class="cb-tab">✅ صندوق متاح</button>
-                            <button id="CB_TAB_LOG" type="button" class="cb-tab">📜 سجل الإغلاقات${state.closureLog.length > 0 ? ' (' + state.closureLog.length + ')' : ''}</button>
-                        </div>
-                        <button id="CB_MANUAL_SCAN_BTN" type="button" class="cb-manual-scan-btn">🔍 بحث عن الصناديق</button>
-                        <div class="cb-search-row">
-                            <input type="text" id="CB_SRCH" class="cb-search" placeholder="🔍 بحث باسم الجار أو المادة..." />
-                            <button id="CB_power" type="button" class="cbs-btn cb-power-pill" title="عدد المساعدات المتاحة في اليوم">${dailyHelp} / 15</button>
-                            <button id="CB_REF" type="button" class="cbs-btn cb-btn-blue" title="تحديث الطلبات يدوياً">🔄</button>
-                            <button id="CB_qty" type="button" class="cbs-btn cb-btn-blue" title="تحديث كمية المواد في الحظيرة">🍎</button>
-                        </div>
-                        <div id="CB_STATUS_ROW" class="cb-status-row">
-                            <div class="cb-toggle-group">
-                                <button id="CB_NOTIF_TOGGLE" type="button" class="cb-pill-toggle is-on"></button>
-                                <button id="CB_AUTOCLOSE_SEARCH_TOGGLE" type="button" class="cb-pill-toggle is-off" title="إغلاق نافذة البحث تلقائياً بعد التصنيع أو الإرسال">📌 إغلاق البحث تلقائياً: متوقف</button>
-                            </div>
-                            <span id="CB_LIVE_COUNT" class="cb-stat-pill">📦 الصناديق: 0 | متاح: 0</span>
-                        </div>
-                    </div>
-                    <div id="CB_PROGRESS_HOST" style="display:none;flex:0 0 auto;"></div>
-                    <div id="CB_LST" class="cb-list">
-                        <div data-key="empty-state" style="text-align:center;padding:34px 16px;color:#94a3b8;font-weight:700;font-size:13px;">
-                            لا توجد صناديق مفتوحة حالياً — تتحدث تلقائياً فور وصول إشعارات الخادم
-                        </div>
-                    </div>
-                </div>
-                <hr class="cb-hr2">
-                <div id="CB_FOOT" class="cb-foot">
-                    <span class="cb-foot-s1">🛻 طلبات التسوق التفاعلية</span>
-                    <span class="cb-foot-s2">||</span>
-                    <span class="cb-foot-s3">📦 تـــم إرســـــال : <span id="CB_FOOT_VAL">${state.sessionHelped}</span></span>
-                </div>
-            `;
-
-            host.appendChild(panel);
-
-            const byId = id => panel.querySelector('#' + id) || document.getElementById(id);
-
-            // جعل النافذة قابلة للسحب عبر الرأس وشريط الأسفل
-            makeDraggable(panel, byId('CB_DRAG'));
-            makeDraggable(panel, byId('CB_FOOT'));
-
-            // ربط الأحداث بأمان
-            const btnExit = byId('CB_BTN_EXIT');
-            if (btnExit) btnExit.onclick = () => toggleUI(false);
-            const btnRsz = byId('CB_RSZ');
-            if (btnRsz) btnRsz.onclick = () => toggleSize(panel);
-            const tabAll = byId('CB_TAB_ALL');
-            if (tabAll) tabAll.onclick = () => switchTab('all');
-            const tabFill = byId('CB_TAB_FILL');
-            if (tabFill) tabFill.onclick = () => switchTab('fillable');
-            const tabLog = byId('CB_TAB_LOG');
-            if (tabLog) tabLog.onclick = () => switchTab('log');
-            const btnManualScan = byId('CB_MANUAL_SCAN_BTN');
-            if (btnManualScan) btnManualScan.onclick = () => fetchFriendOrders(true, false);
-            const btnRef = byId('CB_REF');
-            if (btnRef) btnRef.onclick = () => fetchFriendOrders(true, false);
-            const btnQty = byId('CB_qty');
-            if (btnQty) btnQty.onclick = () => updateStorageCounts();
-            const btnNotif = byId('CB_NOTIF_TOGGLE');
-            if (btnNotif) btnNotif.onclick = () => setNotificationsEnabled(!isNotificationsEnabled());
-            const btnAutoClose = byId('CB_AUTOCLOSE_SEARCH_TOGGLE');
-            if (btnAutoClose) btnAutoClose.onclick = () => setAutoCloseSearchEnabled(!isAutoCloseSearchEnabled());
-            syncNotifToggleBtn();
-            syncAutoCloseSearchBtn();
-            if (!createUI._notifListenerAdded) {
-                createUI._notifListenerAdded = true;
-                window.addEventListener('sf:notif-settings-changed', syncNotifToggleBtn);
-            }
-            const btnPower = byId('CB_power');
-            if (btnPower) {
-                btnPower.onclick = () => {
-                    const shiporders = uw.GF?.loginModel?.AppData?.shiporders;
-                    if (shiporders && shiporders.construction === 0) {
-                        showToast("🛻 : مبنى طلبات التسوق غير مكتمل", "error");
-                    } else {
-                        uw.App?.ControllerManager?.applyFunc(uw.ControllerConst.ShipOrder, uw.ShipOrderConst.OPEN);
-                    }
-                };
-            }
-
-            let searchTimer = null;
-            const srchInput = byId('CB_SRCH');
-            if (srchInput) {
-                srchInput.oninput = (e) => {
-                    clearTimeout(searchTimer);
-                    searchTimer = setTimeout(() => {
-                        state.searchQuery = e.target.value.trim().toLowerCase();
-                        renderList();
-                    }, 120);
-                };
-            }
-        } catch (e) {
-            console.error('[FriendTruckHelper] createUI error:', e);
-        }
-    }
-
-    // سحب النافذة بسلاسة
-    function makeDraggable(modal, handle) {
-        if (!modal || !handle) return;
-        let isDragging = false;
-        let startX = 0, startY = 0, initLeft = 0, initTop = 0;
-
-        const onDown = (e) => {
-            isDragging = true;
-            const p = e.touches ? e.touches[0] : e;
-            startX = p.clientX;
-            startY = p.clientY;
-            const r = modal.getBoundingClientRect();
-            initLeft = r.left;
-            initTop = r.top;
-            window.addEventListener('mousemove', onMove);
-            window.addEventListener('mouseup', onUp);
-            window.addEventListener('touchmove', onMove, { passive: true });
-            window.addEventListener('touchend', onUp);
-        };
-
-        const onMove = (e) => {
-            if (!isDragging) return;
-            const p = e.touches ? e.touches[0] : e;
-            const dx = p.clientX - startX;
-            const dy = p.clientY - startY;
-            modal.style.left = Math.max(0, Math.min(window.innerWidth - modal.offsetWidth, initLeft + dx)) + 'px';
-            modal.style.top = Math.max(0, Math.min(window.innerHeight - modal.offsetHeight, initTop + dy)) + 'px';
-        };
-
-        const onUp = () => {
-            if (!isDragging) return;
-            isDragging = false;
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onUp);
-            window.removeEventListener('touchmove', onMove);
-            window.removeEventListener('touchend', onUp);
-        };
-
-        handle.addEventListener('mousedown', onDown);
-        handle.addEventListener('touchstart', onDown, { passive: true });
-    }
-
-    // تكبير / تصغير النافذة
-    function toggleSize(modal) {
-        if (modal.dataset.expanded === "true") {
-            modal.dataset.expanded = "false";
-            modal.style.width = "min(455px, 95vw)";
-            modal.style.height = "86vh";
-        } else {
-            modal.dataset.expanded = "true";
-            modal.style.width = "min(620px, 98vw)";
-            modal.style.height = "92vh";
-        }
-    }
-
-    function toggleUI(forceState) {
-        createUI();
-        bindAllGameHooks();
-        const panel = document.getElementById('CB_MAIN_PANEL');
-        if (!panel) return;
-        state.isOpen = (forceState !== undefined) ? forceState : (panel.style.display === 'none');
-        panel.style.display = state.isOpen ? 'flex' : 'none';
-        if (state.isOpen && !state.isLoading) {
-            invalidateStockMap();
-            syncFromNativeMemory();
-            updateExistingBoxCounts({ skipCounters: true, skipDom: true });
-            refreshRenderedNamesAndAvatars({ skipCacheSync: true, skipDom: true });
-            renderList();
-            const scheduleFeed = typeof requestAnimationFrame === 'function'
-                ? requestAnimationFrame
-                : (fn => setTimeout(fn, 0));
-            scheduleFeed(() => {
-                if (!state.isOpen) return;
-                refreshNativeFeeds(false).then(() => {
-                    autoLoadNeededFriendBoxes();
-                });
-            });
-        }
-    }
-
-    function switchTab(tab) {
-        state.activeTab = tab;
-        document.getElementById('CB_TAB_ALL')?.classList.toggle('active', tab === 'all');
-        document.getElementById('CB_TAB_FILL')?.classList.toggle('active', tab === 'fillable');
-        document.getElementById('CB_TAB_LOG')?.classList.toggle('active', tab === 'log');
-        renderList();
-        if (tab === 'log') {
-            Promise.resolve().then(() => fetchGuildHelpHistoryOnce(false));
-        }
-    }
-
-    // فهرس مخزون الحظيرة بنظام Map O(1) يُبنى مرة واحدة لكل دورة رسم أو تحديث مخزون
-    let _ownedStockMap = null;
-    let _ownedStockDirty = true;
-
+    // -------------------------------------------------------------------------
+    // Pre-Indexed O(1) Inventory & Item Resolution
+    // -------------------------------------------------------------------------
     function invalidateStockMap() {
         _ownedStockDirty = true;
     }
 
     function getOwnedStockMap() {
-        if (_ownedStockMap && !_ownedStockDirty) return _ownedStockMap;
+        if (!_ownedStockDirty) return _ownedStockMap;
         const map = new Map();
-        const lm = uw.GF?.loginModel;
-        const appData = lm?.AppData;
+        const appData = uw.GF?.loginModel?.AppData;
         if (appData) {
             const sources = [appData.storage, appData.storage?.items, appData.bag?.items];
             for (let sIdx = 0; sIdx < sources.length; sIdx++) {
@@ -12561,7 +11205,10 @@ SF.modules.register(new SF.EventsListModule());
                         const id = Number(k);
                         if (!id || id <= 0 || map.has(id)) continue;
                         const v = src[k];
-                        const num = parseInt(typeof v === 'object' && v !== null ? (v.num ?? v.count ?? v.qty ?? 0) : (v ?? 0), 10) || 0;
+                        const num = parseInt(
+                            typeof v === 'object' && v !== null ? (v.num ?? v.count ?? v.qty ?? 0) : (v ?? 0),
+                            10
+                        ) || 0;
                         if (num > 0) map.set(id, num);
                     }
                 }
@@ -12572,54 +11219,48 @@ SF.modules.register(new SF.EventsListModule());
         return map;
     }
 
-    // جلب كمية المادة من الحظيرة والمخزون ببحث O(1)
     function getStock(itemId) {
         const idNum = Number(itemId);
         if (!idNum || idNum <= 0) return 0;
         const map = getOwnedStockMap();
         if (map.has(idNum)) return map.get(idNum);
-        const GF = uw.GF;
-        if (!GF?.loginModel) return 0;
+        const lm = uw.GF?.loginModel;
+        if (!lm || typeof lm.getStorageQtyById !== 'function') return 0;
         try {
-            let q = 0;
-            if (typeof GF.loginModel.getStorageQtyById === 'function') {
-                q = GF.loginModel.getStorageQtyById(idNum);
-                if (q === undefined || q === null || q <= 0) {
-                    q = GF.loginModel.getStorageQtyById(String(itemId));
-                }
-            }
+            let q = lm.getStorageQtyById(idNum);
+            if (!q || q <= 0) q = lm.getStorageQtyById(String(itemId));
             const val = Math.max(0, parseInt(q, 10) || 0);
             map.set(idNum, val);
             return val;
-        } catch(e) {
+        } catch (e) {
             return 0;
         }
     }
 
-    // تحديث كميات الحظيرة
-    function updateStorageCounts() {
-        invalidateStockMap();
-        getOwnedStockMap();
-        state.friendsData.forEach(friend => {
-            friend.boxes.forEach(box => {
-                box.have = getStock(box.id);
-            });
-        });
-        const powerBtn = document.getElementById('CB_power');
-        if (powerBtn) {
-            const dailyHelp = Math.max(0, 15 - (uw.GF?.loginModel?.AppData?.shipordershelptimes || 0));
-            powerBtn.textContent = dailyHelp + " / 15";
-        }
-        renderList();
-        showToast("تم تحديث كميات الحظيرة والمخزون", "success");
+    function resolveItemName(itemId) {
+        const id = Number(itemId || 0);
+        if (!id) return 'صندوق غير معروف';
+        const cached = _itemNameCache.get(id);
+        if (cached) return cached;
+        try {
+            if (typeof uw.Config?.Store_GetName === 'function') {
+                const n = uw.Config.Store_GetName(id);
+                if (n) {
+                    _itemNameCache.set(id, n);
+                    return n;
+                }
+            }
+            if (typeof uw.Config?.Store_GetItemData === 'function') {
+                const d = uw.Config.Store_GetItemData(id);
+                if (d?.name) {
+                    _itemNameCache.set(id, d.name);
+                    return d.name;
+                }
+            }
+        } catch (e) {}
+        return 'مادة #' + id;
     }
 
-    const DEFAULT_AVATAR_SVG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><rect fill='#1e293b' width='40' height='40' rx='20'/><circle cx='20' cy='15' r='6' fill='#64748b'/><path d='M9 33c1.8-5.5 6.2-8.5 11-8.5s9.2 3 11 8.5' fill='#64748b'/></svg>");
-
-    const _resUrlCache = new Map();
-    const _itemImgMetaCache = new Map();
-
-    // تحويل مفتاح المورد (RES key) إلى رابط مباشر خفيف بدون قراءة وحدات البكسل أو toDataURL المتزامن
     function getRealResourceUrl(resKey) {
         if (!resKey) return '';
         const keyStr = String(resKey);
@@ -12645,15 +11286,11 @@ SF.modules.register(new SF.EventsListModule());
                     if (host) result = host + String(rawPath).replace(/^\/+/, '');
                 }
             }
+            if (!result && typeof uw.RES?.getVirtualUrl === 'function') {
+                const vu = uw.RES.getVirtualUrl(resKey);
+                if (vu && String(vu).startsWith('http')) result = vu;
+            }
         } catch (e) {}
-        if (!result) {
-            try {
-                if (uw.RES && typeof uw.RES.getVirtualUrl === 'function') {
-                    const vu = uw.RES.getVirtualUrl(resKey);
-                    if (vu && String(vu).startsWith('http')) result = vu;
-                }
-            } catch (e) {}
-        }
         if (result) _resUrlCache.set(keyStr, result);
         return result;
     }
@@ -12661,26 +11298,24 @@ SF.modules.register(new SF.EventsListModule());
     function getItemImgMeta(itemId) {
         const idNum = Number(itemId);
         if (!idNum) return null;
-        let meta = _itemImgMetaCache.get(idNum);
-        if (meta) return meta;
+        const cached = _itemImgMetaCache.get(idNum);
+        if (cached) return cached;
 
         let resKey = '';
         try {
-            if (uw.Url && typeof uw.Url.Store_GetUrl_75 === 'function') {
+            if (typeof uw.Url?.Store_GetUrl_75 === 'function') {
                 resKey = uw.Url.Store_GetUrl_75(idNum) || '';
             }
         } catch (e) {}
 
         let initialUrl = imgCache[itemId] || imgCache[idNum] || '';
-        if (!initialUrl && resKey) {
-            initialUrl = getRealResourceUrl(resKey);
-        }
+        if (!initialUrl && resKey) initialUrl = getRealResourceUrl(resKey);
 
-        let itemDataUrl = idNum;
+        let itemDataUrl = String(idNum);
         try {
-            const itemData = uw.Config?.Store_GetItemData ? uw.Config.Store_GetItemData(idNum) : null;
+            const itemData = uw.Config?.Store_GetItemData?.(idNum);
             if (itemData && itemData.url) {
-                itemDataUrl = itemData.uses ? `${itemData.url}_${itemData.uses}` : itemData.url;
+                itemDataUrl = itemData.uses ? `${itemData.url}_${itemData.uses}` : String(itemData.url);
             }
         } catch (e) {}
 
@@ -12693,230 +11328,337 @@ SF.modules.register(new SF.EventsListModule());
         altUrls.push(
             'https://farm-cdn-cf-two.centurygame.com/static/v3/resource/assets/Module/images_75/' + itemDataUrl + '.webp',
             'https://ffh5.akamaized.net/static/v3/resource/assets/Module/images_75/' + itemDataUrl + '.webp',
-            'https://fso-en.img.centurygames.com/static/v3/resource/assets/Module/images_75/' + itemDataUrl + '.webp',
-            'https://familyfarm-play-fb.diandian.com/static/v3/resource/assets/Module/images_75/' + itemDataUrl + '.webp'
+            'https://fso-en.img.centurygames.com/static/v3/resource/assets/Module/images_75/' + itemDataUrl + '.webp'
         );
 
         if (!initialUrl) initialUrl = altUrls[0];
         imgCache[itemId] = initialUrl;
         imgCache[idNum] = initialUrl;
-        meta = { initialUrl, altUrls };
+        const meta = { initialUrl, altUrls };
         _itemImgMetaCache.set(idNum, meta);
         return meta;
     }
 
-    // دالة ذكية وشاملة لجلب رابط صورة المادة بدقة 100% عبر Url.Store_GetUrl_75 و Config.Store_GetItemData
-    function getItemImageUrl(itemId) {
-        if (!itemId) return '';
-        if (imgCache[itemId]) return imgCache[itemId];
-        return getItemImgMeta(itemId)?.initialUrl || '';
-    }
-
-    // ربط وتحميل صورة المادة في عنصر img باستخدام البيانات المخزنة مؤقتاً لكل صنف
-    function attachItemImage(imgElement, itemId, fallbackName) {
-        if (!imgElement || !itemId) return;
+    function attachItemImage(imgEl, itemId, fallbackName) {
+        if (!imgEl || !itemId) return;
         const idNum = Number(itemId);
-        if (imgElement.dataset.itemImgId === String(idNum) && imgElement.getAttribute('src')) return;
-        imgElement.dataset.itemImgId = String(idNum);
+        if (imgEl.dataset.itemImgId === String(idNum) && imgEl.getAttribute('src')) return;
+        imgEl.dataset.itemImgId = String(idNum);
         const meta = getItemImgMeta(idNum);
         const initialUrl = meta?.initialUrl || '';
-        if (initialUrl && imgElement.getAttribute('src') !== initialUrl) {
-            imgElement.src = initialUrl;
+        if (initialUrl && imgEl.getAttribute('src') !== initialUrl) {
+            imgEl.src = initialUrl;
         }
-
         const altUrls = meta?.altUrls || [];
-        let fallbackIndex = 0;
-        imgElement.onerror = function() {
-            while (fallbackIndex < altUrls.length && altUrls[fallbackIndex] === this.src) {
-                fallbackIndex++;
-            }
-            if (fallbackIndex < altUrls.length) {
-                this.src = altUrls[fallbackIndex++];
+        let idx = 0;
+        imgEl.onerror = function () {
+            while (idx < altUrls.length && altUrls[idx] === this.src) idx++;
+            if (idx < altUrls.length) {
+                this.src = altUrls[idx++];
             } else {
                 this.onerror = null;
-                const letter = (fallbackName && fallbackName.trim().charAt(0)) || "📦";
-                this.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='42' height='42' viewBox='0 0 42 42'><rect width='42' height='42' rx='8' fill='%23fff3e0' stroke='%23ffb74d' stroke-width='1.5'/><text x='50%' y='55%' dominant-baseline='middle' text-anchor='middle' font-size='18' fill='%23e65100' font-family='sans-serif'>" + encodeURIComponent(letter) + "</text></svg>";
+                const letter = (fallbackName && String(fallbackName).trim().charAt(0)) || '📦';
+                this.src =
+                    "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'>" +
+                    "<rect width='40' height='40' rx='8' fill='%231e293b' stroke='%23475569' stroke-width='1.5'/>" +
+                    "<text x='50%' y='54%' dominant-baseline='middle' text-anchor='middle' font-size='18' fill='%2338bdf8' font-family='sans-serif'>" +
+                    encodeURIComponent(letter) +
+                    '</text></svg>';
             }
         };
     }
 
-    const _failedAvatarUrls = new Set();
-    const _resolvedAvatarCache = new Map();
-    const _nativePicResolvedUids = new Set();
-    const DUMMY_FB_TOKEN_PREFIX = 'CAACDXI0xJIwBAJHwAvyrzYspnpcIe0u5cl2gOJBZCE';
-    const AVATAR_PALETTE = [
-        'linear-gradient(135deg, #0284c7, #38bdf8)',
-        'linear-gradient(135deg, #059669, #34d399)',
-        'linear-gradient(135deg, #7c3aed, #a78bfa)',
-        'linear-gradient(135deg, #d97706, #fbbf24)',
-        'linear-gradient(135deg, #e11d48, #fb7185)',
-        'linear-gradient(135deg, #0d9488, #2dd4bf)',
-        'linear-gradient(135deg, #4f46e5, #818cf8)'
-    ];
-
-    function isBlockedFacebookAvatarUrl(url) {
-        return false;
-    }
-
+    // -------------------------------------------------------------------------
+    // Player Profile & Avatar Resolution (GameUser / GuildMemberData Verified)
+    // -------------------------------------------------------------------------
     function isValidAvatarHttpUrl(url) {
         if (typeof url !== 'string') return false;
         const u = url.trim();
         if (!u) return false;
-        if (u.includes('playerspicture.2011.png') || u.includes('RemoveNeighborPanelSkin_Image_container1_png')) return false;
+        if (u.includes('playerspicture.2011.png') || u.includes('RemoveNeighborPanelSkin_Image_container1_png')) {
+            return false;
+        }
         return u.startsWith('https://') || u.startsWith('http://') || u.startsWith('data:image/') || u.startsWith('blob:');
     }
 
-    function getCachedHeadImageDataUrl(url) {
-        if (!url || typeof url !== 'string') return '';
-        try {
-            const headData = uw.ImageLoader?.headImageData?.[url] || uw.HeadImageLoader?.g?.headImageData?.[url];
-            if (!headData) return '';
-            const src = headData.source || headData;
-            if (src && typeof src.src === 'string' && isValidAvatarHttpUrl(src.src)) {
-                return src.src;
-            }
-        } catch (e) {}
-        return '';
-    }
-
-    // قراءة رابط الصورة المباشر بأمان دون استدعاء getter GameUser.prototype.pic المتكرر
     function readSafePicField(obj) {
         if (!obj || typeof obj !== 'object') return '';
-        const candidates = [];
-        if (typeof obj._pic === 'string') candidates.push(obj._pic);
+        const candidates = [obj._pic, obj.picture, obj.head_url, obj.headUrl, obj.avatarUrl, obj.avatar_url, obj.profile_pic, obj.picUrl, obj.igProfilePicture];
         if (Object.prototype.hasOwnProperty.call(obj, 'pic')) {
             try {
-                const ownPic = Object.getOwnPropertyDescriptor(obj, 'pic');
-                if (ownPic && typeof ownPic.value === 'string') candidates.push(ownPic.value);
+                const desc = Object.getOwnPropertyDescriptor(obj, 'pic');
+                if (desc && typeof desc.value === 'string') candidates.unshift(desc.value);
             } catch (e) {}
         }
-        if (typeof obj.head_url === 'string') candidates.push(obj.head_url);
-        if (typeof obj.headurl === 'string') candidates.push(obj.headurl);
-        if (typeof obj.headUrl === 'string') candidates.push(obj.headUrl);
-        if (typeof obj.picture === 'string') candidates.push(obj.picture);
-        if (typeof obj.avatarUrl === 'string') candidates.push(obj.avatarUrl);
-        if (typeof obj.avatar_url === 'string') candidates.push(obj.avatar_url);
-        if (typeof obj.profile_pic === 'string') candidates.push(obj.profile_pic);
-        if (typeof obj.profilePic === 'string') candidates.push(obj.profilePic);
-        if (typeof obj.pic_url === 'string') candidates.push(obj.pic_url);
-        if (typeof obj.picUrl === 'string') candidates.push(obj.picUrl);
-        if (typeof obj.igProfilePicture === 'string') candidates.push(obj.igProfilePicture);
-        if (typeof obj.head === 'string') candidates.push(obj.head);
         for (let i = 0; i < candidates.length; i++) {
             if (isValidAvatarHttpUrl(candidates[i])) return candidates[i].trim();
         }
         return '';
     }
 
-    function getValidFbAccessToken() {
-        try {
-            const t1 = typeof uw.HV?.get_access_token === 'function' ? uw.HV.get_access_token() : '';
-            if (typeof t1 === 'string' && t1.length > 20 && !t1.startsWith(DUMMY_FB_TOKEN_PREFIX)) return t1;
-        } catch (e) {}
-        try {
-            const t2 = typeof uw.FB?.getAccessToken === 'function' ? uw.FB.getAccessToken() : '';
-            if (typeof t2 === 'string' && t2.length > 20 && !t2.startsWith(DUMMY_FB_TOKEN_PREFIX)) return t2;
-        } catch (e) {}
-        try {
-            const t3 = uw.flashVars?.access_token || uw.flashVars?.fb_access_token || '';
-            if (typeof t3 === 'string' && t3.length > 20 && !t3.startsWith(DUMMY_FB_TOKEN_PREFIX)) return t3;
-        } catch (e) {}
-        return '';
+    /**
+     * Normalizes user records from GameUser (uid=snsid, id=server_uid),
+     * GuildMemberData (uid=snsid, server_uid=server_uid), or raw server objects.
+     */
+    function ingestUserRecord(rec) {
+        if (!rec || typeof rec !== 'object') return null;
+        const rawUid = String(rec.uid || '').trim();
+        const rawId = String(rec.id || '').trim();
+        const rawSnsid = String(rec.snsid || '').trim();
+        const explicitSrv = String(rec.server_uid || rec.serverUid || rec.nuid || rec.niuid || '').trim();
+
+        const snsid = rawSnsid || rawUid || rawId || explicitSrv;
+        const serverUid = explicitSrv ||
+            (rawSnsid && rawUid && rawUid !== rawSnsid ? rawUid : '') ||
+            (rawId && rawId !== snsid ? rawId : '');
+        const primary = snsid || rawUid || serverUid || rawId;
+        if (!primary) return null;
+
+        const rawName = rec.nickname || rec.name || rec.farm_name || rec.uname || rec.nick || '';
+        const cleanName = (!isPlaceholderName(rawName) && rawName !== primary && rawName !== rawUid && rawName !== serverUid)
+            ? String(rawName).trim()
+            : '';
+        const avatar = Number(rec.avatar || 0);
+        const cleanPic = readSafePicField(rec);
+
+        const existing = _profileCache.get(primary) ||
+            (rawUid && _profileCache.get(rawUid)) ||
+            (snsid && _profileCache.get(snsid)) ||
+            (serverUid && _profileCache.get(serverUid)) ||
+            (rawId && _profileCache.get(rawId)) ||
+            {};
+
+        const merged = {
+            uid: existing.uid || rawUid || primary,
+            snsid: existing.snsid || snsid || primary,
+            serverUid: existing.serverUid || serverUid || '',
+            name: cleanName || existing.name || '',
+            avatar: avatar > 0 ? avatar : (existing.avatar || 0),
+            pic: cleanPic || existing.pic || ''
+        };
+
+        const avatarImproved = (merged.pic && merged.pic !== existing.pic) ||
+            (merged.avatar > 0 && merged.avatar !== existing.avatar);
+
+        const keys = [primary, rawUid, rawId, snsid, serverUid, merged.uid, merged.snsid, merged.serverUid];
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (k && k !== 'undefined' && k !== 'null') {
+                _profileCache.set(k, merged);
+                if (avatarImproved) _resolvedAvatarCache.delete(String(k));
+            }
+        }
+        return merged;
     }
 
-    function extractFbNumericId(val) {
-        const s = String(val || '').trim();
-        if (!s) return '';
-        if (/^\d{5,}$/.test(s)) return s;
-        const m = s.match(/^(?:fb|facebook)[:_](\d{5,})$/i);
-        return m ? m[1] : '';
+    let _lastUserCacheSyncTs = 0;
+    function syncNativeUserCaches(force = false) {
+        const now = Date.now();
+        if (!force && _profileCache.size > 0 && (now - _lastUserCacheSyncTs) < 1000) return;
+        _lastUserCacheSyncTs = now;
+        try {
+            const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
+            if (fm) {
+                if (fm.self) ingestUserRecord(fm.self);
+                if (fm._userDict) {
+                    for (const k in fm._userDict) {
+                        if (fm._userDict[k]) ingestUserRecord(fm._userDict[k]);
+                    }
+                }
+                const lists = [fm._allUserList, fm.allNeighbors, fm.allFriends, fm.backendFriendsData?.neighbors];
+                for (let i = 0; i < lists.length; i++) {
+                    const arr = lists[i];
+                    if (!Array.isArray(arr)) continue;
+                    for (let j = 0; j < arr.length; j++) {
+                        if (arr[j]) ingestUserRecord(arr[j]);
+                    }
+                }
+            }
+            const gMembers = uw.GF?.guildController?.model?.guildData?.memberList;
+            if (Array.isArray(gMembers)) {
+                for (let i = 0; i < gMembers.length; i++) {
+                    if (gMembers[i]) ingestUserRecord(gMembers[i]);
+                }
+            }
+        } catch (e) {}
     }
 
-    function expandGraphPictureVariants(url) {
-        if (!isValidAvatarHttpUrl(url)) return [];
-        return [url.trim()];
+    function canonicalUid(uid) {
+        const sUid = String(uid || '').trim();
+        if (!sUid) return '';
+        const prof = _profileCache.get(sUid);
+        if (prof?.snsid) return String(prof.snsid);
+        try {
+            const gm = uw.GF?.guildController?.model?.guildData?.getMemberByServerUid?.(sUid) ||
+                uw.GF?.guildController?.model?.getMemberServerByUid?.(sUid);
+            if (gm) {
+                const m = ingestUserRecord(gm);
+                if (m?.snsid) return String(m.snsid);
+            }
+            const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
+            const fmUser = fm?.getUser?.(sUid);
+            if (fmUser) {
+                const m = ingestUserRecord(fmUser);
+                if (m?.snsid) return String(m.snsid);
+            }
+            if (Array.isArray(fm?.allNeighbors)) {
+                for (let i = 0; i < fm.allNeighbors.length; i++) {
+                    const u = fm.allNeighbors[i];
+                    if (u && (String(u.id) === sUid || String(u.nuid) === sUid || String(u.uid) === sUid || String(u.snsid) === sUid)) {
+                        const m = ingestUserRecord(u);
+                        if (m?.snsid) return String(m.snsid);
+                    }
+                }
+            }
+        } catch (e) {}
+        return sUid;
     }
 
-    function getInGameAvatarFallbackUrl(avatarId, uid) {
+    function resolvePlayerProfile(uid) {
+        const sUid = String(uid || '').trim();
+        if (!sUid) return null;
+        const selfUid = getSelfUid();
+        if (selfUid && sUid === selfUid) {
+            const selfObj = uw.GF?.friendsController?.model?.self || uw.GF?.self;
+            return {
+                uid: selfUid,
+                snsid: selfUid,
+                serverUid: String(uw.GF?.loginModel?.AppData?.id || ''),
+                name: uw.GF?.friendsModel?.nickname || selfObj?.name || uw.GF?.loginModel?.AppData?.farm_name || 'أنت',
+                avatar: Number(uw.GF?.friendsModel?.avatar || uw.GF?.loginModel?.AppData?.avatar || 0),
+                pic: readSafePicField(selfObj)
+            };
+        }
+        let cached = _profileCache.get(sUid);
+        if (!cached || isPlaceholderName(cached.name)) {
+            try {
+                const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
+                const fcUser = fm?.getUser?.(sUid);
+                if (fcUser) cached = ingestUserRecord(fcUser) || cached;
+                const gd = uw.GF?.guildController?.model?.guildData;
+                const gmByUid = gd?.getMemberByUid?.(sUid);
+                if (gmByUid) cached = ingestUserRecord(gmByUid) || cached;
+                const gmBySrv = gd?.getMemberByServerUid?.(sUid) || uw.GF?.guildController?.model?.getMemberServerByUid?.(sUid);
+                if (gmBySrv) cached = ingestUserRecord(gmBySrv) || cached;
+            } catch (e) {}
+        }
+        return cached || null;
+    }
+
+    function resolvePlayerName(uid) {
+        const sUid = String(uid || '').trim();
+        if (!sUid) return 'مزارع';
+        if (sUid === '10001') return 'Darryl';
+        if (sUid === '10002') return 'Grandma';
+        const prof = resolvePlayerProfile(sUid);
+        if (prof?.name && !isPlaceholderName(prof.name)) return prof.name;
+        return 'مزارع';
+    }
+
+    /**
+     * Resolves the backend server_uid (`GameUser.id`) expected by `finish_shiporder_story.friendid`.
+     */
+    function resolveFriendServerId(friend) {
+        if (!friend) return '';
+        const cUid = canonicalUid(friend.uid || friend.snsid || '');
+        const keys = [String(friend.uid || ''), String(friend.snsid || ''), cUid].filter(Boolean);
+        const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
+        for (let i = 0; i < keys.length; i++) {
+            const u = fm?.getUser?.(keys[i]);
+            if (u && u.id && String(u.id) !== String(u.uid)) return u.id;
+        }
+        const prof = resolvePlayerProfile(cUid || friend.uid || '');
+        if (prof?.serverUid) return prof.serverUid;
+        for (let i = 0; i < keys.length; i++) {
+            const cached = state.farmCache.get(keys[i]);
+            if (cached?.data?.farm?.id) return cached.data.farm.id;
+        }
+        if (friend.serverUid && String(friend.serverUid) !== cUid) return friend.serverUid;
+        for (let i = 0; i < keys.length; i++) {
+            const u = fm?.getUser?.(keys[i]);
+            if (u?.id) return u.id;
+        }
+        return friend.serverUid || friend.id || friend.uid || friend.snsid || '';
+    }
+
+    function getInGameAvatarUrl(avatarId, uid) {
         const host = String(uw.flashVars?.host || 'https://farm-cdn-cf-two.centurygame.com/static/v3/').replace(/\/?$/, '/') + 'resource/assets/Module/';
         const sUid = String(uid || '').trim();
-        if (sUid === '10001') {
-            return getRealResourceUrl('NPC_Darryl_png') || (host + 'npcHouse/NPC_Darryl.png');
-        }
-        if (sUid === '10002') {
-            return getRealResourceUrl('NPC_grandma_png') || (host + 'npcHouse/NPC_grandma.png');
-        }
+        if (sUid === '10001') return getRealResourceUrl('NPC_Darryl_png') || (host + 'npcHouse/NPC_Darryl.png');
+        if (sUid === '10002') return getRealResourceUrl('NPC_grandma_png') || (host + 'npcHouse/NPC_grandma.png');
         const avNum = Number(avatarId || 0);
         if (avNum > 0) {
             try {
                 const fm = uw.GF?.friendsModel || uw.GF?.friendsController?.model;
-                const data = fm?.getAvatarDataById?.(avNum);
-                if (data) {
-                    const iconPaths = [
-                        fm?.getAvatarUrlById?.(avNum),
-                        fm?.getAvatarUrlLargeById?.(avNum)
-                    ].filter(Boolean);
-                    for (const iconPath of iconPaths) {
-                        const resKey = uw.Url?.getResName_icon?.('avatarFrame', iconPath);
-                        const resolved = resKey ? getRealResourceUrl(resKey) : '';
-                        if (resolved) return resolved;
-                        return host + 'avatarFrame/' + iconPath + '.png';
-                    }
+                const iconPath = fm?.getAvatarUrlById?.(avNum) || fm?.getAvatarUrlLargeById?.(avNum);
+                if (iconPath) {
+                    const resKey = uw.Url?.getResName_icon?.('avatarFrame', iconPath);
+                    const resolved = resKey ? getRealResourceUrl(resKey) : '';
+                    return resolved || (host + 'avatarFrame/' + iconPath + '.png');
                 }
             } catch (e) {}
         }
         return '';
     }
 
-    function resolveNativePictureAll(keys, nativeObjects) {
+    function getPlayerAvatarCandidates(uidOrMeta) {
+        if (!uidOrMeta) return [];
+        if (typeof uidOrMeta === 'string' && isValidAvatarHttpUrl(uidOrMeta)) return [uidOrMeta.trim()];
+        const rawUid = typeof uidOrMeta === 'object'
+            ? String(uidOrMeta.snsid || uidOrMeta.uid || uidOrMeta.id || '').trim()
+            : String(uidOrMeta || '').trim();
+        if (!rawUid || rawUid === 'self' || rawUid === 'unknown') return [];
+
+        const profile = resolvePlayerProfile(rawUid);
+        const snsid = String((typeof uidOrMeta === 'object' && uidOrMeta.snsid) || profile?.snsid || rawUid).trim();
+        const cUid = canonicalUid(snsid || rawUid) || snsid || rawUid;
+
+        const hintPic = readSafePicField(typeof uidOrMeta === 'object' ? uidOrMeta : null);
+        const bestPic = hintPic || profile?.pic || '';
+        const cached = _resolvedAvatarCache.get(cUid) || _resolvedAvatarCache.get(rawUid);
+        if (cached && (!bestPic || cached.includes(bestPic))) return cached;
+
         const out = [];
-        const pushUrl = (raw) => {
-            if (typeof raw !== 'string') return false;
-            const s = raw.trim();
-            if (!s || s.includes('playerspicture.2011.png') || s.includes('RemoveNeighborPanelSkin_Image_container1_png')) return false;
+        const addUrl = (u) => {
+            if (!u || typeof u !== 'string') return;
+            const s = u.trim();
             if (isValidAvatarHttpUrl(s)) {
                 if (!out.includes(s)) out.push(s);
-                return true;
+                return;
             }
-            const resResolved = getRealResourceUrl(s);
-            if (isValidAvatarHttpUrl(resResolved) && !out.includes(resResolved)) {
-                out.push(resResolved);
-                return true;
-            }
-            return false;
+            const resUrl = getRealResourceUrl(s);
+            if (isValidAvatarHttpUrl(resUrl) && !out.includes(resUrl)) out.push(resUrl);
         };
 
-        const uniqueKeys = [];
-        for (const k of keys) {
-            const s = String(k || '').trim();
-            if (s && s !== 'undefined' && s !== 'null' && !uniqueKeys.includes(s)) uniqueKeys.push(s);
-        }
-
-        // 1. قراءة pic من كائنات GameUser / GuildMemberData في الذاكرة أولاً (بما فيها الموارد المحلية NPC_* أو روابط المنصة)
-        for (const obj of nativeObjects) {
-            if (!obj || typeof obj !== 'object') continue;
+        const selfUid = getSelfUid();
+        if (selfUid && (cUid === selfUid || rawUid === selfUid)) {
             try {
-                pushUrl(readSafePicField(obj) || obj.picture);
+                addUrl(uw.App?.Platform?.igProfilePicture?.());
+                addUrl(uw.flashVars?.igProfilePicture);
+                addUrl(uw.GF?.loginModel?.getMyPhoto?.(true));
+                addUrl(uw.GF?.loginModel?.getMyPhoto?.(false));
             } catch (e) {}
         }
 
-        // 2. استخدام دوال اللعبة الأصلية في الذاكرة (getFacebookPhoto / getDefaultPic) مع إيقاف التكرار عند أول رابط صالح
-        for (const idCand of uniqueKeys) {
-            try {
-                pushUrl(uw.GF?.loginModel?.getFacebookPhoto?.(idCand));
-                pushUrl(uw.GameUser?.getDefaultPic?.(idCand));
-            } catch (e) {}
-        }
+        const avatarId = Number((typeof uidOrMeta === 'object' && uidOrMeta.avatar) || profile?.avatar || 0);
+        const gameAv = getInGameAvatarUrl(avatarId, cUid);
+        if (avatarId > 0) addUrl(gameAv);
+        if (hintPic) addUrl(hintPic);
+        if (profile?.pic) addUrl(profile.pic);
 
-        // 3. الاستعلام المباشر عبر ExternalInterface("HV.getProfilePictureURL") مرة واحدة لكل مفتاح فريد حتى أول نتيجة صالحة
-        if (out.length === 0 && typeof uw.ext?.ExternalInterface?.call === 'function') {
-            for (const idCand of uniqueKeys) {
+        if (cUid !== '10001' && cUid !== '10002') {
+            const keys = [snsid, cUid, profile?.serverUid, rawUid].filter(Boolean);
+            for (let i = 0; i < keys.length; i++) {
                 try {
-                    if (pushUrl(uw.ext.ExternalInterface.call('HV.getProfilePictureURL', idCand))) break;
+                    addUrl(uw.GF?.loginModel?.getFacebookPhoto?.(keys[i]));
+                    addUrl(uw.GameUser?.getDefaultPic?.(keys[i]));
                 } catch (e) {}
             }
         }
+        if (gameAv) addUrl(gameAv);
 
+        _resolvedAvatarCache.set(cUid, out);
+        if (rawUid !== cUid) _resolvedAvatarCache.set(rawUid, out);
         return out;
     }
 
@@ -12930,208 +11672,78 @@ SF.modules.register(new SF.EventsListModule());
         return AVATAR_PALETTE[Math.abs(h) % AVATAR_PALETTE.length];
     }
 
-    // استخراج قائمة روابط الصورة الأصلية للاعب مع التخزين المؤقت الصارم لكل UID (مرة واحدة فقط)
-    function getPlayerAvatarCandidates(uidOrMeta) {
-        if (!uidOrMeta) return [];
-        if (typeof uidOrMeta === 'string' && isValidAvatarHttpUrl(uidOrMeta)) {
-            return expandGraphPictureVariants(uidOrMeta);
-        }
-
-        const rawUid = typeof uidOrMeta === 'object'
-            ? String(uidOrMeta.snsid || uidOrMeta.uid || uidOrMeta.id || '').trim()
-            : String(uidOrMeta || '').trim();
-        if (!rawUid || rawUid === 'self' || rawUid === 'unknown') return [];
-
-        const profile = typeof resolvePlayerProfile === 'function' ? resolvePlayerProfile(rawUid) : null;
-        const snsid = String((typeof uidOrMeta === 'object' && uidOrMeta.snsid) || profile?.snsid || rawUid || '').trim();
-        const cUid = typeof canonicalUid === 'function' ? (canonicalUid(snsid || rawUid) || snsid || rawUid) : (snsid || rawUid);
-        const cacheKey = cUid || snsid || rawUid;
-
-        const hintPic = readSafePicField(typeof uidOrMeta === 'object' ? uidOrMeta : null);
-        const bestKnownPic = hintPic || profile?.pic || '';
-        const cachedEntry = _resolvedAvatarCache.get(cacheKey) || _resolvedAvatarCache.get(rawUid);
-        if (cachedEntry && (!bestKnownPic || cachedEntry.candidates.includes(bestKnownPic))) {
-            return cachedEntry.candidates;
-        }
-
-        const selfUid = typeof getSelfUid === 'function' ? String(getSelfUid() || '') : '';
-        const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
-        const gm = uw.GF?.guildController?.model;
-        const gd = gm?.guildData;
-
-        const nativeObjects = [];
-        const pushObj = (o) => { if (o && typeof o === 'object' && !nativeObjects.includes(o)) nativeObjects.push(o); };
-        if (typeof uidOrMeta === 'object') pushObj(uidOrMeta);
-        try {
-            if (selfUid && (cUid === selfUid || rawUid === selfUid)) {
-                pushObj(fm?.self);
-                pushObj(uw.GF?.self);
-            }
-            pushObj(fm?.getUser?.(rawUid));
-            pushObj(fm?.getUser?.(cUid));
-            pushObj(fm?._userDict?.[rawUid]);
-            pushObj(fm?._userDict?.[cUid]);
-            pushObj(fm?.getCanvasUserBySnsid?.(cUid));
-            pushObj(fm?._canvasFriends?.[cUid]);
-            pushObj(gd?.getMemberByUid?.(rawUid));
-            pushObj(gd?.getMemberByUid?.(cUid));
-            pushObj(gd?.getMemberByServerUid?.(rawUid));
-            pushObj(gm?.getMemberServerByUid?.(rawUid));
-        } catch (e) {}
-
-        const candidates = [];
-        const addUrl = (u) => {
-            if (!isValidAvatarHttpUrl(u)) return;
-            const trimmed = u.trim();
-            const cachedMem = getCachedHeadImageDataUrl(trimmed);
-            if (cachedMem && !candidates.includes(cachedMem)) candidates.push(cachedMem);
-            for (const v of expandGraphPictureVariants(trimmed)) {
-                if (v && !candidates.includes(v)) candidates.push(v);
-            }
-        };
-
-        // 1. صورة اللاعب نفسه من المنصة أو الأفاتار الخاص به
-        if (selfUid && (cUid === selfUid || rawUid === selfUid)) {
-            try {
-                addUrl(uw.App?.Platform?.igProfilePicture?.());
-                addUrl(uw.flashVars?.igProfilePicture);
-                addUrl(fm?.picture);
-                addUrl(uw.GF?.loginModel?.getMyPhoto?.(true));
-                addUrl(uw.GF?.loginModel?.getMyPhoto?.(false));
-            } catch (e) {}
-        }
-
-        // 2. الأفاتار المخصص داخل اللعبة (إن كان اللاعب يفعّل أفاتار مخصص avatar > 0 كما في GameUIFriendItem)
-        const avatarId = Number((typeof uidOrMeta === 'object' && uidOrMeta.avatar) || profile?.avatar || nativeObjects.find(o => Number(o.avatar || 0) > 0)?.avatar || 0);
-        const gameAvatarUrl = getInGameAvatarFallbackUrl(avatarId, cUid);
-        if (avatarId > 0 && isValidAvatarHttpUrl(gameAvatarUrl)) {
-            addUrl(gameAvatarUrl);
-        }
-
-        // 3. الروابط المخزنة مباشرة في كائنات الذاكرة (FriendsModel / GuildData / CanvasFriends)
-        if (hintPic) addUrl(hintPic);
-        if (profile?.pic) addUrl(profile.pic);
-        for (const obj of nativeObjects) {
-            addUrl(readSafePicField(obj));
-        }
-
-        // 4. استعلام الصورة الأساسية للحساب مباشرة من كائنات الذاكرة وواجهة اللعبة (صفر طلبات بحث خلفية)
-        const idKeys = [
-            ...nativeObjects.map(o => o.id),
-            ...nativeObjects.map(o => o.snsid),
-            ...nativeObjects.map(o => o.uid),
-            snsid,
-            cUid,
-            profile?.serverUid,
-            rawUid
-        ];
-        if (cUid !== '10001' && cUid !== '10002') {
-            const nativeUrls = resolveNativePictureAll(idKeys, nativeObjects);
-            for (const u of nativeUrls) addUrl(u);
-        }
-
-        // 5. fallback لـ NPC أو أي صورة لعبة متاحة
-        if (isValidAvatarHttpUrl(gameAvatarUrl) && !candidates.includes(gameAvatarUrl)) {
-            candidates.push(gameAvatarUrl);
-        }
-
-        const entry = { candidates, ts: Date.now() };
-        [cacheKey, rawUid, snsid, cUid].forEach(k => {
-            if (k && k !== 'undefined' && k !== 'null') _resolvedAvatarCache.set(k, entry);
-        });
-        return candidates;
-    }
-
-    function getFriendAvatarUrl(uidOrMeta) {
-        const list = getPlayerAvatarCandidates(uidOrMeta);
-        return list.find(u => !_failedAvatarUrls.has(u)) || '';
-    }
-
-    function getAvatarFallbackChar(nameOrUid) {
-        const s = String(nameOrUid || '').trim();
-        if (!s || isPlaceholderName(s)) return '👤';
-        const ch = s.charAt(0);
-        return ch ? ch.toUpperCase() : '👤';
-    }
-
-    function showAvatarFallbackBadge(imgElement, displayName, seed = '') {
-        if (!imgElement || !imgElement.parentNode) return;
-        const sizeClass = imgElement.classList.contains('cb-avatar') ? 'md' : 'sm';
-        let badge = imgElement.nextElementSibling;
+    function showAvatarFallbackBadge(imgEl, displayName, seed) {
+        if (!imgEl || !imgEl.parentNode) return;
+        const sizeClass = imgEl.classList.contains('cb-avatar') ? 'md' : 'sm';
+        let badge = imgEl.nextElementSibling;
         if (!badge || !badge.classList.contains('cb-avatar-fallback')) {
             badge = document.createElement('span');
             badge.className = `cb-avatar-fallback ${sizeClass}`;
-            imgElement.parentNode.insertBefore(badge, imgElement.nextSibling);
+            imgEl.parentNode.insertBefore(badge, imgEl.nextSibling);
         }
-        badge.textContent = getAvatarFallbackChar(displayName || imgElement.alt);
-        badge.style.background = pickAvatarGradient(seed || displayName || imgElement.alt);
+        const s = String(displayName || imgEl.alt || '').trim();
+        const ch = (!s || isPlaceholderName(s)) ? '👤' : s.charAt(0).toUpperCase();
+        setElText(badge, ch || '👤');
+        badge.style.background = pickAvatarGradient(seed || s);
         badge.style.display = 'inline-flex';
-        imgElement.style.display = 'none';
+        imgEl.style.display = 'none';
     }
 
-    function hideAvatarFallbackBadge(imgElement) {
-        if (!imgElement) return;
-        imgElement.style.display = '';
-        const badge = imgElement.nextElementSibling;
+    function hideAvatarFallbackBadge(imgEl) {
+        if (!imgEl) return;
+        imgEl.style.display = '';
+        const badge = imgEl.nextElementSibling;
         if (badge && badge.classList.contains('cb-avatar-fallback')) {
             badge.style.display = 'none';
         }
     }
 
-    function attachPlayerAvatar(imgElement, uidOrMeta, fallbackName = '') {
-        if (!imgElement) return;
+    function attachPlayerAvatar(imgEl, uidOrMeta, fallbackName = '') {
+        if (!imgEl) return;
         const rawUid = typeof uidOrMeta === 'object'
             ? String(uidOrMeta.snsid || uidOrMeta.uid || uidOrMeta.id || '')
             : String(uidOrMeta || '');
-        const profile = typeof resolvePlayerProfile === 'function' ? resolvePlayerProfile(rawUid) : null;
-        const labelName = fallbackName || (typeof uidOrMeta === 'object' ? uidOrMeta.name : '') || profile?.name || imgElement.alt || '';
+        const profile = resolvePlayerProfile(rawUid);
+        const labelName = fallbackName || (typeof uidOrMeta === 'object' ? uidOrMeta.name : '') || profile?.name || imgEl.alt || '';
         const candidates = getPlayerAvatarCandidates(uidOrMeta).filter(u => !_failedAvatarUrls.has(u));
-        const url = candidates[0] || '';
+        const firstUrl = candidates[0] || '';
 
-        if (!url) {
-            imgElement.onerror = null;
-            imgElement.onload = null;
-            if (imgElement.src !== DEFAULT_AVATAR_SVG) imgElement.src = DEFAULT_AVATAR_SVG;
-            imgElement.dataset.avatarUrl = '';
-            imgElement.dataset.avatarPending = '';
-            imgElement.dataset.avatarLoaded = '';
-            showAvatarFallbackBadge(imgElement, labelName, rawUid);
+        if (!firstUrl) {
+            imgEl.onerror = null;
+            imgEl.onload = null;
+            if (imgEl.src !== DEFAULT_AVATAR_SVG) imgEl.src = DEFAULT_AVATAR_SVG;
+            imgEl.dataset.avatarUrl = '';
+            imgEl.dataset.avatarPending = '';
+            imgEl.dataset.avatarLoaded = '';
+            showAvatarFallbackBadge(imgEl, labelName, rawUid);
             return;
         }
 
-        if (imgElement.dataset.avatarUrl === url && (imgElement.dataset.avatarLoaded === '1' || imgElement.dataset.avatarPending === '1')) {
+        if (imgEl.dataset.avatarUrl === firstUrl && (imgEl.dataset.avatarLoaded === '1' || imgEl.dataset.avatarPending === '1')) {
             return;
         }
 
-        let candIndex = 0;
+        let candIdx = 1;
         const loadUrl = (nextUrl) => {
-            imgElement.dataset.avatarUrl = nextUrl;
-            imgElement.dataset.avatarPending = '1';
-            imgElement.dataset.avatarLoaded = '';
-            try { imgElement.referrerPolicy = 'no-referrer'; } catch (e) {}
-            hideAvatarFallbackBadge(imgElement);
-            imgElement.onload = function() {
+            imgEl.dataset.avatarUrl = nextUrl;
+            imgEl.dataset.avatarPending = '1';
+            imgEl.dataset.avatarLoaded = '';
+            try { imgEl.referrerPolicy = 'no-referrer'; } catch (e) {}
+            hideAvatarFallbackBadge(imgEl);
+            imgEl.onload = function () {
                 if (this.dataset.avatarUrl !== nextUrl) return;
                 this.dataset.avatarPending = '';
                 this.dataset.avatarLoaded = '1';
                 hideAvatarFallbackBadge(this);
             };
-            imgElement.onerror = function() {
+            imgEl.onerror = function () {
                 if (this.dataset.avatarUrl !== nextUrl) return;
                 _failedAvatarUrls.add(nextUrl);
-                if (/fbcdn\.net|fbsbx\.com/i.test(nextUrl)) {
-                    for (let i = 0; i < candidates.length; i++) {
-                        if (/fbcdn\.net|fbsbx\.com/i.test(candidates[i])) {
-                            _failedAvatarUrls.add(candidates[i]);
-                        }
-                    }
+                while (candIdx < candidates.length && _failedAvatarUrls.has(candidates[candIdx])) {
+                    candIdx++;
                 }
-                while (candIndex < candidates.length && _failedAvatarUrls.has(candidates[candIndex])) {
-                    candIndex++;
-                }
-                if (candIndex < candidates.length) {
-                    const retryUrl = candidates[candIndex++];
-                    loadUrl(retryUrl);
+                if (candIdx < candidates.length) {
+                    loadUrl(candidates[candIdx++]);
                 } else {
                     this.onerror = null;
                     this.onload = null;
@@ -13142,488 +11754,48 @@ SF.modules.register(new SF.EventsListModule());
                     showAvatarFallbackBadge(this, labelName, rawUid);
                 }
             };
-            imgElement.src = nextUrl;
+            imgEl.src = nextUrl;
         };
-
-        candIndex = 1;
-        loadUrl(url);
+        loadUrl(firstUrl);
     }
 
-    function ensureInfoFromCloseHook() {
-        try {
-            const InfoFromCls = uw.InfoFromView || uw.GF?.infoController?.infoFromView?.constructor;
-            const proto = InfoFromCls?.prototype;
-            if (!proto || typeof proto.onSelectChange !== 'function' || proto.__sfAutoCloseHooked) return;
-            const origOnSelectChange = proto.onSelectChange;
-            proto.onSelectChange = function(...args) {
-                if (isAutoCloseSearchEnabled()) {
-                    return origOnSelectChange.apply(this, args);
-                }
-                const origCloseAll = this.closeAll;
-                this.closeAll = function() {};
-                try {
-                    return origOnSelectChange.apply(this, args);
-                } finally {
-                    this.closeAll = origCloseAll;
-                }
-            };
-            proto.__sfAutoCloseHooked = true;
-        } catch (e) {}
-    }
-
-    function closeSearchViewIfAuto() {
-        if (!isAutoCloseSearchEnabled()) return;
-        try {
-            if (typeof uw.GF?.infoController?.onCLoseFrom === 'function') {
-                uw.GF.infoController.onCLoseFrom();
-            } else if (uw.App?.ViewManager?.close && uw.ViewConst?.InfoFrom !== undefined) {
-                uw.App.ViewManager.close(uw.ViewConst.InfoFrom);
-            }
-        } catch (e) {}
-    }
-
-    // توجيه زر البحث مباشرة إلى مبنى الإنتاج والمصنع أو نافذة الحصول على المادة
-    function searchOrCopyItem(itemId, itemName) {
-        ensureInfoFromCloseHook();
-        try {
-            if (navigator.clipboard?.writeText && itemName) {
-                navigator.clipboard.writeText(itemName);
-            }
-        } catch(e) {}
-
-        try {
-            const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
-            if (finder && typeof finder.locateItemSource === 'function') {
-                if (finder.locateItemSource(itemId, itemName)) return;
-            }
-        } catch (e) {}
-
-        const GF = uw.GF;
-        const Config = uw.Config;
-        let redirected = false;
-
-        try {
-            if (Config && typeof Config.Store_GetItemData === 'function') {
-                const itemData = Config.Store_GetItemData(itemId);
-                const isProduced = itemData && (itemData.product || itemData.producer || itemData.producerId);
-                if (isProduced && GF?.infoController?.onShowFrom) {
-                    GF.infoController.onShowFrom(itemId);
-                    redirected = true;
-                }
-            }
-        } catch(e) {}
-
-        if (!redirected) {
-            try {
-                if (GF?.infoController?.onShowFrom) {
-                    GF.infoController.onShowFrom(itemId);
-                    redirected = true;
-                } else if (GF?.infoController?.onShowInfo) {
-                    GF.infoController.onShowInfo(itemId);
-                    redirected = true;
-                } else if (GF?.farmController?.zoom) {
-                    GF.farmController.zoom(itemId);
-                    redirected = true;
-                }
-            } catch(e) {}
-        }
-
-        showToast("🔍 توجيه لمبنى الإنتاج: " + (itemName || itemId), "success");
-    }
-
-    // جلب طلبات الأصدقاء عبر القراءة المباشرة من ذاكرة اللعبة والاستماع السلبي للأحداث بدون أي فحص خلفي
-    const _recentlyHelped = new Map();
-    const _recentBoxNotify = new Map();
-    const _seenClosureKeys = new Set(state.closureLog.map(e => e && e.id).filter(Boolean));
-    const _profileCache = new Map();
-
-    function isPlaceholderName(name) {
-        if (!name) return true;
-        const s = String(name).trim();
-        return !s || s === 'لاعب غير معروف' || s === 'لاعب' || s === 'مزارع' || s === 'جاري التحميل...' || s.startsWith('جار #') || s.startsWith('لاعب #');
-    }
-
-    function getSelfUid() {
-        try {
-            if (typeof uw.App?.Platform?.snsID === 'function') {
-                const sid = uw.App.Platform.snsID();
-                if (sid) return String(sid);
-            }
-        } catch (e) {}
-        return String(
-            uw.GF?.friendsController?.model?.self?.uid ||
-            uw.GF?.loginModel?.AppData?.snsid ||
-            uw.flashVars?.uid ||
-            ''
-        );
-    }
-
-    function ingestUserRecord(rec) {
-        if (!rec || typeof rec !== 'object') return null;
-        const rawUid = String(rec.uid || '').trim();
-        const rawId = String(rec.id || '').trim();
-        const rawSnsid = String(rec.snsid || '').trim();
-        const explicitServerUid = String(rec.server_uid || rec.serverUid || rec.nuid || rec.niuid || '').trim();
-
-        // In GameUser: rec.uid is snsid and rec.id is server_uid (unless rec.snsid is explicitly set, as in GuildMemberData where rec.uid is snsid and rec.server_uid is server_uid)
-        const snsid = rawSnsid || rawUid || rawId || explicitServerUid;
-        const serverUid = explicitServerUid
-            || (rawSnsid && rawUid && rawUid !== rawSnsid ? rawUid : '')
-            || (rawId && rawId !== snsid ? rawId : '');
-        const primary = snsid || rawUid || serverUid || rawId;
-        if (!primary) return null;
-
-        const rawName = rec.nickname || rec.name || rec.farm_name || rec.uname || rec.nick || '';
-        const cleanName = !isPlaceholderName(rawName) && rawName !== primary && rawName !== rawUid && rawName !== serverUid
-            ? String(rawName).trim()
-            : '';
-        const avatar = Number(rec.avatar || 0);
-        const avatarFrame = Number(rec.avatar_frame || rec.avatarFrame || 0);
-        const cleanPic = readSafePicField(rec);
-
-        const existing = _profileCache.get(primary)
-            || (rawUid && _profileCache.get(rawUid))
-            || (snsid && _profileCache.get(snsid))
-            || (serverUid && _profileCache.get(serverUid))
-            || (rawId && _profileCache.get(rawId))
-            || {};
-        const merged = {
-            uid: existing.uid || rawUid || primary,
-            snsid: existing.snsid || snsid || primary,
-            serverUid: existing.serverUid || serverUid || '',
-            name: cleanName || existing.name || '',
-            avatar: avatar > 0 ? avatar : (existing.avatar || 0),
-            avatarFrame: avatarFrame > 0 ? avatarFrame : (existing.avatarFrame || 0),
-            pic: cleanPic || existing.pic || ''
-        };
-        const keys = [primary, rawUid, rawId, snsid, serverUid, merged.uid, merged.snsid, merged.serverUid];
-        const avatarImproved = (
-            (merged.pic && merged.pic !== existing.pic) ||
-            (merged.avatar > 0 && merged.avatar !== existing.avatar) ||
-            (merged.serverUid && merged.serverUid !== existing.serverUid)
-        );
-        keys.forEach(k => {
-            if (k && k !== 'undefined' && k !== 'null') {
-                _profileCache.set(k, merged);
-                if (avatarImproved && typeof _resolvedAvatarCache !== 'undefined') {
-                    _resolvedAvatarCache.delete(String(k));
-                }
-            }
-        });
-        return merged;
-    }
-
-    let _lastUserCacheSyncTs = 0;
-
-    function syncNativeUserCaches(force = false) {
-        const now = Date.now();
-        if (!force && _profileCache.size > 0 && (now - _lastUserCacheSyncTs) < 1500) return;
-        _lastUserCacheSyncTs = now;
-        try {
-            const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
-            if (fm) {
-                if (fm.self) ingestUserRecord(fm.self);
-                if (fm._userDict) {
-                    for (const k in fm._userDict) {
-                        if (fm._userDict[k]) ingestUserRecord(fm._userDict[k]);
-                    }
-                }
-                const lists = [
-                    fm._allUserList,
-                    fm.allNeighbors,
-                    fm.allFriends,
-                    fm.friendsList,
-                    fm.neighbors,
-                    fm.backendFriendsData?.neighbors,
-                    fm.backendFriendsData?.friends,
-                    fm.backendFriendsData?.communityNeighbors,
-                    fm._backendFriendsData?.neighbors
-                ];
-                for (const list of lists) {
-                    if (Array.isArray(list)) {
-                        for (const u of list) if (u) ingestUserRecord(u);
-                    }
-                }
-                if (fm._canvasFriends && typeof fm._canvasFriends === 'object') {
-                    for (const k in fm._canvasFriends) {
-                        if (fm._canvasFriends[k]) ingestUserRecord(fm._canvasFriends[k]);
-                    }
-                }
-            }
-            const gMembers = uw.GF?.guildController?.model?.guildData?.memberList;
-            if (Array.isArray(gMembers)) {
-                for (const m of gMembers) if (m) ingestUserRecord(m);
-            }
-            const rankData = uw.GF?.achievementController?.model?.rankInfo?.rank_info?.rank_data;
-            if (Array.isArray(rankData)) {
-                for (const r of rankData) if (r) ingestUserRecord(r);
-            }
-        } catch (e) {}
-    }
-
-    function canonicalUid(uid) {
-        const sUid = String(uid || '').trim();
-        if (!sUid) return '';
-        const prof = _profileCache.get(sUid);
-        if (prof?.snsid) return String(prof.snsid);
-        try {
-            const gm = uw.GF?.guildController?.model?.guildData?.getMemberByServerUid?.(sUid)
-                || uw.GF?.guildController?.model?.getMemberServerByUid?.(sUid);
-            if (gm?.uid) return String(gm.uid);
-            const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
-            const fmUser = fm?.getUser?.(sUid);
-            if (fmUser?.snsid || fmUser?.uid) return String(fmUser.snsid || fmUser.uid);
-            if (Array.isArray(fm?.allNeighbors)) {
-                const match = fm.allNeighbors.find(u => u && (String(u.id) === sUid || String(u.nuid) === sUid || String(u.niuid) === sUid || String(u.uid) === sUid || String(u.snsid) === sUid));
-                if (match) {
-                    const m = ingestUserRecord(match);
-                    if (m?.snsid) return String(m.snsid);
-                }
-            }
-        } catch (e) {}
-        return sUid;
-    }
-
-    function resolvePlayerProfile(uid) {
-        const sUid = String(uid || '');
-        if (!sUid) return null;
-        const selfUid = getSelfUid();
-        if (selfUid && sUid === selfUid) {
-            const selfObj = uw.GF?.friendsController?.model?.self || uw.GF?.self;
-            return {
-                uid: selfUid,
-                snsid: selfUid,
-                name: uw.GF?.friendsModel?.nickname || selfObj?.name || uw.GF?.loginModel?.AppData?.farm_name || 'أنت',
-                avatar: Number(uw.GF?.friendsModel?.avatar || uw.GF?.loginModel?.AppData?.avatar || 0),
-                avatarFrame: Number(uw.GF?.friendsModel?.avatar_frame || uw.GF?.loginModel?.AppData?.avatar_frame || 0),
-                pic: readSafePicField(selfObj)
-            };
-        }
-
-        let cached = _profileCache.get(sUid);
-        if (!cached || isPlaceholderName(cached.name)) {
-            try {
-                const fcUser = uw.GF?.friendsController?.model?.getUser?.(sUid);
-                if (fcUser) cached = ingestUserRecord(fcUser) || cached;
-                const fmUser = uw.GF?.friendsModel?.getUser?.(sUid);
-                if (fmUser) cached = ingestUserRecord(fmUser) || cached;
-                const gd = uw.GF?.guildController?.model?.guildData;
-                const gmByUid = gd?.getMemberByUid?.(sUid);
-                if (gmByUid) cached = ingestUserRecord(gmByUid) || cached;
-                const gmBySrv = gd?.getMemberByServerUid?.(sUid) || uw.GF?.guildController?.model?.getMemberServerByUid?.(sUid);
-                if (gmBySrv) cached = ingestUserRecord(gmBySrv) || cached;
-            } catch (e) {}
-        }
-        return cached || null;
-    }
-
-    function refreshRenderedNamesAndAvatars(opts = {}) {
-        if (!opts.skipCacheSync) syncNativeUserCaches();
-        let logChanged = false;
-        for (const entry of state.closureLog) {
-            if (!entry) continue;
-            const needHelper = isPlaceholderName(entry.helperName);
-            const needOwner = isPlaceholderName(entry.ownerName);
-            if (!needHelper && !needOwner) continue;
-            if (needHelper) {
-                const cHelper = canonicalUid(entry.helperUid);
-                if (cHelper && cHelper !== String(entry.helperUid || '')) {
-                    entry.helperUid = cHelper;
-                    logChanged = true;
-                }
-                const hProf = resolvePlayerProfile(entry.helperUid);
-                const hName = hProf?.name || (String(entry.helperUid) === '10001' ? 'Darryl' : (String(entry.helperUid) === '10002' ? 'Grandma' : ''));
-                if (hName && !isPlaceholderName(hName)) {
-                    entry.helperName = hName;
-                    logChanged = true;
-                }
-            }
-            if (needOwner) {
-                const cOwner = canonicalUid(entry.ownerUid);
-                if (cOwner && cOwner !== String(entry.ownerUid || '')) {
-                    entry.ownerUid = cOwner;
-                    logChanged = true;
-                }
-                const oProf = resolvePlayerProfile(entry.ownerUid);
-                const oName = oProf?.name || (String(entry.ownerUid) === '10001' ? 'Darryl' : (String(entry.ownerUid) === '10002' ? 'Grandma' : ''));
-                if (oName && !isPlaceholderName(oName)) {
-                    entry.ownerName = oName;
-                    logChanged = true;
-                }
-            }
-        }
-        if (logChanged) persistClosureLog();
-
-        for (const f of state.friendsData) {
-            if (!f) continue;
-            const prof = resolvePlayerProfile(f.uid);
-            if (prof?.name && isPlaceholderName(f.name)) f.name = prof.name;
-            if (prof?.snsid && !f.snsid) f.snsid = prof.snsid;
-            if (prof?.avatar && f.avatar !== prof.avatar) f.avatar = prof.avatar;
-            if (prof?.pic && !f.pic) f.pic = prof.pic;
-        }
-
-        if (opts.skipDom || !state.isOpen) return;
-        const container = document.getElementById('CB_LST');
-        if (!container) return;
-        if (state.activeTab === 'log') {
-            container.querySelectorAll('.cb-log-item[data-key]').forEach(rowEl => {
-                const key = rowEl.dataset.key || '';
-                if (!key.startsWith('log:')) return;
-                const entryId = key.slice(4);
-                const entry = state.closureLog.find(e => e && e.id === entryId);
-                if (!entry) return;
-                const hEl = rowEl.querySelector('.cb-log-helper');
-                if (hEl && entry.helperName && !isPlaceholderName(entry.helperName) && hEl.textContent !== entry.helperName) {
-                    hEl.textContent = entry.helperName;
-                    hEl.title = entry.helperName;
-                }
-                const oEl = rowEl.querySelector('.cb-log-owner');
-                if (oEl && entry.ownerName && !isPlaceholderName(entry.ownerName) && oEl.textContent !== entry.ownerName) {
-                    oEl.textContent = entry.ownerName;
-                    oEl.title = entry.ownerName;
-                }
-                const hAvatar = rowEl.querySelector('.cb-log-helper-avatar');
-                if (hAvatar && entry.helperUid && entry.helperUid !== 'unknown' && !hAvatar.dataset.avatarLoaded && !hAvatar.dataset.avatarPending) {
-                    attachPlayerAvatar(hAvatar, entry.helperUid, entry.helperName);
-                }
-                const oAvatar = rowEl.querySelector('.cb-log-owner-avatar');
-                if (oAvatar && entry.ownerUid && !oAvatar.dataset.avatarLoaded && !oAvatar.dataset.avatarPending) {
-                    attachPlayerAvatar(oAvatar, entry.ownerUid, entry.ownerName);
-                }
-            });
-        } else {
-            container.querySelectorAll('.cb-group[data-uid]').forEach(groupEl => {
-                const uid = groupEl.getAttribute('data-uid');
-                const prof = resolvePlayerProfile(uid);
-                const nameEl = groupEl.querySelector('.cb-g-name');
-                if (nameEl && prof?.name && isPlaceholderName(nameEl.textContent)) {
-                    nameEl.textContent = prof.name;
-                }
-                const avatarEl = groupEl.querySelector('.cb-avatar');
-                if (avatarEl && !avatarEl.dataset.avatarLoaded && !avatarEl.dataset.avatarPending) {
-                    attachPlayerAvatar(avatarEl, prof || uid, nameEl?.textContent || '');
-                }
-            });
-        }
-    }
-
-    function resolveAllClosureLogPlaceholders() {
-        syncNativeUserCaches();
-        let changed = false;
-        for (const entry of state.closureLog) {
-            if (!entry) continue;
-            if (isPlaceholderName(entry.helperName) && entry.helperUid) {
-                const prof = resolvePlayerProfile(entry.helperUid);
-                if (prof?.name && !isPlaceholderName(prof.name)) {
-                    entry.helperName = prof.name;
-                    changed = true;
-                }
-            }
-            if (isPlaceholderName(entry.ownerName) && entry.ownerUid) {
-                const prof = resolvePlayerProfile(entry.ownerUid);
-                if (prof?.name && !isPlaceholderName(prof.name)) {
-                    entry.ownerName = prof.name;
-                    changed = true;
-                }
-            }
-        }
-        if (changed) persistClosureLog();
-    }
-
-    function resolvePlayerName(uid) {
-        const sUid = String(uid || '');
-        if (!sUid) return 'مزارع';
-        const prof = resolvePlayerProfile(sUid);
-        if (prof?.name && !isPlaceholderName(prof.name)) return prof.name;
-        if (sUid === '10001') return 'Darryl';
-        if (sUid === '10002') return 'Grandma';
-        return 'مزارع';
-    }
-
-    const _itemNameCache = new Map();
-
-    function resolveItemName(itemId) {
-        const id = Number(itemId || 0);
-        if (!id) return 'صندوق غير معروف';
-        const cached = _itemNameCache.get(id);
-        if (cached) return cached;
-        try {
-            if (uw.Config?.Store_GetName) {
-                const n = uw.Config.Store_GetName(id);
-                if (n) {
-                    _itemNameCache.set(id, n);
-                    return n;
-                }
-            }
-            if (uw.Config?.Store_GetItemData) {
-                const d = uw.Config.Store_GetItemData(id);
-                if (d?.name) {
-                    _itemNameCache.set(id, d.name);
-                    return d.name;
-                }
-            }
-        } catch (e) {}
-        return 'مادة #' + id;
-    }
-
-    let _closureFlushScheduled = false;
-    function scheduleClosureFlush() {
-        if (_closureFlushScheduled) return;
-        _closureFlushScheduled = true;
-        Promise.resolve().then(() => {
-            _closureFlushScheduled = false;
-            persistClosureLog();
-            updateClosureTabBadge();
-        });
-    }
-
-    function persistClosureLog() {
-        try {
-            localStorage.setItem(CLOSURE_LOG_STORAGE_KEY, JSON.stringify(state.closureLog.slice(0, 100)));
-        } catch (e) {}
-    }
-
-    function updateClosureTabBadge() {
-        const tabLog = document.getElementById('CB_TAB_LOG');
-        if (tabLog) {
-            const nextTxt = state.closureLog.length > 0
-                ? `📜 سجل الإغلاقات (${state.closureLog.length})`
-                : '📜 سجل الإغلاقات';
-            if (tabLog.textContent !== nextTxt) tabLog.textContent = nextTxt;
-        }
-    }
-
-    const _closureSemanticBuckets = new Map();
-    function rebuildClosureSemanticIndex() {
+    // -------------------------------------------------------------------------
+    // Closure Log Store (Real-Time Multi-Account + Cross-Tab Sync)
+    // -------------------------------------------------------------------------
+    function rebuildClosureIndex() {
+        _seenClosureKeys.clear();
         _closureSemanticBuckets.clear();
-        for (const e of state.closureLog) {
+        for (let i = 0; i < state.closureLog.length; i++) {
+            const e = state.closureLog[i];
             if (!e) continue;
+            if (e.id) _seenClosureKeys.add(e.id);
             const k = `${canonicalUid(e.ownerUid)}:${Number(e.itemId || 0)}`;
-            let arr = _closureSemanticBuckets.get(k);
-            if (!arr) { arr = []; _closureSemanticBuckets.set(k, arr); }
-            arr.push(e);
+            let bucket = _closureSemanticBuckets.get(k);
+            if (!bucket) {
+                bucket = [];
+                _closureSemanticBuckets.set(k, bucket);
+            }
+            bucket.push(e);
         }
     }
 
-    function deduplicateClosureLogArray(arr) {
+    function deduplicateClosureArray(arr) {
         if (!Array.isArray(arr)) return [];
         const out = [];
         const seenIds = new Set();
         const buckets = new Map();
-        for (const e of arr) {
+        for (let i = 0; i < arr.length; i++) {
+            const e = arr[i];
             if (!e || !e.itemId) continue;
+            if (e.id && seenIds.has(e.id)) continue;
             const cOwner = canonicalUid(e.ownerUid);
             const cHelper = canonicalUid(e.helperUid);
-            const itemId = Number(e.itemId || 0);
-            const ts = Number(e.ts || 0);
-            if (e.id && seenIds.has(e.id)) continue;
-            const bKey = `${cOwner}:${itemId}`;
+            const bKey = `${cOwner}:${Number(e.itemId)}`;
             const bucket = buckets.get(bKey);
-            const dup = bucket ? bucket.find(x =>
-                canonicalUid(x.helperUid) === cHelper &&
-                Math.abs(Number(x.ts || 0) - ts) <= 120000
-            ) : null;
+            const ts = Number(e.ts || 0);
+            const dup = bucket
+                ? bucket.find(x => canonicalUid(x.helperUid) === cHelper && Math.abs(Number(x.ts || 0) - ts) <= CLOSURE_DEDUP_WINDOW_MS)
+                : null;
             if (dup) {
                 if (isPlaceholderName(dup.helperName) && !isPlaceholderName(e.helperName)) dup.helperName = e.helperName;
                 if (isPlaceholderName(dup.ownerName) && !isPlaceholderName(e.ownerName)) dup.ownerName = e.ownerName;
@@ -13636,103 +11808,40 @@ SF.modules.register(new SF.EventsListModule());
         }
         return out;
     }
-    state.closureLog = deduplicateClosureLogArray(state.closureLog);
-    _seenClosureKeys.clear();
-    state.closureLog.forEach(e => { if (e?.id) _seenClosureKeys.add(e.id); });
-    rebuildClosureSemanticIndex();
 
-    function createClosureLogCardElement(entry, resolvedHelper, resolvedOwner, animateIn = false) {
-        const row = document.createElement('div');
-        row.className = 'cb-log-item' + (animateIn ? ' cb-slide-in' : '');
-        row.dataset.key = `log:${entry.id}`;
-        const qtyPill = `<span class="cb-log-qty-pill">×${Number(entry.qty || 1)}</span>`;
-        const guildBadge = entry.isGuild ? '<span class="cb-log-guild-badge">اتحاد</span>' : '';
-        row.innerHTML = `
-            <div class="cb-log-side cb-log-helper-side">
-                <img class="cb-log-avatar cb-log-helper-avatar" alt="${resolvedHelper}" />
-                <div class="cb-log-meta">
-                    <span class="cb-log-helper" title="${resolvedHelper}">${resolvedHelper}</span>
-                    <div class="cb-log-submeta">
-                        <span class="cb-log-time">${formatClosureTime(entry.ts)}</span>
-                        ${guildBadge}
-                    </div>
-                </div>
-            </div>
-            <div class="cb-log-item-badge" title="${entry.itemName}">
-                <img class="cb-log-item-icon" alt="${entry.itemName}" />
-                <span class="cb-log-item-name">${entry.itemName}</span>
-                ${qtyPill}
-            </div>
-            <div class="cb-log-side cb-log-owner-side">
-                <span class="cb-log-owner" title="${resolvedOwner}">${resolvedOwner}</span>
-                <img class="cb-log-avatar cb-log-owner-avatar" alt="${resolvedOwner}" />
-            </div>
-        `;
-        attachPlayerAvatar(row.querySelector('.cb-log-helper-avatar'), entry.helperUid, resolvedHelper);
-        attachPlayerAvatar(row.querySelector('.cb-log-owner-avatar'), entry.ownerUid, resolvedOwner);
-        attachItemImage(row.querySelector('.cb-log-item-icon'), entry.itemId, entry.itemName);
-        return row;
+    state.closureLog = deduplicateClosureArray(state.closureLog);
+    rebuildClosureIndex();
+
+    function persistClosureLog() {
+        writeStorageValue(STORAGE_KEYS.CLOSURE_LOG, JSON.stringify(state.closureLog.slice(0, MAX_CLOSURE_LOG)));
     }
 
-    function createLogToolbarElement(count) {
-        const toolbar = document.createElement('div');
-        toolbar.className = 'cb-log-toolbar';
-        toolbar.dataset.key = 'log-toolbar';
-        toolbar.innerHTML = `
-            <span class="cb-log-total">📜 إجمالي الإغلاقات المسجلة: ${count}</span>
-            <button type="button" id="CB_CLEAR_LOG" class="cbs-btn cb-btn-sm" style="background:rgba(239,68,68,0.22);color:#fca5a5;border:1px solid rgba(248,113,113,0.35);padding:3px 9px;border-radius:7px;cursor:pointer;font-size:11px;font-weight:700;">🗑️ مسح السجل</button>
-        `;
-        const clearBtn = toolbar.querySelector('#CB_CLEAR_LOG');
-        if (clearBtn) clearBtn.onclick = () => clearClosureLog();
-        return toolbar;
+    function updateClosureTabBadge() {
+        const tabLog = document.getElementById('CB_TAB_LOG');
+        if (!tabLog) return;
+        const txt = state.closureLog.length > 0
+            ? `📜 سجل الإغلاقات (${state.closureLog.length})`
+            : '📜 سجل الإغلاقات';
+        setElText(tabLog, txt);
     }
 
-    function appendClosureLogCard(entry) {
-        const container = document.getElementById('CB_LST');
-        if (!container || !state.isOpen || state.activeTab !== 'log') return;
-        const q = (state.searchQuery || '').trim().toLowerCase();
-        if (q) {
-            const matches = String(entry.helperName || '').toLowerCase().includes(q)
-                || String(entry.ownerName || '').toLowerCase().includes(q)
-                || String(entry.itemName || '').toLowerCase().includes(q);
-            if (!matches) return;
-        }
-        if (container.querySelector(`[data-key="log:${entry.id}"]`)) return;
-
-        const emptyEl = container.querySelector('[data-key="log-empty"]');
-        if (emptyEl) emptyEl.remove();
-
-        const frag = document.createDocumentFragment();
-        let toolbar = container.querySelector('[data-key="log-toolbar"]');
-        if (!toolbar) {
-            toolbar = createLogToolbarElement(state.closureLog.length);
-            frag.appendChild(toolbar);
-        } else {
-            const totalEl = toolbar.querySelector('.cb-log-total');
-            if (totalEl) {
-                const nextCount = q ? Math.max(1, container.childElementCount) : state.closureLog.length;
-                totalEl.textContent = `📜 إجمالي الإغلاقات المسجلة: ${nextCount}`;
-            }
-        }
-
-        const resolvedHelper = !isPlaceholderName(entry.helperName) ? entry.helperName : (entry.helperUid && entry.helperUid !== 'unknown' ? `لاعب #${entry.helperUid}` : 'مساعدة جار');
-        const resolvedOwner = !isPlaceholderName(entry.ownerName) ? entry.ownerName : (entry.ownerUid ? `لاعب #${entry.ownerUid}` : 'جار');
-        const card = createClosureLogCardElement(entry, resolvedHelper, resolvedOwner, false);
-        frag.appendChild(card);
-
-        if (toolbar.parentNode === container) {
-            container.insertBefore(frag, toolbar.nextSibling);
-        } else {
-            container.insertBefore(frag, container.firstChild);
-        }
-
-        // O(1) overflow trim from tail without full querySelectorAll
-        while (container.childElementCount > MAX_CLOSURE_LOG + 1 && container.lastElementChild?.classList?.contains('cb-log-item')) {
-            container.lastElementChild.remove();
-        }
+    function scheduleClosureFlush() {
+        if (_closureFlushQueued) return;
+        _closureFlushQueued = true;
+        Promise.resolve().then(() => {
+            _closureFlushQueued = false;
+            persistClosureLog();
+            updateClosureTabBadge();
+        });
     }
 
-    function recordBoxClosure({ helperUid, helperName, ownerUid, ownerName, itemId, itemName, qty, ts, dedupKey, isGuild, deferFlush }) {
+    function broadcastClosureEntry(entry) {
+        try {
+            if (_bcChannel) _bcChannel.postMessage({ type: 'closure', entry });
+        } catch (e) {}
+    }
+
+    function recordBoxClosure({ helperUid, helperName, ownerUid, ownerName, itemId, itemName, qty, ts, dedupKey, isGuild, deferFlush, skipBroadcast }) {
         const hUid = helperUid ? canonicalUid(helperUid) : 'unknown';
         const oUid = canonicalUid(ownerUid);
         const iId = Number(itemId || 0);
@@ -13742,64 +11851,47 @@ SF.modules.register(new SF.EventsListModule());
         const key = dedupKey || `${oUid}:${iId}:${hUid}:${Math.floor(tsNum / 10000)}`;
         if (_seenClosureKeys.has(key)) return false;
 
-        const resolvedHelperName = !isPlaceholderName(helperName)
-            ? helperName
+        const resolvedHelper = !isPlaceholderName(helperName)
+            ? String(helperName).trim()
             : (hUid !== 'unknown' ? resolvePlayerName(hUid) : 'مساعدة جار');
-        const resolvedOwnerName = !isPlaceholderName(ownerName) ? ownerName : resolvePlayerName(oUid);
+        const resolvedOwner = !isPlaceholderName(ownerName) ? String(ownerName).trim() : resolvePlayerName(oUid);
 
-        // منع التكرار الدلالي ببحث O(1) عبر فهرس (ownerUid:itemId)
         const bKey = `${oUid}:${iId}`;
         const bucket = _closureSemanticBuckets.get(bKey);
-        const existingDup = bucket ? bucket.find(e =>
-            e &&
-            (canonicalUid(e.helperUid) === hUid || e.helperUid === 'unknown' || hUid === 'unknown') &&
-            Math.abs(Number(e.ts || 0) - tsNum) <= 120000
-        ) : null;
+        const existingDup = bucket
+            ? bucket.find(e => e && (canonicalUid(e.helperUid) === hUid || e.helperUid === 'unknown' || hUid === 'unknown') && Math.abs(Number(e.ts || 0) - tsNum) <= CLOSURE_DEDUP_WINDOW_MS)
+            : null;
+
         if (existingDup) {
             _seenClosureKeys.add(key);
             let upgraded = false;
-            if ((existingDup.helperUid === 'unknown' || !existingDup.helperUid) && hUid !== 'unknown') {
+            if ((!existingDup.helperUid || existingDup.helperUid === 'unknown') && hUid !== 'unknown') {
                 existingDup.helperUid = hUid;
                 upgraded = true;
             }
-            if (isPlaceholderName(existingDup.helperName) && !isPlaceholderName(resolvedHelperName)) {
-                existingDup.helperName = resolvedHelperName;
+            if (isPlaceholderName(existingDup.helperName) && !isPlaceholderName(resolvedHelper)) {
+                existingDup.helperName = resolvedHelper;
                 upgraded = true;
             }
-            if (isPlaceholderName(existingDup.ownerName) && !isPlaceholderName(resolvedOwnerName)) {
-                existingDup.ownerName = resolvedOwnerName;
+            if (isPlaceholderName(existingDup.ownerName) && !isPlaceholderName(resolvedOwner)) {
+                existingDup.ownerName = resolvedOwner;
                 upgraded = true;
             }
             if (upgraded) {
                 scheduleClosureFlush();
-                if (state.isOpen && state.activeTab === 'log') {
-                    const rowEl = document.getElementById('CB_LST')?.querySelector(`[data-key="log:${existingDup.id}"]`);
-                    if (rowEl) {
-                        const hEl = rowEl.querySelector('.cb-log-helper');
-                        if (hEl && existingDup.helperName) {
-                            hEl.textContent = existingDup.helperName;
-                            hEl.title = existingDup.helperName;
-                        }
-                        const oEl = rowEl.querySelector('.cb-log-owner');
-                        if (oEl && existingDup.ownerName) {
-                            oEl.textContent = existingDup.ownerName;
-                            oEl.title = existingDup.ownerName;
-                        }
-                    }
-                }
+                patchExistingLogCardDom(existingDup);
             }
             return false;
         }
 
         _seenClosureKeys.add(key);
-
         const entry = {
             id: key,
             ts: tsNum,
             helperUid: hUid,
-            helperName: resolvedHelperName,
+            helperName: resolvedHelper,
             ownerUid: oUid,
-            ownerName: resolvedOwnerName,
+            ownerName: resolvedOwner,
             itemId: iId,
             itemName: itemName || resolveItemName(iId),
             qty: Number(qty || 1),
@@ -13811,72 +11903,27 @@ SF.modules.register(new SF.EventsListModule());
             state.closureLog.unshift(entry);
             insertedAtTop = true;
         } else {
-            const insertIdx = state.closureLog.findIndex(e => Number(e?.ts || 0) < tsNum);
-            if (insertIdx === -1) state.closureLog.push(entry);
-            else state.closureLog.splice(insertIdx, 0, entry);
+            const idx = state.closureLog.findIndex(e => Number(e?.ts || 0) < tsNum);
+            if (idx === -1) state.closureLog.push(entry);
+            else state.closureLog.splice(idx, 0, entry);
         }
+
         if (bucket) bucket.push(entry);
         else _closureSemanticBuckets.set(bKey, [entry]);
 
         if (state.closureLog.length > MAX_CLOSURE_LOG) {
-            const removed = state.closureLog.splice(MAX_CLOSURE_LOG);
-            removed.forEach(r => { if (r?.id) _seenClosureKeys.delete(r.id); });
-            rebuildClosureSemanticIndex();
+            state.closureLog.splice(MAX_CLOSURE_LOG);
+            rebuildClosureIndex();
         }
+
         scheduleClosureFlush();
+        if (!skipBroadcast) broadcastClosureEntry(entry);
+
         if (!deferFlush && state.isOpen && state.activeTab === 'log') {
-            if (insertedAtTop) {
-                appendClosureLogCard(entry);
-            } else {
-                const container = document.getElementById('CB_LST');
-                if (container) renderClosureLog(container);
-            }
+            if (insertedAtTop) prependClosureLogCard(entry);
+            else renderClosureLog(document.getElementById('CB_LST'));
         }
         return true;
-    }
-
-    let _lastGuildHistoryFetchTs = 0;
-    let _guildHistoryFetchInflight = false;
-    let _guildHistoryQueued = false;
-    async function fetchGuildHelpHistoryOnce(force = false) {
-        if (_guildHistoryFetchInflight) {
-            _guildHistoryQueued = true;
-            return false;
-        }
-        const now = Date.now();
-        if (!force && now - _lastGuildHistoryFetchTs < 1500) {
-            if (!_guildHistoryQueued) {
-                _guildHistoryQueued = true;
-                setTimeout(() => {
-                    _guildHistoryQueued = false;
-                    fetchGuildHelpHistoryOnce(true);
-                }, 1600);
-            }
-            return false;
-        }
-        const gm = uw.GF?.guildController?.model;
-        const net = uw.NetUtils;
-        if (!gm?.guildData || typeof net?.request !== 'function') return false;
-        _guildHistoryFetchInflight = true;
-        _lastGuildHistoryFetchTs = now;
-        try {
-            const cmd = uw.HttpConst?.GUILD_CARORDER_HELPHISTORY || 'Guild/CarOrder/HelpHistory.save_data';
-            const res = await Promise.race([
-                net.request(cmd, {}),
-                new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
-            ]);
-            const records = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : null);
-            if (records) ingestGuildHelpHistoryRecords(records);
-            return true;
-        } catch (e) {
-            return false;
-        } finally {
-            _guildHistoryFetchInflight = false;
-            if (_guildHistoryQueued) {
-                _guildHistoryQueued = false;
-                Promise.resolve().then(() => fetchGuildHelpHistoryOnce(true));
-            }
-        }
     }
 
     function clearClosureLog() {
@@ -13886,287 +11933,122 @@ SF.modules.register(new SF.EventsListModule());
         persistClosureLog();
         updateClosureTabBadge();
         if (state.isOpen && state.activeTab === 'log') {
-            const container = document.getElementById('CB_LST');
-            if (container) renderClosureLog(container);
+            renderClosureLog(document.getElementById('CB_LST'));
         }
     }
 
-    let _nativeFeedBusy = false;
-    let _lastNativeFeedTs = 0;
-
-    // استدعاء واجهات اللعبة الأصلية الخفيفة (طلب واحد للاتحاد + طلب واحد لحالة الجيران) عند فتح النافذة أو التحديث اليدوي فقط
-    async function refreshNativeFeeds(force = false) {
-        if (_nativeFeedBusy) return false;
-        const now = Date.now();
-        if (!force && now - _lastNativeFeedTs < 6000) return false;
-
-        const GF = uw.GF;
-        const net = uw.NetUtils;
-        const httpConst = uw.HttpConst;
-        if (!GF || !net) return false;
-
-        _nativeFeedBusy = true;
-        _lastNativeFeedTs = now;
-        try {
-            const tasks = [];
-
-            // 1. جلب طلبات مساعدة الاتحاد وسجل إغلاقاته عبر نقاط النهاية الأصلية
-            const gm = GF.guildController?.model;
-            if (gm?.guildData) {
-                const noticeCmd = httpConst?.GUILD_GET_NOTICELIST || 'Guild/CarOrder/NoticeList.save_data';
-                if (typeof net.request === 'function') {
-                    tasks.push(
-                        Promise.race([
-                            net.request(noticeCmd, {}),
-                            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
-                        ]).then(res => {
-                            const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : null);
-                            if (list && typeof gm.loadHelpList === 'function') {
-                                gm.loadHelpList(list);
-                            }
-                        }).catch(() => {})
-                    );
-                    tasks.push(fetchGuildHelpHistoryOnce(force).catch(() => {}));
-                } else if (typeof GF.guildController?.getHelpList === 'function') {
-                    tasks.push(new Promise(resolve => {
-                        try {
-                            GF.guildController.getHelpList(() => resolve());
-                        } catch (e) { resolve(); }
-                        setTimeout(resolve, 8000);
-                    }));
+    function resolveClosureLogPlaceholders() {
+        syncNativeUserCaches();
+        let changed = false;
+        for (let i = 0; i < state.closureLog.length; i++) {
+            const entry = state.closureLog[i];
+            if (!entry) continue;
+            if (isPlaceholderName(entry.helperName) && entry.helperUid && entry.helperUid !== 'unknown') {
+                const cH = canonicalUid(entry.helperUid);
+                if (cH) entry.helperUid = cH;
+                const name = resolvePlayerName(entry.helperUid);
+                if (!isPlaceholderName(name)) {
+                    entry.helperName = name;
+                    changed = true;
                 }
             }
-
-            // 2. جلب حالة shiporder_help لجميع الجيران بطلب دفعي واحد (GET_NEIGHBORS_INFO)
-            const fm = GF.friendsController?.model || GF.friendsModel;
-            const md5Lib = uw.md5;
-            const canLoad = net.loadAmfUrl || net.netManager?.loadUrl;
-            if (fm && canLoad && httpConst?.GET_NEIGHBORS_INFO && md5Lib?.hex && !GF.loginModel?.isChangeSceneing) {
-                const selfUid = String(getSelfUid() || '');
-                const rawList = Array.isArray(fm.allNeighbors) ? fm.allNeighbors : [];
-                const fidsArr = rawList
-                    .map(u => String(u?.uid || u?.snsid || ''))
-                    .filter(id => id && id !== selfUid);
-                if (fidsArr.length > 0) {
-                    const fids = fidsArr.join(',');
-                    const req = {
-                        fids,
-                        fids_hash: md5Lib.hex(fids + 'warning - keep out' + selfUid)
-                    };
-                    if (uw.EnvCfg?.DEBUG || uw.flashVars?.isTools) req.isTools = true;
-                    const callPromise = net.loadAmfUrl
-                        ? net.loadAmfUrl(httpConst.GET_NEIGHBORS_INFO, req)
-                        : net.netManager.loadUrl(httpConst.GET_NEIGHBORS_INFO, req);
-                    tasks.push(
-                        Promise.race([
-                            callPromise,
-                            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
-                        ]).then(resp => {
-                            const payload = resp?.data?.data || resp?.data;
-                            if (payload && typeof fm.loadNeighborData === 'function') {
-                                fm.loadNeighborData(payload);
-                            }
-                        }).catch(() => {})
-                    );
+            if (isPlaceholderName(entry.ownerName) && entry.ownerUid) {
+                const cO = canonicalUid(entry.ownerUid);
+                if (cO) entry.ownerUid = cO;
+                const name = resolvePlayerName(entry.ownerUid);
+                if (!isPlaceholderName(name)) {
+                    entry.ownerName = name;
+                    changed = true;
                 }
             }
-
-            if (tasks.length > 0) {
-                await Promise.allSettled(tasks);
-            }
-            syncFromNativeMemory();
-            updateExistingBoxCounts();
-            updateLiveCounters();
-            if (state.isOpen && state.activeTab !== 'log') {
-                renderList();
-            }
-            autoLoadNeededFriendBoxes();
-            return true;
-        } catch (e) {
-            return false;
-        } finally {
-            _nativeFeedBusy = false;
         }
+        if (changed) scheduleClosureFlush();
+        return changed;
     }
 
-    // تحميل صناديق شاحنة صديق واحد عبر load_farm بدون المساس بـ GameUser.prototype.pic
-    async function loadSingleFriendShipOrders(friend, opts = {}) {
-        const silent = Boolean(opts?.silent);
-        if (!friend?.uid || friend.isFetchingBoxes) return;
-        const cUid = canonicalUid(friend.uid);
-        if (_inflightFarmFetches.has(cUid)) return;
-        const NetUtils = uw.NetUtils;
-        if (typeof NetUtils?.netManager?.loadUrl !== 'function') {
-            if (!silent) showToast("محرك الشبكة غير جاهز بعد!", "error");
-            return;
-        }
-
-        _inflightFarmFetches.add(cUid);
-        friend.isFetchingBoxes = true;
-        const container = document.getElementById('CB_LST');
-        const promptEl = container?.querySelector(`.cb-group[data-uid="${cUid}"] .cb-fetch-prompt-text`)
-            || container?.querySelector(`.cb-group[data-uid="${friend.uid}"] .cb-fetch-prompt-text`);
-        if (promptEl) promptEl.textContent = '⏳ جارٍ تحميل صناديق الشاحنة...';
-
-        try {
-            await flushNativeSaveQueue(6000);
-            const cmd = uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm';
-            const req = { id: friend.uid, sceneid: 0, tofriendfarm: true };
-            const callPromise = NetUtils.netManager.loadUrl(cmd, req);
-            const resp = await Promise.race([
-                callPromise,
-                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000))
-            ]);
-            const farmData = resp?.data || resp;
-            if (farmData) {
-                state.cache.set('cb_farm_' + friend.uid, { data: farmData, ts: Date.now() });
-                if (cUid && cUid !== String(friend.uid)) {
-                    state.cache.set('cb_farm_' + cUid, { data: farmData, ts: Date.now() });
-                }
-            }
-            const openBoxes = parseFarmBoxes(farmData) || [];
-            friend.needsFetch = false;
-            friend.isFetchingBoxes = false;
-            const resolvedServerId = farmData?.farm?.id || (friend.id && String(friend.id) !== cUid ? friend.id : '') || friend.uid;
-            if (farmData?.farm?.id) friend.id = farmData.farm.id;
-            applyFriendBoxesDiff({
-                id: resolvedServerId,
-                uid: cUid || friend.uid,
-                snsid: friend.snsid || cUid || friend.uid,
-                avatar: Number(friend.avatar || farmData?.farm?.avatar || farmData?.user?.avatar || 0),
-                pic: readSafePicField(farmData?.farm) || readSafePicField(farmData?.user) || readSafePicField(friend) || '',
-                name: friend.name
-            }, openBoxes);
-            if (openBoxes.length === 0 && !silent) {
-                showToast(`ℹ️ لا توجد صناديق مفتوحة حالياً لدى ${friend.name}`, "success");
-            }
-        } catch (e) {
-            friend.isFetchingBoxes = false;
-            if (promptEl) promptEl.textContent = '📦 اضغط لتحميل صناديق الشاحنة';
-            if (!silent) showToast("⚠️ تعذر تحميل صناديق الصديق", "error");
-        } finally {
-            _inflightFarmFetches.delete(cUid);
-        }
-    }
-
-    const _inflightFarmFetches = new Set();
-    const _autoFetchedAt = new Map();
-    let _inSyncFromMemory = false;
-    let _inBulkNeighborLoad = false;
-    let _inLoadNeighborData = false;
-    let _inLoadHelpList = false;
-    let _inNetRequestHook = false;
-    let _inHttpSuccessHook = false;
-    let _inShipHelpSetter = false;
-    let _inGuildChatHook = false;
-    let _inStorageHook = false;
-    let _liveSyncQueued = false;
-
-    // تحميل تلقائي مدفوع بالأحداث فقط لمن لديهم shiporder_help > 0 أو إشارة مساعدة جديدة (بدون أي polling)
-    async function autoLoadNeededFriendBoxes(targetUids) {
-        if (uw.GF?.loginModel?.isChangeSceneing) return;
-        const NetUtils = uw.NetUtils;
-        if (typeof NetUtils?.netManager?.loadUrl !== 'function') return;
-
-        const targetSet = Array.isArray(targetUids) && targetUids.length > 0
-            ? new Set(targetUids.map(u => canonicalUid(u)))
-            : null;
-        const now = Date.now();
-        const queue = [];
-
-        for (const f of state.friendsData) {
-            if (!f?.uid || f.isFetchingBoxes) continue;
-            const cUid = canonicalUid(f.uid);
-            if (!cUid || _inflightFarmFetches.has(cUid)) continue;
-            const forcedTarget = targetSet ? targetSet.has(cUid) : false;
-            if (!f.needsFetch && !forcedTarget) continue;
-            const lastTs = _autoFetchedAt.get(cUid) || 0;
-            if (!forcedTarget && (now - lastTs) < 15000) continue;
-            _autoFetchedAt.set(cUid, now);
-            queue.push(f);
-        }
-
-        if (queue.length === 0) return;
-
-        const concurrency = Math.min(3, queue.length);
-        let cursor = 0;
-        const workers = [];
-        for (let w = 0; w < concurrency; w++) {
-            workers.push((async () => {
-                while (cursor < queue.length) {
-                    const nextFriend = queue[cursor++];
-                    if (nextFriend) {
-                        await loadSingleFriendShipOrders(nextFriend, { silent: true });
-                    }
-                }
-            })());
-        }
-        await Promise.allSettled(workers);
-        updateLiveCounters();
-        if (state.isOpen && state.activeTab !== 'log') {
-            renderList();
-        }
-    }
-
-    function scheduleLiveMemorySync() {
-        if (_liveSyncQueued) return;
-        _liveSyncQueued = true;
-        Promise.resolve().then(() => {
-            _liveSyncQueued = false;
-            try {
-                syncFromNativeMemory();
-                updateLiveCounters();
-                if (state.isOpen) {
-                    if (state.activeTab === 'log') {
-                        resolveAllClosureLogPlaceholders();
-                        refreshRenderedNamesAndAvatars({ skipCacheSync: true });
-                    } else {
-                        refreshRenderedNamesAndAvatars({ skipCacheSync: true, skipDom: true });
-                        renderList();
-                    }
-                }
-                if (state.friendsData.some(f => f?.needsFetch && !f.isFetchingBoxes)) {
-                    autoLoadNeededFriendBoxes();
-                }
-            } catch (e) {}
-        });
-    }
-
+    // -------------------------------------------------------------------------
+    // ShipOrder & Guild CarOrder Ingestion (Verified against v1.0.691)
+    // -------------------------------------------------------------------------
     function extractShipOrdersObj(farmData) {
         const data = farmData?.data || farmData;
         if (!data || typeof data !== 'object') return null;
         return data.shiporders || data.farm?.shiporders || data.farm_info?.shiporder || data.farm_info?.shiporders || null;
     }
 
-    function areBoxListsEqual(a, b) {
-        if (!Array.isArray(a) || !Array.isArray(b)) return false;
-        if (a.length !== b.length) return false;
-        for (let i = 0; i < a.length; i++) {
-            const x = a[i], y = b[i];
-            if (!x || !y) return false;
-            if (Number(x.idx) !== Number(y.idx) || Number(x.id) !== Number(y.id) || Number(x.qty) !== Number(y.qty) || Boolean(x.isGuild) !== Boolean(y.isGuild) || String(x.guildNoticeId || '') !== String(y.guildNoticeId || '')) {
-                return false;
+    function parseFarmBoxes(farmData) {
+        try {
+            const shiporders = extractShipOrdersObj(farmData);
+            if (!shiporders) return null;
+            if (shiporders.construction !== undefined && Number(shiporders.construction) !== 1) return [];
+            if (shiporders.time) {
+                const nowSec = getSafeNowSec() + 2;
+                if (nowSec - Number(shiporders.time) > 86400) return [];
             }
+
+            const rawList = Array.isArray(shiporders.data)
+                ? shiporders.data
+                : (Array.isArray(shiporders.list) ? shiporders.list : []);
+            if (rawList.length === 0) return [];
+
+            const myGuildId = Number(uw.GF?.guildController?.model?.guildData?.guildId || 0);
+            const truckTime = Number(shiporders.time || 0);
+            const totalBoxes = rawList.length;
+            let closedCount = 0;
+            for (let i = 0; i < rawList.length; i++) {
+                if (rawList[i] && Number(rawList[i].finish) === 1) closedCount++;
+            }
+
+            const boxes = [];
+            for (let i = 0; i < rawList.length; i++) {
+                const box = rawList[i];
+                if (!box || Number(box.finish) === 1) continue;
+                const isFriendHelp = Number(box.forhelp) === 1;
+                const guildHelpId = Number(box.guildHelp || 0);
+                const isGuildHelp = guildHelpId !== 0 && myGuildId > 0 && guildHelpId === myGuildId;
+                if (!isFriendHelp && !isGuildHelp) continue;
+
+                const id = Number(box.id || box.itemid || 0);
+                const qty = Number(box.num ?? box.count ?? box.needqty ?? 0);
+                if (!id || qty <= 0) continue;
+
+                const idx = box.box_index !== undefined ? Number(box.box_index) : (box.index !== undefined ? Number(box.index) : i);
+                boxes.push({
+                    idx,
+                    id,
+                    name: resolveItemName(id),
+                    qty,
+                    have: getStock(id),
+                    isGuild: isGuildHelp && !isFriendHelp,
+                    fromGuildHelpList: false,
+                    guildNoticeId: Number(box.guildNoticeId || 0),
+                    truckTime,
+                    totalBoxes,
+                    closedCount,
+                    raw: box
+                });
+            }
+            return boxes;
+        } catch (e) {
+            return null;
         }
-        return true;
     }
 
     function ingestClosedBoxesFromShipOrders(ownerUid, farmData) {
         try {
             const cOwner = canonicalUid(ownerUid);
-            if (!cOwner) return;
+            if (!cOwner) return 0;
             const shiporders = extractShipOrdersObj(farmData);
-            if (!shiporders || typeof shiporders !== 'object') return;
-            const nowSec = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000)) + 2;
+            if (!shiporders || typeof shiporders !== 'object') return 0;
+
             const truckTime = Number(shiporders.time || 0);
-            if (truckTime > 0 && (nowSec - truckTime) > 86400) return;
+            if (truckTime > 0 && (getSafeNowSec() + 2 - truckTime) > 86400) return 0;
 
             const rawList = Array.isArray(shiporders.data)
                 ? shiporders.data
                 : (Array.isArray(shiporders.list) ? shiporders.list : []);
-            if (!rawList.length) return;
+            if (!rawList.length) return 0;
 
-            let addedCount = 0;
+            let added = 0;
             const ownerName = resolvePlayerName(cOwner);
             for (let i = 0; i < rawList.length; i++) {
                 const box = rawList[i];
@@ -14177,8 +12059,10 @@ SF.modules.register(new SF.EventsListModule());
 
                 const helpers = Array.isArray(box.friendid) ? box.friendid : [box.friendid];
                 const boxIdx = box.box_index !== undefined ? Number(box.box_index) : (box.index !== undefined ? Number(box.index) : i);
-                const isGuildBox = Boolean(box.guildHelp && Number(box.guildHelp) !== 0 && Number(box.forhelp) !== 1);
-                for (const rawHelper of helpers) {
+                const isGuild = Boolean(box.guildHelp && Number(box.guildHelp) !== 0 && Number(box.forhelp) !== 1);
+
+                for (let j = 0; j < helpers.length; j++) {
+                    const rawHelper = helpers[j];
                     if (!rawHelper) continue;
                     const cHelper = canonicalUid(rawHelper);
                     if (!cHelper) continue;
@@ -14192,367 +12076,202 @@ SF.modules.register(new SF.EventsListModule());
                         qty,
                         ts: Date.now(),
                         dedupKey: `ship:${cOwner}:${truckTime}:${boxIdx}:${itemId}:${cHelper}`,
-                        isGuild: isGuildBox,
+                        isGuild,
                         deferFlush: true
                     })) {
-                        addedCount++;
+                        added++;
                     }
                 }
             }
-            if (addedCount > 0 && state.isOpen && state.activeTab === 'log') {
-                const container = document.getElementById('CB_LST');
-                if (container) renderClosureLog(container);
+            if (added > 0 && state.isOpen && state.activeTab === 'log') {
+                renderClosureLog(document.getElementById('CB_LST'));
             }
-        } catch (e) {}
+            return added;
+        } catch (e) {
+            return 0;
+        }
     }
 
-    const _knownGuildNoticeSnapshot = new Map();
-
-    // قراءة البيانات المحملة مسبقاً في ذاكرة اللعبة فقط (FriendsModel + GuildData/helpList + AppData.shiporders) بدون أي طلبات شبكة
-    function syncFromNativeMemory() {
-        if (_inSyncFromMemory) return false;
-        _inSyncFromMemory = true;
-        try {
+    function ingestGuildHelpHistoryRecords(records) {
+        if (!Array.isArray(records) || records.length === 0) return;
         syncNativeUserCaches();
-        const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
-        const gm = uw.GF?.guildController?.model;
-        const selfUid = String(getSelfUid() || '');
-        const nowSec = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-        let changed = false;
-
-        // تسجيل أي صناديق أُغلقت على شاحنة الحساب النشط من قبل الجيران أو الحسابات الأخرى
-        if (selfUid && uw.GF?.loginModel?.AppData?.shiporders) {
-            ingestClosedBoxesFromShipOrders(selfUid, { shiporders: uw.GF.loginModel.AppData.shiporders });
-        }
-
-        const helpList = Array.isArray(gm?.helpList) ? gm.helpList : null;
-        const activeGuildNotices = new Map();
-        const activeGuildNoticeIds = new Set();
-        let guildClosureDetected = false;
-
-        if (helpList) {
-            for (const h of helpList) {
-                if (!h) continue;
-                const noticeId = h.id;
-                const member = h.guildMemberData
-                    || gm?.guildData?.getMemberByServerUid?.(h.uid)
-                    || gm?.getMemberServerByUid?.(h.uid);
-                if (member) ingestUserRecord(member);
-                const rawUid = member?.uid || h.snsid || h.uid;
-                const cUid = rawUid ? canonicalUid(rawUid) : '';
-                const itemId = Number(h.itemId || 0);
-                const qty = Number(h.qty || 1);
-
-                if (Number(h.finish) === 1) {
-                    if (cUid && itemId && (h.helpUid || h.friendid)) {
-                        const cHelper = canonicalUid(h.helpUid || h.friendid);
-                        recordBoxClosure({
-                            helperUid: cHelper,
-                            helperName: resolvePlayerName(cHelper),
-                            ownerUid: cUid,
-                            ownerName: resolvePlayerName(cUid),
-                            itemId,
-                            itemName: resolveItemName(itemId),
-                            qty,
-                            ts: Date.now(),
-                            dedupKey: `guild_notice:${cUid}:${noticeId}:${cHelper}`,
-                            isGuild: true
-                        });
-                    } else if (noticeId && !_recentlyHelped.has(cUid + ':guild:' + noticeId)) {
-                        guildClosureDetected = true;
-                    }
-                    continue;
-                }
-                if (h.deadline && Number(h.deadline) > 0 && Number(h.deadline) < nowSec) continue;
-                if (!itemId || qty <= 0 || !noticeId) continue;
-
-                if (cUid && noticeId) {
-                    _knownGuildNoticeSnapshot.set(String(noticeId), { cUid, itemId, qty });
-                }
-                if (!cUid || (selfUid && cUid === selfUid)) continue;
-                if (_recentlyHelped.has(cUid + ':guild:' + noticeId)) continue;
-
-                activeGuildNoticeIds.add(String(noticeId));
-                const list = activeGuildNotices.get(cUid) || [];
-                list.push({
-                    idx: Number(h.index ?? h.box_index ?? 0),
-                    id: itemId,
-                    name: resolveItemName(itemId),
-                    qty,
-                    have: getStock(itemId),
-                    img: getItemImageUrl(itemId),
-                    isGuild: true,
-                    fromGuildHelpList: true,
-                    guildNoticeId: noticeId,
-                    truckTime: Number(h.deadline || 0),
-                    raw: h
-                });
-                activeGuildNotices.set(cUid, list);
-            }
-
-            // اكتشاف اختفاء طلبات اتحاد كانت مفتوحة مسبقاً لجلب سجل إغلاقها فوراً
-            for (const [prevNoticeId, prevInfo] of _knownGuildNoticeSnapshot.entries()) {
-                if (!activeGuildNoticeIds.has(prevNoticeId)) {
-                    _knownGuildNoticeSnapshot.delete(prevNoticeId);
-                    if (!_recentlyHelped.has(prevInfo.cUid + ':guild:' + prevNoticeId)) {
-                        guildClosureDetected = true;
-                    }
-                }
-            }
-            if (guildClosureDetected) {
-                Promise.resolve().then(() => fetchGuildHelpHistoryOnce(false));
+        let added = 0;
+        for (let i = 0; i < records.length; i++) {
+            const rec = records[i];
+            if (!rec || !rec.uid || !rec.helpUid || !rec.itemId) continue;
+            const cOwner = canonicalUid(rec.uid);
+            const cHelper = canonicalUid(rec.helpUid);
+            const tsMs = rec.time ? Number(rec.time) * 1000 : Date.now();
+            if (recordBoxClosure({
+                helperUid: cHelper,
+                helperName: resolvePlayerName(cHelper),
+                ownerUid: cOwner,
+                ownerName: resolvePlayerName(cOwner),
+                itemId: Number(rec.itemId),
+                itemName: resolveItemName(rec.itemId),
+                qty: Number(rec.qty || 1),
+                ts: tsMs,
+                dedupKey: `guild_hist:${cOwner}:${cHelper}:${rec.itemId}:${rec.time || 0}`,
+                isGuild: true,
+                deferFlush: true
+            })) {
+                added++;
             }
         }
-
-        const nowMs = Date.now();
-        const friendsByCanonUid = new Map();
-        for (let i = state.friendsData.length - 1; i >= 0; i--) {
-            const f = state.friendsData[i];
-            if (!f) { state.friendsData.splice(i, 1); changed = true; continue; }
-            const cUid = canonicalUid(f.uid);
-            const prevLen = (f.boxes || []).length;
-            if (helpList) {
-                f.boxes = (f.boxes || []).filter(b => !b.isGuild || activeGuildNoticeIds.has(String(b.guildNoticeId)));
-            }
-            const fmUser = fm?.getUser?.(cUid) || fm?.getUser?.(String(f.uid));
-            const hasRecentDirectBoxes = Boolean(f._freshFarmBoxesAt && (nowMs - f._freshFarmBoxesAt) < 30000);
-            if (fmUser && Number(fmUser.shiporder_help || 0) <= 0 && !hasRecentDirectBoxes) {
-                f.boxes = (f.boxes || []).filter(b => b.isGuild);
-                f.needsFetch = false;
-            }
-            if (f.boxes.length !== prevLen) changed = true;
-            if (f.boxes.length === 0 && !f.needsFetch) {
-                state.friendsData.splice(i, 1);
-                changed = true;
-            } else {
-                friendsByCanonUid.set(cUid, f);
-            }
-        }
-
-        for (const [cUid, gBoxes] of activeGuildNotices.entries()) {
-            let friendObj = friendsByCanonUid.get(cUid);
-            if (!friendObj) {
-                const prof = resolvePlayerProfile(cUid);
-                friendObj = {
-                    id: prof?.serverUid || prof?.uid || cUid,
-                    uid: cUid,
-                    snsid: prof?.snsid || cUid,
-                    avatar: Number(prof?.avatar || 0),
-                    pic: prof?.pic || '',
-                    name: resolvePlayerName(cUid),
-                    needsFetch: false,
-                    boxes: []
-                };
-                state.friendsData.unshift(friendObj);
-                friendsByCanonUid.set(cUid, friendObj);
-                changed = true;
-            }
-            for (const gb of gBoxes) {
-                const exists = friendObj.boxes.some(b => b.isGuild && String(b.guildNoticeId) === String(gb.guildNoticeId));
-                if (!exists) {
-                    friendObj.boxes.push(gb);
-                    changed = true;
-                }
-            }
-        }
-
-        const neighborPool = [];
-        const seenNeighborIds = new Set();
-        for (const arr of [
-            fm?.allNeighbors,
-            fm?._allUserList,
-            fm?.allFriends,
-            fm?.neighbors,
-            fm?.backendFriendsData?.neighbors,
-            fm?._backendFriendsData?.neighbors
-        ]) {
-            if (!Array.isArray(arr)) continue;
-            for (const u of arr) {
-                if (!u || Number(u.shiporder_help || 0) <= 0) continue;
-                const uid = String(u.uid || u.snsid || '');
-                if (!uid || uid === selfUid) continue;
-                const cUid = canonicalUid(uid);
-                if (seenNeighborIds.has(cUid)) continue;
-                seenNeighborIds.add(cUid);
-                neighborPool.push({ u, uid, cUid });
-            }
-        }
-
-        for (const { u, uid, cUid } of neighborPool) {
-            const cached = state.cache.get('cb_farm_' + uid) || state.cache.get('cb_farm_' + cUid);
-            if (cached?.data) {
-                let friendObj = friendsByCanonUid.get(cUid);
-                const cacheAlreadyParsed = Boolean(
-                    friendObj &&
-                    friendObj._parsedCacheRef === cached &&
-                    !friendObj.needsFetch &&
-                    (!friendObj._parsedTruckTime || (nowSec - friendObj._parsedTruckTime) <= 86400)
-                );
-                if (cacheAlreadyParsed) continue;
-
-                ingestClosedBoxesFromShipOrders(cUid, cached.data);
-                const parsed = parseFarmBoxes(cached.data);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    const truckTime = Number(parsed[0]?.truckTime || 0);
-                    if (!friendObj) {
-                        const prof = resolvePlayerProfile(cUid);
-                        friendObj = {
-                            id: u.id || prof?.serverUid || cUid,
-                            uid: cUid,
-                            snsid: u.snsid || prof?.snsid || cUid,
-                            avatar: Number(u.avatar || prof?.avatar || 0),
-                            pic: readSafePicField(u) || prof?.pic || '',
-                            name: resolvePlayerName(cUid),
-                            needsFetch: false,
-                            _parsedCacheRef: cached,
-                            _parsedTruckTime: truckTime,
-                            boxes: parsed
-                        };
-                        state.friendsData.unshift(friendObj);
-                        friendsByCanonUid.set(cUid, friendObj);
-                        changed = true;
-                    } else {
-                        friendObj.needsFetch = false;
-                        friendObj._parsedCacheRef = cached;
-                        friendObj._parsedTruckTime = truckTime;
-                        const guildOnly = friendObj.boxes.filter(b => b.isGuild);
-                        const merged = parsed.slice();
-                        for (const gb of guildOnly) {
-                            if (!merged.some(b => b.isGuild && String(b.guildNoticeId) === String(gb.guildNoticeId))) {
-                                merged.push(gb);
-                            }
-                        }
-                        if (!areBoxListsEqual(merged, friendObj.boxes)) {
-                            friendObj.boxes = merged;
-                            changed = true;
-                        }
-                    }
-                }
-            } else {
-                // أي جار لديه shiporder_help > 0 يظهر فوراً في القائمة مع إمكانية تحميل صناديقه عند النقر
-                let friendObj = friendsByCanonUid.get(cUid);
-                if (!friendObj) {
-                    const prof = resolvePlayerProfile(cUid);
-                    friendObj = {
-                        id: u.id || prof?.serverUid || cUid,
-                        uid: cUid,
-                        snsid: u.snsid || prof?.snsid || cUid,
-                        avatar: Number(u.avatar || prof?.avatar || 0),
-                        pic: readSafePicField(u) || prof?.pic || '',
-                        name: resolvePlayerName(cUid),
-                        needsFetch: true,
-                        isFetchingBoxes: false,
-                        boxes: []
-                    };
-                    state.friendsData.push(friendObj);
-                    friendsByCanonUid.set(cUid, friendObj);
-                    changed = true;
-                } else if (friendObj.boxes.filter(b => !b.isGuild).length === 0 && !friendObj.needsFetch) {
-                    friendObj.needsFetch = true;
-                    changed = true;
-                }
-            }
-        }
-
-        // مزامنة بيانات المزرعة الزائرة المحملة فعلياً في الذاكرة (GF.loginModel.farmOtherData) بدون أي طلبات إضافية
-        try {
-            const lm = uw.GF?.loginModel;
-            const otherData = lm && !lm.atMyHom ? lm.farmOtherData : null;
-            const otherUid = String(otherData?.farm?.uid || otherData?.user?.uid || fm?.friendHomeUser?.uid || '');
-            if (otherData && otherUid && otherUid !== selfUid) {
-                const cOther = canonicalUid(otherUid);
-                ingestClosedBoxesFromShipOrders(cOther, otherData);
-                const parsedOther = parseFarmBoxes(otherData);
-                if (Array.isArray(parsedOther) && parsedOther.length > 0) {
-                    let friendObj = friendsByCanonUid.get(cOther);
-                    if (!friendObj) {
-                        const prof = resolvePlayerProfile(cOther);
-                        friendObj = {
-                            id: otherData?.farm?.id || prof?.serverUid || cOther,
-                            uid: cOther,
-                            snsid: prof?.snsid || cOther,
-                            avatar: Number(otherData?.farm?.avatar || prof?.avatar || 0),
-                            pic: readSafePicField(otherData?.farm) || prof?.pic || '',
-                            name: resolvePlayerName(cOther),
-                            needsFetch: false,
-                            _freshFarmBoxesAt: nowMs,
-                            boxes: parsedOther
-                        };
-                        state.friendsData.unshift(friendObj);
-                        changed = true;
-                    } else {
-                        friendObj.needsFetch = false;
-                        friendObj._freshFarmBoxesAt = nowMs;
-                        const guildOnly = friendObj.boxes.filter(b => b.isGuild);
-                        const merged = parsedOther.slice();
-                        for (const gb of guildOnly) {
-                            if (!merged.some(b => b.isGuild && String(b.guildNoticeId) === String(gb.guildNoticeId))) {
-                                merged.push(gb);
-                            }
-                        }
-                        if (!areBoxListsEqual(merged, friendObj.boxes)) {
-                            friendObj.boxes = merged;
-                            changed = true;
-                        }
-                    }
-                }
-            }
-        } catch (e) {}
-
-        return changed;
-        } finally {
-            _inSyncFromMemory = false;
+        if (added > 0 && state.isOpen && state.activeTab === 'log') {
+            renderClosureLog(document.getElementById('CB_LST'));
         }
     }
 
-    function applyFriendBoxesDiff(friendMeta, newBoxes) {
-        const uid = String(friendMeta.uid);
-        const cUid = canonicalUid(uid);
-        const existingIdx = state.friendsData.findIndex(f => String(f.uid) === uid || canonicalUid(f.uid) === cUid);
-        const prevFriend = existingIdx >= 0 ? state.friendsData[existingIdx] : null;
-        const prevBoxes = prevFriend ? (prevFriend.boxes || []) : [];
+    function pruneRecentlyHelped() {
+        const now = Date.now();
+        for (const [k, ts] of _recentlyHelped.entries()) {
+            if (now - ts > RECENT_HELP_TTL_MS) _recentlyHelped.delete(k);
+        }
+    }
+
+    function isBoxRecentlyHelped(cUid, box) {
+        if (!box) return false;
+        if (_recentlyHelped.has(`${cUid}:${box.idx}`)) return true;
+        if (box.isGuild && box.guildNoticeId && _recentlyHelped.has(`${cUid}:guild:${box.guildNoticeId}`)) return true;
+        return false;
+    }
+
+    function getOrCreateFriendEntry(meta) {
+        const cUid = canonicalUid(meta.uid || meta.snsid || meta.id);
+        if (!cUid) return null;
+        const prof = resolvePlayerProfile(cUid);
+        let entry = state.friendsByUid.get(cUid);
+        if (!entry) {
+            entry = {
+                uid: cUid,
+                snsid: String(meta.snsid || prof?.snsid || cUid),
+                serverUid: String(meta.serverUid || prof?.serverUid || ''),
+                name: !isPlaceholderName(meta.name) ? meta.name : resolvePlayerName(cUid),
+                avatar: Number(meta.avatar || prof?.avatar || 0),
+                pic: readSafePicField(meta) || prof?.pic || '',
+                shiporderHelp: Number(meta.shiporderHelp || 0),
+                needsFetch: Boolean(meta.needsFetch),
+                isFetching: false,
+                loadedAt: Number(meta.loadedAt || 0),
+                truckTime: Number(meta.truckTime || 0),
+                boxes: []
+            };
+            state.friendsByUid.set(cUid, entry);
+        } else {
+            if (meta.snsid) entry.snsid = String(meta.snsid);
+            if (meta.serverUid && String(meta.serverUid) !== cUid) entry.serverUid = String(meta.serverUid);
+            if (meta.name && !isPlaceholderName(meta.name)) entry.name = meta.name;
+            else if (isPlaceholderName(entry.name) && prof?.name) entry.name = prof.name;
+            if (Number(meta.avatar || 0) > 0) entry.avatar = Number(meta.avatar);
+            const safePic = readSafePicField(meta) || prof?.pic || '';
+            if (safePic) entry.pic = safePic;
+            if (meta.shiporderHelp !== undefined) entry.shiporderHelp = Number(meta.shiporderHelp);
+            if (meta.loadedAt) entry.loadedAt = Number(meta.loadedAt);
+        }
+        return entry;
+    }
+
+    function rebuildFriendsArray() {
+        const list = [];
+        for (const f of state.friendsByUid.values()) {
+            if (!f) continue;
+            if (f.boxes.length === 0 && !f.needsFetch) {
+                state.friendsByUid.delete(f.uid);
+                continue;
+            }
+            list.push(f);
+        }
+        // Loaded ready-to-fill crates first, then loaded open crates, then pending fetch
+        list.sort((a, b) => {
+            const aReady = a.boxes.some(x => x.have >= x.qty) ? 1 : 0;
+            const bReady = b.boxes.some(x => x.have >= x.qty) ? 1 : 0;
+            if (aReady !== bReady) return bReady - aReady;
+            const aHas = a.boxes.length > 0 ? 1 : 0;
+            const bHas = b.boxes.length > 0 ? 1 : 0;
+            if (aHas !== bHas) return bHas - aHas;
+            return (b.loadedAt || 0) - (a.loadedAt || 0);
+        });
+        state.friendsData = list;
+    }
+
+    function areBoxListsEqual(a, b) {
+        if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+            const x = a[i], y = b[i];
+            if (!x || !y) return false;
+            if (
+                Number(x.idx) !== Number(y.idx) ||
+                Number(x.id) !== Number(y.id) ||
+                Number(x.qty) !== Number(y.qty) ||
+                Boolean(x.isGuild) !== Boolean(y.isGuild) ||
+                String(x.guildNoticeId || '') !== String(y.guildNoticeId || '')
+            ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function applyFriendBoxesDiff(friendMeta, newFarmBoxes, opts = {}) {
+        const cUid = canonicalUid(friendMeta.uid || friendMeta.snsid);
+        if (!cUid || cUid === canonicalUid(getSelfUid())) return false;
+
+        pruneRecentlyHelped();
+        const prevEntry = state.friendsByUid.get(cUid);
+        const prevBoxes = prevEntry ? prevEntry.boxes.slice() : [];
+        const prevFriendBoxes = prevBoxes.filter(b => !b.fromGuildHelpList);
+
+        // Preserve active guild notices from GuildModel.helpList
+        const guildListBoxes = prevBoxes.filter(b => b.fromGuildHelpList);
+        const merged = [];
+
+        for (let i = 0; i < newFarmBoxes.length; i++) {
+            const fb = newFarmBoxes[i];
+            if (isBoxRecentlyHelped(cUid, fb)) continue;
+            merged.push(fb);
+        }
+
+        for (let i = 0; i < guildListBoxes.length; i++) {
+            const gb = guildListBoxes[i];
+            if (isBoxRecentlyHelped(cUid, gb)) continue;
+            const matchedFarm = merged.find(b =>
+                b.isGuild && (
+                    (gb.guildNoticeId && Number(b.guildNoticeId) === Number(gb.guildNoticeId)) ||
+                    (Number(b.id) === Number(gb.id) && Number(b.qty) === Number(gb.qty))
+                )
+            );
+            if (matchedFarm) {
+                if (gb.guildNoticeId && !matchedFarm.guildNoticeId) matchedFarm.guildNoticeId = gb.guildNoticeId;
+            } else {
+                merged.push(gb);
+            }
+        }
+
+        const boxSig = (b) => b.fromGuildHelpList
+            ? `gn:${b.guildNoticeId}`
+            : `f:${b.idx}:${b.isGuild ? 1 : 0}`;
+        const prevMap = new Map(prevFriendBoxes.map(b => [boxSig(b), b]));
+        const nextFarmMap = new Map(merged.filter(b => !b.fromGuildHelpList).map(b => [boxSig(b), b]));
+
+        const closedBoxes = prevFriendBoxes.filter(b => !nextFarmMap.has(boxSig(b)));
+        const openedBoxes = merged.filter(b => !b.fromGuildHelpList && !prevMap.has(boxSig(b)));
 
         const nowTs = Date.now();
-        for (const [k, ts] of _recentlyHelped.entries()) {
-            if (nowTs - ts > 6000) _recentlyHelped.delete(k);
-        }
-
-        // الحفاظ على صناديق الاتحاد المحملة من GuildData.helpList (والتي تحمل guildNoticeId)
-        const preservedGuildBoxes = prevBoxes.filter(b => b.isGuild && b.guildNoticeId);
-        const mergedNewBoxes = newBoxes.slice();
-        for (const gb of preservedGuildBoxes) {
-            if (!mergedNewBoxes.some(b => b.isGuild && String(b.guildNoticeId) === String(gb.guildNoticeId))) {
-                mergedNewBoxes.push(gb);
-            }
-        }
-        const filteredNewBoxes = mergedNewBoxes.filter(b => {
-            if (_recentlyHelped.has(uid + ':' + b.idx)) return false;
-            if (b.isGuild && b.guildNoticeId && _recentlyHelped.has(cUid + ':guild:' + b.guildNoticeId)) return false;
-            return true;
-        });
-
-        const prevByIdx = new Map(prevBoxes.map(b => [String(b.idx) + (b.isGuild ? ':g' : ''), b]));
-        const newByIdx = new Map(filteredNewBoxes.map(b => [String(b.idx) + (b.isGuild ? ':g' : ''), b]));
-
-        const closedBoxes = prevBoxes.filter(b => !newByIdx.has(String(b.idx) + (b.isGuild ? ':g' : '')));
-        const openedBoxes = filteredNewBoxes.filter(b => !prevByIdx.has(String(b.idx) + (b.isGuild ? ':g' : '')));
-
-        if (closedBoxes.length === 0 && openedBoxes.length === 0 && !prevFriend?.needsFetch) return false;
-
         if (closedBoxes.length > 0) {
             let needGuildHist = false;
-            for (const cb of closedBoxes) {
-                if (!cb || !cb.id) continue;
+            for (let i = 0; i < closedBoxes.length; i++) {
+                const cb = closedBoxes[i];
+                if (!cb || !cb.id || isBoxRecentlyHelped(cUid, cb)) continue;
                 if (cb.isGuild) {
                     needGuildHist = true;
                     continue;
                 }
-                if (_recentlyHelped.has(uid + ':' + cb.idx)) continue;
                 recordBoxClosure({
                     helperUid: 'unknown',
                     helperName: 'مساعدة جار',
                     ownerUid: cUid,
-                    ownerName: friendMeta.name,
+                    ownerName: friendMeta.name || prevEntry?.name || resolvePlayerName(cUid),
                     itemId: cb.id,
                     itemName: cb.name || resolveItemName(cb.id),
                     qty: cb.qty || 1,
@@ -14566,163 +12285,377 @@ SF.modules.register(new SF.EventsListModule());
             }
         }
 
-        const shouldNotify = (kind, key) => {
-            const nk = kind + ':' + uid + ':' + key;
-            const last = _recentBoxNotify.get(nk) || 0;
-            if (nowTs - last < 2500) return false;
-            _recentBoxNotify.set(nk, nowTs);
-            return true;
-        };
-
-        if (closedBoxes.length > 0 && closedBoxes.some(b => shouldNotify('close', b.idx))) {
-            const msg = closedBoxes.length === 1
-                ? `🔒 أُغلق صندوق (${closedBoxes[0].name}) لدى ${friendMeta.name}`
-                : `🔒 أُغلقت ${closedBoxes.length} صناديق لدى ${friendMeta.name}`;
-            notifyBoxChange('close', msg, { friend: friendMeta, boxes: closedBoxes });
-        }
-        if (openedBoxes.length > 0 && openedBoxes.some(b => shouldNotify('open', b.idx))) {
-            const msg = openedBoxes.length === 1
-                ? `🔓 صندوق جديد (${openedBoxes[0].name}) لدى ${friendMeta.name}`
-                : `🔓 فُتحت ${openedBoxes.length} صناديق جديدة لدى ${friendMeta.name}`;
-            notifyBoxChange('open', msg, { friend: friendMeta, boxes: openedBoxes });
-        }
-
-        if (filteredNewBoxes.length === 0) {
-            if (existingIdx >= 0) state.friendsData.splice(existingIdx, 1);
-        } else if (existingIdx >= 0) {
-            const existingFriend = state.friendsData[existingIdx];
-            existingFriend.needsFetch = false;
-            existingFriend.isFetchingBoxes = false;
-            existingFriend._freshFarmBoxesAt = nowTs;
-            if (Number(friendMeta.avatar || 0) > 0) existingFriend.avatar = Number(friendMeta.avatar);
-            const safePic = readSafePicField(friendMeta);
-            if (safePic) existingFriend.pic = safePic;
-            if (friendMeta.name && !isPlaceholderName(friendMeta.name)) existingFriend.name = friendMeta.name;
-            existingFriend.boxes = filteredNewBoxes;
-        } else {
-            state.friendsData.unshift({
-                id: friendMeta.id || uw.GF?.friendsModel?.getUser?.(uid)?.id || friendMeta.uid,
-                uid: cUid || friendMeta.uid,
-                snsid: friendMeta.snsid,
-                avatar: Number(friendMeta.avatar || 0),
-                pic: readSafePicField(friendMeta) || '',
-                name: friendMeta.name,
-                needsFetch: false,
-                isFetchingBoxes: false,
-                _freshFarmBoxesAt: nowTs,
-                boxes: filteredNewBoxes
-            });
-        }
-
-        const container = document.getElementById('CB_LST');
-        if (!container || !state.isOpen || state.activeTab === 'log') {
-            updateLiveCounters();
-            return true;
-        }
-
-        if (state.friendsData.length === 0) {
-            renderList();
-            return true;
-        }
-
-        const groupEl = container.querySelector(`.cb-group[data-key="friend:${cUid}"]`)
-            || container.querySelector(`.cb-group[data-key="friend:${uid}"]`)
-            || container.querySelector(`.cb-group[data-uid="${cUid}"]`)
-            || container.querySelector(`.cb-group[data-uid="${uid}"]`);
-        if (filteredNewBoxes.length === 0) {
-            if (groupEl) {
-                groupEl.classList.add('cb-closing');
-                setTimeout(() => {
-                    groupEl.remove();
-                    if (!container.querySelector('.cb-group')) renderList();
-                }, 210);
+        if (!opts.silentNotify) {
+            const shouldToast = (kind, key) => {
+                const nk = `${kind}:${cUid}:${key}`;
+                const last = _recentNotify.get(nk) || 0;
+                if (nowTs - last < 2500) return false;
+                _recentNotify.set(nk, nowTs);
+                return true;
+            };
+            const displayName = !isPlaceholderName(friendMeta.name) ? friendMeta.name : resolvePlayerName(cUid);
+            if (closedBoxes.length > 0 && closedBoxes.some(b => shouldToast('close', b.idx))) {
+                const msg = closedBoxes.length === 1
+                    ? `🔒 أُغلق صندوق (${closedBoxes[0].name}) لدى ${displayName}`
+                    : `🔒 أُغلقت ${closedBoxes.length} صناديق لدى ${displayName}`;
+                notifyBoxChange('close', msg, { friend: { ...friendMeta, uid: cUid, name: displayName }, boxes: closedBoxes });
             }
-        } else if (!groupEl) {
-            const emptyEl = container.querySelector('[data-key="empty-state"]');
-            if (emptyEl) emptyEl.remove();
-            const friendObj = state.friendsData.find(f => canonicalUid(f.uid) === cUid || String(f.uid) === uid);
-            const newGroup = createFriendGroupElement(friendObj, true);
-            if (newGroup) container.insertBefore(newGroup, container.firstChild);
-        } else {
-            const boxesDiv = groupEl.querySelector('.cb-boxes');
-            const headEl = groupEl.querySelector('.cb-g-head');
-            const nameEl = groupEl.querySelector('.cb-g-name');
-            const countEl = groupEl.querySelector('.cb-g-count');
-            const friendObj = state.friendsData.find(f => canonicalUid(f.uid) === cUid || String(f.uid) === uid);
-
-            if (headEl) {
-                headEl.style.cursor = '';
-                headEl.onclick = null;
-            }
-            const promptRow = boxesDiv?.querySelector('[data-key^="fetch-prompt:"]');
-            if (promptRow) promptRow.remove();
-
-            closedBoxes.forEach(cb => {
-                const rowEl = boxesDiv?.querySelector(`.cb-row[data-box-idx="${cb.idx}"]`);
-                if (rowEl && !rowEl.classList.contains('cb-closing')) {
-                    rowEl.classList.add('cb-closing');
-                    setTimeout(() => rowEl.remove(), 210);
-                }
-            });
-
-            openedBoxes.forEach(ob => {
-                const isAvail = ob.have >= ob.qty;
-                if (state.activeTab === 'fillable' && !isAvail) return;
-                if (boxesDiv?.querySelector(`.cb-row[data-box-idx="${ob.idx}"]:not(.cb-closing)`)) return;
-                const rowEl = createBoxRowElement(friendObj, ob, groupEl, true);
-                if (boxesDiv && rowEl) boxesDiv.appendChild(rowEl);
-            });
-
-            if (nameEl && friendObj) {
-                nameEl.textContent = friendObj.name;
-            }
-            if (countEl && friendObj) {
-                countEl.textContent = `${friendObj.boxes.length} 📦`;
+            if (openedBoxes.length > 0 && openedBoxes.some(b => shouldToast('open', b.idx))) {
+                const msg = openedBoxes.length === 1
+                    ? `🔓 صندوق جديد (${openedBoxes[0].name}) لدى ${displayName}`
+                    : `🔓 فُتحت ${openedBoxes.length} صناديق جديدة لدى ${displayName}`;
+                notifyBoxChange('open', msg, { friend: { ...friendMeta, uid: cUid, name: displayName }, boxes: openedBoxes });
             }
         }
 
+        const entry = getOrCreateFriendEntry({
+            ...friendMeta,
+            uid: cUid,
+            needsFetch: false,
+            loadedAt: nowTs
+        });
+        entry.isFetching = false;
+        entry.needsFetch = false;
+        entry.truckTime = Number(merged[0]?.truckTime || 0);
+        const listChanged = !areBoxListsEqual(entry.boxes, merged);
+        entry.boxes = merged;
+
+        rebuildFriendsArray();
         updateLiveCounters();
-        return true;
+        return listChanged || Boolean(prevEntry?.needsFetch);
     }
 
-    function removeFriendGroupNode(uid) {
-        const container = document.getElementById('CB_LST');
-        if (!container || !state.isOpen || state.activeTab === 'log') return;
-        const cUid = canonicalUid(uid);
-        const groupEl = container.querySelector(`.cb-group[data-key="friend:${cUid}"]`)
-            || container.querySelector(`.cb-group[data-key="friend:${uid}"]`)
-            || container.querySelector(`.cb-group[data-uid="${cUid}"]`)
-            || container.querySelector(`.cb-group[data-uid="${uid}"]`);
-        if (groupEl) {
-            groupEl.classList.add('cb-closing');
-            setTimeout(() => {
-                groupEl.remove();
-                if (!container.querySelector('.cb-group')) renderList();
-            }, 210);
-        }
-    }
-
-    function handleNeighborHelpStateChange(uid, newHelpVal) {
-        const sUid = String(uid || '').trim();
-        if (!sUid) return;
-        syncNativeUserCaches();
-        if (Number(newHelpVal || 0) <= 0) {
-            const cUid = canonicalUid(sUid);
-            const idx = state.friendsData.findIndex(f => String(f.uid) === sUid || canonicalUid(f.uid) === cUid);
-            if (idx >= 0) {
-                const f = state.friendsData[idx];
-                const guildOnly = (f.boxes || []).filter(b => b.isGuild);
-                if (guildOnly.length > 0) {
-                    f.boxes = guildOnly;
-                } else {
-                    state.friendsData.splice(idx, 1);
-                    removeFriendGroupNode(sUid);
-                }
-                updateLiveCounters();
+    /**
+     * Synchronizes state purely from in-memory game models (FriendsModel, GuildModel.helpList,
+     * LoginModel.AppData.shiporders, LoginModel.farmOtherData). Zero network requests.
+     */
+    function syncFromNativeMemory() {
+        if (_inSyncFromMemory) return false;
+        _inSyncFromMemory = true;
+        try {
+            const selfUid = canonicalUid(getSelfUid());
+            if (selfUid && state.activeAccountUid && state.activeAccountUid !== selfUid) {
+                // Account switched — clear per-account transient state
+                state.friendsByUid.clear();
+                state.friendsData = [];
+                state.farmCache.clear();
+                _recentlyHelped.clear();
+                _autoFetchedAt.clear();
+                _knownGuildNoticeSnapshot.clear();
+                invalidateStockMap();
             }
-        } else {
-            refreshRenderedNamesAndAvatars();
+            if (selfUid) state.activeAccountUid = selfUid;
+
+            syncNativeUserCaches();
+            pruneRecentlyHelped();
+
+            const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
+            const gm = uw.GF?.guildController?.model;
+            const nowSec = getSafeNowSec();
+            let changed = false;
+
+            // 1. Ingest closed crates on our own truck
+            if (selfUid && uw.GF?.loginModel?.AppData?.shiporders) {
+                ingestClosedBoxesFromShipOrders(selfUid, { shiporders: uw.GF.loginModel.AppData.shiporders });
+            }
+
+            // 2. Sync Guild Help Notices (GuildModel.helpList)
+            const helpList = Array.isArray(gm?.helpList) ? gm.helpList : null;
+            const activeGuildNotices = new Map();
+            const activeNoticeIds = new Set();
+            let guildClosureDetected = false;
+
+            if (helpList) {
+                for (let i = 0; i < helpList.length; i++) {
+                    const h = helpList[i];
+                    if (!h) continue;
+                    const noticeId = Number(h.id || 0);
+                    const member = h.guildMemberData ||
+                        gm?.guildData?.getMemberByServerUid?.(h.uid) ||
+                        gm?.getMemberServerByUid?.(h.uid);
+                    if (member) ingestUserRecord(member);
+
+                    const rawUid = member?.uid || h.snsid || h.uid;
+                    const cUid = rawUid ? canonicalUid(rawUid) : '';
+                    const itemId = Number(h.itemId || 0);
+                    const qty = Number(h.qty || 1);
+
+                    if (Number(h.finish) === 1) {
+                        if (cUid && itemId && (h.helpUid || h.friendid)) {
+                            const cHelper = canonicalUid(h.helpUid || h.friendid);
+                            recordBoxClosure({
+                                helperUid: cHelper,
+                                helperName: resolvePlayerName(cHelper),
+                                ownerUid: cUid,
+                                ownerName: resolvePlayerName(cUid),
+                                itemId,
+                                itemName: resolveItemName(itemId),
+                                qty,
+                                ts: Date.now(),
+                                dedupKey: `guild_notice:${cUid}:${noticeId}:${cHelper}`,
+                                isGuild: true
+                            });
+                        } else if (noticeId && !_recentlyHelped.has(`${cUid}:guild:${noticeId}`)) {
+                            guildClosureDetected = true;
+                        }
+                        continue;
+                    }
+
+                    if (h.deadline && Number(h.deadline) > 0 && Number(h.deadline) < nowSec) continue;
+                    if (!itemId || qty <= 0 || !noticeId) continue;
+
+                    if (cUid) _knownGuildNoticeSnapshot.set(String(noticeId), { cUid, itemId, qty });
+                    if (!cUid || (selfUid && cUid === selfUid)) continue;
+                    if (_recentlyHelped.has(`${cUid}:guild:${noticeId}`)) continue;
+
+                    activeNoticeIds.add(String(noticeId));
+                    let arr = activeGuildNotices.get(cUid);
+                    if (!arr) {
+                        arr = [];
+                        activeGuildNotices.set(cUid, arr);
+                    }
+                    arr.push({
+                        idx: Number(h.index ?? h.box_index ?? 0),
+                        id: itemId,
+                        name: resolveItemName(itemId),
+                        qty,
+                        have: getStock(itemId),
+                        isGuild: true,
+                        fromGuildHelpList: true,
+                        guildNoticeId: noticeId,
+                        truckTime: Number(h.deadline || 0),
+                        totalBoxes: 0,
+                        closedCount: 0,
+                        raw: h
+                    });
+                }
+
+                for (const [prevId, prevInfo] of _knownGuildNoticeSnapshot.entries()) {
+                    if (!activeNoticeIds.has(prevId)) {
+                        _knownGuildNoticeSnapshot.delete(prevId);
+                        if (!_recentlyHelped.has(`${prevInfo.cUid}:guild:${prevId}`)) {
+                            guildClosureDetected = true;
+                        }
+                    }
+                }
+                if (guildClosureDetected) {
+                    Promise.resolve().then(() => fetchGuildHelpHistoryOnce(false));
+                }
+            }
+
+            // Reconcile existing guild boxes and neighbor shiporder_help flags
+            for (const [cUid, f] of state.friendsByUid.entries()) {
+                const prevLen = f.boxes.length;
+                if (helpList) {
+                    f.boxes = f.boxes.filter(b => !b.fromGuildHelpList || activeNoticeIds.has(String(b.guildNoticeId)));
+                }
+                const fmUser = fm?.getUser?.(cUid) || fm?.getUser?.(f.snsid);
+                // Only clear friend-help crates if a NEWER get_neighbors_info explicitly reported shiporder_help === 0
+                const neighborExplicitlyCleared = Boolean(
+                    fmUser &&
+                    Number(fmUser.shiporder_help || 0) <= 0 &&
+                    state.lastNeighborsRefreshTs > 0 &&
+                    f.loadedAt < state.lastNeighborsRefreshTs
+                );
+                if (neighborExplicitlyCleared) {
+                    f.boxes = f.boxes.filter(b => b.fromGuildHelpList);
+                    f.needsFetch = false;
+                }
+                if (f.boxes.length !== prevLen) changed = true;
+            }
+
+            // Merge active guild notices
+            for (const [cUid, gBoxes] of activeGuildNotices.entries()) {
+                const entry = getOrCreateFriendEntry({ uid: cUid });
+                if (!entry) continue;
+                for (let i = 0; i < gBoxes.length; i++) {
+                    const gb = gBoxes[i];
+                    const exists = entry.boxes.some(b =>
+                        b.isGuild && (
+                            String(b.guildNoticeId) === String(gb.guildNoticeId) ||
+                            (Number(b.id) === Number(gb.id) && Number(b.qty) === Number(gb.qty))
+                        )
+                    );
+                    if (!exists) {
+                        entry.boxes.push(gb);
+                        changed = true;
+                    }
+                }
+            }
+
+            // 3. Sync FriendsModel neighbors with shiporder_help >= 1
+            const neighborArrays = [fm?.allNeighbors, fm?._allUserList, fm?.allFriends];
+            const seenUids = new Set();
+            for (let a = 0; a < neighborArrays.length; a++) {
+                const arr = neighborArrays[a];
+                if (!Array.isArray(arr)) continue;
+                for (let i = 0; i < arr.length; i++) {
+                    const u = arr[i];
+                    if (!u || Number(u.shiporder_help || 0) <= 0) continue;
+                    const rawId = String(u.uid || u.snsid || '');
+                    if (!rawId) continue;
+                    const cUid = canonicalUid(rawId);
+                    if (!cUid || cUid === selfUid || seenUids.has(cUid)) continue;
+                    seenUids.add(cUid);
+
+                    const cached = state.farmCache.get(cUid) || state.farmCache.get(rawId);
+                    const entry = getOrCreateFriendEntry({
+                        uid: cUid,
+                        snsid: u.snsid || u.uid || cUid,
+                        serverUid: u.id || '',
+                        avatar: u.avatar || 0,
+                        pic: readSafePicField(u),
+                        name: u.nickname || u.name || '',
+                        shiporderHelp: Number(u.shiporder_help || 0)
+                    });
+                    if (!entry) continue;
+
+                    if (cached?.data && (Date.now() - cached.ts) < FARM_CACHE_TTL_MS) {
+                        if (entry._parsedCacheTs !== cached.ts) {
+                            entry._parsedCacheTs = cached.ts;
+                            ingestClosedBoxesFromShipOrders(cUid, cached.data);
+                            const parsed = parseFarmBoxes(cached.data);
+                            if (Array.isArray(parsed)) {
+                                if (applyFriendBoxesDiff(entry, parsed, { silentNotify: true })) {
+                                    changed = true;
+                                }
+                            }
+                        }
+                    } else if (entry.boxes.filter(b => !b.isGuild).length === 0 && !entry.needsFetch) {
+                        entry.needsFetch = true;
+                        changed = true;
+                    }
+                }
+            }
+
+            // 4. Sync currently visited friend's farmOtherData in memory
+            const lm = uw.GF?.loginModel;
+            const otherData = lm && !lm.atMyHom ? lm.farmOtherData : null;
+            const otherUid = String(otherData?.farm?.uid || otherData?.user?.uid || fm?.friendHomeUser?.uid || '');
+            if (otherData && otherUid) {
+                const cOther = canonicalUid(otherUid);
+                if (cOther && cOther !== selfUid) {
+                    ingestClosedBoxesFromShipOrders(cOther, otherData);
+                    const parsedOther = parseFarmBoxes(otherData);
+                    if (Array.isArray(parsedOther)) {
+                        const meta = {
+                            uid: cOther,
+                            serverUid: otherData?.farm?.id || '',
+                            avatar: Number(otherData?.farm?.avatar || 0),
+                            pic: readSafePicField(otherData?.farm),
+                            name: otherData?.farm?.name || ''
+                        };
+                        if (applyFriendBoxesDiff(meta, parsedOther, { silentNotify: true })) {
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            rebuildFriendsArray();
+            updateLiveCounters();
+            return changed;
+        } catch (e) {
+            return false;
+        } finally {
+            _inSyncFromMemory = false;
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Native Network & S2C Event Integration (Article 3 — Zero Polling)
+    // -------------------------------------------------------------------------
+    function handlePassiveLoadFarmResponse(data, req) {
+        if (!data || typeof data !== 'object') return;
+        const payload = data.data || data;
+        const targetId = String(req?.id || payload?.farm?.uid || payload?.farm?.id || payload?.user?.uid || payload?.uid || payload?.id || '');
+        if (!targetId) return;
+
+        const farmObj = payload.farm || payload.user || {};
+        const farmPic = readSafePicField(payload.farm) || readSafePicField(payload.user);
+        const farmName = farmObj.name || payload.farm_name || '';
+        if (farmName || farmObj.avatar || farmPic || farmObj.id) {
+            ingestUserRecord({
+                uid: targetId,
+                id: farmObj.id || '',
+                snsid: farmObj.snsid || targetId,
+                server_uid: farmObj.server_uid || farmObj.id || '',
+                name: farmName,
+                avatar: farmObj.avatar || 0,
+                pic: farmPic
+            });
+        }
+
+        const cUid = canonicalUid(targetId);
+        const selfUid = canonicalUid(getSelfUid());
+        const now = Date.now();
+        state.farmCache.set(targetId, { data: payload, ts: now });
+        if (cUid && cUid !== targetId) state.farmCache.set(cUid, { data: payload, ts: now });
+
+        const so = extractShipOrdersObj(payload);
+        if (!so) return;
+
+        ingestClosedBoxesFromShipOrders(cUid || targetId, payload);
+        if (cUid && cUid !== selfUid) {
+            const newBoxes = parseFarmBoxes(payload);
+            if (Array.isArray(newBoxes)) {
+                const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
+                const fmUser = fm?.getUser?.(targetId) || fm?.getUser?.(cUid);
+                if (fmUser && newBoxes.some(b => !b.isGuild) && Number(fmUser.shiporder_help || 0) <= 0) {
+                    _inShipHelpSetter = true;
+                    try { fmUser.shiporder_help = 1; } finally { _inShipHelpSetter = false; }
+                }
+                const entryMeta = {
+                    uid: cUid,
+                    snsid: fmUser?.snsid || cUid,
+                    serverUid: fmUser?.id || farmObj.id || '',
+                    avatar: Number(fmUser?.avatar || farmObj.avatar || 0),
+                    pic: farmPic || readSafePicField(fmUser),
+                    name: resolvePlayerName(cUid)
+                };
+                const changed = applyFriendBoxesDiff(entryMeta, newBoxes);
+                const entry = state.friendsByUid.get(cUid);
+                if (entry) entry._parsedCacheTs = now;
+                if (changed && state.isOpen && state.activeTab !== 'log') {
+                    renderList();
+                }
+            }
+        } else if (cUid === selfUid) {
+            scheduleLiveMemorySync();
+        }
+    }
+
+    function scheduleInventorySync() {
+        invalidateStockMap();
+        if (_invSyncQueued) return;
+        _invSyncQueued = true;
+        Promise.resolve().then(() => {
+            _invSyncQueued = false;
+            updateExistingBoxCounts();
+        });
+    }
+
+    function scheduleLiveMemorySync() {
+        if (_liveSyncQueued) return;
+        _liveSyncQueued = true;
+        Promise.resolve().then(() => {
+            _liveSyncQueued = false;
+            try {
+                const changed = syncFromNativeMemory();
+                if (state.isOpen) {
+                    if (state.activeTab === 'log') {
+                        if (resolveClosureLogPlaceholders()) renderClosureLog(document.getElementById('CB_LST'));
+                    } else if (changed) {
+                        renderList();
+                    } else {
+                        updateExistingBoxCounts({ skipCounters: false });
+                    }
+                }
+                if (state.friendsData.some(f => f && f.needsFetch && !f.isFetching)) {
+                    autoLoadNeededFriendBoxes();
+                }
+            } catch (e) {}
+        });
     }
 
     function handlePassiveRtmHelpPush(msgType, rawPayload) {
@@ -14730,10 +12663,8 @@ SF.modules.register(new SF.EventsListModule());
         let payload = rawPayload;
         if (typeof rawPayload.msg === 'string' && rawPayload.msg.startsWith('{')) {
             try {
-                const parsedMsg = JSON.parse(rawPayload.msg);
-                if (parsedMsg && typeof parsedMsg === 'object') {
-                    payload = Object.assign({}, rawPayload, parsedMsg);
-                }
+                const parsed = JSON.parse(rawPayload.msg);
+                if (parsed && typeof parsed === 'object') payload = Object.assign({}, rawPayload, parsed);
             } catch (e) {}
         }
         syncNativeUserCaches();
@@ -14741,9 +12672,13 @@ SF.modules.register(new SF.EventsListModule());
         const helperRaw = payload.helpUid || payload.fromUid || payload.helperUid || payload.friendid || payload.helper || '';
         const itemId = Number(payload.itemId || payload.itemid || (payload.box_index !== undefined ? payload.id : 0) || 0);
         const qty = Number(payload.qty || payload.num || payload.count || 1);
+        if (!ownerRaw) return;
 
-        if (msgType === 'orderAskNeighborHelp' && ownerRaw) {
-            const cOwner = canonicalUid(ownerRaw);
+        const cOwner = canonicalUid(ownerRaw);
+        const selfUid = canonicalUid(getSelfUid());
+        if (!cOwner || cOwner === selfUid) return;
+
+        if (msgType === 'orderAskNeighborHelp') {
             try {
                 const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
                 const fmUser = fm?.getUser?.(cOwner) || fm?.getUser?.(String(ownerRaw));
@@ -14752,34 +12687,28 @@ SF.modules.register(new SF.EventsListModule());
                     try { fmUser.shiporder_help = 1; } finally { _inShipHelpSetter = false; }
                 }
             } catch (e) {}
-            state.cache.delete('cb_farm_' + ownerRaw);
-            if (cOwner) state.cache.delete('cb_farm_' + cOwner);
-            const existingF = state.friendsData.find(f => canonicalUid(f.uid) === cOwner || String(f.uid) === String(ownerRaw));
-            if (existingF) existingF.needsFetch = true;
-            syncFromNativeMemory();
+            state.farmCache.delete(String(ownerRaw));
+            state.farmCache.delete(cOwner);
+            const entry = getOrCreateFriendEntry({ uid: cOwner, needsFetch: true, shiporderHelp: 1 });
+            if (entry) entry.needsFetch = true;
+            rebuildFriendsArray();
             updateLiveCounters();
-            if (state.isOpen && state.activeTab !== 'log') {
-                renderList();
-            }
-            if (cOwner) {
-                autoLoadNeededFriendBoxes([cOwner]);
-            }
+            if (state.isOpen && state.activeTab !== 'log') renderList();
+            autoLoadNeededFriendBoxes([cOwner]);
+
             if (isNotificationsEnabled()) {
                 const nk = 'rtm_ask:' + cOwner;
-                const nowTs = Date.now();
-                const last = _recentBoxNotify.get(nk) || 0;
-                if (nowTs - last >= 5000) {
-                    _recentBoxNotify.set(nk, nowTs);
+                const now = Date.now();
+                if (now - (_recentNotify.get(nk) || 0) >= 5000) {
+                    _recentNotify.set(nk, now);
                     const ownerName = resolvePlayerName(cOwner);
-                    const prof = resolvePlayerProfile(cOwner);
                     notifyBoxChange('open', `🔓 ${ownerName} طلب مساعدة جديدة لشاحنته`, {
-                        friend: { uid: cOwner, snsid: prof?.snsid || cOwner, name: ownerName },
+                        friend: { uid: cOwner, snsid: cOwner, name: ownerName },
                         boxes: []
                     });
                 }
             }
-        } else if (msgType === 'orderGotNeighborHelp' && ownerRaw) {
-            const cOwner = canonicalUid(ownerRaw);
+        } else if (msgType === 'orderGotNeighborHelp') {
             if (helperRaw && itemId) {
                 const cHelper = canonicalUid(helperRaw);
                 recordBoxClosure({
@@ -14796,13 +12725,12 @@ SF.modules.register(new SF.EventsListModule());
                 });
             } else if (payload.shiporder_help !== undefined) {
                 if (Number(payload.shiporder_help) <= 0) {
-                    handleNeighborHelpStateChange(ownerRaw, 0);
+                    handleNeighborCleared(cOwner);
                 } else {
-                    handlePassiveRtmHelpPush('orderAskNeighborHelp', { snsid: cOwner || ownerRaw });
+                    handlePassiveRtmHelpPush('orderAskNeighborHelp', { snsid: cOwner });
                 }
             }
-        } else if (msgType === 'orderAskNeighborHelpCancel' && ownerRaw) {
-            const cOwner = canonicalUid(ownerRaw);
+        } else if (msgType === 'orderAskNeighborHelpCancel') {
             const ownerName = resolvePlayerName(cOwner);
             if (itemId) {
                 const cHelper = helperRaw ? canonicalUid(helperRaw) : 'unknown';
@@ -14819,37 +12747,45 @@ SF.modules.register(new SF.EventsListModule());
                     isGuild: false
                 });
             } else {
-                const existingFriend = state.friendsData.find(f => canonicalUid(f.uid) === cOwner || String(f.uid) === String(ownerRaw));
-                let boxesToLog = (existingFriend && Array.isArray(existingFriend.boxes)) ? existingFriend.boxes : null;
-                if (!boxesToLog || boxesToLog.length === 0) {
-                    const cachedFarm = state.cache.get('cb_farm_' + ownerRaw) || (cOwner ? state.cache.get('cb_farm_' + cOwner) : null);
-                    if (cachedFarm?.data) {
-                        boxesToLog = parseFarmBoxes(cachedFarm.data) || [];
-                    }
-                }
-                if (Array.isArray(boxesToLog)) {
-                    for (const box of boxesToLog) {
-                        if (!box || box.isGuild || !box.id) continue;
-                        recordBoxClosure({
-                            helperUid: 'unknown',
-                            helperName: 'مساعدة جار',
-                            ownerUid: cOwner,
-                            ownerName: existingFriend?.name || ownerName,
-                            itemId: box.id,
-                            itemName: box.name || resolveItemName(box.id),
-                            qty: box.qty || 1,
-                            ts: Date.now(),
-                            dedupKey: `rtm_cancel:${cOwner}:${Number(box.truckTime || 0)}:${box.idx}:${box.id}`,
-                            isGuild: false
-                        });
-                    }
+                const entry = state.friendsByUid.get(cOwner);
+                const boxes = entry?.boxes || parseFarmBoxes(state.farmCache.get(cOwner)?.data) || [];
+                for (let i = 0; i < boxes.length; i++) {
+                    const b = boxes[i];
+                    if (!b || b.isGuild || !b.id) continue;
+                    recordBoxClosure({
+                        helperUid: 'unknown',
+                        helperName: 'مساعدة جار',
+                        ownerUid: cOwner,
+                        ownerName: entry?.name || ownerName,
+                        itemId: b.id,
+                        itemName: b.name || resolveItemName(b.id),
+                        qty: b.qty || 1,
+                        ts: Date.now(),
+                        dedupKey: `rtm_cancel:${cOwner}:${Number(b.truckTime || 0)}:${b.idx}:${b.id}`,
+                        isGuild: false
+                    });
                 }
             }
-            handleNeighborHelpStateChange(ownerRaw, 0);
+            handleNeighborCleared(cOwner);
         }
     }
 
-    function processRtmPacketForHelp(pkt) {
+    function handleNeighborCleared(cUid) {
+        const entry = state.friendsByUid.get(cUid);
+        if (!entry) return;
+        const guildOnly = entry.boxes.filter(b => b.fromGuildHelpList);
+        if (guildOnly.length > 0) {
+            entry.boxes = guildOnly;
+            entry.needsFetch = false;
+        } else {
+            state.friendsByUid.delete(cUid);
+        }
+        rebuildFriendsArray();
+        updateLiveCounters();
+        if (state.isOpen && state.activeTab !== 'log') renderList();
+    }
+
+    function processRtmPacket(pkt) {
         try {
             if (!pkt || !pkt.msg) return;
             const outer = JSON.parse(pkt.msg);
@@ -14863,213 +12799,746 @@ SF.modules.register(new SF.EventsListModule());
                     fetchGuildHelpHistoryOnce(false);
                 });
             }
-        } catch (err) {}
+        } catch (e) {}
     }
 
-    function hookGuildChatEvents() {
-        if (_inGuildChatHook) return;
-        _inGuildChatHook = true;
-        try {
-            const GCM = uw.GuildChatManager;
-            // 1. اعتراض دوال البروتوتايب الأصلية المسؤولة عن فتح وإغلاق طلبات المساعدة (سلبياً بدون مسح خلفي)
-            if (GCM?.prototype && !GCM.prototype.__cbOrderHelpProtoHooked) {
-                GCM.prototype.__cbOrderHelpProtoHooked = true;
-                const origAsk = GCM.prototype.onOrderAskNeighborHelp;
-                if (typeof origAsk === 'function') {
-                    GCM.prototype.onOrderAskNeighborHelp = function(e) {
-                        const res = origAsk.apply(this, arguments);
-                        try {
-                            const o = JSON.parse(e?.data?.msg || '{}');
-                            handlePassiveRtmHelpPush('orderAskNeighborHelp', o);
-                        } catch (err) {}
-                        return res;
-                    };
-                }
-                const origCancel = GCM.prototype.onOrderAskNeighborHelpCancel;
-                if (typeof origCancel === 'function') {
-                    GCM.prototype.onOrderAskNeighborHelpCancel = function(e) {
-                        const res = origCancel.apply(this, arguments);
-                        try {
-                            const o = JSON.parse(e?.data?.msg || '{}');
-                            handlePassiveRtmHelpPush('orderAskNeighborHelpCancel', o);
-                        } catch (err) {}
-                        return res;
-                    };
-                }
-                const origInit = GCM.prototype.init;
-                if (typeof origInit === 'function') {
-                    GCM.prototype.init = function() {
-                        const res = origInit.apply(this, arguments);
-                        if (!_inGuildChatHook) hookGuildChatEvents();
-                        return res;
-                    };
-                }
-            }
+    function processS2CCommand(cmdStr, payload, req) {
+        const u = String(cmdStr || '');
+        if (!u || !payload) return;
+        if (INVENTORY_HTTP_RE.test(u)) scheduleInventorySync();
 
-            // 1.4 اعتراض RTMManager.listenClient لالتقاط مستمعي GuildRtmCallback المربوطين مسبقاً
-            const RM = uw.RTMManager;
-            if (RM?.prototype && typeof RM.prototype.listenClient === 'function' && !RM.prototype.__cbRtmListenHooked) {
-                RM.prototype.__cbRtmListenHooked = true;
-                const origListen = RM.prototype.listenClient;
-                RM.prototype.listenClient = function(cbObj) {
-                    try {
-                        if (cbObj && cbObj._listeners && !cbObj._listeners.__cbWrappedListeners) {
-                            cbObj._listeners.__cbWrappedListeners = true;
-                            for (const k of Object.keys(cbObj._listeners)) {
-                                const origCb = cbObj._listeners[k];
-                                if (typeof origCb === 'function' && !origCb.__cbWrapped) {
-                                    const wrappedCb = function(pkt) {
-                                        const r = origCb.apply(this, arguments);
-                                        processRtmPacketForHelp(pkt);
-                                        return r;
-                                    };
-                                    wrappedCb.__cbWrapped = true;
-                                    cbObj._listeners[k] = wrappedCb;
-                                }
-                            }
+        if (u.includes('load_farm')) {
+            handlePassiveLoadFarmResponse(payload, req);
+            return;
+        }
+        if (u.includes('get_neighbors_info')) {
+            state.lastNeighborsRefreshTs = Date.now();
+            scheduleLiveMemorySync();
+            return;
+        }
+        if (u.includes('retrieve_data')) {
+            const selfUid = canonicalUid(getSelfUid());
+            if (selfUid && (payload.shiporders || payload.data?.shiporders)) {
+                ingestClosedBoxesFromShipOrders(selfUid, payload.data || payload);
+            }
+            scheduleInventorySync();
+            scheduleLiveMemorySync();
+            return;
+        }
+        if (u.includes('CarOrder/HelpHistory')) {
+            ingestGuildHelpHistoryRecords(Array.isArray(payload) ? payload : payload?.data);
+            return;
+        }
+        if (u.includes('CarOrder/NoticeList')) {
+            const list = Array.isArray(payload) ? payload : (Array.isArray(payload?.data) ? payload.data : null);
+            const gm = uw.GF?.guildController?.model;
+            if (list && gm && typeof gm.loadHelpList === 'function') gm.loadHelpList(list);
+            scheduleLiveMemorySync();
+            return;
+        }
+
+        if (u === (uw.HttpConst?.BATCH || 'execute_batch.save_data') && Array.isArray(payload.objects_to_update)) {
+            const selfUid = canonicalUid(getSelfUid());
+            let touched = false;
+            for (let i = 0; i < payload.objects_to_update.length; i++) {
+                const item = payload.objects_to_update[i];
+                if (!item) continue;
+                if (item.shiporders) {
+                    if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, { shiporders: item.shiporders });
+                    touched = true;
+                }
+                const nr = item.needResponse;
+                if (nr && nr.channel) {
+                    const ch = String(nr.channel);
+                    const nrData = nr.data;
+                    if (ch.includes('CarOrder/HelpHistory')) {
+                        ingestGuildHelpHistoryRecords(Array.isArray(nrData) ? nrData : nrData?.data);
+                    } else if (ch.includes('CarOrder/NoticeList')) {
+                        const gm = uw.GF?.guildController?.model;
+                        if (Array.isArray(nrData) && gm && typeof gm.loadHelpList === 'function') {
+                            gm.loadHelpList(nrData);
+                            touched = true;
                         }
-                    } catch (e) {}
-                    return origListen.apply(this, arguments);
-                };
-            }
-
-            // 1.5 اعتراض GuildRtmCallback لإشارات الخادم المباشرة (SERVER_PUSH)
-            const GRtm = uw.GuildRtmCallback;
-            if (GRtm?.prototype && !GRtm.prototype.__cbRtmHooked) {
-                GRtm.prototype.__cbRtmHooked = true;
-                ['onRecvGroupMsg', 'onRecvMsg'].forEach(fn => {
-                    const origFn = GRtm.prototype[fn];
-                    if (typeof origFn === 'function') {
-                        GRtm.prototype[fn] = function(pkt) {
-                            const res = origFn.apply(this, arguments);
-                            processRtmPacketForHelp(pkt);
-                            return res;
-                        };
-                    }
-                });
-            }
-
-            const GMCls = uw.GuildModel;
-            if (GMCls?.prototype && typeof GMCls.prototype.initRTM === 'function' && !GMCls.prototype.__cbInitRtmHooked) {
-                GMCls.prototype.__cbInitRtmHooked = true;
-                const origInitRtm = GMCls.prototype.initRTM;
-                GMCls.prototype.initRTM = function() {
-                    const res = origInitRtm.apply(this, arguments);
-                    if (!_inGuildChatHook) Promise.resolve().then(hookGuildChatEvents);
-                    return res;
-                };
-            }
-
-            // 2. الاستماع لأحداث EventDispatcher الأصلية وربط مثيل _rtmCallBack النشط إن وجد
-            const gcm = GCM?.getInstance?.() || GCM?.instance;
-            if (gcm?._rtmCallBack?._listeners && !gcm._rtmCallBack._listeners.__cbWrappedListeners) {
-                gcm._rtmCallBack._listeners.__cbWrappedListeners = true;
-                for (const k of Object.keys(gcm._rtmCallBack._listeners)) {
-                    const origCb = gcm._rtmCallBack._listeners[k];
-                    if (typeof origCb === 'function' && !origCb.__cbWrapped) {
-                        const wrappedCb = function(pkt) {
-                            const r = origCb.apply(this, arguments);
-                            processRtmPacketForHelp(pkt);
-                            return r;
-                        };
-                        wrappedCb.__cbWrapped = true;
-                        gcm._rtmCallBack._listeners[k] = wrappedCb;
+                    } else if (ch.includes('CarOrder/Help') || ch.includes('shiporder') || ch.includes('CarOrder/AskForHelp')) {
+                        touched = true;
+                    } else if (nrData && extractShipOrdersObj(nrData)) {
+                        handlePassiveLoadFarmResponse(nrData, req);
+                        touched = true;
                     }
                 }
             }
-            const ed = gcm?.eventDispatcher;
-            if (ed && typeof ed.dispatchEventWith === 'function' && !ed.__cbDispatchHooked) {
-                ed.__cbDispatchHooked = true;
-                const origDispatch = ed.dispatchEventWith;
-                ed.dispatchEventWith = function(type, bubbles, data) {
-                    const res = origDispatch.apply(this, arguments);
-                    try {
-                        const tStr = String(type || '');
-                        if (tStr === 'orderGotNeighborHelp' || tStr === 'orderAskNeighborHelp' || tStr === 'orderAskNeighborHelpCancel') {
-                            handlePassiveRtmHelpPush(tStr, data || {});
-                        } else if (tStr.startsWith('Notify_')) {
-                            Promise.resolve().then(() => {
-                                try { uw.GF?.guildController?.getHelpList?.(); } catch (e) {}
-                                fetchGuildHelpHistoryOnce(false);
-                            });
-                        }
-                    } catch (e) {}
-                    return res;
-                };
+            if (payload.shiporders) {
+                if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, { shiporders: payload.shiporders });
+                touched = true;
             }
-            if (!ed || ed.__cbGuildHooked || typeof ed.addEventListener !== 'function') return;
-            ed.__cbGuildHooked = true;
-            [
-                [GCM?.ORDER_GOT_NEIGHBOR_HELP || 'orderGotNeighborHelp', 'orderGotNeighborHelp'],
-                [GCM?.ORDER_ASK_NEIGHBOR_HELP || 'orderAskNeighborHelp', 'orderAskNeighborHelp'],
-                [GCM?.ORDER_ASK_NEIGHBOR_HELP_CANCEL || 'orderAskNeighborHelpCancel', 'orderAskNeighborHelpCancel']
-            ].forEach(([evtName, msgType]) => {
-                ed.addEventListener(evtName, (evt) => {
-                    if (!ed.__cbDispatchHooked) handlePassiveRtmHelpPush(msgType, evt?.data || {});
-                }, uw);
-            });
-        } catch (e) {} finally {
-            _inGuildChatHook = false;
+            if (touched) scheduleLiveMemorySync();
+            return;
+        }
+
+        if (u.includes('shiporder') || u.includes('CarOrder') || u.includes('Guild')) {
+            if (payload.shiporders || payload.data?.shiporders) {
+                const selfUid = canonicalUid(getSelfUid());
+                if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, payload.data || payload);
+            }
+            scheduleLiveMemorySync();
         }
     }
 
-    function parseFarmBoxes(farmData) {
+    function hookRtmAndGuildChat() {
+        const GCM = uw.GuildChatManager;
+        if (GCM?.prototype && !GCM.prototype.__cbOrderHelpHooked) {
+            GCM.prototype.__cbOrderHelpHooked = true;
+            const origAsk = GCM.prototype.onOrderAskNeighborHelp;
+            if (typeof origAsk === 'function') {
+                GCM.prototype.onOrderAskNeighborHelp = function (e) {
+                    const res = origAsk.apply(this, arguments);
+                    try { handlePassiveRtmHelpPush('orderAskNeighborHelp', JSON.parse(e?.data?.msg || '{}')); } catch (err) {}
+                    return res;
+                };
+            }
+            const origCancel = GCM.prototype.onOrderAskNeighborHelpCancel;
+            if (typeof origCancel === 'function') {
+                GCM.prototype.onOrderAskNeighborHelpCancel = function (e) {
+                    const res = origCancel.apply(this, arguments);
+                    try { handlePassiveRtmHelpPush('orderAskNeighborHelpCancel', JSON.parse(e?.data?.msg || '{}')); } catch (err) {}
+                    return res;
+                };
+            }
+            const origInit = GCM.prototype.init;
+            if (typeof origInit === 'function') {
+                GCM.prototype.init = function () {
+                    const res = origInit.apply(this, arguments);
+                    Promise.resolve().then(hookRtmAndGuildChat);
+                    return res;
+                };
+            }
+        }
+
+        const RM = uw.RTMManager;
+        if (RM?.prototype && typeof RM.prototype.listenClient === 'function' && !RM.prototype.__cbListenHooked) {
+            RM.prototype.__cbListenHooked = true;
+            const origListen = RM.prototype.listenClient;
+            RM.prototype.listenClient = function (cbObj) {
+                try {
+                    if (cbObj?._listeners && !cbObj._listeners.__cbWrapped) {
+                        cbObj._listeners.__cbWrapped = true;
+                        for (const k of Object.keys(cbObj._listeners)) {
+                            const orig = cbObj._listeners[k];
+                            if (typeof orig === 'function' && !orig.__cbWrappedFn) {
+                                const w = function (pkt) {
+                                    const r = orig.apply(this, arguments);
+                                    processRtmPacket(pkt);
+                                    return r;
+                                };
+                                w.__cbWrappedFn = true;
+                                cbObj._listeners[k] = w;
+                            }
+                        }
+                    }
+                } catch (e) {}
+                return origListen.apply(this, arguments);
+            };
+        }
+
+        const GRtm = uw.GuildRtmCallback;
+        if (GRtm?.prototype && !GRtm.prototype.__cbRtmHooked) {
+            GRtm.prototype.__cbRtmHooked = true;
+            ['onRecvGroupMsg', 'onRecvMsg'].forEach(fn => {
+                const orig = GRtm.prototype[fn];
+                if (typeof orig === 'function') {
+                    GRtm.prototype[fn] = function (pkt) {
+                        const res = orig.apply(this, arguments);
+                        processRtmPacket(pkt);
+                        return res;
+                    };
+                }
+            });
+        }
+
+        const gcm = GCM?.getInstance?.() || GCM?.instance;
+        if (gcm?._rtmCallBack?._listeners && !gcm._rtmCallBack._listeners.__cbWrapped) {
+            gcm._rtmCallBack._listeners.__cbWrapped = true;
+            for (const k of Object.keys(gcm._rtmCallBack._listeners)) {
+                const orig = gcm._rtmCallBack._listeners[k];
+                if (typeof orig === 'function' && !orig.__cbWrappedFn) {
+                    const w = function (pkt) {
+                        const r = orig.apply(this, arguments);
+                        processRtmPacket(pkt);
+                        return r;
+                    };
+                    w.__cbWrappedFn = true;
+                    gcm._rtmCallBack._listeners[k] = w;
+                }
+            }
+        }
+
+        const ed = gcm?.eventDispatcher;
+        if (ed && typeof ed.dispatchEventWith === 'function' && !ed.__cbDispatchHooked) {
+            ed.__cbDispatchHooked = true;
+            const origDispatch = ed.dispatchEventWith;
+            ed.dispatchEventWith = function (type, bubbles, data) {
+                const res = origDispatch.apply(this, arguments);
+                try {
+                    const tStr = String(type || '');
+                    if (tStr === 'orderGotNeighborHelp' || tStr === 'orderAskNeighborHelp' || tStr === 'orderAskNeighborHelpCancel') {
+                        handlePassiveRtmHelpPush(tStr, data || {});
+                    } else if (tStr.startsWith('Notify_')) {
+                        Promise.resolve().then(() => {
+                            try { uw.GF?.guildController?.getHelpList?.(); } catch (e) {}
+                            fetchGuildHelpHistoryOnce(false);
+                        });
+                    }
+                } catch (e) {}
+                return res;
+            };
+        }
+    }
+
+    function bindAllGameHooks() {
         try {
-            const shiporders = extractShipOrdersObj(farmData);
-            if (!shiporders) return null;
-            if (shiporders.construction !== undefined && Number(shiporders.construction) !== 1) {
-                return [];
+            hookRtmAndGuildChat();
+
+            // 1. Native App.MessageCenter.dealMsg hook (fires synchronously after native listeners update models)
+            const mc = uw.App?.MessageCenter;
+            if (mc && typeof mc.dealMsg === 'function' && !mc.dealMsg.__cbDealMsgHooked) {
+                const origDealMsg = mc.dealMsg;
+                mc.dealMsg = function (vo) {
+                    const res = origDealMsg.apply(this, arguments);
+                    try {
+                        const msgType = String(vo?.type || '');
+                        const param = vo?.param;
+                        if (msgType === 'HTTP_SUCCESS' && Array.isArray(param)) {
+                            processS2CCommand(param[0], param[1], param[2]);
+                        } else if (Array.isArray(param) && param[1]) {
+                            processS2CCommand(msgType, param[1], param[2]);
+                        }
+                    } catch (e) {}
+                    return res;
+                };
+                mc.dealMsg.__cbDealMsgHooked = true;
             }
-            if (shiporders.time) {
-                const now = ((uw.ServerTime && uw.ServerTime.timestamp) || Math.floor(Date.now() / 1000)) + 2;
-                if (now - Number(shiporders.time) > 86400) return [];
+
+            // 2. NetUtils.request & NetUtils.netManager.loadUrl hooks
+            const net = uw.NetUtils;
+            if (net && typeof net.request === 'function' && !net.request.__cbReqHooked) {
+                const origReq = net.request.bind(net);
+                const wrappedReq = function (cmd, reqData) {
+                    const p = origReq(cmd, reqData);
+                    if (p && typeof p.then === 'function') {
+                        p.then(res => {
+                            if (_inNetRequestHook) return;
+                            _inNetRequestHook = true;
+                            try {
+                                processS2CCommand(cmd, res, reqData);
+                            } finally {
+                                _inNetRequestHook = false;
+                            }
+                        }).catch(() => {});
+                    }
+                    return p;
+                };
+                wrappedReq.__cbReqHooked = true;
+                net.request = wrappedReq;
             }
 
-            const rawList = Array.isArray(shiporders.data)
-                ? shiporders.data
-                : (Array.isArray(shiporders.list) ? shiporders.list : []);
-            if (rawList.length === 0) return [];
+            if (net?.netManager && typeof net.netManager.loadUrl === 'function' && !net.netManager.loadUrl.__cbLoadHooked) {
+                const origLoad = net.netManager.loadUrl.bind(net.netManager);
+                const wrappedLoad = function (cmd, params) {
+                    const p = origLoad(cmd, params);
+                    if (p && typeof p.then === 'function') {
+                        p.then(resp => {
+                            try {
+                                processS2CCommand(cmd, resp?.data || resp, params);
+                            } catch (e) {}
+                        }).catch(() => {});
+                    }
+                    return p;
+                };
+                wrappedLoad.__cbLoadHooked = true;
+                net.netManager.loadUrl = wrappedLoad;
+            }
 
-            const myGuildId = Number(uw.GF?.guildController?.model?.guildData?.guildId || 0);
-            const truckTime = Number(shiporders.time || 0);
-            const totalBoxes = rawList.length;
-            const closedBoxesCount = rawList.filter(b => b && Number(b.finish) === 1).length;
-            const boxes = [];
-
-            for (let i = 0; i < rawList.length; i++) {
-                const box = rawList[i];
-                if (!box || Number(box.finish) === 1) continue;
-
-                const isFriendHelp = Number(box.forhelp) === 1;
-                const guildHelpId = Number(box.guildHelp || 0);
-                const isGuildHelp = guildHelpId !== 0 && myGuildId > 0 && guildHelpId === myGuildId;
-                if (!isFriendHelp && !isGuildHelp) continue;
-
-                const id = Number(box.id || box.itemid || 0);
-                const qty = Number(box.num ?? box.count ?? box.needqty ?? 0);
-                if (!id || qty <= 0) continue;
-
-                const idx = box.box_index !== undefined ? Number(box.box_index) : (box.index !== undefined ? Number(box.index) : i);
-                const name = resolveItemName(id);
-
-                boxes.push({
-                    idx,
-                    id,
-                    name,
-                    qty,
-                    have: getStock(id),
-                    img: getItemImageUrl(id),
-                    isGuild: isGuildHelp && !isFriendHelp,
-                    guildNoticeId: box.guildNoticeId || 0,
-                    truckTime,
-                    totalBoxes,
-                    closedBoxesCount,
-                    raw: box
+            // 3. LoginModel.changeScene + Storage Mutations
+            const lmCls = uw.LoginModel;
+            if (lmCls?.prototype) {
+                if (typeof lmCls.prototype.changeScene === 'function' && !lmCls.prototype.__cbChangeSceneHooked) {
+                    lmCls.prototype.__cbChangeSceneHooked = true;
+                    const origChange = lmCls.prototype.changeScene;
+                    lmCls.prototype.changeScene = function (payload) {
+                        const res = origChange.apply(this, arguments);
+                        try {
+                            if (payload && typeof payload === 'object') {
+                                handlePassiveLoadFarmResponse(payload, { id: payload?.farm?.uid || payload?.user?.uid });
+                            }
+                        } catch (e) {}
+                        return res;
+                    };
+                }
+                ['addStorage', 'useStorageItem', 'addStorageOrDryMachine'].forEach(fnName => {
+                    const orig = lmCls.prototype[fnName];
+                    if (typeof orig === 'function' && !orig.__cbStorageWrapped) {
+                        const wrapped = function () {
+                            const res = orig.apply(this, arguments);
+                            if (!_inStorageHook) {
+                                _inStorageHook = true;
+                                try { scheduleInventorySync(); } finally { _inStorageHook = false; }
+                            }
+                            return res;
+                        };
+                        wrapped.__cbStorageWrapped = true;
+                        lmCls.prototype[fnName] = wrapped;
+                    }
                 });
             }
-            return boxes;
+
+            // 4. FriendsModel & GameUser.shiporder_help Hooks
+            const FM = uw.FriendsModel;
+            if (FM?.prototype && !FM.prototype.__cbFriendsHooked) {
+                FM.prototype.__cbFriendsHooked = true;
+                const origLoadNeighbor = FM.prototype.loadNeighborData;
+                if (typeof origLoadNeighbor === 'function') {
+                    FM.prototype.loadNeighborData = function () {
+                        _inBulkNeighborLoad = true;
+                        try {
+                            return origLoadNeighbor.apply(this, arguments);
+                        } finally {
+                            _inBulkNeighborLoad = false;
+                            state.lastNeighborsRefreshTs = Date.now();
+                            scheduleLiveMemorySync();
+                        }
+                    };
+                }
+                const origLoadPlat = FM.prototype.loadPlatUserData;
+                if (typeof origLoadPlat === 'function') {
+                    FM.prototype.loadPlatUserData = function () {
+                        const res = origLoadPlat.apply(this, arguments);
+                        Promise.resolve().then(() => {
+                            syncNativeUserCaches(true);
+                            if (state.isOpen) renderList();
+                        });
+                        return res;
+                    };
+                }
+            }
+
+            const GU = uw.GameUser;
+            if (GU?.prototype && !GU.prototype.__cbShipHelpHooked) {
+                const desc = Object.getOwnPropertyDescriptor(GU.prototype, 'shiporder_help');
+                if (!desc || desc.configurable !== false) {
+                    GU.prototype.__cbShipHelpHooked = true;
+                    const sym = Symbol('cb_shiporder_help');
+                    Object.defineProperty(GU.prototype, 'shiporder_help', {
+                        configurable: true,
+                        enumerable: true,
+                        get() {
+                            return desc?.get ? desc.get.call(this) : this[sym];
+                        },
+                        set(val) {
+                            const prev = desc?.get ? desc.get.call(this) : this[sym];
+                            if (desc?.set) desc.set.call(this, val);
+                            else this[sym] = val;
+                            if (_inShipHelpSetter || _inBulkNeighborLoad) return;
+                            if (prev !== val && !state.isLoading && !uw.GF?.loginModel?.isChangeSceneing) {
+                                _inShipHelpSetter = true;
+                                try {
+                                    const uidStr = String(this?.uid || this?.snsid || '');
+                                    const cUid = canonicalUid(uidStr);
+                                    if (cUid && Number(val || 0) > 0 && Number(prev || 0) <= 0) {
+                                        state.farmCache.delete(uidStr);
+                                        state.farmCache.delete(cUid);
+                                    }
+                                    scheduleLiveMemorySync();
+                                } finally {
+                                    _inShipHelpSetter = false;
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+
+            // 5. GuildModel.loadHelpList & GuildController & ShipOrderController Hooks
+            const GM = uw.GuildModel;
+            if (GM?.prototype && !GM.prototype.__cbHelpListHooked) {
+                GM.prototype.__cbHelpListHooked = true;
+                const origLoadHelp = GM.prototype.loadHelpList;
+                if (typeof origLoadHelp === 'function') {
+                    GM.prototype.loadHelpList = function () {
+                        const res = origLoadHelp.apply(this, arguments);
+                        scheduleLiveMemorySync();
+                        return res;
+                    };
+                }
+            }
+
+            const SOC = uw.ShipOrderController;
+            if (SOC?.prototype && !SOC.prototype.__cbShipCtrlHooked) {
+                SOC.prototype.__cbShipCtrlHooked = true;
+                const origUpd = SOC.prototype.onUpdataData;
+                if (typeof origUpd === 'function') {
+                    SOC.prototype.onUpdataData = function (t) {
+                        const res = origUpd.apply(this, arguments);
+                        const selfUid = canonicalUid(getSelfUid());
+                        if (selfUid && t) ingestClosedBoxesFromShipOrders(selfUid, { shiporders: t });
+                        scheduleLiveMemorySync();
+                        return res;
+                    };
+                }
+                const wrapFinish = (methodName, isGuild) => {
+                    const orig = SOC.prototype[methodName];
+                    if (typeof orig !== 'function') return;
+                    SOC.prototype[methodName] = function (idx, box) {
+                        const res = orig.apply(this, arguments);
+                        try {
+                            const som = this.model || uw.GF?.shipOrderModel;
+                            const selfUid = canonicalUid(getSelfUid());
+                            if (som?.isFriend && box && selfUid) {
+                                const cOwner = canonicalUid(som.friendId);
+                                const truckTime = Number(som.friendsShipOrders?.time || 0);
+                                recordBoxClosure({
+                                    helperUid: selfUid,
+                                    helperName: resolvePlayerName(selfUid),
+                                    ownerUid: cOwner,
+                                    ownerName: resolvePlayerName(cOwner),
+                                    itemId: Number(box.id),
+                                    itemName: resolveItemName(box.id),
+                                    qty: Number(box.num || box.qty || 1),
+                                    ts: Date.now(),
+                                    dedupKey: `${cOwner}:${truckTime}:${Number(idx || 0)}:${Number(box.id)}:${selfUid}`,
+                                    isGuild
+                                });
+                                _recentlyHelped.set(`${cOwner}:${Number(idx || 0)}`, Date.now());
+                                scheduleLiveMemorySync();
+                            }
+                        } catch (e) {}
+                        return res;
+                    };
+                };
+                wrapFinish('onFinish', false);
+                wrapFinish('onFinishByGuild', true);
+            }
+
+            const GC = uw.GuildController;
+            if (GC?.prototype && !GC.prototype.__cbGuildHelpHooked) {
+                GC.prototype.__cbGuildHelpHooked = true;
+                const origHelpGuild = GC.prototype.help_guild_shiporder_story;
+                if (typeof origHelpGuild === 'function') {
+                    GC.prototype.help_guild_shiporder_story = function (notice) {
+                        const res = origHelpGuild.apply(this, arguments);
+                        try {
+                            const selfUid = canonicalUid(getSelfUid());
+                            if (notice && selfUid) {
+                                const member = notice.guildMemberData ||
+                                    this.model?.guildData?.getMemberByServerUid?.(notice.uid) ||
+                                    this.model?.getMemberServerByUid?.(notice.uid);
+                                const cOwner = canonicalUid(member?.uid || notice.snsid || notice.uid);
+                                if (cOwner && notice.itemId) {
+                                    recordBoxClosure({
+                                        helperUid: selfUid,
+                                        helperName: resolvePlayerName(selfUid),
+                                        ownerUid: cOwner,
+                                        ownerName: resolvePlayerName(cOwner),
+                                        itemId: Number(notice.itemId),
+                                        itemName: resolveItemName(notice.itemId),
+                                        qty: Number(notice.qty || 1),
+                                        ts: Date.now(),
+                                        dedupKey: `${cOwner}:${Number(notice.deadline || 0)}:${Number(notice.index ?? notice.box_index ?? 0)}:${Number(notice.itemId)}:${selfUid}`,
+                                        isGuild: true
+                                    });
+                                    if (notice.id) _recentlyHelped.set(`${cOwner}:guild:${notice.id}`, Date.now());
+                                    scheduleLiveMemorySync();
+                                }
+                            }
+                        } catch (e) {}
+                        return res;
+                    };
+                }
+            }
+
+            // 6. NotificationCenter & SF.bus Hooks
+            const nc = uw.App?.NotificationCenter;
+            if (nc && typeof nc.addListener === 'function' && !nc.__cbNotifHooked) {
+                nc.__cbNotifHooked = true;
+                nc.addListener(uw.NotificationConst?.STORAGE_NUM_CHANGED || 'storageNumChanged', scheduleInventorySync, uw);
+                if (uw.FriendsEvent?.FRIENDS_DATA_CHANGED) {
+                    nc.addListener(uw.FriendsEvent.FRIENDS_DATA_CHANGED, scheduleLiveMemorySync, uw);
+                }
+                nc.addListener(uw.NotificationConst?.GAME_UI_VIEW_INIT || 'gameUIViewInit', () => {
+                    bindAllGameHooks();
+                    ensureUiBadgeMounted();
+                }, uw);
+            }
+
+            const bus = uw.SF?.bus;
+            if (bus && typeof bus.on === 'function' && !bus.__cbBusHooked) {
+                bus.__cbBusHooked = true;
+                bus.on('network:amf', (evt) => {
+                    if (!state.__hooksBound) bindAllGameHooks();
+                    if (evt && evt.url) processS2CCommand(evt.url, evt.data, evt.params);
+                });
+                bus.on('network:ws', () => {
+                    if (!state.__hooksBound) bindAllGameHooks();
+                });
+            }
+
+            // 7. Multi-Account Cross-Tab Closure Sync via BroadcastChannel + storage event
+            if (!uw.__cbCrossTabBound) {
+                uw.__cbCrossTabBound = true;
+                try {
+                    if (typeof BroadcastChannel !== 'undefined') {
+                        _bcChannel = new BroadcastChannel('sf_truck_closure_v1');
+                        _bcChannel.onmessage = (ev) => {
+                            if (ev?.data?.type === 'closure' && ev.data.entry) {
+                                recordBoxClosure({ ...ev.data.entry, skipBroadcast: true });
+                            }
+                        };
+                    }
+                } catch (e) {}
+                window.addEventListener('storage', (ev) => {
+                    if (ev.key !== STORAGE_KEYS.CLOSURE_LOG || !ev.newValue) return;
+                    try {
+                        const incoming = JSON.parse(ev.newValue);
+                        if (!Array.isArray(incoming)) return;
+                        let added = false;
+                        for (let i = incoming.length - 1; i >= 0; i--) {
+                            const e = incoming[i];
+                            if (e && recordBoxClosure({ ...e, dedupKey: e.id, skipBroadcast: true, deferFlush: true })) {
+                                added = true;
+                            }
+                        }
+                        if (added) {
+                            updateClosureTabBadge();
+                            if (state.isOpen && state.activeTab === 'log') {
+                                renderClosureLog(document.getElementById('CB_LST'));
+                            }
+                        }
+                    } catch (e) {}
+                });
+            }
+
+            state.__hooksBound = Boolean(
+                uw.App?.MessageCenter?.dealMsg?.__cbDealMsgHooked &&
+                uw.LoginModel?.prototype?.__cbChangeSceneHooked &&
+                uw.FriendsModel?.prototype?.__cbFriendsHooked &&
+                uw.GuildModel?.prototype?.__cbHelpListHooked &&
+                uw.ShipOrderController?.prototype?.__cbShipCtrlHooked
+            );
+        } catch (e) {}
+    }
+
+    // -------------------------------------------------------------------------
+    // Native Network Calls (Event-Driven / Explicit User Actions Only)
+    // -------------------------------------------------------------------------
+    async function flushNativeSaveQueue(timeoutMs = 10000) {
+        const lm = uw.GF?.loginModel;
+        const startScene = Date.now();
+        while (lm?.isChangeSceneing) {
+            if (Date.now() - startScene > 3500) {
+                return { ok: false, message: 'اللعبة تنتقل بين المزارع حالياً — انتظر لحظة' };
+            }
+            await new Promise(r => setTimeout(r, 60));
+        }
+
+        const nu = uw.NetUtils;
+        const nm = nu?.netManager;
+        if (!nu || !nm) return { ok: false, message: 'محرك الشبكة غير جاهز بعد' };
+        if (nu.sendable === false) return { ok: false, message: 'طابور الحفظ متوقف مؤقتاً' };
+
+        const getList = () => (Array.isArray(nm._batchList) ? nm._batchList : []);
+        if (getList().some(b => b && b.state === 4)) {
+            return { ok: false, message: 'طابور حفظ اللعبة متوقف بسبب خطأ سابق — يُرجى تحديث الصفحة' };
+        }
+
+        const getActive = () => getList().filter(b => b && b.state !== 3 && (b.cmdLen > 0 || b.state === 1 || b.state === 2));
+        if (getActive().length === 0) return { ok: true };
+
+        if (getList().some(b => b && b.state === 0 && b.cmdLen > 0) && typeof nu.flush === 'function') {
+            try { nu.flush(() => {}); } catch (e) { return { ok: false, message: 'تعذر تفريغ طابور الحفظ' }; }
+        }
+
+        const start = Date.now();
+        while (Date.now() - start < timeoutMs) {
+            if (lm?.isChangeSceneing) return { ok: false, message: 'تغير المشهد أثناء حفظ العمليات' };
+            if (getList().some(b => b && b.state === 4)) return { ok: false, message: 'فشل حفظ عمليات المزرعة السابقة' };
+            if (getActive().length === 0) return { ok: true };
+            await new Promise(r => setTimeout(r, 40));
+        }
+        return { ok: false, message: 'انتهت مهلة انتظار حفظ عمليات المزرعة' };
+    }
+
+    async function fetchGuildHelpHistoryOnce(force = false) {
+        if (_guildHistoryBusy) return false;
+        const now = Date.now();
+        if (!force && (now - _lastGuildHistoryTs) < 2000) return false;
+
+        const gm = uw.GF?.guildController?.model;
+        const net = uw.NetUtils;
+        if (!gm?.guildData || typeof net?.request !== 'function') return false;
+
+        _guildHistoryBusy = true;
+        _lastGuildHistoryTs = now;
+        try {
+            const cmd = uw.HttpConst?.GUILD_CARORDER_HELPHISTORY || 'Guild/CarOrder/HelpHistory.save_data';
+            const res = await Promise.race([
+                net.request(cmd, {}),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
+            ]);
+            const records = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : null);
+            if (records) ingestGuildHelpHistoryRecords(records);
+            return true;
         } catch (e) {
-            return null;
+            return false;
+        } finally {
+            _guildHistoryBusy = false;
+        }
+    }
+
+    async function loadSingleFriendShipOrders(friend, opts = {}) {
+        const silent = Boolean(opts?.silent);
+        if (!friend?.uid || friend.isFetching) return;
+        const cUid = canonicalUid(friend.uid);
+        if (!cUid || _inflightFarmFetches.has(cUid)) return;
+        const net = uw.NetUtils;
+        if (typeof net?.netManager?.loadUrl !== 'function') {
+            if (!silent) showToast('محرك الشبكة غير جاهز بعد!', 'error');
+            return;
+        }
+
+        _inflightFarmFetches.add(cUid);
+        friend.isFetching = true;
+        const promptEl = document.querySelector(`#CB_LST .cb-group[data-uid="${cUid}"] .cb-fetch-prompt-text`);
+        if (promptEl) setElText(promptEl, '⏳ جارٍ تحميل صناديق الشاحنة...');
+
+        try {
+            await flushNativeSaveQueue(6000);
+            const cmd = uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm';
+            const resp = await Promise.race([
+                net.netManager.loadUrl(cmd, { id: friend.uid, sceneid: 0, tofriendfarm: true }),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
+            ]);
+            const farmData = resp?.data || resp;
+            if (farmData) {
+                handlePassiveLoadFarmResponse(farmData, { id: friend.uid });
+            }
+            const entry = state.friendsByUid.get(cUid);
+            if (entry) entry.isFetching = false;
+            if ((!entry || entry.boxes.length === 0) && !silent) {
+                showToast(`ℹ️ لا توجد صناديق مفتوحة حالياً لدى ${friend.name}`, 'success');
+            }
+        } catch (e) {
+            friend.isFetching = false;
+            if (promptEl) setElText(promptEl, '📦 اضغط لتحميل صناديق الشاحنة');
+            if (!silent) showToast('⚠️ تعذر تحميل صناديق الصديق', 'error');
+        } finally {
+            _inflightFarmFetches.delete(cUid);
+        }
+    }
+
+    async function autoLoadNeededFriendBoxes(targetUids) {
+        if (uw.GF?.loginModel?.isChangeSceneing) return;
+        if (typeof uw.NetUtils?.netManager?.loadUrl !== 'function') return;
+
+        const targetSet = Array.isArray(targetUids) && targetUids.length > 0
+            ? new Set(targetUids.map(u => canonicalUid(u)))
+            : null;
+        const now = Date.now();
+        const queue = [];
+
+        for (let i = 0; i < state.friendsData.length; i++) {
+            const f = state.friendsData[i];
+            if (!f?.uid || f.isFetching) continue;
+            const cUid = canonicalUid(f.uid);
+            if (!cUid || _inflightFarmFetches.has(cUid)) continue;
+            const forced = targetSet ? targetSet.has(cUid) : false;
+            if (!f.needsFetch && !forced) continue;
+            const lastTs = _autoFetchedAt.get(cUid) || 0;
+            if (!forced && (now - lastTs) < AUTO_FETCH_COOLDOWN_MS) continue;
+            _autoFetchedAt.set(cUid, now);
+            queue.push(f);
+        }
+        if (queue.length === 0) return;
+
+        const concurrency = Math.min(3, queue.length);
+        let cursor = 0;
+        const workers = [];
+        for (let w = 0; w < concurrency; w++) {
+            workers.push((async () => {
+                while (cursor < queue.length) {
+                    const nextFriend = queue[cursor++];
+                    if (nextFriend) await loadSingleFriendShipOrders(nextFriend, { silent: true });
+                }
+            })());
+        }
+        await Promise.allSettled(workers);
+        updateLiveCounters();
+        if (state.isOpen && state.activeTab !== 'log') renderList();
+    }
+
+    async function refreshNativeFeeds(force = false) {
+        if (_nativeFeedBusy) return false;
+        const now = Date.now();
+        if (!force && (now - _lastNativeFeedTs) < 6000) return false;
+
+        const GF = uw.GF;
+        const net = uw.NetUtils;
+        const hc = uw.HttpConst;
+        if (!GF || !net) return false;
+
+        _nativeFeedBusy = true;
+        _lastNativeFeedTs = now;
+        try {
+            const tasks = [];
+            const gm = GF.guildController?.model;
+            if (gm?.guildData) {
+                const noticeCmd = hc?.GUILD_GET_NOTICELIST || 'Guild/CarOrder/NoticeList.save_data';
+                if (typeof net.request === 'function') {
+                    tasks.push(
+                        Promise.race([
+                            net.request(noticeCmd, {}),
+                            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
+                        ]).then(res => {
+                            const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : null);
+                            if (list && typeof gm.loadHelpList === 'function') gm.loadHelpList(list);
+                        }).catch(() => {})
+                    );
+                    tasks.push(fetchGuildHelpHistoryOnce(force).catch(() => {}));
+                }
+            }
+
+            const fm = GF.friendsController?.model || GF.friendsModel;
+            const md5Lib = uw.md5;
+            const canLoad = net.loadAmfUrl || net.netManager?.loadUrl;
+            if (fm && canLoad && hc?.GET_NEIGHBORS_INFO && md5Lib?.hex && !GF.loginModel?.isChangeSceneing) {
+                const selfUid = String(getSelfUid() || '');
+                const rawList = Array.isArray(fm.allNeighbors) ? fm.allNeighbors : [];
+                const fidsArr = rawList.map(u => String(u?.uid || u?.snsid || '')).filter(id => id && id !== selfUid);
+                if (fidsArr.length > 0) {
+                    const fids = fidsArr.join(',');
+                    const req = { fids, fids_hash: md5Lib.hex(fids + 'warning - keep out' + selfUid) };
+                    if (uw.EnvCfg?.DEBUG || uw.flashVars?.isTools) req.isTools = true;
+                    const p = net.loadAmfUrl
+                        ? net.loadAmfUrl(hc.GET_NEIGHBORS_INFO, req)
+                        : net.netManager.loadUrl(hc.GET_NEIGHBORS_INFO, req);
+                    tasks.push(
+                        Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))])
+                            .then(resp => {
+                                const payload = resp?.data?.data || resp?.data;
+                                if (payload && typeof fm.loadNeighborData === 'function') fm.loadNeighborData(payload);
+                            })
+                            .catch(() => {})
+                    );
+                }
+            }
+
+            if (tasks.length > 0) await Promise.allSettled(tasks);
+            syncFromNativeMemory();
+            if (state.isOpen && state.activeTab !== 'log') renderList();
+            autoLoadNeededFriendBoxes();
+            return true;
+        } catch (e) {
+            return false;
+        } finally {
+            _nativeFeedBusy = false;
         }
     }
 
@@ -15078,1011 +13547,141 @@ SF.modules.register(new SF.EventsListModule());
         const fm = uw.GF?.friendsModel || uw.GF?.friendsController?.model;
         const gMembers = uw.GF?.guildController?.model?.guildData?.memberList;
         if (!fm && !Array.isArray(gMembers)) return [];
-        const myUid = String(getSelfUid() || '');
-        const lists = [
-            fm?.allNeighbors,
-            fm?.friendsList,
-            fm?.neighbors,
-            fm?.guildMemberList,
-            fm?._allUserList,
-            fm?.backendFriendsData?.neighbors,
-            fm?.backendFriendsData?.friends,
-            fm?.backendFriendsData?.communityNeighbors,
-            gMembers
-        ];
+        const myUid = canonicalUid(getSelfUid());
         const map = new Map();
-        for (const list of lists) {
-            if (!Array.isArray(list)) continue;
-            for (const f of list) {
+        const lists = [fm?.allNeighbors, fm?._allUserList, fm?.allFriends, fm?.backendFriendsData?.neighbors, gMembers];
+
+        for (let l = 0; l < lists.length; l++) {
+            const arr = lists[l];
+            if (!Array.isArray(arr)) continue;
+            for (let i = 0; i < arr.length; i++) {
+                const f = arr[i];
                 if (!f) continue;
-                ingestUserRecord(f);
-                const uid = String(f.uid || f.snsid || '');
-                if (!uid || uid === myUid) continue;
-                const prof = resolvePlayerProfile(uid);
-                const existing = map.get(uid);
+                const prof = ingestUserRecord(f);
+                const cUid = prof?.snsid || canonicalUid(f.uid || f.snsid || '');
+                if (!cUid || cUid === myUid) continue;
+                const helpVal = Number(f.shiporder_help || f.help || 0);
+                const existing = map.get(cUid);
                 if (existing) {
-                    if (isPlaceholderName(existing.name) && prof?.name) existing.name = prof.name;
-                    if (!existing.avatar && (f.avatar || prof?.avatar)) existing.avatar = Number(f.avatar || prof?.avatar || 0);
-                    if (!existing.pic) existing.pic = readSafePicField(f) || prof?.pic || '';
-                    existing.helpVal = Math.max(existing.helpVal || 0, Number(f.shiporder_help || f.help || 0));
+                    existing.helpVal = Math.max(existing.helpVal, helpVal);
                     continue;
                 }
-                map.set(uid, {
-                    id: f.id || f.snsid || f.uid,
-                    uid: f.uid || f.snsid,
-                    snsid: f.snsid || f.uid,
+                map.set(cUid, {
+                    uid: cUid,
+                    snsid: prof?.snsid || cUid,
+                    serverUid: prof?.serverUid || '',
                     avatar: Number(f.avatar || prof?.avatar || 0),
                     pic: readSafePicField(f) || prof?.pic || '',
-                    name: (prof?.name && !isPlaceholderName(prof.name)) ? prof.name : resolvePlayerName(uid),
-                    helpVal: Number(f.shiporder_help || f.help || 0)
+                    name: resolvePlayerName(cUid),
+                    helpVal
                 });
             }
         }
-        return Array.from(map.values()).sort((a, b) => (b.helpVal || 0) - (a.helpVal || 0));
+        return Array.from(map.values()).sort((a, b) => b.helpVal - a.helpVal);
     }
 
-    let _invSyncScheduled = false;
-    function scheduleInventorySync() {
-        invalidateStockMap();
-        if (_invSyncScheduled) return;
-        _invSyncScheduled = true;
-        Promise.resolve().then(() => {
-            _invSyncScheduled = false;
-            updateExistingBoxCounts();
-        });
-    }
-
-    function updateExistingBoxCounts(opts = {}) {
-        try {
-            getOwnedStockMap();
-            let changed = false;
-            let availabilityFlipped = false;
-            const changedItems = new Map();
-            const newlyReadyKeys = new Set();
-
-            state.friendsData.forEach(friend => {
-                (friend.boxes || []).forEach(box => {
-                    const latest = getStock(box.id);
-                    if (latest !== box.have) {
-                        const wasEnough = box.have >= box.qty;
-                        const isNowEnough = latest >= box.qty;
-                        if (wasEnough !== isNowEnough) availabilityFlipped = true;
-                        if (!wasEnough && isNowEnough) {
-                            newlyReadyKeys.add(String(friend.uid) + ':' + box.idx);
-                        }
-                        box.have = latest;
-                        changed = true;
-                        changedItems.set(String(box.id), latest);
-                    }
-                });
-            });
-
-            if (!changed) return;
-
-            const powerBtn = document.getElementById('CB_power');
-            if (powerBtn) {
-                const dailyHelp = Math.max(0, 15 - (uw.GF?.loginModel?.AppData?.shipordershelptimes || 0));
-                powerBtn.textContent = dailyHelp + " / 15";
-            }
-
-            if (!opts.skipCounters) updateLiveCounters();
-
-            if (!opts.skipDom && state.isOpen) {
-                if (state.activeTab === 'fillable' && availabilityFlipped) {
-                    renderList(newlyReadyKeys);
-                } else {
-                    const container = document.getElementById('CB_LST');
-                    if (container) {
-                        changedItems.forEach((latestHave, itemId) => {
-                            container.querySelectorAll(`.cb-row[data-item-id="${itemId}"]`).forEach(rowEl => {
-                                const qty = Number(rowEl.getAttribute('data-qty') || 0);
-                                const wasLack = rowEl.classList.contains('lack');
-                                const isEnough = latestHave >= qty;
-                                rowEl.classList.toggle('lack', !isEnough);
-
-                                const haveEl = rowEl.querySelector('.cb-have-val');
-                                if (haveEl) haveEl.textContent = String(latestHave);
-
-                                const statusEl = rowEl.querySelector('.cb-status');
-                                if (statusEl) {
-                                    statusEl.className = 'cb-status ' + (isEnough ? 'cb-status-ok' : 'cb-status-err');
-                                    statusEl.textContent = isEnough ? '✅ جاهز' : '❌ ينقصك: ' + (qty - latestHave);
-                                }
-
-                                const sendBtn = rowEl.querySelector('.btn-action-send');
-                                if (sendBtn && !sendBtn.dataset.sending) {
-                                    sendBtn.disabled = !isEnough;
-                                }
-
-                                if (wasLack && isEnough) {
-                                    rowEl.classList.remove('cb-just-ready');
-                                    requestAnimationFrame(() => rowEl.classList.add('cb-just-ready'));
-                                    setTimeout(() => rowEl.classList.remove('cb-just-ready'), 900);
-                                }
-                            });
-                        });
-                    }
-                }
-            }
-        } catch (e) {}
-    }
-
-    const INVENTORY_HTTP_RE = /(collect|harvest|craft|buy_object|feed_object|sell_object|sell|produce|machine|kitchen|workshop|dry_machine|storage|barn|animal|crop|tree|fish|gift|reward|task|order)/i;
-
-    function ingestGuildHelpHistoryRecords(records) {
-        if (!Array.isArray(records) || records.length === 0) return;
-        syncNativeUserCaches();
-        let addedCount = 0;
-        for (const rec of records) {
-            if (!rec || !rec.uid || !rec.helpUid || !rec.itemId) continue;
-            const recTsMs = rec.time ? Number(rec.time) * 1000 : Date.now();
-            const cOwner = canonicalUid(rec.uid);
-            const cHelper = canonicalUid(rec.helpUid);
-            if (recordBoxClosure({
-                helperUid: cHelper,
-                helperName: resolvePlayerName(cHelper),
-                ownerUid: cOwner,
-                ownerName: resolvePlayerName(cOwner),
-                itemId: rec.itemId,
-                itemName: resolveItemName(rec.itemId),
-                qty: rec.qty || 1,
-                ts: recTsMs,
-                dedupKey: `guild_hist:${cOwner}:${cHelper}:${rec.itemId}:${rec.time || 0}`,
-                isGuild: true,
-                deferFlush: true
-            })) {
-                addedCount++;
-            }
-        }
-        if (addedCount > 0 && state.isOpen && state.activeTab === 'log') {
-            const container = document.getElementById('CB_LST');
-            if (container) renderClosureLog(container);
-        }
-    }
-
-    function handlePassiveLoadFarmResponse(data, req) {
-        if (!data || typeof data !== 'object') return;
-        const selfUid = getSelfUid();
-        const targetId = String(req?.id || data?.farm?.uid || data?.farm?.id || data?.user?.uid || data?.uid || data?.id || '');
-        if (!targetId) return;
-
-        const farmOwnerName = data?.farm?.name || data?.user?.name || data?.farm_name || '';
-        const farmOwnerPic = readSafePicField(data?.farm) || readSafePicField(data?.user);
-        if (farmOwnerName || data?.farm?.avatar || data?.user?.avatar || farmOwnerPic) {
-            ingestUserRecord({
-                uid: targetId,
-                id: data?.farm?.id || data?.user?.id || '',
-                snsid: data?.farm?.snsid || data?.user?.snsid || targetId,
-                server_uid: data?.farm?.server_uid || data?.user?.server_uid || '',
-                name: farmOwnerName,
-                avatar: data?.farm?.avatar || data?.user?.avatar || 0,
-                pic: farmOwnerPic
-            });
-        }
-
-        const cUid = canonicalUid(targetId);
-        state.cache.set('cb_farm_' + targetId, { data, ts: Date.now() });
-        if (cUid && cUid !== targetId) {
-            state.cache.set('cb_farm_' + cUid, { data, ts: Date.now() });
-        }
-
-        const so = extractShipOrdersObj(data);
-        if (so) {
-            ingestClosedBoxesFromShipOrders(cUid || targetId, data);
-        }
-        if (so && cUid !== selfUid) {
-            const newBoxes = parseFarmBoxes(data);
-            if (Array.isArray(newBoxes)) {
-                const fmUser = uw.GF?.friendsModel?.getUser?.(targetId) || uw.GF?.friendsController?.model?.getUser?.(targetId) || uw.GF?.friendsModel?.getUser?.(cUid);
-                if (fmUser && newBoxes.some(b => !b.isGuild) && Number(fmUser.shiporder_help || 0) <= 0) {
-                    _inShipHelpSetter = true;
-                    try { fmUser.shiporder_help = 1; } finally { _inShipHelpSetter = false; }
-                }
-                const ownerName = resolvePlayerName(cUid);
-                const prof = resolvePlayerProfile(cUid);
-                applyFriendBoxesDiff({
-                    id: fmUser?.id || data?.farm?.id || targetId,
-                    uid: cUid,
-                    snsid: fmUser?.snsid || prof?.snsid || cUid,
-                    avatar: Number(fmUser?.avatar || prof?.avatar || 0),
-                    pic: farmOwnerPic || readSafePicField(fmUser) || prof?.pic || '',
-                    name: ownerName
-                }, newBoxes);
-            }
-        }
-    }
-
-    let _bindHooksScheduled = false;
-    function scheduleBindGameHooks() {
-        if (state.__allHooksBound || _bindHooksScheduled) return;
-        _bindHooksScheduled = true;
-        Promise.resolve().then(() => {
-            _bindHooksScheduled = false;
-            try { bindAllGameHooks(); } catch (e) {}
-        });
-    }
-
-    function hookGameNetworkLayer() {
-        try {
-            const mc = uw.App?.MessageCenter;
-            if (mc && !mc.__cbNetworkHooked && typeof mc.addListener === 'function') {
-                mc.__cbNetworkHooked = true;
-                mc.addListener('HTTP_SUCCESS', (url, data, req) => {
-                    if (_inHttpSuccessHook) return;
-                    _inHttpSuccessHook = true;
-                    try {
-                        const u = String(url || '');
-                        if (!data) return;
-                        if (INVENTORY_HTTP_RE.test(u)) {
-                            scheduleInventorySync();
-                        }
-
-                        // 1. اعتراض استجابة load_farm السلبية عند تصفح اللاعب الطبيعي
-                        if (u.includes('load_farm')) {
-                            handlePassiveLoadFarmResponse(data, req);
-                            return;
-                        }
-
-                        if (u.includes('get_neighbors_info') || u.includes('load_rank_info') || u.includes('Guild')) {
-                            Promise.resolve().then(() => {
-                                try {
-                                    syncFromNativeMemory();
-                                    updateLiveCounters();
-                                    resolveAllClosureLogPlaceholders();
-                                    refreshRenderedNamesAndAvatars();
-                                    if (state.isOpen && state.activeTab !== 'log') renderList();
-                                    if (state.friendsData.some(f => f?.needsFetch && !f.isFetchingBoxes)) {
-                                        autoLoadNeededFriendBoxes();
-                                    }
-                                } catch (e) {}
-                            });
-                        }
-
-                        // 2. اعتراض حزم execute_batch.save_data (سجل الاتحاد + طلبات المساعدة + تحديثات الشاحنة)
-                        if (u === (uw.HttpConst?.BATCH || 'execute_batch.save_data') && Array.isArray(data.objects_to_update)) {
-                            let batchShipChanged = false;
-                            const selfUid = getSelfUid();
-                            for (const item of data.objects_to_update) {
-                                if (!item) continue;
-                                if (item.shiporders) {
-                                    if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, { shiporders: item.shiporders });
-                                    batchShipChanged = true;
-                                }
-                                const nr = item.needResponse;
-                                if (nr && nr.channel) {
-                                    const ch = String(nr.channel);
-                                    const nrData = nr.data;
-                                    if (ch.includes('CarOrder/HelpHistory')) {
-                                        ingestGuildHelpHistoryRecords(Array.isArray(nrData) ? nrData : nrData?.data);
-                                    } else if (ch.includes('CarOrder/NoticeList')) {
-                                        const gm = uw.GF?.guildController?.model;
-                                        if (Array.isArray(nrData) && gm && typeof gm.loadHelpList === 'function') {
-                                            gm.loadHelpList(nrData);
-                                            batchShipChanged = true;
-                                        }
-                                    } else if (ch.includes('CarOrder/Help') || ch.includes('finish_shiporder_story') || ch.includes('forhelp_shiporder_story') || ch.includes('CarOrder/AskForHelp')) {
-                                        batchShipChanged = true;
-                                    } else if (nrData && extractShipOrdersObj(nrData)) {
-                                        handlePassiveLoadFarmResponse(nrData, req);
-                                        batchShipChanged = true;
-                                    }
-                                }
-                            }
-                            if (data.shiporders) {
-                                if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, { shiporders: data.shiporders });
-                                updateExistingBoxCounts();
-                                batchShipChanged = true;
-                            }
-                            if (batchShipChanged) scheduleLiveMemorySync();
-                        }
-                    } catch (e) {} finally {
-                        _inHttpSuccessHook = false;
-                    }
-                }, uw);
-            }
-
-            // اعتراض MessageCenter.dealMsg مباشرة لالتقاط حزم الشاحنة والأصدقاء والاتحاد لحظياً من المحرك الأصلي
-            if (mc && typeof mc.dealMsg === 'function' && !mc.dealMsg.__cbDealMsgHooked) {
-                const origDealMsg = mc.dealMsg;
-                mc.dealMsg = function(vo) {
-                    const res = origDealMsg.apply(this, arguments);
-                    try {
-                        const msgType = String(vo?.type || '');
-                        const param = vo?.param;
-                        if (msgType === 'HTTP_SUCCESS' && Array.isArray(param)) {
-                            const [act, payload, req] = param;
-                            const actStr = String(act || '');
-                            if (actStr.includes('load_farm') && payload) {
-                                handlePassiveLoadFarmResponse(payload, req);
-                            } else if (actStr.includes('get_neighbors_info') || actStr.includes('retrieve_data')) {
-                                if (payload?.shiporders || payload?.data?.shiporders) {
-                                    const selfUid = getSelfUid();
-                                    if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, payload?.data || payload);
-                                }
-                                scheduleLiveMemorySync();
-                            } else if (actStr.includes('execute_batch') && payload && Array.isArray(payload.objects_to_update)) {
-                                if (payload.shiporders) {
-                                    const selfUid = getSelfUid();
-                                    if (selfUid) ingestClosedBoxesFromShipOrders(selfUid, { shiporders: payload.shiporders });
-                                }
-                                scheduleLiveMemorySync();
-                            } else if (actStr.includes('shiporder') || actStr.includes('CarOrder')) {
-                                if (actStr.includes('CarOrder/HelpHistory') && payload) {
-                                    ingestGuildHelpHistoryRecords(Array.isArray(payload) ? payload : payload?.data);
-                                }
-                                scheduleLiveMemorySync();
-                            }
-                        } else if (Array.isArray(param) && param[1]) {
-                            const payload = param[1];
-                            if (msgType.includes('load_farm') || msgType.includes('shiporder')) {
-                                handlePassiveLoadFarmResponse(payload, param[2]);
-                            } else if (msgType.includes('CarOrder/HelpHistory')) {
-                                ingestGuildHelpHistoryRecords(Array.isArray(payload) ? payload : payload?.data);
-                            } else if (msgType.includes('CarOrder/NoticeList') || msgType.includes('CarOrder/Help') || msgType.includes('CarOrder/AskForHelp') || msgType.includes('get_neighbors_info') || msgType.includes('retrieve_data')) {
-                                scheduleLiveMemorySync();
-                            }
-                        }
-                    } catch (e) {}
-                    return res;
-                };
-                mc.dealMsg.__cbDealMsgHooked = true;
-            }
-
-            const net = uw.NetUtils;
-            if (net && typeof net.request === 'function' && !net.request.__cbPassiveHooked) {
-                const origRequest = net.request.bind(net);
-                const wrappedRequest = function(cmd, reqData) {
-                    const p = origRequest(cmd, reqData);
-                    if (p && typeof p.then === 'function') {
-                        p.then(res => {
-                            if (_inNetRequestHook) return;
-                            _inNetRequestHook = true;
-                            try {
-                                const u = String(cmd || '');
-                                if (u === (uw.HttpConst?.GUILD_CARORDER_HELPHISTORY || 'Guild/CarOrder/HelpHistory.save_data') || u.includes('CarOrder/HelpHistory')) {
-                                    ingestGuildHelpHistoryRecords(Array.isArray(res) ? res : res?.data);
-                                } else if (u === (uw.HttpConst?.GUILD_GET_NOTICELIST || 'Guild/CarOrder/NoticeList.save_data') || u.includes('CarOrder/NoticeList')) {
-                                    const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : null);
-                                    const gm = uw.GF?.guildController?.model;
-                                    if (list && gm && typeof gm.loadHelpList === 'function') {
-                                        gm.loadHelpList(list);
-                                    }
-                                    scheduleLiveMemorySync();
-                                } else if (u.includes('load_farm') && res) {
-                                    handlePassiveLoadFarmResponse(res?.data || res, reqData);
-                                } else if (
-                                    u.includes('finish_shiporder_story') ||
-                                    u.includes('finish_allshiporder_story') ||
-                                    u.includes('forhelp_shiporder_story') ||
-                                    u.includes('decline_shiporder') ||
-                                    u.includes('story_shiporder_start') ||
-                                    u.includes('CarOrder/Help') ||
-                                    u.includes('CarOrder/AskForHelp')
-                                ) {
-                                    scheduleLiveMemorySync();
-                                } else if (res && (res.shiporders || res.data?.shiporders)) {
-                                    scheduleLiveMemorySync();
-                                }
-                            } catch (e) {} finally {
-                                _inNetRequestHook = false;
-                            }
-                        }).catch(() => {});
-                    }
-                    return p;
-                };
-                wrappedRequest.__cbPassiveHooked = true;
-                net.request = wrappedRequest;
-            }
-
-            // اعتراض NetUtils.netManager.loadUrl المباشر لاستجابات load_farm / get_neighbors_info / retrieve_data
-            if (net?.netManager && typeof net.netManager.loadUrl === 'function' && !net.netManager.loadUrl.__cbLoadUrlHooked) {
-                const origLoadUrl = net.netManager.loadUrl.bind(net.netManager);
-                const wrappedLoadUrl = function(cmd, params) {
-                    const p = origLoadUrl(cmd, params);
-                    if (p && typeof p.then === 'function') {
-                        p.then(resp => {
-                            try {
-                                const u = String(cmd || '');
-                                const payload = resp?.data || resp;
-                                if (!payload) return;
-                                if (u.includes('load_farm')) {
-                                    handlePassiveLoadFarmResponse(payload, params);
-                                } else if (u.includes('get_neighbors_info') || u.includes('retrieve_data')) {
-                                    scheduleLiveMemorySync();
-                                    refreshRenderedNamesAndAvatars();
-                                }
-                            } catch (e) {}
-                        }).catch(() => {});
-                    }
-                    return p;
-                };
-                wrappedLoadUrl.__cbLoadUrlHooked = true;
-                net.netManager.loadUrl = wrappedLoadUrl;
-            }
-
-            // اعتراض LoginModel.changeScene لالتقاط بيانات الشاحنة والأصدقاء فور تحميل مشهد أي مزرعة
-            const lmCls = uw.LoginModel;
-            if (lmCls?.prototype && typeof lmCls.prototype.changeScene === 'function' && !lmCls.prototype.__cbChangeSceneHooked) {
-                lmCls.prototype.__cbChangeSceneHooked = true;
-                const origChangeScene = lmCls.prototype.changeScene;
-                lmCls.prototype.changeScene = function(payload) {
-                    const res = origChangeScene.apply(this, arguments);
-                    try {
-                        if (payload && typeof payload === 'object') {
-                            const targetId = String(payload?.farm?.uid || payload?.user?.uid || payload?.uid || '');
-                            if (targetId && (payload.shiporders || payload.farm_info?.shiporder)) {
-                                handlePassiveLoadFarmResponse(payload, { id: targetId });
-                            }
-                        }
-                    } catch (e) {}
-                    return res;
-                };
-            }
-
-            const nc = uw.App?.NotificationCenter;
-            if (nc && !nc.__cbNotifHooked && typeof nc.addListener === 'function') {
-                nc.__cbNotifHooked = true;
-                const storageEvt = uw.NotificationConst?.STORAGE_NUM_CHANGED || 'storageNumChanged';
-                nc.addListener(storageEvt, () => {
-                    scheduleInventorySync();
-                }, uw);
-
-                const friendsEvt = uw.FriendsEvent?.FRIENDS_DATA_CHANGED;
-                if (friendsEvt) {
-                    nc.addListener(friendsEvt, () => {
-                        scheduleLiveMemorySync();
-                    }, uw);
-                }
-
-                const uiInitEvt = uw.NotificationConst?.GAME_UI_VIEW_INIT || 'gameUIViewInit';
-                nc.addListener(uiInitEvt, () => {
-                    try {
-                        bindAllGameHooks();
-                        ensureDeferredUiMounted();
-                    } catch (e) {}
-                }, uw);
-            }
-
-            const bus = uw.SF?.bus;
-            if (bus && !bus.__cbBusHooked && typeof bus.on === 'function') {
-                bus.__cbBusHooked = true;
-                bus.on('network:response', (evt) => {
-                    if (!state.__allHooksBound) scheduleBindGameHooks();
-                    ensureDeferredUiMounted();
-                    if (!evt || !evt.isGame) return;
-                    const u = String(evt.url || '');
-                    if (INVENTORY_HTTP_RE.test(u)) {
-                        scheduleInventorySync();
-                    }
-                });
-            }
-        } catch (e) {}
-    }
-
-    function hookFriendsModelUpdates() {
-        try {
-            const gu = uw.GameUser;
-            if (!gu || !gu.prototype || gu.prototype.__cbShipHelpHooked) return;
-            const desc = Object.getOwnPropertyDescriptor(gu.prototype, 'shiporder_help');
-            if (desc && desc.configurable === false) return;
-            gu.prototype.__cbShipHelpHooked = true;
-            const sym = Symbol('cb_shiporder_help');
-            Object.defineProperty(gu.prototype, 'shiporder_help', {
-                configurable: true,
-                enumerable: true,
-                get() {
-                    return desc && desc.get ? desc.get.call(this) : this[sym];
-                },
-                set(val) {
-                    const prev = desc && desc.get ? desc.get.call(this) : this[sym];
-                    if (desc && desc.set) desc.set.call(this, val);
-                    else this[sym] = val;
-                    if (_inShipHelpSetter || _inBulkNeighborLoad || _inLoadNeighborData) return;
-                    if (prev !== val && !state.isLoading && !uw.GF?.loginModel?.isChangeSceneing) {
-                        _inShipHelpSetter = true;
-                        try {
-                            const uidStr = String(this?.uid || this?.snsid || '');
-                            if (uidStr && Number(val || 0) > 0 && Number(prev || 0) <= 0) {
-                                state.cache.delete('cb_farm_' + uidStr);
-                                const cUid = canonicalUid(uidStr);
-                                if (cUid) state.cache.delete('cb_farm_' + cUid);
-                            }
-                            scheduleLiveMemorySync();
-                        } finally {
-                            _inShipHelpSetter = false;
-                        }
-                    }
-                }
-            });
-        } catch (e) {}
-    }
-
-    function wrapStorageTarget(target) {
-        if (!target || target.__cbStorageHooked) return false;
-        target.__cbStorageHooked = true;
-        ['addStorage', 'useStorageItem', 'addStorageOrDryMachine'].forEach(fnName => {
-            if (!Object.prototype.hasOwnProperty.call(target, fnName) && target !== uw.LoginModel?.prototype) return;
-            const orig = target[fnName];
-            if (typeof orig === 'function' && !orig.__cbWrapped) {
-                const wrapped = function() {
-                    const res = orig.apply(this, arguments);
-                    if (!_inStorageHook) {
-                        _inStorageHook = true;
-                        try {
-                            scheduleInventorySync();
-                        } finally {
-                            _inStorageHook = false;
-                        }
-                    }
-                    return res;
-                };
-                wrapped.__cbWrapped = true;
-                target[fnName] = wrapped;
-            }
-        });
-        return true;
-    }
-
-    function hookStorageProductionUpdates() {
-        try {
-            if (uw.LoginModel?.prototype) {
-                wrapStorageTarget(uw.LoginModel.prototype);
-            }
-            if (uw.GF?.loginModel) {
-                wrapStorageTarget(uw.GF.loginModel);
-            }
-        } catch (e) {}
-    }
-
-    function hookGuildModelLoadHelpList() {
-        try {
-            const GM = uw.GuildModel;
-            if (!GM?.prototype || GM.prototype.__cbHelpListHooked) return;
-            const orig = GM.prototype.loadHelpList;
-            if (typeof orig === 'function') {
-                GM.prototype.__cbHelpListHooked = true;
-                GM.prototype.loadHelpList = function() {
-                    const res = orig.apply(this, arguments);
-                    if (_inLoadHelpList) return res;
-                    _inLoadHelpList = true;
-                    try {
-                        scheduleLiveMemorySync();
-                    } catch (e) {} finally {
-                        _inLoadHelpList = false;
-                    }
-                    return res;
-                };
-            }
-        } catch (e) {}
-    }
-
-    function hookFriendsModelLoadNeighbor() {
-        try {
-            const FM = uw.FriendsModel;
-            if (!FM?.prototype || FM.prototype.__cbLoadNeighborHooked) return;
-            const orig = FM.prototype.loadNeighborData;
-            if (typeof orig === 'function') {
-                FM.prototype.__cbLoadNeighborHooked = true;
-                FM.prototype.loadNeighborData = function(payload) {
-                    if (_inLoadNeighborData) return orig.apply(this, arguments);
-                    _inLoadNeighborData = true;
-                    _inBulkNeighborLoad = true;
-                    try {
-                        return orig.apply(this, arguments);
-                    } finally {
-                        _inBulkNeighborLoad = false;
-                        _inLoadNeighborData = false;
-                        scheduleLiveMemorySync();
-                    }
-                };
-            }
-            const origPlat = FM.prototype.loadPlatUserData;
-            if (typeof origPlat === 'function' && !FM.prototype.__cbLoadPlatHooked) {
-                FM.prototype.__cbLoadPlatHooked = true;
-                FM.prototype.loadPlatUserData = function() {
-                    const res = origPlat.apply(this, arguments);
-                    Promise.resolve().then(() => {
-                        try { refreshRenderedNamesAndAvatars(); } catch (e) {}
-                    });
-                    return res;
-                };
-            }
-        } catch (e) {}
-    }
-
-    function hookNativeShipOrderActions() {
-        try {
-            const SOC = uw.ShipOrderController;
-            if (SOC?.prototype && !SOC.prototype.__cbShipCtrlHooked) {
-                SOC.prototype.__cbShipCtrlHooked = true;
-                const origUpdate = SOC.prototype.onUpdataData;
-                if (typeof origUpdate === 'function') {
-                    SOC.prototype.onUpdataData = function(t) {
-                        const res = origUpdate.apply(this, arguments);
-                        try {
-                            const selfUid = getSelfUid();
-                            if (selfUid && t) ingestClosedBoxesFromShipOrders(selfUid, { shiporders: t });
-                            scheduleLiveMemorySync();
-                        } catch (e) {}
-                        return res;
-                    };
-                }
-                const origFinish = SOC.prototype.onFinish;
-                if (typeof origFinish === 'function') {
-                    SOC.prototype.onFinish = function(idx, box) {
-                        const res = origFinish.apply(this, arguments);
-                        try {
-                            const som = this.model || uw.GF?.shipOrderModel;
-                            const selfUid = getSelfUid();
-                            if (som?.isFriend && box && selfUid) {
-                                const cOwner = canonicalUid(som.friendId);
-                                const cHelper = canonicalUid(selfUid);
-                                const truckTime = Number(som.friendsShipOrders?.time || 0);
-                                recordBoxClosure({
-                                    helperUid: cHelper,
-                                    helperName: resolvePlayerName(cHelper),
-                                    ownerUid: cOwner,
-                                    ownerName: resolvePlayerName(cOwner),
-                                    itemId: Number(box.id),
-                                    itemName: resolveItemName(box.id),
-                                    qty: Number(box.num || box.qty || 1),
-                                    ts: Date.now(),
-                                    dedupKey: `${cOwner}:${truckTime}:${Number(idx || 0)}:${Number(box.id)}:${cHelper}`,
-                                    isGuild: false
-                                });
-                                _recentlyHelped.set(String(som.friendId) + ':' + Number(idx || 0), Date.now());
-                                scheduleLiveMemorySync();
-                            }
-                        } catch (e) {}
-                        return res;
-                    };
-                }
-                const origFinishGuild = SOC.prototype.onFinishByGuild;
-                if (typeof origFinishGuild === 'function') {
-                    SOC.prototype.onFinishByGuild = function(idx, box) {
-                        const res = origFinishGuild.apply(this, arguments);
-                        try {
-                            const som = this.model || uw.GF?.shipOrderModel;
-                            const selfUid = getSelfUid();
-                            if (box && selfUid) {
-                                const cOwner = canonicalUid(som?.friendId || '');
-                                const cHelper = canonicalUid(selfUid);
-                                const truckTime = Number(som?.friendsShipOrders?.time || 0);
-                                if (cOwner) {
-                                    recordBoxClosure({
-                                        helperUid: cHelper,
-                                        helperName: resolvePlayerName(cHelper),
-                                        ownerUid: cOwner,
-                                        ownerName: resolvePlayerName(cOwner),
-                                        itemId: Number(box.id),
-                                        itemName: resolveItemName(box.id),
-                                        qty: Number(box.num || box.qty || 1),
-                                        ts: Date.now(),
-                                        dedupKey: `${cOwner}:${truckTime}:${Number(idx || 0)}:${Number(box.id)}:${cHelper}`,
-                                        isGuild: true
-                                    });
-                                }
-                                scheduleLiveMemorySync();
-                            }
-                        } catch (e) {}
-                        return res;
-                    };
-                }
-            }
-
-            const GC = uw.GuildController;
-            if (GC?.prototype && !GC.prototype.__cbGuildHelpCtrlHooked) {
-                GC.prototype.__cbGuildHelpCtrlHooked = true;
-                const origHelpGuild = GC.prototype.help_guild_shiporder_story;
-                if (typeof origHelpGuild === 'function') {
-                    GC.prototype.help_guild_shiporder_story = function(notice) {
-                        const res = origHelpGuild.apply(this, arguments);
-                        try {
-                            const selfUid = getSelfUid();
-                            if (notice && selfUid) {
-                                const member = notice.guildMemberData
-                                    || this.model?.guildData?.getMemberByServerUid?.(notice.uid)
-                                    || this.model?.getMemberServerByUid?.(notice.uid);
-                                const cOwner = canonicalUid(member?.uid || notice.snsid || notice.uid);
-                                const cHelper = canonicalUid(selfUid);
-                                if (cOwner && notice.itemId) {
-                                    recordBoxClosure({
-                                        helperUid: cHelper,
-                                        helperName: resolvePlayerName(cHelper),
-                                        ownerUid: cOwner,
-                                        ownerName: resolvePlayerName(cOwner),
-                                        itemId: Number(notice.itemId),
-                                        itemName: resolveItemName(notice.itemId),
-                                        qty: Number(notice.qty || 1),
-                                        ts: Date.now(),
-                                        dedupKey: `${cOwner}:${Number(notice.deadline || 0)}:${Number(notice.index ?? notice.box_index ?? 0)}:${Number(notice.itemId)}:${cHelper}`,
-                                        isGuild: true
-                                    });
-                                    if (notice.id) _recentlyHelped.set(cOwner + ':guild:' + notice.id, Date.now());
-                                    scheduleLiveMemorySync();
-                                }
-                            }
-                        } catch (e) {}
-                        return res;
-                    };
-                }
-            }
-        } catch (e) {}
-    }
-
-    function bindAllGameHooks() {
-        hookGuildChatEvents();
-        hookGameNetworkLayer();
-        hookFriendsModelUpdates();
-        hookFriendsModelLoadNeighbor();
-        hookGuildModelLoadHelpList();
-        hookStorageProductionUpdates();
-        hookNativeShipOrderActions();
-
-        state.__allHooksBound = Boolean(
-            uw.App?.MessageCenter?.__cbNetworkHooked &&
-            uw.App?.MessageCenter?.__cbDealMsgHooked &&
-            uw.App?.NotificationCenter?.__cbNotifHooked &&
-            uw.LoginModel?.prototype?.__cbStorageHooked &&
-            uw.LoginModel?.prototype?.__cbChangeSceneHooked &&
-            uw.GameUser?.prototype?.__cbShipHelpHooked &&
-            uw.GuildModel?.prototype?.__cbHelpListHooked &&
-            uw.ShipOrderController?.prototype?.__cbShipCtrlHooked
-        );
-    }
-
-    function startAutoMonitoring() {
-        if (state.__cbEventsBound) return;
-        state.__cbEventsBound = true;
-        try {
-            bindAllGameHooks();
-            if (uw.GF) {
-                syncFromNativeMemory();
-                updateLiveCounters();
-            }
-        } catch (e) {}
-    }
-
-    // جلب يدوي لمرة واحدة عند النقر على زر "بحث عن الصناديق" — وبعدها يتحدث لحظياً من حزم الخادم فقط بدون أي فحص خلفي
     async function fetchFriendOrders(forceRefresh = true, scanAllNeighbors = false) {
         if (state.isLoading) return;
         state.isLoading = true;
 
-        const GF = uw.GF;
-        const NetUtils = uw.NetUtils;
         const scanBtn = document.getElementById('CB_MANUAL_SCAN_BTN');
         const progressHost = document.getElementById('CB_PROGRESS_HOST');
+        const net = uw.NetUtils;
 
-        if (!GF || !NetUtils) {
-            showToast("محرك اللعبة غير جاهز بعد!", "error");
+        if (!uw.GF || !net) {
+            showToast('محرك اللعبة غير جاهز بعد!', 'error');
             state.isLoading = false;
             return;
         }
-
         if (scanBtn) {
             scanBtn.disabled = true;
-            scanBtn.textContent = '⏳ جاري جلب الصناديق...';
+            setElText(scanBtn, '⏳ جاري جلب الصناديق...');
         }
 
         try {
-            if (forceRefresh) {
-                state.cache.clear();
-            }
-
+            if (forceRefresh) state.farmCache.clear();
             await refreshNativeFeeds(forceRefresh);
-            syncFromNativeMemory();
-            renderList();
 
             const allNeighbors = collectAllNeighbors();
-            state.totalFarmNeighbors = allNeighbors.length;
-            const candidates = scanAllNeighbors
-                ? allNeighbors
-                : allNeighbors.filter(c => (c.helpVal || 0) >= 1);
+            const candidates = scanAllNeighbors ? allNeighbors : allNeighbors.filter(c => c.helpVal >= 1);
 
-            if (candidates.length === 0 || typeof NetUtils.netManager?.loadUrl !== 'function') {
+            if (candidates.length === 0 || typeof net.netManager?.loadUrl !== 'function') {
                 if (progressHost) progressHost.style.display = 'none';
-                updateExistingBoxCounts();
-                refreshRenderedNamesAndAvatars();
-                updateLiveCounters();
-                renderList();
+                syncFromNativeMemory();
+                if (state.isOpen && state.activeTab !== 'log') renderList();
                 return;
             }
 
             if (progressHost) {
                 progressHost.style.display = 'block';
                 if (!progressHost.querySelector('#CB_PROGRESS_BAR')) {
-                    progressHost.innerHTML = `
-                        <div style="padding:7px 10px; border-radius:10px; background:rgba(15,23,42,0.88); border:1px solid rgba(56,189,248,0.28); text-align:center; direction:rtl;">
-                            <div style="width:100%; height:14px; background:rgba(30,41,59,0.9); border:1px solid rgba(148,163,184,0.25); border-radius:999px; overflow:hidden; margin-bottom:4px; position:relative;">
-                                <div id="CB_PROGRESS_BAR" style="width:0%; height:100%; background:linear-gradient(90deg, #0ea5e9, #10b981); border-radius:999px;"></div>
-                                <span id="CB_PROGRESS_PERCENT" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:800; color:#ffffff;">0%</span>
-                            </div>
-                            <div id="CB_PROGRESS_LABEL" style="font-size:11px; color:#cbd5e1; font-weight:700;"></div>
-                        </div>
-                    `;
+                    progressHost.innerHTML =
+                        '<div class="cb-progress-wrap">' +
+                        '<div class="cb-progress-track"><div id="CB_PROGRESS_BAR" class="cb-progress-fill"></div><span id="CB_PROGRESS_PERCENT" class="cb-progress-pct">0%</span></div>' +
+                        '<div id="CB_PROGRESS_LABEL" class="cb-progress-lbl"></div>' +
+                        '</div>';
                 }
             }
 
             const pBar = document.getElementById('CB_PROGRESS_BAR');
-            const pPercent = document.getElementById('CB_PROGRESS_PERCENT');
-            const pLabel = document.getElementById('CB_PROGRESS_LABEL');
-            let checkedCount = 0;
-            let foundBoxesCount = 0;
-
-            const fetchOneNeighbor = async (friend) => {
-                try {
-                    const cacheKey = 'cb_farm_' + friend.uid;
-                    const cached = state.cache.get(cacheKey);
-                    let farmData = null;
-
-                    if (!forceRefresh && cached && (Date.now() - cached.ts < 20000)) {
-                        farmData = cached.data;
-                    } else {
-                        const resp = await Promise.race([
-                            NetUtils.netManager.loadUrl('load_farm.load_farm', {
-                                id: friend.uid,
-                                sceneid: 0,
-                                tofriendfarm: true
-                            }),
-                            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000))
-                        ]);
-                        farmData = resp?.data || resp;
-                        if (farmData) {
-                            state.cache.set(cacheKey, { data: farmData, ts: Date.now() });
-                        }
-                    }
-
-                    const openBoxes = parseFarmBoxes(farmData) || [];
-                    if (openBoxes.length > 0) foundBoxesCount += openBoxes.length;
-
-                    const prof = resolvePlayerProfile(friend.uid);
-                    const fmUser = uw.GF?.friendsController?.model?.getUser?.(String(friend.uid)) || uw.GF?.friendsModel?.getUser?.(String(friend.uid));
-                    applyFriendBoxesDiff({
-                        id: farmData?.farm?.id || fmUser?.id || friend.id || friend.uid,
-                        uid: friend.uid,
-                        snsid: friend.snsid,
-                        avatar: Number(fmUser?.avatar || friend.avatar || prof?.avatar || 0),
-                        pic: readSafePicField(farmData?.farm) || readSafePicField(farmData?.user) || readSafePicField(fmUser) || friend.pic || prof?.pic || '',
-                        name: friend.name
-                    }, openBoxes);
-                } catch (e) {} finally {
-                    checkedCount++;
-                    const pct = Math.min(100, Math.round((checkedCount / candidates.length) * 100));
-                    if (pBar) pBar.style.width = pct + '%';
-                    if (pPercent) pPercent.textContent = pct + '%';
-                    if (pLabel) pLabel.textContent = `تم جلب ${checkedCount} من ${candidates.length} (صناديق مفتوحة: ${foundBoxesCount})`;
-                }
-            };
+            const pPct = document.getElementById('CB_PROGRESS_PERCENT');
+            const pLbl = document.getElementById('CB_PROGRESS_LABEL');
+            let checked = 0;
+            let foundBoxes = 0;
 
             await flushNativeSaveQueue(6000);
             const BATCH_SIZE = 4;
             for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
                 const batch = candidates.slice(i, i + BATCH_SIZE);
-                await Promise.allSettled(batch.map(f => fetchOneNeighbor(f)));
+                await Promise.allSettled(batch.map(async (friend) => {
+                    try {
+                        const resp = await Promise.race([
+                            net.netManager.loadUrl(uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm', {
+                                id: friend.uid,
+                                sceneid: 0,
+                                tofriendfarm: true
+                            }),
+                            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
+                        ]);
+                        const farmData = resp?.data || resp;
+                        if (farmData) {
+                            handlePassiveLoadFarmResponse(farmData, { id: friend.uid });
+                            const boxes = parseFarmBoxes(farmData);
+                            if (Array.isArray(boxes)) foundBoxes += boxes.length;
+                        }
+                    } catch (e) {} finally {
+                        checked++;
+                        const pct = Math.min(100, Math.round((checked / candidates.length) * 100));
+                        if (pBar) pBar.style.width = pct + '%';
+                        setElText(pPct, pct + '%');
+                        setElText(pLbl, `تم جلب ${checked} من ${candidates.length} (صناديق مفتوحة: ${foundBoxes})`);
+                    }
+                }));
             }
 
             syncFromNativeMemory();
-            updateExistingBoxCounts();
-            refreshRenderedNamesAndAvatars();
-            updateLiveCounters();
-            if (state.isOpen && state.activeTab !== 'log') {
-                renderList();
-            }
+            if (state.isOpen && state.activeTab !== 'log') renderList();
         } finally {
             if (progressHost) progressHost.style.display = 'none';
             if (scanBtn) {
                 scanBtn.disabled = false;
-                scanBtn.textContent = '🔍 بحث عن الصناديق';
+                setElText(scanBtn, '🔍 بحث عن الصناديق');
             }
             state.isLoading = false;
         }
     }
 
-    function resolveFriendGameId(friend) {
-        if (!friend) return '';
-        const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
-        const cUid = canonicalUid(friend.uid || friend.snsid || '');
-        const candidates = [String(friend.uid || ''), String(friend.snsid || ''), cUid].filter(Boolean);
-        for (const key of candidates) {
-            try {
-                const u = fm?.getUser?.(key);
-                if (u && u.id && String(u.id) !== String(u.uid)) return u.id;
-            } catch (e) {}
-        }
-        try {
-            if (Array.isArray(fm?.allNeighbors)) {
-                const match = fm.allNeighbors.find(u => u && candidates.includes(String(u.uid || u.snsid || '')));
-                if (match?.id) return match.id;
-            }
-        } catch (e) {}
-        const prof = resolvePlayerProfile(cUid || friend.uid || '');
-        if (prof?.serverUid) return prof.serverUid;
-        for (const key of candidates) {
-            const cached = state.cache.get('cb_farm_' + key);
-            const farmId = cached?.data?.farm?.id;
-            if (farmId) return farmId;
-        }
-        for (const key of candidates) {
-            try {
-                const u = fm?.getUser?.(key);
-                if (u?.id) return u.id;
-            } catch (e) {}
-        }
-        return friend.id || friend.uid || friend.snsid || '';
-    }
-
-    function shouldSendShipDrop(box) {
-        try {
-            if (!box || box.isGuild) return false;
-            const som = uw.GF?.shipOrderModel;
-            if (!som || som.IsNewCash3Full) return false;
-            const dropObj = som.shipordersExtra?.drop?.do;
-            if (!dropObj || Number(dropObj.limit || 0) <= 0) return false;
-            if (typeof som.getTarget === 'function' && box?.raw?.productDegree !== undefined) {
-                const rate = Number(som.getTarget(box.raw.productDegree) || 0);
-                const rnd = uw.App?.RandomUtils?.limitInteger
-                    ? uw.App.RandomUtils.limitInteger(1, 100)
-                    : (Math.floor(Math.random() * 100) + 1);
-                return rnd < rate;
-            }
-            return false;
-        } catch (e) {
-            return false;
-        }
-    }
-
-    async function flushNativeSaveQueue(timeoutMs = 10000) {
-        const lm = uw.GF?.loginModel;
-        const sceneWaitStart = Date.now();
-        while (lm?.isChangeSceneing) {
-            if (Date.now() - sceneWaitStart > 3500) {
-                return { ok: false, reason: 'changing_scene', message: 'اللعبة تنتقل بين المزارع حالياً — انتظر لحظة' };
-            }
-            await new Promise(r => setTimeout(r, 60));
-        }
-
-        const nu = uw.NetUtils;
-        const nm = nu?.netManager;
-        if (!nu || !nm) {
-            return { ok: false, reason: 'no_net', message: 'محرك الشبكة غير جاهز بعد' };
-        }
-        if (nu.sendable === false) {
-            return { ok: false, reason: 'not_sendable', message: 'طابور الحفظ متوقف مؤقتاً — انتظر انتهاء العملية الحالية' };
-        }
-
-        const getList = () => (Array.isArray(nm._batchList) ? nm._batchList : []);
-        const hasFailed = () => getList().some(b => b && b.state === 4);
-        if (hasFailed()) {
-            return { ok: false, reason: 'batch_failed', message: 'طابور حفظ اللعبة متوقف بسبب خطأ سابق — يُرجى تحديث الصفحة لتجنب فصل الحساب' };
-        }
-
-        const getActive = () => getList().filter(b => b && b.state !== 3 && (b.cmdLen > 0 || b.state === 1 || b.state === 2));
-        if (getActive().length === 0) return { ok: true };
-
-        // تفريغ أي أوامر مزرعة/مبانٍ معلّقة في curBatch أولاً قبل إرسال طلب الشاحنة حتى لا تختلط في نفس الدفعة
-        const hasEnqueueCmds = getList().some(b => b && b.state === 0 && b.cmdLen > 0);
-        if (hasEnqueueCmds && typeof nu.flush === 'function') {
-            try {
-                nu.flush(() => {});
-            } catch (e) {
-                return { ok: false, reason: 'flush_error', message: 'تعذر تفريغ طابور الحفظ' };
-            }
-        }
-
-        const start = Date.now();
-        while (Date.now() - start < timeoutMs) {
-            if (lm?.isChangeSceneing) {
-                return { ok: false, reason: 'changing_scene', message: 'تغير المشهد أثناء حفظ عمليات المزرعة' };
-            }
-            if (hasFailed()) {
-                return { ok: false, reason: 'batch_failed', message: 'فشل حفظ عمليات المزرعة السابقة على الخادم' };
-            }
-            if (getActive().length === 0) {
-                return { ok: true };
-            }
-            await new Promise(r => setTimeout(r, 40));
-        }
-        return { ok: false, reason: 'timeout', message: 'انتهت مهلة انتظار حفظ عمليات المزرعة السابقة' };
+    // -------------------------------------------------------------------------
+    // Help Crate Dispatch (Exact ShipOrderController / GuildController Protocol)
+    // -------------------------------------------------------------------------
+    let _shipDispatchQueue = Promise.resolve();
+    function enqueueShipDispatch(fn) {
+        const next = _shipDispatchQueue.then(() => fn(), () => fn());
+        _shipDispatchQueue = next.then(
+            () => new Promise(r => setTimeout(r, 150)),
+            () => new Promise(r => setTimeout(r, 150))
+        );
+        return next;
     }
 
     function extractServerFailure(res) {
@@ -16093,20 +13692,14 @@ SF.modules.register(new SF.EventsListModule());
             if (obj.error || obj.login_error || obj.update_error || obj.retrieve_error || obj.handler_error || obj.block_error) {
                 return String(obj.error || obj.login_error || obj.update_error || obj.handler_error || obj.block_error || 'خطأ من الخادم');
             }
-            if (obj.message && typeof obj.message === 'string' && obj.message !== 'ok') {
-                return String(obj.message);
-            }
-            if (obj.status !== undefined && (obj.status === 0 || obj.status === false)) {
-                return String(obj.msg || obj.message || 'رفض الخادم تنفيذ الطلب');
-            }
-            if (obj.ret !== undefined && Number(obj.ret) < 0) {
-                return String(obj.msg || 'فشل التنفيذ');
-            }
+            if (obj.message && typeof obj.message === 'string' && obj.message !== 'ok') return String(obj.message);
+            if (obj.status !== undefined && (obj.status === 0 || obj.status === false)) return String(obj.msg || obj.message || 'رفض الخادم تنفيذ الطلب');
+            if (obj.ret !== undefined && Number(obj.ret) < 0) return String(obj.msg || 'فشل التنفيذ');
             return null;
         };
         if (Array.isArray(res)) {
-            for (const item of res) {
-                const err = checkObj(item) || checkObj(item?.needResponse?.data);
+            for (let i = 0; i < res.length; i++) {
+                const err = checkObj(res[i]) || checkObj(res[i]?.needResponse?.data);
                 if (err) return err;
             }
             return null;
@@ -16114,16 +13707,9 @@ SF.modules.register(new SF.EventsListModule());
         return checkObj(res) || checkObj(res?.data) || null;
     }
 
-    let __sfShipDispatchQueue = Promise.resolve();
-    function enqueueShipDispatch(fn) {
-        const nextRun = __sfShipDispatchQueue.then(() => fn(), () => fn());
-        __sfShipDispatchQueue = nextRun.then(() => new Promise(r => setTimeout(r, 180)), () => new Promise(r => setTimeout(r, 180)));
-        return nextRun;
-    }
-
     async function dispatchShipOrderRequest(cmd, reqData) {
-        const NetUtils = uw.NetUtils;
-        if (!NetUtils) return { __httpFail: 'محرك الشبكة غير متاح' };
+        const net = uw.NetUtils;
+        if (!net) return { __httpFail: 'محرك الشبكة غير متاح' };
         const mc = uw.App?.MessageCenter;
         const batchUrl = uw.HttpConst?.BATCH || 'execute_batch.save_data';
 
@@ -16146,25 +13732,18 @@ SF.modules.register(new SF.EventsListModule());
             successListener = (url, data, sent) => {
                 try {
                     if (url !== batchUrl) return;
-                    const queueArr = Array.isArray(sent?.queue) ? sent.queue : [];
+                    const qArr = Array.isArray(sent?.queue) ? sent.queue : [];
                     const matches = expectedChannel
-                        ? queueArr.some(q => q?.data?.needResponse === expectedChannel)
-                        : queueArr.some(q => q?.method === expectedMethod);
+                        ? qArr.some(q => q?.data?.needResponse === expectedChannel)
+                        : qArr.some(q => q?.method === expectedMethod);
                     if (!matches) return;
-
                     const objs = Array.isArray(data?.objects_to_update) ? data.objects_to_update : [];
-                    for (const item of objs) {
+                    for (let i = 0; i < objs.length; i++) {
+                        const item = objs[i];
                         if (!item || typeof item !== 'object') continue;
-                        const itemCh = item.needResponse?.channel;
-                        if (!expectedChannel || itemCh === expectedChannel || objs.length === 1) {
-                            if (item.error) {
-                                batchItemError = String(item.error);
-                                return;
-                            }
-                            if (item.message && item.message !== 'ok') {
-                                batchItemError = String(item.message);
-                                return;
-                            }
+                        if (!expectedChannel || item.needResponse?.channel === expectedChannel || objs.length === 1) {
+                            if (item.error) { batchItemError = String(item.error); return; }
+                            if (item.message && item.message !== 'ok') { batchItemError = String(item.message); return; }
                         }
                     }
                 } catch (e) {}
@@ -16173,12 +13752,10 @@ SF.modules.register(new SF.EventsListModule());
         }
 
         const reqPromise = (async () => {
-            if (typeof NetUtils.request === 'function') {
-                return await NetUtils.request(cmd, reqData);
-            }
-            await NetUtils.enqueue(cmd, reqData);
+            if (typeof net.request === 'function') return await net.request(cmd, reqData);
+            net.enqueue(cmd, reqData);
             return await new Promise(resolve => {
-                NetUtils.flush(resp => resolve(resp?.data?.objects_to_update || resp?.data || 'rq_error'), uw);
+                net.flush(resp => resolve(resp?.data?.objects_to_update || resp?.data || 'rq_error'), uw);
             });
         })();
 
@@ -16187,11 +13764,11 @@ SF.modules.register(new SF.EventsListModule());
                 failListener = (url, sent, resp) => {
                     try {
                         if (url !== batchUrl) return;
-                        const queueArr = Array.isArray(sent?.queue) ? sent.queue : [];
+                        const qArr = Array.isArray(sent?.queue) ? sent.queue : [];
                         const matches = expectedChannel
-                            ? queueArr.some(q => q?.data?.needResponse === expectedChannel)
-                            : queueArr.some(q => q?.method === expectedMethod);
-                        if (!matches && queueArr.length > 0) return;
+                            ? qArr.some(q => q?.data?.needResponse === expectedChannel)
+                            : qArr.some(q => q?.method === expectedMethod);
+                        if (!matches && qArr.length > 0) return;
                         const d = resp?.data || {};
                         const msg = d.login_error
                             ? 'تم انتهاء الجلسة (login_error)'
@@ -16205,92 +13782,88 @@ SF.modules.register(new SF.EventsListModule());
             }
         });
 
-        const timeoutPromise = new Promise(resolve => setTimeout(() => resolve({ __httpFail: 'انتهت مهلة الاتصال بالخادم' }), 18000));
+        const timeoutPromise = new Promise(resolve =>
+            setTimeout(() => resolve({ __httpFail: 'انتهت مهلة الاتصال بالخادم' }), 18000)
+        );
 
         try {
             const result = await Promise.race([reqPromise, failPromise, timeoutPromise]);
-            if (batchItemError) {
-                return { __httpFail: batchItemError };
-            }
-            return result;
+            return batchItemError ? { __httpFail: batchItemError } : result;
         } finally {
             try {
-                if (successListener && mc && typeof mc.removeListener === 'function') {
-                    mc.removeListener('HTTP_SUCCESS', successListener, uw);
-                }
-                if (failListener && mc && typeof mc.removeListener === 'function') {
-                    mc.removeListener('HTTP_FAIL', failListener, uw);
-                }
+                if (successListener && mc?.removeListener) mc.removeListener('HTTP_SUCCESS', successListener, uw);
+                if (failListener && mc?.removeListener) mc.removeListener('HTTP_FAIL', failListener, uw);
             } catch (e) {}
         }
     }
 
-    async function sendHelp(friend, box, btnElement, rowElement, groupElement) {
-        // حماية تامة من تكرار النقر
-        if (box._isSending) return;
+    function shouldSendShipDrop(box) {
+        try {
+            if (!box || box.isGuild) return false;
+            const som = uw.GF?.shipOrderModel;
+            if (!som || som.IsNewCash3Full) return false;
+            const dropObj = som.shipordersExtra?.drop?.do;
+            if (!dropObj || Number(dropObj.limit || 0) <= 0) return false;
+            if (typeof som.getTarget === 'function' && box?.raw?.productDegree !== undefined) {
+                const rate = Number(som.getTarget(box.raw.productDegree) || 0);
+                const rnd = uw.App?.RandomUtils?.limitInteger
+                    ? uw.App.RandomUtils.limitInteger(1, 100)
+                    : (Math.floor(Math.random() * 100) + 1);
+                return rnd < rate;
+            }
+            return false;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    async function sendHelp(friend, box, btnEl, rowEl) {
+        if (!friend || !box || box._isSending) return;
         box._isSending = true;
 
         const resetBtn = () => {
             box._isSending = false;
-            if (btnElement) {
-                btnElement.disabled = false;
-                btnElement.textContent = '🛻 ارسل';
-                btnElement.style.background = '';
-                btnElement.style.color = '';
+            if (btnEl) {
+                btnEl.disabled = (box.have < box.qty);
+                delete btnEl.dataset.sending;
+                setElText(btnEl, '🛻 ارسل');
             }
-            if (rowElement) {
-                rowElement.style.backgroundColor = '';
-                rowElement.style.pointerEvents = '';
-            }
+            if (rowEl) rowEl.classList.remove('is-sending');
         };
 
         if (!uw.NetUtils || !uw.GF?.loginModel) {
             box._isSending = false;
             return;
         }
-
-        const quickDailyHelp = Math.max(0, 15 - (uw.GF?.loginModel?.AppData?.shipordershelptimes || 0));
-        if (!box.isGuild && quickDailyHelp <= 0) {
-            showToast("لقد استهلكت جميع المساعدات المسموحة لك اليوم (15/15)", "error");
+        if (!box.isGuild && getDailyHelpRemaining() <= 0) {
+            showToast('لقد استهلكت جميع المساعدات المسموحة لك اليوم (15/15)', 'error');
             box._isSending = false;
             return;
         }
-
         if (box.isGuild && !box.guildNoticeId) {
-            showToast("⚠️ تعذر إرسال مساعدة الاتحاد: معرف إشعار الاتحاد (guildNoticeId) غير متوفر.", "error");
+            showToast('⚠️ تعذر إرسال مساعدة الاتحاد: معرف الإشعار غير متوفر', 'error');
             box._isSending = false;
             return;
         }
 
-        // تعطيل الزر فقط لحين رد السيرفر — لا نخصم أي عدادات ولا نحذف الصف قبل التأكيد الفعلي
-        if (btnElement) {
-            btnElement.disabled = true;
-            btnElement.textContent = '⏳ إرسال...';
-            btnElement.style.background = '#757575';
-            btnElement.style.color = '#ffffff';
+        if (btnEl) {
+            btnEl.disabled = true;
+            btnEl.dataset.sending = '1';
+            setElText(btnEl, '⏳ إرسال...');
         }
-        if (rowElement) {
-            rowElement.style.pointerEvents = 'none';
-        }
+        if (rowEl) rowEl.classList.add('is-sending');
 
         try {
             const outcome = await enqueueShipDispatch(async () => {
-                // 1. تفريغ وانتظار اكتمال طابور الحفظ الأصلي (execute_batch) قبل لمس المخزون أو إرسال المساعدة
-                const queueSync = await flushNativeSaveQueue(10000);
-                if (!queueSync.ok) {
-                    return { error: queueSync.message || 'تعذر مزامنة طابور حفظ اللعبة' };
+                const qSync = await flushNativeSaveQueue(10000);
+                if (!qSync.ok) return { error: qSync.message || 'تعذر مزامنة طابور حفظ اللعبة' };
+
+                if (!box.isGuild && getDailyHelpRemaining() <= 0) {
+                    return { error: 'لقد استهلكت جميع المساعدات المسموحة لك اليوم (15/15)' };
                 }
 
-                // 2. إعادة التحقق من الرصيد اليومي والمخزون الفعلي بعد مزامنة الخادم
-                const lm = uw.GF?.loginModel;
-                const dailyHelp = Math.max(0, 15 - (lm?.AppData?.shipordershelptimes || 0));
-                if (!box.isGuild && dailyHelp <= 0) {
-                    return { error: "لقد استهلكت جميع المساعدات المسموحة لك اليوم (15/15)" };
-                }
-
-                const latestHave = typeof lm?.getStorageQtyById === 'function'
-                    ? Number(lm.getStorageQtyById(box.id) || 0)
-                    : getStock(box.id);
+                invalidateStockMap();
+                const latestHave = getStock(box.id);
                 box.have = latestHave;
                 if (latestHave < box.qty) {
                     return {
@@ -16299,82 +13872,61 @@ SF.modules.register(new SF.EventsListModule());
                     };
                 }
 
-                // 3. تجهيز الطلب المطابق تماماً لتدفق اللعبة الأصلي (ShipOrderController.js / GuildController.js)
-                const HttpConst = uw.HttpConst || {};
+                const hc = uw.HttpConst || {};
                 let cmd;
                 let reqData;
                 let useDrop = false;
 
                 if (box.isGuild) {
                     if (box.fromGuildHelpList) {
-                        cmd = HttpConst.GUILD_CAR_ORDER_HELP || 'Guild/CarOrder/Help.save_data';
-                        reqData = {
-                            noticeId: box.guildNoticeId,
-                            index: 0
-                        };
+                        cmd = hc.GUILD_CAR_ORDER_HELP || 'Guild/CarOrder/Help.save_data';
+                        reqData = { noticeId: box.guildNoticeId, index: 0 };
                     } else {
-                        cmd = HttpConst.SHIP_ORDER_FINISH_BY_GUILD || 'Guild/CarOrder/Help.Guild/CarOrder/Help';
-                        reqData = {
-                            noticeId: box.guildNoticeId,
-                            index: Number(box.idx || 0)
-                        };
+                        cmd = hc.SHIP_ORDER_FINISH_BY_GUILD || 'Guild/CarOrder/Help.Guild/CarOrder/Help';
+                        reqData = { noticeId: box.guildNoticeId, index: Number(box.idx || 0) };
                     }
                 } else {
-                    const friendGameId = resolveFriendGameId(friend);
-                    if (!friendGameId) {
-                        return { error: 'تعذر تحديد معرف الصديق لإرسال المساعدة' };
-                    }
+                    const friendServerId = resolveFriendServerId(friend);
+                    if (!friendServerId) return { error: 'تعذر تحديد معرف الصديق' };
                     useDrop = shouldSendShipDrop(box);
-                    cmd = HttpConst.SHIP_ORDER_FINISH || 'finish_shiporder_story.finish_shiporder_story';
+                    cmd = hc.SHIP_ORDER_FINISH || 'finish_shiporder_story.finish_shiporder_story';
                     reqData = {
                         index: Number(box.idx),
-                        friendid: friendGameId,
+                        friendid: friendServerId,
                         isDoubleDrop: false,
                         rc: false
                     };
                     if (useDrop) reqData.drop = true;
                 }
 
-                // 4. إرسال الطلب وانتظار تأكيد السيرفر قبل أي خصم محلي للمخزون
                 const res = await dispatchShipOrderRequest(cmd, reqData);
-                console.log('[SupremeFarm AUTO MAX] نتيجة إرسال المساعدة:', cmd, reqData, res);
-
                 const serverErr = extractServerFailure(res);
-                if (serverErr) {
-                    return { error: "تعذر إغلاق الصندوق: " + serverErr };
-                }
-
+                if (serverErr) return { error: 'تعذر إغلاق الصندوق: ' + serverErr };
                 return { ok: true, latestHave, useDrop };
             });
 
             if (!outcome || !outcome.ok) {
-                showToast("❌ " + (outcome?.error || "تعذر إرسال المساعدة"), "error");
+                showToast('❌ ' + (outcome?.error || 'تعذر إرسال المساعدة'), 'error');
                 resetBtn();
-                if (outcome?.rerender) renderList();
+                if (outcome?.rerender) updateExistingBoxCounts();
                 return;
             }
 
-            const { latestHave, useDrop } = outcome;
-
-            // 5. الآن فقط بعد تأكيد السيرفر: تطبيق نفس تحديثات ShipOrderModel / GuildController الأصلية
+            const { useDrop } = outcome;
             const lm = uw.GF?.loginModel;
-            if (useDrop && uw.GF?.shipOrderModel?.shipordersExtra?.drop?.do) {
-                uw.GF.shipOrderModel.shipordersExtra.drop.do.limit = Math.max(0, Number(uw.GF.shipOrderModel.shipordersExtra.drop.do.limit || 0) - 1);
-            }
 
+            if (useDrop && uw.GF?.shipOrderModel?.shipordersExtra?.drop?.do) {
+                const doDrop = uw.GF.shipOrderModel.shipordersExtra.drop.do;
+                doDrop.limit = Math.max(0, Number(doDrop.limit || 0) - 1);
+            }
             if (!box.isGuild && lm?.AppData) {
                 lm.AppData.shipordershelptimes = (lm.AppData.shipordershelptimes || 0) + 1;
             }
-            const updatedDaily = Math.max(0, 15 - (lm?.AppData?.shipordershelptimes || 0));
-            const powerBtn = document.getElementById('CB_power');
-            if (powerBtn) powerBtn.textContent = updatedDaily + " / 15";
+            setElText(document.getElementById('CB_power'), `${getDailyHelpRemaining()} / ${DAILY_HELP_MAX}`);
 
             try {
-                if (typeof lm?.useStorageItem === 'function') {
-                    lm.useStorageItem(box.id, box.qty);
-                } else if (typeof lm?.addStorage === 'function') {
-                    lm.addStorage(box.id, -box.qty);
-                }
+                if (typeof lm?.useStorageItem === 'function') lm.useStorageItem(box.id, box.qty);
+                else if (typeof lm?.addStorage === 'function') lm.addStorage(box.id, -box.qty);
             } catch (e) {}
 
             try {
@@ -16386,16 +13938,13 @@ SF.modules.register(new SF.EventsListModule());
                     if (rawCoins > 0 && tt.Coins !== undefined) rewards.push({ type: tt.Coins, num: rawCoins });
                     if (rawExp > 0 && tt.Exp !== undefined) rewards.push({ type: tt.Exp, num: rawExp });
                     if (tt.OrderPoints !== undefined) {
-                        const somCfg = uw.ShipOrderModel?.Config || {};
-                        const pts = box.isGuild ? (somCfg.order_points || 1) : (somCfg.friend_order_points || 2);
-                        rewards.push({ type: tt.OrderPoints, num: pts });
+                        const cfg = uw.ShipOrderModel?.Config || {};
+                        rewards.push({ type: tt.OrderPoints, num: box.isGuild ? (cfg.order_points || 1) : (cfg.friend_order_points || 2) });
                     }
                     if (box.isGuild && Number(box.raw?.adventurePoints || 0) > 0 && tt.AdventurePoints !== undefined) {
                         rewards.push({ type: tt.AdventurePoints, num: Number(box.raw.adventurePoints) });
                     }
-                    if (useDrop && tt.GreenVoucher !== undefined) {
-                        rewards.push({ type: tt.GreenVoucher, num: 1 });
-                    }
+                    if (useDrop && tt.GreenVoucher !== undefined) rewards.push({ type: tt.GreenVoucher, num: 1 });
                     if (rewards.length > 0) lm.addTreasureByArr(rewards);
                 }
             } catch (e) {}
@@ -16407,7 +13956,6 @@ SF.modules.register(new SF.EventsListModule());
                     if (selfId) box.raw.friendid = selfId;
                 }
             }
-
             if (box.isGuild) {
                 try {
                     const gd = uw.GF?.guildController?.model?.guildData;
@@ -16418,413 +13966,1354 @@ SF.modules.register(new SF.EventsListModule());
 
             try {
                 const sov = uw.GF?.shipOrderController?.shipOrderView;
-                if (sov && typeof sov.isShow === 'function' && sov.isShow() && typeof sov.updateView === 'function') {
-                    sov.updateView();
-                }
+                if (sov?.isShow?.() && typeof sov.updateView === 'function') sov.updateView();
                 uw.GF?.shipOrderController?.updateState?.();
             } catch (e) {}
 
-            box.have = Math.max(0, latestHave - box.qty);
             state.sessionHelped++;
-            localStorage.setItem("cb_session_boxes", state.sessionHelped);
-            const footVal = document.getElementById("CB_FOOT_VAL");
-            if (footVal) footVal.textContent = String(state.sessionHelped);
+            writeStorageValue(STORAGE_KEYS.SESSION_BOXES, state.sessionHelped);
+            setElText(document.getElementById('CB_FOOT_VAL'), state.sessionHelped);
 
-            const selfUid = getSelfUid();
+            const selfUid = canonicalUid(getSelfUid()) || 'self';
             const cOwner = canonicalUid(friend.uid);
-            const cHelper = canonicalUid(selfUid || 'self');
-            _recentlyHelped.set(String(friend.uid) + ':' + box.idx, Date.now());
+            _recentlyHelped.set(`${cOwner}:${box.idx}`, Date.now());
             if (box.isGuild && box.guildNoticeId) {
-                _recentlyHelped.set(cOwner + ':guild:' + box.guildNoticeId, Date.now());
+                _recentlyHelped.set(`${cOwner}:guild:${box.guildNoticeId}`, Date.now());
                 const hl = uw.GF?.guildController?.model?.helpList;
                 if (Array.isArray(hl)) {
-                    const matchNotice = hl.find(h => h && String(h.id) === String(box.guildNoticeId));
-                    if (matchNotice) matchNotice.finish = 1;
+                    const match = hl.find(h => h && String(h.id) === String(box.guildNoticeId));
+                    if (match) match.finish = 1;
                 }
             }
+
             recordBoxClosure({
-                helperUid: cHelper,
-                helperName: selfUid ? resolvePlayerName(selfUid) : 'أنت',
+                helperUid: selfUid,
+                helperName: selfUid !== 'self' ? resolvePlayerName(selfUid) : 'أنت',
                 ownerUid: cOwner,
                 ownerName: friend.name,
                 itemId: box.id,
                 itemName: box.name,
                 qty: box.qty,
                 ts: Date.now(),
-                dedupKey: `${cOwner}:${Number(box.truckTime || 0)}:${box.idx}:${box.id}:${cHelper}`,
+                dedupKey: `${cOwner}:${Number(box.truckTime || 0)}:${box.idx}:${box.id}:${selfUid}`,
                 isGuild: box.isGuild
             });
-            friend.boxes = friend.boxes.filter(b => !(
-                b.idx === box.idx &&
-                Boolean(b.isGuild) === Boolean(box.isGuild) &&
-                (!box.isGuild || String(b.guildNoticeId || '') === String(box.guildNoticeId || ''))
-            ));
-            if (groupElement) {
-                const countEl = groupElement.querySelector('.cb-g-count');
-                if (countEl) countEl.textContent = `${friend.boxes.length} 📦`;
+
+            const entry = state.friendsByUid.get(cOwner);
+            if (entry) {
+                entry.boxes = entry.boxes.filter(b => !(
+                    Number(b.idx) === Number(box.idx) &&
+                    Boolean(b.isGuild) === Boolean(box.isGuild) &&
+                    (!box.isGuild || String(b.guildNoticeId || '') === String(box.guildNoticeId || ''))
+                ));
             }
-            if (friend.boxes.length === 0 && !friend.needsFetch) {
-                state.friendsData = state.friendsData.filter(f => f.uid !== friend.uid);
-            }
+
+            invalidateStockMap();
+            rebuildFriendsArray();
+            updateExistingBoxCounts({ skipDom: true });
             updateLiveCounters();
-            if (state.isOpen && (!rowElement || !rowElement.closest('#CB_LST'))) {
-                renderList();
-            }
+            if (state.isOpen && state.activeTab !== 'log') renderList();
             closeSearchViewIfAuto();
-
-            if (rowElement) {
-                rowElement.style.transition = 'all 0.35s ease';
-                rowElement.style.backgroundColor = 'rgba(16, 185, 129, 0.28)';
-                setTimeout(() => {
-                    rowElement.style.opacity = '0';
-                    rowElement.style.maxHeight = '0';
-                    rowElement.style.minHeight = '0';
-                    rowElement.style.padding = '0 10px';
-                    rowElement.style.margin = '0';
-                    rowElement.style.overflow = 'hidden';
-                    setTimeout(() => {
-                        rowElement.remove();
-                        if (friend.boxes.length === 0 && groupElement) {
-                            groupElement.style.transition = 'all 0.3s ease';
-                            groupElement.style.opacity = '0';
-                            groupElement.style.maxHeight = '0';
-                            groupElement.style.margin = '0';
-                            groupElement.style.overflow = 'hidden';
-                            setTimeout(() => groupElement.remove(), 300);
-                        }
-                    }, 350);
-                }, 200);
-            }
-
-            showToast("✅ تم إرسال: " + box.name + " وإغلاق الصندوق لدى " + friend.name, "success");
-
+            showToast(`✅ تم إرسال: ${box.name} وإغلاق الصندوق لدى ${friend.name}`, 'success');
         } catch (err) {
-            console.error('[SupremeFarm AUTO MAX] خطأ أثناء إرسال المساعدة:', err);
-            showToast("❌ حدث خطأ أثناء إرسال المساعدة — لم يتم خصم شيء", "error");
+            showToast('❌ حدث خطأ أثناء إرسال المساعدة — لم يتم خصم شيء', 'error');
             resetBtn();
         }
     }
 
-    function updateLiveCounters() {
-        let totalOpenBoxes = 0;
-        let totalAvailableToFill = 0;
-        let pendingFriends = 0;
-        state.friendsData.forEach(friend => {
-            const boxes = friend.boxes || [];
-            if (friend.needsFetch && boxes.length === 0) pendingFriends++;
-            boxes.forEach(box => {
-                totalOpenBoxes++;
-                if (box.have >= box.qty) totalAvailableToFill++;
-            });
-        });
-        const liveCnt = document.getElementById('CB_LIVE_COUNT');
-        if (liveCnt) {
-            const nextLive = pendingFriends > 0 && totalOpenBoxes === 0
-                ? `🛻 طلبات: ${pendingFriends} | متاح: ${totalAvailableToFill}`
-                : `📦 الصناديق: ${totalOpenBoxes} | متاح: ${totalAvailableToFill}`;
-            if (liveCnt.textContent !== nextLive) liveCnt.textContent = nextLive;
-        }
-        const tabFill = document.getElementById('CB_TAB_FILL');
-        if (tabFill) {
-            const nextFill = totalAvailableToFill > 0 ? `✅ صندوق متاح (${totalAvailableToFill})` : '✅ صندوق متاح';
-            if (tabFill.textContent !== nextFill) tabFill.textContent = nextFill;
-        }
-        updateLauncherBadge();
-        return { totalOpenBoxes, totalAvailableToFill, pendingFriends };
+    // -------------------------------------------------------------------------
+    // Item Source Finder & Auto-Close Search Integration
+    // -------------------------------------------------------------------------
+    function ensureInfoFromCloseHook() {
+        try {
+            const cls = uw.InfoFromView || uw.GF?.infoController?.infoFromView?.constructor;
+            const proto = cls?.prototype;
+            if (!proto || typeof proto.onSelectChange !== 'function' || proto.__sfAutoCloseHooked) return;
+            const orig = proto.onSelectChange;
+            proto.onSelectChange = function () {
+                if (isAutoCloseSearchEnabled()) return orig.apply(this, arguments);
+                const origCloseAll = this.closeAll;
+                this.closeAll = function () {};
+                try { return orig.apply(this, arguments); } finally { this.closeAll = origCloseAll; }
+            };
+            proto.__sfAutoCloseHooked = true;
+        } catch (e) {}
     }
 
-    function getBoxKey(friend, box) {
-        return `box:${friend.uid}:${box.idx}${box.isGuild ? ':g:' + (box.guildNoticeId || 0) : ''}`;
+    function closeSearchViewIfAuto() {
+        if (!isAutoCloseSearchEnabled()) return;
+        try {
+            if (typeof uw.GF?.infoController?.onCLoseFrom === 'function') uw.GF.infoController.onCLoseFrom();
+            else if (uw.App?.ViewManager?.close && uw.ViewConst?.InfoFrom !== undefined) uw.App.ViewManager.close(uw.ViewConst.InfoFrom);
+        } catch (e) {}
+    }
+
+    function searchOrCopyItem(itemId, itemName) {
+        ensureInfoFromCloseHook();
+        try {
+            if (navigator.clipboard?.writeText && itemName) navigator.clipboard.writeText(itemName);
+        } catch (e) {}
+        try {
+            const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+            if (finder && typeof finder.locateItemSource === 'function' && finder.locateItemSource(itemId, itemName)) {
+                return;
+            }
+        } catch (e) {}
+        try {
+            const GF = uw.GF;
+            if (GF?.infoController?.onShowFrom) GF.infoController.onShowFrom(itemId);
+            else if (GF?.infoController?.onShowInfo) GF.infoController.onShowInfo(itemId);
+            else if (GF?.farmController?.zoom) GF.farmController.zoom(itemId);
+        } catch (e) {}
+        showToast('🔍 توجيه لمبنى الإنتاج: ' + (itemName || itemId), 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // Audio & Notification Pills (Article 4 GPU-Lightweight)
+    // -------------------------------------------------------------------------
+    function playBoxChime(kind) {
+        try {
+            const Ctx = uw.AudioContext || uw.webkitAudioContext || window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!_audioCtx) _audioCtx = new Ctx();
+            if (_audioCtx.state === 'suspended' && typeof _audioCtx.resume === 'function') {
+                _audioCtx.resume().catch(() => {});
+            }
+            const now = _audioCtx.currentTime;
+            const notes = kind === 'open' ? [523.25, 659.25, 783.99, 1046.5] : [440, 369.99, 293.66];
+            const wave = kind === 'open' ? 'sine' : 'triangle';
+            const step = kind === 'open' ? 0.085 : 0.11;
+            for (let i = 0; i < notes.length; i++) {
+                const osc = _audioCtx.createOscillator();
+                const gain = _audioCtx.createGain();
+                osc.type = wave;
+                osc.frequency.setValueAtTime(notes[i], now + i * step);
+                gain.gain.setValueAtTime(0.001, now + i * step);
+                gain.gain.exponentialRampToValueAtTime(0.14, now + i * step + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + i * step + 0.24);
+                osc.connect(gain);
+                gain.connect(_audioCtx.destination);
+                osc.start(now + i * step);
+                osc.stop(now + i * step + 0.26);
+            }
+        } catch (e) {}
+    }
+
+    function notifyBoxChange(kind, message, meta) {
+        try {
+            if (!isNotificationsEnabled()) return;
+            playBoxChime(kind);
+            const parent = document.body || document.documentElement;
+            if (!parent) return;
+
+            let host = document.getElementById('CB_TOP_NOTIFY_HOST');
+            if (!host) {
+                host = document.createElement('div');
+                host.id = 'CB_TOP_NOTIFY_HOST';
+                parent.appendChild(host);
+            }
+
+            const pill = document.createElement('div');
+            pill.className = 'cb-top-pill ' + (kind === 'open' ? 'open' : 'close');
+            const dismiss = () => {
+                if (pill.dataset.dismissed === '1') return;
+                pill.dataset.dismissed = '1';
+                pill.style.opacity = '0';
+                setTimeout(() => pill.remove(), 200);
+            };
+
+            const boxes = Array.isArray(meta?.boxes) ? meta.boxes : [];
+            const friend = meta?.friend || null;
+
+            const head = document.createElement('div');
+            head.className = 'cb-toast-head';
+            if (friend && (friend.snsid || friend.uid)) {
+                const av = document.createElement('img');
+                av.className = 'cb-toast-avatar';
+                av.alt = friend.name || '';
+                head.appendChild(av);
+                attachPlayerAvatar(av, friend, friend.name);
+            }
+            const titleEl = document.createElement('div');
+            titleEl.className = 'cb-toast-title';
+            titleEl.textContent = message;
+            head.appendChild(titleEl);
+
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'cb-toast-close';
+            closeBtn.textContent = '✕';
+            closeBtn.onclick = dismiss;
+            head.appendChild(closeBtn);
+            pill.appendChild(head);
+
+            if (boxes.length > 0) {
+                const itemsWrap = document.createElement('div');
+                itemsWrap.className = 'cb-toast-items' + (boxes.length === 1 ? ' single' : '');
+                for (let i = 0; i < boxes.length; i++) {
+                    const box = boxes[i];
+                    const have = box.have !== undefined ? box.have : getStock(box.id);
+                    const isReady = kind === 'open' && have >= box.qty;
+                    const lack = Math.max(0, box.qty - have);
+
+                    const card = document.createElement('div');
+                    card.className = 'cb-toast-item' + (isReady ? ' ready' : '');
+
+                    const thumb = document.createElement('div');
+                    thumb.className = 'cb-toast-thumb';
+                    const imgEl = document.createElement('img');
+                    imgEl.className = 'cb-toast-item-img';
+                    imgEl.alt = box.name || '';
+                    attachItemImage(imgEl, box.id, box.name);
+                    thumb.appendChild(imgEl);
+
+                    const qtyBadge = document.createElement('span');
+                    qtyBadge.className = 'cb-toast-qty-badge';
+                    qtyBadge.textContent = `×${box.qty}`;
+                    thumb.appendChild(qtyBadge);
+                    card.appendChild(thumb);
+
+                    const metaDiv = document.createElement('div');
+                    metaDiv.className = 'cb-toast-item-meta';
+                    const nEl = document.createElement('div');
+                    nEl.className = 'cb-toast-item-name';
+                    nEl.textContent = box.name || ('مادة #' + box.id);
+                    metaDiv.appendChild(nEl);
+
+                    const subEl = document.createElement('div');
+                    subEl.className = 'cb-toast-item-sub' + (isReady ? ' ready' : '');
+                    subEl.textContent = kind === 'open' ? (isReady ? '✅ جاهز' : `ينقصك ${lack}`) : `×${box.qty}`;
+                    metaDiv.appendChild(subEl);
+
+                    if (isReady && friend) {
+                        const sendBtn = document.createElement('button');
+                        sendBtn.type = 'button';
+                        sendBtn.className = 'cb-toast-send-btn';
+                        sendBtn.textContent = '🛻 ارسل';
+                        sendBtn.onclick = async (ev) => {
+                            ev.stopPropagation();
+                            const liveF = state.friendsByUid.get(canonicalUid(friend.uid)) || friend;
+                            const liveB = (liveF.boxes || []).find(b => Number(b.idx) === Number(box.idx)) || box;
+                            await sendHelp(liveF, liveB, sendBtn, card);
+                            dismiss();
+                        };
+                        metaDiv.appendChild(sendBtn);
+                    }
+                    card.appendChild(metaDiv);
+                    itemsWrap.appendChild(card);
+                }
+                pill.appendChild(itemsWrap);
+            }
+
+            if (kind === 'open') {
+                const footer = document.createElement('div');
+                footer.className = 'cb-toast-footer';
+                const openBtn = document.createElement('button');
+                openBtn.type = 'button';
+                openBtn.className = 'cb-toast-action';
+                openBtn.textContent = '🛻 فتح الطلبات';
+                openBtn.onclick = () => { dismiss(); toggleUI(true); };
+                footer.appendChild(openBtn);
+                pill.appendChild(footer);
+            }
+
+            host.appendChild(pill);
+            while (host.children.length > 3) host.firstChild.remove();
+
+            const ttl = kind === 'open' && boxes.length > 0 ? 5500 : 3500;
+            let timer = setTimeout(dismiss, ttl);
+            pill.onmouseenter = () => clearTimeout(timer);
+            pill.onmouseleave = () => { clearTimeout(timer); timer = setTimeout(dismiss, 1800); };
+        } catch (e) {}
+    }
+
+    // -------------------------------------------------------------------------
+    // GPU-Lightweight CSS Injection (Article 4 Compliant)
+    // -------------------------------------------------------------------------
+    function injectStyles() {
+        if (document.getElementById('CB_STYLES')) return;
+        const style = document.createElement('style');
+        style.id = 'CB_STYLES';
+        style.textContent = `
+            .cb-c, .cb-c * { box-sizing: border-box; }
+            .cb-c {
+                position: fixed;
+                top: 40px;
+                left: 20px;
+                z-index: 1000000;
+                text-align: center;
+                background: #0f172a;
+                width: min(460px, 95vw);
+                max-height: 90vh;
+                height: 86vh;
+                border: 1px solid rgba(56, 189, 248, 0.35);
+                border-radius: 14px;
+                padding: 10px 12px;
+                box-shadow: 0 10px 24px rgba(2, 6, 23, 0.7);
+                font-family: 'Alexandria', 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+                color: #f8fafc;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                user-select: none;
+                direction: rtl;
+            }
+            .ap-exit, .cb-resize-handle {
+                position: absolute;
+                top: 10px;
+                width: 30px;
+                height: 30px;
+                font-size: 13px;
+                font-weight: 700;
+                border-radius: 9px;
+                cursor: pointer;
+                z-index: 10;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                transition: background-color 0.15s ease, border-color 0.15s ease;
+            }
+            .ap-exit {
+                right: 12px;
+                background: rgba(244, 63, 94, 0.16);
+                border: 1px solid rgba(244, 63, 94, 0.4);
+                color: #fda4af;
+            }
+            .ap-exit:hover { background: rgba(244, 63, 94, 0.35); color: #fff; }
+            .cb-resize-handle {
+                left: 12px;
+                background: rgba(56, 189, 248, 0.14);
+                border: 1px solid rgba(56, 189, 248, 0.35);
+                color: #7dd3fc;
+            }
+            .cb-resize-handle:hover { background: rgba(56, 189, 248, 0.28); color: #fff; }
+            .cb-drag {
+                margin: 0 40px 6px 40px;
+                padding: 4px 0 6px 0;
+                cursor: move;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .cb-drag h1 { color: #f8fafc; font-size: 17px; font-weight: 800; margin: 0; }
+            .cb-hr1 { margin: 0 0 8px 0; border: none; border-top: 1px solid rgba(148, 163, 184, 0.18); }
+            .cb-hr2 { margin: 8px 0 6px 0; border: none; border-top: 1px solid rgba(148, 163, 184, 0.18); }
+            #CB_AREA { display: flex; flex-direction: column; overflow: hidden; min-height: 0; flex: 1 1 auto; gap: 7px; }
+            .cb-hub {
+                display: flex;
+                flex-direction: column;
+                gap: 7px;
+                padding: 8px;
+                border-radius: 12px;
+                background: #172133;
+                border: 1px solid rgba(148, 163, 184, 0.18);
+                flex: 0 0 auto;
+            }
+            .cb-tabs {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 6px;
+                padding: 3px;
+                background: #0b1220;
+                border-radius: 10px;
+                border: 1px solid rgba(148, 163, 184, 0.15);
+            }
+            .cb-tab {
+                font-family: inherit;
+                padding: 6px 8px;
+                cursor: pointer;
+                background: transparent;
+                border: 1px solid transparent;
+                border-radius: 8px;
+                font-weight: 700;
+                color: #94a3b8;
+                font-size: 12px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                transition: background-color 0.15s ease, color 0.15s ease;
+            }
+            .cb-tab:hover:not(.active) { color: #e2e8f0; background: #1e293b; }
+            .cb-tab.active {
+                color: #f8fafc;
+                background: #0284c7;
+                border-color: rgba(56, 189, 248, 0.6);
+            }
+            .cb-manual-scan-btn {
+                width: 100%;
+                padding: 9px 14px;
+                border-radius: 10px;
+                border: 1px solid rgba(56, 189, 248, 0.65);
+                background: linear-gradient(135deg, #0284c7, #2563eb);
+                color: #fff;
+                font-family: inherit;
+                font-size: 13px;
+                font-weight: 800;
+                cursor: pointer;
+            }
+            .cb-manual-scan-btn:disabled { opacity: 0.65; cursor: wait; }
+            .cb-search-row { display: flex; align-items: center; width: 100%; gap: 6px; }
+            .cb-search {
+                flex: 1 1 100px;
+                padding: 6px 11px;
+                border-radius: 9px;
+                border: 1px solid rgba(148, 163, 184, 0.25);
+                text-align: right;
+                font-family: inherit;
+                min-width: 60px;
+                font-size: 12px;
+                outline: none;
+                background: #0b1220;
+                color: #f8fafc;
+            }
+            .cb-search:focus { border-color: #38bdf8; }
+            .cbs-btn {
+                padding: 5px 9px;
+                border: 1px solid rgba(148, 163, 184, 0.25);
+                border-radius: 8px;
+                cursor: pointer;
+                font-weight: 700;
+                font-size: 11px;
+                font-family: inherit;
+                white-space: nowrap;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 4px;
+            }
+            .cbs-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+            .cb-btn-blue { background: #1e3a5f; border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; }
+            .cb-btn-green { background: #059669; border-color: rgba(52, 211, 153, 0.55); color: #fff; }
+            .cb-btn-sm { padding: 4px 8px; font-size: 10.5px; }
+            .cb-btn-md { padding: 5px 9px; font-size: 11px; }
+            .cb-power-pill {
+                background: rgba(245, 158, 11, 0.16);
+                border: 1px solid rgba(251, 191, 36, 0.45);
+                color: #fde68a;
+                font-variant-numeric: tabular-nums;
+                direction: ltr;
+            }
+            .cb-status-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+            .cb-toggle-group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+            .cb-pill-toggle {
+                border: 1px solid rgba(148, 163, 184, 0.25);
+                border-radius: 999px;
+                padding: 3px 9px;
+                font-size: 10px;
+                font-weight: 700;
+                cursor: pointer;
+                font-family: inherit;
+                background: #0b1220;
+                color: #94a3b8;
+            }
+            .cb-pill-toggle.is-on { background: rgba(16, 185, 129, 0.2); border-color: rgba(52, 211, 153, 0.5); color: #6ee7b7; }
+            .cb-pill-toggle.is-off { background: rgba(244, 63, 94, 0.14); border-color: rgba(244, 63, 94, 0.4); color: #fda4af; }
+            .cb-stat-pill {
+                font-size: 10.5px;
+                font-weight: 700;
+                color: #cbd5e1;
+                background: #0b1220;
+                border: 1px solid rgba(148, 163, 184, 0.22);
+                border-radius: 999px;
+                padding: 3px 9px;
+                white-space: nowrap;
+            }
+            .cb-list {
+                overscroll-behavior: contain;
+                overflow-y: auto;
+                overflow-x: hidden;
+                border: 1px solid rgba(148, 163, 184, 0.15);
+                padding: 7px;
+                border-radius: 12px;
+                background: #090e1a;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                min-height: 0;
+                flex: 1 1 auto;
+            }
+            .cb-list::-webkit-scrollbar { width: 6px; }
+            .cb-list::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.4); border-radius: 999px; }
+            .cb-group {
+                display: flex;
+                flex-direction: column;
+                background: #172133;
+                border-radius: 12px;
+                border: 1px solid rgba(148, 163, 184, 0.2);
+                overflow: hidden;
+                flex-shrink: 0;
+            }
+            .cb-g-head {
+                display: flex;
+                align-items: center;
+                gap: 9px;
+                padding: 7px 10px;
+                background: #111927;
+                border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+                min-height: 46px;
+            }
+            .cb-avatar {
+                height: 34px;
+                width: 34px;
+                border-radius: 50%;
+                border: 2px solid rgba(56, 189, 248, 0.65);
+                object-fit: cover;
+                flex: 0 0 34px;
+                background: #1e293b;
+            }
+            .cb-avatar-fallback {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                border-radius: 50%;
+                font-weight: 800;
+                color: #f8fafc;
+                border: 1.5px solid rgba(125, 211, 252, 0.55);
+                flex-shrink: 0;
+                text-transform: uppercase;
+            }
+            .cb-avatar-fallback.sm { width: 28px; height: 28px; font-size: 12px; }
+            .cb-avatar-fallback.md { width: 34px; height: 34px; font-size: 14px; border-width: 2px; }
+            .cb-g-name {
+                font-weight: 800;
+                color: #f1f5f9;
+                font-size: 13px;
+                text-align: right;
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .cb-g-count {
+                font-size: 10.5px;
+                font-weight: 800;
+                color: #7dd3fc;
+                background: rgba(14, 165, 233, 0.18);
+                border: 1px solid rgba(56, 189, 248, 0.35);
+                border-radius: 999px;
+                padding: 2px 8px;
+                flex-shrink: 0;
+                direction: ltr;
+            }
+            .cb-boxes { display: flex; flex-direction: column; }
+            .cb-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 7px 10px;
+                gap: 9px;
+                border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+                min-height: 58px;
+                background: rgba(16, 185, 129, 0.1);
+            }
+            .cb-row:last-child { border-bottom: none; }
+            .cb-row.lack { background: rgba(15, 23, 42, 0.45); }
+            .cb-row.is-sending { pointer-events: none; opacity: 0.7; }
+            .cb-img-wrap {
+                width: 44px;
+                height: 44px;
+                flex: 0 0 44px;
+                border-radius: 10px;
+                background: #0b1220;
+                border: 1px solid rgba(148, 163, 184, 0.25);
+                padding: 3px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .cb-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+            .cb-info {
+                flex: 1 1 auto;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                text-align: right;
+                min-width: 0;
+                gap: 3px;
+            }
+            .cb-info .cb-title {
+                font-weight: 800;
+                font-size: 12.5px;
+                cursor: pointer;
+                color: #f8fafc;
+                width: 100%;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .cb-info .cb-title:hover { color: #38bdf8; }
+            .cb-qty-line { font-size: 10.5px; color: #94a3b8; }
+            .cb-qty-line b { color: #f1f5f9; }
+            .cb-status {
+                display: inline-flex;
+                align-items: center;
+                gap: 3px;
+                font-weight: 800;
+                font-size: 10px;
+                padding: 1.5px 7px;
+                border-radius: 999px;
+            }
+            .cb-status-ok { color: #6ee7b7; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(52, 211, 153, 0.45); }
+            .cb-status-err { color: #fda4af; background: rgba(244, 63, 94, 0.15); border: 1px solid rgba(244, 63, 94, 0.35); }
+            .cb-guild-tag {
+                font-size: 9.5px;
+                font-weight: 800;
+                color: #7dd3fc;
+                background: rgba(14, 165, 233, 0.2);
+                border: 1px solid rgba(56, 189, 248, 0.4);
+                border-radius: 6px;
+                padding: 1px 5px;
+                margin-right: 4px;
+            }
+            .cb-actions { display: flex; gap: 4px; flex: 0 0 76px; flex-direction: column; min-width: 76px; }
+            .cb-foot {
+                display: flex;
+                gap: 10px;
+                justify-content: center;
+                align-items: center;
+                cursor: move;
+                padding-top: 2px;
+                flex-shrink: 0;
+            }
+            .cb-foot-s1 { color: #94a3b8; font-size: 10.5px; font-weight: 700; }
+            .cb-foot-s2 { color: rgba(148, 163, 184, 0.35); font-size: 10px; }
+            .cb-foot-s3 { color: #38bdf8; font-size: 10.5px; font-weight: 800; }
+            .cb-empty-msg { text-align: center; padding: 34px 16px; color: #94a3b8; font-weight: 700; font-size: 12.5px; line-height: 1.6; }
+            .cb-fetch-prompt { justify-content: center; cursor: pointer; background: rgba(14, 165, 233, 0.12); color: #7dd3fc; font-weight: 800; font-size: 12px; }
+            .cb-progress-wrap { padding: 7px 10px; border-radius: 10px; background: #111927; border: 1px solid rgba(56, 189, 248, 0.3); text-align: center; }
+            .cb-progress-track { width: 100%; height: 14px; background: #1e293b; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 999px; overflow: hidden; margin-bottom: 4px; position: relative; }
+            .cb-progress-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #0ea5e9, #10b981); border-radius: 999px; }
+            .cb-progress-pct { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; color: #fff; }
+            .cb-progress-lbl { font-size: 11px; color: #cbd5e1; font-weight: 700; }
+            .cb-log-toolbar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 7px 12px;
+                border-radius: 10px;
+                background: #111927;
+                border: 1px solid rgba(148, 163, 184, 0.2);
+                font-size: 11.5px;
+                color: #cbd5e1;
+                font-weight: 700;
+            }
+            .cb-clear-log-btn {
+                background: rgba(239, 68, 68, 0.22);
+                color: #fca5a5;
+                border: 1px solid rgba(248, 113, 113, 0.4);
+                padding: 3px 9px;
+                border-radius: 7px;
+                cursor: pointer;
+                font-size: 11px;
+                font-weight: 700;
+                font-family: inherit;
+            }
+            .cb-log-item {
+                display: grid;
+                grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1.15fr);
+                align-items: center;
+                gap: 8px;
+                padding: 8px 10px;
+                border-radius: 12px;
+                background: #172133;
+                border: 1px solid rgba(148, 163, 184, 0.18);
+                font-size: 11.5px;
+                color: #e2e8f0;
+                flex-shrink: 0;
+            }
+            .cb-log-side { display: flex; align-items: center; gap: 7px; min-width: 0; }
+            .cb-log-owner-side { justify-content: flex-end; text-align: left; }
+            .cb-log-meta { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+            .cb-log-submeta { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+            .cb-log-time {
+                font-size: 10px;
+                font-weight: 700;
+                color: #94a3b8;
+                background: #0b1220;
+                border: 1px solid rgba(148, 163, 184, 0.2);
+                border-radius: 6px;
+                padding: 1px 6px;
+                font-variant-numeric: tabular-nums;
+                direction: ltr;
+            }
+            .cb-log-guild-badge {
+                font-size: 9.5px;
+                font-weight: 800;
+                color: #7dd3fc;
+                background: rgba(14, 165, 233, 0.2);
+                border: 1px solid rgba(56, 189, 248, 0.35);
+                border-radius: 6px;
+                padding: 1px 5px;
+            }
+            .cb-log-avatar {
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                object-fit: cover;
+                border: 1.5px solid rgba(56, 189, 248, 0.48);
+                background: #0f172a;
+                flex-shrink: 0;
+            }
+            .cb-log-item-badge {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                padding: 4px 7px;
+                border-radius: 10px;
+                background: #0b1220;
+                border: 1px solid rgba(56, 189, 248, 0.3);
+                max-width: 165px;
+                min-width: 0;
+            }
+            .cb-log-item-icon { width: 30px; height: 30px; object-fit: contain; flex-shrink: 0; border-radius: 6px; background: #1e293b; padding: 2px; }
+            .cb-log-item-name { color: #38bdf8; font-weight: 800; font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
+            .cb-log-qty-pill {
+                font-size: 10.5px;
+                font-weight: 800;
+                color: #fde68a;
+                background: rgba(245, 158, 11, 0.2);
+                border: 1px solid rgba(251, 191, 36, 0.35);
+                border-radius: 999px;
+                padding: 1px 6px;
+                flex-shrink: 0;
+                direction: ltr;
+            }
+            .cb-log-helper { color: #34d399; font-weight: 800; font-size: 11px; overflow-wrap: anywhere; }
+            .cb-log-owner { color: #fbbf24; font-weight: 800; font-size: 11px; overflow-wrap: anywhere; text-align: left; }
+            .cb-toast-banner {
+                position: fixed;
+                top: 20px;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 9999999;
+                padding: 10px 22px;
+                border-radius: 10px;
+                font-weight: 700;
+                font-family: 'Alexandria', Tahoma, sans-serif;
+                font-size: 13px;
+                color: #fff;
+                pointer-events: none;
+                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+                transition: opacity 0.24s ease;
+            }
+            .cb-toast-banner.is-success { background: #15803d; }
+            .cb-toast-banner.is-error { background: #b91c1c; }
+            #CB_TOP_NOTIFY_HOST {
+                position: fixed;
+                top: 14px;
+                left: 16px;
+                z-index: 2100050;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 7px;
+                width: min(290px, calc(100vw - 32px));
+                pointer-events: none;
+                direction: rtl;
+                font-family: 'Alexandria', Cairo, Tahoma, sans-serif;
+            }
+            .cb-top-pill {
+                pointer-events: auto;
+                width: 100%;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                padding: 7px 9px;
+                border-radius: 12px;
+                color: #f8fafc;
+                font-size: 11.5px;
+                background: #0f172a;
+                border: 1px solid rgba(148, 163, 184, 0.3);
+                box-shadow: 0 8px 20px rgba(2, 6, 23, 0.65);
+                transition: opacity 0.2s ease;
+            }
+            .cb-top-pill.open { border-color: rgba(16, 185, 129, 0.65); }
+            .cb-top-pill.close { border-color: rgba(245, 158, 11, 0.55); }
+            .cb-toast-head { display: flex; align-items: center; gap: 7px; }
+            .cb-toast-avatar { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 1.5px solid rgba(148, 163, 184, 0.45); background: #1e293b; flex-shrink: 0; }
+            .cb-toast-title { flex: 1; min-width: 0; font-weight: 800; font-size: 11.5px; color: #f8fafc; }
+            .cb-toast-close { background: rgba(148, 163, 184, 0.16); border: none; color: #cbd5e1; width: 20px; height: 20px; border-radius: 50%; cursor: pointer; font-size: 10.5px; }
+            .cb-toast-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+            .cb-toast-items.single { grid-template-columns: minmax(0, 1fr); }
+            .cb-toast-item { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 6px; border-radius: 8px; background: #172133; border: 1px solid rgba(148, 163, 184, 0.2); }
+            .cb-toast-item.ready { border-color: rgba(16, 185, 129, 0.45); background: rgba(6, 78, 59, 0.28); }
+            .cb-toast-thumb { position: relative; width: 34px; height: 34px; flex-shrink: 0; border-radius: 7px; background: #1e293b; padding: 2px; display: flex; align-items: center; justify-content: center; }
+            .cb-toast-item-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+            .cb-toast-qty-badge { position: absolute; bottom: -3px; left: -3px; background: #0ea5e9; color: #fff; font-size: 9px; font-weight: 800; padding: 0 4px; border-radius: 999px; direction: ltr; }
+            .cb-toast-item-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+            .cb-toast-item-name { font-size: 10.5px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .cb-toast-item-sub { font-size: 9.5px; font-weight: 700; color: #fca5a5; }
+            .cb-toast-item-sub.ready { color: #34d399; }
+            .cb-toast-send-btn { margin-top: 2px; align-self: flex-start; background: #059669; border: 1px solid rgba(110, 231, 183, 0.45); color: #fff; font-size: 9.5px; font-weight: 800; padding: 2px 7px; border-radius: 6px; cursor: pointer; font-family: inherit; }
+            .cb-toast-footer { display: flex; justify-content: flex-end; }
+            .cb-toast-action { background: #0284c7; border: 1px solid rgba(56, 189, 248, 0.45); color: #fff; font-size: 10.5px; font-weight: 700; padding: 4px 10px; border-radius: 7px; cursor: pointer; font-family: inherit; }
+        `;
+        document.head.appendChild(style);
+    }
+
+    // -------------------------------------------------------------------------
+    // UI Creation, Dragging & Live Counters (Zero Layout Thrashing)
+    // -------------------------------------------------------------------------
+    function updateLiveCounters() {
+        let totalOpen = 0;
+        let totalReady = 0;
+        let pendingFriends = 0;
+
+        for (let i = 0; i < state.friendsData.length; i++) {
+            const f = state.friendsData[i];
+            if (!f) continue;
+            if (f.needsFetch && f.boxes.length === 0) pendingFriends++;
+            for (let j = 0; j < f.boxes.length; j++) {
+                const b = f.boxes[j];
+                totalOpen++;
+                if (b.have >= b.qty) totalReady++;
+            }
+        }
+
+        const badgeCount = totalReady > 0 ? totalReady : (totalOpen + pendingFriends);
+        const titleText = totalReady > 0
+            ? `🛻 طلبات التسوق | جاهز للإرسال: ${totalReady} / مفتوح: ${totalOpen}`
+            : (totalOpen > 0
+                ? `🛻 طلبات التسوق | صناديق مفتوحة: ${totalOpen}`
+                : (pendingFriends > 0
+                    ? `🛻 طلبات التسوق | أصدقاء يطلبون مساعدة: ${pendingFriends}`
+                    : '🛻 طلبات التسوق - شاحنات الأصدقاء'));
+
+        try {
+            const ui = window.SF?.ui || uw.SF?.ui;
+            if (ui && typeof ui.updateExternalBadge === 'function') {
+                ui.updateExternalBadge('truck', badgeCount, totalReady > 0, false, titleText);
+            }
+        } catch (e) {}
+
+        const livePill = document.getElementById('CB_LIVE_COUNT');
+        if (livePill) {
+            const txt = pendingFriends > 0 && totalOpen === 0
+                ? `🛻 أصدقاء يطلبون مساعدة: ${pendingFriends}`
+                : `📦 الصناديق: ${totalOpen} | متاح: ${totalReady}`;
+            setElText(livePill, txt);
+        }
+    }
+
+    function updateExistingBoxCounts(opts = {}) {
+        try {
+            getOwnedStockMap();
+            let changed = false;
+            let flipped = false;
+            const changedItems = new Map();
+
+            for (let i = 0; i < state.friendsData.length; i++) {
+                const f = state.friendsData[i];
+                for (let j = 0; j < f.boxes.length; j++) {
+                    const box = f.boxes[j];
+                    const latest = getStock(box.id);
+                    if (latest !== box.have) {
+                        if ((box.have >= box.qty) !== (latest >= box.qty)) flipped = true;
+                        box.have = latest;
+                        changed = true;
+                        changedItems.set(String(box.id), latest);
+                    }
+                }
+            }
+
+            setElText(document.getElementById('CB_power'), `${getDailyHelpRemaining()} / ${DAILY_HELP_MAX}`);
+            if (!changed) return;
+            if (!opts.skipCounters) updateLiveCounters();
+            if (opts.skipDom || !state.isOpen) return;
+
+            if (state.activeTab === 'fillable' && flipped) {
+                renderList();
+                return;
+            }
+            const container = document.getElementById('CB_LST');
+            if (!container) return;
+            changedItems.forEach((latestHave, itemId) => {
+                container.querySelectorAll(`.cb-row[data-item-id="${itemId}"]`).forEach(rowEl => {
+                    const qty = Number(rowEl.dataset.qty || 0);
+                    const isEnough = latestHave >= qty;
+                    rowEl.classList.toggle('lack', !isEnough);
+                    setElText(rowEl.querySelector('.cb-have-val'), latestHave);
+                    const statusEl = rowEl.querySelector('.cb-status');
+                    if (statusEl) {
+                        statusEl.className = 'cb-status ' + (isEnough ? 'cb-status-ok' : 'cb-status-err');
+                        setElText(statusEl, isEnough ? '✅ جاهز' : `❌ ينقصك: ${qty - latestHave}`);
+                    }
+                    const sendBtn = rowEl.querySelector('.btn-action-send');
+                    if (sendBtn && !sendBtn.dataset.sending) sendBtn.disabled = !isEnough;
+                });
+            });
+        } catch (e) {}
+    }
+
+    function updateStorageCounts() {
+        invalidateStockMap();
+        updateExistingBoxCounts();
+        showToast('تم تحديث كميات الحظيرة والمخزون', 'success');
+    }
+
+    function makeDraggable(modal, handle) {
+        if (!modal || !handle) return;
+        let dragging = false;
+        let startX = 0, startY = 0, initLeft = 0, initTop = 0, maxLeft = 0, maxTop = 0;
+
+        const onDown = (e) => {
+            const p = e.touches ? e.touches[0] : e;
+            const r = modal.getBoundingClientRect();
+            dragging = true;
+            startX = p.clientX;
+            startY = p.clientY;
+            initLeft = r.left;
+            initTop = r.top;
+            maxLeft = Math.max(0, window.innerWidth - modal.offsetWidth);
+            maxTop = Math.max(0, window.innerHeight - modal.offsetHeight);
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+            window.addEventListener('touchmove', onMove, { passive: true });
+            window.addEventListener('touchend', onUp);
+        };
+        const onMove = (e) => {
+            if (!dragging) return;
+            const p = e.touches ? e.touches[0] : e;
+            modal.style.left = Math.max(0, Math.min(maxLeft, initLeft + (p.clientX - startX))) + 'px';
+            modal.style.top = Math.max(0, Math.min(maxTop, initTop + (p.clientY - startY))) + 'px';
+        };
+        const onUp = () => {
+            if (!dragging) return;
+            dragging = false;
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            window.removeEventListener('touchmove', onMove);
+            window.removeEventListener('touchend', onUp);
+        };
+        handle.addEventListener('mousedown', onDown);
+        handle.addEventListener('touchstart', onDown, { passive: true });
+    }
+
+    function toggleSize(modal) {
+        const expanded = modal.dataset.expanded === 'true';
+        modal.dataset.expanded = expanded ? 'false' : 'true';
+        modal.style.width = expanded ? 'min(460px, 95vw)' : 'min(620px, 98vw)';
+        modal.style.height = expanded ? '86vh' : '92vh';
+    }
+
+    function createUI() {
+        if (document.getElementById('CB_MAIN_PANEL') || !document.body) return;
+        injectStyles();
+
+        const panel = document.createElement('div');
+        panel.id = 'CB_MAIN_PANEL';
+        panel.className = 'cb-c';
+        panel.style.display = 'none';
+
+        const dailyHelp = getDailyHelpRemaining();
+        panel.innerHTML = `
+            <button id="CB_BTN_EXIT" class="ap-exit" title="إغلاق">✕</button>
+            <div id="CB_RSZ" class="cb-resize-handle" title="تكبير / تصغير">●</div>
+            <div id="CB_DRAG" class="cb-drag"><h1>🛻 طلبات التسوق</h1></div>
+            <hr class="cb-hr1">
+            <div id="CB_AREA">
+                <div class="cb-hub">
+                    <div class="cb-tabs">
+                        <button id="CB_TAB_ALL" type="button" class="cb-tab active">📦 كل الصناديق</button>
+                        <button id="CB_TAB_FILL" type="button" class="cb-tab">✅ صندوق متاح</button>
+                        <button id="CB_TAB_LOG" type="button" class="cb-tab">📜 سجل الإغلاقات</button>
+                    </div>
+                    <button id="CB_MANUAL_SCAN_BTN" type="button" class="cb-manual-scan-btn">🔍 بحث عن الصناديق</button>
+                    <div class="cb-search-row">
+                        <input type="text" id="CB_SRCH" class="cb-search" placeholder="🔍 بحث باسم الجار أو المادة..." />
+                        <button id="CB_power" type="button" class="cbs-btn cb-power-pill" title="عدد المساعدات المتاحة في اليوم">${dailyHelp} / ${DAILY_HELP_MAX}</button>
+                        <button id="CB_REF" type="button" class="cbs-btn cb-btn-blue" title="تحديث الطلبات يدوياً">🔄</button>
+                        <button id="CB_qty" type="button" class="cbs-btn cb-btn-blue" title="تحديث كمية المواد في الحظيرة">🍎</button>
+                    </div>
+                    <div id="CB_STATUS_ROW" class="cb-status-row">
+                        <div class="cb-toggle-group">
+                            <button id="CB_NOTIF_TOGGLE" type="button" class="cb-pill-toggle is-on"></button>
+                            <button id="CB_AUTOCLOSE_SEARCH_TOGGLE" type="button" class="cb-pill-toggle is-off"></button>
+                        </div>
+                        <span id="CB_LIVE_COUNT" class="cb-stat-pill">📦 الصناديق: 0 | متاح: 0</span>
+                    </div>
+                </div>
+                <div id="CB_PROGRESS_HOST" style="display:none;flex:0 0 auto;"></div>
+                <div id="CB_LST" class="cb-list"></div>
+            </div>
+            <hr class="cb-hr2">
+            <div id="CB_FOOT" class="cb-foot">
+                <span class="cb-foot-s1">🛻 طلبات التسوق التفاعلية</span>
+                <span class="cb-foot-s2">||</span>
+                <span class="cb-foot-s3">📦 تـــم إرســـــال : <span id="CB_FOOT_VAL">${state.sessionHelped}</span></span>
+            </div>
+        `;
+        document.body.appendChild(panel);
+
+        const byId = id => panel.querySelector('#' + id);
+        makeDraggable(panel, byId('CB_DRAG'));
+        makeDraggable(panel, byId('CB_FOOT'));
+
+        byId('CB_BTN_EXIT').onclick = () => toggleUI(false);
+        byId('CB_RSZ').onclick = () => toggleSize(panel);
+        byId('CB_TAB_ALL').onclick = () => switchTab('all');
+        byId('CB_TAB_FILL').onclick = () => switchTab('fillable');
+        byId('CB_TAB_LOG').onclick = () => switchTab('log');
+        byId('CB_MANUAL_SCAN_BTN').onclick = () => fetchFriendOrders(true, false);
+        byId('CB_REF').onclick = () => fetchFriendOrders(true, false);
+        byId('CB_qty').onclick = () => updateStorageCounts();
+        byId('CB_NOTIF_TOGGLE').onclick = () => setNotificationsEnabled(!isNotificationsEnabled());
+        byId('CB_AUTOCLOSE_SEARCH_TOGGLE').onclick = () => setAutoCloseSearchEnabled(!isAutoCloseSearchEnabled());
+
+        byId('CB_power').onclick = () => {
+            const so = uw.GF?.loginModel?.AppData?.shiporders;
+            if (so && so.construction === 0) {
+                showToast('🛻 : مبنى طلبات التسوق غير مكتمل', 'error');
+            } else {
+                uw.App?.ControllerManager?.applyFunc(uw.ControllerConst.ShipOrder, uw.ShipOrderConst.OPEN);
+            }
+        };
+
+        let searchTimer = null;
+        byId('CB_SRCH').oninput = (e) => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                state.searchQuery = String(e.target.value || '').trim().toLowerCase();
+                renderList();
+            }, 100);
+        };
+
+        syncNotifToggleBtn();
+        syncAutoCloseSearchBtn();
+        updateClosureTabBadge();
+
+        if (!createUI._notifListenerBound) {
+            createUI._notifListenerBound = true;
+            window.addEventListener('sf:notif-settings-changed', syncNotifToggleBtn);
+        }
+    }
+
+    function switchTab(tab) {
+        state.activeTab = tab;
+        document.getElementById('CB_TAB_ALL')?.classList.toggle('active', tab === 'all');
+        document.getElementById('CB_TAB_FILL')?.classList.toggle('active', tab === 'fillable');
+        document.getElementById('CB_TAB_LOG')?.classList.toggle('active', tab === 'log');
+        renderList();
+        if (tab === 'log') {
+            Promise.resolve().then(() => fetchGuildHelpHistoryOnce(false));
+        }
+    }
+
+    function toggleUI(forceState) {
+        createUI();
+        bindAllGameHooks();
+        const panel = document.getElementById('CB_MAIN_PANEL');
+        if (!panel) return;
+        state.isOpen = (forceState !== undefined) ? Boolean(forceState) : (panel.style.display === 'none');
+        panel.style.display = state.isOpen ? 'flex' : 'none';
+        if (state.isOpen && !state.isLoading) {
+            invalidateStockMap();
+            syncFromNativeMemory();
+            updateExistingBoxCounts({ skipCounters: true, skipDom: true });
+            renderList();
+            const schedule = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn => setTimeout(fn, 0));
+            schedule(() => {
+                if (!state.isOpen) return;
+                refreshNativeFeeds(false).then(() => autoLoadNeededFriendBoxes());
+            });
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Chunked DocumentFragment Rendering & O(1) Closure Prepend
+    // -------------------------------------------------------------------------
+    function cancelActiveRender() {
+        if (_renderRaf) {
+            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_renderRaf);
+            else clearTimeout(_renderRaf);
+            _renderRaf = 0;
+        }
+    }
+
+    function scheduleNextFrame(fn) {
+        return typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 0);
+    }
+
+    function createBoxRowElement(friend, box) {
+        const row = document.createElement('div');
+        const isEnough = box.have >= box.qty;
+        row.className = 'cb-row' + (isEnough ? '' : ' lack');
+        row.dataset.key = `${friend.uid}:${box.isGuild ? 'g' : 'f'}:${box.idx}:${box.guildNoticeId || 0}`;
+        row.dataset.itemId = String(box.id);
+        row.dataset.qty = String(box.qty);
+
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'cb-img-wrap';
+        const img = document.createElement('img');
+        img.className = 'cb-img';
+        img.alt = box.name || '';
+        attachItemImage(img, box.id, box.name);
+        imgWrap.appendChild(img);
+        row.appendChild(imgWrap);
+
+        const info = document.createElement('div');
+        info.className = 'cb-info';
+
+        const title = document.createElement('span');
+        title.className = 'cb-title';
+        title.textContent = box.name || ('مادة #' + box.id);
+        title.title = 'اضغط للبحث عن مكان التصنيع';
+        title.onclick = () => searchOrCopyItem(box.id, box.name);
+        if (box.isGuild) {
+            const gTag = document.createElement('span');
+            gTag.className = 'cb-guild-tag';
+            gTag.textContent = 'اتحاد';
+            title.prepend(gTag);
+        }
+        info.appendChild(title);
+
+        const qtyLine = document.createElement('span');
+        qtyLine.className = 'cb-qty-line';
+        const reqLabel = document.createTextNode('المطلوب: ');
+        const reqB = document.createElement('b');
+        reqB.textContent = String(box.qty);
+        const sep = document.createTextNode(' | لديك: ');
+        const haveB = document.createElement('b');
+        haveB.className = 'cb-have-val';
+        haveB.textContent = String(box.have);
+        qtyLine.append(reqLabel, reqB, sep, haveB);
+        info.appendChild(qtyLine);
+
+        const status = document.createElement('span');
+        status.className = 'cb-status ' + (isEnough ? 'cb-status-ok' : 'cb-status-err');
+        status.textContent = isEnough ? '✅ جاهز' : `❌ ينقصك: ${box.qty - box.have}`;
+        info.appendChild(status);
+        row.appendChild(info);
+
+        const actions = document.createElement('div');
+        actions.className = 'cb-actions';
+
+        const sendBtn = document.createElement('button');
+        sendBtn.type = 'button';
+        sendBtn.className = 'cbs-btn cb-btn-green cb-btn-md btn-action-send';
+        sendBtn.textContent = '🛻 ارسل';
+        sendBtn.disabled = !isEnough || Boolean(box._isSending);
+        sendBtn.onclick = () => sendHelp(friend, box, sendBtn, row);
+
+        const findBtn = document.createElement('button');
+        findBtn.type = 'button';
+        findBtn.className = 'cbs-btn cb-btn-blue cb-btn-sm';
+        findBtn.textContent = '🔍 بحث';
+        findBtn.onclick = () => searchOrCopyItem(box.id, box.name);
+
+        actions.append(sendBtn, findBtn);
+        row.appendChild(actions);
+        return row;
     }
 
     function createFetchPromptRowElement(friend) {
-        const rowDiv = document.createElement('div');
-        rowDiv.className = 'cb-row lack';
-        rowDiv.dataset.key = `fetch-prompt:${friend.uid}`;
-        rowDiv.style.cursor = 'pointer';
-        rowDiv.innerHTML = `
-            <div class="cb-info" style="flex:1 1 auto;">
-                <span class="cb-fetch-prompt-text" style="color:#7dd3fc;font-weight:800;font-size:12px;">${friend.isFetchingBoxes ? '⏳ جارٍ تحميل صناديق الشاحنة...' : '📦 اضغط لتحميل صناديق الشاحنة'}</span>
-                <span style="color:#94a3b8;font-size:10.5px;">هذا الجار يطلب مساعدة في شاحنته</span>
-            </div>
-            <div class="cb-actions">
-                <button type="button" class="cbs-btn cb-btn-blue cb-btn-sm btn-action-load-friend">📥 عرض</button>
-            </div>
-        `;
-        const triggerLoad = (e) => {
-            if (e) e.stopPropagation();
-            loadSingleFriendShipOrders(friend);
-        };
-        rowDiv.onclick = triggerLoad;
-        const btn = rowDiv.querySelector('.btn-action-load-friend');
-        if (btn) btn.onclick = triggerLoad;
-        return rowDiv;
+        const row = document.createElement('div');
+        row.className = 'cb-row cb-fetch-prompt';
+        const span = document.createElement('span');
+        span.className = 'cb-fetch-prompt-text';
+        span.textContent = friend.isFetching ? '⏳ جارٍ تحميل صناديق الشاحنة...' : '📦 اضغط لتحميل صناديق الشاحنة';
+        row.appendChild(span);
+        row.onclick = () => loadSingleFriendShipOrders(friend);
+        return row;
     }
 
-    function createBoxRowElement(friend, box, groupDiv, animateIn = false, justReady = false) {
-        const isHaveEnough = box.have >= box.qty;
-        const rowDiv = document.createElement('div');
-        rowDiv.className = 'cb-row' + (isHaveEnough ? '' : ' lack') + (animateIn ? ' cb-slide-in' : '') + (justReady ? ' cb-just-ready' : '');
-        rowDiv.dataset.key = getBoxKey(friend, box);
-        rowDiv.setAttribute('data-box-idx', String(box.idx));
-        rowDiv.setAttribute('data-item-id', String(box.id));
-        rowDiv.setAttribute('data-qty', String(box.qty));
+    function createFriendGroupElement(friend, visibleBoxes, displayName) {
+        const group = document.createElement('div');
+        group.className = 'cb-group';
+        group.dataset.uid = String(friend.uid);
 
-        rowDiv.innerHTML = `
-            <div class="cb-img-wrap">
-                <img src="${box.img}" class="cb-img" alt="${box.name}" />
-            </div>
-            <div class="cb-info">
-                <span class="cb-title" title="نسخ">${box.name}${box.isGuild ? ' <span style="background:rgba(14,165,233,0.2);color:#7dd3fc;border:1px solid rgba(56,189,248,0.35);padding:1px 6px;border-radius:999px;font-size:9.5px;margin-right:4px;">🛡️ اتحاد</span>' : ''}</span>
-                <span class="cb-qty-line">المطلوب: <b>${box.qty}</b> | لديك: <b class="cb-have-val">${box.have}</b></span>
-                <span class="cb-status ${isHaveEnough ? 'cb-status-ok' : 'cb-status-err'}">${isHaveEnough ? '✅ جاهز' : '❌ ينقصك: ' + (box.qty - box.have)}</span>
-            </div>
-            <div class="cb-actions">
-                <button type="button" class="cbs-btn cb-btn-blue cb-btn-sm btn-action-search">🔍 بحث</button>
-                <button type="button" class="cbs-btn cb-btn-green cb-btn-md btn-action-send" ${isHaveEnough ? '' : 'disabled'}>🛻 ارسل</button>
-            </div>
-        `;
-
-        const imgEl = rowDiv.querySelector('.cb-img');
-        attachItemImage(imgEl, box.id, box.name);
-        rowDiv.querySelector('.cb-title').onclick = () => searchOrCopyItem(box.id, box.name);
-        rowDiv.querySelector('.btn-action-search').onclick = () => searchOrCopyItem(box.id, box.name);
-
-        const sendBtn = rowDiv.querySelector('.btn-action-send');
-        sendBtn.onclick = () => sendHelp(friend, box, sendBtn, rowDiv, groupDiv);
-
-        return rowDiv;
-    }
-
-    function createFriendGroupElement(friend, animateIn = false, newlyReadyKeys = null, preVisibleBoxes = null, preDisplayName = null) {
-        if (!friend) return null;
-        const groupDiv = document.createElement('div');
-        groupDiv.className = 'cb-group' + (animateIn ? ' cb-slide-in' : '');
-        groupDiv.dataset.key = `friend:${friend.uid}`;
-        groupDiv.setAttribute('data-uid', String(friend.uid));
-
-        const headDiv = document.createElement('div');
-        headDiv.className = 'cb-g-head';
-        const displayName = preDisplayName || (!isPlaceholderName(friend.name) ? friend.name : resolvePlayerName(friend.uid));
-        const isPromptOnly = Boolean(friend.needsFetch && (!friend.boxes || friend.boxes.length === 0));
-        headDiv.innerHTML = `
-            <img class="cb-avatar" alt="${displayName}" />
-            <span class="cb-g-name">${displayName}</span>
-            <span class="cb-g-count">${isPromptOnly ? '🛻 طلب' : friend.boxes.length + ' 📦'}</span>
-        `;
+        const head = document.createElement('div');
+        head.className = 'cb-g-head';
+        const isPromptOnly = Boolean(friend.needsFetch && friend.boxes.length === 0);
         if (isPromptOnly) {
-            headDiv.style.cursor = 'pointer';
-            headDiv.onclick = () => loadSingleFriendShipOrders(friend);
+            head.style.cursor = 'pointer';
+            head.onclick = () => loadSingleFriendShipOrders(friend);
         }
-        attachPlayerAvatar(headDiv.querySelector('.cb-avatar'), friend, displayName);
-        groupDiv.appendChild(headDiv);
+
+        const av = document.createElement('img');
+        av.className = 'cb-avatar';
+        av.alt = displayName;
+        head.appendChild(av);
+        attachPlayerAvatar(av, friend, displayName);
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'cb-g-name';
+        nameEl.textContent = displayName;
+        head.appendChild(nameEl);
+
+        const countEl = document.createElement('span');
+        countEl.className = 'cb-g-count';
+        countEl.textContent = isPromptOnly ? '🛻 طلب' : `${visibleBoxes.length} 📦`;
+        head.appendChild(countEl);
+        group.appendChild(head);
 
         const boxesDiv = document.createElement('div');
         boxesDiv.className = 'cb-boxes';
-
         if (isPromptOnly) {
-            if (state.activeTab === 'fillable') return null;
-            const q = (state.searchQuery || '').trim().toLowerCase();
-            if (q && !displayName.toLowerCase().includes(q)) return null;
             boxesDiv.appendChild(createFetchPromptRowElement(friend));
-            groupDiv.appendChild(boxesDiv);
-            return groupDiv;
-        }
-
-        const boxesToRender = preVisibleBoxes || getVisibleBoxesForFriend(friend, displayName);
-        const uidPrefix = String(friend.uid) + ':';
-        for (let i = 0; i < boxesToRender.length; i++) {
-            const box = boxesToRender[i];
-            const justReady = Boolean(newlyReadyKeys && newlyReadyKeys.has(uidPrefix + box.idx));
-            boxesDiv.appendChild(createBoxRowElement(friend, box, groupDiv, false, justReady));
-        }
-
-        if (boxesDiv.children.length === 0) return null;
-        const countEl = headDiv.querySelector('.cb-g-count');
-        if (countEl) {
-            const totalTruckBoxes = Number(friend.boxes[0]?.totalBoxes || 0);
-            const shownCount = boxesDiv.children.length;
-            countEl.textContent = totalTruckBoxes > 0 && shownCount === friend.boxes.length
-                ? `${shownCount}/${totalTruckBoxes} 📦`
-                : `${shownCount} 📦`;
-        }
-        groupDiv.appendChild(boxesDiv);
-        return groupDiv;
-    }
-
-    function formatClosureTime(ts) {
-        try {
-            const d = new Date(Number(ts || Date.now()));
-            return d.toLocaleTimeString('en-GB', { hour12: false });
-        } catch (e) {
-            return '--:--:--';
-        }
-    }
-
-    function reconcileKeyedChildren(parent, items, getKey, createEl, updateEl) {
-        if (!parent) return;
-        const existingByKey = new Map();
-        Array.from(parent.children).forEach(child => {
-            const k = child.dataset?.key;
-            if (k) existingByKey.set(k, child);
-            else child.remove();
-        });
-
-        const nextKeys = new Set();
-        const nodes = [];
-        for (const item of items) {
-            const key = getKey(item);
-            nextKeys.add(key);
-            let el = existingByKey.get(key);
-            if (el) {
-                if (updateEl) updateEl(el, item);
-            } else {
-                el = createEl(item);
-                if (el) el.dataset.key = key;
-            }
-            if (el) nodes.push(el);
-        }
-
-        for (const [k, child] of existingByKey.entries()) {
-            if (!nextKeys.has(k)) child.remove();
-        }
-
-        nodes.forEach((el, idx) => {
-            const currentAtIdx = parent.children[idx] || null;
-            if (currentAtIdx !== el) {
-                parent.insertBefore(el, currentAtIdx);
-            }
-        });
-    }
-
-    function updateBoxRowElement(rowDiv, friend, box, groupDiv, justReady = false) {
-        if (!rowDiv) return;
-        const isHaveEnough = box.have >= box.qty;
-        rowDiv.classList.toggle('lack', !isHaveEnough);
-        if (justReady) {
-            rowDiv.classList.remove('cb-just-ready');
-            requestAnimationFrame(() => rowDiv.classList.add('cb-just-ready'));
-        }
-        const haveEl = rowDiv.querySelector('.cb-have-val');
-        const haveStr = String(box.have);
-        if (haveEl && haveEl.textContent !== haveStr) haveEl.textContent = haveStr;
-
-        const statusEl = rowDiv.querySelector('.cb-status');
-        if (statusEl) {
-            const statusText = isHaveEnough ? '✅ جاهز' : '❌ ينقصك: ' + (box.qty - box.have);
-            if (statusEl.textContent !== statusText) statusEl.textContent = statusText;
-            statusEl.className = 'cb-status ' + (isHaveEnough ? 'cb-status-ok' : 'cb-status-err');
-        }
-
-        const sendBtn = rowDiv.querySelector('.btn-action-send');
-        if (sendBtn) {
-            if (!sendBtn.dataset.sending && sendBtn.disabled !== !isHaveEnough) {
-                sendBtn.disabled = !isHaveEnough;
-            }
-            sendBtn.onclick = () => sendHelp(friend, box, sendBtn, rowDiv, groupDiv);
-        }
-    }
-
-    function getVisibleBoxesForFriend(friend, displayName, preLowerQ) {
-        const boxes = friend.boxes || [];
-        const q = preLowerQ !== undefined ? preLowerQ : (state.searchQuery || '').trim().toLowerCase();
-        const isFillableOnly = state.activeTab === 'fillable';
-        if (!isFillableOnly && !q) return boxes;
-        const matchFriend = q ? displayName.toLowerCase().includes(q) : true;
-        if (!isFillableOnly && matchFriend) return boxes;
-        const out = [];
-        for (let i = 0; i < boxes.length; i++) {
-            const box = boxes[i];
-            if (isFillableOnly && box.have < box.qty) continue;
-            if (q && !matchFriend && !String(box.name || '').toLowerCase().includes(q)) continue;
-            out.push(box);
-        }
-        return out;
-    }
-
-    function updateFriendGroupElement(groupDiv, friend, visibleBoxes, displayName, newlyReadyKeys = null) {
-        if (!groupDiv) return;
-        const nameEl = groupDiv.querySelector('.cb-g-name');
-        if (nameEl && nameEl.textContent !== displayName) nameEl.textContent = displayName;
-        const avatarEl = groupDiv.querySelector('.cb-avatar');
-        if (avatarEl && !avatarEl.dataset.avatarLoaded && !avatarEl.dataset.avatarPending) {
-            attachPlayerAvatar(avatarEl, friend, displayName);
-        }
-
-        const isPromptOnly = Boolean(friend.needsFetch && (!friend.boxes || friend.boxes.length === 0));
-        const headEl = groupDiv.querySelector('.cb-g-head');
-        if (headEl) {
-            headEl.style.cursor = isPromptOnly ? 'pointer' : '';
-            headEl.onclick = isPromptOnly ? () => loadSingleFriendShipOrders(friend) : null;
-        }
-
-        const boxesDiv = groupDiv.querySelector('.cb-boxes');
-        if (boxesDiv) {
-            if (isPromptOnly) {
-                reconcileKeyedChildren(
-                    boxesDiv,
-                    [{ __fetchPrompt: true }],
-                    () => `fetch-prompt:${friend.uid}`,
-                    () => createFetchPromptRowElement(friend),
-                    (rowEl) => {
-                        const txt = rowEl.querySelector('.cb-fetch-prompt-text');
-                        const expected = friend.isFetchingBoxes ? '⏳ جارٍ تحميل صناديق الشاحنة...' : '📦 اضغط لتحميل صناديق الشاحنة';
-                        if (txt && txt.textContent !== expected) txt.textContent = expected;
-                    }
-                );
-            } else {
-                reconcileKeyedChildren(
-                    boxesDiv,
-                    visibleBoxes,
-                    box => getBoxKey(friend, box),
-                    box => createBoxRowElement(
-                        friend,
-                        box,
-                        groupDiv,
-                        false,
-                        Boolean(newlyReadyKeys && newlyReadyKeys.has(String(friend.uid) + ':' + box.idx))
-                    ),
-                    (rowEl, box) => updateBoxRowElement(
-                        rowEl,
-                        friend,
-                        box,
-                        groupDiv,
-                        Boolean(newlyReadyKeys && newlyReadyKeys.has(String(friend.uid) + ':' + box.idx))
-                    )
-                );
+        } else {
+            for (let i = 0; i < visibleBoxes.length; i++) {
+                boxesDiv.appendChild(createBoxRowElement(friend, visibleBoxes[i]));
             }
         }
+        group.appendChild(boxesDiv);
+        return group;
+    }
 
-        const countEl = groupDiv.querySelector('.cb-g-count');
-        if (countEl) {
-            if (isPromptOnly) {
-                if (countEl.textContent !== '🛻 طلب') countEl.textContent = '🛻 طلب';
-            } else {
-                const totalTruckBoxes = Number(friend.boxes[0]?.totalBoxes || 0);
-                const shownCount = visibleBoxes.length;
-                const countText = totalTruckBoxes > 0 && shownCount === friend.boxes.length
-                    ? `${shownCount}/${totalTruckBoxes} 📦`
-                    : `${shownCount} 📦`;
-                if (countEl.textContent !== countText) countEl.textContent = countText;
-            }
+    function createClosureLogCardElement(entry, resolvedHelper, resolvedOwner) {
+        const row = document.createElement('div');
+        row.className = 'cb-log-item';
+        row.dataset.key = `log:${entry.id}`;
+
+        // Helper side
+        const helperSide = document.createElement('div');
+        helperSide.className = 'cb-log-side';
+        const hAv = document.createElement('img');
+        hAv.className = 'cb-log-avatar cb-log-helper-avatar';
+        hAv.alt = resolvedHelper;
+        helperSide.appendChild(hAv);
+
+        const meta = document.createElement('div');
+        meta.className = 'cb-log-meta';
+        const hSpan = document.createElement('span');
+        hSpan.className = 'cb-log-helper';
+        hSpan.textContent = resolvedHelper;
+        hSpan.title = resolvedHelper;
+        meta.appendChild(hSpan);
+
+        const sub = document.createElement('div');
+        sub.className = 'cb-log-submeta';
+        const tSpan = document.createElement('span');
+        tSpan.className = 'cb-log-time';
+        tSpan.textContent = formatClosureTime(entry.ts);
+        sub.appendChild(tSpan);
+        if (entry.isGuild) {
+            const gSpan = document.createElement('span');
+            gSpan.className = 'cb-log-guild-badge';
+            gSpan.textContent = 'اتحاد';
+            sub.appendChild(gSpan);
+        }
+        meta.appendChild(sub);
+        helperSide.appendChild(meta);
+        row.appendChild(helperSide);
+
+        // Item badge
+        const badge = document.createElement('div');
+        badge.className = 'cb-log-item-badge';
+        badge.title = entry.itemName || '';
+        const iImg = document.createElement('img');
+        iImg.className = 'cb-log-item-icon';
+        iImg.alt = entry.itemName || '';
+        badge.appendChild(iImg);
+        const iName = document.createElement('span');
+        iName.className = 'cb-log-item-name';
+        iName.textContent = entry.itemName || resolveItemName(entry.itemId);
+        badge.appendChild(iName);
+        const qPill = document.createElement('span');
+        qPill.className = 'cb-log-qty-pill';
+        qPill.textContent = `×${Number(entry.qty || 1)}`;
+        badge.appendChild(qPill);
+        row.appendChild(badge);
+
+        // Owner side
+        const ownerSide = document.createElement('div');
+        ownerSide.className = 'cb-log-side cb-log-owner-side';
+        const oSpan = document.createElement('span');
+        oSpan.className = 'cb-log-owner';
+        oSpan.textContent = resolvedOwner;
+        oSpan.title = resolvedOwner;
+        ownerSide.appendChild(oSpan);
+        const oAv = document.createElement('img');
+        oAv.className = 'cb-log-avatar cb-log-owner-avatar';
+        oAv.alt = resolvedOwner;
+        ownerSide.appendChild(oAv);
+        row.appendChild(ownerSide);
+
+        attachPlayerAvatar(hAv, entry.helperUid, resolvedHelper);
+        attachPlayerAvatar(oAv, entry.ownerUid, resolvedOwner);
+        attachItemImage(iImg, entry.itemId, entry.itemName);
+        return row;
+    }
+
+    function patchExistingLogCardDom(entry) {
+        if (!state.isOpen || state.activeTab !== 'log') return;
+        const rowEl = document.getElementById('CB_LST')?.querySelector(`.cb-log-item[data-key="log:${CSS.escape ? CSS.escape(entry.id) : entry.id}"]`);
+        if (!rowEl) return;
+        if (entry.helperName && !isPlaceholderName(entry.helperName)) {
+            const hEl = rowEl.querySelector('.cb-log-helper');
+            setElText(hEl, entry.helperName);
+            if (hEl) hEl.title = entry.helperName;
+        }
+        if (entry.ownerName && !isPlaceholderName(entry.ownerName)) {
+            const oEl = rowEl.querySelector('.cb-log-owner');
+            setElText(oEl, entry.ownerName);
+            if (oEl) oEl.title = entry.ownerName;
         }
     }
 
-    let _logChunkRaf = 0;
-    let _logRenderToken = 0;
-    const LOG_CHUNK_SIZE = 20;
+    function createLogToolbarElement(count) {
+        const toolbar = document.createElement('div');
+        toolbar.className = 'cb-log-toolbar';
+        toolbar.dataset.key = 'log-toolbar';
+
+        const totalSpan = document.createElement('span');
+        totalSpan.className = 'cb-log-total';
+        totalSpan.textContent = `📜 إجمالي الإغلاقات المسجلة: ${count}`;
+        toolbar.appendChild(totalSpan);
+
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.id = 'CB_CLEAR_LOG';
+        clearBtn.className = 'cb-clear-log-btn';
+        clearBtn.textContent = '🗑️ مسح السجل';
+        clearBtn.onclick = clearClosureLog;
+        toolbar.appendChild(clearBtn);
+        return toolbar;
+    }
+
+    /**
+     * O(1) prepend of a single incoming closure card without rebuilding the log DOM.
+     */
+    function prependClosureLogCard(entry) {
+        const container = document.getElementById('CB_LST');
+        if (!container || !state.isOpen || state.activeTab !== 'log') return;
+        const q = state.searchQuery;
+        if (q) {
+            const matches = String(entry.helperName || '').toLowerCase().includes(q) ||
+                String(entry.ownerName || '').toLowerCase().includes(q) ||
+                String(entry.itemName || '').toLowerCase().includes(q);
+            if (!matches) return;
+        }
+
+        const emptyEl = container.querySelector('[data-key="log-empty"]');
+        if (emptyEl) emptyEl.remove();
+
+        let toolbar = container.querySelector('[data-key="log-toolbar"]');
+        if (!toolbar) {
+            toolbar = createLogToolbarElement(state.closureLog.length);
+            container.insertBefore(toolbar, container.firstChild);
+        } else {
+            setElText(toolbar.querySelector('.cb-log-total'), `📜 إجمالي الإغلاقات المسجلة: ${state.closureLog.length}`);
+        }
+
+        const resolvedHelper = !isPlaceholderName(entry.helperName) ? entry.helperName : resolvePlayerName(entry.helperUid);
+        const resolvedOwner = !isPlaceholderName(entry.ownerName) ? entry.ownerName : resolvePlayerName(entry.ownerUid);
+        const card = createClosureLogCardElement(entry, resolvedHelper, resolvedOwner);
+        container.insertBefore(card, toolbar.nextSibling);
+
+        while (container.childElementCount > MAX_CLOSURE_LOG + 1 && container.lastElementChild?.classList?.contains('cb-log-item')) {
+            container.lastElementChild.remove();
+        }
+    }
 
     function renderClosureLog(container) {
         if (!container) return;
-        if (_logChunkRaf) {
-            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_logChunkRaf);
-            else clearTimeout(_logChunkRaf);
-            _logChunkRaf = 0;
-        }
-        const logToken = ++_logRenderToken;
+        cancelActiveRender();
+        const token = ++_renderToken;
+        resolveClosureLogPlaceholders();
 
-        syncNativeUserCaches();
-        const q = (state.searchQuery || '').trim().toLowerCase();
+        const q = state.searchQuery;
         const items = q
             ? state.closureLog.filter(e =>
                 String(e.helperName || '').toLowerCase().includes(q) ||
@@ -16833,34 +15322,13 @@ SF.modules.register(new SF.EventsListModule());
             )
             : state.closureLog;
 
-        let logUpgraded = false;
-        const resolvedRows = [];
-        for (let i = 0; i < items.length; i++) {
-            const entry = items[i];
-            if (!entry) continue;
-            const rawHelper = !isPlaceholderName(entry.helperName) ? entry.helperName : resolvePlayerName(entry.helperUid);
-            const rawOwner = !isPlaceholderName(entry.ownerName) ? entry.ownerName : resolvePlayerName(entry.ownerUid);
-            if (!isPlaceholderName(rawHelper) && entry.helperName !== rawHelper) {
-                entry.helperName = rawHelper;
-                logUpgraded = true;
-            }
-            if (!isPlaceholderName(rawOwner) && entry.ownerName !== rawOwner) {
-                entry.ownerName = rawOwner;
-                logUpgraded = true;
-            }
-            const resolvedHelper = !isPlaceholderName(rawHelper) ? rawHelper : (entry.helperUid ? `لاعب #${entry.helperUid}` : 'جاري التحميل...');
-            const resolvedOwner = !isPlaceholderName(rawOwner) ? rawOwner : (entry.ownerUid ? `لاعب #${entry.ownerUid}` : 'جاري التحميل...');
-            resolvedRows.push({ entry, resolvedHelper, resolvedOwner });
-        }
-        if (logUpgraded) scheduleClosureFlush();
-
         const frag = document.createDocumentFragment();
-        frag.appendChild(createLogToolbarElement(resolvedRows.length));
+        frag.appendChild(createLogToolbarElement(items.length));
 
-        if (resolvedRows.length === 0) {
+        if (items.length === 0) {
             const empty = document.createElement('div');
+            empty.className = 'cb-empty-msg';
             empty.dataset.key = 'log-empty';
-            empty.style.cssText = 'text-align:center;padding:36px 20px;color:#94a3b8;font-weight:700;font-size:12.5px;line-height:1.6;';
             empty.textContent = q
                 ? '🔍 لا توجد إغلاقات مطابقة للبحث في السجل.'
                 : '📜 لا توجد إغلاقات مسجلة بعد — سيتم تسجيل أي صندوق يُغلق لحظياً هنا.';
@@ -16870,206 +15338,159 @@ SF.modules.register(new SF.EventsListModule());
             return;
         }
 
-        const firstEnd = Math.min(LOG_CHUNK_SIZE, resolvedRows.length);
+        const firstEnd = Math.min(CHUNK_LIMIT, items.length);
         for (let i = 0; i < firstEnd; i++) {
-            const r = resolvedRows[i];
-            frag.appendChild(createClosureLogCardElement(r.entry, r.resolvedHelper, r.resolvedOwner, false));
+            const e = items[i];
+            const hName = !isPlaceholderName(e.helperName) ? e.helperName : resolvePlayerName(e.helperUid);
+            const oName = !isPlaceholderName(e.ownerName) ? e.ownerName : resolvePlayerName(e.ownerUid);
+            frag.appendChild(createClosureLogCardElement(e, hName, oName));
         }
         container.textContent = '';
         container.appendChild(frag);
 
-        if (firstEnd < resolvedRows.length) {
+        if (firstEnd < items.length) {
             let cursor = firstEnd;
-            const scheduleFrame = typeof requestAnimationFrame === 'function'
-                ? requestAnimationFrame
-                : (fn => setTimeout(fn, 0));
-            const appendNextChunk = () => {
-                _logChunkRaf = 0;
-                if (logToken !== _logRenderToken || !state.isOpen || state.activeTab !== 'log') return;
-                const chunkEnd = Math.min(cursor + LOG_CHUNK_SIZE, resolvedRows.length);
+            const appendChunk = () => {
+                _renderRaf = 0;
+                if (token !== _renderToken || !state.isOpen || state.activeTab !== 'log') return;
+                const end = Math.min(cursor + CHUNK_LIMIT, items.length);
                 const cFrag = document.createDocumentFragment();
-                for (let i = cursor; i < chunkEnd; i++) {
-                    const r = resolvedRows[i];
-                    cFrag.appendChild(createClosureLogCardElement(r.entry, r.resolvedHelper, r.resolvedOwner, false));
+                for (let i = cursor; i < end; i++) {
+                    const e = items[i];
+                    const hName = !isPlaceholderName(e.helperName) ? e.helperName : resolvePlayerName(e.helperUid);
+                    const oName = !isPlaceholderName(e.ownerName) ? e.ownerName : resolvePlayerName(e.ownerUid);
+                    cFrag.appendChild(createClosureLogCardElement(e, hName, oName));
                 }
                 container.appendChild(cFrag);
-                cursor = chunkEnd;
-                if (cursor < resolvedRows.length) {
-                    _logChunkRaf = scheduleFrame(appendNextChunk);
-                }
+                cursor = end;
+                if (cursor < items.length) _renderRaf = scheduleNextFrame(appendChunk);
             };
-            _logChunkRaf = scheduleFrame(appendNextChunk);
+            _renderRaf = scheduleNextFrame(appendChunk);
         }
     }
 
-    let _renderChunkRaf = 0;
-    let _renderListToken = 0;
-    const FIRST_BATCH_CRATE_LIMIT = 20;
+    function getVisibleBoxesForFriend(friend, displayName, q) {
+        const boxes = friend.boxes || [];
+        const fillableOnly = state.activeTab === 'fillable';
+        if (!fillableOnly && !q) return boxes;
+        const matchFriend = q ? displayName.toLowerCase().includes(q) : true;
+        if (!fillableOnly && matchFriend) return boxes;
+        const out = [];
+        for (let i = 0; i < boxes.length; i++) {
+            const b = boxes[i];
+            if (fillableOnly && b.have < b.qty) continue;
+            if (q && !matchFriend && !String(b.name || '').toLowerCase().includes(q)) continue;
+            out.push(b);
+        }
+        return out;
+    }
 
-    // رسم قائمة الأصدقاء والصناديق داخل النافذة باستخدام Keyed DOM Diffing مع تقسيم الدفعات الكبيرة عبر DocumentFragment
-    function renderList(newlyReadyKeys = null) {
+    function renderList() {
         const container = document.getElementById('CB_LST');
         if (!container) return;
 
-        if (_renderChunkRaf) {
-            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_renderChunkRaf);
-            else clearTimeout(_renderChunkRaf);
-            _renderChunkRaf = 0;
-        }
-        const renderToken = ++_renderListToken;
-
+        cancelActiveRender();
+        const token = ++_renderToken;
         updateLiveCounters();
         updateClosureTabBadge();
 
         if (state.activeTab === 'log') {
-            container.dataset.lastTab = 'log';
             renderClosureLog(container);
             return;
         }
 
-        const q = (state.searchQuery || '').trim().toLowerCase();
-        const visibleItems = [];
-        let totalVisibleBoxes = 0;
+        const q = state.searchQuery;
+        const visibleGroups = [];
         for (let i = 0; i < state.friendsData.length; i++) {
-            const friend = state.friendsData[i];
-            if (!friend) continue;
-            const displayName = !isPlaceholderName(friend.name) ? friend.name : resolvePlayerName(friend.uid);
-            if (friend.needsFetch && (!friend.boxes || friend.boxes.length === 0)) {
-                if (state.activeTab !== 'fillable') {
-                    if (!q || displayName.toLowerCase().includes(q)) {
-                        visibleItems.push({ friend, displayName, visibleBoxes: [] });
-                    }
+            const f = state.friendsData[i];
+            if (!f) continue;
+            const displayName = !isPlaceholderName(f.name) ? f.name : resolvePlayerName(f.uid);
+            if (f.needsFetch && f.boxes.length === 0) {
+                if (state.activeTab !== 'fillable' && (!q || displayName.toLowerCase().includes(q))) {
+                    visibleGroups.push({ friend: f, displayName, visibleBoxes: [] });
                 }
                 continue;
             }
-            const visibleBoxes = getVisibleBoxesForFriend(friend, displayName, q);
+            const visibleBoxes = getVisibleBoxesForFriend(f, displayName, q);
             if (visibleBoxes.length > 0) {
-                totalVisibleBoxes += visibleBoxes.length;
-                visibleItems.push({ friend, displayName, visibleBoxes });
+                visibleGroups.push({ friend: f, displayName, visibleBoxes });
             }
         }
 
-        if (visibleItems.length === 0) {
-            container.dataset.lastTab = state.activeTab;
-            container.dataset.lastQuery = q;
+        if (visibleGroups.length === 0) {
             const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
             const helpCount = Array.isArray(fm?.allNeighbors)
                 ? fm.allNeighbors.filter(u => u && Number(u.shiporder_help || 0) >= 1).length
                 : 0;
-            const emptyText = state.activeTab === 'fillable'
+            const empty = document.createElement('div');
+            empty.className = 'cb-empty-msg';
+            empty.textContent = state.activeTab === 'fillable'
                 ? '🔍 لا توجد صناديق يطلبها أصدقاؤك تملك كميتها كاملة في الحظيرة حالياً.'
                 : (helpCount > 0
-                    ? `لا توجد صناديق محملة حالياً — يوجد ${helpCount} جار يطلبون مساعدة في الذاكرة (زُر مزارعهم أو اضغط "🔄").`
+                    ? `لا توجد صناديق محملة حالياً — يوجد ${helpCount} جار يطلبون مساعدة (اضغط "🔄" للتحديث).`
                     : 'لا توجد طلبات مساعدة مفتوحة لدى الأصدقاء حالياً.');
-            reconcileKeyedChildren(
-                container,
-                [{ text: emptyText }],
-                () => 'empty-state',
-                item => {
-                    const div = document.createElement('div');
-                    div.style.cssText = 'text-align:center;padding:36px 20px;color:#94a3b8;font-weight:700;font-size:12.5px;line-height:1.6;';
-                    div.textContent = item.text;
-                    return div;
-                },
-                (el, item) => {
-                    if (el.textContent !== item.text) el.textContent = item.text;
-                }
-            );
-            return;
-        }
-
-        const shouldChunkRender = totalVisibleBoxes > FIRST_BATCH_CRATE_LIMIT && (
-            !container.querySelector('.cb-group') ||
-            container.dataset.lastTab !== state.activeTab ||
-            container.dataset.lastQuery !== q ||
-            Math.abs(visibleItems.length - container.childElementCount) > 10
-        );
-
-        container.dataset.lastTab = state.activeTab;
-        container.dataset.lastQuery = q;
-
-        if (shouldChunkRender) {
-            const firstBatch = [];
-            const restBatch = [];
-            let firstBoxCount = 0;
-            for (let i = 0; i < visibleItems.length; i++) {
-                const item = visibleItems[i];
-                const itemCardCount = item.visibleBoxes.length || 1;
-                if (restBatch.length === 0 && (firstBatch.length === 0 || (firstBoxCount + itemCardCount) <= FIRST_BATCH_CRATE_LIMIT)) {
-                    firstBatch.push(item);
-                    firstBoxCount += itemCardCount;
-                } else {
-                    restBatch.push(item);
-                }
-            }
-
-            const firstFrag = document.createDocumentFragment();
-            for (let i = 0; i < firstBatch.length; i++) {
-                const item = firstBatch[i];
-                const gEl = createFriendGroupElement(item.friend, false, newlyReadyKeys, item.visibleBoxes, item.displayName);
-                if (gEl) firstFrag.appendChild(gEl);
-            }
             container.textContent = '';
-            container.appendChild(firstFrag);
-
-            if (restBatch.length > 0) {
-                const scheduleFrame = typeof requestAnimationFrame === 'function'
-                    ? requestAnimationFrame
-                    : (fn => setTimeout(fn, 0));
-                _renderChunkRaf = scheduleFrame(() => {
-                    _renderChunkRaf = 0;
-                    if (renderToken !== _renderListToken || !state.isOpen || state.activeTab === 'log') return;
-                    const restFrag = document.createDocumentFragment();
-                    for (let i = 0; i < restBatch.length; i++) {
-                        const item = restBatch[i];
-                        const gEl = createFriendGroupElement(item.friend, false, newlyReadyKeys, item.visibleBoxes, item.displayName);
-                        if (gEl) restFrag.appendChild(gEl);
-                    }
-                    container.appendChild(restFrag);
-                });
-            }
+            container.appendChild(empty);
             return;
         }
 
-        reconcileKeyedChildren(
-            container,
-            visibleItems,
-            item => `friend:${item.friend.uid}`,
-            item => createFriendGroupElement(item.friend, false, newlyReadyKeys, item.visibleBoxes, item.displayName),
-            (groupEl, item) => updateFriendGroupElement(groupEl, item.friend, item.visibleBoxes, item.displayName, newlyReadyKeys)
-        );
-    }
+        // Chunked DocumentFragment rendering (<= 20 crates per animation frame)
+        let cursor = 0;
+        const buildChunk = () => {
+            const frag = document.createDocumentFragment();
+            let crateBudget = 0;
+            while (cursor < visibleGroups.length) {
+                const g = visibleGroups[cursor];
+                const cost = g.visibleBoxes.length || 1;
+                if (crateBudget > 0 && (crateBudget + cost) > CHUNK_LIMIT) break;
+                frag.appendChild(createFriendGroupElement(g.friend, g.visibleBoxes, g.displayName));
+                crateBudget += cost;
+                cursor++;
+            }
+            return frag;
+        };
 
-    function isGameCanvasReady() {
-        try {
-            return Boolean(document.body && (uw.egret || uw.GF || uw.App?.MessageCenter || document.querySelector('canvas')));
-        } catch (e) {
-            return Boolean(document.body);
+        container.textContent = '';
+        container.appendChild(buildChunk());
+
+        if (cursor < visibleGroups.length) {
+            const appendRest = () => {
+                _renderRaf = 0;
+                if (token !== _renderToken || !state.isOpen || state.activeTab === 'log') return;
+                container.appendChild(buildChunk());
+                if (cursor < visibleGroups.length) _renderRaf = scheduleNextFrame(appendRest);
+            };
+            _renderRaf = scheduleNextFrame(appendRest);
         }
     }
 
-    function ensureDeferredUiMounted() {
+    // -------------------------------------------------------------------------
+    // Safe Deferred Boot & Global API Exposure
+    // -------------------------------------------------------------------------
+    function ensureUiBadgeMounted() {
         try {
             if (!document.body) return false;
-            createLauncher();
+            injectStyles();
+            updateLiveCounters();
             return true;
         } catch (e) {
             return false;
         }
     }
 
-    // الإقلاع الآمن المؤجل حتى جاهزية DOM ومحرك اللعبة بدون حظر خيط العرض الرئيسي
     function init() {
+        if (state.__eventsBound) return;
+        state.__eventsBound = true;
         try {
-            startAutoMonitoring();
-            if (isGameCanvasReady()) {
-                Promise.resolve().then(() => {
-                    ensureDeferredUiMounted();
-                });
+            bindAllGameHooks();
+            if (uw.GF) {
+                syncFromNativeMemory();
+                updateLiveCounters();
             }
-        } catch (e) {
-            console.error('[FriendTruckHelper] init error:', e);
-        }
+            if (document.body) {
+                Promise.resolve().then(ensureUiBadgeMounted);
+            }
+        } catch (e) {}
     }
 
     if (document.readyState === 'loading') {
@@ -17077,16 +15498,11 @@ SF.modules.register(new SF.EventsListModule());
     } else {
         Promise.resolve().then(init);
     }
-    try {
-        window.addEventListener('load', () => {
-            try {
-                bindAllGameHooks();
-                ensureDeferredUiMounted();
-            } catch (e) {}
-        }, { once: true });
-    } catch (e) {}
+    window.addEventListener('load', () => {
+        bindAllGameHooks();
+        ensureUiBadgeMounted();
+    }, { once: true });
 
-    // إتاحة الوصول العالمي
     uw.friendTruckHelper = {
         open: () => toggleUI(true),
         close: () => toggleUI(false),
@@ -17111,29 +15527,28 @@ SF.modules.register(new SF.EventsListModule());
             friendsWithOpenBoxes: state.friendsData.length,
             totalBoxes: state.friendsData.reduce((s, f) => s + (f.boxes?.length || 0), 0)
         }),
-        state: state
+        state
     };
+
     uw.SF = uw.SF || {};
     uw.SF.isMarketNotifsEnabled = isNotificationsEnabled;
     uw.SF.setMarketNotifsEnabled = setNotificationsEnabled;
     uw.SF.searchOrCraftItem = searchOrCopyItem;
+    uw.autoMax = uw.friendTruckHelper;
+    uw.fetchFriendOrders = fetchFriendOrders;
+
     try {
         window.SF = window.SF || {};
         window.SF.isMarketNotifsEnabled = isNotificationsEnabled;
         window.SF.setMarketNotifsEnabled = setNotificationsEnabled;
         window.SF.searchOrCraftItem = searchOrCopyItem;
-    } catch(e) {}
-    uw.autoMax = uw.friendTruckHelper;
-    uw.fetchFriendOrders = fetchFriendOrders;
-    try { 
         window.friendTruckHelper = uw.friendTruckHelper;
         window.autoMax = uw.autoMax;
-    } catch(e) {}
+    } catch (e) {}
+
     if (uw.shipOrderAuto) {
         uw.shipOrderAuto.openFriends = () => toggleUI(true);
     }
-
-    console.log('%c[SupremeFarm] 🛻 تم تفعيل واجهة AUTO MAX لشاحنات الأصدقاء بنجاح تام!', 'color:#2e7d32;font-weight:bold;font-size:13px;');
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
@@ -35291,3 +33706,4 @@ new SF.ZeroGasModule();
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
+
