@@ -28042,6 +28042,40 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._toast(`🔍 ${itemName || `#${itemId}`} — دليل المصادر غير متاح حالياً`);
     }
 
+    _navigateToMaterialSource(itemId, itemName = '') {
+        const uw = this._uw();
+        const gameIndex = uw.GAME_INDEX || uw.Config?.GameIndex || {};
+        const materialEntry = gameIndex.classes && gameIndex.classes[itemId];
+        if (materialEntry && materialEntry.file && typeof uw?.infoController?.onShowFrom === 'function') {
+            const classRef = uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(materialEntry.file);
+            if (classRef) {
+                uw.infoController.onShowFrom(classRef);
+                return;
+            }
+        }
+        if (typeof uw?.ControllerConst?.openMaterialSource === 'function') {
+            uw.ControllerConst.openMaterialSource(itemId);
+            return;
+        }
+        this._toast(`📍 ${itemName || `#${itemId}`} — التنقل إلى المصدر`);
+    }
+
+    _getMachineConfigByMaterialId(materialId) {
+        const uw = this._uw();
+        const machines = uw.GF?.infoModel?.getAllMachines?.();
+        if (!machines || !Array.isArray(machines)) return null;
+        for (const mo of machines) {
+            const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
+            const rawMats = Array.isArray(cfg?.raw_material) ? cfg.raw_material : (cfg?.raw_material ? [cfg.raw_material] : []);
+            for (const rm of rawMats) {
+                if ((Array.isArray(rm) ? rm[0]?.id : rm?.id) === materialId) {
+                    return { mo, cfg };
+                }
+            }
+        }
+        return null;
+    }
+
     _normalizeQueue(rawQueue, fallbackProdIdx = 0, fallbackTarget = 0, fallbackDone = 0) {
         const out = [];
         if (Array.isArray(rawQueue)) {
@@ -29002,20 +29036,28 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const mSpan = document.createElement('span');
                 mSpan.className = 'sf-ps-mat-txt';
                 mSpan.style.color = st >= reqQty ? '#4ade80' : '#f87171';
-                mSpan.textContent = `${rmName}: ${st}/${reqQty}`;
+                mSpan.textContent = `${rmName}: ${st} / ${reqQty}`;
+
+                const navBtn = document.createElement('button');
+                navBtn.type = 'button';
+                navBtn.className = 'sf-ps-mat-nav';
+                navBtn.title = `الانتقال إلى ${rmName}`;
+                navBtn.textContent = '📍行く';
+
+                navBtn.onclick = () => {
+                    const cfg = this._getMachineConfigByMaterialId(rm.id);
+                    if (cfg && typeof cfg.openNavigator === 'function') {
+                        cfg.openNavigator(rm.id, rmName);
+                    } else {
+                        this._navigateToMaterialSource(rm.id, rmName);
+                    }
+                };
 
                 left.appendChild(rmImg);
                 left.appendChild(mSpan);
 
-                const findBtn = document.createElement('button');
-                findBtn.type = 'button';
-                findBtn.className = 'sf-ps-mat-find';
-                findBtn.title = `بحث عن مصدر ${rmName}`;
-                findBtn.textContent = '🔍 مصدر';
-                findBtn.onclick = () => this._openMaterialSearch(rm.id, rmName);
-
                 row.appendChild(left);
-                row.appendChild(findBtn);
+                row.appendChild(navBtn);
                 frag.appendChild(row);
             }
             matBox.appendChild(frag);
