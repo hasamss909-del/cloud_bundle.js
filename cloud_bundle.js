@@ -1,3 +1,4 @@
+// --- File: 00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
 // Do NOT install this file directly in Tampermonkey.
@@ -29415,6 +29416,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._farmLifecycleHooked = false;
         this._lastCheckTime = 0;
         this._lastProcessTime = {};
+        this.selectedAnimals = new Set();
     }
 
     _getAccountUid() {
@@ -29722,6 +29724,16 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         c.querySelector('#sf-ps-start-all')?.addEventListener('click', () => this._startAll());
         c.querySelector('#sf-ps-stop-all')?.addEventListener('click', () => this._stopAll());
 
+        c.addEventListener('change', (e) => {
+            const chk = e.target.closest('.sf-ps-animal-chk');
+            if (!chk) return;
+            const k = chk.dataset.key;
+            if (!k) return;
+            if (chk.checked) this.selectedAnimals.add(k);
+            else this.selectedAnimals.delete(k);
+            this._updateAnimalSelectionBar();
+        });
+
         c.addEventListener('click', (e) => {
             const tgt = e.target.closest('button, .sf-ps-fav-btn');
             if (!tgt) return;
@@ -29733,6 +29745,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             else if (tgt.classList.contains('sf-ps-fav-btn')) this._toggleFavorite(key);
             else if (tgt.classList.contains('sf-ps-rmq')) this._removeFromQueue(key, parseInt(tgt.dataset.idx, 10));
             else if (tgt.classList.contains('sf-ps-move-btn')) this._moveQueueItem(key, parseInt(tgt.dataset.idx, 10), parseInt(tgt.dataset.dir, 10));
+            else if (tgt.classList.contains('sf-ps-locate-btn')) this._locateOnFarm(key);
+            else if (tgt.id === 'sf-ps-run-selected-animals') this._runCheckedAnimals();
+            else if (tgt.id === 'sf-ps-clear-selected-animals') {
+                this.selectedAnimals.clear();
+                this._renderAnimals();
+            }
             else if (tgt.classList.contains('sf-ps-add-prod-btn')) {
                 const idx = parseInt(tgt.dataset.idx, 10);
                 const row = tgt.closest('.sf-ps-prod-item');
@@ -29741,7 +29759,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             } else if (tgt.classList.contains('sf-ps-animal-smart-btn')) {
                 const card = tgt.closest('.sf-ps-item-animal');
                 const cycles = parseInt(card?.querySelector('.sf-ps-cycles')?.value, 10) || 0;
-                this._startAnimal(key, cycles);
+                const item = this.items.find(i => i.key === key);
+                if (item && item.sameTypeCount > 1) {
+                    this._showAnimalScopeConfirmModal(item, cycles);
+                } else {
+                    this._startAnimal(key, cycles);
+                }
             }
         });
 
@@ -30096,16 +30119,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 try {
                     if (mo && !mo.isDestroyed) {
                         self._syncItems();
-                        const key = self._getMoKey(mo);
-                        const item = self.items.find(i => i.key === key);
+                        const item = self.items.find(i => i.serverData && mo.serverData && i.serverData === mo.serverData)
+                            || self.items.find(i => i.key === self._getMoKey(mo));
+                        const key = item ? item.key : self._getMoKey(mo);
                         if (item) {
                             const sched = self.schedules[key];
                             if (sched?.running) {
                                 self._stopOne(key);
-                                if (typeof uw.toast === 'function') uw.toast(`⏹ تم إيقاف تشغيل ${self._getItemName(mo.id)}`);
+                                if (typeof uw.toast === 'function') uw.toast(`⏹ تم إيقاف تشغيل ${self._getItemName(mo.id)}${item.sameTypeCount > 1 ? ` #${item.typeIndex}` : ''}`);
                                 return;
                             }
-                            self._showAutoQuantityModal(mo);
+                            self._showAutoQuantityModal(mo, item);
                             return;
                         }
                     }
@@ -30115,6 +30139,38 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             wrapped.__sfUnifiedAutoHooked = true;
             return wrapped;
         };
+
+        // Fix native AutomationTool.last_processor sticking to a neighboring identical animal on quick clicks
+        try {
+            const atCls = uw.AutomationTool || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('AutomationTool'));
+            if (atCls?.prototype && !atCls.prototype.__sfPsExactTargetHooked) {
+                atCls.prototype.__sfPsExactTargetHooked = true;
+                const syncTargetToProcessor = function() {
+                    try {
+                        if (this.target && !this.target.isDestroyed && typeof this.need_automation === 'function' && this.need_automation(this.target)) {
+                            if (typeof this.target.automation_over === 'function' && this.target.automation_over(this.curMouseX, this.curMouseY)) {
+                                this.last_processor = this.target;
+                                this.button_mode = true;
+                            }
+                        }
+                    } catch (e) {}
+                };
+                if (typeof atCls.prototype.mouseUp === 'function') {
+                    const origMouseUp = atCls.prototype.mouseUp;
+                    atCls.prototype.mouseUp = function() {
+                        syncTargetToProcessor.call(this);
+                        return origMouseUp.apply(this, arguments);
+                    };
+                }
+                if (typeof atCls.prototype.action_confirmed === 'function') {
+                    const origActionConfirmed = atCls.prototype.action_confirmed;
+                    atCls.prototype.action_confirmed = function() {
+                        syncTargetToProcessor.call(this);
+                        return origActionConfirmed.apply(this, arguments);
+                    };
+                }
+            }
+        } catch (e) {}
 
         if (proto && typeof proto.mapObjectToggleAutomation === 'function' && !proto.mapObjectToggleAutomation.__sfUnifiedAutoHooked) {
             proto.mapObjectToggleAutomation = wrapToggle(proto.mapObjectToggleAutomation);
@@ -30198,18 +30254,23 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         };
     }
 
-    _showAutoQuantityModal(mo) {
+    _showAutoQuantityModal(mo, preMatchedItem = null) {
         const uw = this._uw();
         this._syncItems();
         const sd = mo.serverData || {};
-        const key = this._getMoKey(mo);
-        const item = this.items.find(i => i.key === key);
+        const item = preMatchedItem
+            || this.items.find(i => i.serverData && sd && i.serverData === sd)
+            || this.items.find(i => i.key === this._getMoKey(mo));
         if (!item) return;
+        const key = item.key;
 
         const old = document.getElementById('sf-ps-auto-modal');
         if (old) old.remove();
 
         const isMachine = item.type === 'Machine';
+        const sameTypeAnimals = !isMachine ? this.items.filter(x => x.type === 'Animal' && x.id === item.id) : [];
+        const hasMultipleSameAnimal = !isMachine && sameTypeAnimals.length > 1;
+        const titleBadge = hasMultipleSameAnimal ? ` #${item.typeIndex} (${item.x},${item.y})` : '';
         const curSel = parseInt(sd.selected_raw_material, 10) || 0;
         const prodOpts = isMachine && item.products.length > 0
             ? item.products.map(p => `<option value="${p.index}" ${p.index === curSel ? 'selected' : ''}>${p.name} (المخزون: ${this._getStock(p.productId)})</option>`).join('')
@@ -30217,11 +30278,24 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const modal = document.createElement('div');
         modal.id = 'sf-ps-auto-modal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:2200000;background:rgba(15,20,28,0.94);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Alexandria,Cairo,Tahoma,sans-serif;';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:2200000;background:rgba(15,20,28,0.88);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Alexandria,Cairo,Tahoma,sans-serif;';
+        const actionButtonsHtml = hasMultipleSameAnimal
+            ? `
+                <div style="display:flex;flex-direction:column;gap:7px;">
+                    <button id="sf-am-run" style="padding:10px;border:none;border-radius:10px;background:#16a34a;color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">✅ تأكيد لهذا الحيوان فقط (#${item.typeIndex})</button>
+                    <button id="sf-am-run-all-type" style="padding:10px;border:none;border-radius:10px;background:#0284c7;color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">🐄 تأكيد لكل حيوانات هذا النوع (${sameTypeAnimals.length})</button>
+                    <button id="sf-am-open-tab" style="padding:8px;border:none;border-radius:10px;background:#334155;color:#fff;font-weight:bold;font-size:12px;cursor:pointer;">📋 فتح قائمة الجدول</button>
+                </div>`
+            : `
+                <div style="display:flex;gap:8px;">
+                    <button id="sf-am-run" style="flex:2;padding:10px;border:none;border-radius:10px;background:#16a34a;color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">▶ ابدأ الجدولة</button>
+                    <button id="sf-am-open-tab" style="flex:1;padding:10px;border:none;border-radius:10px;background:#334155;color:#fff;font-weight:bold;font-size:12px;cursor:pointer;">📋 الجدول</button>
+                </div>`;
+
         modal.innerHTML = `
-            <div style="width:92%;max-width:380px;background:rgba(255,253,247,0.98);border:1.5px solid rgba(255,255,255,0.65);border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,0.35);overflow:hidden;">
-                <div style="background:linear-gradient(135deg,#7c2d12,#9a3412);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
-                    <strong style="font-size:14px;">⚙️ جدولة: ${item.name}</strong>
+            <div style="width:92%;max-width:390px;background:#fffdf7;border:1.5px solid #e2e8f0;border-radius:14px;overflow:hidden;">
+                <div style="background:#7c2d12;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+                    <strong style="font-size:14px;">⚙️ جدولة: ${item.name}${titleBadge}</strong>
                     <button id="sf-am-close" style="background:#ffded1;color:#b71c1c;border:none;border-radius:8px;width:28px;height:24px;font-weight:bold;cursor:pointer;">✕</button>
                 </div>
                 <div style="padding:16px;display:flex;flex-direction:column;gap:12px;color:#4e342e;">
@@ -30242,10 +30316,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     <div style="font-size:11px;color:#15803d;font-weight:bold;text-align:center;background:#f0fdf4;padding:6px;border-radius:8px;border:1px solid #bbf7d0;">
                         ✅ تشغيل آمن بدون خصم أي نقاط تشغيل تلقائي (Zero-OP)
                     </div>
-                    <div style="display:flex;gap:8px;">
-                        <button id="sf-am-run" style="flex:2;padding:10px;border:none;border-radius:10px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">▶ ابدأ الجدولة</button>
-                        <button id="sf-am-open-tab" style="flex:1;padding:10px;border:none;border-radius:10px;background:#334155;color:#fff;font-weight:bold;font-size:12px;cursor:pointer;">📋 الجدول</button>
-                    </div>
+                    ${actionButtonsHtml}
                 </div>
             </div>`;
         (document.body || document.documentElement).appendChild(modal);
@@ -30288,12 +30359,69 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 this._startAnimal(key, qty);
             }
             modal.remove();
-            if (typeof uw.toast === 'function') uw.toast(`✅ بدأت جدولة ${item.name} (${qty === 0 ? 'مستمر' : qty + 'x'}) بدون خصم OP`);
+            if (typeof uw.toast === 'function') uw.toast(`✅ بدأت جدولة ${item.name}${titleBadge} (${qty === 0 ? 'مستمر' : qty + 'x'}) بدون خصم OP`);
         };
+        const runAllBtn = modal.querySelector('#sf-am-run-all-type');
+        if (runAllBtn) {
+            runAllBtn.onclick = () => {
+                const qty = Math.max(0, parseInt(modal.querySelector('#sf-am-qty').value, 10) || 0);
+                this._startAnimalList(sameTypeAnimals.map(a => a.key), qty);
+                modal.remove();
+                if (typeof uw.toast === 'function') uw.toast(`✅ بدأت جدولة جميع ${item.name} (${sameTypeAnimals.length}) (${qty === 0 ? 'مستمر' : qty + 'x'})`);
+            };
+        }
         modal.querySelector('#sf-am-open-tab').onclick = () => {
             modal.remove();
             if (uw.SF?.ui?.showTab) uw.SF.ui.showTab('production_scheduler');
             else if (uw.SF?.ui?.toggle) uw.SF.ui.toggle(true);
+        };
+    }
+
+    _showAnimalScopeConfirmModal(item, cycles) {
+        const uw = this._uw();
+        const old = document.getElementById('sf-ps-auto-modal');
+        if (old) old.remove();
+
+        const sameTypeAnimals = this.items.filter(x => x.type === 'Animal' && x.id === item.id);
+        const checkedSameType = sameTypeAnimals.filter(x => this.selectedAnimals.has(x.key));
+        const selectedTargets = checkedSameType.length > 0 ? checkedSameType : [item];
+        const selectedLabel = checkedSameType.length > 1
+            ? `تأكيد للمحدد فقط (${selectedTargets.map(x => '#' + x.typeIndex).join('، ')})`
+            : `تأكيد لهذا الحيوان فقط (#${selectedTargets[0].typeIndex})`;
+        const cyclesLabel = cycles === 0 ? 'مستمر (∞)' : `${cycles} دورة`;
+
+        const modal = document.createElement('div');
+        modal.id = 'sf-ps-auto-modal';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:2200000;background:rgba(15,20,28,0.88);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Alexandria,Cairo,Tahoma,sans-serif;';
+        modal.innerHTML = `
+            <div style="width:92%;max-width:390px;background:#0f172a;color:#f8fafc;border:1.5px solid #334155;border-radius:14px;overflow:hidden;">
+                <div style="background:#1e293b;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;">
+                    <strong style="font-size:14px;">🐄 تأكيد جدولة: ${item.name} #${item.typeIndex}</strong>
+                    <button id="sf-sc-close" style="background:#334155;color:#fca5a5;border:none;border-radius:8px;width:28px;height:24px;font-weight:bold;cursor:pointer;">✕</button>
+                </div>
+                <div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+                    <div style="font-size:12.5px;color:#cbd5e1;line-height:1.55;background:#1e293b;padding:10px;border-radius:8px;border:1px solid #334155;">
+                        يوجد <b>${sameTypeAnimals.length}</b> من <b>${item.name}</b> في المزرعة.<br>
+                        الوضع المطلوب: <b style="color:#38bdf8;">${cyclesLabel}</b> — الإحداثيات: <b>(${item.x}, ${item.y})</b>
+                    </div>
+                    <button id="sf-sc-one" style="padding:10px;border:none;border-radius:10px;background:#16a34a;color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">✅ ${selectedLabel}</button>
+                    <button id="sf-sc-all" style="padding:10px;border:none;border-radius:10px;background:#0284c7;color:#fff;font-weight:bold;font-size:13px;cursor:pointer;">🐄 تأكيد لكل حيوانات هذا النوع (${sameTypeAnimals.length})</button>
+                    <button id="sf-sc-cancel" style="padding:8px;border:1px solid #475569;border-radius:8px;background:transparent;color:#94a3b8;font-weight:bold;font-size:12px;cursor:pointer;">إلغاء</button>
+                </div>
+            </div>`;
+        (document.body || document.documentElement).appendChild(modal);
+
+        modal.querySelector('#sf-sc-close').onclick = () => modal.remove();
+        modal.querySelector('#sf-sc-cancel').onclick = () => modal.remove();
+        modal.querySelector('#sf-sc-one').onclick = () => {
+            this._startAnimalList(selectedTargets.map(x => x.key), cycles);
+            modal.remove();
+            if (typeof uw.toast === 'function') uw.toast(`✅ تم تشغيل ${selectedTargets.length} (${item.name})`);
+        };
+        modal.querySelector('#sf-sc-all').onclick = () => {
+            this._startAnimalList(sameTypeAnimals.map(x => x.key), cycles);
+            modal.remove();
+            if (typeof uw.toast === 'function') uw.toast(`✅ تم تشغيل كل حيوانات ${item.name} (${sameTypeAnimals.length})`);
         };
     }
 
@@ -30453,6 +30581,27 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             this.schedules[key].id = cfgId;
             if (persistentObjId) this.schedules[key].objectId = persistentObjId;
         }
+        // Assign deterministic #1/#2/... per-type numbers so identical neighboring animals are clearly distinguishable
+        const typeGroups = new Map();
+        for (const it of nextItems) {
+            const gKey = `${it.type}:${it.id}`;
+            if (!typeGroups.has(gKey)) typeGroups.set(gKey, []);
+            typeGroups.get(gKey).push(it);
+        }
+        for (const grp of typeGroups.values()) {
+            grp.sort((a, b) => (a.y - b.y) || (a.x - b.x) || a.key.localeCompare(b.key));
+            const total = grp.length;
+            grp.forEach((it, idx) => {
+                it.typeIndex = idx + 1;
+                it.sameTypeCount = total;
+            });
+        }
+        if (this.selectedAnimals && this.selectedAnimals.size > 0) {
+            const validKeys = new Set(nextItems.filter(i => i.type === 'Animal').map(i => i.key));
+            for (const k of Array.from(this.selectedAnimals)) {
+                if (!validKeys.has(k)) this.selectedAnimals.delete(k);
+            }
+        }
         this.items = nextItems;
         this._hookMapObjectAutoToggle();
         if (this._canvasBadges.size > 0 || Object.values(this.schedules).some(s => s?.running)) {
@@ -30473,14 +30622,28 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 return cur;
             }
         }
+        // Pass 1: exact unique serverData object reference match (prevents cross-targeting adjacent identical animals)
+        if (item.serverData) {
+            for (const uid of Object.keys(dict)) {
+                const mo = dict[uid];
+                if (!mo || mo.isDestroyed) continue;
+                const sd = mo.serverData;
+                if (sd && sd === item.serverData) {
+                    item.uid = uid;
+                    item.x = Number(sd.x ?? mo.grid_x ?? item.x);
+                    item.y = Number(sd.y ?? mo.grid_y ?? item.y);
+                    return mo;
+                }
+            }
+        }
+        // Pass 2: persistent objectId / key or exact coordinate fallback
         for (const uid of Object.keys(dict)) {
             const mo = dict[uid];
             if (!mo || mo.isDestroyed) continue;
             const sd = mo.serverData || {};
             const keyMatch = item.key && this._getMoKey(mo) === item.key;
-            const sdMatch = item.serverData && sd === item.serverData;
             const coordMatch = Number(mo.id) === item.id && Number(sd.x ?? mo.grid_x) === item.x && Number(sd.y ?? mo.grid_y) === item.y;
-            if (keyMatch || sdMatch || coordMatch) {
+            if (keyMatch || coordMatch) {
                 item.uid = uid;
                 item.serverData = sd;
                 item.x = Number(sd.x ?? mo.grid_x ?? item.x);
@@ -30587,6 +30750,46 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         sched.targetCycles = Math.max(0, Number(cycles) || 0);
         sched.completedCycles = 0;
         this._startOne(key);
+    }
+
+    _startAnimalList(keys, cycles) {
+        if (!Array.isArray(keys) || keys.length === 0) return;
+        const n = Math.max(0, Number(cycles) || 0);
+        for (const key of keys) {
+            const sched = this.schedules[key];
+            if (!sched) continue;
+            sched.targetCycles = n;
+            sched.completedCycles = 0;
+            this._startOne(key);
+        }
+    }
+
+    _locateOnFarm(key) {
+        const item = this.items.find(i => i.key === key);
+        if (!item) return;
+        const mo = this._getFreshMO(item);
+        if (mo && typeof mo.startShowMeEffect === 'function') {
+            mo.startShowMeEffect();
+        }
+    }
+
+    _updateAnimalSelectionBar() {
+        const bar = this.container?.querySelector('#sf-ps-animal-sel-bar');
+        if (!bar) return;
+        const count = this.selectedAnimals ? this.selectedAnimals.size : 0;
+        const cntEl = bar.querySelector('#sf-ps-animal-sel-count');
+        if (cntEl) cntEl.textContent = String(count);
+        bar.style.display = count > 0 ? 'flex' : 'none';
+    }
+
+    _runCheckedAnimals() {
+        const keys = Array.from(this.selectedAnimals || []).filter(k => this.schedules[k]);
+        if (keys.length === 0) return;
+        const row = this.container?.querySelector(`.sf-ps-animal-smart-btn[data-key="${keys[0]}"]`)?.closest('.sf-ps-item-animal');
+        const cycles = Math.max(0, Number(row?.querySelector('.sf-ps-cycles')?.value ?? this.schedules[keys[0]]?.targetCycles ?? 0) || 0);
+        this._startAnimalList(keys, cycles);
+        this.selectedAnimals.clear();
+        this._renderAnimals();
     }
 
     _startAll() {
@@ -30870,6 +31073,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
     _collectNative(mo) {
         const uw = this._uw();
         const gc = uw.GF?.gameController;
+        const sd = mo?.serverData;
+        if (sd && mo.parent && !mo.waiting_to_process) {
+            if (Number.isFinite(Number(mo.grid_x))) sd.x = Number(mo.grid_x);
+            if (Number.isFinite(Number(mo.grid_y))) sd.y = Number(mo.grid_y);
+        }
         if (gc && typeof gc._collectMapObject === 'function') {
             gc._collectMapObject(mo);
         } else if (typeof mo.collect === 'function') {
@@ -31300,33 +31508,133 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .filter(i => i.type === 'Animal')
             .filter(i => this._matchesFilter(this.schedules[i.key]))
             .filter(i => !this.searchAnimal || this._norm(i.name).includes(this.searchAnimal))
-            .sort((a, b) => Number(!!this.favorites[b.key]) - Number(!!this.favorites[a.key]));
+            .sort((a, b) => Number(!!this.favorites[b.key]) - Number(!!this.favorites[a.key]) || (a.id - b.id) || (a.typeIndex - b.typeIndex));
+
+        this._animalRenderToken = (this._animalRenderToken || 0) + 1;
+        const renderToken = this._animalRenderToken;
+        list.textContent = '';
+
+        const selBar = document.createElement('div');
+        selBar.id = 'sf-ps-animal-sel-bar';
+        const selCount = this.selectedAnimals ? this.selectedAnimals.size : 0;
+        selBar.style.cssText = `display:${selCount > 0 ? 'flex' : 'none'};align-items:center;justify-content:space-between;background:#1e293b;border:1px solid #38bdf8;border-radius:8px;padding:8px 10px;margin-bottom:8px;gap:8px;`;
+        selBar.innerHTML = `
+            <span style="color:#e0f2fe;font-size:12px;">المحدد: <strong id="sf-ps-animal-sel-count">${selCount}</strong></span>
+            <div style="display:flex;gap:6px;">
+                <button id="sf-ps-run-selected-animals" class="sf-btn" style="padding:5px 10px;background:#0284c7;color:#fff;border-radius:6px;font-size:11.5px;border:none;cursor:pointer;">▶ تشغيل المحدد فقط</button>
+                <button id="sf-ps-clear-selected-animals" class="sf-btn" style="padding:5px 8px;background:#334155;color:#cbd5e1;border-radius:6px;font-size:11.5px;border:none;cursor:pointer;">إلغاء التحديد</button>
+            </div>`;
+        list.appendChild(selBar);
 
         if (animals.length === 0) {
-            list.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:30px;">لا توجد حيوانات مطابقة حالياً</div>';
+            const empty = document.createElement('div');
+            empty.style.cssText = 'text-align:center;color:#94a3b8;padding:30px;';
+            empty.textContent = 'لا توجد حيوانات مطابقة حالياً';
+            list.appendChild(empty);
             return;
         }
 
-        list.innerHTML = animals.map(a => {
+        const buildAnimalRow = (a) => {
             const s = this.schedules[a.key] || {};
             const isFav = !!this.favorites[a.key];
-            return `
-            <div class="sf-ps-item-animal" style="display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:10px;border-radius:8px;margin-bottom:8px;border:1px solid ${s.running ? '#22c55e' : '#2a324b'};">
-                <div style="display:flex;align-items:center;gap:8px;">
-                    <span class="sf-ps-fav-btn" data-key="${a.key}" style="cursor:pointer;font-size:16px;">${isFav ? '⭐' : '☆'}</span>
-                    <div>
-                        <div style="color:#fff;font-weight:bold;font-size:13px;">${a.name} <span style="color:#64748b;font-size:10.5px;">(${a.x},${a.y})</span></div>
-                        <div style="color:${s.error ? '#f87171' : '#94a3b8'};font-size:11px;">${s.error || (s.running ? `🟢 يعمل (${s.completedCycles || 0}/${s.targetCycles || '∞'})` : '⚪ متوقف')}</div>
-                    </div>
-                </div>
-                <div style="display:flex;align-items:center;gap:6px;">
-                    <input type="number" class="sf-ps-cycles" value="${s.targetCycles || 0}" min="0" style="width:52px;padding:4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#fff;text-align:center;">
-                    ${s.running
-                        ? `<button class="sf-ps-stop-btn sf-btn" data-key="${a.key}" style="padding:6px 10px;background:#dc2626;color:#fff;border-radius:6px;font-size:12px;">⏹ إيقاف</button>`
-                        : `<button class="sf-ps-animal-smart-btn sf-btn" data-key="${a.key}" style="padding:6px 10px;background:#16a34a;color:#fff;border-radius:6px;font-size:12px;">▶ تشغيل</button>`}
-                </div>
-            </div>`;
-        }).join('');
+            const isChecked = !!(this.selectedAnimals && this.selectedAnimals.has(a.key));
+            const idxBadge = a.sameTypeCount > 1 ? `#${a.typeIndex}` : '';
+
+            const row = document.createElement('div');
+            row.className = 'sf-ps-item-animal';
+            row.style.cssText = `display:flex;align-items:center;justify-content:space-between;background:#161b2e;padding:10px;border-radius:8px;margin-bottom:8px;border:1px solid ${s.running ? '#22c55e' : (isChecked ? '#38bdf8' : '#2a324b')};`;
+
+            const left = document.createElement('div');
+            left.style.cssText = 'display:flex;align-items:center;gap:8px;';
+
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.className = 'sf-ps-animal-chk';
+            chk.dataset.key = a.key;
+            chk.checked = isChecked;
+            chk.style.cssText = 'width:15px;height:15px;cursor:pointer;accent-color:#38bdf8;';
+
+            const fav = document.createElement('span');
+            fav.className = 'sf-ps-fav-btn';
+            fav.dataset.key = a.key;
+            fav.style.cssText = 'cursor:pointer;font-size:16px;';
+            fav.textContent = isFav ? '⭐' : '☆';
+
+            const info = document.createElement('div');
+            const title = document.createElement('div');
+            title.style.cssText = 'color:#fff;font-weight:bold;font-size:13px;display:flex;align-items:center;gap:6px;';
+            title.textContent = a.name + ' ';
+            if (idxBadge) {
+                const badge = document.createElement('span');
+                badge.style.cssText = 'background:#1e3a8a;color:#93c5fd;font-size:10.5px;padding:1px 6px;border-radius:4px;';
+                badge.textContent = idxBadge;
+                title.appendChild(badge);
+            }
+            const coords = document.createElement('span');
+            coords.style.cssText = 'color:#64748b;font-size:10.5px;';
+            coords.textContent = `(${a.x},${a.y})`;
+            title.appendChild(coords);
+
+            const status = document.createElement('div');
+            status.style.cssText = `color:${s.error ? '#f87171' : '#94a3b8'};font-size:11px;`;
+            status.textContent = s.error || (s.running ? `🟢 يعمل (${s.completedCycles || 0}/${s.targetCycles || '∞'})` : '⚪ متوقف');
+
+            info.appendChild(title);
+            info.appendChild(status);
+            left.appendChild(chk);
+            left.appendChild(fav);
+            left.appendChild(info);
+
+            const right = document.createElement('div');
+            right.style.cssText = 'display:flex;align-items:center;gap:6px;';
+
+            const locBtn = document.createElement('button');
+            locBtn.className = 'sf-ps-locate-btn sf-btn';
+            locBtn.dataset.key = a.key;
+            locBtn.title = 'إظهار على المزرعة';
+            locBtn.style.cssText = 'padding:5px 7px;background:#334155;color:#e2e8f0;border-radius:6px;font-size:12px;border:none;cursor:pointer;';
+            locBtn.textContent = '📍';
+
+            const cyc = document.createElement('input');
+            cyc.type = 'number';
+            cyc.className = 'sf-ps-cycles';
+            cyc.value = String(s.targetCycles || 0);
+            cyc.min = '0';
+            cyc.style.cssText = 'width:52px;padding:4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:#fff;text-align:center;';
+
+            const actBtn = document.createElement('button');
+            actBtn.dataset.key = a.key;
+            if (s.running) {
+                actBtn.className = 'sf-ps-stop-btn sf-btn';
+                actBtn.style.cssText = 'padding:6px 10px;background:#dc2626;color:#fff;border-radius:6px;font-size:12px;border:none;cursor:pointer;';
+                actBtn.textContent = '⏹ إيقاف';
+            } else {
+                actBtn.className = 'sf-ps-animal-smart-btn sf-btn';
+                actBtn.style.cssText = 'padding:6px 10px;background:#16a34a;color:#fff;border-radius:6px;font-size:12px;border:none;cursor:pointer;';
+                actBtn.textContent = '▶ تشغيل';
+            }
+
+            right.appendChild(locBtn);
+            right.appendChild(cyc);
+            right.appendChild(actBtn);
+            row.appendChild(left);
+            row.appendChild(right);
+            return row;
+        };
+
+        const CHUNK = 20;
+        let idx = 0;
+        const appendChunk = () => {
+            if (this._animalRenderToken !== renderToken) return;
+            const frag = document.createDocumentFragment();
+            const end = Math.min(idx + CHUNK, animals.length);
+            for (; idx < end; idx++) frag.appendChild(buildAnimalRow(animals[idx]));
+            list.appendChild(frag);
+            if (idx < animals.length) {
+                requestAnimationFrame(appendChunk);
+            }
+        };
+        appendChunk();
     }
 
     _getShopDefs() {
@@ -35516,6 +35824,7 @@ SF.ZeroGasModule = class ZeroGasModule {
 // Initialize ZeroGas in background
 new SF.ZeroGasModule();
 
+// --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
     'use strict';
