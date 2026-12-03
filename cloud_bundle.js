@@ -1,4 +1,3 @@
-// --- File: 00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
 // Do NOT install this file directly in Tampermonkey.
@@ -3145,7 +3144,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-// --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -5598,7 +5596,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
 
-// --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
 // - Interactive Visual Card Grid (66x88px, images, stars, owned badges)
@@ -8040,7 +8037,6 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
-// --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -8464,7 +8460,6 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
-// --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
     var _0x48b7 = function() { return ''; };
@@ -10914,7 +10909,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.EventsListModule());
 
-// --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
     'use strict';
@@ -15850,7 +15844,6 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
-// --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -19077,7 +19070,6 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
-// --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -19126,7 +19118,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-// --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
 (function() {
     'use strict';
@@ -20344,7 +20335,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 })();
 
-// --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
 (function() {
@@ -28039,8 +28029,50 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }, 2600);
     }
 
+    _openMaterialSearch(itemId, itemName = '') {
+        const uw = this._uw();
+        const finder = SF?.ownershipFinder
+            || uw.SF?.ownershipFinder
+            || SF?.modules?.getModules?.().find(m => m && m.id === 'ownership_source_finder');
+        if (finder && typeof finder.openFinder === 'function') {
+            const q = Number(itemId) > 0 ? String(Number(itemId)) : String(itemName || '').trim();
+            finder.openFinder(q);
+            return;
+        }
+        this._toast(`🔍 ${itemName || `#${itemId}`} — دليل المصادر غير متاح حالياً`);
+    }
+
+    _normalizeQueue(rawQueue, fallbackProdIdx = 0, fallbackTarget = 0, fallbackDone = 0) {
+        const out = [];
+        if (Array.isArray(rawQueue)) {
+            for (const q of rawQueue) {
+                if (!q || typeof q !== 'object') continue;
+                const pIdx = Math.max(0, Number(q.productIndex) || 0);
+                const tgt = Math.max(0, Number(q.target) || 0);
+                const dn = Math.max(0, Number(q.done) || 0);
+                if (tgt > 0 && dn >= tgt) continue;
+                out.push({ productIndex: pIdx, target: tgt, done: dn });
+            }
+        }
+        if (out.length === 0) {
+            const tgt = Math.max(0, Number(fallbackTarget) || 0);
+            const dn = Math.max(0, Number(fallbackDone) || 0);
+            if (tgt === 0 || dn < tgt) {
+                out.push({
+                    productIndex: Math.max(0, Number(fallbackProdIdx) || 0),
+                    target: tgt,
+                    done: dn
+                });
+            }
+        }
+        return out;
+    }
+
     _isScheduleActive(s) {
         if (!s || typeof s !== 'object' || !s.running) return false;
+        if (Array.isArray(s.queue) && s.queue.length > 0) {
+            return s.queue.some(q => q && (Number(q.target) === 0 || (Number(q.done) || 0) < Number(q.target)));
+        }
         const target = Math.max(0, Number(s.target) || 0);
         const done = Math.max(0, Number(s.done) || 0);
         return target === 0 || done < target;
@@ -28118,6 +28150,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const x = Number(s.x ?? 0);
                 const y = Number(s.y ?? 0);
                 const key = pid ? `${sceneId}_${id}_${pid}` : `${sceneId}_${id}_xy_${x}_${y}`;
+                const queue = this._normalizeQueue(s.queue, s.productIndex, s.target, s.done);
+                if (queue.length === 0) continue;
+                const head = queue[0];
                 next[key] = {
                     key,
                     sceneId,
@@ -28126,9 +28161,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     x,
                     y,
                     type: s.type === 'Machine' ? 'Machine' : 'Animal',
-                    productIndex: Math.max(0, Number(s.productIndex) || 0),
-                    target: Math.max(0, Number(s.target) || 0),
-                    done: Math.max(0, Number(s.done) || 0),
+                    productIndex: head.productIndex,
+                    target: head.target,
+                    done: head.done,
+                    queue,
                     running: true,
                     error: null,
                     missingItemId: null
@@ -28147,6 +28183,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         for (const key of Object.keys(this.schedules)) {
             const s = this.schedules[key];
             if (!this._isScheduleActive(s)) continue;
+            const queue = this._normalizeQueue(s.queue, s.productIndex, s.target, s.done);
+            if (queue.length === 0) continue;
+            const head = queue[0];
             persisted[key] = {
                 key,
                 sceneId: Number(s.sceneId ?? 0),
@@ -28155,9 +28194,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 x: Number(s.x ?? 0),
                 y: Number(s.y ?? 0),
                 type: s.type === 'Machine' ? 'Machine' : 'Animal',
-                productIndex: Math.max(0, Number(s.productIndex) || 0),
-                target: Math.max(0, Number(s.target) || 0),
-                done: Math.max(0, Number(s.done) || 0),
+                productIndex: head.productIndex,
+                target: head.target,
+                done: head.done,
+                queue,
                 running: true
             };
         }
@@ -28200,6 +28240,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-qty { width:52px; padding:4px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#fff; text-align:center; font-size:12px; font-weight:700; }
             .sf-ps-btn { padding:6px 10px; border:none; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; color:#fff; }
             .sf-ps-btn-loc { background:#334155; padding:6px 8px; }
+            .sf-ps-btn-q { background:#1e3a8a; padding:6px 8px; }
             .sf-ps-btn-go { background:#16a34a; }
             .sf-ps-btn-stop { background:#dc2626; }
             .sf-ps-footer { display:flex; gap:8px; }
@@ -28219,10 +28260,29 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-pimg { width:32px; height:32px; border-radius:6px; object-fit:contain; background:#0f172a; border:1px solid #334155; flex-shrink:0; }
             .sf-ps-pname { font-size:12.5px; font-weight:700; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
             .sf-ps-pstock { font-size:11.5px; font-weight:700; color:#93c5fd; background:#0f172a; border:1px solid #334155; border-radius:6px; padding:2px 7px; flex-shrink:0; }
-            .sf-ps-mmat { font-size:11.5px; color:#cbd5e1; background:#1e293b; border:1px solid #334155; border-radius:8px; padding:6px 8px; display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; }
-            .sf-ps-mqty { width:100%; box-sizing:border-box; padding:8px; border-radius:8px; border:1px solid #3b82f6; background:#1e293b; color:#fff; font-size:15px; font-weight:700; text-align:center; }
+            .sf-ps-mmat { font-size:11.5px; color:#cbd5e1; background:#1e293b; border:1px solid #334155; border-radius:8px; padding:7px 9px; display:flex; flex-direction:column; gap:6px; }
+            .sf-ps-mmat-head { font-size:11.5px; font-weight:700; color:#93c5fd; }
+            .sf-ps-mat-row { display:flex; align-items:center; justify-content:space-between; gap:7px; background:#0f172a; border:1px solid #1e293b; border-radius:6px; padding:4px 7px; }
+            .sf-ps-mat-l { display:flex; align-items:center; gap:7px; min-width:0; flex:1; }
+            .sf-ps-mat-img { width:24px; height:24px; border-radius:5px; object-fit:contain; background:#1e293b; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-mat-txt { font-size:11.5px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .sf-ps-mat-find { padding:3px 7px; border-radius:5px; border:1px solid #334155; background:#1e293b; color:#38bdf8; font-size:11px; font-weight:700; cursor:pointer; flex-shrink:0; }
+            .sf-ps-qrow { display:flex; gap:7px; align-items:stretch; }
+            .sf-ps-mqty { flex:1; min-width:0; box-sizing:border-box; padding:8px; border-radius:8px; border:1px solid #3b82f6; background:#1e293b; color:#fff; font-size:15px; font-weight:700; text-align:center; }
+            .sf-ps-madd { padding:0 12px; border:1px solid #3b82f6; border-radius:8px; background:#1d4ed8; color:#fff; font-weight:700; font-size:12px; cursor:pointer; white-space:nowrap; }
             .sf-ps-qchips { display:flex; gap:6px; justify-content:center; margin-top:7px; }
             .sf-ps-qchip { padding:5px 10px; border-radius:6px; border:1px solid #475569; background:#1e293b; color:#e2e8f0; font-weight:700; font-size:12px; cursor:pointer; }
+            .sf-ps-qwrap { background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 10px; display:none; flex-direction:column; gap:6px; }
+            .sf-ps-qwrap.open { display:flex; }
+            .sf-ps-qlist { max-height:130px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
+            .sf-ps-qitem { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 7px; border-radius:6px; background:#0f172a; border:1px solid #1e293b; font-size:11.5px; }
+            .sf-ps-qitem-l { display:flex; align-items:center; gap:6px; min-width:0; flex:1; }
+            .sf-ps-qord { color:#93c5fd; font-weight:700; flex-shrink:0; }
+            .sf-ps-qimg { width:22px; height:22px; border-radius:4px; object-fit:contain; background:#1e293b; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-qname { color:#f8fafc; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .sf-ps-qitem-r { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+            .sf-ps-qcnt { color:#4ade80; font-weight:700; font-size:11px; }
+            .sf-ps-qdel { border:none; border-radius:4px; background:#334155; color:#fca5a5; width:22px; height:20px; font-weight:700; cursor:pointer; }
             .sf-ps-mrun { padding:10px; border:none; border-radius:8px; background:#16a34a; color:#fff; font-weight:700; font-size:13.5px; cursor:pointer; }
             .sf-ps-mrun:disabled { background:#334155; color:#94a3b8; cursor:not-allowed; }
             .sf-ps-scope { background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
@@ -28523,6 +28583,30 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 }
             }
             if (matchedAny) return;
+        }
+
+        // Direct packet match for collect_product / refill_object / save_selected_material when objects_to_update is omitted
+        const isProdPacket = url.includes('collect_product') || url.includes('refill_object') || url.includes('save_selected_material') ||
+            queueMethods.some(m => m.includes('collect_product') || m.includes('refill_object') || m.includes('save_selected_material'));
+        if (isProdPacket) {
+            const sentList = (url.includes('execute_batch') && Array.isArray(sent?.queue))
+                ? sent.queue.map(q => q?.params || q)
+                : [sent];
+            let matchedPacket = false;
+            for (const sp of sentList) {
+                if (!sp || typeof sp !== 'object') continue;
+                for (const k of activeKeys) {
+                    const s = this.schedules[k];
+                    if (!s) continue;
+                    const sameId = sp.id !== undefined && Number(sp.id) === Number(s.id);
+                    const sameXY = sp.x !== undefined && sp.y !== undefined && Number(sp.x) === Number(s.x) && Number(sp.y) === Number(s.y);
+                    if (sameId && sameXY) {
+                        matchedPacket = true;
+                        this._triggerKeyDebounced(k, 60);
+                    }
+                }
+            }
+            if (matchedPacket) return;
         }
 
         // If storage gained items (e.g. crop harvest, barn collect, gift box), retry items waiting on missing materials
@@ -28880,21 +28964,61 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         let selectedProdIdx = curSel;
         let matBox = null;
+        const existingSched = this.schedules[item.key];
+        const draftQueue = (existingSched && Array.isArray(existingSched.queue) && existingSched.queue.length > 0)
+            ? existingSched.queue.map(q => ({
+                productIndex: Math.max(0, Number(q.productIndex) || 0),
+                target: Math.max(0, Number(q.target) || 0),
+                done: Math.max(0, Number(q.done) || 0)
+            }))
+            : [];
 
         const renderMatInfo = (prod) => {
             if (!matBox) return;
             matBox.textContent = '';
             if (!prod) return;
-            const sSpan = document.createElement('span');
-            sSpan.textContent = `📦 المخزون: ${this._getStock(prod.productId)}`;
-            matBox.appendChild(sSpan);
+            const frag = document.createDocumentFragment();
+            const headRow = document.createElement('div');
+            headRow.className = 'sf-ps-mmat-head';
+            headRow.textContent = `📦 مخزون المنتج: ${this._getStock(prod.productId)}`;
+            frag.appendChild(headRow);
+
             for (const rm of prod.reqMats) {
                 const st = this._getStock(rm.id);
+                const reqQty = rm.qty || 1;
+                const rmName = this._getItemName(rm.id);
+
+                const row = document.createElement('div');
+                row.className = 'sf-ps-mat-row';
+
+                const left = document.createElement('span');
+                left.className = 'sf-ps-mat-l';
+
+                const rmImg = document.createElement('img');
+                rmImg.className = 'sf-ps-mat-img';
+                rmImg.alt = rmName;
+                this._applyItemImg(rmImg, rm.id, rmName);
+
                 const mSpan = document.createElement('span');
-                mSpan.style.color = st >= (rm.qty || 1) ? '#4ade80' : '#f87171';
-                mSpan.textContent = `${this._getItemName(rm.id)}: ${st}/${rm.qty || 1}`;
-                matBox.appendChild(mSpan);
+                mSpan.className = 'sf-ps-mat-txt';
+                mSpan.style.color = st >= reqQty ? '#4ade80' : '#f87171';
+                mSpan.textContent = `${rmName}: ${st}/${reqQty}`;
+
+                left.appendChild(rmImg);
+                left.appendChild(mSpan);
+
+                const findBtn = document.createElement('button');
+                findBtn.type = 'button';
+                findBtn.className = 'sf-ps-mat-find';
+                findBtn.title = `بحث عن مصدر ${rmName}`;
+                findBtn.textContent = '🔍 مصدر';
+                findBtn.onclick = () => this._openMaterialSearch(rm.id, rmName);
+
+                row.appendChild(left);
+                row.appendChild(findBtn);
+                frag.appendChild(row);
             }
+            matBox.appendChild(frag);
         };
 
         if (isMachine && item.products.length > 0) {
@@ -29014,11 +29138,21 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const qLbl = document.createElement('label');
         qLbl.className = 'sf-ps-mlbl';
         qLbl.textContent = 'العدد المطلوب (0 = مستمر ∞):';
+        const qRow = document.createElement('div');
+        qRow.className = 'sf-ps-qrow';
         const qInp = document.createElement('input');
         qInp.type = 'number';
         qInp.min = '0';
         qInp.value = String(this.schedules[item.key]?.target || 5);
         qInp.className = 'sf-ps-mqty';
+
+        const addQueueBtn = document.createElement('button');
+        addQueueBtn.type = 'button';
+        addQueueBtn.className = 'sf-ps-madd';
+        addQueueBtn.textContent = '➕ إضافة للقائمة';
+
+        qRow.appendChild(qInp);
+        qRow.appendChild(addQueueBtn);
 
         const chips = document.createElement('div');
         chips.className = 'sf-ps-qchips';
@@ -29031,9 +29165,20 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             chips.appendChild(btn);
         });
         qWrap.appendChild(qLbl);
-        qWrap.appendChild(qInp);
+        qWrap.appendChild(qRow);
         qWrap.appendChild(chips);
         body.appendChild(qWrap);
+
+        const queueWrap = document.createElement('div');
+        queueWrap.className = 'sf-ps-qwrap';
+        const queueLbl = document.createElement('label');
+        queueLbl.className = 'sf-ps-mlbl';
+        queueLbl.style.marginBottom = '0';
+        const queueListEl = document.createElement('div');
+        queueListEl.className = 'sf-ps-qlist';
+        queueWrap.appendChild(queueLbl);
+        queueWrap.appendChild(queueListEl);
+        body.appendChild(queueWrap);
 
         let scopeMode = 'single';
         const customChecks = new Map();
@@ -29052,23 +29197,136 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         };
 
         const syncRunBtnState = () => {
+            const qCount = draftQueue.length;
+            const isSingleRunning = Boolean(scopeMode === 'single' && this.schedules[item.key]?.running);
             if (siblings.length <= 1) {
                 runBtn.disabled = false;
-                runBtn.textContent = '▶ تشغيل';
+                runBtn.textContent = qCount > 0
+                    ? (isSingleRunning ? `💾 تحديث القائمة (${qCount})` : `▶ تشغيل القائمة (${qCount})`)
+                    : '▶ تشغيل';
                 return;
             }
             if (scopeMode === 'single') {
                 runBtn.disabled = false;
-                runBtn.textContent = `▶ تشغيل (#${item.typeIndex})`;
+                runBtn.textContent = qCount > 0
+                    ? (isSingleRunning ? `💾 تحديث القائمة (#${item.typeIndex} • ${qCount})` : `▶ تشغيل القائمة (#${item.typeIndex} • ${qCount})`)
+                    : `▶ تشغيل (#${item.typeIndex})`;
             } else if (scopeMode === 'all') {
                 runBtn.disabled = false;
-                runBtn.textContent = `▶ تشغيل الكل (${siblings.length})`;
+                runBtn.textContent = qCount > 0
+                    ? `▶ تشغيل القائمة للكل (${siblings.length} × ${qCount})`
+                    : `▶ تشغيل الكل (${siblings.length})`;
             } else {
                 const count = getSelectedKeys().length;
                 runBtn.disabled = count === 0;
-                runBtn.textContent = count > 0 ? `▶ تشغيل المحدد (${count})` : 'اختر نسخة واحدة على الأقل';
+                if (count === 0) {
+                    runBtn.textContent = 'اختر نسخة واحدة على الأقل';
+                } else {
+                    runBtn.textContent = qCount > 0
+                        ? `▶ تشغيل القائمة للمحدد (${count} × ${qCount})`
+                        : `▶ تشغيل المحدد (${count})`;
+                }
             }
         };
+
+        const syncRunningSingleQueue = () => {
+            const liveSched = this.schedules[item.key];
+            if (!liveSched?.running || scopeMode !== 'single') return;
+            const norm = this._normalizeQueue(draftQueue);
+            if (norm.length === 0) {
+                this._stopOne(item.key);
+                return;
+            }
+            const head = norm[0];
+            liveSched.queue = norm;
+            liveSched.productIndex = head.productIndex;
+            liveSched.target = head.target;
+            liveSched.done = head.done;
+            liveSched.error = null;
+            liveSched.missingItemId = null;
+            this._save();
+            this._syncBadgeForKey(item.key);
+            this._updateRowDom(item.key);
+            this._triggerKeyDebounced(item.key, 60);
+        };
+
+        const renderQueueList = () => {
+            queueListEl.textContent = '';
+            queueWrap.classList.toggle('open', draftQueue.length > 0);
+            if (draftQueue.length === 0) {
+                syncRunBtnState();
+                return;
+            }
+            queueLbl.textContent = `قائمة الانتظار المتسلسلة (${draftQueue.length}):`;
+            const frag = document.createDocumentFragment();
+            draftQueue.forEach((qItem, idx) => {
+                const prodObj = item.products.find(p => p.index === qItem.productIndex) || item.products[0];
+                const prodName = prodObj?.name || `منتج #${qItem.productIndex + 1}`;
+                const prodId = prodObj?.productId || 0;
+
+                const row = document.createElement('div');
+                row.className = 'sf-ps-qitem';
+
+                const left = document.createElement('span');
+                left.className = 'sf-ps-qitem-l';
+
+                const ord = document.createElement('span');
+                ord.className = 'sf-ps-qord';
+                ord.textContent = `${idx + 1}.`;
+                left.appendChild(ord);
+
+                if (prodId) {
+                    const pImg = document.createElement('img');
+                    pImg.className = 'sf-ps-qimg';
+                    pImg.alt = prodName;
+                    this._applyItemImg(pImg, prodId, prodName);
+                    left.appendChild(pImg);
+                }
+
+                const nameEl = document.createElement('span');
+                nameEl.className = 'sf-ps-qname';
+                nameEl.textContent = prodName;
+                left.appendChild(nameEl);
+
+                const right = document.createElement('span');
+                right.className = 'sf-ps-qitem-r';
+
+                const cnt = document.createElement('span');
+                cnt.className = 'sf-ps-qcnt';
+                const tgtLbl = qItem.target === 0 ? '∞' : `${qItem.target}×`;
+                cnt.textContent = qItem.done > 0 && qItem.target > 0 ? `${qItem.done}/${qItem.target}` : tgtLbl;
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'sf-ps-qdel';
+                delBtn.title = 'حذف من القائمة';
+                delBtn.textContent = '✕';
+                delBtn.onclick = () => {
+                    draftQueue.splice(idx, 1);
+                    syncRunningSingleQueue();
+                    renderQueueList();
+                };
+
+                right.appendChild(cnt);
+                right.appendChild(delBtn);
+
+                row.appendChild(left);
+                row.appendChild(right);
+                frag.appendChild(row);
+            });
+            queueListEl.appendChild(frag);
+            syncRunBtnState();
+        };
+
+        addQueueBtn.onclick = () => {
+            const qty = Math.max(0, parseInt(qInp.value, 10) || 0);
+            const prodIdx = Math.max(0, Number(selectedProdIdx) || 0);
+            draftQueue.push({ productIndex: prodIdx, target: qty, done: 0 });
+            syncRunningSingleQueue();
+            renderQueueList();
+        };
+
+        renderQueueList();
 
         if (siblings.length > 1) {
             const sWrap = document.createElement('div');
@@ -29183,19 +29441,30 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (targetKeys.length === 0) return;
             const qty = Math.max(0, parseInt(qInp.value, 10) || 0);
             const prodIdx = Math.max(0, Number(selectedProdIdx) || 0);
+            const useQueue = draftQueue.length > 0
+                ? draftQueue.map(q => ({ productIndex: q.productIndex, target: q.target, done: q.done || 0 }))
+                : [{ productIndex: prodIdx, target: qty, done: 0 }];
             modal.remove();
 
             let startedCount = 0;
             for (const tKey of targetKeys) {
                 const existing = this.schedules[tKey];
-                if (scopeMode !== 'single' && existing?.running && Number(existing.target) === qty && Number(existing.productIndex) === prodIdx) {
+                if (draftQueue.length === 0 && scopeMode !== 'single' && existing?.running && Number(existing.target) === qty && Number(existing.productIndex) === prodIdx) {
                     continue;
                 }
-                this._startEntity(tKey, prodIdx, qty);
+                const clonedQueue = useQueue.map(q => ({
+                    productIndex: q.productIndex,
+                    target: q.target,
+                    done: tKey === item.key ? (q.done || 0) : 0
+                }));
+                this._startEntity(tKey, clonedQueue);
                 startedCount++;
             }
 
-            const qtyLbl = qty === 0 ? '∞' : `${qty}×`;
+            const head = useQueue[0];
+            const qtyLbl = useQueue.length > 1
+                ? `قائمة ${useQueue.length} منتجات`
+                : (head.target === 0 ? '∞' : `${head.target}×`);
             if (targetKeys.length === 1) {
                 const one = this.itemsByKey.get(targetKeys[0]) || item;
                 const oneTag = one.sameTypeCount > 1 ? ` #${one.typeIndex}` : '';
@@ -29215,7 +29484,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         qInp.select();
     }
 
-    _startEntity(key, productIndex, targetCount) {
+    _startEntity(key, productIndexOrQueue, targetCount = 0) {
         const item = this.itemsByKey.get(key);
         if (!item) return;
 
@@ -29230,8 +29499,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             this._debounceTimers.delete(key);
         }
 
-        const target = Math.max(0, Number(targetCount) || 0);
-        const pIdx = Math.max(0, Number(productIndex) || 0);
+        const queue = Array.isArray(productIndexOrQueue)
+            ? this._normalizeQueue(productIndexOrQueue)
+            : this._normalizeQueue(null, productIndexOrQueue, targetCount, 0);
+        if (queue.length === 0) return;
+        const head = queue[0];
+
         this.schedules[key] = {
             key,
             sceneId: item.sceneId,
@@ -29240,9 +29513,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             x: item.x,
             y: item.y,
             type: item.type,
-            productIndex: pIdx,
-            target,
-            done: 0,
+            productIndex: head.productIndex,
+            target: head.target,
+            done: head.done,
+            queue,
             running: true,
             error: null,
             missingItemId: null
@@ -29392,6 +29666,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 if (uw.NetUtils?.flush) uw.NetUtils.flush();
 
                 sched.done++;
+                if (Array.isArray(sched.queue) && sched.queue[0]) {
+                    sched.queue[0].done = sched.done;
+                }
                 if (sched.target > 0 && sched.done >= sched.target) {
                     this._completeSchedule(key, item, sched);
                     return;
@@ -29578,7 +29855,31 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
     }
 
     _completeSchedule(key, item, sched) {
+        if (Array.isArray(sched.queue) && sched.queue.length > 0) {
+            sched.queue.shift();
+            if (sched.queue.length > 0) {
+                const nextTask = sched.queue[0];
+                sched.productIndex = Math.max(0, Number(nextTask.productIndex) || 0);
+                sched.target = Math.max(0, Number(nextTask.target) || 0);
+                sched.done = Math.max(0, Number(nextTask.done) || 0);
+                sched.error = null;
+                sched.missingItemId = null;
+                sched.running = true;
+                this._save();
+                this._syncBadgeForKey(key);
+                this._updateRowDom(key);
+                const nextProd = item.products?.find(p => p.index === sched.productIndex);
+                const nextName = nextProd?.name || `#${sched.productIndex + 1}`;
+                const nextQty = sched.target === 0 ? '∞' : `${sched.target}×`;
+                const tag = item.sameTypeCount > 1 ? ` #${item.typeIndex}` : '';
+                this._toast(`⏭️ ${item.name}${tag}: التالي ${nextName} (${nextQty})`);
+                this._triggerKeyDebounced(key, 60);
+                return;
+            }
+        }
+
         sched.running = false;
+        sched.queue = [];
         sched.error = null;
         sched.missingItemId = null;
         const prevTimer = this._itemTimers.get(key);
@@ -29718,9 +30019,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (sched.error) return `⚠️ ${sched.error}`;
         const done = Number(sched.done) || 0;
         const target = Number(sched.target) || 0;
-        if (target === 0) return `🟢 يعمل (∞ — أنتج ${done})`;
+        const qLen = Array.isArray(sched.queue) ? sched.queue.length : 0;
+        const qTag = qLen > 1 ? ` • 📋 1/${qLen}` : '';
+        if (target === 0) return `🟢 يعمل (∞ — أنتج ${done}${qTag})`;
         const rem = Math.max(0, target - done);
-        return `🟢 يعمل (متبقي ${rem} • ${done}/${target})`;
+        return `🟢 يعمل (متبقي ${rem} • ${done}/${target}${qTag})`;
     }
 
     _updateRowDom(key) {
@@ -29807,6 +30110,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 if (mo && typeof mo.startShowMeEffect === 'function') mo.startShowMeEffect();
                 return;
             }
+            if (btn.classList.contains('sf-ps-btn-q')) {
+                const item = this.itemsByKey.get(key);
+                const mo = this._getExactMO(key);
+                if (item) this._openScheduleModal(item, mo);
+                return;
+            }
             if (btn.classList.contains('sf-ps-btn-stop')) {
                 this._stopOne(key);
                 return;
@@ -29885,6 +30194,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         locBtn.title = 'إظهار على المزرعة';
         locBtn.textContent = '📍';
 
+        const qBtn = document.createElement('button');
+        qBtn.type = 'button';
+        qBtn.className = 'sf-ps-btn sf-ps-btn-q';
+        qBtn.title = 'جدولة متسلسلة / تفاصيل';
+        qBtn.textContent = '📋';
+
         const qty = document.createElement('input');
         qty.type = 'number';
         qty.min = '0';
@@ -29897,6 +30212,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         toggleBtn.textContent = isRunning ? '⏹' : '▶';
 
         ctrl.appendChild(locBtn);
+        ctrl.appendChild(qBtn);
         ctrl.appendChild(qty);
         ctrl.appendChild(toggleBtn);
 
@@ -34647,7 +34963,6 @@ SF.ZeroGasModule = class ZeroGasModule {
 // Initialize ZeroGas in background
 new SF.ZeroGasModule();
 
-// --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
     'use strict';
