@@ -27807,6 +27807,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._keyToMo = new Map();
         this._duplicatePids = new Set();
         this._itemImgCache = new Map();
+        this._matSourceCache = new Map();
         this._canvasBadges = new Map();
         this._domRows = new Map();
         this._itemTimers = new Map();
@@ -28101,6 +28102,87 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         } catch (e) {}
     }
 
+    _getMaterialSourceInfo(itemId) {
+        const idNum = Number(itemId) || 0;
+        if (!idNum) return { key: 'shop', label: 'متجر', icon: '🛒', producerName: '' };
+        if (this._matSourceCache.has(idNum)) return this._matSourceCache.get(idNum);
+
+        const uw = this._uw();
+        const gf = uw.GF;
+        const Config = uw.Config;
+        const cfg = Config?.Store_GetItemData?.(idNum) || null;
+
+        let res = { key: 'shop', label: 'متجر', icon: '🛒', producerName: '' };
+        try {
+            if (cfg) {
+                const isCraft = Boolean(uw.CraftUtils?.canBeCraft?.(cfg));
+                let prodCfg = cfg.producer ? Config?.Store_GetItemData?.(Number(cfg.producer)) : null;
+
+                if (!prodCfg && gf?.infoModel?.getAllMachines) {
+                    const srcs = gf.infoModel.getAllMachines(cfg, false);
+                    if (Array.isArray(srcs) && srcs.length > 0 && srcs[0]) {
+                        prodCfg = srcs[0];
+                    }
+                }
+                if (prodCfg && String(prodCfg.type || '').toLowerCase() === 'products' && prodCfg.producer) {
+                    const deeper = Config?.Store_GetItemData?.(Number(prodCfg.producer));
+                    if (deeper) prodCfg = deeper;
+                }
+
+                const pType = String(prodCfg?.type || '').toLowerCase();
+                const pSub = String(prodCfg?.sub_type || '').toLowerCase();
+                const cType = String(cfg.type || '').toLowerCase();
+                const cSub = String(cfg.sub_type || '').toLowerCase();
+                const pName = String(prodCfg?.name || '');
+
+                if (pType === 'trees' || cType === 'trees') {
+                    res = { key: 'tree', label: 'شجرة', icon: '🌳', producerName: pName || String(cfg.name || '') };
+                } else if (
+                    pType === 'animals' || pType === 'ancientanimals' || pType === 'ancientanimals_instore'
+                    || cType === 'animals' || cType === 'ancientanimals' || cType === 'ancientanimals_instore'
+                ) {
+                    res = { key: 'animal', label: 'حيوان', icon: '🐄', producerName: pName || String(cfg.name || '') };
+                } else if (pType === 'seeds' || cType === 'seeds') {
+                    res = { key: 'crop', label: 'محصول', icon: '🌾', producerName: pName || String(cfg.name || '') };
+                } else if (
+                    isCraft
+                    || pType === 'gear' || pType === 'fishing'
+                    || (pType === 'buildings' && (pSub === 'working' || Boolean(prodCfg?.raw_material) || Boolean(prodCfg?.product) || Boolean(prodCfg?.crafttype)))
+                    || cType === 'gear' || cType === 'fishing'
+                    || (cType === 'buildings' && cSub === 'working')
+                    || (pType === 'decorations' && Boolean(prodCfg?.collect_mode))
+                ) {
+                    res = { key: 'machine', label: 'آلة', icon: '⚙️', producerName: pName };
+                } else if (uw.GameUtils?.isShopSaleItem?.(idNum) || cfg.buyable || Number(cfg.price) > 0) {
+                    res = { key: 'shop', label: 'متجر', icon: '🛒', producerName: '' };
+                } else if (pName) {
+                    res = { key: 'machine', label: 'آلة', icon: '⚙️', producerName: pName };
+                }
+            }
+        } catch (e) {}
+
+        this._matSourceCache.set(idNum, res);
+        return res;
+    }
+
+    _computeMaxCraftable(prod) {
+        if (!prod || !Array.isArray(prod.reqMats) || prod.reqMats.length === 0) return null;
+        const reqTotals = new Map();
+        for (const rm of prod.reqMats) {
+            const id = Number(rm.id) || 0;
+            if (!id) continue;
+            reqTotals.set(id, (reqTotals.get(id) || 0) + Math.max(1, Number(rm.qty) || 1));
+        }
+        if (reqTotals.size === 0) return null;
+        let maxCount = Infinity;
+        for (const [id, perUnit] of reqTotals.entries()) {
+            const inv = this._getIngredientInventory(id);
+            const possible = Math.floor(inv.total / perUnit);
+            if (possible < maxCount) maxCount = possible;
+        }
+        return Number.isFinite(maxCount) ? Math.max(0, maxCount) : 0;
+    }
+
     _openMaterialSearch(itemId, itemName = '', modal = null) {
         const uw = this._uw();
         const gf = uw.GF;
@@ -28124,10 +28206,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
             // 2. Native InfoModel source & GoTo resolution (InfoFromView / InfoController.infoJumpHandler)
             if (cfg && infoModel && typeof infoModel.getAllMachines === 'function') {
-                let sources = infoModel.getAllMachines(cfg, true) || [];
+                let sources = (infoModel.getAllMachines(cfg, true) || []).slice();
                 if (sources.length === 0 && typeof infoModel.dealGoToParam === 'function') {
                     sources = [cfg];
                     infoModel.dealGoToParam(sources, uw.InfoGoToBtnSize?.BIG ?? 1);
+                } else if (sources.length > 1 && typeof infoModel.formArrSort === 'function') {
+                    sources.sort(infoModel.formArrSort);
                 }
 
                 for (const src of sources) {
@@ -28148,16 +28232,18 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             && bestBtn.otherParam.sceneId == gf?.loginModel?.AppData?.scene_select
                         ) {
                             finishJump();
-                            uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Game, uw.GameConst.JUMP_TO_MAPOBJECT, {
-                                id: targetObjId,
-                                grid_x: bestBtn.otherParam.data.x,
-                                grid_y: bestBtn.otherParam.data.y
-                            });
+                            const jumpPayload = { id: targetObjId };
+                            if (bestBtn.otherParam.data.x !== undefined && bestBtn.otherParam.data.y !== undefined) {
+                                jumpPayload.grid_x = bestBtn.otherParam.data.x;
+                                jumpPayload.grid_y = bestBtn.otherParam.data.y;
+                            }
+                            uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Game, uw.GameConst.JUMP_TO_MAPOBJECT, jumpPayload);
                             return;
                         }
                         if (infoCtrl && typeof infoCtrl.infoJumpHandler === 'function') {
                             finishJump();
-                            infoCtrl.infoJumpHandler(bestBtn, targetObjId);
+                            const jumpId = bestBtn.type === jumpType.Craft ? idNum : targetObjId;
+                            infoCtrl.infoJumpHandler(bestBtn, jumpId);
                             return;
                         }
                     }
@@ -28195,6 +28281,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         return;
                     }
                 }
+            }
+
+            if (typeof uw.SF?.ownershipFinder?.locateItemSource === 'function' && uw.SF.ownershipFinder.locateItemSource(idNum, itemName, cfg)) {
+                finishJump();
+                return;
             }
         } catch (e) {}
 
@@ -28405,46 +28496,73 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-footer { display:flex; gap:8px; }
             .sf-ps-empty { text-align:center; color:#94a3b8; padding:28px 10px; font-size:13px; }
             #sf-ps-modal { position:fixed; inset:0; z-index:2200000; background:rgba(10,14,22,0.82); display:flex; align-items:center; justify-content:center; direction:rtl; font-family:Tahoma,Arial,sans-serif; }
-            .sf-ps-mbox { width:92%; max-width:390px; max-height:90vh; display:flex; flex-direction:column; background:#0f172a; border:1px solid #334155; border-radius:12px; overflow:hidden; color:#f8fafc; }
+            .sf-ps-mbox { width:94%; max-width:480px; max-height:92vh; display:flex; flex-direction:column; background:#0f172a; border:1px solid #334155; border-radius:12px; overflow:hidden; color:#f8fafc; }
             .sf-ps-mhead { background:#1e293b; padding:11px 14px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #334155; flex-shrink:0; }
             .sf-ps-mclose { background:#334155; color:#fca5a5; border:none; border-radius:6px; width:26px; height:24px; font-weight:700; cursor:pointer; }
-            .sf-ps-mbody { padding:14px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; }
+            .sf-ps-mbody { padding:12px 14px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; }
             .sf-ps-mlbl { display:block; font-size:12px; font-weight:700; color:#cbd5e1; margin-bottom:4px; }
             .sf-ps-msel { width:100%; padding:8px; border-radius:8px; border:1px solid #475569; background:#1e293b; color:#fff; font-size:13px; font-weight:700; }
-            .sf-ps-psearch { width:100%; box-sizing:border-box; padding:6px 9px; border-radius:7px; border:1px solid #334155; background:#0f172a; color:#f8fafc; font-size:12px; margin-bottom:5px; }
-            .sf-ps-plist { max-height:245px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; margin-bottom:6px; }
-            .sf-ps-pitem { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; text-align:right; padding:6px 8px; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#f8fafc; cursor:pointer; box-sizing:border-box; }
+            .sf-ps-ptoolbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px; }
+            .sf-ps-psearch { flex:1; min-width:140px; box-sizing:border-box; padding:6px 9px; border-radius:7px; border:1px solid #334155; background:#0f172a; color:#f8fafc; font-size:12px; }
+            .sf-ps-pfilters { display:flex; gap:4px; background:#0f172a; padding:3px; border-radius:7px; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-pfilter { padding:4px 8px; border:none; border-radius:5px; background:transparent; color:#94a3b8; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; }
+            .sf-ps-pfilter.active { background:#2563eb; color:#fff; }
+            .sf-ps-plist { max-height:185px; overflow-y:auto; scroll-behavior:smooth; display:flex; flex-direction:column; gap:5px; margin-bottom:7px; }
+            .sf-ps-pempty { text-align:center; color:#94a3b8; font-size:11.5px; padding:12px 6px; background:#0f172a; border:1px dashed #334155; border-radius:7px; }
+            .sf-ps-pitem { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; text-align:right; padding:6px 8px; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#f8fafc; cursor:pointer; box-sizing:border-box; flex-shrink:0; }
             .sf-ps-pitem.active { border-color:#3b82f6; background:#172554; }
             .sf-ps-pitem-l { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
-            .sf-ps-pimg { width:32px; height:32px; border-radius:6px; object-fit:contain; background:#0f172a; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-pimg { width:30px; height:30px; border-radius:6px; object-fit:contain; background:#0f172a; border:1px solid #334155; flex-shrink:0; }
             .sf-ps-pname { font-size:12.5px; font-weight:700; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-            .sf-ps-pstock { font-size:11.5px; font-weight:700; color:#93c5fd; background:#0f172a; border:1px solid #334155; border-radius:6px; padding:2px 7px; flex-shrink:0; }
-            .sf-ps-mmat { font-size:11.5px; color:#cbd5e1; background:#162033; border:1px solid #334155; border-right:3px solid #3b82f6; border-radius:8px; padding:7px 9px; display:flex; flex-direction:column; gap:5px; margin:0 0 3px 0; }
+            .sf-ps-pbadges { display:flex; align-items:center; gap:5px; flex-shrink:0; }
+            .sf-ps-pready { font-size:10.5px; font-weight:700; padding:2px 6px; border-radius:5px; border:1px solid #334155; background:#0f172a; color:#94a3b8; }
+            .sf-ps-pready.ok { color:#4ade80; border-color:#166534; }
+            .sf-ps-pstock { font-size:11px; font-weight:700; color:#93c5fd; background:#0f172a; border:1px solid #334155; border-radius:6px; padding:2px 7px; flex-shrink:0; }
+            .sf-ps-mmat { font-size:11.5px; color:#cbd5e1; background:#162033; border:1px solid #334155; border-right:3px solid #3b82f6; border-radius:8px; padding:8px 9px; display:flex; flex-direction:column; gap:6px; }
             .sf-ps-mmat-head { font-size:11.5px; font-weight:700; color:#93c5fd; display:flex; align-items:center; justify-content:space-between; gap:6px; }
-            .sf-ps-mat-row { width:100%; box-sizing:border-box; text-align:right; font-family:inherit; display:flex; align-items:center; justify-content:space-between; gap:7px; background:#0f172a; border:1px solid #1e293b; border-radius:6px; padding:5px 8px; cursor:pointer; color:#f8fafc; }
-            .sf-ps-mat-row:hover { border-color:#38bdf8; background:#172554; }
-            .sf-ps-mat-l { display:flex; align-items:center; gap:7px; min-width:0; flex:1; }
-            .sf-ps-mat-img { width:26px; height:26px; border-radius:5px; object-fit:contain; background:#1e293b; border:1px solid #334155; flex-shrink:0; }
-            .sf-ps-mat-info { display:flex; flex-direction:column; min-width:0; flex:1; gap:1px; }
+            .sf-ps-maxbar { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#0f172a; border:1px solid #1e3a8a; border-radius:7px; padding:6px 9px; }
+            .sf-ps-maxtxt { font-size:11.5px; font-weight:700; color:#e2e8f0; }
+            .sf-ps-maxnum { color:#4ade80; }
+            .sf-ps-maxnum.zero { color:#f87171; }
+            .sf-ps-maxbtn { padding:4px 9px; border-radius:6px; border:1px solid #3b82f6; background:#1d4ed8; color:#fff; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; }
+            .sf-ps-maxbtn:disabled { background:#334155; border-color:#475569; color:#94a3b8; cursor:not-allowed; }
+            .sf-ps-mat-card { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#0f172a; border:1px solid #1e293b; border-radius:7px; padding:6px 8px; }
+            .sf-ps-mat-card.deficit { border-color:#dc2626; background:#231218; }
+            .sf-ps-mat-l { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
+            .sf-ps-mat-img { width:28px; height:28px; border-radius:5px; object-fit:contain; background:#1e293b; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-mat-info { display:flex; flex-direction:column; min-width:0; flex:1; gap:2px; }
+            .sf-ps-mat-top { display:flex; align-items:center; gap:6px; min-width:0; }
             .sf-ps-mat-txt { font-size:12px; font-weight:700; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-            .sf-ps-mat-sub { font-size:10.5px; color:#94a3b8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-            .sf-ps-mat-qty { font-size:11px; font-weight:700; padding:2px 7px; border-radius:5px; border:1px solid #334155; background:#1e293b; flex-shrink:0; white-space:nowrap; }
+            .sf-ps-mat-src { font-size:10px; font-weight:700; color:#cbd5e1; background:#1e293b; border:1px solid #334155; border-radius:4px; padding:1px 5px; flex-shrink:0; white-space:nowrap; }
+            .sf-ps-mat-req { font-size:11px; font-weight:700; color:#e2e8f0; }
+            .sf-ps-mat-card.deficit .sf-ps-mat-req { color:#f87171; }
+            .sf-ps-mat-sub { font-size:10px; color:#94a3b8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .sf-ps-mat-r { display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0; }
+            .sf-ps-mat-badge { font-size:10px; font-weight:700; padding:1px 6px; border-radius:4px; border:1px solid #334155; background:#1e293b; white-space:nowrap; }
+            .sf-ps-mat-badge.ok { color:#4ade80; border-color:#166534; }
+            .sf-ps-mat-badge.warn { color:#fbbf24; border-color:#92400e; }
+            .sf-ps-mat-badge.err { color:#f87171; border-color:#dc2626; }
+            .sf-ps-mat-go { padding:4px 8px; border:1px solid #0284c7; border-radius:5px; background:#0369a1; color:#fff; font-size:10.5px; font-weight:700; cursor:pointer; white-space:nowrap; }
             .sf-ps-qrow { display:flex; gap:7px; align-items:stretch; }
             .sf-ps-mqty { flex:1; min-width:0; box-sizing:border-box; padding:8px; border-radius:8px; border:1px solid #3b82f6; background:#1e293b; color:#fff; font-size:15px; font-weight:700; text-align:center; }
             .sf-ps-madd { padding:0 12px; border:1px solid #3b82f6; border-radius:8px; background:#1d4ed8; color:#fff; font-weight:700; font-size:12px; cursor:pointer; white-space:nowrap; }
-            .sf-ps-qchips { display:flex; gap:6px; justify-content:center; margin-top:7px; }
+            .sf-ps-qchips { display:flex; gap:6px; justify-content:center; margin-top:7px; flex-wrap:wrap; }
             .sf-ps-qchip { padding:5px 10px; border-radius:6px; border:1px solid #475569; background:#1e293b; color:#e2e8f0; font-weight:700; font-size:12px; cursor:pointer; }
             .sf-ps-qwrap { background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 10px; display:none; flex-direction:column; gap:6px; }
             .sf-ps-qwrap.open { display:flex; }
-            .sf-ps-qlist { max-height:130px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
-            .sf-ps-qitem { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 7px; border-radius:6px; background:#0f172a; border:1px solid #1e293b; font-size:11.5px; }
+            .sf-ps-qlist { max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
+            .sf-ps-qitem { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; border-radius:6px; background:#0f172a; border:1px solid #1e293b; font-size:11.5px; }
             .sf-ps-qitem-l { display:flex; align-items:center; gap:6px; min-width:0; flex:1; }
-            .sf-ps-qord { color:#93c5fd; font-weight:700; flex-shrink:0; }
+            .sf-ps-qord { color:#93c5fd; font-weight:700; flex-shrink:0; min-width:18px; }
             .sf-ps-qimg { width:22px; height:22px; border-radius:4px; object-fit:contain; background:#1e293b; border:1px solid #334155; flex-shrink:0; }
             .sf-ps-qname { color:#f8fafc; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-            .sf-ps-qitem-r { display:flex; align-items:center; gap:6px; flex-shrink:0; }
-            .sf-ps-qcnt { color:#4ade80; font-weight:700; font-size:11px; }
-            .sf-ps-qdel { border:none; border-radius:4px; background:#334155; color:#fca5a5; width:22px; height:20px; font-weight:700; cursor:pointer; }
+            .sf-ps-qitem-r { display:flex; align-items:center; gap:4px; flex-shrink:0; }
+            .sf-ps-qcnt { color:#4ade80; font-weight:700; font-size:11px; margin-left:3px; }
+            .sf-ps-qedit-inp { width:52px; padding:2px 4px; border-radius:4px; border:1px solid #3b82f6; background:#1e293b; color:#fff; font-size:11px; font-weight:700; text-align:center; }
+            .sf-ps-qbtn { border:1px solid #334155; border-radius:4px; background:#1e293b; color:#cbd5e1; width:24px; height:22px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; }
+            .sf-ps-qbtn:disabled { opacity:0.35; cursor:not-allowed; }
+            .sf-ps-qbtn.ok { background:#16a34a; border-color:#22c55e; color:#fff; }
+            .sf-ps-qbtn.del { color:#fca5a5; border-color:#7f1d1d; }
             .sf-ps-mrun { padding:10px; border:none; border-radius:8px; background:#16a34a; color:#fff; font-weight:700; font-size:13.5px; cursor:pointer; }
             .sf-ps-mrun:disabled { background:#334155; color:#94a3b8; cursor:not-allowed; }
             .sf-ps-scope { background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
@@ -28747,9 +28865,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (matchedAny) return;
         }
 
-        // Direct packet match for collect_product / refill_object / save_selected_material when objects_to_update is omitted
-        const isProdPacket = url.includes('collect_product') || url.includes('refill_object') || url.includes('save_selected_material') ||
-            queueMethods.some(m => m.includes('collect_product') || m.includes('refill_object') || m.includes('save_selected_material'));
+        // Direct packet match for collect_product / refill_object / feed_object / save_selected_material / save_selected_product when objects_to_update is omitted
+        const isProdPacket = url.includes('collect_product') || url.includes('refill_object') || url.includes('feed_object') || url.includes('save_selected_material') || url.includes('save_selected_product') ||
+            queueMethods.some(m => m.includes('collect_product') || m.includes('refill_object') || m.includes('feed_object') || m.includes('save_selected_material') || m.includes('save_selected_product'));
         if (isProdPacket) {
             const sentList = (url.includes('execute_batch') && Array.isArray(sent?.queue))
                 ? sent.queue.map(q => q?.params || q)
@@ -29126,6 +29244,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         let selectedProdIdx = curSel;
         let matBox = null;
+        let matCardRefs = [];
         const existingSched = this.schedules[item.key];
         const draftQueue = (existingSched && Array.isArray(existingSched.queue) && existingSched.queue.length > 0)
             ? existingSched.queue.map(q => ({
@@ -29135,26 +29254,97 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }))
             : [];
 
-        const renderMatInfo = (prod, anchorBtn = null) => {
+        const qWrap = document.createElement('div');
+        const qLbl = document.createElement('label');
+        qLbl.className = 'sf-ps-mlbl';
+        qLbl.textContent = 'العدد المطلوب (0 = مستمر ∞):';
+        const qRow = document.createElement('div');
+        qRow.className = 'sf-ps-qrow';
+        const qInp = document.createElement('input');
+        qInp.type = 'number';
+        qInp.min = '0';
+        qInp.value = String(this.schedules[item.key]?.target || 5);
+        qInp.className = 'sf-ps-mqty';
+
+        const addQueueBtn = document.createElement('button');
+        addQueueBtn.type = 'button';
+        addQueueBtn.className = 'sf-ps-madd';
+        addQueueBtn.textContent = '➕ إضافة للقائمة';
+
+        qRow.appendChild(qInp);
+        qRow.appendChild(addQueueBtn);
+
+        const updateMatDeficits = () => {
+            if (matCardRefs.length === 0) return;
+            const rawTarget = Math.max(0, parseInt(qInp.value, 10) || 0);
+            const mult = rawTarget > 0 ? rawTarget : 1;
+            const reqLabel = rawTarget > 0 ? 'المطلوب للكمية المحددة' : 'المطلوب للدورة (∞)';
+            for (const ref of matCardRefs) {
+                const needed = ref.perUnit * mult;
+                const isDeficit = ref.inv.total < needed;
+                const deficit = Math.max(0, needed - ref.inv.total);
+                ref.reqInfoEl.textContent = `${reqLabel}: ${needed.toLocaleString('en-US')} | المتوفر: ${ref.inv.total.toLocaleString('en-US')}`;
+                ref.card.classList.toggle('deficit', isDeficit);
+                if (isDeficit) {
+                    ref.badgeEl.className = 'sf-ps-mat-badge err';
+                    ref.badgeEl.textContent = `❌ عجز ${deficit.toLocaleString('en-US')}`;
+                } else if (ref.inv.barn < needed) {
+                    ref.badgeEl.className = 'sf-ps-mat-badge warn';
+                    ref.badgeEl.textContent = '📦 في المستودع';
+                } else {
+                    ref.badgeEl.className = 'sf-ps-mat-badge ok';
+                    ref.badgeEl.textContent = '✅ متوفر';
+                }
+            }
+        };
+
+        const renderMatInfo = (prod) => {
             if (!matBox) return;
             matBox.textContent = '';
+            matCardRefs = [];
             if (!prod) {
                 matBox.style.display = 'none';
                 return;
             }
-            if (anchorBtn && anchorBtn.parentNode) {
-                anchorBtn.after(matBox);
-                matBox.style.display = anchorBtn.style.display === 'none' ? 'none' : '';
-            } else {
-                matBox.style.display = '';
-            }
+            matBox.style.display = '';
 
             const frag = document.createDocumentFragment();
             const prodInv = this._getIngredientInventory(prod.productId);
             const headRow = document.createElement('div');
             headRow.className = 'sf-ps-mmat-head';
-            headRow.textContent = `📦 مخزون المنتج: الحظيرة ${prodInv.barn}${prodInv.warehouse > 0 ? ` • المستودع ${prodInv.warehouse}` : ''}`;
+            headRow.textContent = `📦 مخزون المنتج (${prod.name}): الحظيرة ${prodInv.barn.toLocaleString('en-US')}${prodInv.warehouse > 0 ? ` • المستودع ${prodInv.warehouse.toLocaleString('en-US')}` : ''}`;
             frag.appendChild(headRow);
+
+            const maxCraftable = this._computeMaxCraftable(prod);
+            const maxBar = document.createElement('div');
+            maxBar.className = 'sf-ps-maxbar';
+            const maxTxt = document.createElement('span');
+            maxTxt.className = 'sf-ps-maxtxt';
+            if (maxCraftable === null) {
+                maxTxt.textContent = 'متاح للتصنيع الآن: غير محدود';
+            } else {
+                maxTxt.textContent = 'متاح للتصنيع الآن: ';
+                const numStrong = document.createElement('strong');
+                numStrong.className = `sf-ps-maxnum${maxCraftable <= 0 ? ' zero' : ''}`;
+                numStrong.textContent = `${maxCraftable.toLocaleString('en-US')} قطعة`;
+                maxTxt.appendChild(numStrong);
+            }
+            maxBar.appendChild(maxTxt);
+
+            if (maxCraftable !== null) {
+                const maxBtn = document.createElement('button');
+                maxBtn.type = 'button';
+                maxBtn.className = 'sf-ps-maxbtn';
+                maxBtn.disabled = maxCraftable <= 0;
+                maxBtn.textContent = `⚡ الحد الأقصى (${maxCraftable.toLocaleString('en-US')})`;
+                maxBtn.onclick = () => {
+                    if (maxCraftable <= 0) return;
+                    qInp.value = String(maxCraftable);
+                    updateMatDeficits();
+                };
+                maxBar.appendChild(maxBtn);
+            }
+            frag.appendChild(maxBar);
 
             if (!prod.reqMats || prod.reqMats.length === 0) {
                 const emptyMat = document.createElement('div');
@@ -29167,16 +29357,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
             for (const rm of prod.reqMats) {
                 const inv = this._getIngredientInventory(rm.id);
-                const reqQty = rm.qty || 1;
+                const perUnit = Math.max(1, Number(rm.qty) || 1);
                 const rmName = this._getItemName(rm.id);
+                const srcInfo = this._getMaterialSourceInfo(rm.id);
 
-                const row = document.createElement('button');
-                row.type = 'button';
-                row.className = 'sf-ps-mat-row';
-                row.title = `اضغط للانتقال إلى مصدر ${rmName} في اللعبة`;
-                row.onclick = () => this._openMaterialSearch(rm.id, rmName, modal);
+                const card = document.createElement('div');
+                card.className = 'sf-ps-mat-card';
 
-                const left = document.createElement('span');
+                const left = document.createElement('div');
                 left.className = 'sf-ps-mat-l';
 
                 const rmImg = document.createElement('img');
@@ -29184,32 +29372,62 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 rmImg.alt = rmName;
                 this._applyItemImg(rmImg, rm.id, rmName);
 
-                const infoCol = document.createElement('span');
+                const infoCol = document.createElement('div');
                 infoCol.className = 'sf-ps-mat-info';
+
+                const topLine = document.createElement('div');
+                topLine.className = 'sf-ps-mat-top';
 
                 const mSpan = document.createElement('span');
                 mSpan.className = 'sf-ps-mat-txt';
                 mSpan.textContent = rmName;
 
-                const subSpan = document.createElement('span');
-                subSpan.className = 'sf-ps-mat-sub';
-                subSpan.textContent = `الحظيرة: ${inv.barn} • المستودع: ${inv.warehouse}`;
+                const srcBadge = document.createElement('span');
+                srcBadge.className = 'sf-ps-mat-src';
+                srcBadge.textContent = `${srcInfo.icon} ${srcInfo.label}`;
+                if (srcInfo.producerName) srcBadge.title = `المصدر: ${srcInfo.producerName}`;
 
-                infoCol.appendChild(mSpan);
+                topLine.appendChild(mSpan);
+                topLine.appendChild(srcBadge);
+
+                const reqInfoEl = document.createElement('div');
+                reqInfoEl.className = 'sf-ps-mat-req';
+
+                const subSpan = document.createElement('div');
+                subSpan.className = 'sf-ps-mat-sub';
+                subSpan.textContent = `الحظيرة: ${inv.barn.toLocaleString('en-US')} + المستودع: ${inv.warehouse.toLocaleString('en-US')} = ${inv.total.toLocaleString('en-US')}`;
+
+                infoCol.appendChild(topLine);
+                infoCol.appendChild(reqInfoEl);
                 infoCol.appendChild(subSpan);
                 left.appendChild(rmImg);
                 left.appendChild(infoCol);
 
-                const qtyBadge = document.createElement('span');
-                qtyBadge.className = 'sf-ps-mat-qty';
-                qtyBadge.style.color = inv.barn >= reqQty ? '#4ade80' : (inv.total >= reqQty ? '#fbbf24' : '#f87171');
-                qtyBadge.textContent = `${inv.total}/${reqQty} ↗`;
+                const rightCol = document.createElement('div');
+                rightCol.className = 'sf-ps-mat-r';
 
-                row.appendChild(left);
-                row.appendChild(qtyBadge);
-                frag.appendChild(row);
+                const badgeEl = document.createElement('span');
+                badgeEl.className = 'sf-ps-mat-badge';
+
+                const goBtn = document.createElement('button');
+                goBtn.type = 'button';
+                goBtn.className = 'sf-ps-mat-go';
+                goBtn.textContent = '🔍 اذهب للمصدر';
+                goBtn.title = `الانتقال إلى مصدر ${rmName} في اللعبة`;
+                goBtn.onclick = () => this._openMaterialSearch(rm.id, rmName, modal);
+
+                rightCol.appendChild(badgeEl);
+                rightCol.appendChild(goBtn);
+
+                card.appendChild(left);
+                card.appendChild(rightCol);
+                frag.appendChild(card);
+
+                matCardRefs.push({ card, reqInfoEl, badgeEl, inv, perUnit });
             }
+
             matBox.appendChild(frag);
+            updateMatDeficits();
         };
 
         if (isMachine && item.products.length > 0) {
@@ -29226,25 +29444,72 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
             const prodRows = [];
             let activeBtn = null;
-            if (item.products.length > 6) {
-                const pSearch = document.createElement('input');
-                pSearch.type = 'text';
-                pSearch.className = 'sf-ps-psearch';
-                pSearch.placeholder = '🔍 ابحث عن منتج...';
-                pSearch.addEventListener('input', () => {
-                    const q = this._norm(pSearch.value.trim());
-                    for (const entry of prodRows) {
-                        entry.btn.style.display = (!q || entry.normName.includes(q)) ? '' : 'none';
-                    }
-                    if (activeBtn && matBox.parentNode) {
-                        matBox.style.display = activeBtn.style.display === 'none' ? 'none' : '';
-                    }
-                });
-                pWrap.appendChild(pSearch);
-            }
+            let prodFilterMode = 'all';
+            let searchQuery = '';
+
+            const toolbar = document.createElement('div');
+            toolbar.className = 'sf-ps-ptoolbar';
+
+            const pSearch = document.createElement('input');
+            pSearch.type = 'text';
+            pSearch.className = 'sf-ps-psearch';
+            pSearch.placeholder = '🔍 ابحث عن منتج...';
+
+            const pFilters = document.createElement('div');
+            pFilters.className = 'sf-ps-pfilters';
 
             const pList = document.createElement('div');
             pList.className = 'sf-ps-plist';
+            const pEmpty = document.createElement('div');
+            pEmpty.className = 'sf-ps-pempty';
+            pEmpty.style.display = 'none';
+            pEmpty.textContent = 'لا توجد منتجات مطابقة للفلتر الحالي';
+
+            const applyProdFilters = () => {
+                let visibleCount = 0;
+                for (const entry of prodRows) {
+                    const matchSearch = !searchQuery || entry.normName.includes(searchQuery);
+                    let matchFilter = true;
+                    if (prodFilterMode === 'craftable') {
+                        matchFilter = entry.maxCraftable === null || entry.maxCraftable > 0;
+                    } else if (prodFilterMode === 'in_stock') {
+                        matchFilter = entry.stock > 0;
+                    }
+                    const show = matchSearch && matchFilter;
+                    entry.btn.style.display = show ? '' : 'none';
+                    if (show) visibleCount++;
+                }
+                pEmpty.style.display = visibleCount === 0 ? '' : 'none';
+            };
+
+            pSearch.addEventListener('input', () => {
+                searchQuery = this._norm(pSearch.value.trim());
+                applyProdFilters();
+            });
+            toolbar.appendChild(pSearch);
+
+            const filterDefs = [
+                { key: 'all', label: 'الكل' },
+                { key: 'craftable', label: 'جاهز للتصنيع' },
+                { key: 'in_stock', label: 'المتوفر في المخزون' }
+            ];
+            const filterBtns = [];
+            for (const fDef of filterDefs) {
+                const fBtn = document.createElement('button');
+                fBtn.type = 'button';
+                fBtn.className = `sf-ps-pfilter${fDef.key === 'all' ? ' active' : ''}`;
+                fBtn.textContent = fDef.label;
+                fBtn.onclick = () => {
+                    prodFilterMode = fDef.key;
+                    for (const b of filterBtns) b.classList.toggle('active', b === fBtn);
+                    applyProdFilters();
+                };
+                filterBtns.push(fBtn);
+                pFilters.appendChild(fBtn);
+            }
+            toolbar.appendChild(pFilters);
+            pWrap.appendChild(toolbar);
+
             const pFrag = document.createDocumentFragment();
 
             if (!item.products.some(x => x.index === selectedProdIdx)) {
@@ -29273,27 +29538,43 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 left.appendChild(img);
                 left.appendChild(nameEl);
 
+                const stock = this._getIngredientInventory(p.productId).total;
+                const maxC = this._computeMaxCraftable(p);
+
+                const badges = document.createElement('span');
+                badges.className = 'sf-ps-pbadges';
+
+                if (maxC !== null) {
+                    const readyEl = document.createElement('span');
+                    readyEl.className = `sf-ps-pready${maxC > 0 ? ' ok' : ''}`;
+                    readyEl.textContent = maxC > 0 ? `متاح: ${maxC.toLocaleString('en-US')}` : 'غير جاهز';
+                    badges.appendChild(readyEl);
+                }
+
                 const stockEl = document.createElement('span');
                 stockEl.className = 'sf-ps-pstock';
-                stockEl.textContent = `المخزون: ${this._getStock(p.productId)}`;
+                stockEl.textContent = `المخزون: ${stock.toLocaleString('en-US')}`;
+                badges.appendChild(stockEl);
 
                 pBtn.appendChild(left);
-                pBtn.appendChild(stockEl);
+                pBtn.appendChild(badges);
 
                 pBtn.onclick = () => {
                     selectedProdIdx = p.index;
                     if (activeBtn && activeBtn !== pBtn) activeBtn.classList.remove('active');
                     pBtn.classList.add('active');
                     activeBtn = pBtn;
-                    renderMatInfo(p, pBtn);
+                    renderMatInfo(p);
                 };
 
-                prodRows.push({ btn: pBtn, normName: this._norm(p.name) });
+                prodRows.push({ btn: pBtn, normName: this._norm(p.name), maxCraftable: maxC, stock });
                 pFrag.appendChild(pBtn);
             }
 
             pList.appendChild(pFrag);
+            pList.appendChild(pEmpty);
             pWrap.appendChild(pList);
+            pWrap.appendChild(matBox);
             body.appendChild(pWrap);
 
             const curProdObj = item.products.find(x => x.index === selectedProdIdx) || item.products[0];
@@ -29301,7 +29582,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 activeBtn = prodRows[0].btn;
                 activeBtn.classList.add('active');
             }
-            renderMatInfo(curProdObj, activeBtn);
+            renderMatInfo(curProdObj);
             if (activeBtn) {
                 try { activeBtn.scrollIntoView({ block: 'nearest' }); } catch (e) {}
             }
@@ -29334,25 +29615,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             onSelChange();
         }
 
-        const qWrap = document.createElement('div');
-        const qLbl = document.createElement('label');
-        qLbl.className = 'sf-ps-mlbl';
-        qLbl.textContent = 'العدد المطلوب (0 = مستمر ∞):';
-        const qRow = document.createElement('div');
-        qRow.className = 'sf-ps-qrow';
-        const qInp = document.createElement('input');
-        qInp.type = 'number';
-        qInp.min = '0';
-        qInp.value = String(this.schedules[item.key]?.target || 5);
-        qInp.className = 'sf-ps-mqty';
-
-        const addQueueBtn = document.createElement('button');
-        addQueueBtn.type = 'button';
-        addQueueBtn.className = 'sf-ps-madd';
-        addQueueBtn.textContent = '➕ إضافة للقائمة';
-
-        qRow.appendChild(qInp);
-        qRow.appendChild(addQueueBtn);
+        qInp.addEventListener('input', updateMatDeficits);
 
         const chips = document.createElement('div');
         chips.className = 'sf-ps-qchips';
@@ -29361,7 +29624,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             btn.type = 'button';
             btn.className = 'sf-ps-qchip';
             btn.textContent = n === 0 ? '∞' : String(n);
-            btn.onclick = () => { qInp.value = String(n); };
+            btn.onclick = () => {
+                qInp.value = String(n);
+                updateMatDeficits();
+            };
             chips.appendChild(btn);
         });
         qWrap.appendChild(qLbl);
@@ -29381,6 +29647,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         body.appendChild(queueWrap);
 
         let scopeMode = 'single';
+        let editingIdx = -1;
         const customChecks = new Map();
         const runBtn = document.createElement('button');
         runBtn.type = 'button';
@@ -29454,11 +29721,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             queueListEl.textContent = '';
             queueWrap.classList.toggle('open', draftQueue.length > 0);
             if (draftQueue.length === 0) {
+                editingIdx = -1;
                 syncRunBtnState();
                 return;
             }
-            queueLbl.textContent = `قائمة الانتظار المتسلسلة (${draftQueue.length}):`;
+            queueLbl.textContent = `قائمة الجدولة المتسلسلة (${draftQueue.length}):`;
             const frag = document.createDocumentFragment();
+            let focusEditInp = null;
+
             draftQueue.forEach((qItem, idx) => {
                 const prodObj = item.products.find(p => p.index === qItem.productIndex) || item.products[0];
                 const prodName = prodObj?.name || `منتج #${qItem.productIndex + 1}`;
@@ -29491,30 +29761,112 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const right = document.createElement('span');
                 right.className = 'sf-ps-qitem-r';
 
-                const cnt = document.createElement('span');
-                cnt.className = 'sf-ps-qcnt';
-                const tgtLbl = qItem.target === 0 ? '∞' : `${qItem.target}×`;
-                cnt.textContent = qItem.done > 0 && qItem.target > 0 ? `${qItem.done}/${qItem.target}` : tgtLbl;
+                if (editingIdx === idx) {
+                    const editInp = document.createElement('input');
+                    editInp.type = 'number';
+                    editInp.min = '0';
+                    editInp.className = 'sf-ps-qedit-inp';
+                    editInp.value = String(qItem.target);
+                    focusEditInp = editInp;
 
-                const delBtn = document.createElement('button');
-                delBtn.type = 'button';
-                delBtn.className = 'sf-ps-qdel';
-                delBtn.title = 'حذف من القائمة';
-                delBtn.textContent = '✕';
-                delBtn.onclick = () => {
-                    draftQueue.splice(idx, 1);
+                    const commitEdit = () => {
+                        qItem.target = Math.max(0, parseInt(editInp.value, 10) || 0);
+                        editingIdx = -1;
+                        syncRunningSingleQueue();
+                        renderQueueList();
+                    };
+
+                    editInp.addEventListener('keydown', (ev) => {
+                        if (ev.key === 'Enter') { ev.preventDefault(); commitEdit(); }
+                        else if (ev.key === 'Escape') { editingIdx = -1; renderQueueList(); }
+                    });
+
+                    const okBtn = document.createElement('button');
+                    okBtn.type = 'button';
+                    okBtn.className = 'sf-ps-qbtn ok';
+                    okBtn.title = 'حفظ العدد';
+                    okBtn.textContent = '✓';
+                    okBtn.onclick = commitEdit;
+
+                    right.appendChild(editInp);
+                    right.appendChild(okBtn);
+                } else {
+                    const cnt = document.createElement('span');
+                    cnt.className = 'sf-ps-qcnt';
+                    const tgtLbl = qItem.target === 0 ? '∞' : `${qItem.target}×`;
+                    cnt.textContent = qItem.done > 0 && qItem.target > 0 ? `${qItem.done}/${qItem.target}` : tgtLbl;
+                    right.appendChild(cnt);
+                }
+
+                const upBtn = document.createElement('button');
+                upBtn.type = 'button';
+                upBtn.className = 'sf-ps-qbtn';
+                upBtn.title = 'رفع لأعلى';
+                upBtn.textContent = '⬆️';
+                upBtn.disabled = idx === 0;
+                upBtn.onclick = () => {
+                    if (idx === 0) return;
+                    const tmp = draftQueue[idx - 1];
+                    draftQueue[idx - 1] = draftQueue[idx];
+                    draftQueue[idx] = tmp;
+                    editingIdx = -1;
                     syncRunningSingleQueue();
                     renderQueueList();
                 };
 
-                right.appendChild(cnt);
+                const downBtn = document.createElement('button');
+                downBtn.type = 'button';
+                downBtn.className = 'sf-ps-qbtn';
+                downBtn.title = 'خفض لأسفل';
+                downBtn.textContent = '⬇️';
+                downBtn.disabled = idx === draftQueue.length - 1;
+                downBtn.onclick = () => {
+                    if (idx >= draftQueue.length - 1) return;
+                    const tmp = draftQueue[idx + 1];
+                    draftQueue[idx + 1] = draftQueue[idx];
+                    draftQueue[idx] = tmp;
+                    editingIdx = -1;
+                    syncRunningSingleQueue();
+                    renderQueueList();
+                };
+
+                const editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.className = 'sf-ps-qbtn';
+                editBtn.title = 'تعديل العدد';
+                editBtn.textContent = '✏️';
+                editBtn.onclick = () => {
+                    editingIdx = editingIdx === idx ? -1 : idx;
+                    renderQueueList();
+                };
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'sf-ps-qbtn del';
+                delBtn.title = 'حذف من القائمة';
+                delBtn.textContent = '🗑️';
+                delBtn.onclick = () => {
+                    draftQueue.splice(idx, 1);
+                    editingIdx = -1;
+                    syncRunningSingleQueue();
+                    renderQueueList();
+                };
+
+                right.appendChild(upBtn);
+                right.appendChild(downBtn);
+                right.appendChild(editBtn);
                 right.appendChild(delBtn);
 
                 row.appendChild(left);
                 row.appendChild(right);
                 frag.appendChild(row);
             });
+
             queueListEl.appendChild(frag);
+            if (focusEditInp) {
+                focusEditInp.focus();
+                focusEditInp.select();
+            }
             syncRunBtnState();
         };
 
@@ -29522,53 +29874,58 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const qty = Math.max(0, parseInt(qInp.value, 10) || 0);
             const prodIdx = Math.max(0, Number(selectedProdIdx) || 0);
             draftQueue.push({ productIndex: prodIdx, target: qty, done: 0 });
+            editingIdx = -1;
             syncRunningSingleQueue();
             renderQueueList();
         };
 
         renderQueueList();
 
+        const sWrap = document.createElement('div');
+        sWrap.className = 'sf-ps-scope';
+        const sLbl = document.createElement('label');
+        sLbl.className = 'sf-ps-mlbl';
+        sLbl.style.marginBottom = '0';
+        sLbl.textContent = siblings.length > 1
+            ? `نطاق التشغيل (${siblings.length} نسخ مماثلة في المزرعة):`
+            : 'نطاق التشغيل:';
+        sWrap.appendChild(sLbl);
+
+        const opts = document.createElement('div');
+        opts.className = 'sf-ps-scope-opts';
+
+        const listWrap = document.createElement('div');
+        listWrap.className = 'sf-ps-slist-wrap';
+
+        const mkRadio = (val, text, checked) => {
+            const lbl = document.createElement('label');
+            lbl.className = 'sf-ps-sopt';
+            const inp = document.createElement('input');
+            inp.type = 'radio';
+            inp.name = 'sf-ps-entity-scope';
+            inp.value = val;
+            inp.checked = checked;
+            inp.addEventListener('change', () => {
+                if (!inp.checked) return;
+                scopeMode = val;
+                listWrap.classList.toggle('open', val === 'custom');
+                syncRunBtnState();
+            });
+            const sp = document.createElement('span');
+            sp.textContent = text;
+            lbl.appendChild(inp);
+            lbl.appendChild(sp);
+            return lbl;
+        };
+
+        opts.appendChild(mkRadio('single', `${isMachine ? 'الآلة الحالية فقط' : 'الحيوان الحالي فقط'} (#${item.typeIndex} • ${item.x},${item.y})`, true));
+        opts.appendChild(mkRadio('all', `${isMachine ? 'جميع الآلات المماثلة في المزرعة' : 'جميع الحيوانات المماثلة في المزرعة'} (${siblings.length} متاح)`, false));
         if (siblings.length > 1) {
-            const sWrap = document.createElement('div');
-            sWrap.className = 'sf-ps-scope';
-            const sLbl = document.createElement('label');
-            sLbl.className = 'sf-ps-mlbl';
-            sLbl.style.marginBottom = '0';
-            sLbl.textContent = `نطاق التشغيل (${siblings.length} نسخ في الأرض):`;
-            sWrap.appendChild(sLbl);
-
-            const opts = document.createElement('div');
-            opts.className = 'sf-ps-scope-opts';
-
-            const listWrap = document.createElement('div');
-            listWrap.className = 'sf-ps-slist-wrap';
-
-            const mkRadio = (val, text, checked) => {
-                const lbl = document.createElement('label');
-                lbl.className = 'sf-ps-sopt';
-                const inp = document.createElement('input');
-                inp.type = 'radio';
-                inp.name = 'sf-ps-entity-scope';
-                inp.value = val;
-                inp.checked = checked;
-                inp.addEventListener('change', () => {
-                    if (!inp.checked) return;
-                    scopeMode = val;
-                    listWrap.classList.toggle('open', val === 'custom');
-                    syncRunBtnState();
-                });
-                const sp = document.createElement('span');
-                sp.textContent = text;
-                lbl.appendChild(inp);
-                lbl.appendChild(sp);
-                return lbl;
-            };
-
-            opts.appendChild(mkRadio('single', `تشغيل ${isMachine ? 'هذه الآلة' : 'هذا الحيوان'} فقط (#${item.typeIndex} • ${item.x},${item.y})`, true));
-            opts.appendChild(mkRadio('all', `تشغيل الكل من نفس النوع في الأرض (${siblings.length} متاح)`, false));
             opts.appendChild(mkRadio('custom', 'تحديد نسخ معينة من القائمة', false));
-            sWrap.appendChild(opts);
+        }
+        sWrap.appendChild(opts);
 
+        if (siblings.length > 1) {
             const actions = document.createElement('div');
             actions.className = 'sf-ps-sactions';
             const mkActBtn = (txt, fn) => {
@@ -29632,8 +29989,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             listEl.appendChild(frag);
             listWrap.appendChild(listEl);
             sWrap.appendChild(listWrap);
-            body.appendChild(sWrap);
         }
+        body.appendChild(sWrap);
 
         syncRunBtnState();
         runBtn.onclick = () => {
