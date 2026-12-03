@@ -30414,7 +30414,21 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             ['Anniversary10SpinView', 'updataList'],
             ['RouletteEventView', 'open'],
             ['LuckGridView', 'open'],
-            ['LuckGridView', 'updateView']
+            ['LuckGridView', 'updateView'],
+            ['SoilFairyView', 'open'],
+            ['SoilFairyView', 'onTabChanged'],
+            ['SoilFairyView', 'updatePage2'],
+            ['SoilFairyView', 'updateFood'],
+            ['SoilFairyView', 'updateCloth'],
+            ['SpringFairyDressUpEventPanel', 'open'],
+            ['SpringFairyDressUpEventPanel', 'updateOrders'],
+            ['DecorateMascotView', 'open'],
+            ['DecorateMascotView', 'updateView'],
+            ['DecorateMascotOrderView', 'open'],
+            ['DecorateMascotOrderView', 'updateTrain'],
+            ['DecorateAreaMainView', 'open'],
+            ['DecorateAreaOrderView', 'open'],
+            ['DecorateAreaOrderView', 'updateView']
         ];
         if (!this._pendingAsyncViewMethods) {
             this._pendingAsyncViewMethods = asyncViewMethods;
@@ -30450,6 +30464,18 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
         }
         this._pendingAsyncViewMethods = remainingAsync;
+
+        try {
+            const stage = uw.egret?.MainContext?.instance?.stage;
+            if (stage && uw.egret?.Event?.RESIZE && !stage.__sfQuestResizeBound && typeof stage.addEventListener === 'function') {
+                stage.__sfQuestResizeBound = true;
+                stage.addEventListener(uw.egret.Event.RESIZE, () => {
+                    if (this._currentView && this._ctxBtn && this._ctxBtn.style.display !== 'none') {
+                        this._positionCtxButton(this._currentView);
+                    }
+                }, this);
+            }
+        } catch (e) {}
 
         this._hooksBound = true;
     }
@@ -30514,7 +30540,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             'FriendsView', 'DigMiningMainView', 'BusySummerHelpView', 'BusySummerRewardView',
             'TakeOutShop4HelpView', 'TakeOutShop4RewardView', 'TakeOutShop4LastView', 'TakeOutShop4PackageView',
             'NewHauntedHouseHelpView', 'NewHauntedHouseRewardView',
-            'DecorateXmasHelpView', 'DecorateXmasRewardView', 'DecorateXmasGiftView', 'DecorateXmasShopView'
+            'DecorateXmasHelpView', 'DecorateXmasRewardView', 'DecorateXmasGiftView', 'DecorateXmasShopView',
+            'SoilFairyHelpView', 'SoilFairyPackageView', 'SoilFairyRescueView',
+            'SoilFairyLevelRewardView', 'SoilFairyRankRewardView',
+            'SoilFairyTPCreateView', 'SoilFairyTPFriendView', 'SoilFairyTPInvitedView',
+            'SoilFairyTPLeaveView', 'SoilFairyTPRewardView', 'SoilFairyTPBuyTokenView',
+            'DecorateMascotHelpView', 'DecorateMascotPackageView',
+            'DecorateAreaHelpView', 'DecorateAreaPackageView', 'BunnyHelpView'
         ]);
         if (excluded.has(clsName)) return true;
         try {
@@ -30530,7 +30562,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
     _canHaveQuestContext(view, clsName) {
         if (this._isSpinWinView(clsName)) return true;
-        if (/^(HoneymoonSonataMain|HoneymoonSonataTask|HoneymoonSonataLast|UnionMissionView|UnionMissionTaskView|CustomTaskMainView|CustomTaskView|FilmWatchMissionPanel|BaseMissionPanel|BaseMissionTaskPanel|NewMisssionTree|NewMisssionTaskPanel|TaskNewView|TaskView|HamsterView|TaskHamsterView|TheAztecTrialPanel|NewHauntedHouseView|NewHauntedHouseTaskView|DecorateXmasView|DecorateXmasTaskView|BusySummerView|BusySummerTaskView|BusySummerOrderView|NewOldMisssionPanel)$/.test(clsName)) {
+        if (/^(HoneymoonSonataMain|HoneymoonSonataTask|HoneymoonSonataLast|UnionMissionView|UnionMissionTaskView|CustomTaskMainView|CustomTaskView|FilmWatchMissionPanel|BaseMissionPanel|BaseMissionTaskPanel|NewMisssionTree|NewMisssionTaskPanel|TaskNewView|TaskView|HamsterView|TaskHamsterView|TheAztecTrialPanel|NewHauntedHouseView|NewHauntedHouseTaskView|DecorateXmasView|DecorateXmasTaskView|BusySummerView|BusySummerTaskView|BusySummerOrderView|NewOldMisssionPanel|SoilFairyView|SpringFairyDressUpEventPanel|DecorateMascotView|DecorateMascotOrderView|DecorateAreaMainView|DecorateAreaOrderView)$/.test(clsName)) {
             return true;
         }
         return Boolean(
@@ -30538,6 +30570,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             view.storyType ||
             view.myStory_type ||
             view.getBackSpringModel ||
+            view.soilFairyModel ||
             view.newHauntedHouseObject ||
             view.openObj?.newHauntedHouseObject ||
             view.extraData?.storyTypeAbc ||
@@ -30565,6 +30598,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 view.__sfQuestRemBound = true;
                 view.once(uw.egret.Event.REMOVED_FROM_STAGE, () => {
                     this._onViewClosed(view);
+                }, this);
+            }
+            if (!view.__sfQuestCreationBound && uw.eui?.UIEvent?.CREATION_COMPLETE && typeof view.once === 'function' && (!view.isInit || !view.isInit())) {
+                view.__sfQuestCreationBound = true;
+                view.once(uw.eui.UIEvent.CREATION_COMPLETE, () => {
+                    if (this._currentView === view && this._ctxBtn && this._ctxBtn.style.display !== 'none') {
+                        this._positionCtxButton(view);
+                    }
                 }, this);
             }
 
@@ -30693,6 +30734,24 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         // 6. NewOldMisssionPanel (Special & Classic Missions Browser)
         if (clsName === 'NewOldMisssionPanel') {
             const ctx = this._extractNewOldMissionPanelContext(view);
+            if (ctx) return ctx;
+        }
+
+        // 6b. SoilFairy ("جنية تربة الكريسماس") & similar fairy/decorating event views
+        if (clsName === 'SoilFairyView' || view.soilFairyModel) {
+            const ctx = this._extractSoilFairyContext(view);
+            if (ctx) return ctx;
+        }
+        if (clsName === 'SpringFairyDressUpEventPanel') {
+            const ctx = this._extractSpringFairyContext(view);
+            if (ctx) return ctx;
+        }
+        if (clsName === 'DecorateMascotView' || clsName === 'DecorateMascotOrderView') {
+            const ctx = this._extractDecorateMascotContext(view);
+            if (ctx) return ctx;
+        }
+        if (clsName === 'DecorateAreaMainView' || clsName === 'DecorateAreaOrderView') {
+            const ctx = this._extractDecorateAreaContext(view);
             if (ctx) return ctx;
         }
 
@@ -31245,6 +31304,274 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         return (stages.length || grandPrizes.length)
             ? { title, subtitle: `${stages.length} عنصر/مرحلة`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
+            : null;
+    }
+
+    _extractSoilFairyContext(view) {
+        const uw = this._uw();
+        const gf = this._gf();
+        const m = view?.soilFairyModel || gf?.soilFairyModel;
+        const sfTbl = uw.Config?.GetData?.('SoilFairy');
+        const cfg = m?.config || (sfTbl?.use ? sfTbl[sfTbl.use] : null);
+        const sfData = m?.sfData || {};
+        if (!cfg && !sfData?.order) return null;
+
+        const title = this._lang('SoilFairy_title', 'جنية تربة الكريسماس');
+        const stages = [];
+        const grandPrizes = [];
+        const curLevel = Number(sfData.exp_level ?? m?.curLevel ?? 0);
+        const curExp = Number(sfData.exp || 0);
+
+        const ordersObj = sfData.order || {};
+        const orderKeys = Object.keys(ordersObj).sort((a, b) => Number(a) - Number(b));
+        orderKeys.forEach((ok, idx) => {
+            const ord = ordersObj[ok];
+            if (!ord || !Array.isArray(ord.input) || !ord.input.length) return;
+            let foodName = '';
+            if (Array.isArray(ord.output) && ord.output[0]) {
+                const fid = Number(String(ord.output[0]).split(':')[0]);
+                if (fid > 0) foodName = this._getItemName(fid, '');
+            }
+            const items = [];
+            for (const rawIn of ord.input) {
+                const parts = String(rawIn).split(':');
+                const iid = Number(parts[0]);
+                const qty = Number(parts[1]) || 1;
+                const built = this._buildDirectItemEntry(iid, qty, 0, foodName ? `لإنتاج: ${foodName}` : '');
+                if (built) items.push(built);
+            }
+            if (items.length) {
+                stages.push({
+                    stageId: `sf_ord_${ok}`,
+                    label: foodName ? `طلب #${idx + 1} — ${foodName}` : `طلب #${idx + 1}`,
+                    chainLabel: 'طلبات الصنع الحالية',
+                    trackIndex: 1,
+                    status: 'current',
+                    items
+                });
+            }
+        });
+
+        const upgradeCfg = cfg?.upgrade || {};
+        const lvKeys = Object.keys(upgradeCfg).map(Number).filter(n => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+        const maxLv = lvKeys.length ? lvKeys[lvKeys.length - 1] : 0;
+        const food1 = cfg?.food?.[1];
+        const food2 = cfg?.food?.[2];
+        const avgExp1 = Array.isArray(food1?.exp) ? (((Number(food1.exp[0]) + Number(food1.exp[1])) / 2) || 10) : 10;
+        const avgExp2 = Array.isArray(food2?.exp) ? (((Number(food2.exp[0]) + Number(food2.exp[1])) / 2) || 44) : 44;
+
+        let cumExp = 0;
+        for (const lv of lvKeys) {
+            const up = upgradeCfg[lv];
+            if (!up) continue;
+            const needExp = Math.max(1, Number(up.exp || 0));
+            cumExp += needExp;
+            const status = lv <= curLevel ? 'completed' : (lv === curLevel + 1 ? 'current' : 'upcoming');
+            const isLast = lv === maxLv;
+            const stepRewards = [];
+            if (up.rewards) {
+                this._pushGrandPrizeItems(grandPrizes, up.rewards, isLast ? `🏆 الجائزة الكبرى (المستوى ${lv})` : `🎁 مكافأة المستوى ${lv}`, isLast);
+                this._pushGrandPrizeItems(stepRewards, up.rewards, `المستوى ${lv}`, isLast);
+            }
+            const expNeeded = status === 'current' ? Math.max(1, cumExp - curExp) : needExp;
+            const items = [];
+            if (food2?.itemId) {
+                const b2 = this._buildDirectItemEntry(Number(food2.itemId), Math.max(1, Math.ceil(expNeeded / avgExp2)), 0, `خبرة المرحلة: ${needExp}`);
+                if (b2) items.push(b2);
+            }
+            if (food1?.itemId) {
+                const b1 = this._buildDirectItemEntry(Number(food1.itemId), Math.max(1, Math.ceil(expNeeded / avgExp1)), 0, `خبرة المرحلة: ${needExp}`);
+                if (b1) items.push(b1);
+            }
+            if (!items.length && stepRewards.length) {
+                for (const rw of stepRewards) {
+                    const br = this._buildDirectItemEntry(rw.itemId, rw.qty, status === 'completed' ? rw.qty : 0, `مكافأة المستوى ${lv}`);
+                    if (br) items.push(br);
+                }
+            }
+            if (items.length) {
+                stages.push({
+                    stageId: `sf_lv_${lv}`,
+                    label: `المستوى ${lv}/${maxLv} — ${needExp} خبرة`,
+                    chainLabel: 'مراحل الترقية',
+                    trackIndex: 2,
+                    status,
+                    items,
+                    rewards: stepRewards
+                });
+            }
+        }
+
+        if (Array.isArray(m?.rankRewardData)) {
+            for (const rr of m.rankRewardData) {
+                if (!rr || !Array.isArray(rr.item)) continue;
+                const rankLbl = rr.id >= 1e7 ? '🎁 مكافأة التأهل بلوحة الصدارة' : `🏅 مكافأة الترتيب حتى #${rr.id}`;
+                for (const it of rr.item) {
+                    if (it?.id) this._pushGrandPrizeItems(grandPrizes, `${it.id}:${it.qty || 1}`, rankLbl, rr.id <= 20);
+                }
+            }
+        }
+
+        return (stages.length || grandPrizes.length)
+            ? { title, subtitle: `${stages.length} مرحلة/طلب`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
+            : null;
+    }
+
+    _extractSpringFairyContext(view) {
+        const gf = this._gf();
+        const m = gf?.bunnyController?.bunnyModel;
+        if (!m) return null;
+        const title = this._lang(`${m.Key}_Main_Title`, this._lang('ChristmasCelebration_Main_Title', 'فعالية الجنية'));
+        const orders = (typeof m.getOrders === 'function' ? m.getOrders() : m.orders) || [];
+        const stages = [];
+        const grandPrizes = [];
+        orders.forEach((ord, idx) => {
+            if (!ord || !Array.isArray(ord.income)) return;
+            const outId = ord.outcome ? Number(String(ord.outcome).split(':')[0]) : 0;
+            const outName = outId > 0 ? this._getItemName(outId, '') : '';
+            const items = [];
+            for (const raw of ord.income) {
+                const [iid, qty] = String(raw).split(':');
+                const built = this._buildDirectItemEntry(Number(iid), Number(qty) || 1, 0, outName);
+                if (built) items.push(built);
+            }
+            if (items.length) {
+                stages.push({
+                    stageId: `sf_bunny_${ord.id || idx}`,
+                    label: outName ? `طلب #${idx + 1} — ${outName}` : `طلب #${idx + 1}`,
+                    chainLabel: 'طلبات التجهيز',
+                    trackIndex: 1,
+                    status: 'current',
+                    items
+                });
+            }
+        });
+        if (Array.isArray(m.exchanges)) {
+            m.exchanges.forEach((ex, i) => {
+                const isLast = i === m.exchanges.length - 1;
+                if (ex?.reward || ex?.id) this._pushGrandPrizeItems(grandPrizes, ex.reward || ex.id, isLast ? '🏆 الجائزة الكبرى' : '🎁 مكافأة التبديل', isLast);
+            });
+        }
+        return (stages.length || grandPrizes.length)
+            ? { title, subtitle: `${stages.length} طلب`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
+            : null;
+    }
+
+    _extractDecorateMascotContext(view) {
+        const gf = this._gf();
+        const m = view?.myModel || gf?.decorateMascotController?.myModel;
+        if (!m) return null;
+        const title = this._lang('Xmas2022Snowman_title', 'تزيين رجل الثلج');
+        const stages = [];
+        const grandPrizes = [];
+        const orderData = m.orderData || {};
+        Object.keys(orderData).sort((a, b) => Number(a) - Number(b)).forEach((ok, idx) => {
+            const ord = orderData[ok];
+            if (!ord || !Array.isArray(ord.item)) return;
+            const items = [];
+            for (const raw of ord.item) {
+                const [iid, qty] = String(raw).split(':');
+                const built = this._buildDirectItemEntry(Number(iid), Number(qty) || 1, 0, '');
+                if (built) items.push(built);
+            }
+            if (items.length) {
+                stages.push({
+                    stageId: `dm_ord_${ok}`,
+                    label: `طلب القطار #${idx + 1}`,
+                    chainLabel: 'طلبات القطار',
+                    trackIndex: 1,
+                    status: 'current',
+                    items
+                });
+            }
+        });
+        const snowCfg = m.config?.snow || {};
+        const curLv = Number(m.currLevel || 0);
+        const lvKeys = Object.keys(snowCfg).map(Number).filter(n => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+        const maxLv = lvKeys.length ? lvKeys[lvKeys.length - 1] : 0;
+        for (const lv of lvKeys) {
+            const row = snowCfg[lv];
+            if (!row) continue;
+            const status = lv <= curLv ? 'completed' : (lv === curLv + 1 ? 'current' : 'upcoming');
+            const items = [];
+            if (row.tools) {
+                for (const chunk of String(row.tools).split(';')) {
+                    const [iid, qty] = chunk.split(':');
+                    const built = this._buildDirectItemEntry(Number(iid), Number(qty) || 1, status === 'completed' ? (Number(qty) || 1) : 0, '');
+                    if (built) items.push(built);
+                }
+            }
+            if (row.reward) this._pushGrandPrizeItems(grandPrizes, row.reward, lv === maxLv ? '🏆 الجائزة الكبرى' : `🎁 مكافأة المستوى ${lv}`, lv === maxLv);
+            if (items.length) {
+                stages.push({
+                    stageId: `dm_lv_${lv}`,
+                    label: `المستوى ${lv}/${maxLv}`,
+                    chainLabel: 'مراحل التطوير',
+                    trackIndex: 2,
+                    status,
+                    items
+                });
+            }
+        }
+        return (stages.length || grandPrizes.length)
+            ? { title, subtitle: `${stages.length} مرحلة/طلب`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
+            : null;
+    }
+
+    _extractDecorateAreaContext(view) {
+        const gf = this._gf();
+        const m = view?.myModel || gf?.decorateAreaController?.myModel;
+        if (!m) return null;
+        const title = this._lang('DecorationArea_Thanksgiving_title', 'تزيين المنطقة');
+        const stages = [];
+        const grandPrizes = [];
+        (m.orderData || []).forEach((ord, idx) => {
+            if (!ord || !Array.isArray(ord.items)) return;
+            const items = [];
+            for (const raw of ord.items) {
+                const [iid, qty] = String(raw).split(':');
+                const built = this._buildDirectItemEntry(Number(iid), Number(qty) || 1, 0, '');
+                if (built) items.push(built);
+            }
+            if (items.length) {
+                stages.push({
+                    stageId: `da_ord_${idx}`,
+                    label: `طلب #${idx + 1}`,
+                    chainLabel: 'طلبات التزيين',
+                    trackIndex: 1,
+                    status: 'current',
+                    items
+                });
+            }
+        });
+        const stageDic = m.stageItemDic || {};
+        const stKeys = Object.keys(stageDic).map(Number).filter(n => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+        for (const stNum of stKeys) {
+            const arr = stageDic[stNum] || [];
+            const isDone = Boolean(m.isStageComplete?.(stNum));
+            const isUnlocked = Boolean(m.isStageUnlocked?.(stNum));
+            const status = isDone ? 'completed' : (isUnlocked ? 'current' : 'upcoming');
+            const items = [];
+            for (const entry of arr) {
+                const itemId = Number(entry?.id || 0);
+                if (itemId > 0) {
+                    const built = this._buildDirectItemEntry(itemId, 1, m.haveBuilded?.(itemId) ? 1 : 0, '');
+                    if (built) items.push(built);
+                }
+            }
+            if (items.length) {
+                stages.push({
+                    stageId: `da_st_${stNum}`,
+                    label: `المرحلة ${stNum}`,
+                    chainLabel: 'مراحل البناء',
+                    trackIndex: 2,
+                    status,
+                    items
+                });
+            }
+        }
+        return (stages.length || grandPrizes.length)
+            ? { title, subtitle: `${stages.length} مرحلة/طلب`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
             : null;
     }
 
@@ -32018,7 +32345,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const btn = document.createElement('button');
         btn.id = 'sf-quest-ctx-btn';
         btn.type = 'button';
-        btn.innerHTML = '<span class="sf-qctx-label">📋 جميع طلبات المهمة</span><span class="sf-qctx-badge">...</span>';
+        btn.innerHTML = '<span class="sf-qctx-label">📋 الطلبات القادمة</span><span class="sf-qctx-badge">...</span>';
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (!this._currentView) return;
@@ -32042,7 +32369,21 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             return;
         }
 
-        lbl.textContent = '📋 جميع طلبات المهمة';
+        lbl.textContent = '📋 الطلبات القادمة';
+        if (clsName === 'SoilFairyView' || view?.soilFairyModel) {
+            try {
+                const m = view?.soilFairyModel || this._gf()?.soilFairyModel;
+                const orders = m?.sfData?.order || {};
+                let cnt = 0;
+                for (const k in orders) {
+                    if (Array.isArray(orders[k]?.input)) cnt += orders[k].input.length;
+                }
+                const upCount = m?.config?.upgrade ? Object.keys(m.config.upgrade).length : 0;
+                badge.className = 'sf-qctx-badge ok';
+                badge.textContent = cnt > 0 ? `${cnt} طلب` : (upCount > 0 ? `${upCount} مرحلة` : 'عرض الكل');
+                return;
+            } catch (e) {}
+        }
         // Show requirement count for current taskId without checking Barn inventory
         try {
             const uw = this._uw();
@@ -32082,7 +32423,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             badge.textContent = `${ctx.grandPrizes?.length || 0} جائزة`;
             return;
         }
-        if (lbl) lbl.textContent = '📋 جميع طلبات المهمة';
+        if (lbl) lbl.textContent = '📋 الطلبات القادمة';
         let activeCount = 0;
         for (const st of (ctx?.stages || [])) {
             if (st.status === 'completed') continue;
@@ -32097,6 +32438,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._updateQuickCtxButton(view, clsName);
         btn.style.display = 'inline-flex';
         this._positionCtxButton(view);
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+                if (this._currentView === view && this._ctxBtn && this._ctxBtn.style.display !== 'none') {
+                    this._positionCtxButton(view);
+                }
+            });
+        }
     }
 
     _showCtxButton(view, ctx) {
@@ -32104,6 +32452,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._updateCtxButtonBadge(ctx);
         btn.style.display = 'inline-flex';
         this._positionCtxButton(view);
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+                if (this._currentView === view && this._ctxBtn && this._ctxBtn.style.display !== 'none') {
+                    this._positionCtxButton(view);
+                }
+            });
+        }
     }
 
     _hideCtxButton() {
@@ -32128,39 +32483,82 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const scaleX = rect.width / stage.stageWidth;
         const scaleY = rect.height / stage.stageHeight;
 
-        const btnW = this._ctxBtn.offsetWidth || 180;
+        const btnW = this._ctxBtn.offsetWidth || 160;
         const btnH = this._ctxBtn.offsetHeight || 30;
 
         let domLeft = null;
         let domTop = null;
+        let frameLeft = rect.left + 8;
+        let frameRight = rect.right - 8;
+        let frameTop = rect.top + 8;
+        let frameBottom = rect.bottom - 8;
+
+        const measureObj = (obj, pt) => {
+            if (!obj || !obj.stage || obj.visible === false || typeof obj.localToGlobal !== 'function') return null;
+            obj.localToGlobal(0, 0, pt);
+            const sx = (obj.scaleX != null ? obj.scaleX : 1);
+            const sy = (obj.scaleY != null ? obj.scaleY : 1);
+            const x = rect.left + (pt.x - (obj.anchorOffsetX || 0) * sx) * scaleX;
+            const y = rect.top + (pt.y - (obj.anchorOffsetY || 0) * sy) * scaleY;
+            const w = (obj.width || 36) * sx * scaleX;
+            const h = (obj.height || 36) * sy * scaleY;
+            return { x, y, w, h };
+        };
 
         try {
             const pt = uw.egret.Point.create(0, 0);
-            if (view.btnClose && view.btnClose.stage && typeof view.btnClose.localToGlobal === 'function') {
-                view.btnClose.localToGlobal(0, 0, pt);
-                const closeX = rect.left + (pt.x - (view.btnClose.anchorOffsetX || 0)) * scaleX;
-                const closeY = rect.top + (pt.y - (view.btnClose.anchorOffsetY || 0)) * scaleY;
-                if (closeX > rect.left + 80 && closeY >= rect.top - 10) {
-                    domLeft = closeX - btnW - 10;
-                    domTop = closeY + Math.max(0, (((view.btnClose.height || 36) * scaleY) - btnH) / 2);
+
+            // Resolve inner quest dialog bounds (e.g. SoilFairyView.contentGroup, NewHauntedHouseView.gpContent)
+            const frameObj = [view.contentGroup, view.gpContent, view.groupContent]
+                .find(f => f && f.stage && f.visible !== false && (f.width || 0) > 200 && (f.width || 0) < stage.stageWidth - 10);
+            if (frameObj) {
+                const fb = measureObj(frameObj, pt);
+                if (fb && fb.w > 200 && fb.h > 150) {
+                    frameLeft = Math.max(rect.left + 8, fb.x + 8);
+                    frameRight = Math.min(rect.right - 8, fb.x + fb.w - 8);
+                    frameTop = Math.max(rect.top + 6, fb.y + 6);
+                    frameBottom = Math.min(rect.bottom - 6, fb.y + fb.h - 6);
                 }
-            } else if ((view.lblTitle || view.title_txt) && typeof (view.lblTitle || view.title_txt).localToGlobal === 'function') {
-                const tObj = view.lblTitle || view.title_txt;
-                tObj.localToGlobal(0, 0, pt);
-                domLeft = rect.left + pt.x * scaleX + ((tObj.width || 240) * scaleX) - btnW;
-                domTop = rect.top + pt.y * scaleY - 2;
+            }
+
+            const closeObj = [view.btnClose, view.closeBtn, view.close_btn]
+                .find(o => o && o.stage && o.visible !== false && typeof o.localToGlobal === 'function');
+            const helpObj = [view.btnHelp, view.helpBtn, view.helpBtn2]
+                .find(o => o && o.stage && o.visible !== false && typeof o.localToGlobal === 'function');
+
+            const cb = measureObj(closeObj, pt);
+            const hb = measureObj(helpObj, pt);
+            let anchorBox = null;
+            if (cb && hb && (cb.x - hb.x) > 0 && (cb.x - hb.x) < 180 * scaleX && Math.abs(cb.y - hb.y) < 50 * scaleY) {
+                anchorBox = hb;
+            } else if (cb) {
+                anchorBox = cb;
+            } else if (hb) {
+                anchorBox = hb;
+            }
+
+            if (anchorBox && anchorBox.x > rect.left + 80 && anchorBox.y >= rect.top - 10) {
+                domLeft = anchorBox.x - btnW - 8;
+                domTop = anchorBox.y + Math.max(0, (anchorBox.h - btnH) / 2);
+            } else {
+                const tObj = [view.lblTitle, view.title_txt, view.titleTxt, view.title]
+                    .find(t => t && t.stage && t.visible !== false && typeof t.localToGlobal === 'function');
+                const tb = measureObj(tObj, pt);
+                if (tb) {
+                    domLeft = tb.x + tb.w - btnW;
+                    domTop = tb.y - 2;
+                }
             }
             uw.egret.Point.release(pt);
         } catch (e) {}
 
         if (domLeft === null || domTop === null || !Number.isFinite(domLeft) || !Number.isFinite(domTop)) {
-            domLeft = rect.left + (rect.width - btnW) / 2;
-            domTop = rect.top + 14;
+            domLeft = (frameLeft + frameRight - btnW) / 2;
+            domTop = frameTop + 8;
         }
 
-        // Clamp safely inside the visible canvas rect
-        const clampedLeft = Math.max(rect.left + 8, Math.min(rect.right - btnW - 8, domLeft));
-        const clampedTop = Math.max(rect.top + 8, Math.min(rect.bottom - btnH - 8, domTop));
+        const clampedLeft = Math.max(frameLeft, Math.min(frameRight - btnW, domLeft));
+        const clampedTop = Math.max(frameTop, Math.min(frameBottom - btnH, domTop));
 
         this._ctxBtn.style.transform = 'none';
         this._ctxBtn.style.left = `${Math.round(clampedLeft)}px`;
@@ -33706,4 +34104,3 @@ new SF.ZeroGasModule();
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
-
