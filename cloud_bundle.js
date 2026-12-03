@@ -31319,24 +31319,36 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const title = this._lang('SoilFairy_title', 'جنية تربة الكريسماس');
         const stages = [];
         const grandPrizes = [];
-        const curLevel = Number(sfData.exp_level ?? m?.curLevel ?? 0);
-        const curExp = Number(sfData.exp || 0);
+        const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
 
         const ordersObj = sfData.order || {};
         const orderKeys = Object.keys(ordersObj).sort((a, b) => Number(a) - Number(b));
         orderKeys.forEach((ok, idx) => {
             const ord = ordersObj[ok];
             if (!ord || !Array.isArray(ord.input) || !ord.input.length) return;
+            const startTime = Number(ord.start_time || 0);
+            const lockTime = Number(ord.lock_time || 0);
+            const isCooking = startTime > 0;
+            const isLocked = !isCooking && lockTime > nowTs;
+            if (isLocked) return;
+
             let foodName = '';
             if (Array.isArray(ord.output) && ord.output[0]) {
                 const fid = Number(String(ord.output[0]).split(':')[0]);
                 if (fid > 0) foodName = this._getItemName(fid, '');
             }
-            const items = [];
+
+            const byId = new Map();
             for (const rawIn of ord.input) {
                 const parts = String(rawIn).split(':');
                 const iid = Number(parts[0]);
                 const qty = Number(parts[1]) || 1;
+                if (!iid) continue;
+                byId.set(iid, (byId.get(iid) || 0) + qty);
+            }
+
+            const items = [];
+            for (const [iid, qty] of byId.entries()) {
                 const built = this._buildDirectItemEntry(iid, qty, 0, foodName ? `لإنتاج: ${foodName}` : '');
                 if (built) items.push(built);
             }
@@ -31344,9 +31356,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 stages.push({
                     stageId: `sf_ord_${ok}`,
                     label: foodName ? `طلب #${idx + 1} — ${foodName}` : `طلب #${idx + 1}`,
-                    chainLabel: 'طلبات الصنع الحالية',
+                    chainLabel: isCooking ? 'قيد التجهيز' : 'طلبات الصنع الحالية',
                     trackIndex: 1,
-                    status: 'current',
+                    status: isCooking ? 'completed' : 'current',
                     items
                 });
             }
@@ -31355,50 +31367,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const upgradeCfg = cfg?.upgrade || {};
         const lvKeys = Object.keys(upgradeCfg).map(Number).filter(n => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
         const maxLv = lvKeys.length ? lvKeys[lvKeys.length - 1] : 0;
-        const food1 = cfg?.food?.[1];
-        const food2 = cfg?.food?.[2];
-        const avgExp1 = Array.isArray(food1?.exp) ? (((Number(food1.exp[0]) + Number(food1.exp[1])) / 2) || 10) : 10;
-        const avgExp2 = Array.isArray(food2?.exp) ? (((Number(food2.exp[0]) + Number(food2.exp[1])) / 2) || 44) : 44;
-
-        let cumExp = 0;
         for (const lv of lvKeys) {
             const up = upgradeCfg[lv];
-            if (!up) continue;
-            const needExp = Math.max(1, Number(up.exp || 0));
-            cumExp += needExp;
-            const status = lv <= curLevel ? 'completed' : (lv === curLevel + 1 ? 'current' : 'upcoming');
-            const isLast = lv === maxLv;
-            const stepRewards = [];
-            if (up.rewards) {
+            if (up?.rewards) {
+                const isLast = lv === maxLv;
                 this._pushGrandPrizeItems(grandPrizes, up.rewards, isLast ? `🏆 الجائزة الكبرى (المستوى ${lv})` : `🎁 مكافأة المستوى ${lv}`, isLast);
-                this._pushGrandPrizeItems(stepRewards, up.rewards, `المستوى ${lv}`, isLast);
-            }
-            const expNeeded = status === 'current' ? Math.max(1, cumExp - curExp) : needExp;
-            const items = [];
-            if (food2?.itemId) {
-                const b2 = this._buildDirectItemEntry(Number(food2.itemId), Math.max(1, Math.ceil(expNeeded / avgExp2)), 0, `خبرة المرحلة: ${needExp}`);
-                if (b2) items.push(b2);
-            }
-            if (food1?.itemId) {
-                const b1 = this._buildDirectItemEntry(Number(food1.itemId), Math.max(1, Math.ceil(expNeeded / avgExp1)), 0, `خبرة المرحلة: ${needExp}`);
-                if (b1) items.push(b1);
-            }
-            if (!items.length && stepRewards.length) {
-                for (const rw of stepRewards) {
-                    const br = this._buildDirectItemEntry(rw.itemId, rw.qty, status === 'completed' ? rw.qty : 0, `مكافأة المستوى ${lv}`);
-                    if (br) items.push(br);
-                }
-            }
-            if (items.length) {
-                stages.push({
-                    stageId: `sf_lv_${lv}`,
-                    label: `المستوى ${lv}/${maxLv} — ${needExp} خبرة`,
-                    chainLabel: 'مراحل الترقية',
-                    trackIndex: 2,
-                    status,
-                    items,
-                    rewards: stepRewards
-                });
             }
         }
 
@@ -31413,7 +31386,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         }
 
         return (stages.length || grandPrizes.length)
-            ? { title, subtitle: `${stages.length} مرحلة/طلب`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
+            ? { title, subtitle: `${stages.length} طلب`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
             : null;
     }
 
@@ -32372,15 +32345,21 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         lbl.textContent = '📋 الطلبات القادمة';
         if (clsName === 'SoilFairyView' || view?.soilFairyModel) {
             try {
+                const uw = this._uw();
+                const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
                 const m = view?.soilFairyModel || this._gf()?.soilFairyModel;
                 const orders = m?.sfData?.order || {};
                 let cnt = 0;
                 for (const k in orders) {
-                    if (Array.isArray(orders[k]?.input)) cnt += orders[k].input.length;
+                    const ord = orders[k];
+                    if (!ord || Number(ord.start_time || 0) > 0 || Number(ord.lock_time || 0) > nowTs) continue;
+                    if (Array.isArray(ord.input)) {
+                        const uniq = new Set(ord.input.map(x => Number(String(x).split(':')[0])).filter(Boolean));
+                        cnt += uniq.size;
+                    }
                 }
-                const upCount = m?.config?.upgrade ? Object.keys(m.config.upgrade).length : 0;
                 badge.className = 'sf-qctx-badge ok';
-                badge.textContent = cnt > 0 ? `${cnt} طلب` : (upCount > 0 ? `${upCount} مرحلة` : 'عرض الكل');
+                badge.textContent = cnt > 0 ? `${cnt} طلب` : 'عرض الكل';
                 return;
             } catch (e) {}
         }
