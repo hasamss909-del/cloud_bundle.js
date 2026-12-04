@@ -35946,6 +35946,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 sourceName,
                 subDesc,
                 action: String(subTask.action || ''),
+                properties: subTask.properties ? String(subTask.properties) : '',
                 canLocate: true
             };
         }
@@ -37338,6 +37339,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 done,
                 subDesc: subTask.text ? String(subTask.text) : '',
                 action: String(subTask.action || ''),
+                properties: subTask.properties ? String(subTask.properties) : '',
                 canLocate: Boolean(itemData)
             });
         });
@@ -37857,6 +37859,49 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 return { manualRequired: true, reason: `يتطلب التسميد المباشر على الحقول، يُرجى إكماله يدوياً أو زراعة محصول جديد.` };
             }
 
+            // Machine / Animal Feeding / Refilling requirement (`refill_object` / `feed_object`)
+            // `req.itemId` is the target Machine/Animal ID, NOT a Barn item!
+            if (action === 'refill_object' || action === 'feed_object') {
+                if (!this._hasProducerOwned(itemId)) {
+                    return {
+                        manualRequired: true,
+                        reason: `العنصر "${itemName}" غير مملوك على أرض المزرعة أو في المخازن.`
+                    };
+                }
+                const feedRawMats = this._resolveFeedRawMaterials(itemId, req.properties);
+                for (let r = 0; r < feedRawMats.length; r++) {
+                    const rawId = feedRawMats[r];
+                    const needRawQty = remaining;
+                    const avail = getVirtualBarn(rawId);
+                    const missing = Math.max(0, needRawQty - avail);
+                    virtualBarn[rawId] = Math.max(0, avail - needRawQty);
+                    if (missing > 0) {
+                        const depErr = this._resolveDependencies(rawId, missing, virtualBarn, new Set(), steps);
+                        if (depErr) return depErr;
+                    }
+                }
+                steps.push({
+                    kind: 'feed_mo',
+                    producerId: itemId,
+                    rawMaterials: feedRawMats,
+                    qty: remaining,
+                    itemName
+                });
+                continue;
+            }
+
+            // Object placement requirement (`add_object` / `use_storehouse_item`)
+            if (action === 'add_object' || action === 'use_storehouse_item') {
+                if (!this._hasProducerOwned(itemId)) {
+                    return {
+                        manualRequired: true,
+                        reason: `يتطلب وضع "${itemName}"، وهو غير متوفر حالياً في المخازن أو المزرعة.`
+                    };
+                }
+                steps.push({ kind: 'place_mo', targetId: itemId, qty: remaining, action, itemName });
+                continue;
+            }
+
             // General acquisition + delivery (accept_storage / cost_barn / collect_product / event orders)
             const barnAvail = action === 'collect_product' ? 0 : getVirtualBarn(itemId);
             const deficit = Math.max(0, remaining - barnAvail);
@@ -37868,6 +37913,10 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 const visited = new Set();
                 const depErr = this._resolveDependencies(itemId, deficit, virtualBarn, visited, steps);
                 if (depErr) return depErr;
+                if (action === 'collect_product') {
+                    // Collecting a product adds it to Barn so subsequent subtasks (e.g. refill_object) can use it
+                    virtualBarn[itemId] = (virtualBarn[itemId] || 0) + deficit;
+                }
             }
 
             // Finally push submission/delivery step for the sub-task or order
@@ -38143,12 +38192,44 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
     // Step Execution Dispatcher
     // =========================================================================
 
+    _resolveFeedRawMaterials(moId, propsStr) {
+        const mats = [];
+        if (propsStr) {
+            const pairs = String(propsStr).split(',');
+            for (let i = 0; i < pairs.length; i++) {
+                const [k, v] = pairs[i].split(':').map(s => String(s || '').trim());
+                if (k === 'raw_material' && Number(v) > 0) mats.push(Number(v));
+            }
+        }
+        if (mats.length) return mats;
+        const cfg = this._uw().Config?.Store_GetItemData?.(moId);
+        if (!cfg || !cfg.raw_material) return [];
+        if (Array.isArray(cfg.raw_material)) {
+            if (Array.isArray(cfg.raw_material[0])) {
+                const first = Number(cfg.raw_material[0][0] || 0);
+                if (first > 0) mats.push(first);
+                for (let k = 1; k < cfg.raw_material.length; k++) {
+                    if (Number(cfg.raw_material[k]) > 0) mats.push(Number(cfg.raw_material[k]));
+                }
+            } else {
+                cfg.raw_material.forEach(r => { if (Number(r) > 0) mats.push(Number(r)); });
+            }
+        } else if (Number(cfg.raw_material) > 0) {
+            mats.push(Number(cfg.raw_material));
+        }
+        return mats;
+    }
+
     async _executeStep(step) {
         if (this._state !== 'running') return { stopped: true };
         switch (step.kind) {
             case 'farm_crop':
             case 'plant_only':
                 return await this._stepFarmCrop(step);
+            case 'feed_mo':
+                return await this._stepFeedMachineOrAnimal(step);
+            case 'place_mo':
+                return await this._stepPlaceObject(step);
             case 'produce_mo':
                 return await this._stepProduceMachineOrAnimal(step);
             case 'craft_shop':
@@ -38462,6 +38543,90 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
     // Auto-Placement & Space Manager + Machine / Animal Production
     // =========================================================================
 
+    async _stepPlaceObject(step) {
+        this._setStatusText(`📍 البحث عن "${step.itemName}" ووضعه على أرض المزرعة...`);
+        const ensureRes = await this._ensureProducerOnFarm(step.targetId);
+        if (ensureRes && ensureRes.manualRequired) return ensureRes;
+        return null;
+    }
+
+    async _stepFeedMachineOrAnimal(step) {
+        const uw = this._uw();
+        const gc = this._gc();
+        const lm = this._lm();
+
+        this._setStatusText(`⚙️ تجهيز "${step.itemName}" للإطعام / التشغيل...`);
+        const ensureRes = await this._ensureProducerOnFarm(step.producerId);
+        if (ensureRes && ensureRes.manualRequired) return ensureRes;
+
+        const mo = this._findPlacedOnCurrentScene(step.producerId);
+        if (!mo || mo.is_under_construction?.()) {
+            return {
+                manualRequired: true,
+                reason: `العنصر "${step.itemName}" قيد البناء أو غير موجود على أرض المزرعة.`
+            };
+        }
+
+        const rawMats = step.rawMaterials || [];
+        if (mo.isMulti && rawMats.length > 0 && mo instanceof uw.Machine && Array.isArray(mo.configData?.raw_material?.[0])) {
+            const idx = mo.configData.raw_material[0].map(Number).indexOf(Number(rawMats[0]));
+            if (idx >= 0 && Number(mo.selected_raw_material) !== idx) {
+                mo.setRawMaterial(idx);
+                gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.SAVE_SELECTED_RAW_MATERIAL_C2S, mo, idx);
+            }
+        }
+
+        let remaining = step.qty;
+        while (remaining > 0 && this._state === 'running') {
+            mo.checkProducts?.();
+            // Collect if machine output/raw slots are full
+            if (mo.getProducts() >= Number(mo.max_products || 1) && mo.getProducts() > 0) {
+                const cnt = mo.getProducts();
+                for (let c = 0; c < cnt; c++) {
+                    const pid = Number(mo.isMulti && Array.isArray(mo.products) ? mo.products[0] : (mo.configData?.product || 0));
+                    mo.collect();
+                    if (pid > 0) lm.addStorageOrDryMachine(pid, 1);
+                    gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.COLLECT_MAP_OBJECT_C2S, mo);
+                }
+                await this._flushAndAwait(`📦 تفريغ "${step.itemName}" لاستقبال المواد...`);
+            }
+
+            for (let r = 0; r < rawMats.length; r++) {
+                if (Number(lm.getStorageQtyById(rawMats[r]) || 0) < 1) {
+                    return { manualRequired: true, reason: `ينقصك "${this._getItemName(rawMats[r])}" لإضافته إلى "${step.itemName}".` };
+                }
+            }
+            const rawCur = Number(mo.getRawMaterials?.(0) || 0);
+            if (rawCur >= Number(mo.max_raw_materials || 1)) {
+                const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                const waitSec = mo.start_time > 0
+                    ? Math.max(1, (Number(mo.start_time) + Number(mo.collect_in || 5)) - nowTs)
+                    : 5;
+                this._setStatusText(`⏳ انتظار معالجة "${step.itemName}" (${waitSec} ثانية)...`);
+                await this._sleepOnce(waitSec * 1000 + 350);
+                continue;
+            }
+
+            for (let r = 0; r < rawMats.length; r++) {
+                lm.useStorageItem(rawMats[r], 1);
+            }
+            if (mo instanceof uw.Machine && mo.isMulti) {
+                const portRaw = mo.getRawMaterialId(1);
+                mo.refill(1);
+                gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.REFILL_MAP_OBJECT_C2S, mo, portRaw);
+            } else if (mo instanceof uw.Machine) {
+                mo.refill(1);
+                gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.FEED_MAP_OBJECT_C2S, mo);
+            } else {
+                mo.feed();
+                gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.FEED_MAP_OBJECT_C2S, mo);
+            }
+            remaining--;
+        }
+        await this._flushAndAwait(`✅ تمت إضافة المواد إلى "${step.itemName}"...`);
+        return null;
+    }
+
     async _stepProduceMachineOrAnimal(step) {
         const uw = this._uw();
         const gc = this._gc();
@@ -38674,35 +38839,101 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         const lm = this._lm();
         const GridData = uw.GameGridData;
         const SpecialMoId = uw.SpecialMoId;
-        if (!GridData || !SpecialMoId) return null;
+        const appData = lm?.AppData || {};
 
-        const houseIds = [
-            { kind: 'store', sid: SpecialMoId.StoreHouse },
-            { kind: 'deco', sid: SpecialMoId.DecorationStoreHouse },
-            { kind: 'tree', sid: SpecialMoId.TreeStoreHouse },
-            { kind: 'aqua', sid: SpecialMoId.AquaWarehouse }
-        ];
-        for (const h of houseIds) {
-            const house = GridData.getMOInAllScene(h.sid);
-            if (house && house.storehouse_items) {
-                const entry = house.storehouse_items[itemId];
-                if ((Array.isArray(entry) && entry.length > 0) || (typeof entry === 'number' && entry > 0)) {
-                    return { source: 'storehouse', houseKind: h.kind, house, entry };
+        const hasEntryQty = (entry) => {
+            if (Array.isArray(entry)) return entry.length > 0;
+            if (typeof entry === 'number' || typeof entry === 'string') return Number(entry) > 0;
+            if (entry && typeof entry === 'object') return Number(entry.num || entry.qty || entry.count || 1) > 0;
+            return false;
+        };
+
+        // 1. Live Warehouse map objects (StoreHouse, DecorationStoreHouse, TreeStoreHouse, AquaWarehouse)
+        if (GridData && SpecialMoId) {
+            const houseIds = [
+                { kind: 'store', sid: SpecialMoId.StoreHouse },
+                { kind: 'deco', sid: SpecialMoId.DecorationStoreHouse },
+                { kind: 'tree', sid: SpecialMoId.TreeStoreHouse },
+                { kind: 'aqua', sid: SpecialMoId.AquaWarehouse }
+            ];
+            for (const h of houseIds) {
+                const house = GridData.getMOInAllScene(h.sid);
+                if (house && house.storehouse_items) {
+                    const entry = house.storehouse_items[itemId] ?? house.storehouse_items[String(itemId)];
+                    if (hasEntryQty(entry)) {
+                        return { source: 'storehouse', houseKind: h.kind, house, entry };
+                    }
                 }
             }
         }
-        // Check CircleOfMachines & CircleOfAnimals
-        const appData = lm?.AppData || {};
+
+        // 2. Scan allSceneMap warehouse objects directly if getMOInAllScene missed any scene
+        const allScenes = appData.allSceneMap || {};
+        for (const sId in allScenes) {
+            const sceneArr = allScenes[sId];
+            if (!Array.isArray(sceneArr)) continue;
+            for (let i = 0; i < sceneArr.length; i++) {
+                const obj = sceneArr[i];
+                if (!obj || !obj.storehouse_items) continue;
+                const entry = obj.storehouse_items[itemId] ?? obj.storehouse_items[String(itemId)];
+                if (hasEntryQty(entry)) {
+                    const oid = Number(obj.id || 0);
+                    let houseKind = 'store';
+                    let kindEnum = uw.Config_Store$Kind?.StoreHouse;
+                    if (oid === Number(SpecialMoId?.DecorationStoreHouse)) { houseKind = 'deco'; kindEnum = uw.Config_Store$Kind?.DecorationStoreHouse; }
+                    else if (oid === Number(SpecialMoId?.TreeStoreHouse)) { houseKind = 'tree'; kindEnum = uw.Config_Store$Kind?.TreeStoreHouse; }
+                    const houseProxy = GridData?.getMOInAllScene?.(oid) || {
+                        id: oid,
+                        kind: kindEnum,
+                        storehouse_items: obj.storehouse_items
+                    };
+                    return { source: 'storehouse', houseKind, house: houseProxy, entry };
+                }
+            }
+        }
+
+        // 3. Dedicated Decoration & Resolve House dicts (decorationhouse_data, resolvehouse_data)
+        const decoData = appData.decorationhouse_data || {};
+        const decoEntry = decoData[itemId] ?? decoData[String(itemId)];
+        if (hasEntryQty(decoEntry)) {
+            const decoHouse = GridData?.getMOInAllScene?.(SpecialMoId?.DecorationStoreHouse) || {
+                id: Number(SpecialMoId?.DecorationStoreHouse || 203403),
+                kind: uw.Config_Store$Kind?.DecorationStoreHouse,
+                storehouse_items: decoData
+            };
+            return { source: 'deco_data', houseKind: 'deco', house: decoHouse, entry: decoEntry };
+        }
+
+        const resolveData = appData.resolvehouse_data || {};
+        const resolveEntry = resolveData[itemId] ?? resolveData[String(itemId)];
+        if (hasEntryQty(resolveEntry)) {
+            return { source: 'resolvehouse', entry: resolveEntry };
+        }
+
+        // 4. CircleOfMachines & CircleOfAnimals (exclude hidden/deleted entries)
         if (Array.isArray(appData.machinehouse)) {
-            const foundM = appData.machinehouse.find(m => m && Number(m.id) === Number(itemId));
+            const foundM = appData.machinehouse.find(m => m && Number(m.id) === Number(itemId) && m.hide !== true && Number(m.hide) !== 1 && !m.deleted);
             if (foundM) return { source: 'machine_circle', itemData: foundM };
         }
         if (Array.isArray(appData.animalhouse)) {
-            const foundA = appData.animalhouse.find(a => a && Number(a.id) === Number(itemId));
+            const foundA = appData.animalhouse.find(a => a && Number(a.id) === Number(itemId) && a.hide !== true && Number(a.hide) !== 1 && !a.deleted);
             if (foundA) return { source: 'animal_circle', itemData: foundA };
         }
-        if (Number(lm?.getGiftsNumById?.(itemId) || 0) > 0) {
+
+        // 5. GiftBox
+        if (Number(lm?.getGiftsNumById?.(itemId) || appData.gifts?.[itemId] || 0) > 0) {
             return { source: 'giftbox' };
+        }
+
+        // 6. Check if placed on another farm scene inside allSceneMap
+        const curScene = Number(appData.scene_select || 1);
+        for (const sId in allScenes) {
+            if (Number(sId) === curScene) continue;
+            const arr = allScenes[sId];
+            if (Array.isArray(arr) && arr.some(o => o && Number(o.id) === Number(itemId))) {
+                const sceneName = uw.Config?.getRanchName?.(Number(sId)) || `المزرعة #${sId}`;
+                return { source: 'other_scene', sceneId: Number(sId), sceneName };
+            }
         }
         return null;
     }
@@ -38714,6 +38945,9 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         const stored = this._findInWarehouses(itemId);
         if (!stored) {
             return { manualRequired: true, reason: `"${this._getItemName(itemId)}" غير موجود في المزرعة أو المخازن.` };
+        }
+        if (stored.source === 'other_scene') {
+            return { manualRequired: true, reason: `"${this._getItemName(itemId)}" موضوع حالياً في ${stored.sceneName}، يُرجى نقله للمخزن أو الانتقال لتلك المزرعة ثم استئناف.` };
         }
 
         const cfg = this._uw().Config?.Store_GetItemData?.(itemId);
@@ -38885,17 +39119,23 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             animals: cfg.type === 'animal' ? 1 : undefined
         };
 
-        if (stored.source === 'storehouse') {
+        if (stored.source === 'storehouse' || stored.source === 'deco_data') {
             const house = stored.house;
-            const entry = house.storehouse_items[itemId];
-            let extra = null;
+            const storeDict = stored.source === 'deco_data' ? lm.AppData.decorationhouse_data : house.storehouse_items;
+            const key = storeDict[itemId] !== undefined ? itemId : String(itemId);
+            const entry = storeDict[key];
             if (Array.isArray(entry)) {
-                extra = entry.pop() || {};
-                if (entry.length === 0) delete house.storehouse_items[itemId];
+                const extra = entry.pop() || {};
+                if (entry.length === 0) delete storeDict[key];
                 Object.assign(baseServerData, extra);
-            } else if (typeof entry === 'number') {
-                house.storehouse_items[itemId] = entry - 1;
-                if (house.storehouse_items[itemId] <= 0) delete house.storehouse_items[itemId];
+            } else if (typeof entry === 'number' || typeof entry === 'string') {
+                const left = Number(entry) - 1;
+                if (left <= 0) delete storeDict[key];
+                else storeDict[key] = left;
+            } else if (entry && typeof entry === 'object') {
+                const left = Number(entry.num || entry.qty || entry.count || 1) - 1;
+                if (left <= 0) delete storeDict[key];
+                else entry.qty = entry.num = left;
             }
 
             const mo = uw.ObjectFactory.create({ config_data: cfg, server_data: baseServerData, grid_x: gx, grid_y: gy });
@@ -38903,6 +39143,18 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             lm.addMapData(mo.serverData);
             gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.USE_STOREHOUSE_ITEM_C2S, mo, { isStoreHouse: true, storeHouse: house });
             this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: stored.houseKind || 'store', uid: mo.map_unique_id });
+        } else if (stored.source === 'resolvehouse') {
+            const resolveDict = lm.AppData.resolvehouse_data || {};
+            const entry = resolveDict[itemId] ?? resolveDict[String(itemId)];
+            if (Array.isArray(entry) && entry.length > 0) {
+                const tail = entry[entry.length - 1];
+                if (tail && typeof tail === 'object') Object.assign(baseServerData, tail);
+            }
+            const mo = uw.ObjectFactory.create({ config_data: cfg, server_data: baseServerData, grid_x: gx, grid_y: gy });
+            gc.addMapObject(mo, false);
+            lm.addMapData(mo.serverData);
+            gc.removeResolveItem?.(mo);
+            this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: 'store', uid: mo.map_unique_id });
         } else if (stored.source === 'giftbox') {
             const mo = this._placeItemFromGiftBox(itemId, gx, gy);
             if (!mo) return false;
