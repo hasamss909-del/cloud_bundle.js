@@ -34021,7 +34021,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 box-sizing: border-box !important;
             }
             #sf-quest-drawer-backdrop #sf-quest-drawer {
-                width: min(760px, 94vw) !important;
+                width: min(790px, 94vw) !important;
                 max-height: 82vh !important;
                 height: auto !important;
                 background: #0f172a !important;
@@ -34172,12 +34172,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
             #sf-quest-drawer .sf-qd-body {
                 display: block !important;
-                padding: 12px 14px !important;
+                padding: 10px 12px !important;
                 overflow-y: auto !important;
                 overflow-x: hidden !important;
                 flex: 1 1 auto !important;
                 min-height: 120px !important;
-                max-height: calc(82vh - 115px) !important;
+                max-height: calc(82vh - 108px) !important;
                 opacity: 1 !important;
                 visibility: visible !important;
                 color: #f1f5f9 !important;
@@ -34190,13 +34190,28 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
 
             #sf-quest-drawer .sf-qd-stage {
+                --sf-tone-accent: #38bdf8;
+                --sf-tone-border: rgba(56, 189, 248, 0.45);
+                --sf-tone-bg: #141f33;
+                --sf-tone-head-bg: linear-gradient(135deg, rgba(14, 116, 144, 0.34), rgba(15, 23, 42, 0.96));
+                --sf-tone-tag-bg: rgba(56, 189, 248, 0.2);
+                --sf-tone-tag-fg: #bae6fd;
+                --sf-tone-card-bg: #0c1727;
+                --sf-tone-card-border: rgba(56, 189, 248, 0.34);
+                --sf-tone-qty-bg: rgba(14, 116, 144, 0.35);
+                --sf-tone-qty-fg: #e0f2fe;
+                --sf-tone-btn-bg: linear-gradient(135deg, #0284c7, #0369a1);
+                --sf-tone-btn-hover: #0284c7;
+                --sf-tone-btn-border: rgba(125, 211, 252, 0.65);
                 display: block !important;
                 flex: 0 0 auto !important;
-                background: #1e293b !important;
-                border: 1px solid #334155 !important;
+                background: var(--sf-tone-bg) !important;
+                border: 1.5px solid var(--sf-tone-border) !important;
+                border-inline-start: 4px solid var(--sf-tone-accent) !important;
                 border-radius: 10px !important;
-                margin-bottom: 10px !important;
+                margin-bottom: 8px !important;
                 min-height: 44px !important;
+                overflow: hidden !important;
                 opacity: 1 !important;
                 visibility: visible !important;
                 color: #f1f5f9 !important;
@@ -34204,18 +34219,76 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             #sf-quest-drawer .sf-qd-stage:last-child {
                 margin-bottom: 0 !important;
             }
-            #sf-quest-drawer .sf-qd-stage.is-current {
-                border: 1.5px solid #facc15 !important;
-                background: #1e293b !important;
+            #sf-quest-drawer .sf-qd-stage.sf-qd-tone-1,
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-1 {
+                --sf-tone-accent: #38bdf8;
+                --sf-tone-border: rgba(56, 189, 248, 0.5);
+                --sf-tone-bg: #102033;
+                --sf-tone-head-bg: linear-gradient(135deg, rgba(14, 116, 144, 0.42), rgba(15, 23, 42, 0.96));
+                --sf-tone-tag-bg: rgba(56, 189, 248, 0.22);
+                --sf-tone-tag-fg: #bae6fd;
+                --sf-tone-card-bg: #0c1828;
+                --sf-tone-card-border: rgba(56, 189, 248, 0.34);
+                --sf-tone-qty-bg: rgba(14, 116, 144, 0.36);
+                --sf-tone-qty-fg: #e0f2fe;
+                --sf-tone-btn-bg: linear-gradient(135deg, #0284c7, #0369a1);
+                --sf-tone-btn-hover: #0284c7;
+                --sf-tone-btn-border: rgba(125, 211, 252, 0.65);
             }
-            #sf-quest-drawer .sf-qd-stage.is-current .sf-qd-stage-head {
-                background: linear-gradient(135deg, rgba(234, 179, 8, 0.22), #0f172a) !important;
-                border-bottom-color: rgba(250, 204, 21, 0.4) !important;
+            #sf-quest-drawer .sf-qd-stage.sf-qd-tone-2,
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-2 {
+                --sf-tone-accent: #34d399;
+                --sf-tone-border: rgba(16, 185, 129, 0.5);
+                --sf-tone-bg: #0f2420;
+                --sf-tone-head-bg: linear-gradient(135deg, rgba(5, 150, 105, 0.38), rgba(15, 23, 42, 0.96));
+                --sf-tone-tag-bg: rgba(16, 185, 129, 0.22);
+                --sf-tone-tag-fg: #a7f3d0;
+                --sf-tone-card-bg: #0a1b18;
+                --sf-tone-card-border: rgba(52, 211, 153, 0.34);
+                --sf-tone-qty-bg: rgba(5, 150, 105, 0.34);
+                --sf-tone-qty-fg: #d1fae5;
+                --sf-tone-btn-bg: linear-gradient(135deg, #059669, #047857);
+                --sf-tone-btn-hover: #059669;
+                --sf-tone-btn-border: rgba(110, 231, 183, 0.65);
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-tone-3,
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-3 {
+                --sf-tone-accent: #c084fc;
+                --sf-tone-border: rgba(168, 85, 247, 0.5);
+                --sf-tone-bg: #1e1633;
+                --sf-tone-head-bg: linear-gradient(135deg, rgba(126, 34, 206, 0.38), rgba(15, 23, 42, 0.96));
+                --sf-tone-tag-bg: rgba(168, 85, 247, 0.22);
+                --sf-tone-tag-fg: #e9d5ff;
+                --sf-tone-card-bg: #161027;
+                --sf-tone-card-border: rgba(192, 132, 252, 0.34);
+                --sf-tone-qty-bg: rgba(126, 34, 206, 0.34);
+                --sf-tone-qty-fg: #f3e8ff;
+                --sf-tone-btn-bg: linear-gradient(135deg, #9333ea, #7e22ce);
+                --sf-tone-btn-hover: #9333ea;
+                --sf-tone-btn-border: rgba(216, 180, 254, 0.65);
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-tone-4,
+            #sf-quest-drawer .sf-qd-stage.sf-qd-track-4 {
+                --sf-tone-accent: #fbbf24;
+                --sf-tone-border: rgba(245, 158, 11, 0.52);
+                --sf-tone-bg: #251b10;
+                --sf-tone-head-bg: linear-gradient(135deg, rgba(180, 83, 9, 0.42), rgba(15, 23, 42, 0.96));
+                --sf-tone-tag-bg: rgba(245, 158, 11, 0.22);
+                --sf-tone-tag-fg: #fde68a;
+                --sf-tone-card-bg: #1b130b;
+                --sf-tone-card-border: rgba(251, 191, 36, 0.34);
+                --sf-tone-qty-bg: rgba(180, 83, 9, 0.36);
+                --sf-tone-qty-fg: #fef3c7;
+                --sf-tone-btn-bg: linear-gradient(135deg, #d97706, #b45309);
+                --sf-tone-btn-hover: #d97706;
+                --sf-tone-btn-border: rgba(253, 224, 71, 0.65);
+            }
+            #sf-quest-drawer .sf-qd-stage.is-current {
+                border: 2px solid var(--sf-tone-accent) !important;
+                border-inline-start: 4px solid var(--sf-tone-accent) !important;
             }
             #sf-quest-drawer .sf-qd-stage.is-completed {
-                background: #172030 !important;
-                border-color: #334155 !important;
-                opacity: 1 !important;
+                opacity: 0.88 !important;
             }
             #sf-quest-drawer .sf-qd-stage-head {
                 display: flex !important;
@@ -34223,96 +34296,45 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 align-items: center !important;
                 justify-content: space-between !important;
                 gap: 8px !important;
-                padding: 8px 12px !important;
-                min-height: 34px !important;
-                background: #0f172a !important;
-                border-bottom: 1px solid #334155 !important;
-                border-radius: 9px 9px 0 0 !important;
+                padding: 6px 10px !important;
+                min-height: 30px !important;
+                background: var(--sf-tone-head-bg) !important;
+                border-bottom: 1px solid var(--sf-tone-border) !important;
+                border-radius: 8px 8px 0 0 !important;
                 font-size: 12px !important;
-                line-height: 1.35 !important;
+                line-height: 1.3 !important;
                 font-weight: 800 !important;
                 color: #f1f5f9 !important;
                 opacity: 1 !important;
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-stage-title {
-                color: #e2e8f0 !important;
+                color: #f1f5f9 !important;
                 display: flex !important;
                 align-items: center !important;
                 gap: 6px !important;
                 flex-wrap: wrap !important;
                 font-size: 12px !important;
-                line-height: 1.35 !important;
+                line-height: 1.3 !important;
                 opacity: 1 !important;
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-stage-title span {
                 display: inline-block !important;
                 font-size: 12px !important;
-                line-height: 1.35 !important;
+                line-height: 1.3 !important;
                 opacity: 1 !important;
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-chain-tag {
-                background: rgba(56, 189, 248, 0.2) !important;
-                color: #7dd3fc !important;
-                border: 1px solid rgba(56, 189, 248, 0.4) !important;
+                background: var(--sf-tone-tag-bg) !important;
+                color: var(--sf-tone-tag-fg) !important;
+                border: 1px solid var(--sf-tone-border) !important;
                 border-radius: 6px !important;
-                padding: 1px 6px !important;
+                padding: 1px 7px !important;
                 font-size: 10.5px !important;
                 font-weight: 800 !important;
                 line-height: 1.3 !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-1 {
-                border-inline-start: 4px solid #3b82f6 !important;
-                border-color: rgba(59, 130, 246, 0.45) !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-1.is-current {
-                border-color: #facc15 !important;
-                border-inline-start: 4px solid #3b82f6 !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-1 .sf-qd-stage-head {
-                background: linear-gradient(135deg, rgba(59, 130, 246, 0.16), #0f172a) !important;
-                border-bottom-color: rgba(59, 130, 246, 0.35) !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-1 .sf-qd-chain-tag {
-                background: rgba(59, 130, 246, 0.22) !important;
-                color: #93c5fd !important;
-                border-color: rgba(59, 130, 246, 0.55) !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-2 {
-                border-inline-start: 4px solid #10b981 !important;
-                border-color: rgba(16, 185, 129, 0.45) !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-2.is-current {
-                border-color: #facc15 !important;
-                border-inline-start: 4px solid #10b981 !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-2 .sf-qd-stage-head {
-                background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), #0f172a) !important;
-                border-bottom-color: rgba(16, 185, 129, 0.35) !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-2 .sf-qd-chain-tag {
-                background: rgba(16, 185, 129, 0.22) !important;
-                color: #6ee7b7 !important;
-                border-color: rgba(16, 185, 129, 0.55) !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-3 {
-                border-inline-start: 4px solid #a855f7 !important;
-                border-color: rgba(168, 85, 247, 0.45) !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-3.is-current {
-                border-color: #facc15 !important;
-                border-inline-start: 4px solid #a855f7 !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-3 .sf-qd-stage-head {
-                background: linear-gradient(135deg, rgba(168, 85, 247, 0.16), #0f172a) !important;
-                border-bottom-color: rgba(168, 85, 247, 0.35) !important;
-            }
-            #sf-quest-drawer .sf-qd-stage.sf-qd-track-3 .sf-qd-chain-tag {
-                background: rgba(168, 85, 247, 0.22) !important;
-                color: #d8b4fe !important;
-                border-color: rgba(168, 85, 247, 0.55) !important;
             }
             #sf-quest-drawer .sf-qd-stage-status {
                 display: inline-flex !important;
@@ -34326,8 +34348,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-stage.is-grand {
-                border-color: rgba(250, 204, 21, 0.58) !important;
-                background: rgba(30, 27, 14, 0.55) !important;
+                --sf-tone-accent: #facc15;
+                --sf-tone-border: rgba(250, 204, 21, 0.58);
+                --sf-tone-bg: #231d0f;
+                --sf-tone-head-bg: linear-gradient(135deg, rgba(202, 138, 4, 0.34), rgba(15, 23, 42, 0.96));
             }
             #sf-quest-drawer .sf-qd-stage-status.current {
                 background: rgba(234, 179, 8, 0.22) !important;
@@ -34335,9 +34359,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 border: 1px solid rgba(250, 204, 21, 0.45) !important;
             }
             #sf-quest-drawer .sf-qd-stage-status.upcoming {
-                background: rgba(56, 189, 248, 0.18) !important;
-                color: #bae6fd !important;
-                border: 1px solid rgba(56, 189, 248, 0.38) !important;
+                background: var(--sf-tone-tag-bg) !important;
+                color: var(--sf-tone-tag-fg) !important;
+                border: 1px solid var(--sf-tone-border) !important;
             }
             #sf-quest-drawer .sf-qd-stage-status.completed {
                 background: rgba(34, 197, 94, 0.2) !important;
@@ -34346,13 +34370,119 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
 
             #sf-quest-drawer .sf-qd-items {
-                display: flex !important;
-                flex-direction: column !important;
+                display: grid !important;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                align-items: stretch !important;
                 flex: 0 0 auto !important;
                 gap: 8px !important;
-                padding: 10px 12px !important;
+                padding: 8px 10px !important;
                 opacity: 1 !important;
                 visibility: visible !important;
+            }
+            #sf-quest-drawer .sf-qd-items.sf-qd-grid-2 {
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            }
+            #sf-quest-drawer .sf-qd-items.sf-qd-grid-3 {
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            }
+            #sf-quest-drawer .sf-qd-items.sf-qd-items-list {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 8px !important;
+            }
+            #sf-quest-drawer .sf-qd-card {
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+                gap: 7px !important;
+                padding: 8px 9px !important;
+                border-radius: 9px !important;
+                background: var(--sf-tone-card-bg) !important;
+                border: 1px solid var(--sf-tone-card-border) !important;
+                color: #f1f5f9 !important;
+                min-width: 0 !important;
+                height: 100% !important;
+                opacity: 1 !important;
+                visibility: visible !important;
+            }
+            #sf-quest-drawer .sf-qd-card-top {
+                display: flex !important;
+                align-items: center !important;
+                gap: 8px !important;
+                min-width: 0 !important;
+            }
+            #sf-quest-drawer .sf-qd-card img.sf-qd-icon {
+                flex: 0 0 40px !important;
+                width: 40px !important;
+                height: 40px !important;
+                min-width: 40px !important;
+                min-height: 40px !important;
+                border-radius: 8px !important;
+                background: rgba(15, 23, 42, 0.9) !important;
+                border: 1px solid var(--sf-tone-card-border) !important;
+                padding: 2px !important;
+            }
+            #sf-quest-drawer .sf-qd-card-info {
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: center !important;
+                gap: 4px !important;
+                min-width: 0 !important;
+                flex: 1 1 auto !important;
+            }
+            #sf-quest-drawer .sf-qd-card-name {
+                display: -webkit-box !important;
+                -webkit-line-clamp: 2 !important;
+                -webkit-box-orient: vertical !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+                font-size: 12px !important;
+                line-height: 1.3 !important;
+                min-height: calc(12px * 1.3 * 2) !important;
+                font-weight: 800 !important;
+                color: #f8fafc !important;
+                word-break: break-word !important;
+            }
+            #sf-quest-drawer .sf-qd-qty-badge {
+                display: inline-flex !important;
+                align-items: center !important;
+                align-self: flex-start !important;
+                gap: 4px !important;
+                padding: 1px 7px !important;
+                border-radius: 999px !important;
+                background: var(--sf-tone-qty-bg) !important;
+                border: 1px solid var(--sf-tone-card-border) !important;
+                color: var(--sf-tone-qty-fg) !important;
+                font-size: 11px !important;
+                line-height: 1.35 !important;
+                font-weight: 700 !important;
+                white-space: nowrap !important;
+            }
+            #sf-quest-drawer .sf-qd-qty-badge b {
+                color: #ffffff !important;
+                font-weight: 800 !important;
+            }
+            #sf-quest-drawer .sf-qd-card-actions {
+                display: flex !important;
+                align-items: center !important;
+                width: 100% !important;
+                margin-top: auto !important;
+            }
+            #sf-quest-drawer .sf-qd-card .sf-qd-locate-btn,
+            #sf-quest-drawer .sf-qd-card .sf-qd-where-btn {
+                width: 100% !important;
+                min-height: 26px !important;
+                padding: 3px 8px !important;
+                font-size: 11px !important;
+                line-height: 1.2 !important;
+                border-radius: 7px !important;
+                background: var(--sf-tone-btn-bg) !important;
+                border: 1px solid var(--sf-tone-btn-border) !important;
+                color: #ffffff !important;
+            }
+            #sf-quest-drawer .sf-qd-card .sf-qd-locate-btn:hover,
+            #sf-quest-drawer .sf-qd-card .sf-qd-where-btn:hover {
+                background: var(--sf-tone-btn-hover) !important;
             }
             #sf-quest-drawer .sf-qd-row {
                 display: grid !important;
@@ -34574,12 +34704,21 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 gap: 6px !important;
                 flex: 0 0 auto !important;
             }
-            @media (max-width: 600px) {
+            @media (max-width: 640px) {
+                #sf-quest-drawer .sf-qd-items.sf-qd-grid-3 {
+                    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                }
                 #sf-quest-drawer .sf-qd-row {
                     grid-template-columns: minmax(0, 1fr) !important;
                 }
                 #sf-quest-drawer .sf-qd-row-actions {
                     justify-content: flex-start !important;
+                }
+            }
+            @media (max-width: 400px) {
+                #sf-quest-drawer .sf-qd-items.sf-qd-grid-2,
+                #sf-quest-drawer .sf-qd-items.sf-qd-grid-3 {
+                    grid-template-columns: minmax(0, 1fr) !important;
                 }
             }
         `;
@@ -37447,6 +37586,82 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this.closeDrawer();
     }
 
+    _resolveStageTone(st, stageSeqIdx, distinctTracks) {
+        if (distinctTracks > 1 && st.trackIndex > 0) {
+            return ((st.trackIndex - 1) % 4) + 1;
+        }
+        return (stageSeqIdx % 4) + 1;
+    }
+
+    _syncStageHeader(stageDiv, st, toneIdx) {
+        const nextCls = `sf-qd-stage is-${st.status} sf-qd-tone-${toneIdx}`;
+        if (stageDiv.className !== nextCls) stageDiv.className = nextCls;
+
+        const statusTxt = st.status === 'current'
+            ? '🔥 المرحلة الحالية الآن'
+            : st.status === 'completed'
+                ? '✅ مكتملة'
+                : '⏳ مرحلة قادمة';
+
+        const titleWrap = stageDiv.querySelector('.sf-qd-stage-title');
+        if (titleWrap) {
+            let tagEl = titleWrap.querySelector('.sf-qd-chain-tag');
+            if (st.chainLabel) {
+                if (!tagEl) {
+                    tagEl = document.createElement('span');
+                    tagEl.className = 'sf-qd-chain-tag';
+                    titleWrap.prepend(tagEl);
+                }
+                if (tagEl.textContent !== st.chainLabel) tagEl.textContent = st.chainLabel;
+            } else if (tagEl) {
+                tagEl.remove();
+            }
+            const lblEl = titleWrap.querySelector('.sf-qd-stage-label');
+            const nextLbl = String(st.label || '');
+            if (lblEl && lblEl.textContent !== nextLbl) lblEl.textContent = nextLbl;
+        }
+
+        const statusEl = stageDiv.querySelector('.sf-qd-stage-status');
+        if (statusEl) {
+            const nextStatusCls = `sf-qd-stage-status ${st.status}`;
+            if (statusEl.className !== nextStatusCls) statusEl.className = nextStatusCls;
+            if (statusEl.textContent !== statusTxt) statusEl.textContent = statusTxt;
+        }
+    }
+
+    _reconcileStageItems(itemsHost, itemsToShow, cols, stageStatus) {
+        const nextGridCls = `sf-qd-items sf-qd-grid-${cols}`;
+        if (itemsHost.className !== nextGridCls) itemsHost.className = nextGridCls;
+
+        const children = itemsHost.children;
+        let canPatchInPlace = children.length === itemsToShow.length;
+        if (canPatchInPlace) {
+            for (let i = 0; i < itemsToShow.length; i++) {
+                const it = itemsToShow[i];
+                const expectedKey = `${it.itemId}|${it.name}|${it.canLocate ? 1 : 0}`;
+                if (children[i].dataset?.itemKey !== expectedKey) {
+                    canPatchInPlace = false;
+                    break;
+                }
+            }
+        }
+
+        if (canPatchInPlace) {
+            for (let i = 0; i < itemsToShow.length; i++) {
+                const qtyEl = children[i].querySelector('.sf-qd-qty-num');
+                const nextQty = String(itemsToShow[i].required);
+                if (qtyEl && qtyEl.textContent !== nextQty) qtyEl.textContent = nextQty;
+            }
+            return;
+        }
+
+        const itemFrag = document.createDocumentFragment();
+        for (const it of itemsToShow) {
+            itemFrag.appendChild(this._createItemRow(it, stageStatus));
+        }
+        itemsHost.replaceChildren(itemFrag);
+    }
+
     _renderDrawer() {
         if (this._inRenderDrawer || !this._drawerBackdrop) return;
         this._inRenderDrawer = true;
@@ -37455,29 +37670,45 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const titleEl = this._drawerBackdrop.querySelector('#sf-qd-title');
             const subEl = this._drawerBackdrop.querySelector('#sf-qd-subtitle');
             const bodyEl = this._drawerBackdrop.querySelector('#sf-qd-body');
+            const setText = (el, txt) => { if (el && el.textContent !== txt) el.textContent = txt; };
 
             if (!ctx || (!ctx.stages?.length && !ctx.grandPrizes?.length)) {
-                titleEl.textContent = 'طلبات المهمة';
-                subEl.textContent = '';
-                bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد مراحل أو طلبات متاحة لهذه النافذة حالياً.</div>';
+                setText(titleEl, 'طلبات المهمة');
+                setText(subEl, '');
+                delete bodyEl.dataset.spinSig;
+                if (bodyEl.dataset.emptyState !== 'no_data') {
+                    bodyEl.dataset.emptyState = 'no_data';
+                    bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد مراحل أو طلبات متاحة لهذه النافذة حالياً.</div>';
+                }
                 return;
             }
 
-            titleEl.textContent = `${ctx.isSpinWin ? '🎡' : '📋'} ${ctx.title}`;
+            setText(titleEl, `${ctx.isSpinWin ? '🎡' : '📋'} ${ctx.title}`);
 
             const activeStages = ctx.stages.filter(s => s.status !== 'completed');
             if (ctx.isSpinWin && (!ctx.stages || ctx.stages.length === 0)) {
-                subEl.textContent = ctx.subtitle || `${ctx.grandPrizes?.length || 0} جائزة`;
+                setText(subEl, ctx.subtitle || `${ctx.grandPrizes?.length || 0} جائزة`);
+                const spinRewards = this._collectContextRewards(ctx);
+                const spinSig = `${ctx.viewClass || ''}|${ctx.title}|${spinRewards.map(r => `${r.itemId}:${r.qty}:${r.stageLabel}`).join(',')}`;
+                if (bodyEl.dataset.spinSig === spinSig && bodyEl.children.length > 0) return;
+
                 const frag = document.createDocumentFragment();
                 const hasRw = this._renderRewardsSection(frag, ctx, true);
-                if (hasRw) bodyEl.replaceChildren(frag);
-                else bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد جوائز مسجلة لهذه النافذة حالياً.</div>';
+                delete bodyEl.dataset.emptyState;
+                if (hasRw) {
+                    bodyEl.dataset.spinSig = spinSig;
+                    bodyEl.replaceChildren(frag);
+                } else {
+                    delete bodyEl.dataset.spinSig;
+                    bodyEl.dataset.emptyState = 'no_rewards';
+                    bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد جوائز مسجلة لهذه النافذة حالياً.</div>';
+                }
                 return;
             }
 
-            subEl.textContent = `${ctx.stages.length} مرحلة • ${activeStages.length} متبقية/جارية`;
+            delete bodyEl.dataset.spinSig;
+            setText(subEl, `${ctx.stages.length} مرحلة • ${activeStages.length} متبقية/جارية`);
 
-            const frag = document.createDocumentFragment();
             let stagesToRender = ctx.stages;
             if (this._filterMode !== 'all') {
                 const currentOnly = activeStages.filter(s => s.status === 'current');
@@ -37486,44 +37717,108 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 if (stagesToRender.length === 0) stagesToRender = ctx.stages;
             }
 
+            const distinctTracks = new Set(
+                ctx.stages.map(s => Number(s.trackIndex || 0)).filter(n => n > 0)
+            ).size;
+
+            const existingByKey = new Map();
+            for (let i = 0; i < bodyEl.children.length; i++) {
+                const ch = bodyEl.children[i];
+                const k = ch.dataset?.stageKey;
+                if (k) existingByKey.set(k, ch);
+            }
+
+            const seenKeyCounts = new Map();
+            const nextNodes = [];
             let renderedCount = 0;
+
             for (const st of stagesToRender) {
                 const itemsToShow = st.items || [];
                 if (!itemsToShow.length) continue;
+
+                const toneIdx = this._resolveStageTone(st, renderedCount, distinctTracks);
                 renderedCount++;
 
-                const stageDiv = document.createElement('div');
-                const trackCls = st.trackIndex > 0 ? ` sf-qd-track-${((st.trackIndex - 1) % 3) + 1}` : '';
-                stageDiv.className = `sf-qd-stage is-${st.status}${trackCls}`;
-                const statusTxt = st.status === 'current'
-                    ? '🔥 المرحلة الحالية الآن'
-                    : st.status === 'completed'
-                        ? '✅ مكتملة'
-                        : '⏳ مرحلة قادمة';
+                const baseKey = `${ctx.viewClass || ''}|${st.stageId}|${st.trackIndex || 0}|${st.chainLabel || ''}`;
+                const dupCount = seenKeyCounts.get(baseKey) || 0;
+                seenKeyCounts.set(baseKey, dupCount + 1);
+                const stageKey = dupCount === 0 ? baseKey : `${baseKey}#${dupCount}`;
 
-                stageDiv.innerHTML = `
-                    <div class="sf-qd-stage-head">
-                        <div class="sf-qd-stage-title">
-                            ${st.chainLabel ? `<span class="sf-qd-chain-tag">${this._esc(st.chainLabel)}</span>` : ''}
-                            <span>${this._esc(st.label)}</span>
+                const cols = (itemsToShow.length === 4 || itemsToShow.length <= 2) ? 2 : 3;
+                const headSig = `${st.status}|${toneIdx}|${st.chainLabel || ''}|${st.label || ''}`;
+                const itemsSig = `${cols}|${itemsToShow.map(it => `${it.itemId}:${it.name}:${it.required}:${it.canLocate ? 1 : 0}`).join('|')}`;
+
+                let stageDiv = existingByKey.get(stageKey);
+                if (stageDiv) {
+                    if (stageDiv.dataset.headSig !== headSig) {
+                        this._syncStageHeader(stageDiv, st, toneIdx);
+                        stageDiv.dataset.headSig = headSig;
+                    }
+                    if (stageDiv.dataset.itemsSig !== itemsSig) {
+                        const itemsHost = stageDiv.querySelector('.sf-qd-items');
+                        if (itemsHost) {
+                            this._reconcileStageItems(itemsHost, itemsToShow, cols, st.status);
+                        }
+                        stageDiv.dataset.itemsSig = itemsSig;
+                    }
+                } else {
+                    stageDiv = document.createElement('div');
+                    stageDiv.className = `sf-qd-stage is-${st.status} sf-qd-tone-${toneIdx}`;
+                    stageDiv.dataset.stageKey = stageKey;
+                    stageDiv.dataset.headSig = headSig;
+                    stageDiv.dataset.itemsSig = itemsSig;
+
+                    const statusTxt = st.status === 'current'
+                        ? '🔥 المرحلة الحالية الآن'
+                        : st.status === 'completed'
+                            ? '✅ مكتملة'
+                            : '⏳ مرحلة قادمة';
+
+                    stageDiv.innerHTML = `
+                        <div class="sf-qd-stage-head">
+                            <div class="sf-qd-stage-title">
+                                ${st.chainLabel ? `<span class="sf-qd-chain-tag">${this._esc(st.chainLabel)}</span>` : ''}
+                                <span class="sf-qd-stage-label">${this._esc(st.label)}</span>
+                            </div>
+                            <span class="sf-qd-stage-status ${st.status}">${statusTxt}</span>
                         </div>
-                        <span class="sf-qd-stage-status ${st.status}">${statusTxt}</span>
-                    </div>
-                    <div class="sf-qd-items"></div>
-                `;
+                        <div class="sf-qd-items sf-qd-grid-${cols}"></div>
+                    `;
 
-                const itemsHost = stageDiv.querySelector('.sf-qd-items');
-                for (const it of itemsToShow) {
-                    itemsHost.appendChild(this._createItemRow(it, st.status));
+                    const itemsHost = stageDiv.querySelector('.sf-qd-items');
+                    const itemFrag = document.createDocumentFragment();
+                    for (const it of itemsToShow) {
+                        itemFrag.appendChild(this._createItemRow(it, st.status));
+                    }
+                    itemsHost.appendChild(itemFrag);
                 }
-                frag.appendChild(stageDiv);
+
+                nextNodes.push(stageDiv);
             }
 
             if (renderedCount === 0) {
-                bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد طلبات متاحة للعرض حالياً.</div>';
+                if (bodyEl.dataset.emptyState !== 'no_items') {
+                    bodyEl.dataset.emptyState = 'no_items';
+                    bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد طلبات متاحة للعرض حالياً.</div>';
+                }
                 return;
             }
-            bodyEl.replaceChildren(frag);
+
+            delete bodyEl.dataset.emptyState;
+            let orderUnchanged = bodyEl.children.length === nextNodes.length;
+            if (orderUnchanged) {
+                for (let i = 0; i < nextNodes.length; i++) {
+                    if (bodyEl.children[i] !== nextNodes[i]) {
+                        orderUnchanged = false;
+                        break;
+                    }
+                }
+            }
+            if (!orderUnchanged) {
+                const frag = document.createDocumentFragment();
+                for (const node of nextNodes) frag.appendChild(node);
+                bodyEl.replaceChildren(frag);
+            }
         } finally {
             this._inRenderDrawer = false;
         }
@@ -37546,19 +37841,22 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         if (!aggItems.length) return false;
 
+        const cols = (aggItems.length === 4 || aggItems.length <= 2) ? 2 : 3;
         const stageDiv = document.createElement('div');
-        stageDiv.className = 'sf-qd-stage is-current';
+        stageDiv.className = 'sf-qd-stage is-current sf-qd-tone-1';
         stageDiv.innerHTML = `
             <div class="sf-qd-stage-head">
-                <div class="sf-qd-stage-title"><span>📊 إجمالي المواد المطلوبة للمراحل الحالية والقادمة (${aggItems.length} صنف)</span></div>
+                <div class="sf-qd-stage-title"><span class="sf-qd-stage-label">📊 إجمالي المواد المطلوبة للمراحل الحالية والقادمة (${aggItems.length} صنف)</span></div>
                 <span class="sf-qd-stage-status current">تجهيز مسبق</span>
             </div>
-            <div class="sf-qd-items"></div>
+            <div class="sf-qd-items sf-qd-grid-${cols}"></div>
         `;
         const itemsHost = stageDiv.querySelector('.sf-qd-items');
+        const itemFrag = document.createDocumentFragment();
         for (const it of aggItems) {
-            itemsHost.appendChild(this._createItemRow(it, 'current'));
+            itemFrag.appendChild(this._createItemRow(it, 'current'));
         }
+        itemsHost.appendChild(itemFrag);
         hostFrag.appendChild(stageDiv);
         return true;
     }
@@ -37599,7 +37897,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 <div class="sf-qd-stage-title"><span>${this._esc(headerTitle)}</span></div>
                 <span class="sf-qd-stage-status current">${hasGrand ? 'مقتنيات دائمة' : 'جوائز ومكافآت'}</span>
             </div>
-            <div class="sf-qd-items"></div>
+            <div class="sf-qd-items sf-qd-items-list"></div>
         `;
         const itemsHost = stageDiv.querySelector('.sf-qd-items');
 
@@ -37653,31 +37951,29 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
     }
 
     _createItemRow(it, stageStatus) {
-        const row = document.createElement('div');
-        row.className = 'sf-qd-row';
+        const card = document.createElement('div');
+        card.className = 'sf-qd-card';
+        card.dataset.itemKey = `${it.itemId}|${it.name}|${it.canLocate ? 1 : 0}`;
 
         const finder = this._uw().SF?.ownershipFinder || window.SF?.ownershipFinder;
         const isCollectible = Boolean(!it.canLocate && finder && it.itemId > 0 && typeof finder.isCollectibleCategory === 'function' && finder.isCollectibleCategory(it.itemId, it.itemData));
+        const actionHtml = it.canLocate
+            ? '<button type="button" class="sf-qd-locate-btn">🔍 تصنيع / بحث</button>'
+            : (isCollectible ? '<button type="button" class="sf-qd-where-btn">📍 أين أجده؟</button>' : '');
 
-        row.innerHTML = `
-            <div class="sf-qd-row-left">
+        card.innerHTML = `
+            <div class="sf-qd-card-top">
                 <img class="sf-qd-icon" loading="lazy" decoding="async" alt="${this._esc(it.name)}" />
-                <div class="sf-qd-info">
-                    <div class="sf-qd-name-line">
-                        <span class="sf-qd-name">${this._esc(it.name)}</span>
-                    </div>
-                    <div class="sf-qd-meta-line">
-                        <span>المطلوب: <b>${it.required}</b></span>
-                    </div>
+                <div class="sf-qd-card-info">
+                    <div class="sf-qd-card-name" title="${this._esc(it.name)}">${this._esc(it.name)}</div>
+                    <span class="sf-qd-qty-badge">المطلوب: <b class="sf-qd-qty-num">${it.required}</b></span>
                 </div>
             </div>
-            <div class="sf-qd-row-actions">
-                ${it.canLocate ? '<button type="button" class="sf-qd-locate-btn">🔍 تصنيع / بحث</button>' : (isCollectible ? '<button type="button" class="sf-qd-where-btn">📍 أين أجده؟</button>' : '')}
-            </div>
+            ${actionHtml ? `<div class="sf-qd-card-actions">${actionHtml}</div>` : ''}
         `;
 
-        this._attachItemIcon(row.querySelector('.sf-qd-icon'), it.itemId, it.name);
-        const whereBtn = row.querySelector('.sf-qd-where-btn');
+        this._attachItemIcon(card.querySelector('.sf-qd-icon'), it.itemId, it.name);
+        const whereBtn = card.querySelector('.sf-qd-where-btn');
         if (whereBtn) {
             whereBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -37686,7 +37982,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 }
             });
         }
-        const locBtn = row.querySelector('.sf-qd-locate-btn');
+        const locBtn = card.querySelector('.sf-qd-locate-btn');
         if (locBtn) {
             locBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -37695,7 +37991,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 this._locateOrCraftItem(it.itemId, it.name, it.itemData);
             });
         }
-        return row;
+        return card;
     }
 };
 
@@ -39108,4 +39404,3 @@ new SF.ZeroGasModule();
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
-
