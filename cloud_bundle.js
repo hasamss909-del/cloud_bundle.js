@@ -28589,6 +28589,181 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         modal.addEventListener('click', onOutside, true);
     }
 
+    _findPlacedSourceOnCurrentFarm(itemId, cfg, infoModel) {
+        const uw = this._uw();
+        const gf = uw.GF;
+        const idNum = Number(itemId) || 0;
+        if (!idNum) return null;
+
+        const seedType = uw.Config_Store$Type?.Seeds || 'seeds';
+        if (cfg && cfg.type === seedType) return null;
+
+        const rawProducers = [];
+        const pushRaw = (raw) => {
+            const pid = Number(raw || 0);
+            if (pid > 0 && !rawProducers.includes(pid)) rawProducers.push(pid);
+        };
+
+        try {
+            const mList = cfg && infoModel?.getAllMachines ? infoModel.getAllMachines(cfg, false) : null;
+            if (Array.isArray(mList)) {
+                for (const m of mList) pushRaw(m?.id);
+            }
+        } catch (e) {}
+        try {
+            const shopProds = infoModel?.shopModel?.producers?.[idNum];
+            if (Array.isArray(shopProds)) {
+                for (const pid of shopProds) pushRaw(pid);
+            }
+        } catch (e) {}
+        if (cfg?.producer) pushRaw(cfg.producer);
+        try {
+            const revList = this._ensureProdSrcIndex().get(idNum);
+            if (Array.isArray(revList)) {
+                for (const pid of revList) pushRaw(pid);
+            }
+        } catch (e) {}
+
+        const primaryIds = [];
+        let hasSeedProducer = false;
+        for (const pid of rawProducers) {
+            const pCfg = uw.Config?.Store_GetItemData?.(pid);
+            if (pCfg && pCfg.type === seedType) {
+                hasSeedProducer = true;
+                continue;
+            }
+            if (!primaryIds.includes(pid)) primaryIds.push(pid);
+        }
+
+        if (primaryIds.length === 0) {
+            if (hasSeedProducer) return null;
+            if (cfg?.map_object) primaryIds.push(idNum);
+            else return null;
+        }
+
+        const searchIds = [];
+        const seenIds = new Set();
+        const addSearchId = (raw) => {
+            const sid = Number(raw || 0);
+            if (sid > 0 && !seenIds.has(sid)) {
+                seenIds.add(sid);
+                searchIds.push(sid);
+            }
+        };
+        for (const pid of primaryIds) addSearchId(pid);
+        const siblingsMap = uw.Config?.MakerSiblings;
+        if (siblingsMap) {
+            for (const pid of primaryIds) {
+                const sibs = siblingsMap[String(pid)];
+                if (Array.isArray(sibs)) {
+                    for (const s of sibs) addSearchId(s);
+                }
+            }
+        }
+
+        const pickBestMO = (list) => {
+            if (!Array.isArray(list) || list.length === 0) return null;
+            let fallbackMo = null;
+            for (const mo of list) {
+                if (!mo || mo.isDestroyed) continue;
+                if (!mo.is_under_construction?.()) return mo;
+                if (!fallbackMo) fallbackMo = mo;
+            }
+            return fallbackMo;
+        };
+
+        for (const sid of searchIds) {
+            const mo = pickBestMO(uw.GameGridData?.getMOList?.(sid));
+            if (mo) return { type: 'mo', mo, sourceId: sid };
+        }
+
+        const curScene = Number(gf?.loginModel?.AppData?.scene_select ?? 0);
+        const activeHouses = new Set(['animalHouse', 'birdHouse', 'machineHouse', 'collectHouse', 'beeHouse', 'treeHaven']);
+        for (const sid of searchIds) {
+            let entries = null;
+            try {
+                entries = uw.NewObjectInfoManager?.getObjectInfoScene?.(sid, curScene);
+            } catch (e) {}
+            if (!Array.isArray(entries) || entries.length === 0) continue;
+
+            for (const entry of entries) {
+                if (!entry) continue;
+                if (entry.where === 'map' && entry.data) {
+                    const moList = uw.GameGridData?.getMOList?.(Number(entry.data.id || sid));
+                    if (Array.isArray(moList)) {
+                        const exact = moList.find(m => m && !m.isDestroyed && m.grid_x == entry.data.x && m.grid_y == entry.data.y);
+                        const mo = exact || pickBestMO(moList);
+                        if (mo) return { type: 'mo', mo, sourceId: sid };
+                    }
+                } else if (activeHouses.has(entry.where) && entry.houseData) {
+                    const wid = entry.houseData.wid;
+                    const hid = Number(entry.houseData.id || 0);
+                    if (hid > 0) {
+                        const hList = uw.GameGridData?.getMOList?.(hid);
+                        if (Array.isArray(hList)) {
+                            const hMo = hList.find(m => m && !m.isDestroyed && (wid === undefined || m.wid == wid)) || pickBestMO(hList);
+                            if (hMo) return { type: 'mo', mo: hMo, sourceId: sid };
+                        }
+                    }
+                    if (entry.where === 'machineHouse') {
+                        try {
+                            const czModel = uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CommercialZone);
+                            const czHouses = czModel?.czHouses;
+                            if (Array.isArray(czHouses)) {
+                                const czMo = czHouses.find(c => c && !c.isDestroyed && (wid !== undefined ? c.wid == wid : c.items?.some(it => Number(it?.id) === sid)));
+                                if (czMo) return { type: 'cz', mo: czMo, sourceId: sid };
+                            }
+                        } catch (e) {}
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    _focusFarmMapObject(found, modal = null) {
+        if (!found || !found.mo) return false;
+        const uw = this._uw();
+        const gf = uw.GF;
+        const mo = found.mo;
+
+        this._closeUiForNavigation(modal);
+        try { gf?.gameController?.gameUIView?.closeAll?.(); } catch (e) {}
+
+        if (found.type === 'cz' || mo.fromCZ) {
+            if (uw.App?.ControllerManager && uw.ControllerConst?.Game !== undefined && uw.GameConst?.FIND_MAPOBJECT_BY_SEARCH !== undefined) {
+                uw.App.ControllerManager.applyFunc(uw.ControllerConst.Game, uw.GameConst.FIND_MAPOBJECT_BY_SEARCH, mo);
+                return true;
+            }
+            if (typeof gf?.gameController?.onFindMapobjectBySearch === 'function') {
+                gf.gameController.onFindMapobjectBySearch(mo);
+                return true;
+            }
+        }
+
+        try {
+            const treeCls = uw.Tree;
+            if (mo.greenhouse && (!treeCls || mo instanceof treeCls)) {
+                mo.greenhouse.showGreenhouseGrid?.();
+                mo.setHide?.(false);
+            } else {
+                gf?.gameController?.hideGreenhouseGrid?.();
+            }
+        } catch (e) {}
+
+        const gv = gf?.gameController?.gameView || uw.App?.ViewManager?.getView?.(uw.ViewConst?.Game);
+        if (gv && gv.content && typeof gv.cameraMoveToMapObject3 === 'function') {
+            gv.cameraMoveToMapObject3(mo);
+            return true;
+        }
+        if (uw.App?.ControllerManager && uw.ControllerConst?.Game !== undefined && uw.GameConst?.FIND_MAPOBJECT_BY_SEARCH !== undefined) {
+            uw.App.ControllerManager.applyFunc(uw.ControllerConst.Game, uw.GameConst.FIND_MAPOBJECT_BY_SEARCH, mo);
+            return true;
+        }
+        return false;
+    }
+
     _openMaterialSearch(itemId, itemName = '', modal = null) {
         const uw = this._uw();
         const gf = uw.GF;
@@ -28602,6 +28777,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 : idNum;
             const infoModel = gf?.infoModel || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.Info);
             const targetCfg = uw.Config?.Store_GetItemData?.(targetFromId) || cfg;
+
+            // Priority 1: Focus camera directly if the source object is placed on the current farm
+            const placedOnFarm = this._findPlacedSourceOnCurrentFarm(idNum, cfg, infoModel);
+            if (placedOnFarm && this._focusFarmMapObject(placedOnFarm, modal)) {
+                return;
+            }
 
             let hasFrom = false;
             try {
