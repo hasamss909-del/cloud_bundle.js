@@ -25846,18 +25846,21 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     type: 'shop',
                     title: 'متجر القسائم (الشاحنة)',
                     cost: vParts.join(' + ') || 'قسائم',
-                    active: true
+                    active: true,
+                    action: { kind: 'ship_order', itemId: id }
                 });
             }
 
             // 1b. Island Silver Shop
             if (item.only_scene == 4 || item.fourth_exchange || silverModel?.isInSilverShop?.(id)) {
                 const cost = item.silver_coins ? `${item.silver_coins} عملة فضية` : (item.rp_price ? `${item.rp_price} دينار` : 'عملة جزيرة الفردوس');
+                const isSilverAct = !item.hasOwnProperty('buyable') || Boolean(item.buyable);
                 this._addSource(map, id, {
                     type: 'shop',
                     title: 'متجر جزيرة الفردوس (الفضية)',
                     cost,
-                    active: !item.hasOwnProperty('buyable') || Boolean(item.buyable)
+                    active: isSilverAct,
+                    action: isSilverAct ? { kind: 'silver_shop', itemId: id } : null
                 });
             }
 
@@ -25890,7 +25893,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 else if (cat.key === 'decor') section = 'قسم الزينة';
                 else if (cat.key === 'scene') section = 'قسم الخلفيات';
                 if (item.water_ranch) section += ' (المزرعة المائية)';
-                if (item.scene_id == 5 || item.type === 'ancientanimals' || item.type === 'ancientanimals_instore') section = 'متجر الحديقة الخامسة';
+                const isScene5Shop = item.scene_id == 5 || item.type === 'ancientanimals' || item.type === 'ancientanimals_instore';
+                if (isScene5Shop) section = 'متجر الحديقة الخامسة';
                 if (vipIds.has(id)) section = 'قسم الشرف (VIP)';
                 else if (taskStoreIds.has(id)) section = 'قسم المهام والطلبات';
 
@@ -25899,7 +25903,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         type: 'shop',
                         title: `المتجر العادي - ${section}`,
                         cost: cost || 'متاح بالمتجر',
-                        active: true
+                        active: true,
+                        action: { kind: isScene5Shop ? 'shop_s5' : 'shop', itemId: id }
                     });
                 } else if ((item.rp_price || item.rc_price || item.price || item.greenery_price || item.scene_5th_price) && !shipOrderSet.has(id) && cat.key !== 'product') {
                     this._addSource(map, id, {
@@ -25943,10 +25948,11 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         if (item.pinkDiamondPrice) costs.push(`${item.pinkDiamondPrice} ماسة وردية`);
                         if (item.goldenDiamondPrice) costs.push(`${item.goldenDiamondPrice} كريستالة ذهبية`);
                         const costStr = costs.join(' + ') || 'عملة النقابة';
-                        this._addSource(map, gid, { type: 'shop', title: 'متجر النقابة', cost: costStr, active: true });
+                        const gidNum = Number(gid);
+                        this._addSource(map, gidNum, { type: 'shop', title: 'متجر النقابة', cost: costStr, active: true, action: { kind: 'guild_shop', itemId: gidNum } });
                         if (Array.isArray(item.items)) {
                             for (const sub of item.items) {
-                                if (sub?.itemid) this._addSource(map, sub.itemid, { type: 'shop', title: 'متجر النقابة', cost: costStr, active: true });
+                                if (sub?.itemid) this._addSource(map, sub.itemid, { type: 'shop', title: 'متجر النقابة', cost: costStr, active: true, action: { kind: 'guild_shop', itemId: gidNum } });
                             }
                         }
                     }
@@ -25957,7 +25963,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     const gifts = guildCfg.map.map[mid]?.reward?.gifts;
                     if (!gifts) continue;
                     for (const gid in gifts) {
-                        this._addSource(map, gid, { type: 'event', title: `خريطة مغامرات النقابة (خريطة #${mid})`, cost: `×${gifts[gid]}`, active: true });
+                        this._addSource(map, gid, { type: 'event', title: `خريطة مغامرات النقابة (خريطة #${mid})`, cost: `×${gifts[gid]}`, active: true, action: { kind: 'guild_adv', itemId: Number(gid) } });
                     }
                 }
             }
@@ -26004,7 +26010,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: isActiveSlot ? 'shop' : 'archived',
                             title: isActiveSlot ? `متجر التدويرة (${gsTitle})` : `متجر التدويرة (مجموعة ${row.group || ''})`,
                             cost,
-                            active: isActiveSlot
+                            active: isActiveSlot,
+                            action: isActiveSlot ? { kind: 'grand_spin_shop', itemId: it.id } : null
                         });
                         if (isActiveSlot || !gsOpen) {
                             pushSpinReward(it.id, it.qty, gsTitle, 'متجر التدويرة', cost, isActiveSlot, false);
@@ -26023,7 +26030,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: isActiveSlot ? 'event' : 'archived',
                             title: `${gsTitle} (${lvLabel})`,
                             cost: 'المسار المجاني',
-                            active: isActiveSlot
+                            active: isActiveSlot,
+                            action: isActiveSlot ? { kind: 'grand_spin', itemId: it.id } : null
                         });
                         if (isActiveSlot || !gsOpen) {
                             pushSpinReward(it.id, it.qty, gsTitle, lvLabel, 'المسار المجاني', isActiveSlot, false);
@@ -26036,7 +26044,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: isActiveSlot ? 'event' : 'archived',
                             title: `${gsTitle} (${lvLabel} - VIP)`,
                             cost: 'مسار VIP',
-                            active: isActiveSlot
+                            active: isActiveSlot,
+                            action: isActiveSlot ? { kind: 'grand_spin', itemId: it.id } : null
                         });
                         if (isActiveSlot || !gsOpen) {
                             pushSpinReward(it.id, it.qty, gsTitle, `${lvLabel} • VIP`, 'مسار VIP', isActiveSlot, true);
@@ -26055,7 +26064,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: isActiveSlot ? 'event' : 'archived',
                             title: `مكافأة استبدال ${gsTitle}`,
                             cost,
-                            active: isActiveSlot
+                            active: isActiveSlot,
+                            action: isActiveSlot ? { kind: 'grand_spin_shop', itemId: it.id } : null
                         });
                         if (isActiveSlot || !gsOpen) {
                             pushSpinReward(it.id, it.qty, gsTitle, 'معالم المتجر (الجائزة الكبرى)', cost, isActiveSlot, true);
@@ -26079,7 +26089,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: wbOpen ? 'event' : 'archived',
                             title: `${wbTitle} (جولة ${wbCtrl.eventData.round || 1})`,
                             cost: 'تدوير بالدينار',
-                            active: wbOpen
+                            active: wbOpen,
+                            action: wbOpen ? { kind: 'win_big_rc', itemId: it.id } : null
                         });
                         pushSpinReward(it.id, it.qty, wbTitle, `الجولة ${wbCtrl.eventData.round || 1}`, 'تدوير بالدينار', wbOpen, false);
                     }
@@ -26095,7 +26106,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: wbOpen ? 'event' : 'archived',
                             title: `${wbTitle} (مكافأة تراكمية)`,
                             cost,
-                            active: wbOpen
+                            active: wbOpen,
+                            action: wbOpen ? { kind: 'win_big_rc', itemId: it.id } : null
                         });
                         pushSpinReward(it.id, it.qty, wbTitle, 'المعالم التراكمية', cost, wbOpen, true);
                     }
@@ -26113,7 +26125,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 ['LuckyWheelEndlessList', 'قائمة المكافآت المستمرة']
             ]) {
                 if (fex?.[lwKey]) {
-                    this._scanGenericConfigRewards(fex[lwKey], map, `${lwTitle} - ${tierName}`, lwOpen);
+                    this._scanGenericConfigRewards(fex[lwKey], map, `${lwTitle} - ${tierName}`, lwOpen, 0, lwOpen ? { kind: 'lucky_wheel' } : null);
                 }
             }
             if (Array.isArray(lwModel?.milestoneData)) {
@@ -26165,7 +26177,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: isAct ? 'shop' : 'archived',
                             title: isAct ? 'متجر الإحياء / التدوير' : `متجر الإحياء (${actKey})`,
                             cost: row.token ? `${row.token} توكن` : '',
-                            active: isAct
+                            active: isAct,
+                            action: isAct ? { kind: 'revival_shop', itemId: Number(row.item) } : null
                         });
                     }
                 }
@@ -26188,7 +26201,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: isAct ? 'shop' : 'archived',
                             title: 'المتجر الغامض (الجائزة الكبرى)',
                             cost: 'إكمال سحوبات المتجر الغامض',
-                            active: isAct
+                            active: isAct,
+                            action: isAct ? { kind: 'mystery_shop', itemId: Number(block.finalReward) } : null
                         });
                     }
                     if (block.items && typeof block.items === 'object') {
@@ -26200,7 +26214,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                                     type: isAct ? 'shop' : 'archived',
                                     title: isAct ? 'المتجر الغامض' : `المتجر الغامض (${verKey})`,
                                     cost: entry.rpPrice ? `${entry.rpPrice} دينار أو سحب توكن` : 'سحب توكن',
-                                    active: isAct
+                                    active: isAct,
+                                    action: isAct ? { kind: 'mystery_shop', itemId: Number(itemId) } : null
                                 });
                             }
                         }
@@ -26226,7 +26241,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: isAct ? 'shop' : 'archived',
                             title: 'متجر قسائم النخبة',
                             cost: row.need_voucher ? `${row.need_voucher} قسيمة نخبة` : '',
-                            active: isAct
+                            active: isAct,
+                            action: isAct ? { kind: 'elite_shop', itemId: it.id } : null
                         });
                     }
                 }
@@ -26246,7 +26262,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                                 type: isAct ? 'shop' : 'archived',
                                 title: 'متجر الشظايا',
                                 cost: row.rc_price ? `${row.rc_price} دينار (${row.combine || 1} شظايا)` : 'شظايا',
-                                active: isAct
+                                active: isAct,
+                                action: isAct ? { kind: 'fragment_shop', itemId: Number(iid) } : null
                             });
                         }
                     }
@@ -26257,7 +26274,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                                 type: isAct ? 'shop' : 'archived',
                                 title: 'متجر الشظايا (استبدال)',
                                 cost: row.exchange_price ? `${row.exchange_price} قسيمة استبدال` : '',
-                                active: isAct
+                                active: isAct,
+                                action: isAct ? { kind: 'fragment_shop', itemId: Number(gid) } : null
                             });
                         }
                     }
@@ -26277,7 +26295,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             if (roulCfg && typeof roulCfg === 'object') {
                 for (const k in roulCfg) {
                     if (k === 'use' || typeof roulCfg[k] !== 'object') continue;
-                    this._scanGenericConfigRewards(roulCfg[k], map, `فعالية الروليت (${k})`, roulOpen && k === roulCfg.use);
+                    const isRoulAct = roulOpen && k === roulCfg.use;
+                    this._scanGenericConfigRewards(roulCfg[k], map, `فعالية الروليت (${k})`, isRoulAct, 0, isRoulAct ? { kind: 'roulette' } : null);
                 }
             }
         } catch (e) {}
@@ -26287,7 +26306,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             ['GetExcelConfig', 'MFVoucherShop', 'متجر قسائم الماتش', false],
             ['GetExcelConfig', 'CombinationExpertShop', 'متجر خبير الدمج', false],
             ['GetExcelConfig', 'DecorationAreaItems', 'متجر تزيين المنطقة', false],
-            ['GetData', 'themeParkStore', 'متجر مدينة الملاهي', false],
+            ['GetData', 'themeParkStore', 'متجر مدينة الملاهي', Boolean(gf?.themeParkStoreController?.model?.isOpen?.()), { kind: 'theme_park_shop' }],
             ['GetData', 'TakeOutShop3', 'متجر الطلبات 3', false],
             ['GetData', 'TakeOutShop4', 'متجر الطلبات 4', false],
             ['GetData', 'animalRegisterCenterShop', 'متجر مركز تسجيل الحيوانات', false],
@@ -26313,13 +26332,13 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             ['GetData', 'GetBackSpringData', 'فعاليات المواسم / رقع الخريف', false],
             ['GetData', 'XmasTree2016Data', 'فعالية تزيين الشجرة', false],
             ['GetData', 'FifthAnimalHabitats', 'موائل الحديقة الخامسة', true],
-            ['GetData', 'club', 'نادي المزرعة (Farm Club)', true],
+            ['GetData', 'club', 'نادي المزرعة (Farm Club)', true, { kind: 'farm_club' }],
             ['GetData', 'sign_points', 'تقويم الولاء', true]
         ];
-        for (const [fn, key, label, isAct] of extraTables) {
+        for (const [fn, key, label, isAct, actionTpl] of extraTables) {
             try {
                 const tbl = typeof Config[fn] === 'function' ? Config[fn](key) : null;
-                if (tbl) this._scanGenericConfigRewards(tbl, map, label, isAct);
+                if (tbl) this._scanGenericConfigRewards(tbl, map, label, isAct, 0, isAct && actionTpl ? actionTpl : null);
             } catch (e) {}
         }
 
@@ -26341,12 +26360,14 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     if (gs.special_reward?.attributes) {
                         const items = [];
                         this._parseIdQtyList(gs.special_reward.attributes.items || gs.special_reward.attributes.select_items, items);
+                        const isStoryAct = Boolean(gs.in_history || gf?.taskModel?.toutMission?.[stKey]);
                         for (const it of items) {
                             this._addSource(map, it.id, {
                                 type: 'quest',
                                 title: `مكافأة مهمة: ${label}`,
                                 cost: gs.in_history ? 'المهام الكلاسيكية / السلسلة' : 'مهمة / فعالية',
-                                active: Boolean(gs.in_history || gf?.taskModel?.toutMission?.[stKey])
+                                active: isStoryAct,
+                                action: isStoryAct ? { kind: 'quest', storyType: stKey, inHistory: Boolean(gs.in_history) } : null
                             });
                         }
                     }
@@ -26388,7 +26409,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: isClassicOrActive ? 'quest' : 'archived',
                             title: `مكافأة مهمة: ${missionTitle}`,
                             cost: it.qty > 1 ? `الكمية ×${it.qty}` : 'مكافأة مرحلة/مهمة',
-                            active: isClassicOrActive
+                            active: isClassicOrActive,
+                            action: isClassicOrActive ? { kind: 'quest', storyType: stType, taskId: Number(sid || 0), inHistory: Boolean(stType && Config.GalaStorySetting?.[stType]?.in_history) } : null
                         });
                     }
                 }
@@ -26414,7 +26436,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: 'quest',
                             title: `مكافأة إنجاز: ${achName}`,
                             cost: it.qty > 1 ? `×${it.qty}` : 'إنجاز',
-                            active: true
+                            active: true,
+                            action: { kind: 'achievement' }
                         });
                     }
                 }
@@ -26440,7 +26463,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                                     type: isAct ? 'event' : 'archived',
                                     title: `ألبوم البطاقات (${aKey}) - ${sObj.name || `مجموعة ${sk}`}`,
                                     cost: 'إكمال مجموعة الألبوم',
-                                    active: isAct
+                                    active: isAct,
+                                    action: isAct ? { kind: 'album' } : null
                                 });
                             }
                         }
@@ -26454,7 +26478,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                                     type: isAct ? 'event' : 'archived',
                                     title: `صناديق الألبوم (${aKey})`,
                                     cost: 'نقاط نجوم الألبوم',
-                                    active: isAct
+                                    active: isAct,
+                                    action: isAct ? { kind: 'album' } : null
                                 });
                             }
                         }
@@ -26491,7 +26516,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         type: 'craft',
                         title: `تصنيع في: ${bName}`,
                         cost: rec.level ? `مستوى ${rec.level}` : 'وصفة تصنيع',
-                        active: true
+                        active: true,
+                        action: { kind: 'craft', itemId: Number(rec.product) }
                     });
                 }
             }
@@ -26545,11 +26571,11 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         this._spinWinRewards = spinRewardsList;
     }
 
-    _scanGenericConfigRewards(obj, map, sourceLabel, isActive, depth = 0) {
+    _scanGenericConfigRewards(obj, map, sourceLabel, isActive, depth = 0, actionTemplate = null) {
         if (!obj || typeof obj !== 'object' || depth > 4) return;
         if (Array.isArray(obj)) {
             for (let i = 0; i < obj.length; i++) {
-                this._scanGenericConfigRewards(obj[i], map, sourceLabel, isActive, depth + 1);
+                this._scanGenericConfigRewards(obj[i], map, sourceLabel, isActive, depth + 1, actionTemplate);
             }
             return;
         }
@@ -26570,7 +26596,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     type: isActive ? 'shop' : 'archived',
                     title: sourceLabel,
                     cost,
-                    active: isActive
+                    active: isActive,
+                    action: isActive && actionTemplate ? { ...actionTemplate, itemId: val } : null
                 });
             }
         }
@@ -26591,7 +26618,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             type: isActive ? 'event' : 'archived',
                             title: sourceLabel,
                             cost,
-                            active: isActive
+                            active: isActive,
+                            action: isActive && actionTemplate ? { ...actionTemplate, itemId: it.id } : null
                         });
                     }
                 }
@@ -26602,7 +26630,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             if (k === 'version' || k === 'desc') continue;
             const ch = obj[k];
             if (ch && typeof ch === 'object') {
-                this._scanGenericConfigRewards(ch, map, sourceLabel, isActive, depth + 1);
+                this._scanGenericConfigRewards(ch, map, sourceLabel, isActive, depth + 1, actionTemplate);
             }
         }
     }
@@ -26803,23 +26831,40 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 position: fixed !important;
                 inset: 0 !important;
                 z-index: 2147483647 !important;
-                background: rgba(15, 20, 28, 0.94) !important;
+                background: transparent !important;
+                pointer-events: none !important;
                 display: none;
                 align-items: center !important;
                 justify-content: center !important;
                 padding: 14px !important;
                 direction: rtl !important;
             }
+            #sf-own-finder-backdrop.is-compact {
+                align-items: center !important;
+                justify-content: flex-end !important;
+                padding: 18px !important;
+            }
             #sf-own-finder-modal {
+                pointer-events: auto !important;
                 width: min(760px, 96vw) !important;
                 max-height: 88vh !important;
-                background: linear-gradient(180deg, #0f172a 0%, #111827 100%) !important;
-                border: 1.5px solid rgba(56, 189, 248, 0.55) !important;
+                background: #0f172a !important;
+                border: 1.5px solid rgba(56, 189, 248, 0.65) !important;
                 border-radius: 14px !important;
-                box-shadow: 0 22px 60px rgba(0, 0, 0, 0.85) !important;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52) !important;
                 display: flex !important;
                 flex-direction: column !important;
                 overflow: hidden !important;
+            }
+            #sf-own-finder-backdrop.is-compact #sf-own-finder-modal {
+                width: min(410px, 92vw) !important;
+                max-height: 78vh !important;
+            }
+            #sf-own-finder-backdrop.is-compact .sf-of-modal-head {
+                display: none !important;
+            }
+            #sf-own-finder-backdrop.is-compact .sf-of-modal-body {
+                padding: 10px 12px;
             }
             .sf-of-modal-head {
                 display: flex;
@@ -26842,10 +26887,65 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 padding: 4px 10px;
                 font-weight: 800;
                 cursor: pointer;
+                flex: 0 0 auto;
             }
             .sf-of-modal-body {
                 padding: 12px 14px;
                 overflow-y: auto;
+            }
+            .sf-of-compact-card {
+                display: flex;
+                flex-direction: column;
+                gap: 9px;
+                direction: rtl;
+                color: #f1f5f9;
+                font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
+            }
+            .sf-of-compact-head {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 10px;
+                padding-bottom: 8px;
+                border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+            }
+            .sf-of-compact-meta {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 6px;
+                margin-top: 3px;
+                font-size: 11px;
+                color: #cbd5e1;
+            }
+            .sf-of-compact-list {
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+                max-height: 48vh;
+                overflow-y: auto;
+            }
+            .sf-of-action-btn {
+                padding: 3px 8px;
+                border-radius: 7px;
+                border: 1px solid rgba(125, 211, 252, 0.65);
+                background: #0284c7;
+                color: #fff;
+                font-size: 10.5px;
+                font-weight: 800;
+                cursor: pointer;
+                white-space: nowrap;
+                flex: 0 0 auto;
+            }
+            .sf-of-action-btn:hover {
+                background: #0369a1;
+            }
+            .sf-of-action-btn.is-jump {
+                background: #0d9488;
+                border-color: rgba(94, 234, 212, 0.65);
+            }
+            .sf-of-action-btn.is-jump:hover {
+                background: #0f766e;
             }
         `;
         (document.head || document.documentElement).appendChild(style);
@@ -26871,7 +26971,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         const bd = document.createElement('div');
         bd.id = 'sf-own-finder-backdrop';
         bd.innerHTML = `
-            <div id="sf-own-finder-modal" role="dialog" aria-modal="true">
+            <div id="sf-own-finder-modal" role="dialog" aria-modal="false">
                 <div class="sf-of-modal-head">
                     <div class="sf-of-modal-title">🔍 دليل الهدايا والآلات — حالة الامتلاك وأماكن الشراء والحصول</div>
                     <button type="button" class="sf-of-modal-close" id="sf-of-modal-close">✕</button>
@@ -26879,10 +26979,15 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 <div class="sf-of-modal-body" id="sf-of-modal-body"></div>
             </div>
         `;
-        bd.addEventListener('click', (e) => {
-            if (e.target === bd) this.closeFinder();
-        });
         bd.querySelector('#sf-of-modal-close').addEventListener('click', () => this.closeFinder());
+        if (!this._escKeyBound) {
+            this._escKeyBound = true;
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && this._modalBackdrop && this._modalBackdrop.style.display !== 'none') {
+                    this.closeFinder();
+                }
+            });
+        }
         document.body.appendChild(bd);
         this._modalBackdrop = bd;
         this._modalContent = bd.querySelector('#sf-of-modal-body');
@@ -26899,6 +27004,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             this._selectedItemId = 0;
             if (q) this._searchQuery = q;
         }
+        this._modalBackdrop.classList.toggle('is-compact', this._selectedItemId > 0);
         this._modalBackdrop.style.display = 'flex';
         this._renderFinderInto(this._modalContent, true, true);
     }
@@ -26909,11 +27015,343 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         }
     }
 
+    _canExecuteSourceAction(action) {
+        if (!action || !action.kind) return false;
+        const uw = this._uw();
+        const gf = this._gf();
+        switch (action.kind) {
+            case 'entity':
+            case 'locate':
+                return Number(action.itemId) > 0;
+            case 'shop':
+                return Boolean(uw.App?.ControllerManager && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined);
+            case 'shop_s5':
+                return Boolean(gf?.shopControllerS5);
+            case 'ship_order':
+                return Boolean(uw.ControllerConst?.ShipOrder !== undefined && uw.ShipOrderConst?.OPEN_SHOP !== undefined);
+            case 'silver_shop':
+                return Boolean(gf?.silverShopController?.openSilverShopView);
+            case 'guild_shop':
+            case 'guild_adv':
+                return Boolean(gf?.guildController?.funJump);
+            case 'elite_shop':
+                return Boolean(gf?.eliteShopController?.model?.isOpen?.());
+            case 'grand_spin_shop':
+            case 'grand_spin':
+                return Boolean(gf?.grandSpinModel?.isVisible?.() && gf?.grandSpinController);
+            case 'win_big_rc':
+                return Boolean(gf?.winBigRCController?.isVisible?.());
+            case 'lucky_wheel':
+                return Boolean(gf?.luckyWheelModel?.isVisible?.() && gf?.luckyWheelController?.onOpenMain);
+            case 'revival_shop':
+                return Boolean(gf?.revivalShopModel?.isOpen?.() && gf?.revivalShopController?.openShopView);
+            case 'mystery_shop':
+                return Boolean(gf?.mysteryShopkeeperController?.selfModel?.isVisible?.());
+            case 'fragment_shop':
+                return Boolean(gf?.fragmentShopController?.selfModel?.isVisible?.());
+            case 'roulette':
+                return Boolean(gf?.rouletteEventModel && (gf.rouletteEventModel.isActiveTime?.() || gf.rouletteEventModel.isLastChangeTime?.()) && uw.ControllerConst?.RouletteEvent !== undefined);
+            case 'theme_park_shop':
+                return Boolean(gf?.themeParkStoreController?.model?.isOpen?.());
+            case 'farm_club':
+                return Boolean(uw.ControllerConst?.FarmClub !== undefined && uw.FarmClubConst?.Open !== undefined);
+            case 'album':
+                return Boolean(uw.ControllerConst?.Album !== undefined && uw.AlbumConst?.OPEN !== undefined);
+            case 'achievement':
+                return Boolean(uw.ControllerConst?.Achievement !== undefined && uw.AchievementConst?.OPEN !== undefined);
+            case 'quest':
+                return Boolean(
+                    (action.taskId && gf?.taskModel?.tasks?.[action.taskId]) ||
+                    (action.inHistory && uw.ControllerConst?.MissionCenter !== undefined && uw.MissionCenterConst?.OPEN !== undefined)
+                );
+            case 'craft':
+                return Boolean(uw.CraftUtils?.craftHandler);
+            default:
+                return false;
+        }
+    }
+
+    _getSourceActionButtonMeta(action) {
+        if (!this._canExecuteSourceAction(action)) return null;
+        if (action.kind === 'craft') return { label: '🏭 افتح التصنيع', cls: '' };
+        if (action.kind === 'entity' || action.kind === 'locate' || action.kind === 'guild_adv'
+            || action.kind === 'grand_spin' || action.kind === 'win_big_rc' || action.kind === 'lucky_wheel'
+            || action.kind === 'roulette' || action.kind === 'farm_club' || action.kind === 'album'
+            || action.kind === 'achievement' || action.kind === 'quest') {
+            return { label: '📍 انتقل للمصدر', cls: 'is-jump' };
+        }
+        return { label: '🛒 افتح المتجر', cls: '' };
+    }
+
+    _executeSourceAction(action) {
+        if (!action || !action.kind) return false;
+        const uw = this._uw();
+        const gf = this._gf();
+        try {
+            switch (action.kind) {
+                case 'entity':
+                case 'locate':
+                    return this.locateItemSource(action.itemId, action.name || '', action.item || null);
+                case 'shop': {
+                    const sc = gf?.shopController;
+                    if (sc?.shopView?.isShow?.()) {
+                        sc.shopView.search?.cancel?.();
+                        sc.shopView.jumpTab({ id: action.itemId });
+                        return true;
+                    }
+                    if (uw.App?.ControllerManager && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
+                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: action.itemId });
+                        return true;
+                    }
+                    return false;
+                }
+                case 'shop_s5': {
+                    const s5 = gf?.shopControllerS5;
+                    if (s5?.shopViewScene5?.isShow?.()) {
+                        s5.shopViewScene5.search?.cancel?.();
+                        s5.shopViewScene5.jumpTab({ id: action.itemId });
+                        return true;
+                    }
+                    if (typeof s5?.onOpen === 'function') {
+                        s5.onOpen({ id: action.itemId });
+                        return true;
+                    }
+                    return false;
+                }
+                case 'ship_order':
+                    if (uw.App?.ControllerManager && uw.ControllerConst?.ShipOrder !== undefined && uw.ShipOrderConst?.OPEN_SHOP !== undefined) {
+                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.ShipOrder, uw.ShipOrderConst.OPEN_SHOP, { id: action.itemId });
+                        return true;
+                    }
+                    return false;
+                case 'silver_shop':
+                    gf?.silverShopController?.openSilverShopView?.();
+                    return true;
+                case 'guild_shop':
+                    gf?.guildController?.funJump?.({ type: uw.ViewConst?.GuildShopPanel, id: action.itemId });
+                    return true;
+                case 'guild_adv':
+                    gf?.guildController?.funJump?.({ type: uw.ViewConst?.GuildAdventurePanel, id: action.itemId });
+                    return true;
+                case 'elite_shop':
+                    if (uw.App?.ControllerManager && uw.ControllerConst?.EliteShop !== undefined && uw.EliteShopConst?.OPEN !== undefined) {
+                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.EliteShop, uw.EliteShopConst.OPEN);
+                        return true;
+                    }
+                    return false;
+                case 'grand_spin_shop':
+                    gf?.grandSpinController?.onOpenShop?.();
+                    return true;
+                case 'grand_spin':
+                    gf?.grandSpinController?.onOpen?.();
+                    return true;
+                case 'win_big_rc':
+                    gf?.winBigRCController?.openMainView?.();
+                    return true;
+                case 'lucky_wheel':
+                    gf?.luckyWheelController?.onOpenMain?.();
+                    return true;
+                case 'revival_shop':
+                    gf?.revivalShopController?.openShopView?.();
+                    return true;
+                case 'mystery_shop':
+                    gf?.mysteryShopkeeperController?.mskView_open?.();
+                    return true;
+                case 'fragment_shop':
+                    gf?.fragmentShopController?.openMainView?.();
+                    return true;
+                case 'roulette':
+                    if (uw.App?.ControllerManager && uw.ControllerConst?.RouletteEvent !== undefined && uw.RouletteEventConst?.OPEN !== undefined) {
+                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.RouletteEvent, uw.RouletteEventConst.OPEN);
+                        return true;
+                    }
+                    return false;
+                case 'theme_park_shop':
+                    gf?.themeParkStoreController?.shopView_open?.();
+                    return true;
+                case 'farm_club':
+                    if (uw.App?.ControllerManager && uw.ControllerConst?.FarmClub !== undefined && uw.FarmClubConst?.Open !== undefined) {
+                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.FarmClub, uw.FarmClubConst.Open, { targetId: action.itemId || 0 });
+                        return true;
+                    }
+                    return false;
+                case 'album':
+                    if (uw.App?.ControllerManager && uw.ControllerConst?.Album !== undefined && uw.AlbumConst?.OPEN !== undefined) {
+                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.Album, uw.AlbumConst.OPEN);
+                        return true;
+                    }
+                    return false;
+                case 'achievement':
+                    if (uw.App?.ControllerManager && uw.ControllerConst?.Achievement !== undefined && uw.AchievementConst?.OPEN !== undefined) {
+                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.Achievement, uw.AchievementConst.OPEN);
+                        return true;
+                    }
+                    return false;
+                case 'quest':
+                    if (action.taskId && gf?.taskModel?.tasks?.[action.taskId] && typeof gf?.taskController?.onOpenTaskInfoById === 'function') {
+                        gf.taskController.onOpenTaskInfoById(Number(action.taskId));
+                        return true;
+                    }
+                    if (action.inHistory && uw.App?.ControllerManager && uw.ControllerConst?.MissionCenter !== undefined && uw.MissionCenterConst?.OPEN !== undefined) {
+                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.MissionCenter, uw.MissionCenterConst.OPEN);
+                        return true;
+                    }
+                    return false;
+                case 'craft':
+                    uw.CraftUtils?.craftHandler?.(action.itemId);
+                    return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    _renderCompactItemCard(rootEl, itemId) {
+        const uw = this._uw();
+        const Config = uw.Config;
+        const idNum = Number(itemId);
+        const cfg = Config?.Store_GetItemData?.(idNum) || null;
+        const name = Config?.Store_GetName?.(cfg || idNum) || cfg?.name || `#${idNum}`;
+        const own = this.getOwnershipInfo(idNum);
+        const sources = this.getSourcesForItem(idNum);
+        const recipe = this._getCraftingRecipeInfo(idNum);
+        const resolved = this.resolveProducersForItem(idNum, cfg);
+        const badgeText = this.formatOwnershipBadgeText(own);
+        const pillCls = own.isOwned ? 'ok' : ((own.cat.isMachine || own.cat.isHabitat) ? 'warn' : 'err');
+        const breakdownStr = own.breakdown.length ? own.breakdown.join(' | ') : (own.isOwned ? 'مملوك بالحساب' : 'غير مملوك حالياً');
+
+        const actions = [];
+        const rowsHtml = [];
+
+        if (own.isOwned) {
+            const idx = actions.push({ kind: 'entity', itemId: idNum, name, item: cfg }) - 1;
+            rowsHtml.push(`
+                <div class="sf-of-src-row active">
+                    <span>📍 <b>موجود لديك:</b> ${this._esc(breakdownStr)}</span>
+                    <button type="button" class="sf-of-action-btn is-jump" data-act-idx="${idx}">📍 انتقل للعنصر</button>
+                </div>
+            `);
+        }
+
+        if (resolved.isProduct && resolved.producers.length > 0) {
+            for (const p of resolved.producers.slice(0, 4)) {
+                const pOwn = p.own || this.getOwnershipInfo(p.id);
+                const pIcon = p.cat.key === 'tree' ? '🌳' : (p.cat.key === 'seed' ? '🌾' : (p.cat.key === 'animal' ? '🐾' : '🏭'));
+                let btnHtml = '';
+                if (pOwn.isOwned) {
+                    const idx = actions.push({ kind: 'locate', itemId: p.id, name: p.name, item: p.cfg }) - 1;
+                    btnHtml = `<button type="button" class="sf-of-action-btn is-jump" data-act-idx="${idx}">📍 انتقل للمصدر</button>`;
+                } else if (uw.GameUtils?.isShopSaleItem?.(p.id)) {
+                    const idx = actions.push({ kind: 'shop', itemId: p.id }) - 1;
+                    btnHtml = `<button type="button" class="sf-of-action-btn" data-act-idx="${idx}">🛒 افتح المتجر</button>`;
+                }
+                rowsHtml.push(`
+                    <div class="sf-of-src-row ${pOwn.isOwned ? 'active' : 'archived'}">
+                        <span>${pIcon} ${this._esc(p.name)} <small style="color:#94a3b8;">(${this._esc(this.formatOwnershipBadgeText(pOwn))})</small></span>
+                        ${btnHtml}
+                    </div>
+                `);
+            }
+        }
+
+        if (recipe && recipe.materials.length > 0) {
+            const matsText = recipe.materials.slice(0, 4).map(m => {
+                const have = this.getOwnedCount(m.id);
+                return `<span style="color:${have >= m.qty ? '#86efac' : '#fca5a5'};">${this._esc(m.name)} (${have}/${m.qty})</span>`;
+            }).join(' + ');
+            const craftAct = { kind: 'craft', itemId: idNum };
+            const craftMeta = this._getSourceActionButtonMeta(craftAct);
+            const craftBtn = craftMeta
+                ? `<button type="button" class="sf-of-action-btn ${craftMeta.cls}" data-act-idx="${actions.push(craftAct) - 1}">${craftMeta.label}</button>`
+                : '';
+            rowsHtml.push(`
+                <div class="sf-of-src-row active">
+                    <div style="min-width:0;">
+                        <div>🏭 التصنيع في: <b>${this._esc(recipe.building)}</b></div>
+                        <div style="font-size:10.5px;margin-top:2px;">${matsText}</div>
+                    </div>
+                    ${craftBtn}
+                </div>
+            `);
+        }
+
+        const activeSources = sources.filter(s => s.active);
+        const archivedSources = sources.filter(s => !s.active);
+        const displaySources = activeSources.length > 0
+            ? [...activeSources.slice(0, 8), ...archivedSources.slice(0, 2)]
+            : archivedSources.slice(0, 5);
+
+        for (const src of displaySources) {
+            const btnMeta = src.active ? this._getSourceActionButtonMeta(src.action) : null;
+            const btnHtml = btnMeta
+                ? `<button type="button" class="sf-of-action-btn ${btnMeta.cls}" data-act-idx="${actions.push(src.action) - 1}">${btnMeta.label}</button>`
+                : '';
+            const prefix = src.active ? '🟢' : '🟠';
+            rowsHtml.push(`
+                <div class="sf-of-src-row ${src.active ? 'active' : 'archived'}">
+                    <div style="min-width:0;">
+                        <div>${prefix} ${this._esc(src.title)}</div>
+                        ${src.cost ? `<div class="sf-of-src-cost">${this._esc(src.cost)}</div>` : ''}
+                    </div>
+                    ${btnHtml}
+                </div>
+            `);
+        }
+
+        if (rowsHtml.length === 0) {
+            rowsHtml.push(`<div class="sf-of-src-row archived"><span>غير متاح حالياً في المتاجر النشطة (حزمة أو فعالية سابقة)</span><span class="sf-of-src-cost">#${idNum}</span></div>`);
+        }
+
+        rootEl.innerHTML = `
+            <div class="sf-of-compact-card">
+                <div class="sf-of-compact-head">
+                    <div class="sf-of-card-left">
+                        <img class="sf-of-icon" loading="lazy" decoding="async" alt="${this._esc(name)}" />
+                        <div style="min-width:0;">
+                            <div class="sf-of-name">${this._esc(name)}</div>
+                            <div class="sf-of-compact-meta">
+                                <span class="sf-of-pill ${pillCls}">${this._esc(badgeText)}</span>
+                                <span class="sf-of-cat-tag">${this._esc(own.cat.label)}</span>
+                                <span>#${idNum}</span>
+                            </div>
+                            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">${this._esc(breakdownStr)}</div>
+                        </div>
+                    </div>
+                    <button type="button" class="sf-of-modal-close" id="sf-of-compact-close" title="إغلاق">✕</button>
+                </div>
+                <div style="font-size:11px;font-weight:800;color:#7dd3fc;">📍 أماكن الشراء والحصول:</div>
+                <div class="sf-of-compact-list">${rowsHtml.join('')}</div>
+            </div>
+        `;
+
+        const cardEl = rootEl.querySelector('.sf-of-compact-card');
+        cardEl.addEventListener('click', (e) => {
+            const closeBtn = e.target.closest('#sf-of-compact-close');
+            if (closeBtn) {
+                this.closeFinder();
+                return;
+            }
+            const actBtn = e.target.closest('[data-act-idx]');
+            if (actBtn) {
+                const act = actions[Number(actBtn.dataset.actIdx)];
+                if (act) {
+                    this.closeFinder();
+                    this._executeSourceAction(act);
+                }
+            }
+        });
+
+        this._attachItemIcon(cardEl.querySelector('.sf-of-icon'), idNum, name);
+    }
+
     _renderFinderInto(rootEl, isModal, loadData = true) {
         if (!rootEl) return;
         if (loadData) {
             this._ensureOwnershipIndex(false);
             this._ensureSourceIndex();
+        }
+        if (isModal && this._selectedItemId > 0) {
+            this._renderCompactItemCard(rootEl, this._selectedItemId);
+            return;
         }
 
         const cats = [
