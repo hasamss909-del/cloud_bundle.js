@@ -37714,6 +37714,9 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
 
     _startExecution() {
         this._state = 'running';
+        this._cycleCount = 0;
+        this._lastStageSig = '';
+        this._sameStageRepeats = 0;
         this._sessionSnapshot = { lifted: [], placed: [] };
         this._saveSnapshot();
         this._runNextCycle();
@@ -37722,18 +37725,28 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
     _resumeFromPause() {
         if (this._state !== 'paused') return;
         this._state = 'running';
+        this._sameStageRepeats = 0;
         this._runNextCycle();
     }
 
     async _runNextCycle() {
         if (this._state !== 'running') return;
+        if (++this._cycleCount > 45) {
+            this._pauseWithError('تم بلوغ الحد الأقصى لمحاولات دورة التنفيذ، يرجى مراجعة حالة المهمة.');
+            return;
+        }
         this._hookDealMsg();
 
+        // Automatically dismiss any stage reward ("OK") dialog that just popped up so the next stage unlocks cleanly
+        await this._claimAnyOpenTaskRewardDialog();
+        if (this._state !== 'running') return;
+
         const qb = window.SF.questBreakdown;
-        if (this._targetView && qb && typeof qb._extractQuestContext === 'function') {
-            const refreshed = qb._extractQuestContext(this._targetView);
-            if (refreshed && Array.isArray(refreshed.stages)) {
-                this._targetCtx = refreshed;
+        if (typeof this._resolveLiveQuestContext === 'function') {
+            const live = this._resolveLiveQuestContext(this._targetView, null, qb);
+            if (live && live.ctx && Array.isArray(live.ctx.stages) && live.ctx.stages.length > 0) {
+                this._targetView = live.view || this._targetView;
+                this._targetCtx = live.ctx;
             }
         }
 
@@ -37751,6 +37764,17 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             return;
         }
 
+        const sig = `${plan.stageId || ''}:${plan.steps.map(s => `${s.kind}_${s.itemId || s.producerId || s.taskId || ''}_${s.qty || 1}`).join('|')}`;
+        if (sig && sig === this._lastStageSig) {
+            if (++this._sameStageRepeats >= 2) {
+                this._pauseWithError('لم يتغير تقدم الطلب الحالي بعد المحاولة، يرجى التحقق من المهمة ثم استئناف.');
+                return;
+            }
+        } else {
+            this._lastStageSig = sig;
+            this._sameStageRepeats = 0;
+        }
+
         this._queue = plan.steps;
         this._currentStepIdx = 0;
         this._totalSteps = this._queue.length;
@@ -37766,6 +37790,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 return;
             }
             if (res && res.requeue) {
+                await this._sleepOnce(350);
                 this._runNextCycle();
                 return;
             }
@@ -37774,9 +37799,13 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
 
         if (this._state !== 'running') return;
 
-        // Re-check whether stage finished or another stage remains in full mode
+        await this._claimAnyOpenTaskRewardDialog();
+        if (this._state !== 'running') return;
+
+        // Re-check whether another stage remains in full mode (with safe async yield)
         if (this._settings.scope === 'full') {
-            this._runNextCycle();
+            await this._sleepOnce(350);
+            if (this._state === 'running') this._runNextCycle();
         } else {
             await this._finishEntireRun();
         }
@@ -37943,7 +37972,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             steps.push({ kind: 'finish_event_order', eventType: 'decorate_mascot', stage: targetStage });
         }
 
-        return { stageTitle: targetStage.label || targetStage.title || `المرحلة الحالية`, steps };
+        return { stageId: targetStage.stageId, stageTitle: targetStage.label || targetStage.title || `المرحلة الحالية`, steps };
     }
 
     _resolveDependencies(itemId, qtyNeeded, virtualBarn, visited, outSteps, queuedOnProducer = {}) {
@@ -38321,7 +38350,12 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         const seedCfg = uw.Config?.Store_GetItemData?.(step.seedId);
         if (!seedCfg) return { manualRequired: true, reason: `بيانات بذور "${step.itemName}" غير متوفرة.` };
 
+        let farmLoops = 0;
+        const maxFarmLoops = Math.max(25, (Number(step.qty) || 1) * 6);
         while (remaining > 0 && this._state === 'running') {
+            if (++farmLoops > maxFarmLoops) {
+                return { manualRequired: true, reason: `تجاوز عدد محاولات زراعة "${step.itemName}" الحد الآمن.` };
+            }
             const soilsInfo = this._getEmptyOrReadySoils(targetWater);
             if (soilsInfo.empty.length < remaining && soilsInfo.readyPlants.length > 0) {
                 this._setStatusText(`🌾 جاري حصاد ${soilsInfo.readyPlants.length} محاصيل ناضجة لتوفير حقول...`);
@@ -38451,7 +38485,9 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
 
         for (let i = 0; i < needList.length; i++) {
             const plant = needList[i];
-            while (this._state === 'running' && !plant.isReady() && plant.canFertilize?.()) {
+            let fertTries = 0;
+            while (this._state === 'running' && !plant.isReady() && plant.canFertilize?.() && fertTries < 12) {
+                fertTries++;
                 const fertSource = this._acquireAvailableFertilizer(this._activeFertilizerMode, Boolean(plant.water_ranch), plant.getFertilizerUseNum?.() || 1);
                 if (!fertSource) {
                     // Automatic fallback logic
@@ -38548,7 +38584,8 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
 
     async _waitAndHarvestPlants(plants, itemName) {
         const uw = this._uw();
-        while (this._state === 'running') {
+        let harvestLoops = 0;
+        while (this._state === 'running' && ++harvestLoops <= 40) {
             const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
             const stillGrowing = plants.filter(p => p && !p.isDestroyed && !(typeof p.isReady === 'function' && p.isReady()));
             const readyNow = plants.filter(p => p && !p.isDestroyed && typeof p.isReady === 'function' && p.isReady());
@@ -38577,10 +38614,12 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
     _sleepOnce(ms) {
         return new Promise((resolve) => {
             this._clearStepTimer();
+            const numMs = Number(ms);
+            const safeMs = Number.isFinite(numMs) ? Math.max(250, Math.round(numMs)) : 1000;
             this._stepTimer = setTimeout(() => {
                 this._stepTimer = null;
                 resolve();
-            }, Math.max(150, ms));
+            }, safeMs);
         });
     }
 
@@ -38622,7 +38661,12 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         }
 
         let remaining = step.qty;
+        let feedLoops = 0;
+        const maxFeedLoops = Math.max(20, (Number(step.qty) || 1) * 5);
         while (remaining > 0 && this._state === 'running') {
+            if (++feedLoops > maxFeedLoops) {
+                return { manualRequired: true, reason: `تعذر إكمال إطعام "${step.itemName}" بعد عدة محاولات.` };
+            }
             mo.checkProducts?.();
             // Collect if machine output/raw slots are full
             if (mo.getProducts() >= Number(mo.max_products || 1) && mo.getProducts() > 0) {
@@ -38696,7 +38740,14 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         this._ensureCorrectSelectedOutput(mo, step.productId);
 
         let remaining = step.qty;
+        let prodLoops = 0;
+        const maxProdLoops = Math.max(30, (Number(step.qty) || 1) * 8);
+        const isPollAnimal = Boolean(uw.PollinizerManager?.instance?.isPollAnimal?.(mo));
+
         while (remaining > 0 && this._state === 'running') {
+            if (++prodLoops > maxProdLoops) {
+                return { manualRequired: true, reason: `استغرق إنتاج "${step.itemName}" محاولات أكثر من المتوقع.` };
+            }
             mo.checkProducts?.();
             if (mo.getProducts() > 0) {
                 const collectCount = mo.getProducts();
@@ -38710,6 +38761,34 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 }
                 await this._flushAndAwait(`📦 تأكيد استلام "${step.itemName}"...`);
                 if (remaining <= 0) break;
+            }
+
+            if (isPollAnimal) {
+                // Pollinating creatures (Beehives/Butterflies) collect nectar from mature flowers on map, never Barn feed!
+                const pm = uw.PollinizerManager?.instance;
+                const target = pm?.findPollinationTarget?.(mo);
+                const immature = !target ? pm?.getImmatureTarget?.(mo) : null;
+                if (!target && !immature) {
+                    const flowerIds = Array.isArray(mo.configData?.can_collect_flowers) ? mo.configData.can_collect_flowers.map(Number).filter(n => n > 0) : [];
+                    const seedId = flowerIds[0] || 0;
+                    const seedCfg = seedId > 0 ? uw.Config?.Store_GetItemData?.(seedId) : null;
+                    if (seedCfg) {
+                        const res = await this._stepFarmCrop({ kind: 'plant_only', seedId, cropId: Number(seedCfg.product || seedId), qty: 1, isWater: Boolean(seedCfg.water_ranch), itemName: seedCfg.name || 'زهور' });
+                        if (res && res.manualRequired) return res;
+                    } else {
+                        return { manualRequired: true, reason: `تحتاج "${this._getItemName(step.producerId)}" إلى زهرة ناضجة في المزرعة لتلقيحها وإنتاج "${step.itemName}".` };
+                    }
+                }
+                pm?.checkAnimalPoll?.(mo);
+                const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                const rawCollectIn = Number(mo.collect_in || mo.config_collect_in || mo.configData?.collect_in || 15);
+                const safeCin = Number.isFinite(rawCollectIn) && rawCollectIn > 0 ? rawCollectIn : 15;
+                const waitSec = mo.start_time > 0
+                    ? Math.max(2, (Number(mo.start_time) + safeCin) - nowTs)
+                    : Math.max(2, Math.min(30, safeCin));
+                this._setStatusText(`🐝 انتظار "${this._getItemName(step.producerId)}" للتلقيح وإنتاج "${step.itemName}" (${waitSec} ثانية)...`);
+                await this._sleepOnce(waitSec * 1000 + 400);
+                continue;
             }
 
             // Feed / refill up to max_raw_materials or remaining needed
@@ -38764,11 +38843,13 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             if (mo.getProducts() > 0) continue;
 
             const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+            const rawCin = Number(mo.collect_in || mo.config_collect_in || mo.configData?.collect_in || 5);
+            const safeCin = Number.isFinite(rawCin) && rawCin > 0 ? rawCin : 5;
             const waitSec = mo.start_time > 0
-                ? Math.max(1, (Number(mo.start_time) + Number(mo.collect_in || 5)) - nowTs)
-                : Math.max(1, Number(mo.collect_in || 5));
+                ? Math.max(1, (Number(mo.start_time) + safeCin) - nowTs)
+                : Math.max(1, safeCin);
             this._setStatusText(`⏳ جاري إنتاج "${step.itemName}" (${waitSec} ثانية)...`);
-            await this._sleepOnce(waitSec * 1000 + 350);
+            await this._sleepOnce((Number.isFinite(waitSec) ? waitSec : 5) * 1000 + 350);
         }
         return null;
     }
@@ -38847,7 +38928,9 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         if (!tree) return { manualRequired: true, reason: `الشجرة "${this._getItemName(step.treeId)}" غير متوفرة.` };
 
         let remaining = step.qty;
-        while (remaining > 0 && this._state === 'running') {
+        let treeLoops = 0;
+        const maxTreeLoops = Math.max(20, (Number(step.qty) || 1) * 5);
+        while (remaining > 0 && this._state === 'running' && ++treeLoops <= maxTreeLoops) {
             tree.checkProducts?.();
             if (tree.isReady?.() || tree.getProducts?.() > 0) {
                 const count = Math.max(1, Number(tree.getProducts?.() || 1));
@@ -39101,31 +39184,54 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         const decoHouse = GridData.getMOInAllScene(SpecialMoId.DecorationStoreHouse);
         const mainStore = GridData.getMOInAllScene(SpecialMoId.StoreHouse);
 
-        const moList = (GridData.moList || []).slice();
-        const liftableDecos = [];
-        const liftableIdleMOs = [];
-
-        for (let i = 0; i < moList.length; i++) {
-            const mo = moList[i];
-            if (!mo || mo.isDestroyed) continue;
+        const isLiftable = (mo) => {
+            if (!mo || mo.isDestroyed) return false;
             if (mo.type === 'decorations' && !mo.configData?.constructible && !mo.serverData?.aid) {
-                liftableDecos.push(mo);
-            } else if ((mo instanceof uw.Machine || mo instanceof uw.Animal) &&
+                return Boolean(decoHouse && decoHouse.storehouse_amount < decoHouse.get_upgrade_level_depth?.())
+                    || Boolean(mainStore && mainStore.storehouse_amount < mainStore.get_upgrade_level_depth?.());
+            }
+            if ((mo instanceof uw.Machine || mo instanceof uw.Animal) &&
                 typeof mo.canMoveToWarehouse === 'function' && mo.canMoveToWarehouse() &&
                 !mo.is_working && !mo.processCount?.feed && !mo.processCount?.collect) {
-                liftableIdleMOs.push(mo);
+                return Boolean(mainStore && mainStore.storehouse_amount < mainStore.get_upgrade_level_depth?.());
+            }
+            return false;
+        };
+
+        // Fast minimal-footprint search: find the exact needW x needH rectangle overlapping the fewest liftable objects
+        const bounds = this._getGridBoundsForItem(cfg);
+        const startX = Math.max(0, bounds.minX);
+        const startY = Math.max(0, bounds.minY);
+        let bestBlockers = null;
+
+        outer: for (let y = startY; y <= bounds.maxY - needH; y++) {
+            for (let x = startX; x <= bounds.maxX - needW; x++) {
+                const blockers = new Set();
+                let blockedByFixed = false;
+                for (let gx = x; gx < x + needW && !blockedByFixed; gx++) {
+                    for (let gy = y; gy < y + needH; gy++) {
+                        const hits = Collision.hitTestByXY(gx, gy);
+                        if (!hits || !hits.length) continue;
+                        for (let h = 0; h < hits.length; h++) {
+                            const mo = hits[h];
+                            if (!isLiftable(mo)) { blockedByFixed = true; break; }
+                            blockers.add(mo);
+                        }
+                        if (bestBlockers && blockers.size >= bestBlockers.size) { blockedByFixed = true; break; }
+                    }
+                }
+                if (!blockedByFixed && blockers.size > 0) {
+                    bestBlockers = blockers;
+                    if (bestBlockers.size === 1) break outer;
+                }
             }
         }
 
-        const candidates = [...liftableDecos, ...liftableIdleMOs];
-        const bounds = this._getGridBoundsForItem(cfg);
-        let didLift = false;
+        if (!bestBlockers || bestBlockers.size === 0) return false;
 
-        // Find minimal patch by lifting candidates inside an anchor footprint
-        for (let idx = 0; idx < candidates.length; idx++) {
-            const target = candidates[idx];
+        let liftedCount = 0;
+        for (const target of bestBlockers) {
             if (!target || target.isDestroyed) continue;
-
             let liftedToHouse = null;
             if (target.type === 'decorations' && decoHouse && decoHouse.storehouse_amount < decoHouse.get_upgrade_level_depth?.()) {
                 gc.moveToDecorationStoreHouse(decoHouse, target);
@@ -39134,9 +39240,8 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 gc.moveToStoreHouse(mainStore, target);
                 liftedToHouse = 'store';
             }
-
             if (liftedToHouse) {
-                didLift = true;
+                liftedCount++;
                 this._sessionSnapshot.lifted.push({
                     id: Number(target.id),
                     x: Number(target.grid_x),
@@ -39144,14 +39249,12 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                     flip: Number(target.getFlipValue?.() || (target.isFlip ? 1 : 0)),
                     houseKind: liftedToHouse
                 });
-                this._saveSnapshot();
-                if (this._findFreeGridPosition(cfg, needW, needH)) {
-                    await this._flushAndAwait(`📦 تأكيد نقل العناصر للمخزن...`);
-                    return true;
-                }
             }
         }
-        if (didLift) await this._flushAndAwait(`📦 تأكيد نقل العناصر للمخزن...`);
+        if (liftedCount > 0) {
+            this._saveSnapshot();
+            await this._flushAndAwait(`📦 تأكيد رفع ${liftedCount} عنصر للمخزن...`);
+        }
         return Boolean(this._findFreeGridPosition(cfg, needW, needH));
     }
 
@@ -39163,6 +39266,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         const cfg = Config?.Store_GetItemData?.(itemId);
         if (!cfg || !gc || !lm) return false;
 
+        const isAnimalCfg = cfg.type === 'animals' || cfg.type === 'animal';
         const baseServerData = {
             id: Number(itemId),
             itemid: String(itemId),
@@ -39176,9 +39280,10 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             selected_product: 0,
             selected_raw_material: 0,
             start_time: 0,
-            animals: cfg.type === 'animal' ? 1 : undefined
+            animals: isAnimalCfg ? (Number(cfg.animals) > 0 ? Number(cfg.animals) : 1) : undefined
         };
 
+        let placedMo = null;
         if (stored.source === 'storehouse' || stored.source === 'deco_data') {
             const house = stored.house;
             const storeDict = stored.source === 'deco_data' ? lm.AppData.decorationhouse_data : house.storehouse_items;
@@ -39197,8 +39302,10 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 if (left <= 0) delete storeDict[key];
                 else entry.qty = entry.num = left;
             }
+            if (isAnimalCfg && !(Number(baseServerData.animals) > 0)) baseServerData.animals = 1;
 
             const mo = uw.ObjectFactory.create({ config_data: cfg, server_data: baseServerData, grid_x: gx, grid_y: gy });
+            placedMo = mo;
             gc.addMapObject(mo, false);
             lm.addMapData(mo.serverData);
             gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.USE_STOREHOUSE_ITEM_C2S, mo, { isStoreHouse: true, storeHouse: house });
@@ -39210,7 +39317,9 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 const tail = entry[entry.length - 1];
                 if (tail && typeof tail === 'object') Object.assign(baseServerData, tail);
             }
+            if (isAnimalCfg && !(Number(baseServerData.animals) > 0)) baseServerData.animals = 1;
             const mo = uw.ObjectFactory.create({ config_data: cfg, server_data: baseServerData, grid_x: gx, grid_y: gy });
+            placedMo = mo;
             gc.addMapObject(mo, false);
             lm.addMapData(mo.serverData);
             gc.removeResolveItem?.(mo);
@@ -39218,13 +39327,16 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         } else if (stored.source === 'giftbox') {
             const mo = this._placeItemFromGiftBox(itemId, gx, gy);
             if (!mo) return false;
+            placedMo = mo;
             this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: 'store', uid: mo.map_unique_id });
         } else if (stored.source === 'machine_circle' || stored.source === 'animal_circle') {
             const itemData = stored.itemData;
             Object.assign(baseServerData, itemData);
             baseServerData.x = gx;
             baseServerData.y = gy;
+            if (isAnimalCfg && !(Number(baseServerData.animals) > 0)) baseServerData.animals = 1;
             const mo = uw.ObjectFactory.create({ config_data: cfg, server_data: baseServerData, grid_x: gx, grid_y: gy });
+            placedMo = mo;
             gc.addMapObject(mo, false);
             lm.addMapData(mo.serverData);
             const isM = stored.source === 'machine_circle';
@@ -39235,6 +39347,10 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 id: mo.id, x: gx, y: gy, flip: 0, qid: itemData.qid, wid: itemData.wid
             });
             this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: isM ? 'machine_circle' : 'animal_circle', qid: itemData.qid, wid: itemData.wid, uid: mo.map_unique_id });
+        }
+
+        if (placedMo && uw.CollectObject && placedMo instanceof uw.CollectObject) {
+            try { placedMo.start?.(); placedMo.setExhibit?.(false); } catch (e) {}
         }
 
         if (typeof gc.onSortMapObject === 'function') gc.onSortMapObject();
@@ -39371,6 +39487,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
 
     async _stepFinishStoryTask(step) {
         const uw = this._uw();
+        const lm = this._lm();
         const tm = this._tm();
         const tc = this._gf()?.taskController;
         if (!tm || !tc || !step.taskId) return null;
@@ -39387,9 +39504,49 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         if (!allDone) return null;
 
         this._setStatusText(`🏁 إنهاء المرحلة "${step.stageTitle || step.taskId}" واستلام المكافأة...`);
-        tc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.FINISH_TASK_C2S, step.taskId);
-        await this._flushAndAwait(`🏁 جاري إنهاء المرحلة...`);
+        const isTutorial = Boolean(tm.isTutorialTask?.(step.taskId));
+        if (isTutorial && typeof tc.onTutorialTaskCompleted === 'function') {
+            tc.onTutorialTaskCompleted(step.taskId);
+            await this._flushAndAwait(`🏁 جاري تأكيد إتمام المرحلة...`);
+            await this._claimAnyOpenTaskRewardDialog();
+            return null;
+        }
+
+        // If native TaskModel.calculateTask didn't already complete/remove this taskId, drive it or send FINISH_TASK_C2S
+        const storyEntry = lm?.getStoryData?.(step.taskId);
+        if (storyEntry && typeof tm.calculateTask === 'function') {
+            tm.calculateTask(step.taskId, storyEntry);
+        }
+        if (!tm.everCompletedTasks?.(step.taskId)) {
+            tc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.FINISH_TASK_C2S, step.taskId);
+        }
+        await this._flushAndAwait(`🏁 جاري إنهاء المرحلة واستلام المكافأة...`);
+        await this._claimAnyOpenTaskRewardDialog();
         return null;
+    }
+
+    async _claimAnyOpenTaskRewardDialog() {
+        const uw = this._uw();
+        const tc = this._gf()?.taskController;
+        if (!tc) return false;
+        let dismissed = false;
+        let tries = 0;
+        while ((tc.rewardInShowState || tc.taskRewardView?.isShow?.() || tc.taskScene5RewardView?.isShow?.() || (Array.isArray(tc.rewardViewInfo) && tc.rewardViewInfo.length > 0)) && tries < 6) {
+            tries++;
+            dismissed = true;
+            try {
+                if (typeof tc.applyFunc === 'function' && uw.TaskConst?.CLOSE_REWARD) {
+                    tc.applyFunc(uw.TaskConst.CLOSE_REWARD);
+                } else {
+                    tc.onCloseReward?.();
+                }
+            } catch (e) { break; }
+            await this._sleepOnce(250);
+        }
+        if (dismissed) {
+            await this._flushAndAwait('🎁 تأكيد استلام مكافأة المرحلة...');
+        }
+        return dismissed;
     }
 
     async _stepFinishEventOrder(step) {
