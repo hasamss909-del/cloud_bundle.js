@@ -16625,6 +16625,123 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         } catch (e) {}
     }
 
+    _flushAndWait(uw) {
+        return new Promise((resolve) => {
+            const nu = uw.NetUtils;
+            const nm = nu?.netManager;
+            if (!nu || nu.sendable === false || !nm || typeof nu.flush !== 'function') {
+                resolve({ ok: false, error: 'شبكة اللعبة غير جاهزة', errors: [] });
+                return;
+            }
+            if (nm.topBatch?.state === 4) {
+                resolve({ ok: false, error: 'توقف طابور الحفظ (S_FAILED) — أعد تحميل اللعبة', errors: [] });
+                return;
+            }
+
+            const curCmds = Number(nm.curBatch?.cmdLen || 0);
+            const hasQueued = Array.isArray(nm._batchList) && nm._batchList.length > 1;
+            if (curCmds <= 0 && !hasQueued) {
+                resolve({ ok: true, errors: [], error: '' });
+                return;
+            }
+
+            const flushedWithCmds = curCmds > 0;
+            const bus = uw.SF?.bus || window.SF?.bus;
+            const batchErrors = [];
+            let settled = false;
+            let cbFired = false;
+            let dealMsgSeen = false;
+            let timer = null;
+            let settleDelayTimer = null;
+
+            const cleanup = () => {
+                if (timer) { clearTimeout(timer); timer = null; }
+                if (settleDelayTimer) { clearTimeout(settleDelayTimer); settleDelayTimer = null; }
+                if (bus && typeof bus.off === 'function') {
+                    bus.off('dealmsg:http', onHttp);
+                    bus.off('dealmsg:HTTP_FAIL', onFail);
+                }
+            };
+
+            const finish = (ok, errText = '') => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resolve({ ok, errors: batchErrors, error: errText || batchErrors[0] || '' });
+            };
+
+            const tryFinalizeSuccess = () => {
+                if (!cbFired) return;
+                if (!flushedWithCmds || dealMsgSeen) {
+                    const ok = batchErrors.length === 0 && nm.topBatch?.state !== 4;
+                    finish(ok, batchErrors[0] || '');
+                }
+            };
+
+            const onHttp = (ev) => {
+                if (!cbFired) return;
+                const cmd = String(ev?.cmd || '');
+                if (!cmd.includes('execute_batch')) return;
+                try {
+                    const upd = ev?.data?.objects_to_update;
+                    if (Array.isArray(upd)) {
+                        for (let i = 0; i < upd.length; i++) {
+                            if (upd[i]?.error) {
+                                const msg = String(upd[i].error);
+                                if (!batchErrors.includes(msg)) batchErrors.push(msg);
+                            }
+                        }
+                    }
+                } catch (e) {}
+                dealMsgSeen = true;
+                tryFinalizeSuccess();
+            };
+
+            const onFail = () => {
+                finish(false, 'فشل حفظ الدفعة من السيرفر');
+            };
+
+            if (bus && typeof bus.on === 'function') {
+                bus.on('dealmsg:http', onHttp);
+                bus.on('dealmsg:HTTP_FAIL', onFail);
+            }
+
+            timer = setTimeout(() => {
+                finish(false, 'انتهت مهلة انتظار استجابة السيرفر');
+            }, 58000);
+
+            try {
+                nu.flush((resp) => {
+                    cbFired = true;
+                    try {
+                        const upd = resp?.data?.objects_to_update;
+                        if (Array.isArray(upd)) {
+                            for (let i = 0; i < upd.length; i++) {
+                                if (upd[i]?.error) {
+                                    const msg = String(upd[i].error);
+                                    if (!batchErrors.includes(msg)) batchErrors.push(msg);
+                                }
+                            }
+                        }
+                    } catch (e) {}
+                    if (!flushedWithCmds) {
+                        tryFinalizeSuccess();
+                    } else {
+                        // Allow App.MessageCenter frame (dealMsg) to complete LoginProxy updates first
+                        settleDelayTimer = setTimeout(() => {
+                            if (!settled) {
+                                dealMsgSeen = true;
+                                tryFinalizeSuccess();
+                            }
+                        }, 120);
+                    }
+                }, null, true);
+            } catch (err) {
+                finish(false, err?.message || 'تعذر إرسال الدفعة');
+            }
+        });
+    }
+
     // =========================================================================
     // 1. تعريف محولات جميع نوافذ المنازل والمباني المجمّعة (Verified from v1.0.691)
     // =========================================================================
@@ -16666,7 +16783,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return { collectable, runnable };
                 },
-                collectAll(uw, view) {
+                collectAll(uw, view, maxOps = Infinity) {
                     const ctrl = uw.GF?.circleOfCollectsController;
                     const model = ctrl?.model;
                     const mo = view?.currMo || model?.currSelectMo;
@@ -16675,14 +16792,16 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     const cbModel = uw.GF?.collectBuildingController?.model;
                     let count = 0;
                     for (let i = 0; i < mo.items.length; i++) {
+                        if (count >= maxOps) break;
                         const it = mo.items[i];
                         if (!it) continue;
                         const cfg = uw.Config?.Store_GetItemData?.(it.id);
                         if (!cfg || cfg.kind === 'refinery' || cfg.kind === uw.Config_Store$Kind?.Refinery) continue;
                         if (cfg.kind === 'multicollectbuilding') {
                             const mgr = cbModel?.getByKey?.(it.mcid);
-                            if (mgr) count += self._collectManagerCollectReady(uw, mgr, now, null);
+                            if (mgr) count += self._collectManagerCollectReady(uw, mgr, now, null, maxOps - count);
                         } else if (self._isCollectsHouseItemReady(cfg, it, now)) {
+                            if (it.times_used === undefined) it.times_used = 0;
                             const prevAuto = it.automatic;
                             it.automatic = 0;
                             try {
@@ -16698,18 +16817,19 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return count;
                 },
-                feedAll(uw, view) {
+                feedAll(uw, view, maxOps = Infinity) {
                     const mo = view?.currMo || uw.GF?.circleOfCollectsController?.model?.currSelectMo;
                     const cbModel = uw.GF?.collectBuildingController?.model;
                     if (!Array.isArray(mo?.items) || !cbModel) return 0;
                     let count = 0;
                     for (let i = 0; i < mo.items.length; i++) {
+                        if (count >= maxOps) break;
                         const it = mo.items[i];
                         if (!it) continue;
                         const cfg = uw.Config?.Store_GetItemData?.(it.id);
                         if (cfg?.kind === 'multicollectbuilding') {
                             const mgr = cbModel.getByKey?.(it.mcid);
-                            if (mgr) count += self._collectManagerStartIdle(uw, mgr, null);
+                            if (mgr) count += self._collectManagerStartIdle(uw, mgr, null, maxOps - count);
                         }
                     }
                     if (count > 0) {
@@ -16752,16 +16872,23 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return { collectable, runnable };
                 },
-                collectAll(uw, view) {
-                    const mo = view?.currMo || uw.GF?.beeHouseController?.beeHouseModel?.currSelectMo;
+                collectAll(uw, view, maxOps = Infinity) {
+                    const bhModel = uw.GF?.beeHouseController?.beeHouseModel;
+                    const mo = view?.currMo || bhModel?.currSelectMo;
+                    if (bhModel && mo) bhModel.currSelectMo = mo;
                     const list = Array.isArray(mo?.beeProductList) ? mo.beeProductList : [];
                     let count = 0;
                     for (let i = 0; i < list.length; i++) {
+                        if (count >= maxOps) break;
                         const bp = list[i];
                         if (!bp) continue;
                         const num = Number(bp.productNum || 0);
                         if (num > 0 && typeof bp.collect === 'function') {
+                            const wasWorking = Boolean(bp.working);
                             bp.collect(num, false);
+                            if (wasWorking && Number(bp.itemData?.raw_materials || 0) <= 0) {
+                                bp.reviseServerData_raw_materials?.(1);
+                            }
                             count++;
                         }
                     }
@@ -16770,11 +16897,14 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return count;
                 },
-                feedAll(uw, view) {
-                    const mo = view?.currMo || uw.GF?.beeHouseController?.beeHouseModel?.currSelectMo;
+                feedAll(uw, view, maxOps = Infinity) {
+                    const bhModel = uw.GF?.beeHouseController?.beeHouseModel;
+                    const mo = view?.currMo || bhModel?.currSelectMo;
+                    if (bhModel && mo) bhModel.currSelectMo = mo;
                     const list = Array.isArray(mo?.beeProductList) ? mo.beeProductList : [];
                     let count = 0;
                     for (let i = 0; i < list.length; i++) {
+                        if (count >= maxOps) break;
                         const bp = list[i];
                         if (!bp) continue;
                         const wasWorking = Boolean(bp.working);
@@ -16807,14 +16937,16 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     const list = Array.isArray(mo?.machines) ? mo.machines : [];
                     return self._getAnimalOrBirdStats(uw, model, list, false);
                 },
-                collectAll(uw, view) {
+                collectAll(uw, view, maxOps = Infinity) {
                     const ctrl = uw.GF?.birdHouseController;
                     const model = ctrl?.birdModel;
                     const mo = view?.currMo || model?.currSelectMo;
                     if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
+                    model.currSelectMo = mo;
                     const now = self._nowTs(uw);
                     let count = 0;
                     for (let i = 0; i < mo.machines.length; i++) {
+                        if (count >= maxOps) break;
                         const it = mo.machines[i];
                         if (!it) continue;
                         const rawQty = Number(it.raw_materials || 0);
@@ -16836,13 +16968,15 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return count;
                 },
-                feedAll(uw, view) {
+                feedAll(uw, view, maxOps = Infinity) {
                     const ctrl = uw.GF?.birdHouseController;
                     const model = ctrl?.birdModel;
                     const mo = view?.currMo || model?.currSelectMo;
                     if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
+                    model.currSelectMo = mo;
                     let count = 0;
                     for (let i = 0; i < mo.machines.length; i++) {
+                        if (count >= maxOps) break;
                         const it = mo.machines[i];
                         if (!it || parseInt(it.raw_materials + '', 10) > 0) continue;
                         const pick = self._pickAnimalOrBirdFeed(uw, model, it);
@@ -16878,14 +17012,16 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     const list = Array.isArray(mo?.machines) ? mo.machines : [];
                     return self._getAnimalOrBirdStats(uw, model, list, true);
                 },
-                collectAll(uw, view) {
+                collectAll(uw, view, maxOps = Infinity) {
                     const ctrl = uw.GF?.circleOfAnimalsController;
                     const model = ctrl?.circleOfAnimalsModel;
                     const mo = view?.currMo || model?.currSelectMo;
                     if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
+                    model.currSelectMo = mo;
                     const now = self._nowTs(uw);
                     let count = 0;
                     for (let i = 0; i < mo.machines.length; i++) {
+                        if (count >= maxOps) break;
                         const it = mo.machines[i];
                         if (!it) continue;
                         const rawQty = Number(it.raw_materials || 0);
@@ -16902,13 +17038,15 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return count;
                 },
-                feedAll(uw, view) {
+                feedAll(uw, view, maxOps = Infinity) {
                     const ctrl = uw.GF?.circleOfAnimalsController;
                     const model = ctrl?.circleOfAnimalsModel;
                     const mo = view?.currMo || model?.currSelectMo;
                     if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
+                    model.currSelectMo = mo;
                     let count = 0;
                     for (let i = 0; i < mo.machines.length; i++) {
+                        if (count >= maxOps) break;
                         const it = mo.machines[i];
                         if (!it || parseInt(it.raw_materials + '', 10) > 0) continue;
                         const pick = self._pickAnimalOrBirdFeed(uw, model, it);
@@ -16945,23 +17083,25 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     const list = Array.isArray(mo?.items) ? mo.items : [];
                     return self._getMachineHouseStats(uw, model, list);
                 },
-                collectAll(uw, view) {
+                collectAll(uw, view, maxOps = Infinity) {
                     const ctrl = uw.GF?.circleOfMachineController;
                     const model = ctrl?.circleOfMachineModel;
                     const mo = view?.currMo || model?.currSelectMo;
                     if (!ctrl || !model || !Array.isArray(mo?.items)) return 0;
-                    const count = self._collectMachineList(uw, ctrl, mo.items);
+                    model.currSelectMo = mo;
+                    const count = self._collectMachineList(uw, ctrl, mo.items, maxOps);
                     if (count > 0) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
                 },
-                feedAll(uw, view) {
+                feedAll(uw, view, maxOps = Infinity) {
                     const ctrl = uw.GF?.circleOfMachineController;
                     const model = ctrl?.circleOfMachineModel;
                     const mo = view?.currMo || model?.currSelectMo;
                     if (!ctrl || !model || !Array.isArray(mo?.items)) return 0;
-                    const count = self._feedMachineList(uw, ctrl, model, mo.items);
+                    model.currSelectMo = mo;
+                    const count = self._feedMachineList(uw, ctrl, model, mo.items, maxOps);
                     if (count > 0) {
                         try { view.updateView?.(); } catch (e) {}
                     }
@@ -16990,13 +17130,14 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return { collectable, runnable: 0 };
                 },
-                collectAll(uw, view) {
+                collectAll(uw, view, maxOps = Infinity) {
                     const ctrl = uw.GF?.treeHavenController;
                     const th = view?.treeHaven;
                     if (!ctrl || !Array.isArray(th?.items)) return 0;
                     const now = self._nowTs(uw);
                     let count = 0;
                     for (let i = 0; i < th.items.length; i++) {
+                        if (count >= maxOps) break;
                         const it = th.items[i];
                         if (!it) continue;
                         const cfg = uw.Config?.Store_GetItemData?.(it.itemid);
@@ -17028,21 +17169,21 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     if (!mgr) return { collectable: 0, runnable: 0 };
                     return self._getCollectManagerStats(uw, mgr, self._nowTs(uw));
                 },
-                collectAll(uw, view) {
+                collectAll(uw, view, maxOps = Infinity) {
                     const mgr = view?._manager;
                     if (!mgr) return 0;
                     const mem = view.__sfRestartItemMap || (view.__sfRestartItemMap = new Map());
-                    const count = self._collectManagerCollectReady(uw, mgr, self._nowTs(uw), mem);
+                    const count = self._collectManagerCollectReady(uw, mgr, self._nowTs(uw), mem, maxOps);
                     if (count > 0) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
                 },
-                feedAll(uw, view) {
+                feedAll(uw, view, maxOps = Infinity) {
                     const mgr = view?._manager;
                     if (!mgr) return 0;
                     const mem = view.__sfRestartItemMap || null;
-                    const count = self._collectManagerStartIdle(uw, mgr, mem);
+                    const count = self._collectManagerStartIdle(uw, mgr, mem, maxOps);
                     if (count > 0) {
                         try { view.updateView?.(); } catch (e) {}
                     }
@@ -17082,7 +17223,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return { collectable, runnable };
                 },
-                collectAll(uw, view) {
+                collectAll(uw, view, maxOps = Infinity) {
                     const c4 = uw.GF?.scene4Controller;
                     const m4 = uw.GF?.scene4Model;
                     const key = view?.key;
@@ -17092,6 +17233,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     const mem = view.__sfRestartItemMap || (view.__sfRestartItemMap = new Map());
                     let count = 0;
                     for (let i = 0; i < wares.length; i++) {
+                        if (count >= maxOps) break;
                         const s = wares[i]?.serverData;
                         if (!s || Number(s.level || 0) <= 0 || !s.task) continue;
                         const cfg = m4.getCollectItemLevelConfig(s.collect_key, s.task.item_id);
@@ -17115,7 +17257,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return count;
                 },
-                feedAll(uw, view) {
+                feedAll(uw, view, maxOps = Infinity) {
                     const c4 = uw.GF?.scene4Controller;
                     const m4 = uw.GF?.scene4Model;
                     const key = view?.key;
@@ -17127,6 +17269,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     const mem = view.__sfRestartItemMap || null;
                     let count = 0;
                     for (let i = 0; i < wares.length; i++) {
+                        if (count >= maxOps) break;
                         const s = wares[i]?.serverData;
                         if (!s || Number(s.level || 0) <= 0 || s.task) continue;
                         const itemId = mem?.get(s.ware_id) || s.__sfLastItemId || fallbackId;
@@ -17176,7 +17319,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return { collectable, runnable };
                 },
-                collectAll(uw, view) {
+                collectAll(uw, view, maxOps = Infinity) {
                     const czModel = view?.model || uw.GF?.commercialZoneController?.model;
                     const mhCtrl = uw.GF?.circleOfMachineController;
                     if (!czModel) return 0;
@@ -17184,6 +17327,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     let count = 0;
                     const crafts = Array.isArray(czModel.crafts) ? czModel.crafts : [];
                     for (let i = crafts.length - 1; i >= 0; i--) {
+                        if (count >= maxOps) break;
                         const cr = crafts[i];
                         if (cr && parseInt(cr.start_time, 10) + Number(cr.collect_in || 0) <= now) {
                             const mlist = self._buildCzCraftMachineList(cr.machines);
@@ -17194,8 +17338,9 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     const houses = Array.isArray(czModel.czHouses) ? czModel.czHouses : [];
                     if (mhCtrl) {
                         for (let h = 0; h < houses.length; h++) {
+                            if (count >= maxOps) break;
                             if (Array.isArray(houses[h]?.items)) {
-                                count += self._collectMachineList(uw, mhCtrl, houses[h].items);
+                                count += self._collectMachineList(uw, mhCtrl, houses[h].items, maxOps - count);
                             }
                         }
                     }
@@ -17204,7 +17349,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return count;
                 },
-                feedAll(uw, view) {
+                feedAll(uw, view, maxOps = Infinity) {
                     const czModel = view?.model || uw.GF?.commercialZoneController?.model;
                     const mhCtrl = uw.GF?.circleOfMachineController;
                     const mhModel = mhCtrl?.circleOfMachineModel;
@@ -17212,8 +17357,9 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     let count = 0;
                     const houses = Array.isArray(czModel.czHouses) ? czModel.czHouses : [];
                     for (let h = 0; h < houses.length; h++) {
+                        if (count >= maxOps) break;
                         if (Array.isArray(houses[h]?.items)) {
-                            count += self._feedMachineList(uw, mhCtrl, mhModel, houses[h].items);
+                            count += self._feedMachineList(uw, mhCtrl, mhModel, houses[h].items, maxOps - count);
                         }
                     }
                     if (count > 0) {
@@ -17232,8 +17378,8 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 getStats(uw, view) {
                     return self._getZooCenterStats(uw, view);
                 },
-                collectAll(uw, view) {
-                    return self._collectZooCenter(uw, view);
+                collectAll(uw, view, maxOps = Infinity) {
+                    return self._collectZooCenter(uw, view, maxOps);
                 }
             },
             {
@@ -17246,8 +17392,8 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 getStats(uw, view) {
                     return self._getZooCenterStats(uw, view);
                 },
-                collectAll(uw, view) {
-                    return self._collectZooCenter(uw, view);
+                collectAll(uw, view, maxOps = Infinity) {
+                    return self._collectZooCenter(uw, view, maxOps);
                 }
             },
             {
@@ -17267,7 +17413,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return { collectable, runnable: 0 };
                 },
-                collectAll(uw, view) {
+                collectAll(uw, view, maxOps = Infinity) {
                     const ctrl = uw.GF?.aquaSculptureHouseController;
                     if (!ctrl) return 0;
                     const model = ctrl.getAquaSculptureModel?.();
@@ -17275,10 +17421,20 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     if (!work) return 0;
                     let count = 0;
                     for (const k in work) {
-                        if (model.canCollect(+k)) count++;
+                        if (count >= maxOps) break;
+                        if (model.canCollect(+k)) {
+                            const cfg = model.getConfigById?.(work[k]?.itemId);
+                            if (cfg && typeof ctrl.onHarvest === 'function') {
+                                ctrl.onHarvest(cfg, 0, null);
+                                count++;
+                            } else {
+                                ctrl.collectAll(null);
+                                count = Object.keys(work).length || 1;
+                                break;
+                            }
+                        }
                     }
                     if (count > 0) {
-                        ctrl.collectAll(null);
                         try { view.refresh?.(); } catch (e) {}
                     }
                     return count;
@@ -17342,10 +17498,11 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         return { collectable, runnable };
     }
 
-    _collectManagerCollectReady(uw, mgr, now, memMap) {
+    _collectManagerCollectReady(uw, mgr, now, memMap, maxOps = Infinity) {
         const wares = Array.isArray(mgr?.wareDataArray) ? mgr.wareDataArray : [];
         let count = 0;
         for (let i = 0; i < wares.length; i++) {
+            if (count >= maxOps) break;
             const w = wares[i];
             if (!w || Number(w.level || 0) <= 0 || !w.task) continue;
             const cfg = uw.ListUtils?.getItemByKey?.(mgr.orderCfgArray, 'id', w.task.item_id);
@@ -17359,7 +17516,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         return count;
     }
 
-    _collectManagerStartIdle(uw, mgr, memMap) {
+    _collectManagerStartIdle(uw, mgr, memMap, maxOps = Infinity) {
         const wares = Array.isArray(mgr?.wareDataArray) ? mgr.wareDataArray : [];
         const orders = Array.isArray(mgr?.orderDataArray) ? mgr.orderDataArray : [];
         const userLv = Number(uw.GF?.userLevel || 0);
@@ -17367,6 +17524,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         const fallbackId = fallback?.cfg?.id || fallback?.item_id || 0;
         let count = 0;
         for (let i = 0; i < wares.length; i++) {
+            if (count >= maxOps) break;
             const w = wares[i];
             if (!w || Number(w.level || 0) <= 0 || w.task) continue;
             const itemId = memMap?.get(w.ware_id) || w.__sfLastItemId || fallbackId;
@@ -17555,10 +17713,11 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         return null;
     }
 
-    _collectMachineList(uw, ctrl, list) {
+    _collectMachineList(uw, ctrl, list, maxOps = Infinity) {
         const now = this._nowTs(uw);
         let count = 0;
         for (let i = 0; i < list.length; i++) {
+            if (count >= maxOps) break;
             const it = list[i];
             if (!it) continue;
             const qty = Number(it.qty || 0);
@@ -17575,11 +17734,12 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         return count;
     }
 
-    _feedMachineList(uw, ctrl, model, list) {
+    _feedMachineList(uw, ctrl, model, list, maxOps = Infinity) {
         const czModel = model.czModel;
         const lm = uw.GF?.loginModel;
         let count = 0;
         for (let i = 0; i < list.length; i++) {
+            if (count >= maxOps) break;
             const it = list[i];
             if (!it || Number(it.qty || 0) > 0) continue;
             if (czModel?.getMachineChainPM?.(it, false)) continue;
@@ -17653,7 +17813,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         return { collectable, runnable: 0 };
     }
 
-    _collectZooCenter(uw, view) {
+    _collectZooCenter(uw, view, maxOps = Infinity) {
         const mm = view?._mainModel;
         const net = mm?.netData;
         const zc = uw.GF?.zooCenterController;
@@ -17663,6 +17823,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
 
         const mList = Array.isArray(net.craftMachineData) ? net.craftMachineData : [];
         for (let i = 0; i < mList.length; i++) {
+            if (count >= maxOps) break;
             const m = mList[i];
             const cfg = net.craftMachine?.[m?.machine_id];
             if (!cfg || now < Number(m.start_time || 0) + Number(cfg.time || 0)) continue;
@@ -17679,6 +17840,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
 
         const tList = Array.isArray(net.craftCompoundData?.tasks) ? net.craftCompoundData.tasks : [];
         for (let i = tList.length - 1; i >= 0; i--) {
+            if (count >= maxOps) break;
             const tk = tList[i];
             const cfg = net.craftCompound?.[tk?.item_id];
             if (!cfg || now < Number(tk.start_time || 0) + Number(cfg.time || 0)) continue;
@@ -17972,9 +18134,9 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             if (btnFeed.textContent !== feedTxt) btnFeed.textContent = feedTxt;
             if (btnCollect.textContent !== colTxt) btnCollect.textContent = colTxt;
 
-            btnBoth.disabled = (cNum + fNum) <= 0;
-            btnFeed.disabled = fNum <= 0;
-            btnCollect.disabled = cNum <= 0;
+            btnBoth.disabled = this._busy || (cNum + fNum) <= 0;
+            btnFeed.disabled = this._busy || fNum <= 0;
+            btnCollect.disabled = this._busy || cNum <= 0;
         } else {
             btnBoth.style.display = 'none';
             btnFeed.style.display = 'none';
@@ -17982,7 +18144,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
 
             const colTxt = `${match.adapter.collectLabel || '📦 جمع الكل'} (${cNum})`;
             if (btnCollect.textContent !== colTxt) btnCollect.textContent = colTxt;
-            btnCollect.disabled = cNum <= 0;
+            btnCollect.disabled = this._busy || cNum <= 0;
         }
 
         if (bar.style.display !== 'flex') {
@@ -18014,31 +18176,74 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         }, 2800);
     }
 
-    _executeAction(mode) {
+    async _executeAction(mode) {
         if (this._busy) return;
         const uw = this._uw();
         const adp = this._activeAdapter;
         const view = this._activeView;
         if (!adp || !view || !this._isOwnActiveFarm(uw)) return;
 
+        const CHUNK_SIZE = 15;
         this._busy = true;
+        this._refreshActiveBar();
+
         let collected = 0;
         let fed = 0;
+        let phaseError = '';
+
+        const runPhase = async (fn, phaseLabel) => {
+            if (typeof fn !== 'function') return { total: 0, error: '' };
+            let total = 0;
+            let guard = 0;
+            while (guard < 200) {
+                guard++;
+                if (!this._isOwnActiveFarm(uw)) break;
+                const nm = uw.NetUtils?.netManager;
+                const beforeCmds = Number(nm?.curBatch?.cmdLen || 0);
+                uw.__sfDeferAutoFlush = true;
+                let chunkCount = 0;
+                try {
+                    chunkCount = Number(fn(uw, view, CHUNK_SIZE) || 0);
+                } finally {
+                    uw.__sfDeferAutoFlush = false;
+                }
+                if (chunkCount <= 0) break;
+                total += chunkCount;
+                const afterCmds = Number(nm?.curBatch?.cmdLen || 0);
+                const hasQueued = Array.isArray(nm?._batchList) && nm._batchList.length > 1;
+                if (afterCmds <= beforeCmds && !hasQueued) break;
+
+                this._showStatusMsg(`⏳ ${phaseLabel} (${total})...`, false);
+                const res = await this._flushAndWait(uw);
+                if (!res.ok) {
+                    return { total, error: res.error || 'فشل الحفظ من السيرفر' };
+                }
+            }
+            return { total, error: '' };
+        };
 
         try {
-            if (mode === 'collect' || mode === 'both') {
-                if (typeof adp.collectAll === 'function') {
-                    collected = Number(adp.collectAll(uw, view) || 0);
-                }
-            }
-            if (mode === 'feed' || mode === 'both') {
-                if (typeof adp.feedAll === 'function') {
-                    fed = Number(adp.feedAll(uw, view) || 0);
-                }
+            // Drain any pre-existing un-flushed commands first so house batches never collide
+            const preRes = await this._flushAndWait(uw);
+            if (!preRes.ok) {
+                this._showStatusMsg(`⚠️ ${preRes.error || 'فشل حفظ الطلبات السابقة'}`, true);
+                return;
             }
 
-            if (collected > 0 || fed > 0) {
-                this._flushBatch(uw);
+            if (mode === 'collect' || mode === 'both') {
+                const cRes = await runPhase(adp.collectAll, 'جاري الجمع والحفظ');
+                collected = cRes.total;
+                if (cRes.error) phaseError = cRes.error;
+            }
+            if (!phaseError && (mode === 'feed' || mode === 'both')) {
+                const fRes = await runPhase(adp.feedAll, 'جاري التشغيل والحفظ');
+                fed = fRes.total;
+                if (fRes.error) phaseError = fRes.error;
+            }
+
+            if (phaseError) {
+                this._showStatusMsg(`⚠️ ${phaseError}`, true);
+            } else if (collected > 0 || fed > 0) {
                 const parts = [];
                 if (collected > 0) parts.push(`تم جمع ${collected}`);
                 if (fed > 0) parts.push(`تم تشغيل ${fed}`);
@@ -18050,6 +18255,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             console.error('[HouseBatchActions] Execution error:', err);
             this._showStatusMsg('⚠️ تعذر التنفيذ', true);
         } finally {
+            uw.__sfDeferAutoFlush = false;
             this._busy = false;
             this._scheduleRefresh();
         }
@@ -31591,6 +31797,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._collectCooldown = new Map();
         this._safeCollectAt = new Map();
         this._pendingCollects = new Map();
+        this._dispatchQueue = [];
+        this._dispatchQueuedSet = new Set();
+        this._batchInFlight = false;
+        this._batchFlushScheduled = false;
+        this._batchAwaitingDealMsg = false;
+        this._deferFlush = false;
+        this._batchTimeoutTimer = null;
+        this._batchSettleTimer = null;
+        this._inFlightBatchKeys = [];
 
         this._storageLoaded = false;
         this._loadedUid = null;
@@ -33417,7 +33632,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (type === 'HTTP_FAIL') {
             if (this._pendingOps) this._pendingOps.clear();
             if (this._pendingCollects) this._pendingCollects.clear();
+            if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
+            if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
+            this._batchInFlight = false;
+            this._batchAwaitingDealMsg = false;
+            this._inFlightBatchKeys = [];
             if (uw.NetUtils?.netManager?.topBatch?.state === 4) {
+                if (this._dispatchQueue) this._dispatchQueue.length = 0;
+                if (this._dispatchQueuedSet) this._dispatchQueuedSet.clear();
                 const activeKeys = Object.keys(this.schedules).filter(k => this.schedules[k]?.running);
                 for (const k of activeKeys) {
                     const s = this.schedules[k];
@@ -33425,6 +33647,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     this._syncBadgeForKey(k);
                     this._updateRowDom(k);
                 }
+            } else {
+                this._scheduleDispatchBatch();
             }
             return;
         }
@@ -33434,8 +33658,25 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const data = param[1];
         const sent = param[2];
 
+        const finishInFlightBatch = () => {
+            if (this._batchAwaitingDealMsg && url.includes('execute_batch')) {
+                if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
+                if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
+                if (Array.isArray(this._inFlightBatchKeys)) {
+                    for (const k of this._inFlightBatchKeys) this._clearPendingServerOp(k);
+                    this._inFlightBatchKeys = [];
+                }
+                this._batchAwaitingDealMsg = false;
+                this._batchInFlight = false;
+                this._scheduleDispatchBatch();
+            }
+        };
+
         const activeKeys = Object.keys(this.schedules).filter(k => this.schedules[k]?.running);
-        if (activeKeys.length === 0) return;
+        if (activeKeys.length === 0) {
+            finishInFlightBatch();
+            return;
+        }
 
         const queueItems = (url.includes('execute_batch') && Array.isArray(sent?.queue))
             ? sent.queue
@@ -33447,6 +33688,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             queueMethods.some(m => m.includes('add_object') || m.includes('move_object') || m.includes('remove_object'));
 
         if (isStructure) {
+            finishInFlightBatch();
             queueMicrotask(() => this._restoreOnFarmReady());
             return;
         }
@@ -33583,6 +33825,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 }
             }
         }
+        finishInFlightBatch();
     }
 
     _onClearSceneObjects() {
@@ -33597,6 +33840,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (this._pendingOps) this._pendingOps.clear();
         if (this._pendingCollects) this._pendingCollects.clear();
         if (this._safeCollectAt) this._safeCollectAt.clear();
+        if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
+        if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
+        if (this._dispatchQueue) this._dispatchQueue.length = 0;
+        if (this._dispatchQueuedSet) this._dispatchQueuedSet.clear();
+        this._batchInFlight = false;
+        this._batchFlushScheduled = false;
+        this._batchAwaitingDealMsg = false;
+        this._deferFlush = false;
+        this._inFlightBatchKeys = [];
     }
 
     _onEntityStored(mo) {
@@ -33669,7 +33921,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         for (const item of this.items) {
             if (this.schedules[item.key]?.running) {
-                this._triggerKeyDebounced(item.key, 60);
+                this._enqueueDispatch(item.key);
             }
         }
     }
@@ -34750,6 +35002,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._pendingOps?.delete(key);
         this._pendingCollects?.delete(key);
         this._safeCollectAt?.delete(key);
+        this._dispatchQueuedSet?.delete(key);
         this.schedules[key] = {
             key,
             sceneId: item.sceneId,
@@ -34769,7 +35022,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._save();
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
-        this._processEntity(key);
+        this._enqueueDispatch(key);
     }
 
     _stopOne(key) {
@@ -34791,6 +35044,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._pendingOps?.delete(key);
         this._pendingCollects?.delete(key);
         this._safeCollectAt?.delete(key);
+        this._dispatchQueuedSet?.delete(key);
         this._save();
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
@@ -34809,7 +35063,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 s.missingItemId = null;
                 any = true;
                 this._syncBadgeForKey(item.key);
-                this._triggerKeyDebounced(item.key, 50);
+                this._enqueueDispatch(item.key);
             }
         }
         if (any) {
@@ -34826,6 +35080,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._pendingOps?.clear();
         this._pendingCollects?.clear();
         this._safeCollectAt?.clear();
+        if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
+        if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
+        if (this._dispatchQueue) this._dispatchQueue.length = 0;
+        if (this._dispatchQueuedSet) this._dispatchQueuedSet.clear();
+        this._batchInFlight = false;
+        this._batchFlushScheduled = false;
+        this._batchAwaitingDealMsg = false;
+        this._deferFlush = false;
+        this._inFlightBatchKeys = [];
         for (const k of Object.keys(this.schedules)) {
             this.schedules[k].running = false;
             this.schedules[k].error = null;
@@ -34842,7 +35105,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (prev) clearTimeout(prev);
         const t = setTimeout(() => {
             this._debounceTimers.delete(key);
-            this._processEntity(key);
+            this._enqueueDispatch(key);
         }, delay);
         this._debounceTimers.set(key, t);
     }
@@ -34854,7 +35117,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (prev) clearTimeout(prev);
         const t = setTimeout(() => {
             this._itemTimers.delete(key);
-            this._processEntity(key);
+            this._enqueueDispatch(key);
         }, wait);
         this._itemTimers.set(key, t);
     }
@@ -34873,12 +35136,143 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
     }
 
     _flushNetSafe(uw) {
+        if (this._deferFlush) return;
         const nu = uw?.NetUtils;
         if (!nu || typeof nu.flush !== 'function' || nu.sendable === false) return;
         const nm = nu.netManager;
         if (nm?.topBatch?.state === 4) return;
         if (!nm?.curBatch || nm.curBatch.cmdLen > 0) {
             nu.flush(() => {});
+        }
+    }
+
+    _enqueueDispatch(key) {
+        if (!key || !this.schedules[key]?.running) return;
+        if (!this._dispatchQueue) this._dispatchQueue = [];
+        if (!this._dispatchQueuedSet) this._dispatchQueuedSet = new Set();
+        if (!this._dispatchQueuedSet.has(key)) {
+            this._dispatchQueuedSet.add(key);
+            this._dispatchQueue.push(key);
+        }
+        this._scheduleDispatchBatch();
+    }
+
+    _scheduleDispatchBatch() {
+        if (this._batchInFlight || this._batchFlushScheduled) return;
+        if (!this._dispatchQueue || this._dispatchQueue.length === 0) return;
+        this._batchFlushScheduled = true;
+        queueMicrotask(() => {
+            this._batchFlushScheduled = false;
+            this._flushDispatchBatch();
+        });
+    }
+
+    _flushDispatchBatch() {
+        if (this._batchInFlight) return;
+        if (!this._dispatchQueue || this._dispatchQueue.length === 0) return;
+
+        const uw = this._uw();
+        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
+
+        const netBlock = this._isNetQueueBlocked(uw);
+        if (netBlock === 'failed') {
+            for (const key of this._dispatchQueue) {
+                const s = this.schedules[key];
+                if (s?.running) {
+                    s.error = 'توقف طابور الحفظ (S_FAILED) — أعد تحميل اللعبة';
+                    this._syncBadgeForKey(key);
+                    this._updateRowDom(key);
+                }
+            }
+            this._dispatchQueue.length = 0;
+            this._dispatchQueuedSet.clear();
+            return;
+        }
+        if (netBlock === 'disabled') return;
+
+        const nm = uw.NetUtils?.netManager;
+        const MAX_CMDS_PER_BATCH = 15;
+        const dispatchedKeys = [];
+        const prevDefer = uw.__sfDeferAutoFlush;
+        this._deferFlush = true;
+        uw.__sfDeferAutoFlush = true;
+
+        try {
+            while (this._dispatchQueue.length > 0) {
+                const curCmds = Number(nm?.curBatch?.cmdLen || 0);
+                if (curCmds >= MAX_CMDS_PER_BATCH) break;
+
+                const key = this._dispatchQueue.shift();
+                this._dispatchQueuedSet.delete(key);
+                if (!this.schedules[key]?.running) continue;
+
+                const beforeCmds = Number(nm?.curBatch?.cmdLen || 0);
+                this._processEntity(key);
+                const afterCmds = Number(nm?.curBatch?.cmdLen || 0);
+                if (afterCmds > beforeCmds) {
+                    dispatchedKeys.push(key);
+                }
+            }
+        } finally {
+            this._deferFlush = false;
+            uw.__sfDeferAutoFlush = prevDefer;
+        }
+
+        const finalCmds = Number(nm?.curBatch?.cmdLen || 0);
+        const hasQueued = Array.isArray(nm?._batchList) && nm._batchList.length > 1;
+        if ((finalCmds > 0 || hasQueued) && uw.NetUtils && typeof uw.NetUtils.flush === 'function') {
+            const flushedWithCmds = finalCmds > 0;
+            this._batchInFlight = true;
+            this._batchAwaitingDealMsg = false;
+            this._inFlightBatchKeys = dispatchedKeys;
+            for (const k of dispatchedKeys) {
+                this._markPendingServerOp(k, 58000);
+            }
+            if (this._batchTimeoutTimer) clearTimeout(this._batchTimeoutTimer);
+            this._batchTimeoutTimer = setTimeout(() => {
+                this._batchTimeoutTimer = null;
+                if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
+                if (this._batchInFlight) {
+                    this._batchInFlight = false;
+                    this._batchAwaitingDealMsg = false;
+                    for (const k of dispatchedKeys) this._clearPendingServerOp(k);
+                    this._scheduleDispatchBatch();
+                }
+            }, 58000);
+
+            try {
+                uw.NetUtils.flush(() => {
+                    if (!this._batchInFlight) return;
+                    if (!flushedWithCmds) {
+                        if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
+                        this._batchInFlight = false;
+                        this._batchAwaitingDealMsg = false;
+                        for (const k of dispatchedKeys) this._clearPendingServerOp(k);
+                        this._scheduleDispatchBatch();
+                    } else {
+                        this._batchAwaitingDealMsg = true;
+                        if (this._batchSettleTimer) clearTimeout(this._batchSettleTimer);
+                        this._batchSettleTimer = setTimeout(() => {
+                            this._batchSettleTimer = null;
+                            if (this._batchInFlight && this._batchAwaitingDealMsg) {
+                                if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
+                                this._batchInFlight = false;
+                                this._batchAwaitingDealMsg = false;
+                                for (const k of dispatchedKeys) this._clearPendingServerOp(k);
+                                this._scheduleDispatchBatch();
+                            }
+                        }, 120);
+                    }
+                }, null, true);
+            } catch (e) {
+                if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
+                if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
+                this._batchInFlight = false;
+                this._batchAwaitingDealMsg = false;
+                for (const k of dispatchedKeys) this._clearPendingServerOp(k);
+            }
+        } else if (this._dispatchQueue.length > 0) {
+            this._scheduleDispatchBatch();
         }
     }
 
@@ -35289,6 +35683,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._pendingOps?.delete(key);
         this._pendingCollects?.delete(key);
         this._safeCollectAt?.delete(key);
+        this._dispatchQueuedSet?.delete(key);
         const prevTimer = this._itemTimers.get(key);
         if (prevTimer) {
             clearTimeout(prevTimer);
@@ -40793,16 +41188,17 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
             ]);
             let flushScheduled = false;
             const scheduleImmediateFlush = function() {
-                if (flushScheduled) return;
+                if (flushScheduled || window.__sfDeferAutoFlush) return;
                 flushScheduled = true;
                 queueMicrotask(function() {
                     flushScheduled = false;
                     try {
+                        if (window.__sfDeferAutoFlush) return;
                         const nu = window.NetUtils;
                         if (!nu || nu.sendable === false || typeof nu.flush !== 'function') return;
                         const nm = nu.netManager;
                         if (nm?.topBatch?.state === 4) return;
-                        if (!nm?.curBatch || nm.curBatch.cmdLen > 0) nu.flush();
+                        if (nm?.curBatch && nm.curBatch.cmdLen > 0) nu.flush();
                     } catch (e) {}
                 });
             };
