@@ -16636,9 +16636,30 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
         } catch (e) {}
     }
 
+    _getItemCfg(id) {
+        if (id == null || id === '') return null;
+        try {
+            return this._uw.Config?.Store_GetItemData?.(id) || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    _getCollectsModel() {
+        const uw = this._uw;
+        try {
+            return uw.GF?.CircleOfCollectsModel ||
+                uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CircleOfCollects) ||
+                null;
+        } catch (e) {
+            return null;
+        }
+    }
+
     _isZeroGasActive() {
         try {
             return Boolean(
+                window.SF?.modules?.get?.('zerogas')?.isActive ||
                 window.SF?.modules?.get?.('zero-gas') ||
                 this._uw.NetUtils?.enqueue?.__sfZeroGasHooked
             );
@@ -16649,8 +16670,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
     _safeNow() {
         const ts = Number(this._uw.ServerTime?.timestamp || 0);
-        if (ts > 0) return ts - 2; // +2s PHP server-time margin
-        return Math.floor(Date.now() / 1000) - 2;
+        if (ts > 0) return ts - 3; // +3s PHP server-time margin
+        return Math.floor(Date.now() / 1000) - 3;
     }
 
     _nowRaw() {
@@ -16698,7 +16719,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
     _scanAllHouses() {
         const uw = this._uw;
         const gf = uw.GF;
-        const cfgFn = uw.Config?.Store_GetItemData;
         const safeNow = this._safeNow();
 
         const summary = {
@@ -16711,18 +16731,18 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
             atMyHome: Boolean(gf?.loginModel?.atMyHom ?? true),
             timePoints: Number(gf?.loginModel?.AppData?.time_points || 0)
         };
-        if (!gf || !cfgFn) return summary;
+        if (!gf || !uw.Config?.Store_GetItemData) return summary;
 
         // 1. CircleOfCollects (AppData.harvesthouse)
         try {
-            const placedList = uw.GameGridData?.circleOfCollectsList || [];
+            const placedList = uw.GameGridData?.collectHouseList || uw.GameGridData?.circleOfCollectsList || [];
             summary.harvest.houses = placedList.filter((h) => h && !h.is_under_construction?.()).length;
             const hh = gf.loginModel?.AppData?.harvesthouse || [];
             summary.harvest.items = hh.length;
             for (const item of hh) {
                 if (!item) continue;
                 if (Number(item.automatic) === 1) summary.harvest.autoOn++;
-                const cfg = cfgFn(item.id || item.itemid);
+                const cfg = this._getItemCfg(item.id || item.itemid);
                 if (!cfg) continue;
                 if (cfg.kind === 'multicollectbuilding') {
                     const m = gf.collectBuildingController?.model?.getByKey?.(item.mcid);
@@ -16797,7 +16817,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
             for (const tr of trees) {
                 if (!tr) continue;
                 if (Number(tr.automatic) === 1) summary.treeHaven.autoOn++;
-                const cfg = cfgFn(tr.itemid || tr.id);
+                const cfg = this._getItemCfg(tr.itemid || tr.id);
                 if (cfg?.collect_in && Number(tr.start_time || 0) + Number(cfg.collect_in) <= safeNow) {
                     summary.treeHaven.ready++;
                 }
@@ -16817,7 +16837,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         summary.animals.idle++;
                         continue;
                     }
-                    const cfg = cfgFn(it.id);
+                    const cfg = this._getItemCfg(it.id);
                     const anims = Math.max(1, Number(it.animals || 1));
                     const perUnit = Math.ceil(Number(cfg?.collect_in || 0) / anims);
                     const totalSec = Math.ceil(raw * perUnit);
@@ -16843,7 +16863,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         summary.birds.idle++;
                         continue;
                     }
-                    const cfg = cfgFn(it.id);
+                    const cfg = this._getItemCfg(it.id);
                     const anims = Math.max(1, Number(it.animals || 1));
                     const perUnit = Math.ceil(Number(cfg?.collect_in || 0) / anims);
                     const totalSec = Math.ceil(raw * perUnit);
@@ -16869,7 +16889,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         summary.machines.idle++;
                         continue;
                     }
-                    const cfg = cfgFn(it.id);
+                    const cfg = this._getItemCfg(it.id);
                     const totalSec = Math.ceil(qty * Number(cfg?.collect_in || 0));
                     if (cfg && safeNow - Number(it.start_time || 0) >= totalSec) {
                         summary.machines.ready++;
@@ -16888,38 +16908,50 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
     // -------------------------------------------------------------------------
     _hasValidHarvestHouseRef(item) {
         if (!item || item.qid == null || item.wid == null) return false;
-        const m = this._uw.GF?.CircleOfCollectsModel;
+        const qidNum = Number(item.qid);
+        const widNum = Number(item.wid);
+        if (!Number.isFinite(qidNum) || !Number.isFinite(widNum) || qidNum <= 0 || widNum <= 0) return false;
+        if (!item.id && item.itemid) item.id = item.itemid;
+        if (!item.itemid && item.id) item.itemid = item.id;
+
+        const m = this._getCollectsModel();
         if (m && typeof m.getHouse === 'function') {
-            const h = m.getHouse(item.wid);
-            if (!h || h.is_under_construction?.()) return false;
+            const h = m.getHouse(widNum);
+            return Boolean(h && !h.is_under_construction?.());
         }
-        return true;
+        const houseList = this._uw.GameGridData?.collectHouseList || [];
+        if (houseList.length > 0) {
+            return houseList.some((h) => h && !h.is_under_construction?.() && Number(h.wid) === widNum);
+        }
+        return false;
     }
 
     async toggleHarvestHouseAuto(enable, silent = false) {
         const uw = this._uw;
         const gf = uw.GF;
+        const model = this._getCollectsModel();
         const list = gf?.loginModel?.AppData?.harvesthouse || [];
         const target = enable ? 1 : 0;
-        const cfgFn = uw.Config?.Store_GetItemData;
         const blockNet = this._isZeroGasActive();
+        const refineryKind = uw.Config_Store$Kind?.Refinery;
         let updated = 0;
         let sent = 0;
 
         for (const item of list) {
-            if (!item || item.qid == null || item.wid == null) continue;
-            const cfg = cfgFn?.(item.id || item.itemid);
-            if (cfg?.kind === 'multicollectbuilding') continue;
             if (!this._hasValidHarvestHouseRef(item)) continue;
+            const cfg = this._getItemCfg(item.id || item.itemid);
+            if (!cfg) continue;
+            if (cfg.kind === 'multicollectbuilding' || (refineryKind != null && cfg.kind === refineryKind)) continue;
+            if (cfg.limit_num != null && Number(item.times_used || 0) >= Number(cfg.limit_num)) continue;
+            if (cfg.reapLimit != null && Number(item.times_used || 0) >= Number(cfg.reapLimit)) continue;
 
             if (Number(item.automatic || 0) !== target) {
                 item.automatic = target;
                 updated++;
-                // Never send no-op or invalid server updates when ZeroGas blocks house auto sync
                 if (!blockNet && uw.HttpConst?.HARVEST_HOUSE_AUTOMATION) {
                     uw.NetUtils?.enqueue?.(uw.HttpConst.HARVEST_HOUSE_AUTOMATION, {
-                        qid: item.qid,
-                        wid: item.wid,
+                        qid: Number(item.qid),
+                        wid: Number(item.wid),
                         auto: target
                     });
                     sent++;
@@ -16932,7 +16964,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
         this._savePrefs();
 
         try {
-            gf?.CircleOfCollectsModel?._controller?.mainView?.updateView?.();
+            const mv = model?._controller?.mainView;
+            if (mv?.isShow?.()) mv.updateView();
         } catch (e) {}
 
         if (!silent) {
@@ -16950,11 +16983,10 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
     async collectHarvestHouse(breakDecorLimit = this._prefs.harvestBreakLimit, silent = false) {
         const uw = this._uw;
         const gf = uw.GF;
-        const model = gf?.CircleOfCollectsModel;
+        const model = this._getCollectsModel();
         const list = gf?.loginModel?.AppData?.harvesthouse || [];
-        const cfgFn = uw.Config?.Store_GetItemData;
         const cmd = uw.HttpConst?.COLLECT_HARVEST_HOUSE || 'collect_harvest_house.collect_harvest_house';
-        if (!gf || !cfgFn || !list.length) {
+        if (!gf || !uw.Config?.Store_GetItemData || !list.length) {
             if (!silent) this._notify('⚠️ لا توجد عناصر داخل منزل المقتنيات', 'info');
             return { items: 0, qty: 0 };
         }
@@ -16971,7 +17003,9 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 if (this._stopFlag) break;
                 if (!this._hasValidHarvestHouseRef(item)) continue;
 
-                const cfg = cfgFn(item.id || item.itemid);
+                const qid = Number(item.qid);
+                const wid = Number(item.wid);
+                const cfg = this._getItemCfg(item.id || item.itemid);
                 if (!cfg) continue;
 
                 // check8: MultiCollectBuilding
@@ -17007,7 +17041,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         if (totalQty <= 0) continue;
 
                         item.times_used = Number(item.times_used || 0) + totalQty;
-                        const prodCfg = cfgFn(cfg.product);
+                        const prodCfg = this._getItemCfg(cfg.product);
                         if (prodCfg?.kind === uw.Config_Store$Kind?.Greenery) {
                             gf.loginModel?.addTreasure?.(uw.TreasureType?.Greenery, totalQty);
                         } else {
@@ -17015,8 +17049,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         }
                         item.start_time = totalQty < cMax ? (start + totalQty * perStep) : nowRaw;
                         uw.NetUtils?.enqueue?.(cmd, {
-                            qid: item.qid,
-                            wid: item.wid,
+                            qid,
+                            wid,
                             auto: 0,
                             cata: 2,
                             qty: totalQty,
@@ -17028,14 +17062,12 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         continue;
                     }
 
-                    // cata 1: regular or Auto Pro Break-Decor chunking (_0x1bb511)
-                    if (!breakDecorLimit) {
+                    // cata 1: regular or Auto Pro Break-Decor chunking
+                    // Strict invariant: qty MUST be < cMax across chunks so server advances start_time by qty*step instead of resetting to ServerTime
+                    if (!breakDecorLimit || cMax <= 1) {
                         totalQty = Math.min(cMax, totalQty);
                     }
-                    const cmaxVal = Number(cfg.cmax || 0);
-                    const chunk = breakDecorLimit
-                        ? Math.max(1, cmaxVal > 1 ? cmaxVal - 1 : cMax)
-                        : cMax;
+                    const chunk = breakDecorLimit ? (cMax > 1 ? cMax - 1 : 1) : cMax;
 
                     let remaining = totalQty;
                     let sentForItem = 0;
@@ -17045,8 +17077,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         remaining -= qty;
                         sentForItem += qty;
                         uw.NetUtils?.enqueue?.(cmd, {
-                            qid: item.qid,
-                            wid: item.wid,
+                            qid,
+                            wid,
                             auto: 0,
                             cata: 1,
                             qty,
@@ -17064,8 +17096,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
                     if (sentForItem > 0) {
                         model?.addToGame?.(cfg.product, sentForItem);
-                        item.start_time = (!breakDecorLimit && sentForItem < cMax)
-                            ? (start + sentForItem * perStep)
+                        item.start_time = (!breakDecorLimit && sentForItem < cMax) || (breakDecorLimit && cMax > 1 && sentForItem < totalQty)
+                            ? Math.min(nowRaw, start + Math.floor(sentForItem * perStep))
                             : nowRaw;
                         collectedItems++;
                         collectedQty += sentForItem;
@@ -17077,8 +17109,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                     model?.addToGame?.(cfg.drop_item_id, cfg.drop_item_num);
                     item.start_time = nowRaw;
                     uw.NetUtils?.enqueue?.(cmd, {
-                        qid: item.qid,
-                        wid: item.wid,
+                        qid,
+                        wid,
                         auto: 0,
                         cata: 3,
                         qty: 1,
@@ -17094,8 +17126,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                     gf.loginModel?.addTreasure?.(uw.TreasureType?.Coins, coins);
                     item.start_time = nowRaw;
                     uw.NetUtils?.enqueue?.(cmd, {
-                        qid: item.qid,
-                        wid: item.wid,
+                        qid,
+                        wid,
                         auto: 0,
                         cata: 4,
                         qty: 1
@@ -17111,11 +17143,11 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         const rem = Math.max(0, Number(cfg.reapLimit) - item.times_used);
                         if (rem <= 0) continue;
                         item.times_used += 1;
-                        const prodStr = model?.addToGameFor6?.(item.MagicDrop);
+                        const prodStr = model?.addToGameFor6?.(item.MagicDrop) || '';
                         item.start_time = nowRaw;
                         uw.NetUtils?.enqueue?.(cmd, {
-                            qid: item.qid,
-                            wid: item.wid,
+                            qid,
+                            wid,
                             auto: 0,
                             cata: 6,
                             qty: 1,
@@ -17123,11 +17155,11 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         });
                     } else {
                         // cata 5
-                        const prodStr = model?.addToGameFor5?.(item);
+                        const prodStr = model?.addToGameFor5?.(item) || '';
                         item.start_time = nowRaw;
                         uw.NetUtils?.enqueue?.(cmd, {
-                            qid: item.qid,
-                            wid: item.wid,
+                            qid,
+                            wid,
                             auto: 0,
                             cata: 5,
                             qty: 1,
@@ -17144,8 +17176,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                     gf.loginModel?.addTreasure?.(uw.TreasureType?.Exp, Number(cfg.collect_exp));
                     item.start_time = nowRaw;
                     uw.NetUtils?.enqueue?.(cmd, {
-                        qid: item.qid,
-                        wid: item.wid,
+                        qid,
+                        wid,
                         auto: 0,
                         cata: 7,
                         qty: 1
@@ -17161,7 +17193,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
         }
 
         try {
-            gf?.CircleOfCollectsModel?._controller?.mainView?.updateView?.();
+            const mv = model?._controller?.mainView;
+            if (mv?.isShow?.()) mv.updateView();
         } catch (e) {}
 
         if (!silent) {
@@ -17246,7 +17279,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
         const ctrl = gf?.beeHouseController;
         const houses = (model?.circleofanimalsArr || uw.GameGridData?.beeHouseList || [])
             .filter((b) => b && !b.isDestroyed && !b.is_under_construction?.());
-        const cfgFn = uw.Config?.Store_GetItemData;
 
         let collectedQty = 0;
         let fedCount = 0;
@@ -17261,7 +17293,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                     const readyNum = Number(prod.productNum ?? itemData.products ?? 0);
 
                     if (readyNum > 0) {
-                        const cfg = cfgFn?.(itemData.id);
+                        const cfg = this._getItemCfg(itemData.id);
                         const prodId = cfg?.product || prod._productID;
                         if (prodId) {
                             prod.set_productNum(0);
@@ -17443,11 +17475,10 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
         const gf = uw.GF;
         const ctrl = gf?.treeHavenController;
         const houses = (uw.GameGridData?.treeHavenList || []).filter((h) => h && !h.is_under_construction?.());
-        const cfgFn = uw.Config?.Store_GetItemData;
         const safeNow = this._safeNow();
         let collected = 0;
 
-        if (!ctrl || !cfgFn) return 0;
+        if (!ctrl || !uw.Config?.Store_GetItemData) return 0;
 
         uw.__sfDeferAutoFlush = true;
         try {
@@ -17466,7 +17497,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 if (seenQid.has(key)) continue;
                 seenQid.add(key);
 
-                const cfg = cfgFn(item.itemid || item.id);
+                const cfg = this._getItemCfg(item.itemid || item.id);
                 if (!cfg?.collect_in) continue;
                 if (Number(item.start_time || 0) + Number(cfg.collect_in) > safeNow) continue;
 
@@ -17529,7 +17560,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
     async collectProductionHouses(silent = false) {
         const uw = this._uw;
         const gf = uw.GF;
-        const cfgFn = uw.Config?.Store_GetItemData;
         const safeNow = this._safeNow();
         let collected = 0;
 
@@ -17543,7 +17573,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 for (const it of [...(h.machines || [])]) {
                     const raw = Number(it.raw_materials || 0);
                     if (raw <= 0) continue;
-                    const cfg = cfgFn?.(it.id);
+                    const cfg = this._getItemCfg(it.id);
                     if (!cfg) continue;
                     const perUnit = Math.ceil(Number(cfg.collect_in || 0) / Math.max(1, Number(it.animals || 1)));
                     if (safeNow - Number(it.start_time || 0) >= Math.ceil(raw * perUnit)) {
@@ -17563,7 +17593,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 for (const it of [...(h.machines || [])]) {
                     const raw = Number(it.raw_materials || 0);
                     if (raw <= 0) continue;
-                    const cfg = cfgFn?.(it.id);
+                    const cfg = this._getItemCfg(it.id);
                     if (!cfg) continue;
                     const perUnit = Math.ceil(Number(cfg.collect_in || 0) / Math.max(1, Number(it.animals || 1)));
                     if (safeNow - Number(it.start_time || 0) >= Math.ceil(raw * perUnit)) {
@@ -17583,7 +17613,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 for (const it of [...(h.items || [])]) {
                     const qty = Number(it.qty || 0);
                     if (qty <= 0) continue;
-                    const cfg = cfgFn?.(it.id);
+                    const cfg = this._getItemCfg(it.id);
                     if (!cfg) continue;
                     if (safeNow - Number(it.start_time || 0) >= Math.ceil(qty * Number(cfg.collect_in || 0))) {
                         try {
@@ -17611,7 +17641,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
     async feedIdleProductionHouses(silent = false) {
         const uw = this._uw;
         const gf = uw.GF;
-        const cfgFn = uw.Config?.Store_GetItemData;
         let started = 0;
 
         uw.__sfDeferAutoFlush = true;
@@ -17623,7 +17652,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 aModel.currSelectMo = h;
                 for (const it of (h.machines || [])) {
                     if (Number(it.raw_materials || 0) > 0) continue;
-                    const cfg = cfgFn?.(it.id);
+                    const cfg = this._getItemCfg(it.id);
                     if (!cfg) continue;
                     const sel = Number(it.selected_product || 0);
                     const fd = this._buildFeedData('animals', cfg, sel);
@@ -17643,7 +17672,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 bModel.currSelectMo = h;
                 for (const it of (h.machines || [])) {
                     if (Number(it.raw_materials || 0) > 0) continue;
-                    const cfg = cfgFn?.(it.id);
+                    const cfg = this._getItemCfg(it.id);
                     if (!cfg) continue;
                     const sel = Number(it.selected_product || 0);
                     const fd = this._buildFeedData('birds', cfg, sel);
@@ -17663,7 +17692,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 mModel.currSelectMo = h;
                 for (const it of (h.items || [])) {
                     if (Number(it.qty || 0) > 0) continue;
-                    const cfg = cfgFn?.(it.id);
+                    const cfg = this._getItemCfg(it.id);
                     if (!cfg) continue;
                     let sel = 0;
                     if (cfg.is_multi && it.raw_material_id && Array.isArray(cfg.raw_material)) {
