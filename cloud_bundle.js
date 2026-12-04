@@ -2171,7 +2171,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         this.searchQuery = '';
         this.langDict = { en: null, tr: null };
         this.isFetchingLangs = false;
-        this.imgLoadTasks = [];
+        this._imgCache = new Map();
         this.isFriendMatching = false;
         this.friendMissingNames = [];
         this.multiSendQueue = [];
@@ -2370,6 +2370,13 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                     object-fit: contain; border-radius: 8px; background: rgba(255, 255, 255, 0.94);
                     display: block; margin: 0 auto; padding: 3px; box-sizing: border-box;
                 }
+                .sf-alb-set-thumb {
+                    width: 48px; height: 48px;
+                    object-fit: contain; border-radius: 8px;
+                    background: rgba(15, 23, 42, 0.75);
+                    border: 1px solid rgba(148, 163, 184, 0.25);
+                    flex-shrink: 0; padding: 2px; box-sizing: border-box;
+                }
                 .sf-alb-btn-sm {
                     width: 100%; border: none; border-radius: 7px; padding: 5px 8px;
                     font-size: 11px; font-weight: 700; cursor: pointer; color: #fff; font-family: inherit;
@@ -2469,6 +2476,9 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                         key: mapKey,
                         setId,
                         isFlame,
+                        imgName: isFlame
+                            ? `FlameCard_Set${cKey}_${setId}_d`
+                            : `Album_Set${cKey}_${setId}_d`,
                         name: (isFlame ? '🔥 ' : '') + setName,
                         cards: [],
                         owned: 0,
@@ -2620,25 +2630,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
             return;
         }
         const pct = snap.totalCards > 0 ? Math.round((snap.ownedUnique / snap.totalCards) * 100) : 0;
-        const setsHtml = snap.sets.map(s => {
-            const total = s.cards.length;
-            const spct = total > 0 ? Math.round((s.owned / total) * 100) : 0;
-            const isDone = total > 0 && s.owned === total;
-            return `
-                <button type="button" class="sf-alb-set-card ${isDone ? 'sf-complete' : ''}" data-open-set="${this._esc(s.key)}" title="اضغط لعرض بطاقات ${this._esc(s.name)}">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;">
-                        <span style="font-weight:800;font-size:12.5px;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${this._esc(s.name)}</span>
-                        <span style="font-size:11.5px;font-weight:800;color:${isDone ? '#4ade80' : '#7dd3fc'};flex-shrink:0;">${isDone ? '✓ ' : ''}${s.owned} / ${total}</span>
-                    </div>
-                    <div class="sf-alb-bar-bg"><div class="sf-alb-bar-fill" style="width:${spct}%;"></div></div>
-                    <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;width:100%;">
-                        <span>ناقص: <b style="color:${s.missing > 0 ? '#fca5a5' : '#4ade80'};">${s.missing}</b></span>
-                        <span>مكرر: <b style="color:#fde047;">${s.duplicates}</b></span>
-                    </div>
-                </button>
-            `;
-        }).join('');
-
         body.innerHTML = `
             <div class="sf-alb-stats-grid">
                 <div class="sf-alb-stat"><div class="sf-alb-stat-val">${snap.ownedUnique} / ${snap.totalCards}</div><div class="sf-alb-stat-lbl">إجمالي المكتمل (${pct}%)</div></div>
@@ -2646,16 +2637,47 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                 <div class="sf-alb-stat"><div class="sf-alb-stat-val" style="color:#fde047;">${snap.duplicateCount}</div><div class="sf-alb-stat-lbl">نسخ مكررة للتبادل</div></div>
                 <div class="sf-alb-stat"><div class="sf-alb-stat-val" style="color:#86efac;">${snap.sets.filter(s => s.owned === s.cards.length).length} / ${snap.sets.length}</div><div class="sf-alb-stat-lbl">مجموعات مكتملة</div></div>
             </div>
-            <div class="sf-alb-sets-grid">${setsHtml}</div>
+            <div class="sf-alb-sets-grid"></div>
         `;
 
-        body.querySelectorAll('[data-open-set]').forEach(btn => {
+        const grid = body.querySelector('.sf-alb-sets-grid');
+        const frag = document.createDocumentFragment();
+        snap.sets.forEach(s => {
+            const total = s.cards.length;
+            const spct = total > 0 ? Math.round((s.owned / total) * 100) : 0;
+            const isDone = total > 0 && s.owned === total;
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `sf-alb-set-card ${isDone ? 'sf-complete' : ''}`;
+            btn.dataset.openSet = s.key;
+            btn.title = `اضغط لعرض بطاقات ${s.name}`;
+            btn.innerHTML = `
+                <div style="display:flex;align-items:center;gap:9px;width:100%;">
+                    <img class="sf-alb-set-thumb" alt="${this._esc(s.name)}" loading="lazy" decoding="async" />
+                    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;">
+                            <span style="font-weight:800;font-size:12.5px;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${this._esc(s.name)}</span>
+                            <span style="font-size:11.5px;font-weight:800;color:${isDone ? '#4ade80' : '#7dd3fc'};flex-shrink:0;">${isDone ? '✓ ' : ''}${s.owned} / ${total}</span>
+                        </div>
+                        <div class="sf-alb-bar-bg"><div class="sf-alb-bar-fill" style="width:${spct}%;"></div></div>
+                        <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;width:100%;">
+                            <span>ناقص: <b style="color:${s.missing > 0 ? '#fca5a5' : '#4ade80'};">${s.missing}</b></span>
+                            <span>مكرر: <b style="color:#fde047;">${s.duplicates}</b></span>
+                        </div>
+                    </div>
+                </div>
+            `;
             btn.onclick = () => {
-                this.selectedSetKey = btn.dataset.openSet;
+                this.selectedSetKey = s.key;
                 this.cardFilter = 'all';
                 this._switchTab('cards');
             };
+            const thumb = btn.querySelector('.sf-alb-set-thumb');
+            this._attachAlbumImg(thumb, s.imgName, s.name, { isSet: true, isFlame: s.isFlame, cardId: s.setId });
+            frag.appendChild(btn);
         });
+        grid.appendChild(frag);
     }
 
     // -------------------------------------------------------------------------
@@ -2734,12 +2756,18 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         });
 
         if (!filtered.length) {
-            host.innerHTML = `<div class="sf-alb-empty" style="grid-column:1/-1;">لا توجد بطاقات مطابقة للبحث أو الفلتر الحالي.</div>`;
+            host.textContent = '';
+            const empty = document.createElement('div');
+            empty.className = 'sf-alb-empty';
+            empty.style.gridColumn = '1 / -1';
+            empty.textContent = 'لا توجد بطاقات مطابقة للبحث أو الفلتر الحالي.';
+            host.appendChild(empty);
             return;
         }
 
-        this.imgLoadTasks = [];
-        host.innerHTML = filtered.map(c => {
+        host.textContent = '';
+        const frag = document.createDocumentFragment();
+        filtered.forEach(c => {
             const imgId = `sf-album-card-img-${c.isFlame ? 'f' : 'n'}-${c.id}`;
             const stars = '⭐'.repeat(Math.max(1, Math.min(5, c.rarity)));
             const badge = c.count > 0
@@ -2758,66 +2786,240 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
             const trName = this.langDict.tr?.[c.translationKey] || '';
             const copyText = [c.name, enName, trName].filter(Boolean).join(' / ');
 
-            this.imgLoadTasks.push(() => this._loadCardTexture(c.translationKey, imgId));
-
-            return `
-                <div class="sf-alb-card ${c.special ? 'sf-special' : ''}">
-                    <div style="position:relative;width:100%;">
-                        ${cb}
-                        ${badge}
-                        <img id="${imgId}" class="sf-alb-thumb" src="" alt="${this._esc(c.name)}" style="${c.count === 0 ? 'filter:grayscale(60%) opacity(0.72);' : ''}" />
-                    </div>
-                    <div style="text-align:center;width:100%;">
-                        <div style="font-size:11.5px;font-weight:800;color:#f8fafc;line-height:1.25;">${this._esc(c.name)}</div>
-                        <div style="font-size:10px;color:#cbd5e1;margin-top:2px;">${c.special ? '🌟 نادر' : 'عادي'} • ${stars}</div>
-                    </div>
-                    <div style="width:100%;display:flex;flex-direction:column;gap:4px;">
-                        ${c.count === 0 ? `<button type="button" class="sf-alb-btn-sm" style="background:#0284c7;" data-copy-text="${this._esc(copyText)}">📋 نسخ الاسم</button>` : ''}
-                        ${actionBtn}
-                    </div>
+            const cardEl = document.createElement('div');
+            cardEl.className = `sf-alb-card ${c.special ? 'sf-special' : ''}`;
+            cardEl.innerHTML = `
+                <div style="position:relative;width:100%;">
+                    ${cb}
+                    ${badge}
+                    <img id="${imgId}" class="sf-alb-thumb" alt="${this._esc(c.name)}" loading="lazy" decoding="async" style="${c.count === 0 ? 'filter:grayscale(60%) opacity(0.72);' : ''}" />
+                </div>
+                <div style="text-align:center;width:100%;">
+                    <div style="font-size:11.5px;font-weight:800;color:#f8fafc;line-height:1.25;">${this._esc(c.name)}</div>
+                    <div style="font-size:10px;color:#cbd5e1;margin-top:2px;">${c.special ? '🌟 نادر' : 'عادي'} • ${stars}</div>
+                </div>
+                <div style="width:100%;display:flex;flex-direction:column;gap:4px;">
+                    ${c.count === 0 ? `<button type="button" class="sf-alb-btn-sm" style="background:#0284c7;" data-copy-text="${this._esc(copyText)}">📋 نسخ الاسم</button>` : ''}
+                    ${actionBtn}
                 </div>
             `;
-        }).join('');
 
-        host.querySelectorAll('[data-ask-card]').forEach(b => {
-            b.onclick = () => this.triggerAlbumSmartSearch(Number(b.dataset.askCard), true, Number(b.dataset.setId));
+            const askBtn = cardEl.querySelector('[data-ask-card]');
+            if (askBtn) askBtn.onclick = () => this.triggerAlbumSmartSearch(c.id, true, c.setId);
+            const sendBtn = cardEl.querySelector('[data-send-card]');
+            if (sendBtn) sendBtn.onclick = () => this.triggerAlbumSmartSearch(c.id, false, c.setId);
+            const copyBtn = cardEl.querySelector('[data-copy-text]');
+            if (copyBtn) copyBtn.onclick = () => this.copyAlbumText(copyText, copyBtn);
+
+            const thumbEl = cardEl.querySelector('#' + imgId);
+            this._attachAlbumImg(thumbEl, c.translationKey, c.name, {
+                isSet: false,
+                isFlame: c.isFlame,
+                rarity: c.rarity,
+                special: c.special,
+                cardId: c.id
+            });
+            frag.appendChild(cardEl);
         });
-        host.querySelectorAll('[data-send-card]').forEach(b => {
-            b.onclick = () => this.triggerAlbumSmartSearch(Number(b.dataset.sendCard), false, Number(b.dataset.setId));
-        });
-        host.querySelectorAll('[data-copy-text]').forEach(b => {
-            b.onclick = () => this.copyAlbumText(b.dataset.copyText, b);
+        host.appendChild(frag);
+    }
+
+    _extractTexUrl(tex) {
+        if (!tex) return '';
+        try {
+            const src = tex.bitmapData?.source;
+            if (src && typeof src.src === 'string' && src.src && !tex.bitmapX && !tex.bitmapY) {
+                return src.src;
+            }
+        } catch (e) {}
+        try {
+            if (typeof tex.toDataURL === 'function') {
+                const b64 = tex.toDataURL('image/png');
+                if (b64 && b64.startsWith('data:image/')) return b64;
+            }
+        } catch (e) {}
+        try {
+            const uw = this._uw;
+            if (uw.egret?.RenderTexture && uw.egret?.Bitmap) {
+                const rt = new uw.egret.RenderTexture();
+                const bmp = new uw.egret.Bitmap(tex);
+                rt.drawToTexture(bmp);
+                const b64 = rt.toDataURL('image/png');
+                if (typeof rt.dispose === 'function') rt.dispose();
+                if (b64 && b64.startsWith('data:image/')) return b64;
+            }
+        } catch (e) {}
+        try {
+            const src = tex.bitmapData?.source || tex.bitmapData;
+            if (src && (src instanceof HTMLImageElement || src instanceof HTMLCanvasElement || (typeof ImageBitmap !== 'undefined' && src instanceof ImageBitmap))) {
+                const w = tex.textureWidth || tex.$bitmapWidth || src.width || 96;
+                const h = tex.textureHeight || tex.$bitmapHeight || src.height || 96;
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(src, tex.bitmapX || 0, tex.bitmapY || 0, w, h, 0, 0, w, h);
+                const b64 = canvas.toDataURL('image/png');
+                if (b64 && b64.startsWith('data:image/')) return b64;
+            }
+        } catch (e) {}
+        return '';
+    }
+
+    _buildAlbumFallbackSvg(meta = {}) {
+        const isSet = Boolean(meta.isSet);
+        const isFlame = Boolean(meta.isFlame);
+        const r = Number(meta.rarity || 1);
+        const c1 = isFlame ? '#ea580c' : (meta.special ? '#d97706' : (r >= 4 ? '#7c3aed' : (r === 3 ? '#0284c7' : '#334155')));
+        const c2 = isFlame ? '#9a3412' : (meta.special ? '#92400e' : (r >= 4 ? '#4c1d95' : (r === 3 ? '#075985' : '#0f172a')));
+        const sym = isSet ? (isFlame ? '🔥' : '📖') : (isFlame ? '🔥' : (meta.special ? '🌟' : '🃏'));
+        const idTag = meta.cardId ? `#${meta.cardId}` : '';
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs><rect width="96" height="96" rx="12" fill="url(#g)" stroke="rgba(255,255,255,0.35)" stroke-width="2"/><text x="48" y="48" font-size="34" dominant-baseline="middle" text-anchor="middle">${sym}</text>${idTag ? `<text x="48" y="81" font-size="11" font-weight="bold" fill="#f8fafc" text-anchor="middle" font-family="sans-serif">${idTag}</text>` : ''}</svg>`;
+        return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    _resolveAlbumImageUrls(imgName) {
+        const uw = this._uw;
+        const normalizeUrl = (u) => {
+            if (!u) return '';
+            const s = String(u).trim();
+            if (s.startsWith('//')) return `${window.location?.protocol || 'https:'}${s}`;
+            return /^https?:\/\//i.test(s) ? s : '';
+        };
+
+        let resKey = `Module_albumCard_${imgName}_png`;
+        try {
+            if (uw.Url && typeof uw.Url.getImagePath === 'function') {
+                const k = uw.Url.getImagePath(imgName, 'Module/albumCard/');
+                if (k) resKey = k;
+            }
+        } catch (e) {}
+
+        const relPng = `resource/assets/Module/albumCard/${imgName}.png`;
+        const relWebp = `resource/assets/Module/albumCard/${imgName}.webp`;
+        const candidates = [];
+
+        try {
+            if (uw.RES?.getResourceInfo) {
+                const info = uw.RES.getResourceInfo(resKey);
+                if (info?.url && uw.RES?.getVirtualUrl) {
+                    const vuInfo = normalizeUrl(uw.RES.getVirtualUrl(info.url));
+                    if (vuInfo) candidates.push(vuInfo);
+                }
+            }
+            if (uw.RES?.getVirtualUrl) {
+                const vuPng = normalizeUrl(uw.RES.getVirtualUrl(relPng));
+                const vuWebp = normalizeUrl(uw.RES.getVirtualUrl(relWebp));
+                if (vuPng) candidates.push(vuPng);
+                if (vuWebp) candidates.push(vuWebp);
+            }
+        } catch (e) {}
+
+        const rawBases = [
+            uw.flashVars?.host,
+            uw.GF?.resUrl,
+            uw.GameConfig?.resRoot,
+            uw.resourceRoot
+        ];
+        rawBases.forEach(b => {
+            const nb = normalizeUrl(b).replace(/\/+$/, '');
+            if (nb) {
+                candidates.push(`${nb}/${relWebp}`, `${nb}/${relPng}`);
+            }
         });
 
-        this.imgLoadTasks.forEach(task => task());
+        return {
+            resKey,
+            urls: [...new Set(candidates.filter(Boolean))]
+        };
+    }
+
+    _attachAlbumImg(imgEl, imgName, altName = '', meta = {}) {
+        if (!imgEl || !imgName) return;
+        const uw = this._uw;
+
+        const cached = this._imgCache.get(imgName);
+        if (cached) {
+            imgEl.onerror = null;
+            imgEl.src = cached;
+            return;
+        }
+
+        const { resKey, urls } = this._resolveAlbumImageUrls(imgName);
+
+        // 1. O(1) synchronous check in loaded Egret RES cache
+        try {
+            const tex = uw.RES?.getRes?.(resKey) || uw.RES?.getRes?.(`${imgName}_png`) || uw.RES?.getRes?.(imgName);
+            const extracted = this._extractTexUrl(tex);
+            if (extracted) {
+                this._imgCache.set(imgName, extracted);
+                imgEl.onerror = null;
+                imgEl.src = extracted;
+                return;
+            }
+        } catch (e) {}
+
+        // 2. Direct CDN / versioned URL chain (lazy-loaded by browser) + RES.getResAsync + SVG fallback
+        let idx = 0;
+        let asyncTried = false;
+        const setFallback = () => {
+            imgEl.onerror = null;
+            imgEl.src = this._buildAlbumFallbackSvg(meta);
+        };
+
+        imgEl.onload = () => {
+            if (imgEl.src && !imgEl.src.startsWith('data:image/svg+xml')) {
+                this._imgCache.set(imgName, imgEl.src);
+            }
+        };
+
+        imgEl.onerror = () => {
+            idx++;
+            if (idx < urls.length) {
+                imgEl.src = urls[idx];
+                return;
+            }
+            if (!asyncTried && uw.RES?.getResAsync) {
+                asyncTried = true;
+                try {
+                    const p = uw.RES.getResAsync(resKey, (tex) => {
+                        const extracted = this._extractTexUrl(tex);
+                        if (extracted) {
+                            this._imgCache.set(imgName, extracted);
+                            imgEl.onerror = null;
+                            imgEl.src = extracted;
+                        } else {
+                            setFallback();
+                        }
+                    }, uw.RES);
+                    if (p && typeof p.then === 'function') {
+                        p.then((tex) => {
+                            const extracted = this._extractTexUrl(tex);
+                            if (extracted) {
+                                this._imgCache.set(imgName, extracted);
+                                imgEl.onerror = null;
+                                imgEl.src = extracted;
+                            } else {
+                                setFallback();
+                            }
+                        }).catch(setFallback);
+                    }
+                    return;
+                } catch (e) {}
+            }
+            setFallback();
+        };
+
+        if (urls.length > 0) {
+            imgEl.src = urls[0];
+        } else {
+            imgEl.onerror();
+        }
     }
 
     _loadCardTexture(translationKey, imgId) {
-        try {
-            if (!this._uw.Url || !this._uw.RES) return;
-            const resKey = this._uw.Url.getImagePath(translationKey, 'Module/albumCard/');
-            this._uw.RES.getResAsync(resKey, (texture) => {
-                const el = document.getElementById(imgId);
-                if (!el) return;
-                if (texture?.bitmapData?.source?.src) { el.src = texture.bitmapData.source.src; return; }
-                try {
-                    const dic = this._uw.RES.config?.config?.resourceDic || this._uw.RES.config?.resourceDic || {};
-                    const resObj = dic[resKey];
-                    if (resObj?.url) {
-                        let url = resObj.url;
-                        if (typeof this._uw.RES.getVirtualUrl === 'function') url = this._uw.RES.getVirtualUrl(url);
-                        else {
-                            let rRoot = this._uw.GameConfig?.resRoot || this._uw.resourceRoot || '';
-                            if (rRoot && !rRoot.endsWith('/')) rRoot += '/';
-                            if (!url.startsWith('http')) url = rRoot + url;
-                        }
-                        el.src = url;
-                        return;
-                    }
-                } catch (e) {}
-                try { if (texture && typeof texture.toDataURL === 'function') el.src = texture.toDataURL('image/png'); } catch (e) {}
-            });
-        } catch (e) {}
+        const el = document.getElementById(imgId);
+        if (el) this._attachAlbumImg(el, translationKey, '', {});
     }
 
     // -------------------------------------------------------------------------
@@ -2871,16 +3073,28 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                 resHost.innerHTML = `<div class="sf-alb-empty" style="grid-column:1/-1;">لم يتم العثور على نسخ مكررة لديك تطابق هذه القائمة.</div>`;
                 return;
             }
-            resHost.innerHTML = matches.map(c => `
-                <div class="sf-alb-card">
+            resHost.textContent = '';
+            const frag = document.createDocumentFragment();
+            matches.forEach(c => {
+                const cardEl = document.createElement('div');
+                cardEl.className = `sf-alb-card ${c.special ? 'sf-special' : ''}`;
+                cardEl.innerHTML = `
+                    <img class="sf-alb-thumb" alt="${this._esc(c.name)}" loading="lazy" decoding="async" />
                     <div style="font-size:11.5px;font-weight:800;color:#f8fafc;text-align:center;">${this._esc(c.name)}</div>
                     <div style="font-size:10.5px;color:#7dd3fc;">مكرر: +${c.count - 1}</div>
-                    <button type="button" class="sf-alb-btn-sm" style="background:#f59e0b;" data-send-match="${c.id}" data-set-id="${c.setId}">🎁 إرسال الآن</button>
-                </div>
-            `).join('');
-            resHost.querySelectorAll('[data-send-match]').forEach(b => {
-                b.onclick = () => this.triggerAlbumSmartSearch(Number(b.dataset.sendMatch), false, Number(b.dataset.setId));
+                    <button type="button" class="sf-alb-btn-sm" style="background:#f59e0b;">🎁 إرسال الآن</button>
+                `;
+                cardEl.querySelector('button').onclick = () => this.triggerAlbumSmartSearch(c.id, false, c.setId);
+                this._attachAlbumImg(cardEl.querySelector('.sf-alb-thumb'), c.translationKey, c.name, {
+                    isSet: false,
+                    isFlame: c.isFlame,
+                    rarity: c.rarity,
+                    special: c.special,
+                    cardId: c.id
+                });
+                frag.appendChild(cardEl);
             });
+            resHost.appendChild(frag);
         };
 
         body.querySelector('#sf-btn-clear-match').onclick = () => { ta.value = ''; resHost.innerHTML = ''; };
@@ -16335,6 +16549,1516 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
+// --- File: features/HouseBatchActionsModule.js ---
+window.SF = window.SF || {};
+
+/**
+ * وحدة أزرار التشغيل والجمع اللحظي الاختيارية لجميع نوافذ المنازل والمباني المجمّعة
+ * - Event-Driven 100%: تعمل حصراً عند فتح/تحديث/إغلاق النوافذ أو استلام استجابات السيرفر (Zero Polling).
+ * - تحترم بروتوكول السيرفر الأصلي (NetUtils / HttpConst / Controllers / Models) دون أي Desync أو أخطاء حفظ.
+ * - واجهة خفيفة 100% على كارت الشاشة (Static CSS، بدون backdrop-filter: blur، تحديث textContent فقط).
+ */
+SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase {
+    constructor() {
+        super('house_batch_actions', 'تشغيل وجمع المنازل لحظياً', '⚡');
+        this.skipMenuTab = true;
+
+        this._stylesInjected = false;
+        this._hooksBound = false;
+        this._busBound = false;
+        this._refreshScheduled = false;
+        this._busy = false;
+        this._activeAdapter = null;
+        this._activeView = null;
+        this._barEl = null;
+        this._uiRefs = null;
+        this._hookedViews = new Set();
+
+        this._adapters = this._buildAdapters();
+        this._bindLifecycle();
+    }
+
+    _uw() {
+        try {
+            return (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+        } catch (e) {
+            return window;
+        }
+    }
+
+    _resolveClass(name) {
+        const uw = this._uw();
+        try {
+            if (uw[name]) return uw[name];
+            if (uw.egret && typeof uw.egret.getDefinitionByName === 'function') {
+                return uw.egret.getDefinitionByName(name);
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    _nowTs(uw) {
+        return Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+    }
+
+    _isOwnActiveFarm(uw) {
+        try {
+            const lm = uw.GF?.loginModel;
+            if (!lm) return false;
+            if (lm.atMyHom === false) return false;
+            if (lm.inGuildScene) return false;
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    _flushBatch(uw) {
+        try {
+            const nu = uw.NetUtils;
+            if (!nu || nu.sendable === false) return;
+            const nm = nu.netManager;
+            if (nm?.curBatch?.cmdLen > 0 && typeof nu.flush === 'function') {
+                nu.flush(() => {}, null, true);
+            }
+        } catch (e) {}
+    }
+
+    // =========================================================================
+    // 1. تعريف محولات جميع نوافذ المنازل والمباني المجمّعة (Verified from v1.0.691)
+    // =========================================================================
+    _buildAdapters() {
+        const self = this;
+
+        return [
+            {
+                id: 'CircleOfCollectsView',
+                viewConstKey: 'CircleOfCollects',
+                title: '📦 منزل المواد القابلة للتحصيل',
+                supportsFeed: true,
+                supportsCollect: true,
+                feedLabel: '⚡ تشغيل الكل',
+                collectLabel: '📦 جمع الكل',
+                bothLabel: '⚡ تشغيل وجمع الكل',
+                getStats(uw, view) {
+                    const mo = view?.currMo || uw.GF?.circleOfCollectsController?.model?.currSelectMo;
+                    const items = Array.isArray(mo?.items) ? mo.items : [];
+                    const now = self._nowTs(uw);
+                    const cbModel = uw.GF?.collectBuildingController?.model;
+                    let collectable = 0;
+                    let runnable = 0;
+                    for (let i = 0; i < items.length; i++) {
+                        const it = items[i];
+                        if (!it) continue;
+                        const cfg = uw.Config?.Store_GetItemData?.(it.id);
+                        if (!cfg || cfg.kind === 'refinery' || cfg.kind === uw.Config_Store$Kind?.Refinery) continue;
+                        if (cfg.kind === 'multicollectbuilding') {
+                            const mgr = cbModel?.getByKey?.(it.mcid);
+                            if (mgr) {
+                                const cStats = self._getCollectManagerStats(uw, mgr, now);
+                                collectable += cStats.collectable;
+                                runnable += cStats.runnable;
+                            }
+                        } else if (self._isCollectsHouseItemReady(cfg, it, now)) {
+                            collectable++;
+                        }
+                    }
+                    return { collectable, runnable };
+                },
+                collectAll(uw, view) {
+                    const ctrl = uw.GF?.circleOfCollectsController;
+                    const model = ctrl?.model;
+                    const mo = view?.currMo || model?.currSelectMo;
+                    if (!model || !Array.isArray(mo?.items)) return 0;
+                    const now = self._nowTs(uw);
+                    const cbModel = uw.GF?.collectBuildingController?.model;
+                    let count = 0;
+                    for (let i = 0; i < mo.items.length; i++) {
+                        const it = mo.items[i];
+                        if (!it) continue;
+                        const cfg = uw.Config?.Store_GetItemData?.(it.id);
+                        if (!cfg || cfg.kind === 'refinery' || cfg.kind === uw.Config_Store$Kind?.Refinery) continue;
+                        if (cfg.kind === 'multicollectbuilding') {
+                            const mgr = cbModel?.getByKey?.(it.mcid);
+                            if (mgr) count += self._collectManagerCollectReady(uw, mgr, now, null);
+                        } else if (self._isCollectsHouseItemReady(cfg, it, now)) {
+                            const prevAuto = it.automatic;
+                            it.automatic = 0;
+                            try {
+                                model.checkItem(it);
+                                count++;
+                            } finally {
+                                it.automatic = prevAuto;
+                            }
+                        }
+                    }
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                },
+                feedAll(uw, view) {
+                    const mo = view?.currMo || uw.GF?.circleOfCollectsController?.model?.currSelectMo;
+                    const cbModel = uw.GF?.collectBuildingController?.model;
+                    if (!Array.isArray(mo?.items) || !cbModel) return 0;
+                    let count = 0;
+                    for (let i = 0; i < mo.items.length; i++) {
+                        const it = mo.items[i];
+                        if (!it) continue;
+                        const cfg = uw.Config?.Store_GetItemData?.(it.id);
+                        if (cfg?.kind === 'multicollectbuilding') {
+                            const mgr = cbModel.getByKey?.(it.mcid);
+                            if (mgr) count += self._collectManagerStartIdle(uw, mgr, null);
+                        }
+                    }
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                }
+            },
+            {
+                id: 'BeeHouseView',
+                viewConstKey: 'BeeHouse',
+                title: '🐝 منزل النحل',
+                supportsFeed: true,
+                supportsCollect: true,
+                feedLabel: '⚡ تشغيل الكل',
+                collectLabel: '📦 جمع الكل',
+                bothLabel: '⚡ تشغيل وجمع الكل',
+                getStats(uw, view) {
+                    const mo = view?.currMo || uw.GF?.beeHouseController?.beeHouseModel?.currSelectMo;
+                    const list = Array.isArray(mo?.beeProductList) ? mo.beeProductList : [];
+                    const pollenPool = {};
+                    if (mo?.pollenInfoList) {
+                        for (const k in mo.pollenInfoList) {
+                            pollenPool[k] = Number(mo.pollenInfoList[k] || 0);
+                        }
+                    }
+                    let collectable = 0;
+                    let runnable = 0;
+                    for (let i = 0; i < list.length; i++) {
+                        const bp = list[i];
+                        if (!bp) continue;
+                        if (Number(bp.productNum || 0) > 0) collectable++;
+                        if (!bp.working && Number(bp.lefttime || 0) <= 0 && Number(bp.productNum || 0) < Number(bp.maxProductNum || 3)) {
+                            const pid = bp.productID;
+                            if (Number(pollenPool[pid] || 0) > 0) {
+                                pollenPool[pid]--;
+                                runnable++;
+                            }
+                        }
+                    }
+                    return { collectable, runnable };
+                },
+                collectAll(uw, view) {
+                    const mo = view?.currMo || uw.GF?.beeHouseController?.beeHouseModel?.currSelectMo;
+                    const list = Array.isArray(mo?.beeProductList) ? mo.beeProductList : [];
+                    let count = 0;
+                    for (let i = 0; i < list.length; i++) {
+                        const bp = list[i];
+                        if (!bp) continue;
+                        const num = Number(bp.productNum || 0);
+                        if (num > 0 && typeof bp.collect === 'function') {
+                            bp.collect(num, false);
+                            count++;
+                        }
+                    }
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                },
+                feedAll(uw, view) {
+                    const mo = view?.currMo || uw.GF?.beeHouseController?.beeHouseModel?.currSelectMo;
+                    const list = Array.isArray(mo?.beeProductList) ? mo.beeProductList : [];
+                    let count = 0;
+                    for (let i = 0; i < list.length; i++) {
+                        const bp = list[i];
+                        if (!bp) continue;
+                        const wasWorking = Boolean(bp.working);
+                        if (!wasWorking && Number(bp.lefttime || 0) <= 0 && Number(bp.productNum || 0) < Number(bp.maxProductNum || 3)) {
+                            if (typeof bp.callNextProduce === 'function') {
+                                bp.callNextProduce();
+                                if (bp.working) count++;
+                            }
+                        }
+                    }
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                }
+            },
+            {
+                id: 'BirdHouseMainView',
+                viewConstKey: 'BirdHouseMainView',
+                title: '🐦 منزل الطيور',
+                supportsFeed: true,
+                supportsCollect: true,
+                feedLabel: '⚡ إطعام الكل',
+                collectLabel: '📦 جمع الكل',
+                bothLabel: '⚡ إطعام وجمع الكل',
+                getStats(uw, view) {
+                    const ctrl = uw.GF?.birdHouseController;
+                    const model = ctrl?.birdModel;
+                    const mo = view?.currMo || model?.currSelectMo;
+                    const list = Array.isArray(mo?.machines) ? mo.machines : [];
+                    return self._getAnimalOrBirdStats(uw, model, list, false);
+                },
+                collectAll(uw, view) {
+                    const ctrl = uw.GF?.birdHouseController;
+                    const model = ctrl?.birdModel;
+                    const mo = view?.currMo || model?.currSelectMo;
+                    if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
+                    const now = self._nowTs(uw);
+                    let count = 0;
+                    for (let i = 0; i < mo.machines.length; i++) {
+                        const it = mo.machines[i];
+                        if (!it) continue;
+                        const rawQty = Number(it.raw_materials || 0);
+                        if (rawQty <= 0) continue;
+                        const unitTime = Number(model.getCollect_in(it) || 0);
+                        const totalTime = Math.ceil(rawQty * unitTime);
+                        if (now - Number(it.start_time || 0) > totalTime) {
+                            const pr = uw.MachineFeedData?.getProductRaw?.(it.id, it.selected_product || 0);
+                            ctrl.onCircleOfMachineCollect({
+                                data: it,
+                                imgProduct: null,
+                                productId: pr ? pr.product : 0
+                            });
+                            count++;
+                        }
+                    }
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                },
+                feedAll(uw, view) {
+                    const ctrl = uw.GF?.birdHouseController;
+                    const model = ctrl?.birdModel;
+                    const mo = view?.currMo || model?.currSelectMo;
+                    if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
+                    let count = 0;
+                    for (let i = 0; i < mo.machines.length; i++) {
+                        const it = mo.machines[i];
+                        if (!it || parseInt(it.raw_materials + '', 10) > 0) continue;
+                        const pick = self._pickAnimalOrBirdFeed(uw, model, it);
+                        if (pick && pick.qty > 0) {
+                            it.selected_product = pick.selectedIdx;
+                            ctrl.onCircleOfMachineStartFeed({
+                                item: it,
+                                qty: pick.qty,
+                                feedData: pick.rawMat
+                            });
+                            count++;
+                        }
+                    }
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                }
+            },
+            {
+                id: 'CircleOfAnimalsView',
+                viewConstKey: 'CircleOfAnimalsView',
+                title: '🐄 بيت الحيوانات',
+                supportsFeed: true,
+                supportsCollect: true,
+                feedLabel: '⚡ إطعام الكل',
+                collectLabel: '📦 جمع الكل',
+                bothLabel: '⚡ إطعام وجمع الكل',
+                getStats(uw, view) {
+                    const ctrl = uw.GF?.circleOfAnimalsController;
+                    const model = ctrl?.circleOfAnimalsModel;
+                    const mo = view?.currMo || model?.currSelectMo;
+                    const list = Array.isArray(mo?.machines) ? mo.machines : [];
+                    return self._getAnimalOrBirdStats(uw, model, list, true);
+                },
+                collectAll(uw, view) {
+                    const ctrl = uw.GF?.circleOfAnimalsController;
+                    const model = ctrl?.circleOfAnimalsModel;
+                    const mo = view?.currMo || model?.currSelectMo;
+                    if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
+                    const now = self._nowTs(uw);
+                    let count = 0;
+                    for (let i = 0; i < mo.machines.length; i++) {
+                        const it = mo.machines[i];
+                        if (!it) continue;
+                        const rawQty = Number(it.raw_materials || 0);
+                        if (rawQty <= 0) continue;
+                        const unitTime = Number(model.getCollect_in(it) || 0);
+                        const totalTime = Math.ceil(rawQty * unitTime);
+                        if (now - Number(it.start_time || 0) > totalTime) {
+                            ctrl.onCircleOfAnimalsCollect({ data: it, imgProduct: null });
+                            count++;
+                        }
+                    }
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                },
+                feedAll(uw, view) {
+                    const ctrl = uw.GF?.circleOfAnimalsController;
+                    const model = ctrl?.circleOfAnimalsModel;
+                    const mo = view?.currMo || model?.currSelectMo;
+                    if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
+                    let count = 0;
+                    for (let i = 0; i < mo.machines.length; i++) {
+                        const it = mo.machines[i];
+                        if (!it || parseInt(it.raw_materials + '', 10) > 0) continue;
+                        const pick = self._pickAnimalOrBirdFeed(uw, model, it);
+                        if (pick && pick.qty > 0 && uw.AnimalsFeedData) {
+                            const feedData = new uw.AnimalsFeedData(pick.cfg, pick.selectedIdx);
+                            ctrl.onCircleOfAnimalsStartFeed({
+                                item: it,
+                                qty: pick.qty,
+                                feedData,
+                                selected_product: pick.selectedIdx
+                            });
+                            count++;
+                        }
+                    }
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                }
+            },
+            {
+                id: 'CircleOfMachineView',
+                viewConstKey: 'CircleOfMachine',
+                title: '⚙️ بيت الآلات',
+                supportsFeed: true,
+                supportsCollect: true,
+                feedLabel: '⚡ تشغيل الكل',
+                collectLabel: '📦 جمع الكل',
+                bothLabel: '⚡ تشغيل وجمع الكل',
+                getStats(uw, view) {
+                    const ctrl = uw.GF?.circleOfMachineController;
+                    const model = ctrl?.circleOfMachineModel;
+                    const mo = view?.currMo || model?.currSelectMo;
+                    const list = Array.isArray(mo?.items) ? mo.items : [];
+                    return self._getMachineHouseStats(uw, model, list);
+                },
+                collectAll(uw, view) {
+                    const ctrl = uw.GF?.circleOfMachineController;
+                    const model = ctrl?.circleOfMachineModel;
+                    const mo = view?.currMo || model?.currSelectMo;
+                    if (!ctrl || !model || !Array.isArray(mo?.items)) return 0;
+                    const count = self._collectMachineList(uw, ctrl, mo.items);
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                },
+                feedAll(uw, view) {
+                    const ctrl = uw.GF?.circleOfMachineController;
+                    const model = ctrl?.circleOfMachineModel;
+                    const mo = view?.currMo || model?.currSelectMo;
+                    if (!ctrl || !model || !Array.isArray(mo?.items)) return 0;
+                    const count = self._feedMachineList(uw, ctrl, model, mo.items);
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                }
+            },
+            {
+                id: 'TreeHavenView',
+                viewConstKey: 'TreeHavenView',
+                title: '🌳 ملاذ الأشجار',
+                supportsFeed: false,
+                supportsCollect: true,
+                collectLabel: '📦 جمع الكل',
+                getStats(uw, view) {
+                    const th = view?.treeHaven;
+                    const items = Array.isArray(th?.items) ? th.items : [];
+                    const now = self._nowTs(uw);
+                    let collectable = 0;
+                    for (let i = 0; i < items.length; i++) {
+                        const it = items[i];
+                        if (!it) continue;
+                        const cfg = uw.Config?.Store_GetItemData?.(it.itemid);
+                        if (cfg && Number(it.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
+                            collectable++;
+                        }
+                    }
+                    return { collectable, runnable: 0 };
+                },
+                collectAll(uw, view) {
+                    const ctrl = uw.GF?.treeHavenController;
+                    const th = view?.treeHaven;
+                    if (!ctrl || !Array.isArray(th?.items)) return 0;
+                    const now = self._nowTs(uw);
+                    let count = 0;
+                    for (let i = 0; i < th.items.length; i++) {
+                        const it = th.items[i];
+                        if (!it) continue;
+                        const cfg = uw.Config?.Store_GetItemData?.(it.itemid);
+                        if (cfg && Number(it.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
+                            if (ctrl.callServerForCollect(it, 0)) count++;
+                        }
+                    }
+                    if (count > 0) {
+                        try {
+                            view.refreshCurrPage?.();
+                            view.onTimer?.();
+                            ctrl.selfModel?.update?.(th);
+                        } catch (e) {}
+                    }
+                    return count;
+                }
+            },
+            {
+                id: 'NewCollectBuildingPanel',
+                viewConstKey: 'NewCollectBuildingPanel',
+                title: '🏭 مبنى التحصيل المجمع',
+                supportsFeed: true,
+                supportsCollect: true,
+                feedLabel: '⚡ تشغيل الكل',
+                collectLabel: '📦 جمع الكل',
+                bothLabel: '⚡ تشغيل وجمع الكل',
+                getStats(uw, view) {
+                    const mgr = view?._manager;
+                    if (!mgr) return { collectable: 0, runnable: 0 };
+                    return self._getCollectManagerStats(uw, mgr, self._nowTs(uw));
+                },
+                collectAll(uw, view) {
+                    const mgr = view?._manager;
+                    if (!mgr) return 0;
+                    const mem = view.__sfRestartItemMap || (view.__sfRestartItemMap = new Map());
+                    const count = self._collectManagerCollectReady(uw, mgr, self._nowTs(uw), mem);
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                },
+                feedAll(uw, view) {
+                    const mgr = view?._manager;
+                    if (!mgr) return 0;
+                    const mem = view.__sfRestartItemMap || null;
+                    const count = self._collectManagerStartIdle(uw, mgr, mem);
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                }
+            },
+            {
+                id: 'Scene4CollectBuildingView',
+                viewConstKey: 'Scene4CollectBuilding',
+                title: '🏝️ مبنى التحصيل (الجزيرة 4)',
+                supportsFeed: true,
+                supportsCollect: true,
+                feedLabel: '⚡ تشغيل الكل',
+                collectLabel: '📦 جمع الكل',
+                bothLabel: '⚡ تشغيل وجمع الكل',
+                getStats(uw, view) {
+                    const m4 = uw.GF?.scene4Model;
+                    const key = view?.key;
+                    if (!m4 || !key) return { collectable: 0, runnable: 0 };
+                    const wares = m4.getCollectButtomItemDataList?.(key) || [];
+                    const tops = m4.getCollectTopItemDataList?.(key) || [];
+                    const hasUnlockedTop = tops.some(t => t?.serverData?.level > 0 && m4.getChefLevel() >= Number(t?.configData?.chef_level || 0));
+                    const now = self._nowTs(uw);
+                    let collectable = 0;
+                    let runnable = 0;
+                    for (let i = 0; i < wares.length; i++) {
+                        const s = wares[i]?.serverData;
+                        if (!s || Number(s.level || 0) <= 0) continue;
+                        if (s.task) {
+                            const cfg = m4.getCollectItemLevelConfig(s.collect_key, s.task.item_id);
+                            if (cfg && Number(s.task.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
+                                collectable++;
+                            }
+                        } else if (hasUnlockedTop) {
+                            runnable++;
+                        }
+                    }
+                    return { collectable, runnable };
+                },
+                collectAll(uw, view) {
+                    const c4 = uw.GF?.scene4Controller;
+                    const m4 = uw.GF?.scene4Model;
+                    const key = view?.key;
+                    if (!c4 || !m4 || !key) return 0;
+                    const wares = m4.getCollectButtomItemDataList?.(key) || [];
+                    const now = self._nowTs(uw);
+                    const mem = view.__sfRestartItemMap || (view.__sfRestartItemMap = new Map());
+                    let count = 0;
+                    for (let i = 0; i < wares.length; i++) {
+                        const s = wares[i]?.serverData;
+                        if (!s || Number(s.level || 0) <= 0 || !s.task) continue;
+                        const cfg = m4.getCollectItemLevelConfig(s.collect_key, s.task.item_id);
+                        if (cfg && Number(s.task.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
+                            mem.set(s.ware_id, s.task.item_id);
+                            const prevAuto = s.auto;
+                            s.auto = 0;
+                            try {
+                                c4._collectBuildingWareCollect(s, false, 0, null);
+                                count++;
+                            } finally {
+                                s.auto = prevAuto;
+                            }
+                        }
+                    }
+                    if (count > 0) {
+                        try {
+                            view.updateTopItemsView?.(true);
+                            view.updateButtomItemsView?.(true);
+                        } catch (e) {}
+                    }
+                    return count;
+                },
+                feedAll(uw, view) {
+                    const c4 = uw.GF?.scene4Controller;
+                    const m4 = uw.GF?.scene4Model;
+                    const key = view?.key;
+                    if (!c4 || !m4 || !key) return 0;
+                    const wares = m4.getCollectButtomItemDataList?.(key) || [];
+                    const tops = m4.getCollectTopItemDataList?.(key) || [];
+                    const fallback = tops.find(t => t?.serverData?.level > 0 && m4.getChefLevel() >= Number(t?.configData?.chef_level || 0));
+                    const fallbackId = fallback?.configData?.id || 0;
+                    const mem = view.__sfRestartItemMap || null;
+                    let count = 0;
+                    for (let i = 0; i < wares.length; i++) {
+                        const s = wares[i]?.serverData;
+                        if (!s || Number(s.level || 0) <= 0 || s.task) continue;
+                        const itemId = mem?.get(s.ware_id) || s.__sfLastItemId || fallbackId;
+                        if (!itemId) continue;
+                        s.__sfLastItemId = itemId;
+                        c4.collectBuildingItemMake(s.collect_key, itemId);
+                        count++;
+                    }
+                    if (count > 0) {
+                        try {
+                            view.updateTopItemsView?.(true);
+                            view.updateButtomItemsView?.(true);
+                        } catch (e) {}
+                    }
+                    return count;
+                }
+            },
+            {
+                id: 'CommercialZoneView',
+                viewConstKey: 'CommercialZone',
+                title: '🏢 المنطقة التجارية',
+                supportsFeed: true,
+                supportsCollect: true,
+                feedLabel: '⚡ تشغيل الآلات',
+                collectLabel: '📦 جمع الكل',
+                bothLabel: '⚡ تشغيل وجمع الكل',
+                getStats(uw, view) {
+                    const czModel = view?.model || uw.GF?.commercialZoneController?.model;
+                    const mhCtrl = uw.GF?.circleOfMachineController;
+                    const mhModel = mhCtrl?.circleOfMachineModel;
+                    if (!czModel) return { collectable: 0, runnable: 0 };
+                    const now = self._nowTs(uw);
+                    let collectable = 0;
+                    let runnable = 0;
+                    const crafts = Array.isArray(czModel.crafts) ? czModel.crafts : [];
+                    for (let i = 0; i < crafts.length; i++) {
+                        const cr = crafts[i];
+                        if (cr && parseInt(cr.start_time, 10) + Number(cr.collect_in || 0) <= now) {
+                            collectable++;
+                        }
+                    }
+                    const houses = Array.isArray(czModel.czHouses) ? czModel.czHouses : [];
+                    for (let h = 0; h < houses.length; h++) {
+                        const st = self._getMachineHouseStats(uw, mhModel, houses[h]?.items || []);
+                        collectable += st.collectable;
+                        runnable += st.runnable;
+                    }
+                    return { collectable, runnable };
+                },
+                collectAll(uw, view) {
+                    const czModel = view?.model || uw.GF?.commercialZoneController?.model;
+                    const mhCtrl = uw.GF?.circleOfMachineController;
+                    if (!czModel) return 0;
+                    const now = self._nowTs(uw);
+                    let count = 0;
+                    const crafts = Array.isArray(czModel.crafts) ? czModel.crafts : [];
+                    for (let i = crafts.length - 1; i >= 0; i--) {
+                        const cr = crafts[i];
+                        if (cr && parseInt(cr.start_time, 10) + Number(cr.collect_in || 0) <= now) {
+                            const mlist = self._buildCzCraftMachineList(cr.machines);
+                            czModel.collectProduceChain(cr.machines, parseInt(cr.product, 10), parseInt(cr.qty, 10), i, mlist, null);
+                            count++;
+                        }
+                    }
+                    const houses = Array.isArray(czModel.czHouses) ? czModel.czHouses : [];
+                    if (mhCtrl) {
+                        for (let h = 0; h < houses.length; h++) {
+                            if (Array.isArray(houses[h]?.items)) {
+                                count += self._collectMachineList(uw, mhCtrl, houses[h].items);
+                            }
+                        }
+                    }
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                },
+                feedAll(uw, view) {
+                    const czModel = view?.model || uw.GF?.commercialZoneController?.model;
+                    const mhCtrl = uw.GF?.circleOfMachineController;
+                    const mhModel = mhCtrl?.circleOfMachineModel;
+                    if (!czModel || !mhCtrl || !mhModel) return 0;
+                    let count = 0;
+                    const houses = Array.isArray(czModel.czHouses) ? czModel.czHouses : [];
+                    for (let h = 0; h < houses.length; h++) {
+                        if (Array.isArray(houses[h]?.items)) {
+                            count += self._feedMachineList(uw, mhCtrl, mhModel, houses[h].items);
+                        }
+                    }
+                    if (count > 0) {
+                        try { view.updateView?.(); } catch (e) {}
+                    }
+                    return count;
+                }
+            },
+            {
+                id: 'DogMainView',
+                viewConstKey: 'DogMainView',
+                title: '🐶 مركز الجراء',
+                supportsFeed: false,
+                supportsCollect: true,
+                collectLabel: '📦 جمع الكل',
+                getStats(uw, view) {
+                    return self._getZooCenterStats(uw, view);
+                },
+                collectAll(uw, view) {
+                    return self._collectZooCenter(uw, view);
+                }
+            },
+            {
+                id: 'CatMainView',
+                viewConstKey: 'CatMainView',
+                title: '🐱 مركز القطط',
+                supportsFeed: false,
+                supportsCollect: true,
+                collectLabel: '📦 جمع الكل',
+                getStats(uw, view) {
+                    return self._getZooCenterStats(uw, view);
+                },
+                collectAll(uw, view) {
+                    return self._collectZooCenter(uw, view);
+                }
+            },
+            {
+                id: 'AquaSculptureHouseView',
+                viewConstKey: 'AquaSculptureHouseView',
+                title: '🗿 منزل المنحوتات المائية',
+                supportsFeed: false,
+                supportsCollect: true,
+                collectLabel: '📦 جمع الكل',
+                getStats(uw) {
+                    const model = uw.GF?.aquaSculptureHouseController?.getAquaSculptureModel?.();
+                    const work = model?.CraftData?.work;
+                    if (!work) return { collectable: 0, runnable: 0 };
+                    let collectable = 0;
+                    for (const k in work) {
+                        if (model.canCollect(+k)) collectable++;
+                    }
+                    return { collectable, runnable: 0 };
+                },
+                collectAll(uw, view) {
+                    const ctrl = uw.GF?.aquaSculptureHouseController;
+                    if (!ctrl) return 0;
+                    const model = ctrl.getAquaSculptureModel?.();
+                    const work = model?.CraftData?.work;
+                    if (!work) return 0;
+                    let count = 0;
+                    for (const k in work) {
+                        if (model.canCollect(+k)) count++;
+                    }
+                    if (count > 0) {
+                        ctrl.collectAll(null);
+                        try { view.refresh?.(); } catch (e) {}
+                    }
+                    return count;
+                }
+            }
+        ];
+    }
+
+    // =========================================================================
+    // 2. دوال المساعدة الحسابية وبروتوكول الإطعام والتحصيل الدقيق لكل فئة
+    // =========================================================================
+    _isCollectsHouseItemReady(cfg, item, now) {
+        const elapsed = now - Number(item.start_time || 0);
+        if (cfg.hasOwnProperty('collect_mode') && cfg.hasOwnProperty('collect_in') && cfg.hasOwnProperty('collect_max') && cfg.hasOwnProperty('product')) {
+            const step = Number(cfg.collect_in) / Number(cfg.collect_max);
+            if (!(step > 0)) return false;
+            const rawCount = Math.floor(elapsed / step);
+            if (cfg.hasOwnProperty('limit_num')) {
+                const qty = Math.min(Number(cfg.limit_num) - Number(item.times_used || 0), rawCount, Number(cfg.collect_max));
+                return qty > 0;
+            }
+            return Math.min(Number(cfg.collect_max), rawCount) > 0;
+        }
+        if (cfg.hasOwnProperty('collect_mode') && cfg.hasOwnProperty('collect_in') && cfg.hasOwnProperty('drop_item_id') && cfg.hasOwnProperty('drop_item_num')) {
+            return Math.floor(elapsed / Number(cfg.collect_in)) >= 1;
+        }
+        if (cfg.hasOwnProperty('collect_mode') && cfg.hasOwnProperty('collect_in') && cfg.hasOwnProperty('collect_coin')) {
+            return Math.floor(elapsed / Number(cfg.collect_in)) >= 1;
+        }
+        if (cfg.hasOwnProperty('dropDecorationsVersion')) {
+            const rawCount = Math.floor(elapsed / Number(cfg.collect_in));
+            if (cfg.hasOwnProperty('reapLimit')) {
+                return Math.min(Number(cfg.reapLimit) - Number(item.times_used || 0), rawCount, 1) >= 1;
+            }
+            return rawCount >= 1;
+        }
+        if (cfg.hasOwnProperty('collect_exp')) {
+            return Math.floor(elapsed / Number(cfg.collect_in)) >= 1;
+        }
+        return false;
+    }
+
+    _getCollectManagerStats(uw, mgr, now) {
+        const wares = Array.isArray(mgr?.wareDataArray) ? mgr.wareDataArray : [];
+        const orders = Array.isArray(mgr?.orderDataArray) ? mgr.orderDataArray : [];
+        const userLv = Number(uw.GF?.userLevel || 0);
+        const hasUnlockedOrder = orders.some(o => Number(o?.level || 0) > 0 && userLv >= Number(o?.cfg?.level || 0));
+        let collectable = 0;
+        let runnable = 0;
+        for (let i = 0; i < wares.length; i++) {
+            const w = wares[i];
+            if (!w || Number(w.level || 0) <= 0) continue;
+            if (w.task) {
+                const cfg = uw.ListUtils?.getItemByKey?.(mgr.orderCfgArray, 'id', w.task.item_id);
+                const collectIn = Number(cfg?.upgrade_levels?.[w.level]?.collect_in || 0);
+                if (now >= Number(w.task.start_time || 0) + collectIn) collectable++;
+            } else if (hasUnlockedOrder) {
+                runnable++;
+            }
+        }
+        return { collectable, runnable };
+    }
+
+    _collectManagerCollectReady(uw, mgr, now, memMap) {
+        const wares = Array.isArray(mgr?.wareDataArray) ? mgr.wareDataArray : [];
+        let count = 0;
+        for (let i = 0; i < wares.length; i++) {
+            const w = wares[i];
+            if (!w || Number(w.level || 0) <= 0 || !w.task) continue;
+            const cfg = uw.ListUtils?.getItemByKey?.(mgr.orderCfgArray, 'id', w.task.item_id);
+            const collectIn = Number(cfg?.upgrade_levels?.[w.level]?.collect_in || 0);
+            if (now >= Number(w.task.start_time || 0) + collectIn) {
+                if (memMap) memMap.set(w.ware_id, w.task.item_id);
+                w.__sfLastItemId = w.task.item_id;
+                if (mgr.collectWare(w, false, true)) count++;
+            }
+        }
+        return count;
+    }
+
+    _collectManagerStartIdle(uw, mgr, memMap) {
+        const wares = Array.isArray(mgr?.wareDataArray) ? mgr.wareDataArray : [];
+        const orders = Array.isArray(mgr?.orderDataArray) ? mgr.orderDataArray : [];
+        const userLv = Number(uw.GF?.userLevel || 0);
+        const fallback = orders.find(o => Number(o?.level || 0) > 0 && userLv >= Number(o?.cfg?.level || 0));
+        const fallbackId = fallback?.cfg?.id || fallback?.item_id || 0;
+        let count = 0;
+        for (let i = 0; i < wares.length; i++) {
+            const w = wares[i];
+            if (!w || Number(w.level || 0) <= 0 || w.task) continue;
+            const itemId = memMap?.get(w.ware_id) || w.__sfLastItemId || fallbackId;
+            if (!itemId) continue;
+            w.__sfLastItemId = itemId;
+            mgr.makeOrder(w, itemId, false);
+            count++;
+        }
+        return count;
+    }
+
+    _getAnimalOrBirdStats(uw, model, list) {
+        if (!model || !Array.isArray(list)) return { collectable: 0, runnable: 0 };
+        const now = this._nowTs(uw);
+        const lm = uw.GF?.loginModel;
+        let tpLeft = Number(lm?.AppData?.time_points || 0);
+        const stockRem = {};
+        let collectable = 0;
+        let runnable = 0;
+
+        for (let i = 0; i < list.length; i++) {
+            const it = list[i];
+            if (!it) continue;
+            const rawQty = Number(it.raw_materials || 0);
+            if (rawQty > 0) {
+                const unitTime = Number(model.getCollect_in(it) || 0);
+                const totalTime = Math.ceil(rawQty * unitTime);
+                if (now - Number(it.start_time || 0) > totalTime) collectable++;
+            } else {
+                const cfg = uw.Config?.Store_GetItemData?.(it.id);
+                if (!cfg) continue;
+                const pick = this._simulatePickAnimalOrBirdFeed(uw, model, it, cfg, tpLeft, stockRem);
+                if (pick && pick.qty > 0) {
+                    runnable++;
+                    tpLeft -= pick.tpCost;
+                    stockRem[pick.matId] = Math.max(0, stockRem[pick.matId] - pick.qty);
+                }
+            }
+        }
+        return { collectable, runnable };
+    }
+
+    _simulatePickAnimalOrBirdFeed(uw, model, item, cfg, tpAvail, stockCache) {
+        const lm = uw.GF?.loginModel;
+        if (!lm) return null;
+        const unitTime = Number(model.getCollect_in(item) || 0);
+        const prodList = Array.isArray(cfg.product) ? cfg.product : [cfg.product];
+        const unlockedMax = cfg.is_multi
+            ? (Number(cfg.max_animals) === 1 ? prodList.length : Math.min(prodList.length, Math.max(1, Number(item.animals || 1))))
+            : 1;
+        const pref = Number(item.selected_product || 0);
+        const order = [];
+        if (pref >= 0 && pref < unlockedMax) order.push(pref);
+        for (let idx = 0; idx < unlockedMax; idx++) {
+            if (idx !== pref) order.push(idx);
+        }
+
+        for (let j = 0; j < order.length; j++) {
+            const idx = order[j];
+            const matId = cfg.is_multi ? cfg.raw_material?.[0]?.[idx] : cfg.raw_material;
+            if (!matId) continue;
+            if (stockCache[matId] === undefined) {
+                stockCache[matId] = Number(lm.getStorageQtyById?.(matId) || 0);
+            }
+            const have = Math.min(600, stockCache[matId]);
+            if (have <= 0) continue;
+            const maxByTp = unitTime > 0 ? Math.floor((tpAvail * 60) / unitTime) : have;
+            let qty = Math.min(have, maxByTp);
+            while (qty > 0 && Math.ceil((qty * unitTime) / 60) > tpAvail) qty--;
+            if (qty > 0) {
+                return { selectedIdx: idx, matId, qty, tpCost: Math.ceil((qty * unitTime) / 60) };
+            }
+        }
+        return null;
+    }
+
+    _pickAnimalOrBirdFeed(uw, model, item) {
+        const lm = uw.GF?.loginModel;
+        const cfg = uw.Config?.Store_GetItemData?.(item.id);
+        if (!lm || !cfg) return null;
+        const unitTime = Number(model.getCollect_in(item) || 0);
+        const tpAvail = Number(lm.AppData?.time_points || 0);
+        const prodList = Array.isArray(cfg.product) ? cfg.product : [cfg.product];
+        const unlockedMax = cfg.is_multi
+            ? (Number(cfg.max_animals) === 1 ? prodList.length : Math.min(prodList.length, Math.max(1, Number(item.animals || 1))))
+            : 1;
+        const pref = Number(item.selected_product || 0);
+        const order = [];
+        if (pref >= 0 && pref < unlockedMax) order.push(pref);
+        for (let idx = 0; idx < unlockedMax; idx++) {
+            if (idx !== pref) order.push(idx);
+        }
+
+        for (let j = 0; j < order.length; j++) {
+            const idx = order[j];
+            const matId = cfg.is_multi ? cfg.raw_material?.[0]?.[idx] : cfg.raw_material;
+            const rawMat = uw.Config?.Store_GetItemData?.(matId);
+            if (!rawMat) continue;
+            const have = Math.min(600, Number(lm.getStorageQtyById?.(rawMat.id) || 0));
+            if (have <= 0) continue;
+            const maxByTp = unitTime > 0 ? Math.floor((tpAvail * 60) / unitTime) : have;
+            let qty = Math.min(have, maxByTp);
+            while (qty > 0 && Math.ceil((qty * unitTime) / 60) > tpAvail) qty--;
+            if (qty > 0) {
+                return { selectedIdx: idx, cfg, rawMat, qty };
+            }
+        }
+        return null;
+    }
+
+    _getMachineHouseStats(uw, model, list) {
+        if (!model || !Array.isArray(list)) return { collectable: 0, runnable: 0 };
+        const now = this._nowTs(uw);
+        const lm = uw.GF?.loginModel;
+        const czModel = model.czModel;
+        let tpLeft = Number(lm?.AppData?.time_points || 0);
+        const stockRem = {};
+        let collectable = 0;
+        let runnable = 0;
+
+        for (let i = 0; i < list.length; i++) {
+            const it = list[i];
+            if (!it) continue;
+            const cfg = uw.Config?.Store_GetItemData?.(it.id);
+            if (!cfg) continue;
+            const qty = Number(it.qty || 0);
+            if (qty > 0) {
+                const totalTime = Math.ceil(qty * Number(cfg.collect_in || 0));
+                if (now - Number(it.start_time || 0) > totalTime) collectable++;
+            } else {
+                if (czModel?.getMachineChainPM?.(it, false)) continue;
+                const pick = this._pickMachineFeed(uw, it, cfg, tpLeft, stockRem);
+                if (pick && pick.qty > 0) {
+                    runnable++;
+                    tpLeft -= pick.tpCost;
+                    const mats = pick.feedData.getMaterials();
+                    for (let m = 0; m < mats.length; m++) {
+                        const mid = mats[m].id;
+                        stockRem[mid] = Math.max(0, stockRem[mid] - pick.qty);
+                    }
+                }
+            }
+        }
+        return { collectable, runnable };
+    }
+
+    _pickMachineFeed(uw, item, cfg, tpAvail, stockCache) {
+        const lm = uw.GF?.loginModel;
+        if (!lm || !uw.MachineFeedData) return null;
+        const prodCount = Array.isArray(cfg.product) ? cfg.product.length : 1;
+        let prefIdx = 0;
+        if (item.__sfLastRawMatId) {
+            const raws0 = Array.isArray(cfg.raw_material) ? cfg.raw_material[0] : [cfg.raw_material];
+            const found = Array.isArray(raws0) ? raws0.findIndex(r => Number(r) === Number(item.__sfLastRawMatId)) : -1;
+            if (found >= 0 && found < prodCount) prefIdx = found;
+        }
+        const order = [prefIdx];
+        for (let idx = 0; idx < prodCount; idx++) {
+            if (idx !== prefIdx) order.push(idx);
+        }
+
+        const unitTime = Number(cfg.collect_in || 0);
+        for (let j = 0; j < order.length; j++) {
+            const idx = order[j];
+            const feedData = new uw.MachineFeedData(cfg, idx);
+            const mats = feedData.getMaterials();
+            if (!Array.isArray(mats) || mats.length === 0) continue;
+            let have = 600;
+            for (let m = 0; m < mats.length; m++) {
+                const mid = mats[m].id;
+                if (stockCache) {
+                    if (stockCache[mid] === undefined) stockCache[mid] = Number(lm.getStorageQtyById?.(mid) || 0);
+                    have = Math.min(have, stockCache[mid]);
+                } else {
+                    have = Math.min(have, Number(lm.getStorageQtyById?.(mid) || 0));
+                }
+            }
+            if (have <= 0) continue;
+            const maxByTp = unitTime > 0 ? Math.floor((tpAvail * 60) / unitTime) : have;
+            let qty = Math.min(have, maxByTp);
+            while (qty > 0 && Math.ceil((qty * unitTime) / 60) > tpAvail) qty--;
+            if (qty > 0) {
+                return { feedData, qty, tpCost: Math.ceil((qty * unitTime) / 60) };
+            }
+        }
+        return null;
+    }
+
+    _collectMachineList(uw, ctrl, list) {
+        const now = this._nowTs(uw);
+        let count = 0;
+        for (let i = 0; i < list.length; i++) {
+            const it = list[i];
+            if (!it) continue;
+            const qty = Number(it.qty || 0);
+            if (qty <= 0) continue;
+            const cfg = uw.Config?.Store_GetItemData?.(it.id);
+            if (!cfg) continue;
+            const totalTime = Math.ceil(qty * Number(cfg.collect_in || 0));
+            if (now - Number(it.start_time || 0) > totalTime) {
+                it.__sfLastRawMatId = it.raw_material_id;
+                ctrl.onCircleOfMachineCollect({ data: it, imgProduct: null });
+                count++;
+            }
+        }
+        return count;
+    }
+
+    _feedMachineList(uw, ctrl, model, list) {
+        const czModel = model.czModel;
+        const lm = uw.GF?.loginModel;
+        let count = 0;
+        for (let i = 0; i < list.length; i++) {
+            const it = list[i];
+            if (!it || Number(it.qty || 0) > 0) continue;
+            if (czModel?.getMachineChainPM?.(it, false)) continue;
+            const cfg = uw.Config?.Store_GetItemData?.(it.id);
+            if (!cfg) continue;
+            const tpAvail = Number(lm?.AppData?.time_points || 0);
+            const pick = this._pickMachineFeed(uw, it, cfg, tpAvail, null);
+            if (pick && pick.qty > 0) {
+                ctrl.onCircleOfMachineStartFeed({
+                    item: it,
+                    qty: pick.qty,
+                    feedData: pick.feedData
+                });
+                count++;
+            }
+        }
+        return count;
+    }
+
+    _buildCzCraftMachineList(machinesObj) {
+        const mlist = [];
+        const queue = [machinesObj];
+        while (queue.length > 0) {
+            const node = queue.shift();
+            if (!node || typeof node !== 'object') continue;
+            for (const s in node) {
+                const entry = node[s];
+                if (!entry) continue;
+                if (Array.isArray(entry.products) && entry.products.length > 0) {
+                    for (let r = 0; r < entry.products.length; r++) {
+                        mlist.push({
+                            id: s,
+                            wid: entry.wid,
+                            qid: entry.qid,
+                            layer: 0,
+                            products: [entry.products[r]]
+                        });
+                    }
+                } else {
+                    mlist.push({
+                        id: s,
+                        wid: entry.wid,
+                        qid: entry.qid,
+                        layer: 0
+                    });
+                }
+                if (entry.children) queue.push(entry.children);
+            }
+        }
+        return mlist;
+    }
+
+    _getZooCenterStats(uw, view) {
+        const mm = view?._mainModel;
+        const net = mm?.netData;
+        if (!net) return { collectable: 0, runnable: 0 };
+        const now = this._nowTs(uw);
+        let collectable = 0;
+        const mList = Array.isArray(net.craftMachineData) ? net.craftMachineData : [];
+        for (let i = 0; i < mList.length; i++) {
+            const m = mList[i];
+            const cfg = net.craftMachine?.[m?.machine_id];
+            if (cfg && now >= Number(m.start_time || 0) + Number(cfg.time || 0)) collectable++;
+        }
+        const tList = Array.isArray(net.craftCompoundData?.tasks) ? net.craftCompoundData.tasks : [];
+        for (let i = 0; i < tList.length; i++) {
+            const tk = tList[i];
+            const cfg = net.craftCompound?.[tk?.item_id];
+            if (cfg && now >= Number(tk.start_time || 0) + Number(cfg.time || 0)) collectable++;
+        }
+        return { collectable, runnable: 0 };
+    }
+
+    _collectZooCenter(uw, view) {
+        const mm = view?._mainModel;
+        const net = mm?.netData;
+        const zc = uw.GF?.zooCenterController;
+        if (!mm || !net || !zc) return 0;
+        const now = this._nowTs(uw);
+        let count = 0;
+
+        const mList = Array.isArray(net.craftMachineData) ? net.craftMachineData : [];
+        for (let i = 0; i < mList.length; i++) {
+            const m = mList[i];
+            const cfg = net.craftMachine?.[m?.machine_id];
+            if (!cfg || now < Number(m.start_time || 0) + Number(cfg.time || 0)) continue;
+            const qty = Number(cfg.upgrade_levels?.[m.level]?.product_qty || 1);
+            mm.addItemToStorage(cfg.product_id, qty, mm.keys);
+            m.start_time = now;
+            zc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.ZOO_COLLECT_MACHINE_C2S, {
+                action: 'collect',
+                machineId: cfg.id,
+                version: mm.keys
+            });
+            count++;
+        }
+
+        const tList = Array.isArray(net.craftCompoundData?.tasks) ? net.craftCompoundData.tasks : [];
+        for (let i = tList.length - 1; i >= 0; i--) {
+            const tk = tList[i];
+            const cfg = net.craftCompound?.[tk?.item_id];
+            if (!cfg || now < Number(tk.start_time || 0) + Number(cfg.time || 0)) continue;
+            mm.addItemToStorage(tk.item_id, 1, mm.keys);
+            tList.splice(i, 1);
+            zc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.ZOO_TOOL_DO, {
+                action: 'collect',
+                itemId: tk.item_id,
+                wareId: tk.ware_id,
+                version: mm.keys
+            });
+            count++;
+        }
+
+        if (count > 0) {
+            try {
+                view.upateMachineList?.();
+                view.upateToolList?.();
+            } catch (e) {}
+        }
+        return count;
+    }
+
+    // =========================================================================
+    // 3. ربط دورة حياة النوافذ بالأحداث فقط (Event-Driven Hooks)
+    // =========================================================================
+    _bindLifecycle() {
+        const tryBind = () => {
+            this._hookNotificationCenter();
+            this._hookViewClasses();
+            this._hookSFBus();
+            return this._hooksBound && this._hookedViews.size === this._adapters.length;
+        };
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(tryBind, () => {});
+        } else {
+            tryBind();
+        }
+    }
+
+    _hookNotificationCenter() {
+        const uw = this._uw();
+        const nc = uw.App?.NotificationCenter;
+        const NC = uw.NotificationConst || {};
+        if (!nc || typeof nc.addListener !== 'function') return;
+        if (!nc.__sfHouseBatchNotifHooked) {
+            nc.__sfHouseBatchNotifHooked = true;
+            const schedule = () => this._scheduleRefresh();
+            nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
+                this._hookViewClasses();
+                schedule();
+            }, this);
+            nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, this);
+            nc.addListener(NC.GAME_UI_VIEW_INIT || 'gameUIViewInit', () => {
+                this._hookViewClasses();
+            }, this);
+        }
+        this._hooksBound = true;
+    }
+
+    _hookSFBus() {
+        if (this._busBound || !SF.bus || typeof SF.bus.on !== 'function') return;
+        this._busBound = true;
+        const onServerUpdate = () => {
+            if (this._activeView) this._scheduleRefresh();
+        };
+        SF.bus.on('dealmsg:http', onServerUpdate);
+        SF.bus.on('rpc:response', onServerUpdate);
+    }
+
+    _hookViewClasses() {
+        const self = this;
+        for (let i = 0; i < this._adapters.length; i++) {
+            const adp = this._adapters[i];
+            if (this._hookedViews.has(adp.id)) continue;
+            const cls = this._resolveClass(adp.id);
+            if (!cls?.prototype) continue;
+
+            this._hookedViews.add(adp.id);
+
+            const wrapLifecycle = (methodName) => {
+                SF.hookMethod(cls.prototype, methodName, `__sfHB_${methodName}`, (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    self._scheduleRefresh();
+                    return res;
+                });
+            };
+            wrapLifecycle('open');
+            wrapLifecycle('close');
+            wrapLifecycle('updateView');
+            wrapLifecycle('refreshCurrPage');
+            wrapLifecycle('refresh');
+        }
+    }
+
+    _scheduleRefresh() {
+        if (this._refreshScheduled) return;
+        this._refreshScheduled = true;
+        queueMicrotask(() => {
+            this._refreshScheduled = false;
+            this._refreshActiveBar();
+        });
+    }
+
+    _findOpenHouseView(uw) {
+        const vm = uw.App?.ViewManager;
+        const VC = uw.ViewConst;
+        if (!vm || !VC) return null;
+
+        for (let i = 0; i < this._adapters.length; i++) {
+            const adp = this._adapters[i];
+            const vcKey = VC[adp.viewConstKey];
+            if (vcKey === undefined) continue;
+            const view = vm.getView?.(vcKey);
+            if (!view) continue;
+            const isVisible = typeof view.isShow === 'function' ? view.isShow() : Boolean(view.parent);
+            if (isVisible && view.parent) {
+                return { adapter: adp, view };
+            }
+        }
+        return null;
+    }
+
+    // =========================================================================
+    // 4. واجهة التحكم الخفيفة (Zero Blur / Static CSS / Targeted textContent)
+    // =========================================================================
+    _ensureStyles() {
+        if (this._stylesInjected || !document.head) return;
+        if (document.getElementById('sf-house-batch-styles')) {
+            this._stylesInjected = true;
+            return;
+        }
+        const style = document.createElement('style');
+        style.id = 'sf-house-batch-styles';
+        style.textContent = `
+            #sf-house-batch-bar {
+                position: fixed;
+                top: 40px;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 2147483645;
+                display: none;
+                align-items: center;
+                gap: 8px;
+                padding: 5px 12px;
+                background: #0f172a;
+                border: 1px solid #38bdf8;
+                border-radius: 999px;
+                box-shadow: 0 4px 12px rgba(2, 6, 23, 0.45);
+                direction: rtl;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                color: #f8fafc;
+                white-space: nowrap;
+                user-select: none;
+            }
+            .sf-hb-title {
+                font-size: 12px;
+                font-weight: 700;
+                color: #7dd3fc;
+                padding-left: 6px;
+                border-left: 1px solid rgba(148, 163, 184, 0.35);
+            }
+            .sf-hb-btn {
+                border: 1px solid rgba(255, 255, 255, 0.22);
+                border-radius: 999px;
+                padding: 4px 11px;
+                font-size: 12px;
+                font-weight: 700;
+                color: #ffffff;
+                cursor: pointer;
+                font-family: inherit;
+                line-height: 1.3;
+            }
+            .sf-hb-btn:disabled {
+                opacity: 0.45;
+                cursor: default;
+            }
+            .sf-hb-btn-both {
+                background: #0284c7;
+                border-color: #7dd3fc;
+            }
+            .sf-hb-btn-both:hover:not(:disabled) {
+                background: #0369a1;
+            }
+            .sf-hb-btn-feed {
+                background: #15803d;
+                border-color: #86efac;
+            }
+            .sf-hb-btn-feed:hover:not(:disabled) {
+                background: #166534;
+            }
+            .sf-hb-btn-collect {
+                background: #d97706;
+                border-color: #fde68a;
+            }
+            .sf-hb-btn-collect:hover:not(:disabled) {
+                background: #b45309;
+            }
+            .sf-hb-msg {
+                font-size: 11.5px;
+                font-weight: 700;
+                color: #4ade80;
+                padding-right: 4px;
+                display: none;
+            }
+        `;
+        document.head.appendChild(style);
+        this._stylesInjected = true;
+    }
+
+    _ensureBarDom() {
+        this._ensureStyles();
+        if (this._barEl && this._barEl.parentNode) return this._barEl;
+        if (!document.body) return null;
+
+        const bar = document.createElement('div');
+        bar.id = 'sf-house-batch-bar';
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'sf-hb-title';
+
+        const btnBoth = document.createElement('button');
+        btnBoth.type = 'button';
+        btnBoth.className = 'sf-hb-btn sf-hb-btn-both';
+
+        const btnFeed = document.createElement('button');
+        btnFeed.type = 'button';
+        btnFeed.className = 'sf-hb-btn sf-hb-btn-feed';
+
+        const btnCollect = document.createElement('button');
+        btnCollect.type = 'button';
+        btnCollect.className = 'sf-hb-btn sf-hb-btn-collect';
+
+        const msgEl = document.createElement('span');
+        msgEl.className = 'sf-hb-msg';
+
+        btnBoth.addEventListener('click', () => this._executeAction('both'));
+        btnFeed.addEventListener('click', () => this._executeAction('feed'));
+        btnCollect.addEventListener('click', () => this._executeAction('collect'));
+
+        bar.appendChild(titleEl);
+        bar.appendChild(btnBoth);
+        bar.appendChild(btnFeed);
+        bar.appendChild(btnCollect);
+        bar.appendChild(msgEl);
+        document.body.appendChild(bar);
+
+        this._barEl = bar;
+        this._uiRefs = { titleEl, btnBoth, btnFeed, btnCollect, msgEl };
+        return bar;
+    }
+
+    _refreshActiveBar() {
+        const uw = this._uw();
+        if (!this._isOwnActiveFarm(uw)) {
+            this._hideBar();
+            return;
+        }
+        const match = this._findOpenHouseView(uw);
+        if (!match) {
+            this._hideBar();
+            return;
+        }
+
+        const bar = this._ensureBarDom();
+        if (!bar || !this._uiRefs) return;
+
+        this._activeAdapter = match.adapter;
+        this._activeView = match.view;
+
+        const stats = match.adapter.getStats(uw, match.view) || { collectable: 0, runnable: 0 };
+        const cNum = Number(stats.collectable || 0);
+        const fNum = Number(stats.runnable || 0);
+        const { titleEl, btnBoth, btnFeed, btnCollect } = this._uiRefs;
+
+        if (titleEl.textContent !== match.adapter.title) {
+            titleEl.textContent = match.adapter.title;
+        }
+
+        if (match.adapter.supportsFeed && match.adapter.supportsCollect) {
+            btnBoth.style.display = 'inline-block';
+            btnFeed.style.display = 'inline-block';
+            btnCollect.style.display = 'inline-block';
+
+            const bothTxt = match.adapter.bothLabel || '⚡ تشغيل وجمع الكل';
+            const feedTxt = `${match.adapter.feedLabel || '⚡ تشغيل الكل'} (${fNum})`;
+            const colTxt = `${match.adapter.collectLabel || '📦 جمع الكل'} (${cNum})`;
+
+            if (btnBoth.textContent !== bothTxt) btnBoth.textContent = bothTxt;
+            if (btnFeed.textContent !== feedTxt) btnFeed.textContent = feedTxt;
+            if (btnCollect.textContent !== colTxt) btnCollect.textContent = colTxt;
+
+            btnBoth.disabled = (cNum + fNum) <= 0;
+            btnFeed.disabled = fNum <= 0;
+            btnCollect.disabled = cNum <= 0;
+        } else {
+            btnBoth.style.display = 'none';
+            btnFeed.style.display = 'none';
+            btnCollect.style.display = 'inline-block';
+
+            const colTxt = `${match.adapter.collectLabel || '📦 جمع الكل'} (${cNum})`;
+            if (btnCollect.textContent !== colTxt) btnCollect.textContent = colTxt;
+            btnCollect.disabled = cNum <= 0;
+        }
+
+        if (bar.style.display !== 'flex') {
+            bar.style.display = 'flex';
+        }
+    }
+
+    _hideBar() {
+        this._activeAdapter = null;
+        this._activeView = null;
+        if (this._barEl && this._barEl.style.display !== 'none') {
+            this._barEl.style.display = 'none';
+        }
+        if (this._uiRefs?.msgEl) {
+            this._uiRefs.msgEl.style.display = 'none';
+            this._uiRefs.msgEl.textContent = '';
+        }
+    }
+
+    _showStatusMsg(text, isWarn = false) {
+        const msgEl = this._uiRefs?.msgEl;
+        if (!msgEl) return;
+        msgEl.style.color = isWarn ? '#fbbf24' : '#4ade80';
+        msgEl.textContent = text;
+        msgEl.style.display = 'inline-block';
+        if (this._msgTimer) clearTimeout(this._msgTimer);
+        this._msgTimer = setTimeout(() => {
+            if (msgEl) msgEl.style.display = 'none';
+        }, 2800);
+    }
+
+    _executeAction(mode) {
+        if (this._busy) return;
+        const uw = this._uw();
+        const adp = this._activeAdapter;
+        const view = this._activeView;
+        if (!adp || !view || !this._isOwnActiveFarm(uw)) return;
+
+        this._busy = true;
+        let collected = 0;
+        let fed = 0;
+
+        try {
+            if (mode === 'collect' || mode === 'both') {
+                if (typeof adp.collectAll === 'function') {
+                    collected = Number(adp.collectAll(uw, view) || 0);
+                }
+            }
+            if (mode === 'feed' || mode === 'both') {
+                if (typeof adp.feedAll === 'function') {
+                    fed = Number(adp.feedAll(uw, view) || 0);
+                }
+            }
+
+            if (collected > 0 || fed > 0) {
+                this._flushBatch(uw);
+                const parts = [];
+                if (collected > 0) parts.push(`تم جمع ${collected}`);
+                if (fed > 0) parts.push(`تم تشغيل ${fed}`);
+                this._showStatusMsg(`✅ ${parts.join(' و ')}`, false);
+            } else {
+                this._showStatusMsg('ℹ️ لا توجد عناصر متاحة حالياً', true);
+            }
+        } catch (err) {
+            console.error('[HouseBatchActions] Execution error:', err);
+            this._showStatusMsg('⚠️ تعذر التنفيذ', true);
+        } finally {
+            this._busy = false;
+            this._scheduleRefresh();
+        }
+    }
+};
+
+if (window.SF && window.SF.modules) {
+    window.SF.modules.register(new SF.HouseBatchActionsModule());
+}
 
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
