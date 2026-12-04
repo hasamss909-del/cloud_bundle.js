@@ -23767,6 +23767,25 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             });
         }
 
+        // 5b. Build / Upgrade / Complete Material ItemRenderers (inject (i) ONLY for RC-only non-giftable materials)
+        const buildMatHooks = [
+            ['ConstructionItem', 'dataChanged'],
+            ['ConstructionItem', 'updateStatus'],
+            ['NewCollectBuildingUpgradeItem', 'updateView'],
+            ['Scene4UpgradeItem', 'updateView'],
+            ['ZooUpLevelItem', 'updateView'],
+            ['ResourceChampUpgradeItem', 'initView'],
+            ['RefreshmentShopCommonUpgradeItem', 'updateView'],
+            ['RefineryUpgradeItem', 'setData'],
+            ['RefineryUpgradeItem', 'updateMaterial'],
+            ['SubmarineRepairItem', 'updateView']
+        ];
+        for (const [clsName, methodName] of buildMatHooks) {
+            runHook(`bm:${clsName}:${methodName}`, clsName, methodName, `__sfMatInfo_${methodName}`, (inst) => {
+                self._onBuildMaterialRendererUpdated(inst, clsName);
+            }, clsName === 'ConstructionItem');
+        }
+
         // 6. Native InfoModel unified multi-producer & current-farm priority hooks
         runHook('im:dealGoToParam', 'InfoModel', 'dealGoToParam', '__sfOwnInfoGoTo', (inst, args) => {
             if (self._inResolveProducers || !Array.isArray(args?.[0])) return;
@@ -24508,6 +24527,180 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             badge.x = pos.x;
             badge.y = pos.y;
         }
+    }
+
+    _isRcOnlyBuildMaterial(container, itemId, cfg = null) {
+        if (!container) return false;
+        const uw = this._uw();
+        const idNum = Number(itemId);
+        if (!Number.isFinite(idNum) || idNum <= 0) return false;
+        const itemCfg = cfg || uw.Config?.Store_GetItemData?.(idNum) || null;
+        if (!itemCfg) return false;
+
+        // 1. Strict exclusion: NEVER show (i) on any material requestable from neighbors ("طلب")
+        if (itemCfg.giftable) return false;
+        const askBtn = container.askBtn || container.btnAsk || container.ask_btn || null;
+        if (askBtn && askBtn.visible === true) return false;
+
+        // 2. Exclude Barn storage trade items, craftable items, and Coin / Silver-Coin purchases
+        const data = container.data || container.itemData || container.model || container._info || null;
+        if (data?.isStorage || container.tradeBtn?.visible) return false;
+        if (itemCfg.coins_material || Number(itemCfg.silver_coins || 0) > 0 || itemCfg.special_price || data?.new_price) return false;
+        if (container.btnBuySC?.visible || container.btnCraft?.visible) return false;
+
+        // 3. Require active RC-only purchase button (not already completed, not Coins)
+        const buyBtn = container.buyBtn || container.btnBuy || container.btnRC || container.buy_btn || null;
+        if (data?.onlyAskData) {
+            if (!container.priceTxt?.visible) return false;
+        } else if (buyBtn) {
+            if (buyBtn.visible === false || buyBtn.enabled === false || buyBtn.isDisable || buyBtn.disabled) return false;
+        }
+
+        const directRc = Number(data?.new_rp_price || data?.rp_price || itemCfg.rp_price || itemCfg.original_rp_price || itemCfg.special_rp_price || 0);
+        if (directRc > 0) return true;
+        const clsName = this._getObjClassName(container);
+        if (clsName === 'ConstructionItem' || clsName === 'BuildUpgradePopupItem' || clsName === 'AquariumConstructionItem') {
+            return false;
+        }
+        try {
+            return Number(uw.CoinsChangeToRC?.getRc?.(itemCfg) || 0) > 0;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    _removeBuildMaterialInfoButton(container) {
+        if (!container) return;
+        const btn = container.__sfMatInfoBtnRef || (typeof container.getChildByName === 'function' ? container.getChildByName('__sfMatInfoBtn') : null);
+        if (!btn) return;
+        btn.__sfItemId = 0;
+        btn.__sfStateKey = '';
+        btn.visible = false;
+    }
+
+    _applyBuildMaterialInfoButton(container, itemId, opts = null) {
+        const uw = this._uw();
+        const egret = uw.egret;
+        if (!egret || !container || typeof container.addChild !== 'function') return;
+
+        if (!this._isRcOnlyBuildMaterial(container, itemId, opts?.cfg || null)) {
+            this._removeBuildMaterialInfoButton(container);
+            return;
+        }
+
+        const clsName = opts?.clsName || this._getObjClassName(container);
+        let btn = container.__sfMatInfoBtnRef || (typeof container.getChildByName === 'function' ? container.getChildByName('__sfMatInfoBtn') : null);
+        if (btn && !container.__sfMatInfoBtnRef) container.__sfMatInfoBtnRef = btn;
+
+        const bgChild = container.numChildren > 0 ? container.getChildAt(0) : null;
+        const rawW = Number(container.explicitWidth || container.width || container.measuredWidth || bgChild?.width || 200);
+        let x = typeof opts?.x === 'number' ? opts.x : Math.max(4, rawW - 24);
+        let y = typeof opts?.y === 'number' ? opts.y : 22;
+        if (typeof opts?.x !== 'number' || typeof opts?.y !== 'number') {
+            if (clsName === 'NewCollectBuildingUpgradeItem' || clsName === 'ZooUpLevelItem' || clsName === 'Scene4UpgradeItem' || clsName === 'RefreshmentShopCommonUpgradeItem' || clsName === 'CandyShopCommonUpgradeItem') {
+                x = Math.max(4, rawW - 26);
+                y = 30;
+            } else if (clsName === 'ResourceChampUpgradeItem') {
+                x = Math.max(4, rawW - 22);
+                y = 28;
+            } else if (clsName === 'SubmarineRepairItem' || clsName === 'RefineryUpgradeItem') {
+                x = Math.max(4, rawW - 22);
+                y = 6;
+            }
+        }
+
+        const stateKey = `${itemId}|${x}|${y}`;
+        if (btn && btn.visible && btn.parent === container && btn.__sfStateKey === stateKey && btn.__sfItemId === itemId) {
+            if (container.getChildIndex(btn) !== container.numChildren - 1) {
+                container.setChildIndex(btn, container.numChildren - 1);
+            }
+            return;
+        }
+
+        if (!btn) {
+            btn = new egret.Sprite();
+            btn.name = '__sfMatInfoBtn';
+            btn.touchEnabled = true;
+            btn.touchChildren = false;
+
+            const g = btn.graphics;
+            g.beginFill(0x0284c7, 0.96);
+            g.lineStyle(1.4, 0xbae6fd, 0.98);
+            g.drawCircle(9, 9, 8.5);
+            g.endFill();
+
+            const tf = new egret.TextField();
+            tf.touchEnabled = false;
+            tf.fontFamily = 'Georgia, Segoe UI, Tahoma, Arial, sans-serif';
+            tf.bold = true;
+            tf.italic = true;
+            tf.size = 12;
+            tf.textAlign = 'center';
+            tf.verticalAlign = 'middle';
+            tf.textColor = 0xffffff;
+            tf.x = 0;
+            tf.y = 0;
+            tf.width = 18;
+            tf.height = 18;
+            tf.text = 'i';
+            btn.addChild(tf);
+
+            btn.addEventListener(egret.TouchEvent.TOUCH_TAP, (e) => {
+                if (e && e.stopPropagation) e.stopPropagation();
+                this._hideLazyTooltip();
+                if (btn.__sfItemId) {
+                    this.openFinder(btn.__sfItemId);
+                }
+            }, btn);
+
+            const mouseEvt = uw.mouse?.MouseEvent;
+            if (mouseEvt) {
+                btn.addEventListener(mouseEvt.MOUSE_OVER, () => {
+                    if (btn.__sfItemId) this._showLazyBadgeTooltip(btn, btn.__sfItemId);
+                }, btn);
+                btn.addEventListener(mouseEvt.MOUSE_OUT, () => {
+                    this._hideLazyTooltip();
+                }, btn);
+            }
+            btn.addEventListener(egret.Event.REMOVED_FROM_STAGE, () => {
+                if (this._activeTooltipId && this._activeTooltipBadge === btn) {
+                    this._hideLazyTooltip();
+                }
+            }, btn);
+
+            container.__sfMatInfoBtnRef = btn;
+            container.addChild(btn);
+        } else {
+            if (!btn.parent) container.addChild(btn);
+            else if (container.getChildIndex(btn) !== container.numChildren - 1) container.setChildIndex(btn, container.numChildren - 1);
+            btn.visible = true;
+        }
+
+        btn.__sfItemId = itemId;
+        btn.__sfStateKey = stateKey;
+        btn.x = x;
+        btn.y = y;
+    }
+
+    _onBuildMaterialRendererUpdated(renderer, clsName = '') {
+        if (!renderer) return;
+        const resolvedCls = clsName || this._getObjClassName(renderer);
+        let rawId = 0;
+        if (resolvedCls === 'NewCollectBuildingUpgradeItem') {
+            rawId = renderer.model?.cfg?.id || renderer._itemCfg?.id || renderer.data?.cfg?.id;
+        } else if (resolvedCls === 'Scene4UpgradeItem' || resolvedCls === 'RefreshmentShopCommonUpgradeItem' || resolvedCls === 'CandyShopCommonUpgradeItem') {
+            rawId = renderer.itemData?.materialId || renderer.data?.materialId;
+        } else if (resolvedCls === 'RefineryUpgradeItem') {
+            rawId = renderer._info?.id;
+        } else {
+            rawId = renderer.data?.id || renderer.itemData?.id;
+        }
+        const itemId = this._parseStoreIdCandidate(rawId);
+        if (!itemId) {
+            this._removeBuildMaterialInfoButton(renderer);
+            return;
+        }
+        this._applyBuildMaterialInfoButton(renderer, itemId, { clsName: resolvedCls });
     }
 
     // =========================================================================
@@ -25813,6 +26006,16 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
         // 1. Regular Store + ShipOrder + SilverShop
         const shipOrderSet = new Set(Array.isArray(Config.StoreShipOrder) ? Config.StoreShipOrder.map(Number) : []);
+        try {
+            const soModel = gf?.shipOrderController?.model || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.ShipOrder);
+            const cash3List = typeof soModel?.getCash3Shop === 'function' ? soModel.getCash3Shop() : null;
+            if (Array.isArray(cash3List)) {
+                for (const it of cash3List) {
+                    const cid = Number(typeof it === 'object' ? it?.id : it);
+                    if (cid > 0) shipOrderSet.add(cid);
+                }
+            }
+        } catch (e) {}
         const vipIds = new Set(Array.isArray(Config.StoreVip) ? Config.StoreVip.map(Number) : []);
         const taskStoreIds = new Set(Array.isArray(Config.StoreTaskItem) ? Config.StoreTaskItem.map(Number) : []);
 
@@ -25906,7 +26109,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         active: true,
                         action: { kind: isScene5Shop ? 'shop_s5' : 'shop', itemId: id }
                     });
-                } else if ((item.rp_price || item.rc_price || item.price || item.greenery_price || item.scene_5th_price) && !shipOrderSet.has(id) && cat.key !== 'product') {
+                } else if ((item.rp_price || item.rc_price || item.price || item.greenery_price || item.scene_5th_price) && !shipOrderSet.has(id) && cat.key !== 'product' && !(cat.key === 'material' && item.action === 'construction')) {
                     this._addSource(map, id, {
                         type: 'archived',
                         title: `المتجر العادي (${section}) — مخفي/منتهي حالياً`,
@@ -27298,7 +27501,10 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         }
 
         if (rowsHtml.length === 0) {
-            rowsHtml.push(`<div class="sf-of-src-row archived"><span>غير متاح حالياً في المتاجر النشطة (حزمة أو فعالية سابقة)</span><span class="sf-of-src-cost">#${idNum}</span></div>`);
+            const emptyMsg = cfg?.action === 'construction'
+                ? 'مادة بناء حصرية بالدنانير — غير متوفرة في متجر القسائم أو المهام النشطة حالياً'
+                : 'غير متاح حالياً في المتاجر النشطة (حزمة أو فعالية سابقة)';
+            rowsHtml.push(`<div class="sf-of-src-row archived"><span>${emptyMsg}</span><span class="sf-of-src-cost">#${idNum}</span></div>`);
         }
 
         rootEl.innerHTML = `
@@ -38902,3 +39108,4 @@ new SF.ZeroGasModule();
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
+
