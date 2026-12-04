@@ -10931,7 +10931,6 @@ SF.modules.register(new SF.EventsListModule());
     const CHUNK_LIMIT = 20;
     const DAILY_HELP_MAX = 15;
     const FARM_CACHE_TTL_MS = 25000;
-    const AUTO_FETCH_COOLDOWN_MS = 15000;
     const RECENT_HELP_TTL_MS = 12000;
     const CLOSURE_DEDUP_WINDOW_MS = 120000;
 
@@ -11014,7 +11013,6 @@ SF.modules.register(new SF.EventsListModule());
     const _recentNotify = new Map();
     const _knownGuildNoticeSnapshot = new Map();
     const _inflightFarmFetches = new Set();
-    const _autoFetchedAt = new Map();
     const _seenClosureKeys = new Set();
     const _closureSemanticBuckets = new Map();
 
@@ -12334,7 +12332,6 @@ SF.modules.register(new SF.EventsListModule());
                 state.friendsData = [];
                 state.farmCache.clear();
                 _recentlyHelped.clear();
-                _autoFetchedAt.clear();
                 _knownGuildNoticeSnapshot.clear();
                 invalidateStockMap();
             }
@@ -12645,9 +12642,6 @@ SF.modules.register(new SF.EventsListModule());
                         updateExistingBoxCounts({ skipCounters: false });
                     }
                 }
-                if (state.friendsData.some(f => f && f.needsFetch && !f.isFetching)) {
-                    autoLoadNeededFriendBoxes();
-                }
             } catch (e) {}
         });
     }
@@ -12688,7 +12682,6 @@ SF.modules.register(new SF.EventsListModule());
             rebuildFriendsArray();
             updateLiveCounters();
             if (state.isOpen && state.activeTab !== 'log') renderList();
-            autoLoadNeededFriendBoxes([cOwner]);
 
             if (isNotificationsEnabled()) {
                 const nk = 'rtm_ask:' + cOwner;
@@ -13428,46 +13421,6 @@ SF.modules.register(new SF.EventsListModule());
         }
     }
 
-    async function autoLoadNeededFriendBoxes(targetUids) {
-        if (uw.GF?.loginModel?.isChangeSceneing) return;
-        if (typeof uw.NetUtils?.netManager?.loadUrl !== 'function') return;
-
-        const targetSet = Array.isArray(targetUids) && targetUids.length > 0
-            ? new Set(targetUids.map(u => canonicalUid(u)))
-            : null;
-        const now = Date.now();
-        const queue = [];
-
-        for (let i = 0; i < state.friendsData.length; i++) {
-            const f = state.friendsData[i];
-            if (!f?.uid || f.isFetching) continue;
-            const cUid = canonicalUid(f.uid);
-            if (!cUid || _inflightFarmFetches.has(cUid)) continue;
-            const forced = targetSet ? targetSet.has(cUid) : false;
-            if (!f.needsFetch && !forced) continue;
-            const lastTs = _autoFetchedAt.get(cUid) || 0;
-            if (!forced && (now - lastTs) < AUTO_FETCH_COOLDOWN_MS) continue;
-            _autoFetchedAt.set(cUid, now);
-            queue.push(f);
-        }
-        if (queue.length === 0) return;
-
-        const concurrency = Math.min(3, queue.length);
-        let cursor = 0;
-        const workers = [];
-        for (let w = 0; w < concurrency; w++) {
-            workers.push((async () => {
-                while (cursor < queue.length) {
-                    const nextFriend = queue[cursor++];
-                    if (nextFriend) await loadSingleFriendShipOrders(nextFriend, { silent: true });
-                }
-            })());
-        }
-        await Promise.allSettled(workers);
-        updateLiveCounters();
-        if (state.isOpen && state.activeTab !== 'log') renderList();
-    }
-
     async function refreshNativeFeeds(force = false) {
         if (_nativeFeedBusy) return false;
         const now = Date.now();
@@ -13527,7 +13480,6 @@ SF.modules.register(new SF.EventsListModule());
             if (tasks.length > 0) await Promise.allSettled(tasks);
             syncFromNativeMemory();
             if (state.isOpen && state.activeTab !== 'log') renderList();
-            autoLoadNeededFriendBoxes();
             return true;
         } catch (e) {
             return false;
@@ -13609,11 +13561,24 @@ SF.modules.register(new SF.EventsListModule());
             if (progressHost) {
                 progressHost.style.display = 'block';
                 if (!progressHost.querySelector('#CB_PROGRESS_BAR')) {
-                    progressHost.innerHTML =
-                        '<div class="cb-progress-wrap">' +
-                        '<div class="cb-progress-track"><div id="CB_PROGRESS_BAR" class="cb-progress-fill"></div><span id="CB_PROGRESS_PERCENT" class="cb-progress-pct">0%</span></div>' +
-                        '<div id="CB_PROGRESS_LABEL" class="cb-progress-lbl"></div>' +
-                        '</div>';
+                    const wrap = document.createElement('div');
+                    wrap.className = 'cb-progress-wrap';
+                    const track = document.createElement('div');
+                    track.className = 'cb-progress-track';
+                    const bar = document.createElement('div');
+                    bar.id = 'CB_PROGRESS_BAR';
+                    bar.className = 'cb-progress-fill';
+                    const pctEl = document.createElement('span');
+                    pctEl.id = 'CB_PROGRESS_PERCENT';
+                    pctEl.className = 'cb-progress-pct';
+                    pctEl.textContent = '0%';
+                    track.append(bar, pctEl);
+                    const lbl = document.createElement('div');
+                    lbl.id = 'CB_PROGRESS_LABEL';
+                    lbl.className = 'cb-progress-lbl';
+                    wrap.append(track, lbl);
+                    progressHost.textContent = '';
+                    progressHost.appendChild(wrap);
                 }
             }
 
@@ -14237,13 +14202,12 @@ SF.modules.register(new SF.EventsListModule());
                 z-index: 1000000;
                 text-align: center;
                 background: #0f172a;
-                width: min(460px, 95vw);
+                width: min(540px, 96vw);
                 max-height: 90vh;
                 height: 86vh;
-                border: 1px solid rgba(56, 189, 248, 0.35);
+                border: 1px solid rgba(56, 189, 248, 0.4);
                 border-radius: 14px;
                 padding: 10px 12px;
-                box-shadow: 0 10px 24px rgba(2, 6, 23, 0.7);
                 font-family: 'Alexandria', 'Cairo', 'Segoe UI', Tahoma, sans-serif;
                 color: #f8fafc;
                 display: flex;
@@ -14440,19 +14404,19 @@ SF.modules.register(new SF.EventsListModule());
             .cb-g-head {
                 display: flex;
                 align-items: center;
-                gap: 9px;
-                padding: 7px 10px;
+                gap: 11px;
+                padding: 9px 12px;
                 background: #111927;
-                border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-                min-height: 46px;
+                border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+                min-height: 62px;
             }
             .cb-avatar {
-                height: 34px;
-                width: 34px;
+                height: 46px;
+                width: 46px;
                 border-radius: 50%;
-                border: 2px solid rgba(56, 189, 248, 0.65);
+                border: 2px solid #38bdf8;
                 object-fit: cover;
-                flex: 0 0 34px;
+                flex: 0 0 46px;
                 background: #1e293b;
             }
             .cb-avatar-fallback {
@@ -14467,100 +14431,157 @@ SF.modules.register(new SF.EventsListModule());
                 text-transform: uppercase;
             }
             .cb-avatar-fallback.sm { width: 28px; height: 28px; font-size: 12px; }
-            .cb-avatar-fallback.md { width: 34px; height: 34px; font-size: 14px; border-width: 2px; }
+            .cb-avatar-fallback.md { width: 46px; height: 46px; font-size: 18px; border-width: 2px; border-color: #38bdf8; }
             .cb-g-name {
                 font-weight: 800;
-                color: #f1f5f9;
-                font-size: 13px;
+                color: #f8fafc;
+                font-size: 14px;
+                line-height: 1.3;
                 text-align: right;
-                flex: 1;
+                flex: 1 1 auto;
                 min-width: 0;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
+                white-space: normal;
+                word-break: break-word;
+                overflow-wrap: anywhere;
             }
             .cb-g-count {
-                font-size: 10.5px;
+                font-size: 11px;
                 font-weight: 800;
                 color: #7dd3fc;
                 background: rgba(14, 165, 233, 0.18);
-                border: 1px solid rgba(56, 189, 248, 0.35);
+                border: 1px solid rgba(56, 189, 248, 0.4);
                 border-radius: 999px;
-                padding: 2px 8px;
+                padding: 3px 10px;
                 flex-shrink: 0;
-                direction: ltr;
+                white-space: nowrap;
             }
-            .cb-boxes { display: flex; flex-direction: column; }
+            .cb-g-count.has-ready {
+                color: #6ee7b7;
+                background: rgba(16, 185, 129, 0.2);
+                border-color: rgba(52, 211, 153, 0.5);
+            }
+            .cb-boxes {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+                grid-auto-rows: 1fr;
+                align-items: stretch;
+                gap: 7px;
+                padding: 8px;
+            }
+            .cb-boxes.is-prompt-only {
+                grid-template-columns: minmax(0, 1fr);
+                grid-auto-rows: auto;
+            }
             .cb-row {
                 display: flex;
-                align-items: center;
-                justify-content: space-between;
-                padding: 7px 10px;
-                gap: 9px;
-                border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-                min-height: 58px;
-                background: rgba(16, 185, 129, 0.1);
+                flex-direction: column;
+                align-items: stretch;
+                justify-content: flex-start;
+                padding: 8px;
+                gap: 6px;
+                border-radius: 10px;
+                border: 1px solid rgba(52, 211, 153, 0.4);
+                background: rgba(16, 185, 129, 0.11);
+                min-width: 0;
+                height: 100%;
             }
-            .cb-row:last-child { border-bottom: none; }
-            .cb-row.lack { background: rgba(15, 23, 42, 0.45); }
+            .cb-row.lack {
+                background: #0f172a;
+                border-color: rgba(148, 163, 184, 0.22);
+            }
             .cb-row.is-sending { pointer-events: none; opacity: 0.7; }
+            .cb-card-media {
+                position: relative;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
             .cb-img-wrap {
-                width: 44px;
-                height: 44px;
-                flex: 0 0 44px;
+                width: 50px;
+                height: 50px;
+                flex: 0 0 50px;
                 border-radius: 10px;
                 background: #0b1220;
-                border: 1px solid rgba(148, 163, 184, 0.25);
-                padding: 3px;
+                border: 1px solid rgba(148, 163, 184, 0.28);
+                padding: 4px;
                 display: flex;
                 align-items: center;
                 justify-content: center;
             }
             .cb-img { width: 100%; height: 100%; object-fit: contain; display: block; }
-            .cb-info {
-                flex: 1 1 auto;
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-                text-align: right;
-                min-width: 0;
-                gap: 3px;
-            }
-            .cb-info .cb-title {
+            .cb-row .cb-title {
                 font-weight: 800;
-                font-size: 12.5px;
+                font-size: 11.5px;
+                line-height: 1.3;
                 cursor: pointer;
                 color: #f8fafc;
+                text-align: center;
                 width: 100%;
-                white-space: nowrap;
+                min-height: 2.6em;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
                 overflow: hidden;
-                text-overflow: ellipsis;
             }
-            .cb-info .cb-title:hover { color: #38bdf8; }
-            .cb-qty-line { font-size: 10.5px; color: #94a3b8; }
-            .cb-qty-line b { color: #f1f5f9; }
+            .cb-row .cb-title:hover { color: #38bdf8; }
+            .cb-qty-line {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-wrap: wrap;
+                gap: 4px;
+                font-size: 10.5px;
+            }
+            .cb-qty-chip {
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
+                padding: 2px 6px;
+                border-radius: 6px;
+                background: #0b1220;
+                border: 1px solid rgba(148, 163, 184, 0.22);
+                color: #cbd5e1;
+                font-weight: 700;
+            }
+            .cb-qty-req b { color: #fde68a; }
+            .cb-qty-have.is-ok { border-color: rgba(52, 211, 153, 0.45); color: #a7f3d0; }
+            .cb-qty-have.is-ok b { color: #34d399; }
+            .cb-qty-have.is-lack { border-color: rgba(244, 63, 94, 0.4); color: #fecdd3; }
+            .cb-qty-have.is-lack b { color: #fb7185; }
             .cb-status {
                 display: inline-flex;
                 align-items: center;
+                justify-content: center;
+                align-self: center;
                 gap: 3px;
                 font-weight: 800;
                 font-size: 10px;
-                padding: 1.5px 7px;
+                padding: 2px 8px;
                 border-radius: 999px;
             }
             .cb-status-ok { color: #6ee7b7; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(52, 211, 153, 0.45); }
             .cb-status-err { color: #fda4af; background: rgba(244, 63, 94, 0.15); border: 1px solid rgba(244, 63, 94, 0.35); }
             .cb-guild-tag {
-                font-size: 9.5px;
+                position: absolute;
+                top: 0;
+                right: 0;
+                font-size: 9px;
                 font-weight: 800;
                 color: #7dd3fc;
-                background: rgba(14, 165, 233, 0.2);
-                border: 1px solid rgba(56, 189, 248, 0.4);
+                background: rgba(14, 165, 233, 0.22);
+                border: 1px solid rgba(56, 189, 248, 0.45);
                 border-radius: 6px;
                 padding: 1px 5px;
-                margin-right: 4px;
             }
-            .cb-actions { display: flex; gap: 4px; flex: 0 0 76px; flex-direction: column; min-width: 76px; }
+            .cb-actions {
+                margin-top: auto;
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 4px;
+                width: 100%;
+                padding-top: 2px;
+            }
+            .cb-actions .cbs-btn { width: 100%; padding: 5px 4px; font-size: 10.5px; }
             .cb-foot {
                 display: flex;
                 gap: 10px;
@@ -14688,7 +14709,7 @@ SF.modules.register(new SF.EventsListModule());
                 font-size: 13px;
                 color: #fff;
                 pointer-events: none;
-                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+                border: 1px solid rgba(255, 255, 255, 0.22);
                 transition: opacity 0.24s ease;
             }
             .cb-toast-banner.is-success { background: #15803d; }
@@ -14718,8 +14739,7 @@ SF.modules.register(new SF.EventsListModule());
                 color: #f8fafc;
                 font-size: 11.5px;
                 background: #0f172a;
-                border: 1px solid rgba(148, 163, 184, 0.3);
-                box-shadow: 0 8px 20px rgba(2, 6, 23, 0.65);
+                border: 1px solid rgba(148, 163, 184, 0.35);
                 transition: opacity 0.2s ease;
             }
             .cb-top-pill.open { border-color: rgba(16, 185, 129, 0.65); }
@@ -14828,14 +14848,36 @@ SF.modules.register(new SF.EventsListModule());
                     const isEnough = latestHave >= qty;
                     rowEl.classList.toggle('lack', !isEnough);
                     setElText(rowEl.querySelector('.cb-have-val'), latestHave);
+                    const haveChip = rowEl.querySelector('.cb-qty-have');
+                    if (haveChip) {
+                        haveChip.classList.toggle('is-ok', isEnough);
+                        haveChip.classList.toggle('is-lack', !isEnough);
+                    }
                     const statusEl = rowEl.querySelector('.cb-status');
                     if (statusEl) {
-                        statusEl.className = 'cb-status ' + (isEnough ? 'cb-status-ok' : 'cb-status-err');
+                        const nextCls = 'cb-status ' + (isEnough ? 'cb-status-ok' : 'cb-status-err');
+                        if (statusEl.className !== nextCls) statusEl.className = nextCls;
                         setElText(statusEl, isEnough ? '✅ جاهز' : `❌ ينقصك: ${qty - latestHave}`);
                     }
                     const sendBtn = rowEl.querySelector('.btn-action-send');
                     if (sendBtn && !sendBtn.dataset.sending) sendBtn.disabled = !isEnough;
                 });
+            });
+            container.querySelectorAll('.cb-group').forEach(groupEl => {
+                if (groupEl.dataset.promptOnly === '1') return;
+                const rows = groupEl.querySelectorAll('.cb-row:not(.cb-fetch-prompt)');
+                const total = rows.length;
+                if (!total) return;
+                let ready = 0;
+                rows.forEach(r => { if (!r.classList.contains('lack')) ready++; });
+                const countEl = groupEl.querySelector('.cb-g-count');
+                if (countEl) {
+                    const txt = (ready > 0 && state.activeTab !== 'fillable')
+                        ? `${total} 📦 (${ready} جاهز)`
+                        : `${total} 📦`;
+                    setElText(countEl, txt);
+                    countEl.classList.toggle('has-ready', ready > 0);
+                }
             });
         } catch (e) {}
     }
@@ -14887,7 +14929,7 @@ SF.modules.register(new SF.EventsListModule());
     function toggleSize(modal) {
         const expanded = modal.dataset.expanded === 'true';
         modal.dataset.expanded = expanded ? 'false' : 'true';
-        modal.style.width = expanded ? 'min(460px, 95vw)' : 'min(620px, 98vw)';
+        modal.style.width = expanded ? 'min(540px, 96vw)' : 'min(760px, 98vw)';
         modal.style.height = expanded ? '86vh' : '92vh';
     }
 
@@ -15006,11 +15048,6 @@ SF.modules.register(new SF.EventsListModule());
             syncFromNativeMemory();
             updateExistingBoxCounts({ skipCounters: true, skipDom: true });
             renderList();
-            const schedule = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn => setTimeout(fn, 0));
-            schedule(() => {
-                if (!state.isOpen) return;
-                refreshNativeFeeds(false).then(() => autoLoadNeededFriendBoxes());
-            });
         }
     }
 
@@ -15029,13 +15066,22 @@ SF.modules.register(new SF.EventsListModule());
         return typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 0);
     }
 
+    function getBoxDomKey(friend, box) {
+        return `${friend.uid}:${box.isGuild ? 'g' : 'f'}:${box.idx}:${box.guildNoticeId || 0}`;
+    }
+
     function createBoxRowElement(friend, box) {
         const row = document.createElement('div');
         const isEnough = box.have >= box.qty;
-        row.className = 'cb-row' + (isEnough ? '' : ' lack');
-        row.dataset.key = `${friend.uid}:${box.isGuild ? 'g' : 'f'}:${box.idx}:${box.guildNoticeId || 0}`;
+        row.className = 'cb-row' + (isEnough ? '' : ' lack') + (box._isSending ? ' is-sending' : '');
+        row.dataset.key = getBoxDomKey(friend, box);
         row.dataset.itemId = String(box.id);
         row.dataset.qty = String(box.qty);
+        row._cbFriend = friend;
+        row._cbBox = box;
+
+        const media = document.createElement('div');
+        media.className = 'cb-card-media';
 
         const imgWrap = document.createElement('div');
         imgWrap.className = 'cb-img-wrap';
@@ -15044,41 +15090,49 @@ SF.modules.register(new SF.EventsListModule());
         img.alt = box.name || '';
         attachItemImage(img, box.id, box.name);
         imgWrap.appendChild(img);
-        row.appendChild(imgWrap);
+        media.appendChild(imgWrap);
 
-        const info = document.createElement('div');
-        info.className = 'cb-info';
+        const gTag = document.createElement('span');
+        gTag.className = 'cb-guild-tag';
+        gTag.textContent = 'اتحاد';
+        if (!box.isGuild) gTag.style.display = 'none';
+        media.appendChild(gTag);
+        row.appendChild(media);
 
         const title = document.createElement('span');
         title.className = 'cb-title';
         title.textContent = box.name || ('مادة #' + box.id);
         title.title = 'اضغط للبحث عن مكان التصنيع';
-        title.onclick = () => searchOrCopyItem(box.id, box.name);
-        if (box.isGuild) {
-            const gTag = document.createElement('span');
-            gTag.className = 'cb-guild-tag';
-            gTag.textContent = 'اتحاد';
-            title.prepend(gTag);
-        }
-        info.appendChild(title);
+        title.onclick = () => {
+            const b = row._cbBox;
+            if (b) searchOrCopyItem(b.id, b.name);
+        };
+        row.appendChild(title);
 
-        const qtyLine = document.createElement('span');
+        const qtyLine = document.createElement('div');
         qtyLine.className = 'cb-qty-line';
-        const reqLabel = document.createTextNode('المطلوب: ');
+
+        const reqChip = document.createElement('span');
+        reqChip.className = 'cb-qty-chip cb-qty-req';
         const reqB = document.createElement('b');
+        reqB.className = 'cb-req-val';
         reqB.textContent = String(box.qty);
-        const sep = document.createTextNode(' | لديك: ');
+        reqChip.append(document.createTextNode('مطلوب: '), reqB);
+
+        const haveChip = document.createElement('span');
+        haveChip.className = 'cb-qty-chip cb-qty-have ' + (isEnough ? 'is-ok' : 'is-lack');
         const haveB = document.createElement('b');
         haveB.className = 'cb-have-val';
         haveB.textContent = String(box.have);
-        qtyLine.append(reqLabel, reqB, sep, haveB);
-        info.appendChild(qtyLine);
+        haveChip.append(document.createTextNode('الحظيرة: '), haveB);
+
+        qtyLine.append(reqChip, haveChip);
+        row.appendChild(qtyLine);
 
         const status = document.createElement('span');
         status.className = 'cb-status ' + (isEnough ? 'cb-status-ok' : 'cb-status-err');
         status.textContent = isEnough ? '✅ جاهز' : `❌ ينقصك: ${box.qty - box.have}`;
-        info.appendChild(status);
-        row.appendChild(info);
+        row.appendChild(status);
 
         const actions = document.createElement('div');
         actions.className = 'cb-actions';
@@ -15086,48 +15140,146 @@ SF.modules.register(new SF.EventsListModule());
         const sendBtn = document.createElement('button');
         sendBtn.type = 'button';
         sendBtn.className = 'cbs-btn cb-btn-green cb-btn-md btn-action-send';
-        sendBtn.textContent = '🛻 ارسل';
+        sendBtn.textContent = box._isSending ? '⏳...' : '🛻 ارسل';
+        if (box._isSending) sendBtn.dataset.sending = '1';
         sendBtn.disabled = !isEnough || Boolean(box._isSending);
-        sendBtn.onclick = () => sendHelp(friend, box, sendBtn, row);
+        sendBtn.onclick = () => {
+            const f = row._cbFriend;
+            const b = row._cbBox;
+            if (f && b) sendHelp(f, b, sendBtn, row);
+        };
 
         const findBtn = document.createElement('button');
         findBtn.type = 'button';
-        findBtn.className = 'cbs-btn cb-btn-blue cb-btn-sm';
+        findBtn.className = 'cbs-btn cb-btn-blue cb-btn-sm btn-action-find';
         findBtn.textContent = '🔍 بحث';
-        findBtn.onclick = () => searchOrCopyItem(box.id, box.name);
+        findBtn.onclick = () => {
+            const b = row._cbBox;
+            if (b) searchOrCopyItem(b.id, b.name);
+        };
 
         actions.append(sendBtn, findBtn);
         row.appendChild(actions);
         return row;
     }
 
+    function patchBoxRowElement(row, friend, box) {
+        row._cbFriend = friend;
+        row._cbBox = box;
+        const isEnough = box.have >= box.qty;
+        row.classList.toggle('lack', !isEnough);
+        row.classList.toggle('is-sending', Boolean(box._isSending));
+
+        const idStr = String(box.id);
+        if (row.dataset.itemId !== idStr) {
+            row.dataset.itemId = idStr;
+            const img = row.querySelector('.cb-img');
+            if (img) {
+                img.alt = box.name || '';
+                attachItemImage(img, box.id, box.name);
+            }
+        }
+
+        const gTag = row.querySelector('.cb-guild-tag');
+        if (gTag) {
+            const nextDisp = box.isGuild ? '' : 'none';
+            if (gTag.style.display !== nextDisp) gTag.style.display = nextDisp;
+        }
+
+        setElText(row.querySelector('.cb-title'), box.name || ('مادة #' + box.id));
+
+        const qtyStr = String(box.qty);
+        if (row.dataset.qty !== qtyStr) {
+            row.dataset.qty = qtyStr;
+            setElText(row.querySelector('.cb-req-val'), qtyStr);
+        }
+        setElText(row.querySelector('.cb-have-val'), box.have);
+
+        const haveChip = row.querySelector('.cb-qty-have');
+        if (haveChip) {
+            haveChip.classList.toggle('is-ok', isEnough);
+            haveChip.classList.toggle('is-lack', !isEnough);
+        }
+
+        const status = row.querySelector('.cb-status');
+        if (status) {
+            const nextCls = 'cb-status ' + (isEnough ? 'cb-status-ok' : 'cb-status-err');
+            if (status.className !== nextCls) status.className = nextCls;
+            setElText(status, isEnough ? '✅ جاهز' : `❌ ينقصك: ${box.qty - box.have}`);
+        }
+
+        const sendBtn = row.querySelector('.btn-action-send');
+        if (sendBtn) {
+            const shouldDisable = !isEnough || Boolean(box._isSending);
+            if (sendBtn.disabled !== shouldDisable) sendBtn.disabled = shouldDisable;
+            if (box._isSending) {
+                sendBtn.dataset.sending = '1';
+                setElText(sendBtn, '⏳...');
+            } else {
+                if (sendBtn.dataset.sending) delete sendBtn.dataset.sending;
+                setElText(sendBtn, '🛻 ارسل');
+            }
+        }
+    }
+
     function createFetchPromptRowElement(friend) {
         const row = document.createElement('div');
         row.className = 'cb-row cb-fetch-prompt';
+        row.dataset.key = 'fetch-prompt';
+        row._cbFriend = friend;
         const span = document.createElement('span');
         span.className = 'cb-fetch-prompt-text';
         span.textContent = friend.isFetching ? '⏳ جارٍ تحميل صناديق الشاحنة...' : '📦 اضغط لتحميل صناديق الشاحنة';
         row.appendChild(span);
-        row.onclick = () => loadSingleFriendShipOrders(friend);
+        row.onclick = () => {
+            if (row._cbFriend) loadSingleFriendShipOrders(row._cbFriend);
+        };
         return row;
+    }
+
+    function patchFetchPromptRowElement(row, friend) {
+        row._cbFriend = friend;
+        setElText(
+            row.querySelector('.cb-fetch-prompt-text'),
+            friend.isFetching ? '⏳ جارٍ تحميل صناديق الشاحنة...' : '📦 اضغط لتحميل صناديق الشاحنة'
+        );
+    }
+
+    function formatGroupCountBadge(visibleBoxes, isPromptOnly) {
+        if (isPromptOnly) return { text: '🛻 طلب', hasReady: false };
+        let ready = 0;
+        for (let i = 0; i < visibleBoxes.length; i++) {
+            if (visibleBoxes[i].have >= visibleBoxes[i].qty) ready++;
+        }
+        const text = (ready > 0 && state.activeTab !== 'fillable')
+            ? `${visibleBoxes.length} 📦 (${ready} جاهز)`
+            : `${visibleBoxes.length} 📦`;
+        return { text, hasReady: ready > 0 };
     }
 
     function createFriendGroupElement(friend, visibleBoxes, displayName) {
         const group = document.createElement('div');
         group.className = 'cb-group';
         group.dataset.uid = String(friend.uid);
+        group._cbFriend = friend;
+
+        const isPromptOnly = Boolean(friend.needsFetch && friend.boxes.length === 0);
+        group.dataset.promptOnly = isPromptOnly ? '1' : '0';
 
         const head = document.createElement('div');
         head.className = 'cb-g-head';
-        const isPromptOnly = Boolean(friend.needsFetch && friend.boxes.length === 0);
         if (isPromptOnly) {
             head.style.cursor = 'pointer';
-            head.onclick = () => loadSingleFriendShipOrders(friend);
+            head.onclick = () => {
+                if (group._cbFriend) loadSingleFriendShipOrders(group._cbFriend);
+            };
         }
 
         const av = document.createElement('img');
         av.className = 'cb-avatar';
         av.alt = displayName;
+        av.dataset.avatarUid = String(friend.uid);
+        av.dataset.avatarName = displayName;
         head.appendChild(av);
         attachPlayerAvatar(av, friend, displayName);
 
@@ -15136,14 +15288,15 @@ SF.modules.register(new SF.EventsListModule());
         nameEl.textContent = displayName;
         head.appendChild(nameEl);
 
+        const badgeInfo = formatGroupCountBadge(visibleBoxes, isPromptOnly);
         const countEl = document.createElement('span');
-        countEl.className = 'cb-g-count';
-        countEl.textContent = isPromptOnly ? '🛻 طلب' : `${visibleBoxes.length} 📦`;
+        countEl.className = 'cb-g-count' + (badgeInfo.hasReady ? ' has-ready' : '');
+        countEl.textContent = badgeInfo.text;
         head.appendChild(countEl);
         group.appendChild(head);
 
         const boxesDiv = document.createElement('div');
-        boxesDiv.className = 'cb-boxes';
+        boxesDiv.className = 'cb-boxes' + (isPromptOnly ? ' is-prompt-only' : '');
         if (isPromptOnly) {
             boxesDiv.appendChild(createFetchPromptRowElement(friend));
         } else {
@@ -15153,6 +15306,80 @@ SF.modules.register(new SF.EventsListModule());
         }
         group.appendChild(boxesDiv);
         return group;
+    }
+
+    function patchFriendGroupElement(group, friend, visibleBoxes, displayName) {
+        group._cbFriend = friend;
+        const isPromptOnly = Boolean(friend.needsFetch && friend.boxes.length === 0);
+        const prevPrompt = group.dataset.promptOnly === '1';
+
+        const head = group.querySelector('.cb-g-head');
+        if (head && prevPrompt !== isPromptOnly) {
+            group.dataset.promptOnly = isPromptOnly ? '1' : '0';
+            head.style.cursor = isPromptOnly ? 'pointer' : '';
+            head.onclick = isPromptOnly
+                ? () => { if (group._cbFriend) loadSingleFriendShipOrders(group._cbFriend); }
+                : null;
+        }
+
+        const av = head?.querySelector('.cb-avatar');
+        if (av) {
+            const needAvatarCheck =
+                av.dataset.avatarUid !== String(friend.uid) ||
+                av.dataset.avatarName !== displayName ||
+                (!av.dataset.avatarUrl && !av.dataset.avatarPending && getPlayerAvatarCandidates(friend).length > 0);
+            if (needAvatarCheck) {
+                av.alt = displayName;
+                av.dataset.avatarUid = String(friend.uid);
+                av.dataset.avatarName = displayName;
+                attachPlayerAvatar(av, friend, displayName);
+            }
+        }
+
+        setElText(head?.querySelector('.cb-g-name'), displayName);
+
+        const countEl = head?.querySelector('.cb-g-count');
+        if (countEl) {
+            const badgeInfo = formatGroupCountBadge(visibleBoxes, isPromptOnly);
+            setElText(countEl, badgeInfo.text);
+            countEl.classList.toggle('has-ready', badgeInfo.hasReady);
+        }
+
+        const boxesDiv = group.querySelector('.cb-boxes');
+        if (!boxesDiv) return;
+        boxesDiv.classList.toggle('is-prompt-only', isPromptOnly);
+
+        const desired = isPromptOnly
+            ? [{ key: 'fetch-prompt', isPrompt: true }]
+            : visibleBoxes.map(b => ({ key: getBoxDomKey(friend, b), isPrompt: false, box: b }));
+
+        const desiredKeys = new Set(desired.map(d => d.key));
+        const existingMap = new Map();
+        const children = Array.from(boxesDiv.children);
+        for (let i = 0; i < children.length; i++) {
+            const ch = children[i];
+            const k = ch.dataset?.key;
+            if (!k || !desiredKeys.has(k)) {
+                ch.remove();
+            } else {
+                existingMap.set(k, ch);
+            }
+        }
+
+        for (let i = 0; i < desired.length; i++) {
+            const item = desired[i];
+            let rowEl = existingMap.get(item.key);
+            if (rowEl) {
+                if (item.isPrompt) patchFetchPromptRowElement(rowEl, friend);
+                else patchBoxRowElement(rowEl, friend, item.box);
+            } else {
+                rowEl = item.isPrompt
+                    ? createFetchPromptRowElement(friend)
+                    : createBoxRowElement(friend, item.box);
+            }
+            const curAt = boxesDiv.children[i] || null;
+            if (curAt !== rowEl) boxesDiv.insertBefore(rowEl, curAt);
+        }
     }
 
     function createClosureLogCardElement(entry, resolvedHelper, resolvedOwner) {
@@ -15307,6 +15534,7 @@ SF.modules.register(new SF.EventsListModule());
         const token = ++_renderToken;
         resolveClosureLogPlaceholders();
 
+        const prevScrollTop = container.scrollTop;
         const q = state.searchQuery;
         const items = q
             ? state.closureLog.filter(e =>
@@ -15316,30 +15544,90 @@ SF.modules.register(new SF.EventsListModule());
             )
             : state.closureLog;
 
-        const frag = document.createDocumentFragment();
-        frag.appendChild(createLogToolbarElement(items.length));
+        // Clear non-log elements (e.g. .cb-group, list-empty) without wiping existing log cards
+        const existingMap = new Map();
+        let toolbar = null;
+        let emptyEl = null;
+        const children = Array.from(container.children);
+        for (let i = 0; i < children.length; i++) {
+            const ch = children[i];
+            const k = ch.dataset?.key;
+            if (k === 'log-toolbar') {
+                toolbar = ch;
+            } else if (k === 'log-empty') {
+                emptyEl = ch;
+            } else if (k && k.startsWith('log:') && ch.classList.contains('cb-log-item')) {
+                existingMap.set(k, ch);
+            } else {
+                ch.remove();
+            }
+        }
+
+        if (!toolbar) {
+            toolbar = createLogToolbarElement(items.length);
+            container.insertBefore(toolbar, container.firstChild);
+        } else {
+            setElText(toolbar.querySelector('.cb-log-total'), `📜 إجمالي الإغلاقات المسجلة: ${items.length}`);
+            if (container.firstChild !== toolbar) container.insertBefore(toolbar, container.firstChild);
+        }
 
         if (items.length === 0) {
-            const empty = document.createElement('div');
-            empty.className = 'cb-empty-msg';
-            empty.dataset.key = 'log-empty';
-            empty.textContent = q
+            existingMap.forEach(el => el.remove());
+            const msg = q
                 ? '🔍 لا توجد إغلاقات مطابقة للبحث في السجل.'
                 : '📜 لا توجد إغلاقات مسجلة بعد — سيتم تسجيل أي صندوق يُغلق لحظياً هنا.';
-            frag.appendChild(empty);
-            container.textContent = '';
-            container.appendChild(frag);
+            if (!emptyEl) {
+                emptyEl = document.createElement('div');
+                emptyEl.className = 'cb-empty-msg';
+                emptyEl.dataset.key = 'log-empty';
+                container.appendChild(emptyEl);
+            }
+            setElText(emptyEl, msg);
+            return;
+        }
+        if (emptyEl) emptyEl.remove();
+
+        const wantedKeys = new Set();
+        for (let i = 0; i < items.length; i++) wantedKeys.add(`log:${items[i].id}`);
+        existingMap.forEach((el, k) => {
+            if (!wantedKeys.has(k)) {
+                el.remove();
+                existingMap.delete(k);
+            }
+        });
+
+        const patchLogCard = (card, e, hName, oName) => {
+            setElText(card.querySelector('.cb-log-helper'), hName);
+            setElText(card.querySelector('.cb-log-owner'), oName);
+        };
+
+        // Incremental keyed reconcile when log cards already exist; chunked initial fill when empty
+        if (existingMap.size > 0) {
+            for (let i = 0; i < items.length; i++) {
+                const e = items[i];
+                const k = `log:${e.id}`;
+                const hName = !isPlaceholderName(e.helperName) ? e.helperName : resolvePlayerName(e.helperUid);
+                const oName = !isPlaceholderName(e.ownerName) ? e.ownerName : resolvePlayerName(e.ownerUid);
+                let card = existingMap.get(k);
+                if (card) patchLogCard(card, e, hName, oName);
+                else card = createClosureLogCardElement(e, hName, oName);
+                const curAt = container.children[i + 1] || null;
+                if (curAt !== card) container.insertBefore(card, curAt);
+            }
+            if (prevScrollTop > 0 && container.scrollTop !== prevScrollTop) {
+                container.scrollTop = prevScrollTop;
+            }
             return;
         }
 
         const firstEnd = Math.min(CHUNK_LIMIT, items.length);
+        const frag = document.createDocumentFragment();
         for (let i = 0; i < firstEnd; i++) {
             const e = items[i];
             const hName = !isPlaceholderName(e.helperName) ? e.helperName : resolvePlayerName(e.helperUid);
             const oName = !isPlaceholderName(e.ownerName) ? e.ownerName : resolvePlayerName(e.ownerUid);
             frag.appendChild(createClosureLogCardElement(e, hName, oName));
         }
-        container.textContent = '';
         container.appendChild(frag);
 
         if (firstEnd < items.length) {
@@ -15393,6 +15681,7 @@ SF.modules.register(new SF.EventsListModule());
             return;
         }
 
+        const prevScrollTop = container.scrollTop;
         const q = state.searchQuery;
         const visibleGroups = [];
         for (let i = 0; i < state.friendsData.length; i++) {
@@ -15411,24 +15700,76 @@ SF.modules.register(new SF.EventsListModule());
             }
         }
 
+        // Index existing .cb-group elements & clear foreign nodes (log items, old empty msg)
+        const existingGroupMap = new Map();
+        let emptyEl = null;
+        const children = Array.from(container.children);
+        for (let i = 0; i < children.length; i++) {
+            const ch = children[i];
+            if (ch.classList.contains('cb-group') && ch.dataset.uid) {
+                existingGroupMap.set(ch.dataset.uid, ch);
+            } else if (ch.dataset?.key === 'list-empty') {
+                emptyEl = ch;
+            } else {
+                ch.remove();
+            }
+        }
+
         if (visibleGroups.length === 0) {
+            existingGroupMap.forEach(el => el.remove());
             const fm = uw.GF?.friendsController?.model || uw.GF?.friendsModel;
             const helpCount = Array.isArray(fm?.allNeighbors)
                 ? fm.allNeighbors.filter(u => u && Number(u.shiporder_help || 0) >= 1).length
                 : 0;
-            const empty = document.createElement('div');
-            empty.className = 'cb-empty-msg';
-            empty.textContent = state.activeTab === 'fillable'
+            const msg = state.activeTab === 'fillable'
                 ? '🔍 لا توجد صناديق يطلبها أصدقاؤك تملك كميتها كاملة في الحظيرة حالياً.'
                 : (helpCount > 0
-                    ? `لا توجد صناديق محملة حالياً — يوجد ${helpCount} جار يطلبون مساعدة (اضغط "🔄" للتحديث).`
+                    ? `لا توجد صناديق محملة حالياً — يوجد ${helpCount} جار يطلبون مساعدة (اضغط "🔍 بحث عن الصناديق").`
                     : 'لا توجد طلبات مساعدة مفتوحة لدى الأصدقاء حالياً.');
-            container.textContent = '';
-            container.appendChild(empty);
+            if (!emptyEl) {
+                emptyEl = document.createElement('div');
+                emptyEl.className = 'cb-empty-msg';
+                emptyEl.dataset.key = 'list-empty';
+                container.appendChild(emptyEl);
+            }
+            setElText(emptyEl, msg);
+            return;
+        }
+        if (emptyEl) emptyEl.remove();
+
+        // Incremental Keyed DOM Diffing & Patching when groups are already mounted (zero flicker & scroll lock)
+        if (existingGroupMap.size > 0) {
+            const wantedUids = new Set();
+            for (let i = 0; i < visibleGroups.length; i++) {
+                wantedUids.add(String(visibleGroups[i].friend.uid));
+            }
+            existingGroupMap.forEach((el, uid) => {
+                if (!wantedUids.has(uid)) {
+                    el.remove();
+                    existingGroupMap.delete(uid);
+                }
+            });
+
+            for (let i = 0; i < visibleGroups.length; i++) {
+                const g = visibleGroups[i];
+                const uid = String(g.friend.uid);
+                let groupEl = existingGroupMap.get(uid);
+                if (groupEl) {
+                    patchFriendGroupElement(groupEl, g.friend, g.visibleBoxes, g.displayName);
+                } else {
+                    groupEl = createFriendGroupElement(g.friend, g.visibleBoxes, g.displayName);
+                }
+                const curAt = container.children[i] || null;
+                if (curAt !== groupEl) container.insertBefore(groupEl, curAt);
+            }
+
+            if (prevScrollTop > 0 && container.scrollTop !== prevScrollTop) {
+                container.scrollTop = prevScrollTop;
+            }
             return;
         }
 
-        // Chunked DocumentFragment rendering (<= 20 crates per animation frame)
+        // Initial cold render: Chunked DocumentFragment (<= 20 crates per animation frame)
         let cursor = 0;
         const buildChunk = () => {
             const frag = document.createDocumentFragment();
@@ -15444,7 +15785,6 @@ SF.modules.register(new SF.EventsListModule());
             return frag;
         };
 
-        container.textContent = '';
         container.appendChild(buildChunk());
 
         if (cursor < visibleGroups.length) {
