@@ -33109,6 +33109,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
 SF.modules.register(new SF.ProductionSchedulerModule());
 // --- File: features/QuestRequestsBreakdownModule.js ---
+// --- File: features/QuestRequestsBreakdownModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -37196,6 +37197,130 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         });
     }
 
+    _getSceneId() {
+        const lm = this._lm();
+        const raw = lm?.AppData?.scene_select;
+        return (raw !== undefined && raw !== null && !Number.isNaN(Number(raw))) ? Number(raw) : 0;
+    }
+
+    _getSceneName(sceneId) {
+        const uw = this._uw();
+        const sid = Number(sceneId);
+        const byCfg = uw.Config?.getRanchName?.(sid);
+        if (byCfg) return byCfg;
+        const FS = uw.FarmScene || {};
+        if (sid === (FS.SCENE_MAIN ?? 0)) return 'المزرعة الرئيسية';
+        if (sid === (FS.SCENE_GARDEN ?? 1)) return 'المزرعة الثانية';
+        if (sid === (FS.SCENE_WATER ?? 2)) return 'المزرعة المائية';
+        if (sid === (FS.SCENE4_ISLAND ?? 3)) return 'جزر الإمارات';
+        if (sid === (FS.SCENE5_ZOO ?? 4)) return 'بلاد الأمل';
+        return `المزرعة #${sid}`;
+    }
+
+    _hasSceneUnlocked(sceneId) {
+        const sid = Number(sceneId);
+        const FS = this._uw().FarmScene || {};
+        if (sid === (FS.SCENE_MAIN ?? 0)) return true;
+        return Boolean(this._lm()?.hasFarmTheme?.(sid));
+    }
+
+    _findBestLandCropSceneId() {
+        const lm = this._lm();
+        const uw = this._uw();
+        const FS = uw.FarmScene || {};
+        const MAIN = FS.SCENE_MAIN ?? 0;
+        const GARDEN = FS.SCENE_GARDEN ?? 1;
+        const WATER = FS.SCENE_WATER ?? 2;
+        const curScene = this._getSceneId();
+        if (curScene !== WATER && this._getEmptyOrReadySoils(false).all.length > 0) return curScene;
+
+        const allScenes = lm?.AppData?.allSceneMap || {};
+        const candidates = [MAIN, GARDEN];
+        for (let i = 0; i < candidates.length; i++) {
+            const sid = candidates[i];
+            if (!this._hasSceneUnlocked(sid)) continue;
+            const list = allScenes[sid];
+            if (Array.isArray(list) && list.some(o => {
+                if (!o) return false;
+                const c = uw.Config?.Store_GetItemData?.(Number(o.id));
+                return c && (c.type === 'soils' || c.kind === 'soil' || (c.type === 'seeds' && !c.water_ranch)) && !c.water_ranch;
+            })) {
+                return sid;
+            }
+        }
+        return MAIN;
+    }
+
+    async _switchToFarmScene(targetSceneId, label) {
+        const uw = this._uw();
+        const lm = this._lm();
+        const sid = Number(targetSceneId);
+        const sName = label || this._getSceneName(sid);
+
+        if (!this._hasSceneUnlocked(sid)) {
+            return { manualRequired: true, reason: `مزرعة "${sName}" غير مفتوحة لديك بعد! يُرجى شراؤها أو فتحها أولاً ثم الاستئناف.` };
+        }
+        if (this._getSceneId() === sid && !lm?.isChangeSceneing) {
+            return { ok: true };
+        }
+
+        const myUid = uw.App?.Platform?.snsID?.();
+        const CtrlConst = uw.ControllerConst;
+        const LgnConst = uw.LoginConst;
+        const NotifCenter = uw.App?.NotificationCenter;
+        const NotifConst = uw.NotificationConst;
+        if (!myUid || !CtrlConst || !LgnConst || !uw.App?.ControllerManager?.applyFunc) {
+            return { manualRequired: true, reason: `تعذر الانتقال التلقائي إلى "${sName}".` };
+        }
+
+        this._setStatusText(`🚜 جاري الانتقال تلقائياً إلى ${sName}...`);
+        await new Promise((resolve) => {
+            let finished = false;
+            let timer = null;
+            const finish = () => {
+                if (finished) return;
+                finished = true;
+                if (timer) { clearTimeout(timer); timer = null; }
+                try {
+                    if (NotifCenter && NotifConst?.GAME_OBJECT_INIT_COMPLETE) {
+                        NotifCenter.removeListener(NotifConst.GAME_OBJECT_INIT_COMPLETE, onInitComplete, this);
+                    }
+                    if (NotifCenter && NotifConst?.ENTER_GAME_SCENE) {
+                        NotifCenter.removeListener(NotifConst.ENTER_GAME_SCENE, onEnterScene, this);
+                    }
+                } catch (e) {}
+                setTimeout(resolve, 350);
+            };
+            const onInitComplete = () => {
+                if (this._getSceneId() === sid && !lm?.isChangeSceneing) finish();
+            };
+            const onEnterScene = () => {
+                if (this._getSceneId() === sid && !lm?.isChangeSceneing && Array.isArray(uw.GameGridData?.moList)) finish();
+            };
+            try {
+                if (NotifCenter && NotifConst?.GAME_OBJECT_INIT_COMPLETE) {
+                    NotifCenter.addListener(NotifConst.GAME_OBJECT_INIT_COMPLETE, onInitComplete, this);
+                }
+                if (NotifCenter && NotifConst?.ENTER_GAME_SCENE) {
+                    NotifCenter.addListener(NotifConst.ENTER_GAME_SCENE, onEnterScene, this);
+                }
+            } catch (e) {}
+
+            timer = setTimeout(finish, 15000);
+            try {
+                uw.App.ControllerManager.applyFunc(CtrlConst.Login, LgnConst.LOAD_FARM_C2S, myUid, sid);
+            } catch (e) {
+                finish();
+            }
+        });
+
+        if (this._state !== 'running') return { stopped: true };
+        if (this._getSceneId() !== sid) {
+            return { manualRequired: true, reason: `تعذر إكمال الانتقال إلى "${sName}"، يُرجى الانتقال يدوياً ثم الضغط على استئناف.` };
+        }
+        return { ok: true };
+    }
+
     // =========================================================================
     // Public Entry Points & Status Queries
     // =========================================================================
@@ -37232,6 +37357,9 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         if (this._state === 'running') {
             this._updateStatusBar();
             return;
+        }
+        if (this._state === 'paused') {
+            this.stop();
         }
 
         this._targetView = v;
@@ -37367,6 +37495,13 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         }
         this._pendingServerWatch = null;
         this._queue = [];
+        this._targetView = null;
+        this._targetCtx = null;
+        this._currentStageTitle = '';
+        if (this._dom.sbAlert) {
+            this._dom.sbAlert.textContent = '';
+            this._dom.sbAlert.style.display = 'none';
+        }
         this._hideStatusBar();
     }
 
@@ -37374,6 +37509,18 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         if (this._state === 'idle') {
             this._hideStatusBar();
             return;
+        }
+        if (this._state === 'paused') {
+            const oldStageId = String(this._targetCtx?.stages?.[0]?.stageId || '');
+            const newStageId = String(ctx?.stages?.[0]?.stageId || '');
+            const oldTitle = String(this._targetCtx?.questTitle || this._targetCtx?.title || '');
+            const newTitle = String(ctx?.questTitle || ctx?.title || '');
+            const viewChanged = Boolean(view && this._targetView && view !== this._targetView);
+            const questChanged = Boolean(ctx && ((oldStageId && newStageId && oldStageId !== newStageId) || (oldTitle && newTitle && oldTitle !== newTitle)));
+            if (viewChanged || questChanged) {
+                this.stop();
+                return;
+            }
         }
         if (view) this._targetView = view;
         if (ctx) this._targetCtx = ctx;
@@ -37719,6 +37866,10 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         this._sameStageRepeats = 0;
         this._sessionSnapshot = { lifted: [], placed: [] };
         this._saveSnapshot();
+        if (this._dom.sbAlert) {
+            this._dom.sbAlert.textContent = '';
+            this._dom.sbAlert.style.display = 'none';
+        }
         this._runNextCycle();
     }
 
@@ -37726,6 +37877,10 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         if (this._state !== 'paused') return;
         this._state = 'running';
         this._sameStageRepeats = 0;
+        if (this._dom.sbAlert) {
+            this._dom.sbAlert.textContent = '';
+            this._dom.sbAlert.style.display = 'none';
+        }
         this._runNextCycle();
     }
 
@@ -38077,6 +38232,19 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             return null;
         }
 
+        if (sourceInfo && sourceInfo.type === 'fishpond') {
+            visited.delete(itemId);
+            outSteps.push({
+                kind: 'fish_pond',
+                producerId: Number(sourceInfo.producerId || 205644),
+                productId: itemId,
+                tools: sourceInfo.tools || [],
+                qty: qtyNeeded,
+                itemName
+            });
+            return null;
+        }
+
         visited.delete(itemId);
         const prodHint = this._describeMissingProducer(itemId);
         return {
@@ -38167,6 +38335,16 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             }
         }
 
+        // 1.5) Check FishPond products (fishpos / FishModel / Fishing tools)
+        const fishTools = this._getFishingToolsForProduct(itemId);
+        const directCfg = Config?.Store_GetItemData?.(itemId);
+        if (fishTools.length > 0 || (directCfg && directCfg.fishpos !== undefined && directCfg.fishpos !== null)) {
+            const WATER_SCENE = uw.FarmScene?.SCENE_WATER ?? 2;
+            if (this._hasSceneUnlocked(WATER_SCENE)) {
+                return { type: 'fishpond', producerId: 205644, tools: fishTools };
+            }
+        }
+
         // 2) Check Owned Machines / Animals / Trees via OwnershipFinder `.producers` array
         const resolved = finder?.resolveProducersForItem?.(itemId);
         const candidateIds = [];
@@ -38178,7 +38356,6 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             }
         }
         // Fallback: native ShopModel.producers + itemCfg.producer
-        const directCfg = Config?.Store_GetItemData?.(itemId);
         if (directCfg?.producer) candidateIds.push({ id: Number(directCfg.producer), cfg: Config?.Store_GetItemData?.(directCfg.producer), catKey: '', ownedHint: false });
         const shopProds = gf?.shopModel?.producers?.[itemId];
         if (Array.isArray(shopProds)) {
@@ -38192,6 +38369,14 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             seenPids.add(c.id);
             const pCfg = c.cfg;
             if (!pCfg) continue;
+            if (Number(c.id) === 205644 || pCfg.kind === 'fishpond' || pCfg.type === 'Fishing') {
+                const WATER_SCENE = uw.FarmScene?.SCENE_WATER ?? 2;
+                if (this._hasSceneUnlocked(WATER_SCENE)) {
+                    const tools = fishTools.length > 0 ? fishTools : (pCfg.type === 'Fishing' ? [pCfg] : []);
+                    return { type: 'fishpond', producerId: 205644, tools };
+                }
+                continue;
+            }
             const isOwned = c.ownedHint || this._hasProducerOwned(c.id);
             if (!isOwned) continue;
 
@@ -38210,6 +38395,49 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             }
         }
         return null;
+    }
+
+    _getFishingToolsForProduct(itemId) {
+        const uw = this._uw();
+        const gf = this._gf();
+        const targetId = Number(itemId);
+        const tools = [];
+        const seen = new Set();
+        const addTool = (tCfg) => {
+            if (!tCfg || !tCfg.id || seen.has(Number(tCfg.id))) return;
+            seen.add(Number(tCfg.id));
+            tools.push(tCfg);
+        };
+
+        try {
+            const fm = gf?.fishController?.fishModel;
+            const list = fm?.getToolDataByFish?.(targetId);
+            if (Array.isArray(list)) {
+                for (let i = 0; i < list.length; i++) addTool(list[i]);
+            }
+        } catch (e) {}
+
+        const store = uw.Config?.Store;
+        if (!tools.length && store && typeof store === 'object') {
+            const buckets = ['FishA', 'FishB', 'FishC', 'Seaweed', 'Salt'];
+            for (const idStr in store) {
+                const tCfg = store[idStr];
+                if (!tCfg || tCfg.type !== 'Fishing' || tCfg.direction_package) continue;
+                let matches = false;
+                for (let b = 0; b < buckets.length && !matches; b++) {
+                    const arr = tCfg[buckets[b]];
+                    if (!Array.isArray(arr)) continue;
+                    for (let j = 0; j < arr.length; j++) {
+                        if (Number(String(arr[j]).split(':')[0]) === targetId) {
+                            matches = true;
+                            break;
+                        }
+                    }
+                }
+                if (matches) addTool(tCfg);
+            }
+        }
+        return tools;
     }
 
     _getProductIdForMachineFeed(moId, rawMatId) {
@@ -38252,6 +38480,11 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
     }
 
     _hasProducerOwned(itemId) {
+        const uw = this._uw();
+        const cfg = uw.Config?.Store_GetItemData?.(itemId);
+        if (Number(itemId) === 205644 || cfg?.kind === 'fishpond') {
+            return this._hasSceneUnlocked(uw.FarmScene?.SCENE_WATER ?? 2);
+        }
         const finder = window.SF.ownershipFinder;
         if (finder && typeof finder.getOwnedCount === 'function') {
             if (finder.getOwnedCount(itemId) > 0) return true;
@@ -38310,6 +38543,8 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 return await this._stepCraftShop(step);
             case 'collect_tree':
                 return await this._stepCollectTree(step);
+            case 'fish_pond':
+                return await this._stepFishPond(step);
             case 'submit_story_subtask':
             case 'deliver_request':
                 return await this._stepDeliverRequest(step);
@@ -38335,15 +38570,19 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             return { manualRequired: true, reason: 'بيانات المزرعة غير جاهزة حالياً.' };
         }
 
-        // Check if scene switch is needed (Land vs Water Ranch)
+        // Auto-switch farm scene when needed (Land vs Water Ranch / Second Farm)
         const targetWater = Boolean(step.isWater);
-        const curScene = Number(lm.AppData?.scene_select || 1);
-        const WATER_SCENE = uw.FarmScene?.SCENE_WATER || 2;
+        const curScene = this._getSceneId();
+        const WATER_SCENE = uw.FarmScene?.SCENE_WATER ?? 2;
         if (targetWater && curScene !== WATER_SCENE) {
-            return { manualRequired: true, reason: `المحصول "${step.itemName}" محصول مائي! يُرجى الانتقال لمزرعة الماء ثم الضغط على استئناف.` };
-        }
-        if (!targetWater && curScene === WATER_SCENE && this._getEmptyOrReadySoils(false).all.length === 0) {
-            return { manualRequired: true, reason: `المحصول "${step.itemName}" يُزرع في المزرعة البرية، يُرجى العودة للمزرعة الرئيسية ثم الضغط على استئناف.` };
+            const swRes = await this._switchToFarmScene(WATER_SCENE, 'المزرعة المائية');
+            if (swRes && (swRes.manualRequired || swRes.stopped)) return swRes;
+        } else if (!targetWater && this._getEmptyOrReadySoils(false).all.length === 0) {
+            const landScene = this._findBestLandCropSceneId();
+            if (landScene !== curScene) {
+                const swRes = await this._switchToFarmScene(landScene, this._getSceneName(landScene));
+                if (swRes && (swRes.manualRequired || swRes.stopped)) return swRes;
+            }
         }
 
         let remaining = step.qty;
@@ -38899,12 +39138,12 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         }
 
         const mo = uw.GameGridData?.getMOInAllScene?.(step.buildingId) || this._findPlacedOnCurrentScene(step.buildingId);
-        const curScene = Number(lm?.AppData?.scene_select || 1);
+        const curScene = this._getSceneId();
 
         this._setStatusText(`🍳 جاري تصنيع ${step.runs} × "${step.itemName}"...`);
         const payload = { id: step.recipeId, qty: step.runs };
         if (mo) {
-            payload.sceneid = Number(mo.sceneId || curScene);
+            payload.sceneid = Number(mo.sceneId ?? curScene);
             payload.building_x = mo.grid_x;
             payload.building_y = mo.grid_y;
             payload.building_flipped = typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : (mo.isFlip ? 1 : 0);
@@ -38950,6 +39189,103 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 : Math.max(1, Number(tree.collect_in || 30));
             this._setStatusText(`⏳ انتظار إثمار الشجرة "${step.itemName}" (${waitSec} ثانية)...`);
             await this._sleepOnce(waitSec * 1000 + 350);
+        }
+        return null;
+    }
+
+    async _stepFishPond(step) {
+        const uw = this._uw();
+        const gf = this._gf();
+        const lm = this._lm();
+        const fishCtrl = gf?.fishController;
+        const fishModel = fishCtrl?.fishModel;
+        const FishState = uw.FishState || { Idle: 0, Fishing: 1, FishFinish: 2 };
+        const WATER_SCENE = uw.FarmScene?.SCENE_WATER ?? 2;
+
+        if (!this._hasSceneUnlocked(WATER_SCENE) || !fishCtrl || !fishModel) {
+            return { manualRequired: true, reason: `بركة الصيد في المزرعة المائية غير متوفرة لصيد "${step.itemName}".` };
+        }
+
+        // FishController.doTimer and native pond UI run smoothly in Water Ranch
+        if (this._getSceneId() !== WATER_SCENE) {
+            const swRes = await this._switchToFarmScene(WATER_SCENE, 'المزرعة المائية');
+            if (swRes && (swRes.manualRequired || swRes.stopped)) return swRes;
+        }
+
+        const candidateTools = Array.isArray(step.tools) && step.tools.length > 0
+            ? step.tools
+            : this._getFishingToolsForProduct(step.productId);
+        if (!candidateTools.length) {
+            return { manualRequired: true, reason: `تعذر إيجاد صنارة صيد مناسبة لصيد "${step.itemName}".` };
+        }
+
+        const pickToolCfg = () => {
+            const matchingIds = new Set(candidateTools.map(t => Number(t.id)));
+            const curWork = fishModel.getCurrWorkTool?.();
+            if (curWork && matchingIds.has(Number(curWork.fish_type))) {
+                const cfg = uw.Config?.Store_GetItemData?.(curWork.fish_type);
+                if (cfg) return cfg;
+            }
+            for (let i = 0; i < candidateTools.length; i++) {
+                const d = lm.getFishData?.(candidateTools[i].id);
+                if (d && Number(d.num || 0) > 0) return candidateTools[i];
+            }
+            const coinBuyable = candidateTools.find(t => !t.rp_price && Number(t.price || 0) > 0);
+            return coinBuyable || candidateTools[0];
+        };
+
+        const startBarn = Number(lm.getStorageQtyById?.(step.productId) || 0);
+        const targetGain = Math.max(1, Number(step.qty || 1));
+        let gained = 0;
+        let loops = 0;
+        const maxLoops = Math.max(40, targetGain * 18);
+
+        while (gained < targetGain && this._state === 'running' && ++loops <= maxLoops) {
+            const workTool = fishModel.getCurrWorkTool?.();
+            const workState = Number(fishModel.getCurrWorkToolState?.() ?? FishState.Idle);
+
+            if (workTool && workState === FishState.FishFinish) {
+                if (workTool.rate && String(workTool.rate).length > 0) {
+                    this._setStatusText(`🎣 جمع صيد "${step.itemName}" من البركة (${gained}/${targetGain})...`);
+                    fishCtrl.manualCollectFish();
+                    await this._flushAndAwait(`🎣 تأكيد استلام صيد البركة...`);
+                    gained = Math.max(gained, Number(lm.getStorageQtyById?.(step.productId) || 0) - startBarn);
+                    if (gained >= targetGain) break;
+                    continue;
+                }
+            }
+
+            if (workTool && workState === FishState.Fishing) {
+                const tCfg = uw.Config?.Store_GetItemData?.(workTool.fish_type);
+                const collectIn = Math.max(1, Number(tCfg?.collect_in || 60));
+                const nowTs = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                const waitSec = Math.max(1, Number(workTool.fish_time || nowTs) + collectIn - nowTs);
+                this._setStatusText(`🎣 انتظار صيد "${step.itemName}" (${waitSec} ثانية — ${gained}/${targetGain})...`);
+                await this._sleepOnce(waitSec * 1000 + 400);
+                continue;
+            }
+
+            // FishState.Idle or finish without rate: pick or buy a matching coin rod and cast
+            const chosenCfg = pickToolCfg();
+            const toolData = lm.getFishData?.(chosenCfg.id);
+            if (!toolData || Number(toolData.num || 0) <= 0) {
+                if (!chosenCfg.rp_price && Number(chosenCfg.price || 0) > 0) {
+                    if (!lm.isMeetUseCoins?.(chosenCfg.price)) {
+                        return { manualRequired: true, reason: `العملات الذهبية لا تكفي لشراء "${chosenCfg.name}" لصيد "${step.itemName}".` };
+                    }
+                    this._setStatusText(`🛒 شراء "${chosenCfg.name}" للصيد (${gained}/${targetGain})...`);
+                    fishCtrl.onBuyTool(chosenCfg, 'price');
+                } else {
+                    return { manualRequired: true, reason: `ينقصك عدة الصيد "${chosenCfg.name}" في بركة الصيد لـ "${step.itemName}".` };
+                }
+            } else if (!workTool) {
+                fishCtrl.onSelectTool(chosenCfg);
+            }
+            await this._flushAndAwait(`🎣 تجهيز ورمي "${chosenCfg.name}" في بركة الصيد...`);
+        }
+
+        if (gained < targetGain && this._state === 'running') {
+            return { manualRequired: true, reason: `لم يكتمل صيد ${targetGain} × "${step.itemName}" بعد عدة محاولات (${gained}/${targetGain}).` };
         }
         return null;
     }
@@ -39068,21 +39404,22 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             return { source: 'giftbox' };
         }
 
-        // 6. Check if placed on another farm scene inside allSceneMap
-        const curScene = Number(appData.scene_select || 1);
+        // 6. Check if placed on another unlocked farm scene inside allSceneMap
+        const curScene = this._getSceneId();
         for (const sId in allScenes) {
-            if (Number(sId) === curScene) continue;
+            const sidNum = Number(sId);
+            if (sidNum === curScene || !this._hasSceneUnlocked(sidNum)) continue;
             const arr = allScenes[sId];
             if (Array.isArray(arr) && arr.some(o => o && Number(o.id) === Number(itemId))) {
-                const sceneName = uw.Config?.getRanchName?.(Number(sId)) || `المزرعة #${sId}`;
-                return { source: 'other_scene', sceneId: Number(sId), sceneName };
+                const sceneName = this._getSceneName(sidNum);
+                return { source: 'other_scene', sceneId: sidNum, sceneName };
             }
         }
         return null;
     }
 
     async _ensureProducerOnFarm(itemId) {
-        const placed = this._findPlacedOnCurrentScene(itemId);
+        let placed = this._findPlacedOnCurrentScene(itemId);
         if (placed) return { ok: true, mo: placed };
 
         const stored = this._findInWarehouses(itemId);
@@ -39090,7 +39427,11 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             return { manualRequired: true, reason: `"${this._getItemName(itemId)}" غير موجود في المزرعة أو المخازن.` };
         }
         if (stored.source === 'other_scene') {
-            return { manualRequired: true, reason: `"${this._getItemName(itemId)}" موضوع حالياً في ${stored.sceneName}، يُرجى نقله للمخزن أو الانتقال لتلك المزرعة ثم استئناف.` };
+            const swRes = await this._switchToFarmScene(stored.sceneId, stored.sceneName);
+            if (swRes && (swRes.manualRequired || swRes.stopped)) return swRes;
+            placed = this._findPlacedOnCurrentScene(itemId);
+            if (placed) return { ok: true, mo: placed };
+            return { manualRequired: true, reason: `تعذر العثور على "${this._getItemName(itemId)}" بعد الانتقال إلى ${stored.sceneName}.` };
         }
 
         const cfg = this._uw().Config?.Store_GetItemData?.(itemId);
@@ -39127,8 +39468,8 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         const sx = Number(app.size_x || 28);
         const sy = Number(app.size_y || 28);
         const top = Number(app.top_map_size || 0);
-        const curScene = Number(app.scene_select || 1);
-        const WATER_SCENE = uw.FarmScene?.SCENE_WATER || 2;
+        const curScene = this._getSceneId();
+        const WATER_SCENE = uw.FarmScene?.SCENE_WATER ?? 2;
 
         if (curScene === WATER_SCENE && cfg.water_ranch && !cfg.both_land) {
             return { minX: 0, minY: 0, maxX: sx, maxY: sy };
@@ -39143,8 +39484,8 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         if (!Collision || typeof Collision.hitTestByXY !== 'function') return null;
 
         const bounds = this._getGridBoundsForItem(cfg);
-        const curScene = Number(lm?.AppData?.scene_select || 1);
-        const WATER_SCENE = uw.FarmScene?.SCENE_WATER || 2;
+        const curScene = this._getSceneId();
+        const WATER_SCENE = uw.FarmScene?.SCENE_WATER ?? 2;
         const isLandOnWaterScene = (curScene === WATER_SCENE && !cfg.water_ranch && !cfg.water_mode);
 
         for (let y = Math.max(0, bounds.minY); y <= bounds.maxY - h; y++) {
@@ -39247,7 +39588,8 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                     x: Number(target.grid_x),
                     y: Number(target.grid_y),
                     flip: Number(target.getFlipValue?.() || (target.isFlip ? 1 : 0)),
-                    houseKind: liftedToHouse
+                    houseKind: liftedToHouse,
+                    sceneId: this._getSceneId()
                 });
             }
         }
@@ -39283,6 +39625,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             animals: isAnimalCfg ? (Number(cfg.animals) > 0 ? Number(cfg.animals) : 1) : undefined
         };
 
+        const placedSceneId = this._getSceneId();
         let placedMo = null;
         if (stored.source === 'storehouse' || stored.source === 'deco_data') {
             const house = stored.house;
@@ -39309,7 +39652,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             gc.addMapObject(mo, false);
             lm.addMapData(mo.serverData);
             gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.USE_STOREHOUSE_ITEM_C2S, mo, { isStoreHouse: true, storeHouse: house });
-            this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: stored.houseKind || 'store', uid: mo.map_unique_id });
+            this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: stored.houseKind || 'store', sceneId: placedSceneId, uid: mo.map_unique_id });
         } else if (stored.source === 'resolvehouse') {
             const resolveDict = lm.AppData.resolvehouse_data || {};
             const entry = resolveDict[itemId] ?? resolveDict[String(itemId)];
@@ -39323,12 +39666,12 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             gc.addMapObject(mo, false);
             lm.addMapData(mo.serverData);
             gc.removeResolveItem?.(mo);
-            this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: 'store', uid: mo.map_unique_id });
+            this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: 'store', sceneId: placedSceneId, uid: mo.map_unique_id });
         } else if (stored.source === 'giftbox') {
             const mo = this._placeItemFromGiftBox(itemId, gx, gy);
             if (!mo) return false;
             placedMo = mo;
-            this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: 'store', uid: mo.map_unique_id });
+            this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: 'store', sceneId: placedSceneId, uid: mo.map_unique_id });
         } else if (stored.source === 'machine_circle' || stored.source === 'animal_circle') {
             const itemData = stored.itemData;
             Object.assign(baseServerData, itemData);
@@ -39346,7 +39689,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             uw.NetUtils.enqueue(isM ? uw.HttpConst.USE_MACHINE_HOUSE_ITEM : uw.HttpConst.USE_ANIMALS_HOUSE_ITEM, {
                 id: mo.id, x: gx, y: gy, flip: 0, qid: itemData.qid, wid: itemData.wid
             });
-            this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: isM ? 'machine_circle' : 'animal_circle', qid: itemData.qid, wid: itemData.wid, uid: mo.map_unique_id });
+            this._sessionSnapshot.placed.push({ id: Number(itemId), x: gx, y: gy, source: isM ? 'machine_circle' : 'animal_circle', sceneId: placedSceneId, qid: itemData.qid, wid: itemData.wid, uid: mo.map_unique_id });
         }
 
         if (placedMo && uw.CollectObject && placedMo instanceof uw.CollectObject) {
@@ -39394,45 +39737,61 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         const SpecialMoId = uw.SpecialMoId;
         if (!gc || !lm || !GridData || !SpecialMoId) return;
 
+        if ((!snap.placed || !snap.placed.length) && (!snap.lifted || !snap.lifted.length)) {
+            this._clearSnapshot();
+            return;
+        }
         this._setStatusText('🔄 جاري إعادة ترتيب المزرعة إلى وضعها الأصلي...');
 
-        // 1) Lift temporarily placed items back to StoreHouse
-        const mainStore = GridData.getMOInAllScene(SpecialMoId.StoreHouse);
-        for (let i = snap.placed.length - 1; i >= 0; i--) {
-            const p = snap.placed[i];
-            const mo = GridData.moList?.find(m => m && !m.isDestroyed && Number(m.id) === Number(p.id) && Number(m.grid_x) === Number(p.x) && Number(m.grid_y) === Number(p.y));
-            if (mo && mainStore && (typeof mo.canMoveToWarehouse !== 'function' || mo.canMoveToWarehouse())) {
-                gc.moveToStoreHouse(mainStore, mo);
+        const restoreSceneIds = new Set();
+        (snap.placed || []).forEach(p => restoreSceneIds.add(p?.sceneId !== undefined ? Number(p.sceneId) : this._getSceneId()));
+        (snap.lifted || []).forEach(l => restoreSceneIds.add(l?.sceneId !== undefined ? Number(l.sceneId) : this._getSceneId()));
+
+        for (const sid of restoreSceneIds) {
+            if (this._getSceneId() !== sid && this._hasSceneUnlocked(sid)) {
+                await this._switchToFarmScene(sid, this._getSceneName(sid));
             }
-        }
-
-        // 2) Re-place original lifted decorations/objects at original (x, y)
-        const decoHouse = GridData.getMOInAllScene(SpecialMoId.DecorationStoreHouse);
-        for (let i = snap.lifted.length - 1; i >= 0; i--) {
-            const l = snap.lifted[i];
-            const house = l.houseKind === 'deco' && decoHouse ? decoHouse : mainStore;
-            const cfg = uw.Config?.Store_GetItemData?.(l.id);
-            if (!house || !cfg) continue;
-            const entry = house.storehouse_items?.[l.id];
-            if (!entry || (Array.isArray(entry) && !entry.length)) continue;
-
-            const sData = { id: Number(l.id), itemid: String(l.id), x: l.x, y: l.y, flip: l.flip || 0, flipped: l.flip || 0, is_under_construction: 0 };
-            if (Array.isArray(entry)) {
-                Object.assign(sData, entry.pop() || {});
-                if (!entry.length) delete house.storehouse_items[l.id];
-            } else {
-                house.storehouse_items[l.id] = entry - 1;
-                if (house.storehouse_items[l.id] <= 0) delete house.storehouse_items[l.id];
+            const activeScene = this._getSceneId();
+            const mainStore = GridData.getMOInAllScene(SpecialMoId.StoreHouse);
+            for (let i = snap.placed.length - 1; i >= 0; i--) {
+                const p = snap.placed[i];
+                const pSid = p?.sceneId !== undefined ? Number(p.sceneId) : activeScene;
+                if (pSid !== activeScene) continue;
+                const mo = GridData.moList?.find(m => m && !m.isDestroyed && Number(m.id) === Number(p.id) && Number(m.grid_x) === Number(p.x) && Number(m.grid_y) === Number(p.y));
+                if (mo && mainStore && (typeof mo.canMoveToWarehouse !== 'function' || mo.canMoveToWarehouse())) {
+                    gc.moveToStoreHouse(mainStore, mo);
+                }
             }
-            const mo = uw.ObjectFactory.create({ config_data: cfg, server_data: sData, grid_x: l.x, grid_y: l.y });
-            if (l.flip && typeof mo.flip === 'function') mo.flip();
-            gc.addMapObject(mo, false);
-            lm.addMapData(mo.serverData);
-            gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.USE_STOREHOUSE_ITEM_C2S, mo, { isStoreHouse: true, storeHouse: house });
-        }
 
-        if (typeof gc.onSortMapObject === 'function') gc.onSortMapObject();
-        await this._flushAndAwait('🔄 حفظ استعادة ترتيب المزرعة...');
+            const decoHouse = GridData.getMOInAllScene(SpecialMoId.DecorationStoreHouse);
+            for (let i = snap.lifted.length - 1; i >= 0; i--) {
+                const l = snap.lifted[i];
+                const lSid = l?.sceneId !== undefined ? Number(l.sceneId) : activeScene;
+                if (lSid !== activeScene) continue;
+                const house = l.houseKind === 'deco' && decoHouse ? decoHouse : mainStore;
+                const cfg = uw.Config?.Store_GetItemData?.(l.id);
+                if (!house || !cfg) continue;
+                const entry = house.storehouse_items?.[l.id];
+                if (!entry || (Array.isArray(entry) && !entry.length)) continue;
+
+                const sData = { id: Number(l.id), itemid: String(l.id), x: l.x, y: l.y, flip: l.flip || 0, flipped: l.flip || 0, is_under_construction: 0 };
+                if (Array.isArray(entry)) {
+                    Object.assign(sData, entry.pop() || {});
+                    if (!entry.length) delete house.storehouse_items[l.id];
+                } else {
+                    house.storehouse_items[l.id] = entry - 1;
+                    if (house.storehouse_items[l.id] <= 0) delete house.storehouse_items[l.id];
+                }
+                const mo = uw.ObjectFactory.create({ config_data: cfg, server_data: sData, grid_x: l.x, grid_y: l.y });
+                if (l.flip && typeof mo.flip === 'function') mo.flip();
+                gc.addMapObject(mo, false);
+                lm.addMapData(mo.serverData);
+                gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.USE_STOREHOUSE_ITEM_C2S, mo, { isStoreHouse: true, storeHouse: house });
+            }
+
+            if (typeof gc.onSortMapObject === 'function') gc.onSortMapObject();
+            await this._flushAndAwait('🔄 حفظ استعادة ترتيب المزرعة...');
+        }
         this._clearSnapshot();
     }
 
