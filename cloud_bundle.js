@@ -37803,6 +37803,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
 
         const steps = [];
         const virtualBarn = {};
+        const queuedOnProducer = {};
         const lm = this._lm();
         const getVirtualBarn = (id) => {
             if (!(id in virtualBarn)) {
@@ -37876,7 +37877,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                     const missing = Math.max(0, needRawQty - avail);
                     virtualBarn[rawId] = Math.max(0, avail - needRawQty);
                     if (missing > 0) {
-                        const depErr = this._resolveDependencies(rawId, missing, virtualBarn, new Set(), steps);
+                        const depErr = this._resolveDependencies(rawId, missing, virtualBarn, new Set(), steps, queuedOnProducer);
                         if (depErr) return depErr;
                     }
                 }
@@ -37887,6 +37888,10 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                     qty: remaining,
                     itemName
                 });
+                const outProdId = this._getProductIdForMachineFeed(itemId, feedRawMats[0]);
+                if (outProdId > 0) {
+                    queuedOnProducer[outProdId] = (queuedOnProducer[outProdId] || 0) + remaining;
+                }
                 continue;
             }
 
@@ -37911,7 +37916,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
 
             if (deficit > 0 && itemId > 0) {
                 const visited = new Set();
-                const depErr = this._resolveDependencies(itemId, deficit, virtualBarn, visited, steps);
+                const depErr = this._resolveDependencies(itemId, deficit, virtualBarn, visited, steps, queuedOnProducer);
                 if (depErr) return depErr;
                 if (action === 'collect_product') {
                     // Collecting a product adds it to Barn so subsequent subtasks (e.g. refill_object) can use it
@@ -37941,7 +37946,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         return { stageTitle: targetStage.label || targetStage.title || `المرحلة الحالية`, steps };
     }
 
-    _resolveDependencies(itemId, qtyNeeded, virtualBarn, visited, outSteps) {
+    _resolveDependencies(itemId, qtyNeeded, virtualBarn, visited, outSteps, queuedOnProducer = {}) {
         if (qtyNeeded <= 0) return null;
         const itemName = this._getItemName(itemId);
         if (visited.has(itemId)) {
@@ -37999,17 +38004,23 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         }
 
         if (sourceInfo && (sourceInfo.type === 'machine' || sourceInfo.type === 'animal')) {
+            const alreadyQueued = Math.min(qtyNeeded, Number(queuedOnProducer[itemId] || 0));
+            if (alreadyQueued > 0) queuedOnProducer[itemId] -= alreadyQueued;
+            const netToFeed = Math.max(0, qtyNeeded - alreadyQueued);
+
             const rawMats = sourceInfo.rawMaterials || [];
-            for (let r = 0; r < rawMats.length; r++) {
-                const rawId = Number(rawMats[r]);
-                if (!rawId) continue;
-                const reqRaw = qtyNeeded;
-                const avail = virtualBarn[rawId] !== undefined ? virtualBarn[rawId] : Number(this._lm()?.getStorageQtyById?.(rawId) || 0);
-                const missing = Math.max(0, reqRaw - avail);
-                virtualBarn[rawId] = Math.max(0, avail - reqRaw);
-                if (missing > 0) {
-                    const err = this._resolveDependencies(rawId, missing, virtualBarn, visited, outSteps);
-                    if (err) { visited.delete(itemId); return err; }
+            if (netToFeed > 0) {
+                for (let r = 0; r < rawMats.length; r++) {
+                    const rawId = Number(rawMats[r]);
+                    if (!rawId) continue;
+                    const reqRaw = netToFeed;
+                    const avail = virtualBarn[rawId] !== undefined ? virtualBarn[rawId] : Number(this._lm()?.getStorageQtyById?.(rawId) || 0);
+                    const missing = Math.max(0, reqRaw - avail);
+                    virtualBarn[rawId] = Math.max(0, avail - reqRaw);
+                    if (missing > 0) {
+                        const err = this._resolveDependencies(rawId, missing, virtualBarn, visited, outSteps, queuedOnProducer);
+                        if (err) { visited.delete(itemId); return err; }
+                    }
                 }
             }
             visited.delete(itemId);
@@ -38061,12 +38072,17 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         const cfg = Config.Store_GetItemData(itemId);
         if (cfg && cfg.type === 'seeds') return cfg;
 
-        // Find seed whose product == itemId
+        // Find seed whose product == itemId via OwnershipFinder `.producers` array
         if (window.SF.ownershipFinder?.resolveProducersForItem) {
             const p = window.SF.ownershipFinder.resolveProducersForItem(itemId);
-            if (p && Array.isArray(p.seeds) && p.seeds.length > 0) {
-                const sc = Config.Store_GetItemData(p.seeds[0]);
-                if (sc && !sc.rc_price) return sc; // only coin/regular seeds
+            if (p && Array.isArray(p.producers)) {
+                for (let i = 0; i < p.producers.length; i++) {
+                    const pr = p.producers[i];
+                    if (pr && (pr.cat?.key === 'seed' || pr.cfg?.type === 'seeds')) {
+                        const sc = pr.cfg || Config.Store_GetItemData(pr.id);
+                        if (sc && !sc.rc_price) return sc;
+                    }
+                }
             }
         }
         const seedsMap = Config.Seeds || Config.crops || Config.Crops;
@@ -38083,21 +38099,21 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
     }
 
     _describeMissingProducer(itemId) {
-        const producers = window.SF.ownershipFinder?.resolveProducersForItem?.(itemId);
-        if (!producers) return 'مصدر خاص';
-        const ids = [
-            ...(producers.machines || []),
-            ...(producers.animals || []),
-            ...(producers.trees || []),
-            ...(producers.shops || [])
-        ];
-        if (!ids.length) return 'مصدر خاص / فعالية';
-        return this._getItemName(ids[0]);
+        const res = window.SF.ownershipFinder?.resolveProducersForItem?.(itemId);
+        if (res && Array.isArray(res.producers) && res.producers.length > 0) {
+            return res.producers[0].name || this._getItemName(res.producers[0].id);
+        }
+        const shopProds = this._gf()?.shopModel?.producers?.[itemId];
+        if (Array.isArray(shopProds) && shopProds.length > 0) {
+            return this._getItemName(shopProds[0]);
+        }
+        return 'مصدر خاص / فعالية';
     }
 
     _findBestOwnedProducer(itemId) {
         const uw = this._uw();
         const Config = uw.Config;
+        const gf = this._gf();
         const finder = window.SF.ownershipFinder;
 
         // 1) Check Craft Shops (WorkShop, Kitchen, HobbyShop, FloralArtShop, SantaWorkShop)
@@ -38122,30 +38138,59 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             }
         }
 
-        // 2) Check Owned Machines / Animals / Trees via OwnershipFinder + live map/storage check
+        // 2) Check Owned Machines / Animals / Trees via OwnershipFinder `.producers` array
         const resolved = finder?.resolveProducersForItem?.(itemId);
-        if (resolved) {
-            for (const mid of (resolved.machines || [])) {
-                if (this._hasProducerOwned(mid)) {
-                    const rawMaterials = this._getMachineRawMaterialsForProduct(mid, itemId);
-                    if (rawMaterials !== null) {
-                        return { type: 'machine', producerId: mid, rawMaterials };
-                    }
-                }
+        const candidateIds = [];
+        if (resolved && Array.isArray(resolved.producers)) {
+            for (let i = 0; i < resolved.producers.length; i++) {
+                const pr = resolved.producers[i];
+                if (!pr || !pr.id) continue;
+                candidateIds.push({ id: Number(pr.id), cfg: pr.cfg || Config?.Store_GetItemData?.(pr.id), catKey: pr.cat?.key || '', ownedHint: Boolean(pr.own?.isOwned) });
             }
-            for (const aid of (resolved.animals || [])) {
-                if (this._hasProducerOwned(aid)) {
-                    const rawMaterials = this._getAnimalRawMaterialsForProduct(aid, itemId);
-                    return { type: 'animal', producerId: aid, rawMaterials };
-                }
+        }
+        // Fallback: native ShopModel.producers + itemCfg.producer
+        const directCfg = Config?.Store_GetItemData?.(itemId);
+        if (directCfg?.producer) candidateIds.push({ id: Number(directCfg.producer), cfg: Config?.Store_GetItemData?.(directCfg.producer), catKey: '', ownedHint: false });
+        const shopProds = gf?.shopModel?.producers?.[itemId];
+        if (Array.isArray(shopProds)) {
+            for (const pid of shopProds) candidateIds.push({ id: Number(pid), cfg: Config?.Store_GetItemData?.(pid), catKey: '', ownedHint: false });
+        }
+
+        const seenPids = new Set();
+        for (let i = 0; i < candidateIds.length; i++) {
+            const c = candidateIds[i];
+            if (!c.id || seenPids.has(c.id)) continue;
+            seenPids.add(c.id);
+            const pCfg = c.cfg;
+            if (!pCfg) continue;
+            const isOwned = c.ownedHint || this._hasProducerOwned(c.id);
+            if (!isOwned) continue;
+
+            const isTree = c.catKey === 'tree' || pCfg.type === 'trees' || pCfg.kind === 'tree';
+            if (isTree) {
+                return { type: 'tree', producerId: c.id };
             }
-            for (const tid of (resolved.trees || [])) {
-                if (this._hasProducerOwned(tid)) {
-                    return { type: 'tree', producerId: tid };
-                }
+            const isAnimal = c.catKey === 'animal' || c.catKey === 'habitat' || pCfg.type === 'animal';
+            if (isAnimal) {
+                const rawMaterials = this._getAnimalRawMaterialsForProduct(c.id, itemId);
+                return { type: 'animal', producerId: c.id, rawMaterials };
+            }
+            const rawMaterials = this._getMachineRawMaterialsForProduct(c.id, itemId);
+            if (rawMaterials !== null) {
+                return { type: 'machine', producerId: c.id, rawMaterials };
             }
         }
         return null;
+    }
+
+    _getProductIdForMachineFeed(moId, rawMatId) {
+        const cfg = this._uw().Config?.Store_GetItemData?.(moId);
+        if (!cfg) return 0;
+        if (cfg.is_multi && Array.isArray(cfg.product) && Array.isArray(cfg.raw_material?.[0])) {
+            const idx = cfg.raw_material[0].map(Number).indexOf(Number(rawMatId));
+            return idx >= 0 ? Number(cfg.product[idx] || 0) : Number(cfg.product[0] || 0);
+        }
+        return Number(cfg.product || 0);
     }
 
     _getMachineRawMaterialsForProduct(machineId, productId) {
@@ -38611,9 +38656,12 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                 lm.useStorageItem(rawMats[r], 1);
             }
             if (mo instanceof uw.Machine && mo.isMulti) {
-                const portRaw = mo.getRawMaterialId(1);
-                mo.refill(1);
-                gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.REFILL_MAP_OBJECT_C2S, mo, portRaw);
+                const portCount = Array.isArray(mo.raw_material) ? mo.raw_material.length : 1;
+                for (let p = 1; p <= portCount; p++) {
+                    const portRaw = mo.getRawMaterialId(p);
+                    mo.refill(p);
+                    gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.REFILL_MAP_OBJECT_C2S, mo, portRaw);
+                }
             } else if (mo instanceof uw.Machine) {
                 mo.refill(1);
                 gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.FEED_MAP_OBJECT_C2S, mo);
@@ -38666,12 +38714,14 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
 
             // Feed / refill up to max_raw_materials or remaining needed
             mo.checkProducts?.();
-            const currentQueue = Number(mo.getRawMaterials?.(0) || 0) + Number(mo.getProducts?.() || 0);
-            const slotsAvailable = Math.max(0, Number(mo.max_raw_materials || 1) - Number(mo.getRawMaterials?.(0) || 0));
-            const feedTarget = Math.min(remaining, Math.max(1, slotsAvailable));
+            const rawInside = Number(typeof mo.numCompleteRawMaterials === 'function' ? mo.numCompleteRawMaterials() : (mo.getRawMaterials?.(0) || 0));
+            const currentQueue = rawInside + Number(mo.getProducts?.() || 0);
+            const slotsAvailable = Math.max(0, Number(mo.max_raw_materials || 1) - rawInside);
+            const stillMissingCount = Math.max(0, remaining - currentQueue);
+            const feedTarget = Math.min(stillMissingCount, slotsAvailable);
 
             let fedAny = false;
-            if (feedTarget > 0 && Number(mo.getRawMaterials?.(0) || 0) < remaining) {
+            if (feedTarget > 0) {
                 for (let f = 0; f < feedTarget; f++) {
                     const rawMats = step.rawMaterials || [];
                     let hasAllRaw = true;
@@ -38689,9 +38739,12 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
                         lm.useStorageItem(rawMats[r], 1);
                     }
                     if (mo instanceof uw.Machine && mo.isMulti) {
-                        const portRaw = mo.getRawMaterialId(1);
-                        mo.refill(1);
-                        gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.REFILL_MAP_OBJECT_C2S, mo, portRaw);
+                        const portCount = Array.isArray(mo.raw_material) ? mo.raw_material.length : 1;
+                        for (let p = 1; p <= portCount; p++) {
+                            const portRaw = mo.getRawMaterialId(p);
+                            mo.refill(p);
+                            gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.REFILL_MAP_OBJECT_C2S, mo, portRaw);
+                        }
                     } else if (mo instanceof uw.Machine) {
                         mo.refill(1);
                         gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.FEED_MAP_OBJECT_C2S, mo);
@@ -38824,14 +38877,21 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
 
     _findPlacedOnCurrentScene(itemId) {
         const moList = this._uw().GameGridData?.moList || [];
-        let fallback = null;
+        let readyFallback = null;
+        let activeFallback = null;
+        let anyFallback = null;
         for (let i = 0; i < moList.length; i++) {
             const mo = moList[i];
             if (!mo || mo.isDestroyed || Number(mo.id) !== Number(itemId)) continue;
-            if (!mo.is_under_construction?.()) return mo;
-            fallback = mo;
+            if (!mo.is_under_construction?.()) {
+                mo.checkProducts?.();
+                if ((mo.getProducts?.() || 0) > 0) readyFallback = readyFallback || mo;
+                else if (Number(mo.getRawMaterials?.(0) || 0) < Number(mo.max_raw_materials || 1)) return mo;
+                else activeFallback = activeFallback || mo;
+            }
+            anyFallback = anyFallback || mo;
         }
-        return fallback;
+        return readyFallback || activeFallback || anyFallback;
     }
 
     _findInWarehouses(itemId) {
