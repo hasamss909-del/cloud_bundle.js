@@ -22389,6 +22389,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
     invalidateOwnership() {
         this._sceneDirty = true;
+        this._placementEpoch = (this._placementEpoch || 0) + 1;
     }
 
     _ensureOwnershipIndex(force = false) {
@@ -22464,7 +22465,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 }
             }
             if (Array.isArray(obj.objects_to_update) && obj.objects_to_update.length > 0) {
-                this._sceneDirty = true;
+                this.invalidateOwnership();
             }
         }
     }
@@ -23110,7 +23111,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 if (payload?.data) this._applyNetworkDelta(payload.data);
                 const url = String(payload?.url || '');
                 if (/buy_?item|build|place|move_?item|sell_?item|storehouse|warehouse|house_?in|house_?out|expand|unlock_?scene|upgrade_?building/i.test(url)) {
-                    this._sceneDirty = true;
+                    this.invalidateOwnership();
                 }
                 if (!this._hooksBound || !this._notifBound || !this._loginHooksBound) tryBind();
             });
@@ -23125,7 +23126,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 }
                 const url = String(payload?.url || '');
                 if (/buy_?item|build|place|move_?item|sell_?item|storehouse|warehouse|house_?in|house_?out|expand|unlock_?scene|upgrade_?building/i.test(url)) {
-                    this._sceneDirty = true;
+                    this.invalidateOwnership();
                 }
                 if (!this._hooksBound || !this._notifBound || !this._loginHooksBound) tryBind();
             });
@@ -24420,6 +24421,14 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         if (!idNum) return [];
 
         const curScene = Number(appData?.scene_select ?? 0);
+        const epoch = this._placementEpoch || 0;
+        const now = Date.now();
+        if (!this._placementCache) this._placementCache = new Map();
+        const cacheKey = `${curScene}:${idNum}`;
+        const cachedPl = this._placementCache.get(cacheKey);
+        if (cachedPl && cachedPl.epoch === epoch && (now - cachedPl.ts) < 2500) {
+            return cachedPl.list;
+        }
         const mainScene = Number(uw.FarmScene?.SCENE_MAIN ?? 0);
         const isMainScene = curScene === mainScene;
         const houseWheres = new Set(['animalHouse', 'birdHouse', 'machineHouse', 'collectHouse', 'beeHouse', 'treeHaven']);
@@ -24595,6 +24604,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         } catch (e) {}
 
         placements.sort((a, b) => a.prio - b.prio);
+        this._placementCache.set(cacheKey, { epoch, ts: now, list: placements });
         return placements;
     }
 
@@ -24821,31 +24831,28 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         const gf = this._gf();
         const Config = uw.Config;
         const curScene = Number(gf?.loginModel?.AppData?.scene_select ?? -1);
+        const epoch = this._placementEpoch || 0;
         const now = Date.now();
         if (!this._enrichedMachinesMeta) this._enrichedMachinesMeta = new WeakMap();
         const cachedMeta = this._enrichedMachinesMeta.get(list);
-        if (cachedMeta && cachedMeta.scene === curScene && (now - cachedMeta.ts) < 2000) {
-            if (doSort && typeof infoModel?.sortMachine === 'function') {
-                infoModel.sortMachine(list);
-            }
+        if (cachedMeta && cachedMeta.scene === curScene && cachedMeta.epoch === epoch && (now - cachedMeta.ts) < 2000 && (!doSort || cachedMeta.sorted)) {
             return list;
         }
-        const resolved = this.resolveProducersForItem(itemCfg.id, itemCfg, { skipInfoModel: true });
-        if (!resolved || !Array.isArray(resolved.producers) || resolved.producers.length === 0) {
-            this._enrichedMachinesMeta.set(list, { scene: curScene, ts: now });
-            return list;
-        }
-
-        const existingIds = new Set(list.map(m => Number(m?.id || 0)).filter(n => n > 0));
-        for (const p of resolved.producers) {
-            if (!p || !p.id || existingIds.has(p.id)) continue;
-            const pCfg = p.cfg || Config?.Store_GetItemData?.(p.id);
-            if (pCfg) {
-                list.push(pCfg);
-                existingIds.add(p.id);
+        if (!cachedMeta || cachedMeta.scene !== curScene || cachedMeta.epoch !== epoch || (now - cachedMeta.ts) >= 2000) {
+            const resolved = this.resolveProducersForItem(itemCfg.id, itemCfg, { skipInfoModel: true, skipPlacement: true });
+            if (resolved && Array.isArray(resolved.producers) && resolved.producers.length > 0) {
+                const existingIds = new Set(list.map(m => Number(m?.id || 0)).filter(n => n > 0));
+                for (const p of resolved.producers) {
+                    if (!p || !p.id || existingIds.has(p.id)) continue;
+                    const pCfg = p.cfg || Config?.Store_GetItemData?.(p.id);
+                    if (pCfg) {
+                        list.push(pCfg);
+                        existingIds.add(p.id);
+                    }
+                }
             }
         }
-        this._enrichedMachinesMeta.set(list, { scene: curScene, ts: now });
+        this._enrichedMachinesMeta.set(list, { scene: curScene, epoch, ts: now, sorted: Boolean(doSort) });
         if (doSort && typeof infoModel?.sortMachine === 'function') {
             infoModel.sortMachine(list);
         }
@@ -24861,8 +24868,10 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         const voucherLabel = this._lang('go_to_voucher_shop_button', 'متجر القسائم');
         const shopLabel = this._lang('go_to_shop_button', 'متجر اللعبة');
         const curScene = Number(gf?.loginModel?.AppData?.scene_select ?? -1);
+        const epoch = this._placementEpoch || 0;
         const now = Date.now();
         if (!this._goToEnhancedMeta) this._goToEnhancedMeta = new WeakMap();
+        if (!this._goToEnhancedCache) this._goToEnhancedCache = new Map();
 
         for (const m of machineList) {
             const nid = Number(m?.id || 0);
@@ -24873,33 +24882,56 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 infoModel.gotoParam[nid] = params;
             }
             const meta = this._goToEnhancedMeta.get(params);
-            if (meta && meta.scene === curScene && (now - meta.ts) < 1500) {
+            if (meta && meta.scene === curScene && meta.epoch === epoch && (now - meta.ts) < 2000) {
                 continue;
             }
-            const best = this._getBestPlacement(nid, true);
-            if (best && (best.tier === 'current_map' || best.tier === 'current_house' || best.tier === 'other_map' || best.tier === 'other_house')) {
-                const targetObjId = Number(best.id || nid);
-                const navParam = best.navParam || { id: targetObjId, where: best.where, sceneId: best.sceneId, data: best.mo ? { id: targetObjId, x: best.mo.grid_x, y: best.mo.grid_y } : undefined };
+
+            let cachedEntry = this._goToEnhancedCache.get(nid);
+            if (!cachedEntry || cachedEntry.scene !== curScene || cachedEntry.epoch !== epoch || (now - cachedEntry.ts) >= 2000) {
+                const best = this._getBestPlacement(nid, true);
+                let bestFind = null;
+                if (best && (best.tier === 'current_map' || best.tier === 'current_house' || best.tier === 'other_map' || best.tier === 'other_house')) {
+                    const targetObjId = Number(best.id || nid);
+                    bestFind = {
+                        targetObjId,
+                        prio: best.prio,
+                        onCurrentFarm: Boolean(best.onCurrentFarm),
+                        navParam: best.navParam || { id: targetObjId, where: best.where, sceneId: best.sceneId, data: best.mo ? { id: targetObjId, x: best.mo.grid_x, y: best.mo.grid_y } : undefined }
+                    };
+                }
+                cachedEntry = {
+                    scene: curScene,
+                    epoch,
+                    ts: now,
+                    bestFind,
+                    hasShop: jumpType.Shop !== undefined && Boolean(uw.GameUtils?.isShopSaleItem?.(nid)),
+                    hasVoucherShop: jumpType.VoucherShop !== undefined && this._isVoucherShopItem(nid, m)
+                };
+                this._goToEnhancedCache.set(nid, cachedEntry);
+            }
+
+            const bf = cachedEntry.bestFind;
+            if (bf) {
                 const existingIdx = params.findIndex(p => p && p.type === jumpType.FindIt);
                 if (existingIdx >= 0) {
                     const ex = params[existingIdx];
-                    if (best.onCurrentFarm || Number(ex.priority) > best.prio) {
-                        ex.id = targetObjId;
-                        ex.priority = best.prio;
-                        ex.otherParam = navParam;
+                    if (bf.onCurrentFarm || Number(ex.priority) > bf.prio) {
+                        ex.id = bf.targetObjId;
+                        ex.priority = bf.prio;
+                        ex.otherParam = bf.navParam;
                         if (!ex.btnLabel) ex.btnLabel = findLabel;
                     }
                 } else {
                     params.unshift({
-                        id: targetObjId,
+                        id: bf.targetObjId,
                         type: jumpType.FindIt,
                         btnLabel: findLabel,
-                        priority: best.prio,
-                        otherParam: navParam
+                        priority: bf.prio,
+                        otherParam: bf.navParam
                     });
                 }
             }
-            if (jumpType.Shop !== undefined && !params.some(p => p && p.type === jumpType.Shop) && uw.GameUtils?.isShopSaleItem?.(nid)) {
+            if (cachedEntry.hasShop && !params.some(p => p && p.type === jumpType.Shop)) {
                 params.push({
                     id: nid,
                     type: jumpType.Shop,
@@ -24907,7 +24939,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     priority: 50
                 });
             }
-            if (jumpType.VoucherShop !== undefined && !params.some(p => p && p.type === jumpType.VoucherShop) && this._isVoucherShopItem(nid, m)) {
+            if (cachedEntry.hasVoucherShop && !params.some(p => p && p.type === jumpType.VoucherShop)) {
                 params.push({
                     id: nid,
                     type: jumpType.VoucherShop,
@@ -24916,7 +24948,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 });
             }
             params.sort((a, b) => (Number(a?.priority) || 9999) - (Number(b?.priority) || 9999));
-            this._goToEnhancedMeta.set(params, { scene: curScene, ts: now });
+            this._goToEnhancedMeta.set(params, { scene: curScene, epoch, ts: now });
         }
     }
 
@@ -28850,7 +28882,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (cfg) {
                 const isCraft = Boolean(uw.CraftUtils?.canBeCraft?.(cfg));
                 let prodCfg = null;
-                const resolved = uw.SF?.ownershipFinder?.resolveProducersForItem?.(idNum, cfg);
+                const resolved = uw.SF?.ownershipFinder?.resolveProducersForItem?.(idNum, cfg, { skipPlacement: true });
                 if (resolved?.producers?.length > 0 && resolved.producers[0]?.cfg) {
                     prodCfg = resolved.producers[0].cfg;
                 }
@@ -29021,11 +29053,20 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const idNum = Number(itemId) || 0;
         if (!idNum) return [];
 
+        const finder = uw.SF?.ownershipFinder;
         const cfg = Config?.Store_GetItemData?.(idNum) || null;
         const infoModel = gf?.infoModel || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.Info);
         const jumpType = uw.InfoGoToType || {};
         const lm = gf?.loginModel;
         const curScene = Number(lm?.AppData?.scene_select ?? 0);
+        const epoch = finder?._placementEpoch || 0;
+        const now = Date.now();
+        if (!this._matSourcesListCache) this._matSourcesListCache = new Map();
+        const cacheKey = `${curScene}:${idNum}`;
+        const cachedList = this._matSourcesListCache.get(cacheKey);
+        if (cachedList && cachedList.epoch === epoch && (now - cachedList.ts) < 2000) {
+            return cachedList.options;
+        }
         const resolvedName = itemName || this._getItemName(idNum);
 
         const options = [];
@@ -29037,8 +29078,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         };
 
         try {
-            const finder = uw.SF?.ownershipFinder;
-            const resolved = finder?.resolveProducersForItem?.(idNum, cfg);
+            const resolved = finder?.resolveProducersForItem?.(idNum, cfg, { skipInfoModel: true });
 
             // 1. Direct craftable items (Kitchen / Workshop / BeautyShop / etc.)
             if (cfg && uw.CraftUtils?.canBeCraft?.(cfg) && typeof uw.CraftUtils?.craftHandler === 'function') {
@@ -29361,6 +29401,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         } catch (e) {}
 
         options.sort((a, b) => (a.priority - b.priority));
+        this._matSourcesListCache.set(cacheKey, { epoch, ts: now, options });
         return options;
     }
 
@@ -37025,10 +37066,13 @@ SF.ZeroGasModule = class ZeroGasModule {
         this.isActive = true;
 
         const fnStr = function() {
-            let zeroGasTries = 0;
-            let netUtilsTries = 0;
+            let bootTries = 0;
+            let netUtilsHooked = false;
+            let zeroGasHooked = false;
             const initZeroGas = function() {
+                if (zeroGasHooked) return true;
                 if (window.GF && window.GF.loginModel && window.GF.loginModel.AppData && window.TreasureType) {
+                    zeroGasHooked = true;
                     
                     // Helper: robust OP type check (handles 'op', 'OP', TreasureType.OP, TreasureType.op)
                     const isOpType = function(type) {
@@ -37072,82 +37116,116 @@ SF.ZeroGasModule = class ZeroGasModule {
                     } catch(e) {}
 
                     console.log('[SF-ZeroGas] Hooked OP verification & locked AppData.op successfully!');
-                } else if (++zeroGasTries < 15) {
-                    setTimeout(initZeroGas, 2000);
+                    return true;
                 }
+                return false;
+            };
+
+            // Only strip automation/OP flags from direct production/harvest actions;
+            // NEVER delete required fields from house state update commands (fixes "update house item state failed").
+            const stripPayloadActions = new Set([
+                'collect_product.save_data',
+                'feed_object.save_data',
+                'refill_object.save_data',
+                'add_plant.save_data',
+                'plant_seeds.save_data',
+                'harvest_plants.save_data',
+                'water_tree.save_data',
+                'doublefertilize.save_data',
+                'fertilize.save_data',
+                'doubleplantfertilizer.save_data',
+                'multi_fertilize.save_data',
+                'multi_doubleFertilize.save_data',
+                'pollinate.save_data',
+                'pollinate_beehouse.save_data',
+                'collect_working.collect_working',
+                'drier_machine.save_data',
+                'drier_machine_batch.save_data'
+            ]);
+            const forbiddenKeys = [
+                'op_cost', 'useOp', 'automatic', 'isAuto',
+                'automation', 'auto', 'gas', 'is_auto', 'automate', 'is_automatic'
+            ];
+
+            const sanitizeNetCall = function(action, payload) {
+                try {
+                    // Layer 1: Block toggle_automation & toggle_automation_house from reaching server
+                    if (action === 'toggle_automation.save_data' || action === 'toggle_automation_house.save_data') {
+                        console.log(`[SF-ZeroGas] Blocked ${action} → server never knows auto-run is ON`);
+                        return false;
+                    }
+
+                    // Layer 1.5: Aggressively block ALL non-.save_data tracking, error reporting, and telemetry!
+                    if (!(action && action.endsWith('.save_data'))) {
+                        const actLow = (action || '').toLowerCase();
+                        if (actLow.match(/\b(log|track|analytic|report|metrics|adjust\.com|appsflyer|sentry|datadog|telemetry|pixel|bugsnag|error|debug|monitor|detect|cheat|ban|suspicious)\b/) &&
+                            !actLow.includes('login') && !actLow.includes('dialog')) {
+                            console.log(`[SF-ZeroGas] 🛑 BLOCKED TELEMETRY: ${action}`);
+                            return false;
+                        }
+                    }
+
+                    if (payload && typeof payload === 'object' && action) {
+                        // Layer 2a: Normalize House collect commands to manual (preserves required field without OP; keeps setAuto/set_auto intact)
+                        if (action === 'collect_beehouse.save_data') {
+                            payload.automatic = false;
+                        } else if (action === 'collect_harvest_house.collect_harvest_house') {
+                            payload.auto = 0;
+                        } else if (action === 'Building/TreeHaven.save_data' && payload.action === 'collect') {
+                            payload.automatic = 0;
+                        } else if (action === 'multi_collect_building.save_data' && payload.action === 'collect') {
+                            payload.auto = 0;
+                        } else if (stripPayloadActions.has(action)) {
+                            // Layer 2b: Strip automation flags ONLY from targeted direct production payloads
+                            for (let i = 0; i < forbiddenKeys.length; i++) {
+                                const k = forbiddenKeys[i];
+                                if (Object.prototype.hasOwnProperty.call(payload, k)) {
+                                    delete payload[k];
+                                }
+                            }
+                        }
+                    }
+                } catch(e) {}
+                return true;
             };
 
             const initNetUtils = function() {
-                if (window.NetUtils && window.NetUtils.enqueue) {
-                    const orig_enqueue = window.NetUtils.enqueue;
-                    // Only strip automation/OP flags from direct production/harvest actions;
-                    // NEVER strip fields from house/shop state update commands (fixes "update house item state failed").
-                    const stripPayloadActions = new Set([
-                        'collect_product.save_data',
-                        'collect_beehouse.save_data',
-                        'feed_object.save_data',
-                        'refill_object.save_data',
-                        'add_plant.save_data',
-                        'plant_seeds.save_data',
-                        'harvest_plants.save_data',
-                        'water_tree.save_data',
-                        'doublefertilize.save_data',
-                        'fertilize.save_data',
-                        'doubleplantfertilizer.save_data',
-                        'multi_fertilize.save_data',
-                        'multi_doubleFertilize.save_data',
-                        'pollinate.save_data',
-                        'pollinate_beehouse.save_data',
-                        'collect_working.collect_working',
-                        'drier_machine.save_data',
-                        'drier_machine_batch.save_data'
-                    ]);
-                    window.NetUtils.enqueue = function(action, payload) {
-                        try {
-                            // Layer 1: Block toggle_automation & toggle_automation_house from reaching server
-                            // (client-side state is already set before this call; prevents malformed house toggle packets)
-                            if (action === 'toggle_automation.save_data' || action === 'toggle_automation_house.save_data') {
-                                console.log(`[SF-ZeroGas] Blocked ${action} → server never knows auto-run is ON`);
-                                return;
-                            }
-                            
-                            // CRITICAL: Allow .save_data commands through — these are essential 
-                            // for game state persistence (crop planting, harvesting, saves, etc.)
-                            if (action && action.endsWith('.save_data')) {
-                                // Let it pass through to original enqueue
-                            } else {
-                                // Layer 1.5: Aggressively block ALL tracking, error reporting, and telemetry!
-                                const actLow = (action || '').toLowerCase();
-                                if (actLow.match(/(log|track|analytic|report|metrics|adjust\.com|appsflyer|sentry|datadog|telemetry|pixel|bugsnag|error|debug|monitor|detect|cheat|ban|suspicious)/) && 
-                                    !actLow.includes('login') && !actLow.includes('dialog')) {
-                                    console.log(`[SF-ZeroGas] 🛑 BLOCKED TELEMETRY: ${action}`);
-                                    return;
-                                }
-                            }
+                if (window.NetUtils && typeof window.NetUtils.enqueue === 'function') {
+                    if (!window.NetUtils.enqueue.__sfZeroGasHooked) {
+                        const orig_enqueue = window.NetUtils.enqueue;
+                        const wrappedEnqueue = function(action, payload) {
+                            if (!sanitizeNetCall(action, payload)) return;
+                            return orig_enqueue.apply(this, arguments);
+                        };
+                        wrappedEnqueue.__sfZeroGasHooked = true;
+                        window.NetUtils.enqueue = wrappedEnqueue;
+                        console.log('[SF-ZeroGas] Hooked NetUtils successfully!');
+                    }
+                    if (window.NetUtils.netManager && typeof window.NetUtils.netManager.enqueue === 'function' && !window.NetUtils.netManager.enqueue.__sfZeroGasHooked) {
+                        const orig_mgr_enqueue = window.NetUtils.netManager.enqueue;
+                        const wrappedMgrEnqueue = function(action, payload) {
+                            if (!sanitizeNetCall(action, payload)) return;
+                            return orig_mgr_enqueue.apply(this, arguments);
+                        };
+                        wrappedMgrEnqueue.__sfZeroGasHooked = true;
+                        window.NetUtils.netManager.enqueue = wrappedMgrEnqueue;
+                    }
+                    netUtilsHooked = true;
+                    return true;
+                }
+                return false;
+            };
 
-                            // Layer 2: Strip automation flags ONLY from targeted direct production payloads
-                            if (payload && action && stripPayloadActions.has(action)) {
-                                const forbiddenKeys = [
-                                    'op_cost', 'useOp', 'automatic', 'isAuto', 
-                                    'automation', 'auto', 'gas', 'is_auto', 'automate', 'is_automatic'
-                                ];
-                                forbiddenKeys.forEach(k => {
-                                    if (payload.hasOwnProperty(k)) {
-                                        delete payload[k];
-                                    }
-                                });
-                            }
-                        } catch(e) {}
-                        return orig_enqueue.apply(this, arguments);
-                    };
-                    console.log('[SF-ZeroGas] Hooked NetUtils successfully!');
-                } else if (++netUtilsTries < 15) {
-                    setTimeout(initNetUtils, 2000);
+            // Install NetUtils hook BEFORE enabling AppData.op spoof so zero house packets escape unhooked
+            const bootstrap = function() {
+                const netReady = initNetUtils();
+                const gasReady = netReady ? initZeroGas() : false;
+                if ((!netReady || !gasReady) && ++bootTries < 300) {
+                    setTimeout(bootstrap, 100);
                 }
             };
 
-            setTimeout(initZeroGas, 3000);
-            setTimeout(initNetUtils, 3500);
+            bootstrap();
         };
 
         const tryInject = () => {
