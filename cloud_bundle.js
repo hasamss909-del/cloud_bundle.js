@@ -28618,6 +28618,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._pendingOps = new Map();
         this._serverStartTimes = new Map();
         this._collectCooldown = new Map();
+        this._safeCollectAt = new Map();
+        this._pendingCollects = new Map();
 
         this._storageLoaded = false;
         this._loadedUid = null;
@@ -30342,10 +30344,39 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (!proto || typeof proto[name] !== 'function' || proto[name].__sfPsEntityHooked) return;
             const orig = proto[name];
             const wrapped = function() {
+                let snap = null;
+                if (name === 'onProductComplete' && !self._internalAction && this && !this.isDestroyed) {
+                    const key = self._moToKey.get(this) || self._getMoKey(this);
+                    if (key && self.schedules[key]?.running) {
+                        const prevP = typeof this.getProducts === 'function'
+                            ? Number(this.getProducts()) || 0
+                            : (Array.isArray(this.products) ? this.products.length : (Number(this.products) || 0));
+                        snap = {
+                            key,
+                            prevP,
+                            prevStart: Math.max(Number(this.start_time || 0), Number(self._serverStartTimes?.get(key) || 0)),
+                            prevCollTime: Number(this._collTime || 0),
+                            collectIn: Number(this.collect_in || 0)
+                        };
+                    }
+                }
                 const res = orig.apply(this, arguments);
                 if (!self._internalAction && this && !this.isDestroyed) {
-                    const key = self._moToKey.get(this) || self._getMoKey(this);
-                    if (self.schedules[key]?.running) {
+                    const key = snap?.key || self._moToKey.get(this) || self._getMoKey(this);
+                    if (key && self.schedules[key]?.running) {
+                        if (snap && snap.prevStart > 0 && snap.collectIn > 0) {
+                            const newP = typeof this.getProducts === 'function'
+                                ? Number(this.getProducts()) || 0
+                                : (Array.isArray(this.products) ? this.products.length : (Number(this.products) || 0));
+                            if (newP > snap.prevP) {
+                                if (!self._safeCollectAt) self._safeCollectAt = new Map();
+                                self._safeCollectAt.set(key, snap.prevStart + snap.prevCollTime + (newP - snap.prevP) * snap.collectIn + 2.5);
+                            }
+                            if (Number(this.start_time || 0) > 0) {
+                                if (!self._serverStartTimes) self._serverStartTimes = new Map();
+                                self._serverStartTimes.set(key, Number(this.start_time));
+                            }
+                        }
                         self._triggerKeyDebounced(key, 80);
                     }
                 }
@@ -30353,39 +30384,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             };
             wrapped.__sfPsEntityHooked = true;
             proto[name] = wrapped;
-        };
-
-        const wrapCheckProducts = (proto) => {
-            if (!proto || typeof proto.checkProducts !== 'function' || proto.checkProducts.__sfPsCheckHooked) return;
-            const origCheck = proto.checkProducts;
-            const wrappedCheck = function() {
-                try {
-                    const key = self._moToKey.get(this) || self._getMoKey(this);
-                    if (key && self.schedules[key]?.running) {
-                        const maxProd = Number(this.max_products || 3);
-                        const curProd = typeof this.getProducts === 'function'
-                            ? Number(this.getProducts()) || 0
-                            : (Array.isArray(this.products) ? this.products.length : (Number(this.products) || 0));
-                        if (curProd < maxProd) {
-                            if (self._isPendingServerOp(key)) {
-                                self._armItemTimer(key, 500);
-                                return;
-                            }
-                            const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-                            const srvSt = Math.max(Number(this.start_time || 0), Number(self._serverStartTimes?.get(key) || 0));
-                            const collectIn = Number(this.collect_in || 0);
-                            if (srvSt > 0 && collectIn > 0 && stNow < srvSt + collectIn + 3) {
-                                const waitMs = Math.max(500, ((srvSt + collectIn + 3.2) - stNow) * 1000);
-                                self._armItemTimer(key, waitMs);
-                                return;
-                            }
-                        }
-                    }
-                } catch (e) {}
-                return origCheck.apply(this, arguments);
-            };
-            wrappedCheck.__sfPsCheckHooked = true;
-            proto.checkProducts = wrappedCheck;
         };
 
         const wrapAutoCheck = (proto) => {
@@ -30406,16 +30404,39 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
         if (machineCls?.prototype) {
-            wrapCheckProducts(machineCls.prototype);
             wrapAutoCheck(machineCls.prototype);
             ['onProduction', 'onProductComplete', 'collect', 'refill', 'update'].forEach(m => hookMethod(machineCls.prototype, m));
         }
         const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
         if (animalCls?.prototype) {
-            wrapCheckProducts(animalCls.prototype);
             wrapAutoCheck(animalCls.prototype);
             ['onProduction', 'onProductComplete', 'collect', 'feed', 'update'].forEach(m => hookMethod(animalCls.prototype, m));
         }
+    }
+
+    _applyConfirmedCollect(key, count = 1) {
+        const sched = this.schedules[key];
+        const item = this.itemsByKey.get(key);
+        const pending = Number(this._pendingCollects?.get(key) || 0);
+        if (!sched || !sched.running || !item || pending <= 0) return false;
+
+        const applied = Math.min(pending, Math.max(1, Number(count) || 1));
+        const remPending = pending - applied;
+        if (remPending > 0) this._pendingCollects.set(key, remPending);
+        else this._pendingCollects.delete(key);
+
+        sched.done += applied;
+        if (Array.isArray(sched.queue) && sched.queue[0]) {
+            sched.queue[0].done = sched.done;
+        }
+        if (sched.target > 0 && sched.done >= sched.target) {
+            this._completeSchedule(key, item, sched);
+            return true;
+        }
+        this._save();
+        this._syncBadgeForKey(key);
+        this._updateRowDom(key);
+        return false;
     }
 
     _onMessageCenterDealMsg(msgVo) {
@@ -30432,6 +30453,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         if (type === 'HTTP_FAIL') {
             if (this._pendingOps) this._pendingOps.clear();
+            if (this._pendingCollects) this._pendingCollects.clear();
             if (uw.NetUtils?.netManager?.topBatch?.state === 4) {
                 const activeKeys = Object.keys(this.schedules).filter(k => this.schedules[k]?.running);
                 for (const k of activeKeys) {
@@ -30452,9 +30474,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const activeKeys = Object.keys(this.schedules).filter(k => this.schedules[k]?.running);
         if (activeKeys.length === 0) return;
 
-        const queueMethods = (url.includes('execute_batch') && Array.isArray(sent?.queue))
-            ? sent.queue.map(q => String(q?.method || ''))
+        const queueItems = (url.includes('execute_batch') && Array.isArray(sent?.queue))
+            ? sent.queue
             : [];
+        const queueMethods = queueItems.map(q => String(q?.method || ''));
 
         const isStructure = url.includes('load_farm') || url.includes('retrieve_data') ||
             url.includes('add_object') || url.includes('move_object') || url.includes('remove_object') ||
@@ -30466,43 +30489,68 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
 
         const updates = Array.isArray(data?.objects_to_update) ? data.objects_to_update : [];
+        const handledKeys = new Set();
+        const collectHandledKeys = new Set();
+        const failedKeys = new Set();
         if (updates.length > 0 && uw.GameGridData?.getMOByUniqueId) {
             if (!this._serverStartTimes) this._serverStartTimes = new Map();
-            let matchedAny = false;
+            if (!this._safeCollectAt) this._safeCollectAt = new Map();
             for (const upd of updates) {
                 if (!upd?.unique_id) continue;
                 const mo = uw.GameGridData.getMOByUniqueId(upd.unique_id);
                 if (mo && !mo.isDestroyed) {
                     const key = this._moToKey.get(mo) || this._getMoKey(mo);
                     this._clearPendingServerOp(key);
-                    if (upd.error && String(upd.error).includes('not products')) {
-                        const m = String(upd.error).match(/start time:\s*(\d+),\s*products:\s*(\d+),\s*raw materials:\s*(\d+)/i);
-                        if (m) {
-                            const srvSt = Number(m[1] || 0);
-                            const srvProd = Number(m[2] || 0);
-                            const srvRaw = Number(m[3] || 0);
-                            this._serverStartTimes.set(key, srvSt);
-                            try {
-                                mo.start_time = srvSt;
-                                if (!Array.isArray(mo.products)) mo.products = srvProd;
-                                if (!Array.isArray(mo.raw_materials)) mo.raw_materials = srvRaw;
-                                mo.stopTimer?.();
-                                if (srvSt > 0) mo.startTimer?.();
-                                mo.updateStage?.();
-                            } catch (e) {}
-                        }
-                        if (this._collectCooldown) this._collectCooldown.delete(key);
-                        if (this.schedules[key]?.running) {
-                            matchedAny = true;
-                            const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-                            const srvSt = Number(this._serverStartTimes.get(key) || mo.start_time || 0);
-                            const collectIn = Number(mo.collect_in || 0);
-                            const waitMs = (srvSt > 0 && collectIn > 0)
-                                ? Math.max(800, ((srvSt + collectIn + 3.2) - stNow) * 1000)
-                                : 1500;
-                            this._armItemTimer(key, waitMs);
+                    handledKeys.add(key);
+                    if (upd.error) {
+                        failedKeys.add(key);
+                        this._pendingCollects?.delete(key);
+                        if (String(upd.error).includes('not products')) {
+                            const m = String(upd.error).match(/start time:\s*(\d+),\s*products:\s*(\d+),\s*raw materials:\s*(\d+)/i);
+                            if (m) {
+                                const srvSt = Number(m[1] || 0);
+                                const srvProd = Number(m[2] || 0);
+                                const srvRaw = Number(m[3] || 0);
+                                this._serverStartTimes.set(key, srvSt);
+                                try {
+                                    mo.start_time = srvSt;
+                                    mo._collTime = 0;
+                                    if (!Array.isArray(mo.products)) mo.products = srvProd;
+                                    if (!Array.isArray(mo.raw_materials)) mo.raw_materials = srvRaw;
+                                    mo.stopTimer?.();
+                                    if (srvSt > 0) mo.startTimer?.();
+                                    mo.updateStage?.();
+                                } catch (e) {}
+                            }
+                            if (this._collectCooldown) this._collectCooldown.delete(key);
+                            if (this.schedules[key]?.running) {
+                                const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                                const srvSt = Number(this._serverStartTimes.get(key) || mo.start_time || 0);
+                                const collectIn = Number(mo.collect_in || 0);
+                                if (srvSt > 0 && collectIn > 0) {
+                                    this._safeCollectAt.set(key, srvSt + collectIn + 2.8);
+                                }
+                                const waitMs = (srvSt > 0 && collectIn > 0)
+                                    ? Math.max(800, ((srvSt + collectIn + 3) - stNow) * 1000)
+                                    : 1500;
+                                this._armItemTimer(key, waitMs);
+                            }
+                        } else if (this.schedules[key]) {
+                            this.schedules[key].error = String(upd.error);
+                            this._syncBadgeForKey(key);
+                            this._updateRowDom(key);
                         }
                         continue;
+                    }
+                    const hasCollectInPacket = url.includes('collect_product') ||
+                        queueItems.some(q => String(q?.method || '').includes('collect_product') && (
+                            Number(q?.data?.unique_id) === Number(upd.unique_id) ||
+                            (mo?.map_unique_id !== undefined && Number(q?.data?.unique_id) === Number(mo.map_unique_id)) ||
+                            (q?.data?.id !== undefined && Number(q.data.id) === Number(this.schedules[key]?.id) && Number(q.data.x) === Number(this.schedules[key]?.x) && Number(q.data.y) === Number(this.schedules[key]?.y))
+                        ));
+                    if (hasCollectInPacket && this._pendingCollects?.get(key) > 0) {
+                        collectHandledKeys.add(key);
+                        this._applyConfirmedCollect(key, 1);
                     }
                     if (upd.start_time !== undefined) {
                         const srvSt = Number(upd.start_time || 0);
@@ -30517,40 +30565,48 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     }
                     if (this._collectCooldown) this._collectCooldown.delete(key);
                     if (this.schedules[key]?.running) {
-                        matchedAny = true;
                         this._triggerKeyDebounced(key, 60);
                     }
                 }
             }
-            if (matchedAny) return;
         }
 
-        // Direct packet match for collect_product / refill_object / feed_object / save_selected_material / save_selected_product when objects_to_update is omitted
+        // Direct packet match for collect_product / refill_object / feed_object / save_selected_material / save_selected_product when objects_to_update omits an entry
         const isProdPacket = url.includes('collect_product') || url.includes('refill_object') || url.includes('feed_object') || url.includes('save_selected_material') || url.includes('save_selected_product') ||
             queueMethods.some(m => m.includes('collect_product') || m.includes('refill_object') || m.includes('feed_object') || m.includes('save_selected_material') || m.includes('save_selected_product'));
         if (isProdPacket) {
-            const sentList = (url.includes('execute_batch') && Array.isArray(sent?.queue))
-                ? sent.queue.map(q => q?.data || q?.params || q)
-                : [sent];
-            let matchedPacket = false;
-            for (const sp of sentList) {
+            const sentList = queueItems.length > 0
+                ? queueItems.map(q => ({ method: String(q?.method || ''), data: q?.data || q?.params || q }))
+                : [{ method: url, data: sent }];
+            for (const entry of sentList) {
+                const sp = entry.data;
                 if (!sp || typeof sp !== 'object') continue;
                 for (const k of activeKeys) {
+                    if (failedKeys.has(k)) continue;
                     const s = this.schedules[k];
                     if (!s) continue;
+                    const mo = this._keyToMo.get(k);
+                    const sameUid = sp.unique_id !== undefined && mo?.map_unique_id !== undefined && Number(sp.unique_id) === Number(mo.map_unique_id);
                     const sameId = sp.id !== undefined && Number(sp.id) === Number(s.id);
                     const sameXY = sp.x !== undefined && sp.y !== undefined && Number(sp.x) === Number(s.x) && Number(sp.y) === Number(s.y);
-                    if (sameId && sameXY) {
+                    if (sameUid || (sameId && sameXY)) {
                         this._clearPendingServerOp(k);
-                        matchedPacket = true;
-                        this._triggerKeyDebounced(k, 60);
+                        if (entry.method.includes('collect_product') && !collectHandledKeys.has(k) && this._pendingCollects?.get(k) > 0) {
+                            collectHandledKeys.add(k);
+                            this._applyConfirmedCollect(k, 1);
+                        }
+                        if (!handledKeys.has(k)) {
+                            handledKeys.add(k);
+                            if (this.schedules[k]?.running) {
+                                this._triggerKeyDebounced(k, 60);
+                            }
+                        }
                     }
                 }
             }
-            if (matchedPacket) return;
         }
 
-        // If storage gained items (e.g. crop harvest, barn collect, gift box), retry items waiting on missing materials
+        // If storage gained items (e.g. crop harvest, barn collect, gift box, scheduled production), wake items waiting on missing materials
         const hasMissing = activeKeys.some(k => this.schedules[k]?.missingItemId);
         if (hasMissing) {
             const isStorageEvent = url.includes('harvest') || url.includes('collect') || url.includes('use_gift') || url.includes('buy_item') ||
@@ -30576,6 +30632,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._keyToMo.clear();
         this._moToKey = new WeakMap();
         if (this._pendingOps) this._pendingOps.clear();
+        if (this._pendingCollects) this._pendingCollects.clear();
+        if (this._safeCollectAt) this._safeCollectAt.clear();
     }
 
     _onEntityStored(mo) {
@@ -31726,6 +31784,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (queue.length === 0) return;
         const head = queue[0];
 
+        this._pendingOps?.delete(key);
+        this._pendingCollects?.delete(key);
+        this._safeCollectAt?.delete(key);
         this.schedules[key] = {
             key,
             sceneId: item.sceneId,
@@ -31764,6 +31825,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             this.schedules[key].error = null;
             this.schedules[key].missingItemId = null;
         }
+        this._pendingOps?.delete(key);
+        this._pendingCollects?.delete(key);
+        this._safeCollectAt?.delete(key);
         this._save();
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
@@ -31775,7 +31839,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         for (const item of this.items) {
             const s = this.schedules[item.key];
             if (!s) continue;
-            if (!s.running && Number(s.target) > 0) {
+            if (!s.running && (Number(s.target) >= 0 || (Array.isArray(s.queue) && s.queue.length > 0))) {
                 s.done = 0;
                 s.running = true;
                 s.error = null;
@@ -31796,6 +31860,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._itemTimers.clear();
         for (const t of this._debounceTimers.values()) clearTimeout(t);
         this._debounceTimers.clear();
+        this._pendingOps?.clear();
+        this._pendingCollects?.clear();
+        this._safeCollectAt?.clear();
         for (const k of Object.keys(this.schedules)) {
             this.schedules[k].running = false;
             this.schedules[k].error = null;
@@ -31848,17 +31915,23 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const nm = nu.netManager;
         if (nm?.topBatch?.state === 4) return;
         if (!nm?.curBatch || nm.curBatch.cmdLen > 0) {
-            nu.flush();
+            nu.flush(() => {});
         }
     }
 
-    _syncLiveServerCoords(mo) {
+    _syncLiveServerCoords(mo, sched = null) {
         const sd = mo?.serverData;
         if (!sd || !mo.parent || mo.waiting_to_process) return;
         const gx = Number(mo.grid_x);
         const gy = Number(mo.grid_y);
-        if (Number.isFinite(gx)) sd.x = gx;
-        if (Number.isFinite(gy)) sd.y = gy;
+        if (Number.isFinite(gx)) {
+            sd.x = gx;
+            if (sched) sched.x = gx;
+        }
+        if (Number.isFinite(gy)) {
+            sd.y = gy;
+            if (sched) sched.y = gy;
+        }
     }
 
     _isPendingServerOp(key) {
@@ -31911,7 +31984,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             return;
         }
 
-        const mo = this._getExactMO(key);
+        let mo = this._getExactMO(key);
+        if (!mo) {
+            this._syncItems();
+            mo = this._getExactMO(key);
+        }
         if (!mo || (typeof mo.is_under_construction === 'function' && mo.is_under_construction())) return;
         if (!mo.usable || mo.waiting_to_process) {
             this._armItemTimer(key, 600);
@@ -31922,40 +31999,46 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         try {
             if (!this._serverStartTimes) this._serverStartTimes = new Map();
             if (!this._collectCooldown) this._collectCooldown = new Map();
-            const SAFE_SERVER_SKEW = 3;
+            if (!this._safeCollectAt) this._safeCollectAt = new Map();
+            if (!this._pendingCollects) this._pendingCollects = new Map();
+
             const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-            const rawPCount = typeof mo.getProducts === 'function'
+            const prevP = typeof mo.getProducts === 'function'
                 ? Number(mo.getProducts()) || 0
                 : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
-            const srvSt = Math.max(Number(mo.start_time || 0), Number(this._serverStartTimes.get(key) || 0));
+            const prevStart = Math.max(Number(mo.start_time || 0), Number(this._serverStartTimes.get(key) || 0));
+            const prevCollTime = Number(mo._collTime || 0);
             const collectIn = Number(mo.collect_in || 0);
-            const withinSkew = srvSt > 0 && collectIn > 0 && stNow < srvSt + collectIn + SAFE_SERVER_SKEW;
 
-            // Prevent premature client-side checkProducts promotion ahead of PHP server time() (fixes "not products")
-            if (rawPCount === 0 && withinSkew) {
-                const waitSec = Math.max(0.8, (srvSt + collectIn + SAFE_SERVER_SKEW + 0.2) - stNow);
-                this._armItemTimer(key, waitSec * 1000);
-                return;
-            }
-
-            if (!withinSkew && typeof mo.checkProducts === 'function') {
+            if (typeof mo.checkProducts === 'function') {
                 try { mo.checkProducts(); } catch (e) {}
             }
 
             const pCount = typeof mo.getProducts === 'function'
                 ? Number(mo.getProducts()) || 0
                 : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
+            if (pCount > prevP && prevStart > 0 && collectIn > 0) {
+                this._safeCollectAt.set(key, prevStart + prevCollTime + (pCount - prevP) * collectIn + 2.5);
+            }
             const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (pCount > 0);
 
-            // Phase A: Collect ready product(s) from this exact MO
+            // Phase A: Collect ready product(s) from this exact MO (guard newly promoted items for +2.5s server skew)
             if (pCount > 0 && canCollect) {
+                const safeAt = Number(this._safeCollectAt.get(key) || 0);
+                if (safeAt > stNow && (safeAt - stNow) <= 6) {
+                    this._armItemTimer(key, Math.max(300, (safeAt + 0.15 - stNow) * 1000));
+                    return;
+                }
+                this._safeCollectAt.delete(key);
+
                 if (Date.now() < (this._collectCooldown.get(key) || 0)) {
                     this._armItemTimer(key, 600);
                     return;
                 }
                 this._collectCooldown.set(key, Date.now() + 2500);
                 this._markPendingServerOp(key, 8000);
-                this._syncLiveServerCoords(mo);
+                this._syncLiveServerCoords(mo, sched);
+                this._pendingCollects.set(key, (this._pendingCollects.get(key) || 0) + 1);
                 const gc = uw.GF?.gameController;
                 if (gc && typeof gc._collectMapObject === 'function') {
                     gc._collectMapObject(mo);
@@ -31965,30 +32048,25 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const nextSt = Number(mo.start_time || 0);
                 this._serverStartTimes.set(key, nextSt > 0 ? Math.max(stNow, nextSt) : 0);
                 this._flushNetSafe(uw);
-
-                sched.done++;
-                if (Array.isArray(sched.queue) && sched.queue[0]) {
-                    sched.queue[0].done = sched.done;
-                }
-                if (sched.target > 0 && sched.done >= sched.target) {
-                    this._completeSchedule(key, item, sched);
-                    return;
-                }
-                this._save();
-                this._syncBadgeForKey(key);
-                this._updateRowDom(key);
-                this._armItemTimer(key, 600);
+                this._armItemTimer(key, 2600);
                 return;
             }
 
-            // Phase B: Wait for in-progress production
-            const rem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
-            if (mo.is_working || rem > 0) {
-                this._armItemTimer(key, (Math.max(1, rem) + 2.2) * 1000);
+            // Phase B: Wait for in-progress production (account for _collTime after mid-cycle collect)
+            const rawRem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
+            const curCollTime = Number(mo._collTime || 0);
+            const effRem = Math.max(
+                rawRem,
+                (mo.is_working && Number(mo.start_time || 0) > 0 && Number(mo.collect_in || 0) > 0)
+                    ? Math.max(0, Number(mo.start_time) + curCollTime + Number(mo.collect_in) - stNow)
+                    : 0
+            );
+            if (mo.is_working || effRem > 0) {
+                this._armItemTimer(key, (Math.max(1, effRem) + 2.5) * 1000);
                 return;
             }
 
-            // Phase C: Start production if raw materials already loaded (never overwrite active start_time)
+            // Phase C: Start production if raw materials already loaded (never overwrite a future server start_time)
             const isMachine = item.type === 'Machine';
             const isPoll = !isMachine && Boolean(uw.PollinizerManager?.instance?.isPollAnimal?.(mo));
             const hasRaw = isMachine
@@ -31996,10 +32074,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 : (!isPoll && (typeof mo.getRawMaterials === 'function' ? mo.getRawMaterials() > 0 : false));
 
             const maxProd = Number(mo.max_products || 3);
-            if (hasRaw && pCount < maxProd && !mo.is_working && !(Number(mo.start_time || 0) > 0) && typeof mo.produce === 'function') {
+            if (hasRaw && pCount < maxProd && !mo.is_working && !(Number(mo.start_time || 0) > stNow) && typeof mo.produce === 'function') {
                 mo.produce();
+                const startedAt = Number(mo.start_time || 0);
+                if (startedAt > 0) this._serverStartTimes.set(key, Math.max(stNow, startedAt));
                 const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 2;
-                this._armItemTimer(key, (nextRem + 2.2) * 1000);
+                this._armItemTimer(key, (nextRem + 2.5) * 1000);
                 return;
             }
 
@@ -32042,9 +32122,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const targetIdx = Math.max(0, Number(sched.productIndex) || 0);
         const rawSel = mo.selected_raw_material ?? sd.selected_raw_material;
         const hasValidSel = rawSel !== undefined && rawSel !== null && rawSel !== '' && Number.isFinite(Number(rawSel));
-        this._syncLiveServerCoords(mo);
+        const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
+        const hasSelectableMat = isMulti || (typeof mo.getRawMaterialCount === 'function'
+            ? mo.getRawMaterialCount() > 1
+            : (Array.isArray(mo.raw_material?.[0]) && mo.raw_material[0].length > 1));
+        this._syncLiveServerCoords(mo, sched);
 
-        if (!hasValidSel || parseInt(rawSel, 10) !== targetIdx) {
+        if (hasSelectableMat && (!hasValidSel || parseInt(rawSel, 10) !== targetIdx)) {
             if (typeof mo.setRawMaterial === 'function') mo.setRawMaterial(targetIdx);
             mo.selected_raw_material = targetIdx;
             sd.selected_raw_material = targetIdx;
@@ -32062,7 +32146,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
 
         const slotCount = Array.isArray(mo.raw_material) ? mo.raw_material.length : 1;
-        const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
         const slotsToFill = [];
 
         for (let slotNum = 1; slotNum <= slotCount; slotNum++) {
@@ -32076,6 +32159,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         if (slotsToFill.length === 0) {
             this._flushNetSafe(uw);
+            if (typeof mo.hasEnoughRawMaterials === 'function' && mo.hasEnoughRawMaterials() && !mo.is_working && typeof mo.produce === 'function') {
+                mo.produce();
+            }
+            const waitRem = typeof mo.nextProductTime === 'function' ? (Number(mo.nextProductTime()) || 0) : 0;
+            this._armItemTimer(key, waitRem > 0 ? (waitRem + 2.5) * 1000 : 1200);
             return;
         }
 
@@ -32110,15 +32198,16 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 }
             }
             const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+            const curSt = Number(mo.start_time || 0);
             if (!this._serverStartTimes) this._serverStartTimes = new Map();
-            this._serverStartTimes.set(key, Math.max(stNow, Number(mo.start_time || 0)));
+            if (curSt > 0) this._serverStartTimes.set(key, Math.max(stNow, curSt));
             this._flushNetSafe(uw);
         }
 
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
         const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
-        this._armItemTimer(key, (nextRem + 2.2) * 1000);
+        this._armItemTimer(key, (nextRem + 2.5) * 1000);
     }
 
     _feedExactAnimal(key, item, mo, sched, now) {
@@ -32126,7 +32215,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (this._isNetQueueBlocked(uw)) return;
         const sd = mo.serverData || {};
         const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
-        this._syncLiveServerCoords(mo);
+        this._syncLiveServerCoords(mo, sched);
 
         if (isMulti) {
             const targetProd = Math.max(0, Number(sched.productIndex) || 0);
@@ -32165,6 +32254,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const matId = Number(mo.raw_material_id || mo.raw_material || fallbackMat || 0);
         if (!matId) {
             this._flushNetSafe(uw);
+            sched.error = 'خطأ: علف غير معروف';
+            this._syncBadgeForKey(key);
+            this._updateRowDom(key);
             return;
         }
 
@@ -32191,15 +32283,16 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 gc._feedMapObject(mo, matId, false);
             }
             const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+            const curSt = Number(mo.start_time || 0);
             if (!this._serverStartTimes) this._serverStartTimes = new Map();
-            this._serverStartTimes.set(key, Math.max(stNow, Number(mo.start_time || 0)));
+            if (curSt > 0) this._serverStartTimes.set(key, Math.max(stNow, curSt));
             this._flushNetSafe(uw);
         }
 
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
         const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
-        this._armItemTimer(key, (nextRem + 2.2) * 1000);
+        this._armItemTimer(key, (nextRem + 2.5) * 1000);
     }
 
     _completeSchedule(key, item, sched) {
@@ -32230,6 +32323,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         sched.queue = [];
         sched.error = null;
         sched.missingItemId = null;
+        this._pendingOps?.delete(key);
+        this._pendingCollects?.delete(key);
+        this._safeCollectAt?.delete(key);
         const prevTimer = this._itemTimers.get(key);
         if (prevTimer) {
             clearTimeout(prevTimer);
@@ -32631,7 +32727,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 };
 
 SF.modules.register(new SF.ProductionSchedulerModule());
-
 // --- File: features/QuestRequestsBreakdownModule.js ---
 window.SF = window.SF || {};
 
