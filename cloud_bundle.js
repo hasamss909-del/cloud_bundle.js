@@ -22554,12 +22554,13 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         ].filter(n => n > 0));
 
         const houseContainerIds = new Set([
+            201555, 213311, 214246, 244038, 202872, 206460, 203019, 247236,
             ...(Array.isArray(uw.CircleOfAnimals?.animalHouseIDs) ? uw.CircleOfAnimals.animalHouseIDs : []),
             ...(Array.isArray(uw.BirdHouse?.birdHouseIDs) ? uw.BirdHouse.birdHouseIDs : []),
-            ...(Array.isArray(uw.CircleOfMachines?.machineHouseIDs) ? uw.CircleOfMachines.machineHouseIDs : [202872]),
-            ...(Array.isArray(uw.CircleOfCollects?.collectsHouseIDs) ? uw.CircleOfCollects.collectsHouseIDs : [206460]),
+            ...(Array.isArray(uw.CircleOfMachines?.machineHouseIDs) ? uw.CircleOfMachines.machineHouseIDs : []),
+            ...(Array.isArray(uw.CircleOfCollects?.collectsHouseIDs) ? uw.CircleOfCollects.collectsHouseIDs : []),
             ...(Array.isArray(uw.BeeHouse?.beeHouseIDs) ? uw.BeeHouse.beeHouseIDs : []),
-            ...(Array.isArray(uw.TreeHaven?.treeHavenIds) ? uw.TreeHaven.treeHavenIds : [247236])
+            ...(Array.isArray(uw.TreeHaven?.treeHavenIds) ? uw.TreeHaven.treeHavenIds : [])
         ].map(Number).filter(n => n > 0));
 
         // 1. All Scene Maps (live AppData.map for current scene + allSceneMap for other scenes)
@@ -23360,6 +23361,63 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             });
         }
 
+        // 6. Native InfoModel unified multi-producer & current-farm priority hooks
+        runHook('im:dealGoToParam', 'InfoModel', 'dealGoToParam', '__sfOwnInfoGoTo', (inst, args) => {
+            if (self._inResolveProducers || !Array.isArray(args?.[0])) return;
+            self._enhanceInfoGoToParams(inst, args[0]);
+        });
+        try {
+            const InfoModelCls = getDef('InfoModel');
+            const imProto = InfoModelCls?.prototype;
+            if (!imProto) pendingHooks++;
+            if (imProto && !imProto.__sfOwnInfoOverrideHooked) {
+                imProto.__sfOwnInfoOverrideHooked = true;
+                const origGetAllMachines = imProto.getAllMachines;
+                if (typeof origGetAllMachines === 'function') {
+                    imProto.getAllMachines = function(itemCfg, doSort) {
+                        const res = origGetAllMachines.call(this, itemCfg, false);
+                        if (!self._inResolveProducers && itemCfg?.id && Array.isArray(res)) {
+                            try { self._enrichInfoMachinesList(this, itemCfg, res, doSort !== false); } catch (e) {}
+                        } else if (doSort !== false && typeof this.sortMachine === 'function' && Array.isArray(res)) {
+                            try { this.sortMachine(res); } catch (e) {}
+                        }
+                        return res;
+                    };
+                }
+                const origGetBestProducer = imProto.getBestProducer;
+                if (typeof origGetBestProducer === 'function') {
+                    imProto.getBestProducer = function(itemCfg) {
+                        try {
+                            if (!self._inResolveProducers && itemCfg?.id) {
+                                const resolved = self.resolveProducersForItem(itemCfg.id, itemCfg);
+                                const top = resolved?.producers?.[0];
+                                if (top && top.sortPrio < 40 && top.cfg) return top.cfg;
+                            }
+                        } catch (e) {}
+                        return origGetBestProducer.call(this, itemCfg);
+                    };
+                }
+                const origGetHasQuality = imProto.getHasQualityIndex;
+                if (typeof origGetHasQuality === 'function') {
+                    imProto.getHasQualityIndex = function(machineCfg) {
+                        try {
+                            const params = machineCfg?.id ? this.gotoParam?.[machineCfg.id] : null;
+                            if (Array.isArray(params) && params.length > 0) {
+                                let minP = 9999;
+                                for (const p of params) {
+                                    if (p && p.type !== uw.InfoGoToType?.NoJump && Number(p.priority) < minP) {
+                                        minP = Number(p.priority);
+                                    }
+                                }
+                                if (minP < 9999) return minP;
+                            }
+                        } catch (e) {}
+                        return origGetHasQuality.call(this, machineCfg);
+                    };
+                }
+            }
+        } catch (e) {}
+
         this._pendingHookCheckCount = pendingHooks;
         this._hooksBound = hookedAnyCore;
         return this._hooksBound;
@@ -24129,6 +24187,70 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
     // Precision Produced-Item vs Producing Tree / Code / Machine Resolver
     // =========================================================================
 
+    _getCraftRecipeBuildingsMap() {
+        if (this._craftBuildingsByProduct) return this._craftBuildingsByProduct;
+        const uw = this._uw();
+        const Config = uw.Config;
+        const map = new Map();
+        if (!Config) {
+            this._craftBuildingsByProduct = map;
+            return map;
+        }
+        const addCraft = (prodIdRaw, bIdRaw) => {
+            const pid = Number(prodIdRaw);
+            const bid = Number(bIdRaw);
+            if (!pid || !bid || pid === bid) return;
+            let arr = map.get(pid);
+            if (!arr) {
+                arr = [];
+                map.set(pid, arr);
+            }
+            if (!arr.includes(bid)) arr.push(bid);
+        };
+        const craftDefs = [
+            [Config.CookBook, 200992],
+            [Config.WorkShop, 201154],
+            [Config.BeautyShop, 201467],
+            [Config.NewBeautyShop, 201610],
+            [Config.FloralArtShop, 203572],
+            [Config.WaterShop, 204184],
+            [Config.DollShop?.data, 205391],
+            [Config.HobbyShop, 205333],
+            [Config.SantaWorkShop, 204554],
+            [Config.CandyShop?.craft?.items, 212002],
+            [Config.RefreshmentBar?.craft?.items, 208369],
+            [Config.AquaEcoSculptureShop?.items, 209390],
+            [Config.AnimalWorkShop, 371080]
+        ];
+        for (const [tbl, bId] of craftDefs) {
+            if (!tbl || typeof tbl !== 'object') continue;
+            for (const rk in tbl) {
+                const rec = tbl[rk];
+                if (rec?.product) addCraft(rec.product, bId);
+            }
+        }
+        if (Config.Craftbuilding && typeof Config.Craftbuilding === 'object') {
+            const typeToBuilding = new Map();
+            if (Config.Store) {
+                for (const k in Config.Store) {
+                    const st = Config.Store[k];
+                    if (st?.type === 'buildings' && st.crafttype) {
+                        typeToBuilding.set(String(st.crafttype), Number(st.id || k));
+                    }
+                }
+            }
+            for (const rk in Config.Craftbuilding) {
+                const rec = Config.Craftbuilding[rk];
+                if (!rec?.product) continue;
+                const prodCfg = Config.Store_GetItemData?.(Number(rec.product));
+                const bId = Number(prodCfg?.producer || typeToBuilding.get(String(rec.type || '')) || 0);
+                if (bId > 0) addCraft(rec.product, bId);
+            }
+        }
+        this._craftBuildingsByProduct = map;
+        return map;
+    }
+
     _ensureProductProducerIndex() {
         if (this._productProducerIndex) return this._productProducerIndex;
         const uw = this._uw();
@@ -24160,15 +24282,339 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 const prods = Array.isArray(st.product) ? st.product : [st.product];
                 for (const p of prods) addProducer(p, stId);
             }
+            if (st.multi_product && typeof st.multi_product === 'object') {
+                for (const p of Object.values(st.multi_product)) addProducer(p, stId);
+            }
+            if (Array.isArray(st.multi_level_tree)) {
+                for (const lv of st.multi_level_tree) addProducer(lv?.product, stId);
+            }
             if (st.type === 'products' && st.producer) {
                 addProducer(stId, st.producer);
             }
+            if (st.kind === 'Multicollectbuilding' && st.multicollectbuilding_key && Config.MultiCollectBuilding) {
+                const mcb = Config.MultiCollectBuilding[st.multicollectbuilding_key];
+                if (mcb?.item_list && typeof mcb.item_list === 'object') {
+                    for (const mk in mcb.item_list) {
+                        addProducer(mcb.item_list[mk]?.id, stId);
+                    }
+                }
+            }
+            if (st.kind === 'DropFixItemDecorations' && st.drop_item_id) {
+                addProducer(st.drop_item_id, stId);
+            }
+            if (st.kind === 'DropDecorationsByKind' || (st.collect_mode && st.dropDecorationsVersion === 'A')) {
+                const out = [];
+                if (st.dropDecorationsVersion === 'B' && st.rewards && typeof st.rewards === 'object') {
+                    for (const rk in st.rewards) this._parseIdQtyList(st.rewards[rk], out);
+                } else {
+                    if (st.RewardA) this._parseIdQtyList(st.RewardA, out);
+                    if (st.RewardB) this._parseIdQtyList(st.RewardB, out);
+                    if (Array.isArray(st.odds)) {
+                        for (const ok of st.odds) {
+                            if (st[`Reward${ok}`]) this._parseIdQtyList(st[`Reward${ok}`], out);
+                        }
+                    }
+                }
+                for (const it of out) addProducer(it.id, stId);
+            }
+            if (Array.isArray(st.fishtoolArr)) {
+                for (const fid of st.fishtoolArr) addProducer(fid, stId);
+            }
         }
+
+        const craftMap = this._getCraftRecipeBuildingsMap();
+        for (const [pid, bIds] of craftMap.entries()) {
+            for (const bid of bIds) addProducer(pid, bid);
+        }
+
         this._productProducerIndex = idx;
         return idx;
     }
 
-    resolveProducersForItem(itemId, itemData = null) {
+    _producerOutputsItem(cfg, itemId) {
+        if (!cfg || !itemId) return false;
+        const target = Number(itemId);
+        if (!cfg.product && !cfg.multi_product && !cfg.multi_level_tree) return true;
+        if (cfg.product) {
+            const prods = Array.isArray(cfg.product) ? cfg.product : [cfg.product];
+            if (prods.some(p => Number(p) === target)) return true;
+        }
+        if (cfg.multi_product && typeof cfg.multi_product === 'object') {
+            if (Object.values(cfg.multi_product).some(p => Number(p) === target)) return true;
+        }
+        if (Array.isArray(cfg.multi_level_tree)) {
+            if (cfg.multi_level_tree.some(lv => Number(lv?.product) === target)) return true;
+        }
+        return false;
+    }
+
+    _expandWithMakerSiblings(seedIds, targetProductId = 0) {
+        const uw = this._uw();
+        const Config = uw.Config;
+        const siblingsMap = Config?.MakerSiblings;
+        const out = [];
+        const seen = new Set();
+        const pushId = (raw) => {
+            const id = Number(raw || 0);
+            if (id > 0 && !seen.has(id)) {
+                seen.add(id);
+                out.push(id);
+            }
+        };
+        for (const pid of seedIds) pushId(pid);
+        if (!siblingsMap) return out;
+        for (const pid of [...out]) {
+            const sibs = siblingsMap[pid] || siblingsMap[String(pid)];
+            if (!Array.isArray(sibs)) continue;
+            for (const sRaw of sibs) {
+                const sid = Number(sRaw || 0);
+                if (!sid || seen.has(sid)) continue;
+                if (targetProductId > 0) {
+                    const sCfg = Config?.Store_GetItemData?.(sid);
+                    if (sCfg && !this._producerOutputsItem(sCfg, targetProductId)) continue;
+                }
+                pushId(sid);
+            }
+        }
+        return out;
+    }
+
+    _getEntityPlacements(targetId) {
+        const uw = this._uw();
+        const gf = this._gf();
+        const lm = gf?.loginModel;
+        const appData = lm?.AppData;
+        const idNum = Number(targetId);
+        if (!idNum) return [];
+
+        const curScene = Number(appData?.scene_select ?? 0);
+        const mainScene = Number(uw.FarmScene?.SCENE_MAIN ?? 0);
+        const isMainScene = curScene === mainScene;
+        const houseWheres = new Set(['animalHouse', 'birdHouse', 'machineHouse', 'collectHouse', 'beeHouse', 'treeHaven']);
+        const warehouseWheres = new Set(['wareHouse', 'treeHouse', 'aquaWareHouse', 'decorationHouse', 'resolveHouse', 'shopStreet']);
+
+        const placements = [];
+        const seenKeys = new Set();
+        const pushPl = (key, pl) => {
+            if (seenKeys.has(key)) return;
+            seenKeys.add(key);
+            placements.push(pl);
+        };
+
+        try {
+            // 1. Live MapObjects on current farm stage
+            const moList = uw.GameGridData?.getMOList?.(idNum);
+            if (Array.isArray(moList)) {
+                for (const mo of moList) {
+                    if (!mo || mo.isDestroyed) continue;
+                    const uc = Boolean(mo.is_under_construction?.());
+                    pushPl(`mo:${mo.grid_x}:${mo.grid_y}`, {
+                        prio: uc ? 12 : 10,
+                        tier: 'current_map',
+                        where: 'map',
+                        sceneId: curScene,
+                        onCurrentFarm: true,
+                        underConstruction: uc,
+                        id: idNum,
+                        mo,
+                        navParam: { id: idNum, where: 'map', sceneId: curScene, data: { id: idNum, x: mo.grid_x, y: mo.grid_y, under_construction: uc ? 1 : 0 } }
+                    });
+                }
+            }
+
+            // 2. Native NewObjectInfoManager across all scenes (without MakerSiblings inflation for exact entity tracking)
+            const allScenes = appData?.allSceneMap || {};
+            const sceneIds = new Set([curScene]);
+            for (const sKey in allScenes) {
+                const sNum = Number(sKey);
+                if (Number.isFinite(sNum)) sceneIds.add(sNum);
+            }
+
+            for (const sId of sceneIds) {
+                let entries = null;
+                try {
+                    entries = uw.NewObjectInfoManager?.getObjectInfoScene?.(idNum, sId);
+                } catch (e) {}
+                if (!Array.isArray(entries)) continue;
+                for (const entry of entries) {
+                    if (!entry) continue;
+                    const where = String(entry.where || '');
+                    if (entry.data && (entry.data.hide === true || Number(entry.data.hide) === 1 || entry.data.deleted)) continue;
+
+                    if (where === 'map' && entry.data) {
+                        const uc = Boolean(uw.PHPUtil?.toBoolean?.(entry.data.under_construction) && !entry.data.only_upgrade);
+                        const onCur = sId === curScene;
+                        pushPl(`scene:${sId}:map:${entry.data.x}:${entry.data.y}`, {
+                            prio: onCur ? (uc ? 12 : 10) : (uc ? 22 : 20),
+                            tier: onCur ? 'current_map' : 'other_map',
+                            where: 'map',
+                            sceneId: sId,
+                            onCurrentFarm: onCur,
+                            underConstruction: uc,
+                            id: Number(entry.data.id || idNum),
+                            navParam: entry
+                        });
+                    } else if (houseWheres.has(where)) {
+                        // CommercialZone machineHouses only exist on main scene
+                        let czMo = null;
+                        let effectiveOnCur = sId === curScene;
+                        if (where === 'machineHouse') {
+                            try {
+                                const czModel = uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CommercialZone);
+                                const wid = entry.houseData?.wid;
+                                if (czModel?.czHouses && Array.isArray(czModel.czHouses)) {
+                                    czMo = czModel.czHouses.find(c => c && !c.isDestroyed && (wid !== undefined ? c.wid == wid : c.items?.some(it => Number(it?.id) === idNum))) || null;
+                                }
+                                if (!czMo && appData?.commercialZone?.houses && wid !== undefined) {
+                                    const inCz = Object.values(appData.commercialZone.houses).some(ch => ch && ch.wid == wid);
+                                    if (inCz && !isMainScene) effectiveOnCur = false;
+                                }
+                            } catch (e) {}
+                        }
+                        if (where === 'machineHouse' && !effectiveOnCur && sId === curScene && !czMo) {
+                            // Verify the house actually exists in curScene map if not CZ
+                            const houseId = Number(entry.houseData?.id || 0);
+                            const hList = houseId ? uw.GameGridData?.getMOList?.(houseId) : null;
+                            if (!hList || hList.length === 0) continue;
+                        }
+                        const keyWid = entry.houseData?.wid || entry.data?.qid || 0;
+                        pushPl(`house:${effectiveOnCur ? curScene : sId}:${where}:${keyWid}:${idNum}`, {
+                            prio: effectiveOnCur ? 11 : 21,
+                            tier: effectiveOnCur ? 'current_house' : 'other_house',
+                            where,
+                            sceneId: effectiveOnCur ? curScene : sId,
+                            onCurrentFarm: effectiveOnCur,
+                            underConstruction: false,
+                            id: idNum,
+                            czMo,
+                            navParam: entry
+                        });
+                    } else if (warehouseWheres.has(where)) {
+                        const onCur = sId === curScene;
+                        pushPl(`wh:${where}:${idNum}`, {
+                            prio: onCur ? 30 : 31,
+                            tier: 'warehouse',
+                            where,
+                            sceneId: sId,
+                            onCurrentFarm: false,
+                            underConstruction: false,
+                            id: idNum,
+                            navParam: entry
+                        });
+                    }
+                }
+            }
+
+            // 3. Direct CommercialZone fallback on main scene
+            if (isMainScene) {
+                try {
+                    const czModel = uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CommercialZone);
+                    const czHouses = czModel?.czHouses;
+                    if (Array.isArray(czHouses)) {
+                        for (const czMo of czHouses) {
+                            if (!czMo || czMo.isDestroyed) continue;
+                            if (Array.isArray(czMo.items) && czMo.items.some(it => Number(it?.id) === idNum && !it.hide)) {
+                                pushPl(`cz:${czMo.wid || 0}:${idNum}`, {
+                                    prio: 11,
+                                    tier: 'current_house',
+                                    where: 'machineHouse',
+                                    sceneId: curScene,
+                                    onCurrentFarm: true,
+                                    underConstruction: false,
+                                    id: idNum,
+                                    czMo,
+                                    navParam: { id: idNum, where: 'machineHouse', sceneId: curScene, houseData: czMo.serverData || { wid: czMo.wid, id: czMo.id }, data: { id: idNum, wid: czMo.wid } }
+                                });
+                            }
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            // 4. Enhanced trees stored in TreeStoreHouse (Scene 5 model)
+            const enhList = gf?.s5Controller?.scene5Model?.treehouse_enchanced_items || appData?.treehouse_enchanced_items;
+            if (Array.isArray(enhList) && enhList.some(et => Number(et?.item_id || et?.id) === idNum)) {
+                pushPl(`treehouse_enh:${idNum}`, {
+                    prio: 30,
+                    tier: 'treehouse',
+                    where: 'treeHouse',
+                    sceneId: Number(appData?.treehouse_scene ?? curScene),
+                    onCurrentFarm: false,
+                    underConstruction: false,
+                    id: idNum,
+                    navParam: null
+                });
+            }
+
+            // 5. Gift Box
+            const giftQty = Number(lm?.getGiftsNumById?.(idNum) || lm?.get_gifts_num_by_id?.(idNum) || 0);
+            if (giftQty > 0) {
+                pushPl(`gift:${idNum}`, {
+                    prio: 35,
+                    tier: 'giftbox',
+                    where: 'giftbox',
+                    sceneId: curScene,
+                    onCurrentFarm: false,
+                    underConstruction: false,
+                    id: idNum,
+                    navParam: null
+                });
+            }
+        } catch (e) {}
+
+        placements.sort((a, b) => a.prio - b.prio);
+        return placements;
+    }
+
+    _getBestPlacement(targetId, includeSiblings = false) {
+        const ids = includeSiblings ? this._expandWithMakerSiblings([Number(targetId)]) : [Number(targetId)];
+        let best = null;
+        for (const sid of ids) {
+            const list = this._getEntityPlacements(sid);
+            if (list.length > 0 && (!best || list[0].prio < best.prio)) {
+                best = list[0];
+            }
+        }
+        return best;
+    }
+
+    findPlacedSourceOnCurrentFarm(itemId, itemData = null) {
+        const uw = this._uw();
+        const idNum = Number(itemId) || 0;
+        if (!idNum) return null;
+        const cfg = itemData || uw.Config?.Store_GetItemData?.(idNum) || null;
+        const resolved = this.resolveProducersForItem(idNum, cfg);
+
+        const candidateIds = [];
+        for (const p of resolved.producers) {
+            if (p.cat?.key === 'seed') continue;
+            if (p.bestPlacement?.onCurrentFarm) {
+                candidateIds.push(p);
+            }
+        }
+        if (candidateIds.length > 0) {
+            const best = candidateIds[0].bestPlacement;
+            if (best.czMo) return { type: 'cz', mo: best.czMo, sourceId: best.id, placement: best };
+            if (best.mo) return { type: 'mo', mo: best.mo, sourceId: best.id, placement: best };
+            const houseId = Number(best.navParam?.houseData?.id || 0);
+            if (houseId > 0) {
+                const wid = best.navParam?.houseData?.wid;
+                const hList = uw.GameGridData?.getMOList?.(houseId) || [];
+                const hMo = hList.find(m => m && !m.isDestroyed && (wid === undefined || m.wid == wid)) || hList.find(m => m && !m.isDestroyed);
+                if (hMo) return { type: 'mo', mo: hMo, sourceId: best.id, placement: best };
+            }
+        }
+        if (cfg?.map_object) {
+            const selfBest = this._getBestPlacement(idNum, true);
+            if (selfBest?.onCurrentFarm) {
+                if (selfBest.czMo) return { type: 'cz', mo: selfBest.czMo, sourceId: selfBest.id, placement: selfBest };
+                if (selfBest.mo) return { type: 'mo', mo: selfBest.mo, sourceId: selfBest.id, placement: selfBest };
+            }
+        }
+        return null;
+    }
+
+    resolveProducersForItem(itemId, itemData = null, opts = null) {
         const uw = this._uw();
         const gf = this._gf();
         const Config = uw.Config;
@@ -24181,49 +24627,68 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         const isCraftable = Boolean(cfg && uw.CraftUtils?.canBeCraft?.(cfg));
         const isDirectEntity = directEntityKeys.has(cat.key) && !isCraftable;
 
-        const producerIds = [];
-        const pushPid = (raw) => {
+        const baseIds = [];
+        const craftIds = new Set();
+        const pushPid = (raw, isCraft = false) => {
             const pid = Number(raw || 0);
-            if (pid > 0 && pid !== idNum && !producerIds.includes(pid)) {
-                producerIds.push(pid);
+            if (pid > 0 && pid !== idNum) {
+                if (!baseIds.includes(pid)) baseIds.push(pid);
+                if (isCraft) craftIds.add(pid);
             }
         };
 
         if (!isDirectEntity && cfg) {
-            // 1. Native CraftUtils shop building for craftable items
+            // 1. Native CraftUtils shop building + full crafting recipes map
             if (isCraftable && uw.CraftUtils?.timeShopHash) {
                 const hash = uw.CraftUtils.timeShopHash;
-                if (cfg.cook_food) { pushPid(hash.kitchen_1); pushPid(hash.kitchen_2); }
-                else if (cfg.workshop_product) pushPid(hash.workshop);
-                else if (cfg.beautyshop_product) pushPid(hash.dessertshop);
-                else if (cfg.beautyshop2_product) pushPid(hash.beautyshop);
-                else if (cfg.floral_product) pushPid(hash.floralartshop);
-                else if (cfg.watershop_product) pushPid(hash.watershop);
-                else if (cfg.doll_product) pushPid(hash.dollshop);
-                else if (cfg.hobbyshop_product) pushPid(hash.hobbyshop);
-                else if (cfg.santaworkshop_product) pushPid(hash.santashop);
-                else if (cfg.refreshshop_product) pushPid(hash.superworkshop);
-                else if (cfg.sculptureshop_product) pushPid(hash.sculptureshop);
-                else if (cfg.candyshop_product) pushPid(hash.CandyShop);
-                else if (cfg.animalworkshop_product) pushPid(hash.animalworkshop);
+                if (cfg.cook_food) { pushPid(hash.kitchen_1, true); pushPid(hash.kitchen_2, true); }
+                else if (cfg.workshop_product) pushPid(hash.workshop, true);
+                else if (cfg.beautyshop_product) pushPid(hash.dessertshop, true);
+                else if (cfg.beautyshop2_product) pushPid(hash.beautyshop, true);
+                else if (cfg.floral_product) pushPid(hash.floralartshop, true);
+                else if (cfg.watershop_product) pushPid(hash.watershop, true);
+                else if (cfg.doll_product) pushPid(hash.dollshop, true);
+                else if (cfg.hobbyshop_product) pushPid(hash.hobbyshop, true);
+                else if (cfg.santaworkshop_product) pushPid(hash.santashop, true);
+                else if (cfg.refreshshop_product) pushPid(hash.superworkshop, true);
+                else if (cfg.sculptureshop_product) pushPid(hash.sculptureshop, true);
+                else if (cfg.candyshop_product) pushPid(hash.CandyShop, true);
+                else if (cfg.animalworkshop_product) pushPid(hash.animalworkshop, true);
+            }
+            const craftBuildings = this._getCraftRecipeBuildingsMap().get(idNum);
+            if (Array.isArray(craftBuildings)) {
+                for (const bid of craftBuildings) pushPid(bid, true);
             }
 
-            // 2. Native InfoModel.getAllMachines (covers machines, animals, fishpond, craft buildings, producer)
-            try {
-                if (gf?.infoModel?.getAllMachines) {
-                    const list = gf.infoModel.getAllMachines(cfg, false);
-                    if (Array.isArray(list)) {
-                        for (const m of list) {
-                            if (m && m.id) pushPid(m.id);
+            // 2. Native InfoModel.getAllMachines (guarded against re-entry)
+            if (!opts?.skipInfoModel && !this._inResolveProducers) {
+                this._inResolveProducers = true;
+                try {
+                    if (gf?.infoModel?.getAllMachines) {
+                        const list = gf.infoModel.getAllMachines(cfg, false);
+                        if (Array.isArray(list)) {
+                            for (const m of list) {
+                                if (m && m.id) pushPid(m.id);
+                            }
                         }
                     }
+                } catch (e) {} finally {
+                    this._inResolveProducers = false;
+                }
+            }
+
+            // 3. ShopModel.producers reverse map
+            try {
+                const shopProds = gf?.shopModel?.producers?.[idNum];
+                if (Array.isArray(shopProds)) {
+                    for (const pid of shopProds) pushPid(pid);
                 }
             } catch (e) {}
 
-            // 3. Explicit cfg.producer (trees, seeds, animals, machines, craft buildings)
+            // 4. Explicit cfg.producer (trees, seeds, animals, machines, craft buildings)
             if (cfg.producer) pushPid(cfg.producer);
 
-            // 4. Reverse Config.Store table (st.product -> producer)
+            // 5. Full Reverse Config.Store table (product, multi_product, multi_level_tree, MultiCollectBuilding, etc.)
             const pIdx = this._ensureProductProducerIndex();
             const rev = pIdx.get(idNum);
             if (Array.isArray(rev)) {
@@ -24231,22 +24696,46 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             }
         }
 
+        // Expand ALL candidate producer IDs via MakerSiblings so every upgraded/alternate variant is included
+        const producerIds = this._expandWithMakerSiblings(baseIds, isDirectEntity ? 0 : idNum);
+
         const producers = producerIds.map((pid) => {
             const pCfg = Config?.Store_GetItemData?.(pid) || null;
             const pCat = this.classifyItem(pid, pCfg);
             const pName = Config?.Store_GetName?.(pid) || pCfg?.name || `#${pid}`;
             const pOwn = this.getOwnershipInfo(pid);
+            const bestPlacement = this._getBestPlacement(pid, false);
+            const isCraftBuilding = craftIds.has(pid);
+            let sortPrio = 60;
+            if (bestPlacement) sortPrio = bestPlacement.prio;
+            else if (pOwn.isOwned) sortPrio = 38;
+            else if (uw.GameUtils?.isShopSaleItem?.(pid)) sortPrio = 50;
+
             return {
                 id: pid,
                 cfg: pCfg,
                 cat: pCat,
                 name: pName,
-                own: pOwn
+                own: pOwn,
+                isCraftBuilding,
+                bestPlacement,
+                onCurrentFarm: Boolean(bestPlacement?.onCurrentFarm),
+                sortPrio
             };
         });
 
-        // Sort: owned producers first, then trees/seeds/machines/buildings
-        producers.sort((a, b) => Number(Boolean(b.own?.isOwned)) - Number(Boolean(a.own?.isOwned)));
+        // Smart Priority:
+        // 1. Current Farm Map (10) -> Current Farm House/CZ (11) -> Current Farm Under-Construction (12)
+        // 2. Other Farms Map/House (20-22)
+        // 3. Warehouses / TreeStoreHouse / ShopStreet (30-31)
+        // 4. Gift Box (35) -> Other Owned (38)
+        // 5. Shop (50) -> Unavailable/Archived (60)
+        producers.sort((a, b) => {
+            if (a.sortPrio !== b.sortPrio) return a.sortPrio - b.sortPrio;
+            const ownDiff = Number(Boolean(b.own?.isOwned)) - Number(Boolean(a.own?.isOwned));
+            if (ownDiff !== 0) return ownDiff;
+            return (b.own?.ownedCount || 0) - (a.own?.ownedCount || 0);
+        });
 
         return {
             itemId: idNum,
@@ -24258,6 +24747,69 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             isProduct: !isDirectEntity && (cat.key === 'product' || isCraftable || producers.length > 0),
             producers
         };
+    }
+
+    _enrichInfoMachinesList(infoModel, itemCfg, list, doSort = true) {
+        if (!itemCfg?.id || !Array.isArray(list)) return list;
+        const uw = this._uw();
+        const Config = uw.Config;
+        const resolved = this.resolveProducersForItem(itemCfg.id, itemCfg, { skipInfoModel: true });
+        if (!resolved || !Array.isArray(resolved.producers) || resolved.producers.length === 0) return list;
+
+        const existingIds = new Set(list.map(m => Number(m?.id || 0)).filter(n => n > 0));
+        for (const p of resolved.producers) {
+            if (!p || !p.id || existingIds.has(p.id)) continue;
+            const pCfg = p.cfg || Config?.Store_GetItemData?.(p.id);
+            if (pCfg) {
+                list.push(pCfg);
+                existingIds.add(p.id);
+            }
+        }
+        if (doSort && typeof infoModel?.sortMachine === 'function') {
+            infoModel.sortMachine(list);
+        }
+        return list;
+    }
+
+    _enhanceInfoGoToParams(infoModel, machineList) {
+        if (!infoModel?.gotoParam || !Array.isArray(machineList)) return;
+        const uw = this._uw();
+        const jumpType = uw.InfoGoToType || {};
+        const findLabel = this._lang('go_to_find_it_button', 'اذهب للعثور عليه');
+
+        for (const m of machineList) {
+            const nid = Number(m?.id || 0);
+            if (!nid) continue;
+            let params = infoModel.gotoParam[nid];
+            if (!Array.isArray(params)) {
+                params = [];
+                infoModel.gotoParam[nid] = params;
+            }
+            const best = this._getBestPlacement(nid, true);
+            if (best && (best.tier === 'current_map' || best.tier === 'current_house' || best.tier === 'other_map' || best.tier === 'other_house')) {
+                const targetObjId = Number(best.id || nid);
+                const navParam = best.navParam || { id: targetObjId, where: best.where, sceneId: best.sceneId, data: best.mo ? { id: targetObjId, x: best.mo.grid_x, y: best.mo.grid_y } : undefined };
+                const existingIdx = params.findIndex(p => p && p.type === jumpType.FindIt);
+                if (existingIdx >= 0) {
+                    const ex = params[existingIdx];
+                    if (best.onCurrentFarm || Number(ex.priority) > best.prio) {
+                        ex.id = targetObjId;
+                        ex.priority = best.prio;
+                        ex.otherParam = navParam;
+                        if (!ex.btnLabel) ex.btnLabel = findLabel;
+                    }
+                } else {
+                    params.unshift({
+                        id: targetObjId,
+                        type: jumpType.FindIt,
+                        btnLabel: findLabel,
+                        priority: best.prio,
+                        otherParam: navParam
+                    });
+                }
+            }
+            params.sort((a, b) => (Number(a?.priority) || 9999) - (Number(b?.priority) || 9999));
+        }
     }
 
     _showSourceToast(msg) {
@@ -24273,22 +24825,109 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         } catch (e) {}
     }
 
-    _navigateToEntity(targetId, displayLabel = '') {
+    _navigateToPlacement(pl, displayLabel = '') {
+        if (!pl) return false;
         const uw = this._uw();
         const gf = this._gf();
-        const lm = gf?.loginModel;
-        const appData = lm?.AppData;
+        const appData = gf?.loginModel?.AppData;
+
+        try {
+            if (pl.tier === 'current_map' && pl.mo) {
+                const mo = pl.mo;
+                try { gf?.gameController?.gameUIView?.closeAll?.(); } catch (e) {}
+                try {
+                    const treeCls = uw.Tree;
+                    if (mo.greenhouse && (!treeCls || mo instanceof treeCls)) {
+                        mo.greenhouse.showGreenhouseGrid?.();
+                        mo.setHide?.(false);
+                    } else {
+                        gf?.gameController?.hideGreenhouseGrid?.();
+                    }
+                } catch (e) {}
+                const gv = gf?.gameController?.gameView || uw.App?.ViewManager?.getView?.(uw.ViewConst?.Game);
+                if (gv && gv.content && typeof gv.cameraMoveToMapObject3 === 'function') {
+                    gv.cameraMoveToMapObject3(mo);
+                    if (displayLabel) this._showSourceToast(`📍 تم التوجيه إلى: ${displayLabel}`);
+                    return true;
+                }
+                if (uw.App?.ControllerManager && uw.ControllerConst?.Game !== undefined && uw.GameConst?.FIND_MAPOBJECT_BY_SEARCH !== undefined) {
+                    uw.App.ControllerManager.applyFunc(uw.ControllerConst.Game, uw.GameConst.FIND_MAPOBJECT_BY_SEARCH, mo);
+                    if (displayLabel) this._showSourceToast(`📍 تم التوجيه إلى: ${displayLabel}`);
+                    return true;
+                }
+            }
+
+            if (pl.czMo) {
+                try { gf?.gameController?.gameUIView?.closeAll?.(); } catch (e) {}
+                if (uw.App?.ControllerManager && uw.ControllerConst?.Game !== undefined && uw.GameConst?.FIND_MAPOBJECT_BY_SEARCH !== undefined) {
+                    uw.App.ControllerManager.applyFunc(uw.ControllerConst.Game, uw.GameConst.FIND_MAPOBJECT_BY_SEARCH, pl.czMo);
+                    if (displayLabel) this._showSourceToast(`📍 انتقال إلى المنطقة التجارية: ${displayLabel}`);
+                    return true;
+                }
+                if (typeof gf?.gameController?.onFindMapobjectBySearch === 'function') {
+                    gf.gameController.onFindMapobjectBySearch(pl.czMo);
+                    if (displayLabel) this._showSourceToast(`📍 انتقال إلى المنطقة التجارية: ${displayLabel}`);
+                    return true;
+                }
+            }
+
+            if (pl.tier === 'treehouse') {
+                const treeHouseMo = uw.GameGridData?.getMOInAllScene?.(uw.SpecialMoId?.TreeStoreHouse || 200988);
+                if (treeHouseMo && uw.ControllerConst?.StoreHouse !== undefined && uw.StoreHouseConst?.Open !== undefined) {
+                    uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.StoreHouse, uw.StoreHouseConst.Open, treeHouseMo, appData?.treehouse_scene, displayLabel || undefined);
+                    if (displayLabel) this._showSourceToast(`🌳 الشجرة في مستودع الأشجار: ${displayLabel}`);
+                    return true;
+                }
+            }
+
+            if (pl.tier === 'giftbox') {
+                if (uw.ControllerConst?.GiftBox !== undefined && uw.GiftBoxConst?.OPEN !== undefined) {
+                    uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.GiftBox, uw.GiftBoxConst.OPEN, { id: pl.id });
+                    if (displayLabel) this._showSourceToast(`🎁 موجود في صندوق الهدايا: ${displayLabel}`);
+                    return true;
+                }
+            }
+
+            const first = pl.navParam;
+            if (first) {
+                if (first.hasOwnProperty?.('houseData') || first.houseData) {
+                    uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Task, uw.TaskConst.GO_WHERE, first);
+                    if (displayLabel) this._showSourceToast(`📍 انتقال إلى: ${displayLabel}`);
+                    return true;
+                }
+                if (first.data) {
+                    uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Game, uw.GameConst.JUMP_TO_MAPOBJECT, {
+                        id: first.data.id || pl.id,
+                        grid_x: first.data.x,
+                        grid_y: first.data.y
+                    });
+                    if (displayLabel) this._showSourceToast(`📍 تم التوجيه إلى: ${displayLabel}`);
+                    return true;
+                }
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    _navigateToEntity(targetId, displayLabel = '') {
+        const uw = this._uw();
         const idNum = Number(targetId);
         if (!idNum) return false;
 
+        // 1. Strict priority across exact target + MakerSiblings (Current Farm -> Other Farms -> Warehouses -> GiftBox)
+        const best = this._getBestPlacement(idNum, true);
+        if (best && this._navigateToPlacement(best, displayLabel)) {
+            return true;
+        }
+
+        // 2. Native NewObjectInfoManager fallback
         try {
             let objInfo = uw.NewObjectInfoManager?.getAllObjectInfo?.(idNum, true);
             if (objInfo && !objInfo.current?.length && !objInfo.others?.length && !objInfo.giftId && typeof uw.NewObjectInfoManager?.getAllObjectInfoWithSame === 'function') {
                 objInfo = uw.NewObjectInfoManager.getAllObjectInfoWithSame(idNum);
             }
-
             if (objInfo && ((objInfo.current && objInfo.current.length > 0) || (objInfo.others && objInfo.others.length > 0))) {
-                const first = uw.NewTaskInfoManager?.getFirstData?.(objInfo) || objInfo.current?.[0] || objInfo.others?.[0];
+                const first = objInfo.current?.[0] || uw.NewTaskInfoManager?.getFirstData?.(objInfo) || objInfo.others?.[0];
                 if (first) {
                     if (first.hasOwnProperty?.('houseData') || first.houseData) {
                         uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Task, uw.TaskConst.GO_WHERE, first);
@@ -24306,23 +24945,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     }
                 }
             }
-
-            // Enhanced trees in TreeStoreHouse (Scene 5 model)
-            const enhList = gf?.s5Controller?.scene5Model?.treehouse_enchanced_items || appData?.treehouse_enchanced_items;
-            if (Array.isArray(enhList) && enhList.some(et => Number(et?.item_id || et?.id) === idNum)) {
-                const treeHouseMo = uw.GameGridData?.getMOInAllScene?.(uw.SpecialMoId?.TreeStoreHouse || 200988);
-                if (treeHouseMo && uw.ControllerConst?.StoreHouse !== undefined && uw.StoreHouseConst?.Open !== undefined) {
-                    uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.StoreHouse, uw.StoreHouseConst.Open, treeHouseMo, appData?.treehouse_scene, displayLabel || undefined);
-                    if (displayLabel) this._showSourceToast(`🌳 الشجرة في مستودع الأشجار: ${displayLabel}`);
-                    return true;
-                }
-            }
-
-            // Free codes / items in Gift Box (including MakerSiblings giftId)
-            const giftQty = Number(lm?.getGiftsNumById?.(idNum) || lm?.get_gifts_num_by_id?.(idNum) || 0);
-            const giftTargetId = Number(objInfo?.giftId || (giftQty > 0 ? idNum : 0));
-            if (giftTargetId > 0 && uw.ControllerConst?.GiftBox !== undefined && uw.GiftBoxConst?.OPEN !== undefined) {
-                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.GiftBox, uw.GiftBoxConst.OPEN, { id: giftTargetId });
+            if (objInfo?.giftId > 0 && uw.ControllerConst?.GiftBox !== undefined && uw.GiftBoxConst?.OPEN !== undefined) {
+                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.GiftBox, uw.GiftBoxConst.OPEN, { id: objInfo.giftId });
                 if (displayLabel) this._showSourceToast(`🎁 موجود في صندوق الهدايا: ${displayLabel}`);
                 return true;
             }
@@ -24347,20 +24971,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         const cfg = resolved.cfg;
         const ST = uw.Config_Store$Type || {};
 
-        // 1. Craftable dishes / shop items: open exact crafting building if owned, else GiftBox/Shop/Finder
-        if (resolved.isCraftable && uw.CraftUtils?.craftHandler) {
-            const shopProd = resolved.producers[0];
-            if (shopProd?.own?.isOwned) {
-                uw.CraftUtils.craftHandler(idNum);
-                this._showSourceToast(`🏭 تصنيع في ${shopProd.name}: ${resolved.name}`);
-                return true;
-            }
-            if (shopProd && this._navigateToEntity(shopProd.id, shopProd.name)) {
-                return true;
-            }
-        }
-
-        // 2. Direct Seed or Product whose producer is a Seed -> navigate/open Seed in Shop
+        // 1. Direct Seed -> navigate if planted/stored, else open Seed in Shop
         if (cfg?.type === (ST.Seeds || 'seeds')) {
             if (this._navigateToEntity(idNum, resolved.name)) return true;
             if (uw.App?.ControllerManager && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
@@ -24369,10 +24980,42 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             }
         }
 
-        // 3. Produced product -> resolve & navigate to exact producing Tree / Code / Machine (including Gift Box free codes)
+        // 2. Produced/Craftable item -> evaluate ALL producers by unified global priority:
+        //    Priority 1: Any producer/variant placed on player's CURRENT farm
+        //    Priority 2: Craftable in owned building / Other farms / Warehouses / Gift Box
+        //    Priority 3: Shops / InfoFrom / Source Finder
         if (resolved.isProduct && resolved.producers.length > 0) {
+            const topProd = resolved.producers[0];
+
+            // 2a. If ANY producer/habitat/machine/tree is placed on the CURRENT farm, go straight to it!
+            if (topProd && topProd.onCurrentFarm && topProd.bestPlacement) {
+                if (topProd.isCraftBuilding && resolved.isCraftable && uw.CraftUtils?.craftHandler) {
+                    uw.CraftUtils.craftHandler(idNum);
+                    this._showSourceToast(`🏭 تصنيع في ${topProd.name}: ${resolved.name}`);
+                    return true;
+                }
+                if (this._navigateToPlacement(topProd.bestPlacement, `${topProd.name} (${resolved.name})`)) {
+                    return true;
+                }
+            }
+
+            // 2b. Craftable item whose building is owned anywhere (e.g. other farm / unlocked)
+            if (resolved.isCraftable && uw.CraftUtils?.craftHandler) {
+                const craftProd = resolved.producers.find(p => p.isCraftBuilding && p.own?.isOwned) || resolved.producers.find(p => p.isCraftBuilding);
+                if (craftProd?.own?.isOwned) {
+                    uw.CraftUtils.craftHandler(idNum);
+                    this._showSourceToast(`🏭 تصنيع في ${craftProd.name}: ${resolved.name}`);
+                    return true;
+                }
+            }
+
+            // 2c. Walk all producers in sorted priority order (other farms -> warehouses -> gift box)
             for (const prod of resolved.producers) {
                 if (prod.cat.key === 'seed') {
+                    const planted = this._getBestPlacement(prod.id, false);
+                    if (planted && planted.tier !== 'giftbox' && this._navigateToPlacement(planted, `${prod.name} (${resolved.name})`)) {
+                        return true;
+                    }
                     const seedGift = Number(gf?.loginModel?.getGiftsNumById?.(prod.id) || 0);
                     if (seedGift > 0 && uw.ControllerConst?.GiftBox !== undefined && uw.GiftBoxConst?.OPEN !== undefined) {
                         uw.App.ControllerManager.applyFunc(uw.ControllerConst.GiftBox, uw.GiftBoxConst.OPEN, { id: prod.id });
@@ -24384,12 +25027,15 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         return true;
                     }
                 }
+                if (prod.bestPlacement && this._navigateToPlacement(prod.bestPlacement, `${prod.name} (${resolved.name})`)) {
+                    return true;
+                }
                 if (this._navigateToEntity(prod.id, `${prod.name} (${resolved.name})`)) {
                     return true;
                 }
             }
 
-            // Not owned anywhere: check if native InfoFromView has sources, else open Finder on the producing Tree/Code
+            // 2d. Not owned anywhere: native InfoFromView (enriched with all producers) or Shop or Finder
             try {
                 const machines = cfg && gf?.infoModel?.getAllMachines ? gf.infoModel.getAllMachines(cfg, false) : [];
                 if (Array.isArray(machines) && machines.length > 0 && typeof gf?.infoController?.onShowFrom === 'function') {
@@ -24398,17 +25044,17 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 }
             } catch (e) {}
 
-            const primaryProd = resolved.producers[0];
-            if (primaryProd && uw.GameUtils?.isShopSaleItem?.(primaryProd.id) && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
-                uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: primaryProd.id });
-                this._showSourceToast(`🛒 المصدر غير مملوك — فتح المتجر: ${primaryProd.name}`);
+            const shopProd = resolved.producers.find(p => uw.GameUtils?.isShopSaleItem?.(p.id)) || topProd;
+            if (shopProd && uw.GameUtils?.isShopSaleItem?.(shopProd.id) && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
+                uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: shopProd.id });
+                this._showSourceToast(`🛒 المصدر غير مملوك — فتح المتجر: ${shopProd.name}`);
                 return true;
             }
-            this.openFinder(primaryProd?.id || idNum);
+            this.openFinder(topProd?.id || idNum);
             return true;
         }
 
-        // 4. Direct placeable Tree / Machine / Animal / Building
+        // 3. Direct placeable Tree / Machine / Animal / Building
         if (this._navigateToEntity(idNum, resolved.name)) {
             return true;
         }
@@ -25770,15 +26416,16 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
         let producerHtml = '';
         if (resolved.isProduct && resolved.producers.length > 0) {
-            producerHtml = resolved.producers.slice(0, 3).map((p) => {
+            producerHtml = resolved.producers.slice(0, 6).map((p) => {
                 const pOwn = p.own || this.getOwnershipInfo(p.id);
                 const pBadge = this.formatOwnershipBadgeText(pOwn);
-                const pColor = pOwn.isOwned ? '#86efac' : '#fca5a5';
+                const pColor = p.onCurrentFarm ? '#4ade80' : (pOwn.isOwned ? '#86efac' : '#fca5a5');
                 const pIcon = p.cat.key === 'tree' ? '🌳' : (p.cat.key === 'seed' ? '🌾' : (p.cat.key === 'animal' ? '🐾' : '🏭'));
+                const locTag = p.onCurrentFarm ? ' • 📍 في المزرعة الحالية' : '';
                 const pDetail = pOwn.breakdown?.length ? ` (${this._esc(pOwn.breakdown.join(' | '))})` : '';
                 return `
                     <div class="sf-of-src-row ${pOwn.isOwned ? 'active' : 'archived'}">
-                        <span>${pIcon} <b>${this._esc(p.cat.label)} المنتج:</b> ${this._esc(p.name)} (#${p.id})${pDetail}</span>
+                        <span>${pIcon} <b>${this._esc(p.cat.label)} المنتج:</b> ${this._esc(p.name)} (#${p.id})${locTag}${pDetail}</span>
                         <span class="sf-of-src-cost" style="color:${pColor};">${this._esc(pBadge)}</span>
                     </div>
                 `;
@@ -28079,7 +28726,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         try {
             if (cfg) {
                 const isCraft = Boolean(uw.CraftUtils?.canBeCraft?.(cfg));
-                let prodCfg = cfg.producer ? Config?.Store_GetItemData?.(Number(cfg.producer)) : null;
+                let prodCfg = null;
+                const resolved = uw.SF?.ownershipFinder?.resolveProducersForItem?.(idNum, cfg);
+                if (resolved?.producers?.length > 0 && resolved.producers[0]?.cfg) {
+                    prodCfg = resolved.producers[0].cfg;
+                }
+                if (!prodCfg && cfg.producer) prodCfg = Config?.Store_GetItemData?.(Number(cfg.producer)) || null;
 
                 if (!prodCfg && gf?.infoModel?.getAllMachines) {
                     const srcs = gf.infoModel.getAllMachines(cfg, false);
@@ -28183,6 +28835,18 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (st.type === 'products' && st.producer) {
                 addProd(stId, st.producer);
             }
+            if (st.kind === 'Multicollectbuilding' && st.multicollectbuilding_key && this._uw().Config?.MultiCollectBuilding) {
+                const mcb = this._uw().Config.MultiCollectBuilding[st.multicollectbuilding_key];
+                if (mcb?.item_list && typeof mcb.item_list === 'object') {
+                    for (const mk in mcb.item_list) addProd(mcb.item_list[mk]?.id, stId);
+                }
+            }
+            if (st.kind === 'DropFixItemDecorations' && st.drop_item_id) {
+                addProd(st.drop_item_id, stId);
+            }
+            if (Array.isArray(st.fishtoolArr)) {
+                for (const fid of st.fishtoolArr) addProd(fid, stId);
+            }
         }
         this._prodSrcIndex = idx;
         return idx;
@@ -28220,6 +28884,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         };
 
         try {
+            const finder = uw.SF?.ownershipFinder;
+            const resolved = finder?.resolveProducersForItem?.(idNum, cfg);
+
             // 1. Direct craftable items (Kitchen / Workshop / BeautyShop / etc.)
             if (cfg && uw.CraftUtils?.canBeCraft?.(cfg) && typeof uw.CraftUtils?.craftHandler === 'function') {
                 let craftName = 'ورشة التصنيع';
@@ -28228,6 +28895,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const loc = txtKey && uw.Language?.GetString?.(txtKey);
                     if (loc && loc !== txtKey) craftName = loc;
                 } catch (e) {}
+                const craftOnCurFarm = Boolean(resolved?.producers?.some(p => p.isCraftBuilding && p.onCurrentFarm));
+                const craftOwned = Boolean(resolved?.producers?.some(p => p.isCraftBuilding && p.own?.isOwned));
                 addOpt({
                     sig: `craft:${idNum}`,
                     kind: 'craft',
@@ -28235,11 +28904,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     icon: '🍳',
                     label: resolvedName,
                     subLabel: craftName,
-                    priority: 5
+                    priority: craftOnCurFarm ? 11 : (craftOwned ? 22 : 42)
                 });
             }
 
-            // 2. Collect all candidate producer configs (InfoModel.getAllMachines + ShopModel.producers + Config.Store reverse index)
+            // 2. Collect all candidate producer configs (Unified OwnershipFinder + InfoModel + ShopModel + Store + MakerSiblings)
             const candMap = new Map();
             const addCand = (srcObj) => {
                 if (!srcObj) return;
@@ -28251,6 +28920,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 }
             };
 
+            if (resolved?.producers?.length) {
+                for (const p of resolved.producers) {
+                    addCand(p.cfg || Config?.Store_GetItemData?.(p.id));
+                }
+            }
             if (cfg && infoModel && typeof infoModel.getAllMachines === 'function') {
                 const mList = infoModel.getAllMachines(cfg, false) || [];
                 for (const m of mList) addCand(m);
@@ -28273,15 +28947,31 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     if (c) addCand(c);
                 }
             }
+            // Expand MakerSiblings for every candidate producer
+            if (Config?.MakerSiblings) {
+                for (const sid of Array.from(candMap.keys())) {
+                    if (typeof sid !== 'number') continue;
+                    const sibs = Config.MakerSiblings[sid] || Config.MakerSiblings[String(sid)];
+                    if (!Array.isArray(sibs)) continue;
+                    for (const sRaw of sibs) {
+                        const sCfg = Config.Store_GetItemData?.(Number(sRaw));
+                        if (sCfg && (!finder?._producerOutputsItem || finder._producerOutputsItem(sCfg, idNum))) {
+                            addCand(sCfg);
+                        }
+                    }
+                }
+            }
             if (candMap.size === 0 && cfg) addCand(cfg);
 
             const candArr = Array.from(candMap.values());
             const idCands = candArr.filter(c => Number(c?.id || 0) > 0);
             if (infoModel && typeof infoModel.dealGoToParam === 'function' && idCands.length > 0) {
                 try {
-                    infoModel.dealGoToParam(idCands, uw.InfoGoToBtnSize?.BIG ?? 'Big');
+                    infoModel.dealGoToParam(idCands, uw.InfoGoToBtnSize?.SMALL ?? uw.InfoGoToBtnSize?.BIG ?? 'Big');
                 } catch (e) {}
             }
+
+            const warehouseWheres = new Set(['wareHouse', 'treeHouse', 'aquaWareHouse', 'decorationHouse', 'resolveHouse', 'shopStreet']);
 
             for (const src of candArr) {
                 const srcId = Number(src?.id || 0);
@@ -28303,6 +28993,48 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     continue;
                 }
 
+                // Direct unified placement inspection (Current Farm Map 10 -> Current House/CZ 11 -> Other Farm 20-21 -> Warehouse 30-31 -> GiftBox 35)
+                if (typeof finder?._getEntityPlacements === 'function') {
+                    const placements = finder._getEntityPlacements(srcId);
+                    for (const pl of placements) {
+                        if (pl.tier === 'current_map' || pl.tier === 'current_house' || pl.tier === 'other_map' || pl.tier === 'other_house') {
+                            addOpt({
+                                sig: `find:${pl.id}:${pl.tier}:${pl.sceneId}`,
+                                kind: 'placement',
+                                placement: pl,
+                                targetId: pl.id,
+                                icon: srcIcon,
+                                label: srcName,
+                                subLabel: pl.tier === 'current_map'
+                                    ? 'في المزرعة الحالية'
+                                    : (pl.tier === 'current_house' ? 'في مبنى بالمزرعة الحالية' : 'في مزرعة أخرى'),
+                                priority: pl.prio
+                            });
+                        } else if (pl.tier === 'warehouse' || pl.tier === 'treehouse') {
+                            addOpt({
+                                sig: `wh:${pl.id}:${pl.where}`,
+                                kind: 'placement',
+                                placement: pl,
+                                targetId: pl.id,
+                                icon: '📦',
+                                label: srcName,
+                                subLabel: 'في المستودع',
+                                priority: pl.prio
+                            });
+                        } else if (pl.tier === 'giftbox') {
+                            addOpt({
+                                sig: `gift:${pl.id}`,
+                                kind: 'gift',
+                                targetId: pl.id,
+                                icon: '🎁',
+                                label: srcName,
+                                subLabel: 'صندوق الهدايا',
+                                priority: pl.prio
+                            });
+                        }
+                    }
+                }
+
                 const params = Array.isArray(infoModel?.gotoParam?.[srcId]) ? infoModel.gotoParam[srcId] : [];
                 let hasFindIt = false;
                 let hasShop = false;
@@ -28314,17 +29046,25 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
                     if (p.type === jumpType.FindIt) {
                         hasFindIt = true;
-                        const inHouse = Boolean(p.otherParam && (p.otherParam.hasOwnProperty?.('houseData') || p.otherParam.houseData));
-                        const onCurScene = Boolean(p.otherParam && p.otherParam.sceneId == curScene);
+                        const where = String(p.otherParam?.where || '');
+                        const isWarehouse = warehouseWheres.has(where);
+                        const inHouse = !isWarehouse && Boolean(p.otherParam && (p.otherParam.hasOwnProperty?.('houseData') || p.otherParam.houseData));
+                        const onCurScene = Boolean(p.otherParam && (p.otherParam.sceneId == null || p.otherParam.sceneId == curScene));
+                        const prio = isWarehouse
+                            ? (onCurScene ? 30 : 31)
+                            : (onCurScene ? (inHouse ? 11 : 10) : (inHouse ? 21 : 20));
+                        const subLbl = isWarehouse
+                            ? 'في المستودع'
+                            : (onCurScene ? (inHouse ? 'في البيت المخصص' : 'في المزرعة الحالية') : 'في مزرعة أخرى');
                         addOpt({
-                            sig: `find:${targetObjId}`,
+                            sig: `find:${targetObjId}:${isWarehouse ? 'wh' : (inHouse ? 'house' : 'map')}:${p.otherParam?.sceneId ?? curScene}`,
                             kind: 'goto_btn',
                             jumpBtn: p,
                             targetId: targetObjId,
-                            icon: srcIcon,
+                            icon: isWarehouse ? '📦' : srcIcon,
                             label: srcName,
-                            subLabel: inHouse ? 'في البيت المخصص' : (onCurScene ? 'في المزرعة' : 'في مزرعة أخرى'),
-                            priority: inHouse ? 11 : (onCurScene ? 10 : 12)
+                            subLabel: subLbl,
+                            priority: prio
                         });
                     } else if (p.type === jumpType.Craft) {
                         addOpt({
@@ -28334,7 +29074,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             icon: '🍳',
                             label: srcName,
                             subLabel: p.btnLabel || 'تصنيع',
-                            priority: 6
+                            priority: 42
                         });
                     } else if (p.type === jumpType.Gift) {
                         hasGift = true;
@@ -28345,7 +29085,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             icon: '🎁',
                             label: srcName,
                             subLabel: 'صندوق الهدايا',
-                            priority: 18
+                            priority: 35
                         });
                     } else if (p.type === jumpType.Shop) {
                         hasShop = true;
@@ -28356,7 +29096,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             icon: '🛒',
                             label: srcName,
                             subLabel: 'متجر اللعبة',
-                            priority: 30
+                            priority: 50
                         });
                     } else if (p.type === jumpType.FishPond) {
                         addOpt({
@@ -28378,7 +29118,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             icon: '🎯',
                             label: srcName,
                             subLabel: p.btnLabel || 'مصدر متاح',
-                            priority: Number(p.priority) || 40
+                            priority: Math.max(45, Number(p.priority) || 45)
                         });
                     }
                 }
@@ -28392,7 +29132,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         icon: '🎁',
                         label: srcName,
                         subLabel: 'صندوق الهدايا',
-                        priority: 18
+                        priority: 35
                     });
                 }
                 if (!hasShop && uw.GameUtils?.isShopSaleItem?.(srcId)) {
@@ -28403,7 +29143,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         icon: '🛒',
                         label: srcName,
                         subLabel: 'متجر اللعبة',
-                        priority: hasFindIt ? 32 : 30
+                        priority: hasFindIt ? 52 : 50
                     });
                 }
             }
@@ -28417,7 +29157,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     icon: '🎁',
                     label: resolvedName,
                     subLabel: 'صندوق الهدايا',
-                    priority: 17
+                    priority: 34
                 });
             }
             if (uw.GameUtils?.isShopSaleItem?.(idNum)) {
@@ -28428,7 +29168,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     icon: '🛒',
                     label: resolvedName,
                     subLabel: 'شراء مباشر من المتجر',
-                    priority: 29
+                    priority: 49
                 });
             }
         } catch (e) {}
@@ -28446,6 +29186,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         try {
             if (!opt) return false;
+            if (opt.kind === 'placement' && opt.placement && uw.SF?.ownershipFinder?._navigateToPlacement) {
+                finishJump();
+                return uw.SF.ownershipFinder._navigateToPlacement(opt.placement, opt.label || itemName);
+            }
             if (opt.kind === 'craft') {
                 finishJump();
                 uw.CraftUtils?.craftHandler?.(opt.targetId || idNum);
@@ -28598,6 +29342,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const seedType = uw.Config_Store$Type?.Seeds || 'seeds';
         if (cfg && cfg.type === seedType) return null;
 
+        if (typeof uw.SF?.ownershipFinder?.findPlacedSourceOnCurrentFarm === 'function') {
+            const unified = uw.SF.ownershipFinder.findPlacedSourceOnCurrentFarm(idNum, cfg);
+            if (unified) return unified;
+        }
+
         const rawProducers = [];
         const pushRaw = (raw) => {
             const pid = Number(raw || 0);
@@ -28705,7 +29454,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             if (hMo) return { type: 'mo', mo: hMo, sourceId: sid };
                         }
                     }
-                    if (entry.where === 'machineHouse') {
+                    if (entry.where === 'machineHouse' && curScene === Number(uw.FarmScene?.SCENE_MAIN ?? 0)) {
                         try {
                             const czModel = uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CommercialZone);
                             const czHouses = czModel?.czHouses;
@@ -28778,10 +29527,18 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const infoModel = gf?.infoModel || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.Info);
             const targetCfg = uw.Config?.Store_GetItemData?.(targetFromId) || cfg;
 
-            // Priority 1: Focus camera directly if the source object is placed on the current farm
+            // Priority 1: Focus camera directly if ANY source/variant is placed on the current farm
             const placedOnFarm = this._findPlacedSourceOnCurrentFarm(idNum, cfg, infoModel);
             if (placedOnFarm && this._focusFarmMapObject(placedOnFarm, modal)) {
                 return;
+            }
+
+            // Priority 2: Unified Global Source Finder (Current Farm House -> Other Farms -> Warehouse -> GiftBox -> Craft -> Shop)
+            if (typeof uw.SF?.ownershipFinder?.locateItemSource === 'function') {
+                this._closeUiForNavigation(modal);
+                if (uw.SF.ownershipFinder.locateItemSource(idNum, itemName, cfg)) {
+                    return;
+                }
             }
 
             let hasFrom = false;
@@ -28817,11 +29574,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (uw.GameUtils?.isShopSaleItem?.(idNum) && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
                 this._closeUiForNavigation(modal);
                 uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: idNum });
-                return;
-            }
-
-            if (typeof uw.SF?.ownershipFinder?.locateItemSource === 'function' && uw.SF.ownershipFinder.locateItemSource(idNum, itemName, cfg)) {
-                this._closeUiForNavigation(modal);
                 return;
             }
         } catch (e) {}
@@ -34266,9 +35018,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
     _getItemSourceName(itemId, itemData, subTask) {
         const cacheKey = Number(itemId) || 0;
-        if (cacheKey > 0 && this._machineCache[cacheKey]) {
-            return this._machineCache[cacheKey];
-        }
         const uw = this._uw();
         const gf = this._gf();
         const Config = uw.Config;
@@ -34286,6 +35035,22 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         };
 
         let resolved = '';
+        try {
+            const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+            if (cacheKey > 0 && finder && typeof finder.resolveProducersForItem === 'function') {
+                const res = finder.resolveProducersForItem(cacheKey, itemData);
+                if (res?.producers?.length > 0) {
+                    const top = res.producers[0];
+                    resolved = formatSourceObj(top.cfg || { id: top.id, name: top.name, type: top.cat?.key === 'tree' ? 'trees' : (top.cat?.key === 'animal' ? 'animals' : (top.cat?.key === 'seed' ? 'seeds' : 'gear')) });
+                    if (resolved) return resolved;
+                }
+            }
+        } catch (e) {}
+
+        if (cacheKey > 0 && this._machineCache[cacheKey]) {
+            return this._machineCache[cacheKey];
+        }
+
         try {
             if (gf?.infoModel?.getAllMachines && itemData) {
                 const machines = gf.infoModel.getAllMachines(itemData, false);
