@@ -22679,6 +22679,7 @@ window.SF = window.SF || {};
 /**
  * وحدة حالة الامتلاك الذكية + دليل الهدايا والآلات الشامل (Ownership Status & Global Source Finder)
  * - تفحص الامتلاك من المزرعة (كل المشاهد)، الحظيرة، المخازن، المستودعات، صندوق الهدايا، الحديقة الخامسة، المظاهر، والألبومات بفهرس Map/Set سريع بدون Polling.
+ * - تعرض شارة حية (✅ تمتلكه (×N) / ❌ غير مملوك) بشكل انتقائي للآلات والحيوانات والموائل والأشجار والديكورات والمباني فقط على بطاقات المتاجر ومعاينات مكافآت المهام والأحداث.
  * - توفر نافذة بحث شاملة "🔍 دليل الهدايا والآلات" وإجراء "أين أجده؟" للربط عبر جميع جداول اللعبة الثابتة.
  */
 SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends SF.ModuleBase {
@@ -22716,6 +22717,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         this._modalContent = null;
         this._tabContainer = null;
         this._tabActivated = false;
+        this._tooltipEl = null;
+        this._activeTooltipId = 0;
         this._imgCache = Object.create(null);
 
         this._exposeGlobalApi();
@@ -23295,6 +23298,12 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
         if (isHabitat) {
             result = { key: 'habitat', label: 'موئل', isMachine: false, isHabitat: true };
+        } else if (t === 'products') {
+            result = { key: 'product', label: 'منتج', isMachine: false, isHabitat: false };
+        } else if (t === 'seeds') {
+            result = { key: 'seed', label: 'بذور', isMachine: false, isHabitat: false };
+        } else if (t === 'materials' || t === 'shipordermaterials') {
+            result = { key: 'material', label: 'مادة', isMachine: false, isHabitat: false };
         } else {
             const isMachine = t === 'gear'
                 || (t === 'buildings' && (sub === 'working' || Boolean(cfg.craft_buildings_tag) || Boolean(cfg.crafttype) || (Boolean(cfg.raw_material) && Boolean(cfg.product))))
@@ -23318,14 +23327,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 result = { key: 'avatar', label: 'أفاتار / إطار', isMachine: false, isHabitat: false };
             } else if (t === 'buildings') {
                 result = { key: 'building', label: 'مبنى', isMachine: false, isHabitat: false };
-            } else if (t === 'seeds') {
-                result = { key: 'seed', label: 'بذور', isMachine: false, isHabitat: false };
             } else if (t === 'scene' || t === 'farm_theme') {
                 result = { key: 'scene', label: 'خلفية', isMachine: false, isHabitat: false };
-            } else if (t === 'products') {
-                result = { key: 'product', label: 'منتج', isMachine: false, isHabitat: false };
-            } else if (t === 'materials' || t === 'shipordermaterials') {
-                result = { key: 'material', label: 'مادة', isMachine: false, isHabitat: false };
             } else {
                 result = { key: 'other', label: 'عنصر', isMachine: false, isHabitat: false };
             }
@@ -23343,6 +23346,16 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             || cat.key === 'tree'
             || cat.key === 'decor'
             || cat.key === 'avatar'
+            || cat.key === 'building';
+    }
+
+    shouldShowOwnershipBadge(itemId, itemData) {
+        const cat = this.classifyItem(itemId, itemData);
+        return cat.key === 'machine'
+            || cat.key === 'animal'
+            || cat.key === 'habitat'
+            || cat.key === 'tree'
+            || cat.key === 'decor'
             || cat.key === 'building';
     }
 
@@ -23588,6 +23601,9 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 if (this._pendingHookCheckCount !== 0) this._hookEgretClasses();
                 if (!this._loginHooksBound) this._hookLoginModelInventory();
             }, this);
+            nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
+                if (this._pendingHookCheckCount !== 0) this._hookEgretClasses();
+            }, this);
         }
         this._notifBound = true;
         return true;
@@ -23617,6 +23633,41 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             }
         };
 
+        // 1. Store & Spin Shop ItemRenderers (selective per item category)
+        const storeRendererHooks = [
+            ['ShopItem', 'updateView'],
+            ['ShipOrderShopItem', 'updateView'],
+            ['SilverShopItem', 'updateView'],
+            ['GuildShopItem', 'updateView'],
+            ['GrandSpinShopItem', 'updateView'],
+            ['GrandSpinStorageItem', 'updateView'],
+            ['EliteShopItem', 'updateView'],
+            ['RevivalShopViewItem', 'updateView'],
+            ['MysteryShopkeeperItem', 'updateView'],
+            ['MysteryShopkeeperSelectItem', 'dataChanged'],
+            ['ThemeParkShopItem', 'updateView'],
+            ['CommonShopItem', 'updateView'],
+            ['DecorateAreaShopItem', 'dataChanged'],
+            ['FragmentShopSelectItem', 'dataChanged'],
+            ['FragmentShopChooseItem', 'dataChanged'],
+            ['FragmentShopFragmentItem', 'dataChanged'],
+            ['RouletteEventShopItem', 'dataChanged'],
+            ['LuckGridShopItem', 'dataChanged'],
+            ['RollForFortuneShopItem', 'dataChanged'],
+            ['Anniversary10ShopBuyItem', 'dataChanged'],
+            ['AnniverShopItem', 'dataChanged'],
+            ['A14ExShopItem', 'dataChanged'],
+            ['A15ExShopItem', 'dataChanged'],
+            ['DefendFarmShopItem', 'dataChanged'],
+            ['SkyAdventureShopItem', 'dataChanged'],
+            ['RegattaFestivalShopItem', 'dataChanged'],
+            ['Thanksgiving2021ShopItem', 'dataChanged'],
+            ['CombinationExpertShopItem', 'dataChanged'],
+            ['WinBigRcItem', 'updateView'],
+            ['WinBigRcItem2', 'updateView'],
+            ['MiniSlot2SelectItem', 'dataChanged']
+        ];
+
         let hookedAnyCore = false;
         let pendingHooks = 0;
         if (!this._doneHookKeys) this._doneHookKeys = new Set();
@@ -23635,11 +23686,86 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             return false;
         };
 
-        // Native InfoModel unified multi-producer & current-farm priority hooks
+        for (const [clsName, methodName] of storeRendererHooks) {
+            runHook(`s:${clsName}:${methodName}`, clsName, methodName, `__sfOwnItem_${methodName}`, (inst) => {
+                self._onStoreRendererUpdated(inst, clsName);
+            }, clsName === 'ShopItem' || clsName === 'ShipOrderShopItem');
+        }
+
+        // 2. Native Quest Requirements Renderers (selective: only Machines/Animals/Habitats/Trees/Decor/Buildings)
+        runHook('q:TaskBaseItem', 'TaskBaseItem', 'updateView', '__sfOwnQuestReq', (inst) => {
+            self._onQuestRequirementUpdated(inst);
+        }, true);
+        runHook('q:HoneymoonSonataTaskItem', 'HoneymoonSonataTaskItem', 'updateView', '__sfOwnQuestReq', (inst) => {
+            self._onQuestRequirementUpdated(inst);
+        });
+
+        // 3. Native Quest Reward Item Renderers & Quest Window Reward Slots
+        for (const clsName of ['TaskRewardItem', 'LimitmissionBonusShowItem', 'NewMisssionAwardItem', 'UnionMissionRewardItem']) {
+            runHook(`qr:${clsName}`, clsName, 'updateView', '__sfOwnQuestRwdItem', (inst) => {
+                self._onQuestRewardItemUpdated(inst, clsName);
+            });
+        }
+        runHook('qv:TaskView', 'TaskView', 'updateView', '__sfOwnQuestViewRwd', (inst) => {
+            self._decorateTaskViewRewards(inst);
+        }, true);
+        runHook('qv:TaskNewView:rwd', 'TaskNewView', 'updateReward', '__sfOwnTaskNewRwd', (inst) => {
+            self._decorateTaskNewViewRewards(inst);
+        }, true);
+        runHook('qv:TaskNewView:prog', 'TaskNewView', 'setProgressState', '__sfOwnTaskNewProg', (inst) => {
+            self._decorateTaskNewViewProgress(inst);
+        }, true);
+        runHook('qv:UnionMissionTaskView', 'UnionMissionTaskView', 'updateView', '__sfOwnUnionViewRwd', (inst) => {
+            self._decorateUnionTaskViewRewards(inst);
+        });
+
+        // 4. Spin & Win ("أدور وأربح") Direct Slot & Wheel Hooks
+        runHook('sw:GrandSpinView', 'GrandSpinView', 'updateSlotByIndex', '__sfOwnGrandSpinSlot', (inst, args) => {
+            self._decorateGrandSpinSlot(inst, args[0], args[1]);
+        });
+        runHook('sw:LuckyWheelItem', 'LuckyWheelItem', 'updateView', '__sfOwnLWItem', (inst) => {
+            self._decorateLuckyWheelOrderItem(inst);
+        });
+        runHook('sw:MiniSlot2Step', 'MiniSlot2StepRewardItemPart', 'showItem', '__sfOwnMS2Step', (inst, args) => {
+            const id = self._parseStoreIdCandidate(args?.[0]?.id);
+            if (id > 0) self._applyEgretBadge(inst, id, { spinMode: true, compact: true, x: 2, y: 2, maxW: 62 });
+            else self._removeEgretBadge(inst);
+        });
+        runHook('sw:MiniSlot2Rwd', 'MiniSlot2RewardItem', 'setData', '__sfOwnMS2Rwd', (inst, args) => {
+            const id = self._parseStoreIdCandidate(args?.[0]?.id);
+            if (id > 0) self._applyEgretBadge(inst, id, { spinMode: true, compact: true, x: 2, y: 2, maxW: 62 });
+            else self._removeEgretBadge(inst);
+        });
+
+        // 5. Special View Hooks (Spin & Win, MysteryShopkeeper, GrandSpinShop, LuckyWheel)
+        const viewHooks = [
+            ['MysteryShopkeeperView', 'open'],
+            ['MysteryShopkeeperView', 'updateRewards'],
+            ['MysteryShopkeeperSelectView', 'open'],
+            ['MysteryShopkeeperSelectView', 'setStepUI'],
+            ['GrandSpinView', 'open'],
+            ['GrandSpinView', 'updateView'],
+            ['GrandSpinShopView', 'open'],
+            ['GrandSpinShopView', 'updateView'],
+            ['WinBigRCView', 'open'],
+            ['WinBigRCView', 'updateView'],
+            ['LuckyWheelView', 'open'],
+            ['LuckyWheelView', 'updateView'],
+            ['LuckyWheelView', 'onMouseOver'],
+            ['Anniversary10SpinView', 'open'],
+            ['Anniversary10SpinView', 'updataList']
+        ];
+        for (const [clsName, methodName] of viewHooks) {
+            runHook(`v:${clsName}:${methodName}`, clsName, methodName, `__sfOwnView_${methodName}`, (inst) => {
+                self._decorateSpecialView(inst, clsName);
+            });
+        }
+
+        // 6. Native InfoModel unified multi-producer & current-farm priority hooks
         runHook('im:dealGoToParam', 'InfoModel', 'dealGoToParam', '__sfOwnInfoGoTo', (inst, args) => {
             if (self._inResolveProducers || !Array.isArray(args?.[0])) return;
             self._enhanceInfoGoToParams(inst, args[0]);
-        }, true);
+        });
         try {
             const InfoModelCls = getDef('InfoModel');
             const imProto = InfoModelCls?.prototype;
@@ -23697,6 +23823,13 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         return this._hooksBound;
     }
 
+    _getObjClassName(obj) {
+        if (!obj) return '';
+        try {
+            return obj.__class__ || obj.__proto__?.__class__ || obj.constructor?.name || '';
+        } catch (e) { return ''; }
+    }
+
     _parseStoreIdCandidate(val) {
         if (val == null) return 0;
         if (typeof val === 'number') return Number.isFinite(val) && val > 0 ? Math.floor(val) : 0;
@@ -23710,6 +23843,669 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             }
         }
         return 0;
+    }
+
+    _extractItemIdFromRenderer(renderer, clsName = '') {
+        const uw = this._uw();
+        const Config = uw.Config;
+        if (!Config?.Store_GetItemData || !renderer) return 0;
+
+        // WinBigRcItem / WinBigRcItem2 store config array in renderer.conf: [id, "itemId:qty"]
+        if (Array.isArray(renderer.conf) && renderer.conf[1]) {
+            const parsed = this._parseStoreIdCandidate(renderer.conf[1]);
+            if (parsed > 0 && Config.Store_GetItemData(parsed)) return parsed;
+        }
+
+        // GrandSpinStorageItem uses this.data.rwd = "itemId:qty"
+        if (clsName === 'GrandSpinStorageItem' && renderer.data?.rwd) {
+            const parsed = this._parseStoreIdCandidate(renderer.data.rwd);
+            if (parsed > 0 && Config.Store_GetItemData(parsed)) return parsed;
+        }
+
+        // CommonShopItem displays crafting recipes where product is the crafted item
+        if (clsName === 'CommonShopItem' && renderer.itemData?.product) {
+            const pid = this._parseStoreIdCandidate(renderer.itemData.product);
+            if (pid > 0 && Config.Store_GetItemData(pid)) return pid;
+        }
+
+        const data = renderer.itemData || renderer.data;
+        if (!data && !renderer.rewardID && !renderer.itemId) return 0;
+
+        const candidates = [];
+        if (renderer.rewardID) candidates.push(renderer.rewardID);
+        if (renderer.itemId) candidates.push(renderer.itemId);
+
+        if (typeof data === 'number' || typeof data === 'string') {
+            candidates.push(data);
+        } else if (data && typeof data === 'object') {
+            if (data.isItem === false) return 0;
+            if ((data.type === 'guildPackage' || data.direction_package) && Array.isArray(data.items) && data.items.length > 0) {
+                candidates.push(data.items[0].itemid || data.items[0].id);
+            }
+            if (data.direction_id) candidates.push(data.direction_id);
+            candidates.push(
+                data.itemId,
+                data.itemid,
+                data.giftId,
+                data.store_id,
+                data.storeId,
+                data.store_reward,
+                data.show,
+                data.reward,
+                data.id,
+                data.key,
+                data.item,
+                data.rwd
+            );
+            if (data.data && typeof data.data === 'object') {
+                candidates.push(data.data.id, data.data.itemId, data.data.itemid);
+            }
+        }
+
+        const ignoredTypes = new Set(['gas_tanker_powerup', 'buy_greenery', 'buy_greenDiamond', 'buy_pinkDiamond']);
+        for (const cand of candidates) {
+            const parsed = this._parseStoreIdCandidate(cand);
+            if (parsed <= 0) continue;
+            const cfg = Config.Store_GetItemData(parsed);
+            if (cfg && !ignoredTypes.has(cfg.type)) {
+                return parsed;
+            }
+        }
+        return 0;
+    }
+
+    _onStoreRendererUpdated(renderer, clsName = '') {
+        if (!renderer) return;
+        const resolvedCls = clsName || this._getObjClassName(renderer);
+        const itemId = this._extractItemIdFromRenderer(renderer, resolvedCls);
+        if (!itemId) {
+            this._removeEgretBadge(renderer);
+            return;
+        }
+        const isWinBig = resolvedCls === 'WinBigRcItem' || resolvedCls === 'WinBigRcItem2';
+        if (isWinBig) {
+            this._applyEgretBadge(renderer, itemId, {
+                spinMode: true,
+                compact: true,
+                x: resolvedCls === 'WinBigRcItem2' ? 12 : 2,
+                y: 2,
+                maxW: 62
+            });
+        } else {
+            this._applyEgretBadge(renderer, itemId, { storeMode: true, compact: false });
+        }
+    }
+
+    _onQuestRequirementUpdated(renderer) {
+        if (!renderer) return;
+        const sub = renderer.itemData || renderer.data?.subTask || renderer.info?.subTask;
+        const itemId = this._parseStoreIdCandidate(sub?.filter);
+        const Config = this._uw().Config;
+        if (!itemId || !Config?.Store_GetItemData?.(itemId)) {
+            this._removeEgretBadge(renderer);
+            return;
+        }
+        this._applyEgretBadge(renderer, itemId, {
+            questMode: true,
+            compact: false,
+            x: 4,
+            y: 2,
+            maxW: 94
+        });
+    }
+
+    _onQuestRewardItemUpdated(renderer, clsName = '') {
+        if (!renderer) return;
+        const data = renderer.itemData || renderer.data;
+        if (!data || data.isItem === false) {
+            this._removeEgretBadge(renderer);
+            return;
+        }
+        const itemId = this._parseStoreIdCandidate(data.key ?? data.id ?? data.itemId);
+        const Config = this._uw().Config;
+        if (!itemId || !Config?.Store_GetItemData?.(itemId)) {
+            this._removeEgretBadge(renderer);
+            return;
+        }
+        this._applyEgretBadge(renderer, itemId, {
+            questMode: true,
+            compact: true,
+            x: 2,
+            y: 2,
+            maxW: 86
+        });
+    }
+
+    _decorateTaskViewRewards(view) {
+        if (!view || !view.taskId) return;
+        const Config = this._uw().Config;
+        const t = Config?.Story_GetData?.(view.taskId);
+        if (!t?.rewards?.reward || typeof view.makeReward !== 'function') return;
+
+        let r = 0;
+        for (const ok in t.rewards.reward) {
+            const attr = t.rewards.reward[ok]?.attributes;
+            if (!attr) continue;
+            const list = view.makeReward(attr);
+            for (let l = 0; l < list.length; l++) {
+                const h = list[l];
+                if (view.showItemReward !== false || !h.isItem) {
+                    r++;
+                    const gp = view[`gpReward${r}`];
+                    if (!gp) continue;
+                    const itemId = h.isItem ? this._parseStoreIdCandidate(h.type) : 0;
+                    if (itemId > 0 && Config?.Store_GetItemData?.(itemId)) {
+                        this._applyEgretBadge(gp, itemId, { questMode: true, compact: true, x: 2, y: 2, maxW: 72 });
+                    } else {
+                        this._removeEgretBadge(gp);
+                    }
+                }
+            }
+        }
+    }
+
+    _decorateTaskNewViewRewards(view) {
+        if (!view || !view.taskId) return;
+        const Config = this._uw().Config;
+        const t = Config?.Story_GetData?.(view.taskId);
+        if (!t?.rewards?.reward || !view.taskModel?.disassembleReward) return;
+
+        let idx = 0;
+        for (const rk in t.rewards.reward) {
+            const attr = t.rewards.reward[rk]?.attributes;
+            if (!attr) continue;
+            for (const key in attr) {
+                if (key === 'items') {
+                    const dis = view.taskModel.disassembleReward(attr[key]);
+                    for (const itemKey in dis) {
+                        const gp = view[`gpReward${idx}`];
+                        const itemId = this._parseStoreIdCandidate(itemKey);
+                        if (gp) {
+                            if (itemId > 0 && Config?.Store_GetItemData?.(itemId)) {
+                                this._applyEgretBadge(gp, itemId, { questMode: true, compact: true, x: 2, y: 2, maxW: 72 });
+                            } else {
+                                this._removeEgretBadge(gp);
+                            }
+                        }
+                        idx++;
+                    }
+                } else {
+                    const gp = view[`gpReward${idx}`];
+                    if (gp) this._removeEgretBadge(gp);
+                    idx++;
+                }
+            }
+        }
+    }
+
+    _decorateTaskNewViewProgress(view) {
+        if (!view || !view.taskId || !view.taskModel) return;
+        const Config = this._uw().Config;
+        const t = Config?.Story_GetData?.(view.taskId);
+        if (!t?.attributes?.story_type) return;
+        const ids = view.taskModel.getSubMissionIds?.(t.attributes.story_type);
+        if (!Array.isArray(ids)) return;
+
+        let iconIdx = 0;
+        let lastGiftId = 0;
+        let hasSpecial = false;
+        for (let i = 0; i < ids.length; i++) {
+            const h = view.taskModel.getTaskByID?.(ids[i]);
+            if (!h?.rewards) continue;
+            const p = h.rewards.reward?.[0];
+            if (p?.attributes?.items) {
+                const raw = String(p.attributes.items);
+                const firstId = this._parseStoreIdCandidate(raw.split(',')[0]);
+                if (firstId !== 227695 && firstId > 0 && Config?.Store_GetItemData?.(firstId)) {
+                    const gp = view[`groupIcon${iconIdx}`];
+                    if (gp) {
+                        lastGiftId = firstId;
+                        this._applyEgretBadge(gp, firstId, { questMode: true, compact: true, x: 0, y: -6, maxW: 64 });
+                    }
+                    iconIdx++;
+                }
+            }
+            if (h.rewards.special_reward?.attributes?.select_items) {
+                hasSpecial = true;
+            }
+        }
+        if (!hasSpecial && lastGiftId > 0 && view.groupGift?.visible) {
+            this._applyEgretBadge(view.groupGift, lastGiftId, { questMode: true, compact: true, x: 0, y: -4, maxW: 68 });
+        }
+    }
+
+    _decorateUnionTaskViewRewards(view) {
+        if (!view) return;
+        const Config = this._uw().Config;
+        const tid = view.itemDate?.id || view.taskId;
+        const o = tid ? Config?.Story_GetData?.(tid) : null;
+        if (!o?.rewards?.reward || typeof view.makeReward !== 'function') return;
+
+        let idx = 0;
+        for (const rk in o.rewards.reward) {
+            const list = view.makeReward(o.rewards.reward[rk]?.attributes || {});
+            for (const entry of list) {
+                idx++;
+                const gp = view[`gpReward${idx}`];
+                if (!gp) continue;
+                const itemId = entry.isItem ? this._parseStoreIdCandidate(entry.type) : 0;
+                if (itemId > 0 && Config?.Store_GetItemData?.(itemId)) {
+                    this._applyEgretBadge(gp, itemId, { questMode: true, compact: true, x: 2, y: 2, maxW: 72 });
+                } else {
+                    this._removeEgretBadge(gp);
+                }
+            }
+        }
+        const g = this._gf()?.grandSpinModel?.getJoinEventReward?.('BuildAnimal');
+        if (g > 0 && view.gpReward6) {
+            const tokId = Number(this._gf()?.grandSpinModel?.tokenId || 0);
+            if (tokId > 0) this._applyEgretBadge(view.gpReward6, tokId, { questMode: true, compact: true, x: 2, y: 2, maxW: 72 });
+        }
+    }
+
+    _decorateGrandSpinSlot(view, i, row) {
+        if (!view || i == null) return;
+        const Config = this._uw().Config;
+        const waiBox = view[`wai${i}`] || view[`waiIcon${i}`]?.parent;
+        const neiBox = view[`nei${i}`] || view[`neiIcon${i}`]?.parent;
+        const waiIcon = view[`waiIcon${i}`];
+        const neiIcon = view[`neiIcon${i}`];
+
+        if (!row) {
+            if (waiBox) this._removeEgretBadge(waiBox);
+            if (neiBox) this._removeEgretBadge(neiBox);
+            return;
+        }
+
+        const vipId = this._parseStoreIdCandidate(row.reward_vip);
+        const regId = this._parseStoreIdCandidate(row.reward);
+
+        if (vipId > 0 && waiBox && Config?.Store_GetItemData?.(vipId)) {
+            this._applyEgretBadge(waiBox, vipId, {
+                spinMode: true,
+                compact: true,
+                x: (waiIcon?.x || 175) + 4,
+                y: Number(waiIcon?.y || 38),
+                rotation: 90,
+                anchorOffsetX: 30,
+                maxW: 62
+            });
+        } else if (waiBox) {
+            this._removeEgretBadge(waiBox);
+        }
+
+        if (regId > 0 && neiBox && Config?.Store_GetItemData?.(regId)) {
+            this._applyEgretBadge(neiBox, regId, {
+                spinMode: true,
+                compact: true,
+                x: (neiIcon?.x || 101) + 4,
+                y: Number(neiIcon?.y || 20),
+                rotation: 90,
+                anchorOffsetX: 28,
+                maxW: 58
+            });
+        } else if (neiBox) {
+            this._removeEgretBadge(neiBox);
+        }
+    }
+
+    _decorateLuckyWheelOrderItem(renderer) {
+        if (!renderer || !renderer.data?.item) return;
+        const Config = this._uw().Config;
+        const chunks = String(renderer.data.item).split(',');
+        for (let n = 0; n < 2; n++) {
+            const bName = `__sfOwnBadge_lw${n}`;
+            const chunk = chunks[n];
+            const icon = renderer[`icon${n}`];
+            const host = renderer[`item${n}`] || icon?.parent;
+            if (!chunk || !host) {
+                if (host) this._removeEgretBadge(host, bName);
+                continue;
+            }
+            const itemId = this._parseStoreIdCandidate(chunk);
+            if (itemId > 0 && Config?.Store_GetItemData?.(itemId)) {
+                this._applyEgretBadge(host, itemId, {
+                    badgeName: bName,
+                    spinMode: true,
+                    compact: true,
+                    x: Math.max(0, (icon?.x || 0) - 4),
+                    y: Math.max(0, (icon?.y || 0) - 10),
+                    maxW: 58
+                });
+            } else {
+                this._removeEgretBadge(host, bName);
+            }
+        }
+    }
+
+    _decorateSpecialView(view, clsHint = '') {
+        if (!view || !view.stage || !view.visible) return;
+        const clsName = clsHint || this._getObjClassName(view);
+        const Config = this._uw().Config;
+
+        if (clsName === 'MysteryShopkeeperView' && view.groupFinalReward && view.model?.finalRewardId) {
+            this._applyEgretBadge(view.groupFinalReward, Number(view.model.finalRewardId), { x: 4, y: 4, storeMode: true });
+        }
+        if (clsName === 'GrandSpinShopView') {
+            const ms = this._gf()?.grandSpinModel?.getStoreMilestone?.() || [];
+            if (ms.length > 0 && view.imgBigIcon?.parent) {
+                const bigId = Number(String(ms[ms.length - 1].milestone || '').split(':')[0]);
+                if (bigId > 0) {
+                    this._applyEgretBadge(view.imgBigIcon.parent, bigId, {
+                        x: Math.max(2, (view.imgBigIcon.x || 0) - 8),
+                        y: Math.max(2, (view.imgBigIcon.y || 0) - 18),
+                        storeMode: true
+                    });
+                }
+            }
+        }
+        if (clsName === 'GrandSpinView') {
+            const wheelList = this._gf()?.grandSpinModel?.getWheelReward?.();
+            if (Array.isArray(wheelList)) {
+                for (let i = 0; i < 8; i++) {
+                    this._decorateGrandSpinSlot(view, i, wheelList[i] || null);
+                }
+            }
+        }
+        if (clsName === 'WinBigRCView') {
+            if (Array.isArray(view.items)) {
+                for (const it of view.items) {
+                    if (it) this._onStoreRendererUpdated(it, 'WinBigRcItem2');
+                }
+            }
+            if (Array.isArray(view.miles)) {
+                for (const ms of view.miles) {
+                    if (ms) this._onStoreRendererUpdated(ms, 'WinBigRcItem');
+                }
+            }
+        }
+        if (clsName === 'LuckyWheelView') {
+            const msList = this._gf()?.luckyWheelModel?.milestoneData || [];
+            if (msList.length > 0 && view.msicon?.parent) {
+                const bigId = this._parseStoreIdCandidate(msList[msList.length - 1]?.reward);
+                if (bigId > 0) {
+                    this._applyEgretBadge(view.msicon.parent, bigId, {
+                        spinMode: true,
+                        x: Math.max(2, (view.msicon.x || 0) - 6),
+                        y: Math.max(2, (view.msicon.y || 0) - 16),
+                        storeMode: true
+                    });
+                }
+            }
+            if (view.gpMsTips?.visible) {
+                for (let n = 0; n < 3; n++) {
+                    const gp = view[`msGP${n}`];
+                    const ic = view[`itemIcon${n}`];
+                    const id = this._parseStoreIdCandidate(ic?.sourceId_75);
+                    if (gp && gp.visible && id > 0) {
+                        this._applyEgretBadge(gp, id, { spinMode: true, compact: true, x: 0, y: 0, maxW: 60 });
+                    }
+                }
+            }
+        }
+        if (clsName === 'Anniversary10SpinView') {
+            const spinList = this._gf()?.anniversary10SpinModel?.list;
+            if (spinList && typeof spinList === 'object') {
+                for (let i = 0; i < 10; i++) {
+                    const bName = `__sfOwnBadge_spin_${i}`;
+                    const row = spinList[i + 1] || spinList[String(i + 1)];
+                    const icon = view[`imgIcon${i}`];
+                    if (!icon?.parent) continue;
+                    const itemId = this._parseStoreIdCandidate(row?.item);
+                    if (itemId > 0 && Config?.Store_GetItemData?.(itemId)) {
+                        this._applyEgretBadge(icon.parent, itemId, {
+                            badgeName: bName,
+                            spinMode: true,
+                            compact: true,
+                            x: Number(icon.x || 0),
+                            y: Number(icon.y || 0),
+                            rotation: Number(icon.rotation || 0),
+                            anchorOffsetX: 30,
+                            anchorOffsetY: 42,
+                            maxW: 60
+                        });
+                    } else {
+                        this._removeEgretBadge(icon.parent, bName);
+                    }
+                }
+            }
+        }
+    }
+
+    _removeEgretBadge(container, badgeName = '__sfOwnBadge') {
+        if (!container || typeof container.getChildByName !== 'function') return;
+        const old = container.getChildByName(badgeName);
+        if (old && old.parent) old.parent.removeChild(old);
+    }
+
+    _applyEgretBadge(container, itemId, opts = null) {
+        const uw = this._uw();
+        const egret = uw.egret;
+        if (!egret || !container || typeof container.addChild !== 'function') return;
+
+        const badgeName = opts?.badgeName || '__sfOwnBadge';
+        const storeMode = Boolean(opts?.storeMode);
+        const compact = Boolean(opts?.compact);
+
+        // Selective filtering: strictly show badges ONLY for Machines, Animals/Habitats, Trees, Decorations/Buildings
+        if (!this.shouldShowOwnershipBadge(itemId)) {
+            this._removeEgretBadge(container, badgeName);
+            return;
+        }
+
+        const info = this.getOwnershipInfo(itemId);
+        const text = this.formatOwnershipBadgeText(info, storeMode, compact);
+
+        const rawW = Number(container.width || container.measuredWidth || container.explicitWidth || 116);
+        const w = compact
+            ? Math.min(opts?.maxW || 62, Math.max(46, rawW - 2))
+            : Math.min(opts?.maxW || 116, Math.max(72, rawW > 20 ? rawW - 6 : 104));
+        const h = compact ? 15 : 17;
+
+        let fillColor = 0x7f1d1d;
+        let strokeColor = 0xf87171;
+        let textColor = 0xfee2e2;
+        if (info.isOwned) {
+            fillColor = 0x14532d;
+            strokeColor = 0x4ade80;
+            textColor = 0xdcfce7;
+        } else if (info.cat.isMachine || info.cat.isHabitat) {
+            fillColor = 0x92400e;
+            strokeColor = 0xfbbf24;
+            textColor = 0xfef08a;
+        }
+
+        const rot = Number(opts?.rotation || 0);
+        const stateKey = `${itemId}|${info.ownedCount}|${info.siblingCount}|${storeMode ? 1 : 0}|${compact ? 1 : 0}|${w}|${rot}`;
+        let badge = container.getChildByName(badgeName);
+        if (badge && badge.__sfStateKey === stateKey && badge.__sfItemId === itemId) {
+            return;
+        }
+
+        if (!badge) {
+            badge = new egret.Sprite();
+            badge.name = badgeName;
+            badge.touchEnabled = true;
+            badge.touchChildren = false;
+            badge.addEventListener(egret.TouchEvent.TOUCH_TAP, (e) => {
+                if (e && e.stopPropagation) e.stopPropagation();
+                this._hideLazyTooltip();
+                if (badge.__sfItemId) {
+                    this.openFinder(badge.__sfItemId);
+                }
+            }, badge);
+            const mouseEvt = uw.mouse?.MouseEvent;
+            if (mouseEvt) {
+                badge.addEventListener(mouseEvt.MOUSE_OVER, () => {
+                    if (badge.__sfItemId) this._showLazyBadgeTooltip(badge, badge.__sfItemId);
+                }, badge);
+                badge.addEventListener(mouseEvt.MOUSE_OUT, () => {
+                    this._hideLazyTooltip();
+                }, badge);
+            }
+            badge.addEventListener(egret.Event.REMOVED_FROM_STAGE, () => {
+                if (this._activeTooltipId && this._activeTooltipBadge === badge) {
+                    this._hideLazyTooltip();
+                }
+            }, badge);
+            container.addChild(badge);
+        } else if (container.getChildIndex(badge) !== container.numChildren - 1) {
+            container.setChildIndex(badge, container.numChildren - 1);
+        }
+
+        badge.__sfStateKey = stateKey;
+        badge.__sfItemId = itemId;
+        badge.__sfOwnedInfo = info;
+
+        const gfxKey = `${fillColor}|${w}|${h}`;
+        if (badge.__sfGfxKey !== gfxKey) {
+            badge.__sfGfxKey = gfxKey;
+            badge.graphics.clear();
+            badge.graphics.beginFill(fillColor, 0.94);
+            badge.graphics.lineStyle(1.2, strokeColor, 0.95);
+            badge.graphics.drawRoundRect(0, 0, w, h, 7);
+            badge.graphics.endFill();
+        }
+
+        let tf = badge.__sfTf;
+        if (!tf) {
+            tf = new egret.TextField();
+            tf.touchEnabled = false;
+            tf.fontFamily = 'Cairo, Tajawal, Segoe UI, Tahoma, sans-serif';
+            tf.bold = true;
+            tf.textAlign = 'center';
+            tf.verticalAlign = 'middle';
+            badge.addChild(tf);
+            badge.__sfTf = tf;
+        }
+        tf.width = w - 4;
+        tf.height = h;
+        tf.x = 2;
+        tf.y = 0;
+        tf.size = compact ? (text.length > 11 ? 8 : 9) : (text.length > 13 ? 9 : 10);
+        tf.textColor = textColor;
+        tf.text = text;
+
+        badge.rotation = rot;
+        badge.anchorOffsetX = Number(opts?.anchorOffsetX || 0);
+        badge.anchorOffsetY = Number(opts?.anchorOffsetY || 0);
+
+        if (opts && typeof opts.x === 'number' && typeof opts.y === 'number') {
+            badge.x = opts.x;
+            badge.y = opts.y;
+        } else {
+            badge.x = Math.max(2, Math.round((rawW - w) / 2));
+            badge.y = 2;
+        }
+    }
+
+    // =========================================================================
+    // Lazy On-Hover / On-Click Acquisition Tooltip (Zero Pre-Rendering)
+    // =========================================================================
+
+    _ensureLazyTooltipDom() {
+        if (this._tooltipEl && this._tooltipEl.isConnected) return this._tooltipEl;
+        const el = document.createElement('div');
+        el.id = 'sf-lazy-own-tooltip';
+        el.style.cssText = [
+            'position:fixed', 'z-index:2147483647', 'display:none', 'pointer-events:none',
+            'max-width:310px', 'padding:9px 11px', 'border-radius:10px', 'direction:rtl',
+            'background:rgba(15,23,42,0.96)', 'color:#f1f5f9',
+            'border:1px solid rgba(56,189,248,0.6)', 'box-shadow:0 4px 12px rgba(0,0,0,0.5)',
+            'font-family:Cairo,Tajawal,Segoe UI,Tahoma,sans-serif', 'font-size:11.5px', 'line-height:1.45'
+        ].join(';');
+        (document.body || document.documentElement).appendChild(el);
+        this._tooltipEl = el;
+        return el;
+    }
+
+    _hideLazyTooltip() {
+        this._activeTooltipId = 0;
+        this._activeTooltipBadge = null;
+        if (this._tooltipEl) this._tooltipEl.style.display = 'none';
+    }
+
+    _showLazyBadgeTooltip(badge, itemId) {
+        const uw = this._uw();
+        const Config = uw.Config;
+        const idNum = Number(itemId);
+        if (!idNum || !badge || !badge.stage) return;
+
+        const info = this.getOwnershipInfo(idNum);
+        const name = Config?.Store_GetName?.(idNum) || `#${idNum}`;
+        const el = this._ensureLazyTooltipDom();
+        this._activeTooltipId = idNum;
+        this._activeTooltipBadge = badge;
+
+        // Build sources & recipe ONLY on hover (never pre-rendered per item!)
+        const srcs = !info.isOwned ? this.getSourcesForItem(idNum) : [];
+        const recipe = !info.isOwned ? this._getCraftingRecipeInfo(idNum) : null;
+
+        const statusBadge = info.isOwned
+            ? `<span style="color:#4ade80;font-weight:800;">أمتلك: ${info.ownedCount}</span>`
+            : `<span style="color:#f87171;font-weight:800;">لا أمتلك (0)</span>`;
+
+        const detHtml = info.breakdown.length
+            ? `<div style="color:#94a3b8;font-size:10.5px;margin-top:2px;">${this._esc(info.breakdown.join(' | '))}</div>`
+            : '';
+
+        let recipeHtml = '';
+        if (recipe && recipe.materials.length > 0) {
+            const matsText = recipe.materials.slice(0, 4).map(m => {
+                const have = this.getOwnedCount(m.id);
+                const c = have >= m.qty ? '#86efac' : '#fca5a5';
+                return `<span style="color:${c};">${this._esc(m.name)} (${have}/${m.qty})</span>`;
+            }).join(' + ');
+            recipeHtml = `<div style="margin-top:5px;padding-top:4px;border-top:1px dashed rgba(148,163,184,0.25);">
+                <div style="color:#fde047;font-weight:700;">🏭 التصنيع: ${this._esc(recipe.building)}</div>
+                <div style="font-size:10.5px;margin-top:2px;">${matsText}</div>
+            </div>`;
+        }
+
+        let srcHtml = '';
+        if (!info.isOwned) {
+            if (srcs.length > 0) {
+                srcHtml = `<div style="margin-top:5px;padding-top:4px;border-top:1px dashed rgba(148,163,184,0.25);">
+                    <div style="color:#7dd3fc;font-weight:700;">📍 طرق الحصول / الشراء:</div>
+                    ${srcs.slice(0, 4).map(s => `<div style="font-size:10.5px;color:${s.active ? '#cbd5e1' : '#fbbf24'};">• ${this._esc(s.title)}${s.cost ? ` (${this._esc(s.cost)})` : ''}</div>`).join('')}
+                </div>`;
+            } else if (!recipe) {
+                srcHtml = `<div style="margin-top:4px;color:#fbbf24;font-size:10.5px;">📍 اضغط لعرض تفاصيل العنصر ومصادره</div>`;
+            }
+        }
+
+        el.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <b style="color:#f8fafc;">${this._esc(name)}</b>
+                ${statusBadge}
+            </div>
+            <div style="color:#7dd3fc;font-size:10.5px;">${this._esc(info.cat.label)} • #${idNum}</div>
+            ${detHtml}${recipeHtml}${srcHtml}
+            <div style="margin-top:5px;color:#94a3b8;font-size:10px;">🔍 انقر لفتح الدليل الكامل</div>
+        `;
+
+        // Position near badge without layout thrashing
+        let left = 20, top = 20;
+        try {
+            const canvas = document.querySelector('.egret-player canvas') || document.querySelector('canvas');
+            const stage = badge.stage;
+            if (canvas && stage?.stageWidth && stage?.stageHeight && typeof badge.localToGlobal === 'function') {
+                const rect = canvas.getBoundingClientRect();
+                const pt = uw.egret.Point.create(0, 0);
+                badge.localToGlobal(0, 0, pt);
+                left = rect.left + (pt.x / stage.stageWidth) * rect.width;
+                top = rect.top + (pt.y / stage.stageHeight) * rect.height + 24;
+                uw.egret.Point.release(pt);
+            }
+        } catch (e) {}
+
+        el.style.display = 'block';
+        const vw = window.innerWidth || 1200;
+        const vh = window.innerHeight || 800;
+        const ew = el.offsetWidth || 260;
+        const eh = el.offsetHeight || 110;
+        el.style.left = `${Math.max(8, Math.min(vw - ew - 8, Math.round(left)))}px`;
+        el.style.top = `${Math.max(8, Math.min(vh - eh - 8, Math.round(top)))}px`;
     }
 
     _getCraftingRecipeInfo(itemId) {
@@ -32818,6 +33614,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 opacity: 1 !important;
                 visibility: visible !important;
             }
+            #sf-quest-drawer .sf-qd-row.lack {
+                border-color: #dc2626 !important;
+                background: #271217 !important;
+            }
             #sf-quest-drawer .sf-qd-row-left {
                 display: flex !important;
                 align-items: center !important;
@@ -32986,6 +33786,30 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
             #sf-quest-drawer .sf-qd-where-btn:hover {
                 background: rgba(245, 158, 11, 0.35) !important;
+            }
+            #sf-quest-drawer .sf-qd-own-badge {
+                display: inline-flex !important;
+                align-items: center !important;
+                font-size: 10.5px !important;
+                font-weight: 800 !important;
+                padding: 2px 8px !important;
+                border-radius: 999px !important;
+                white-space: nowrap !important;
+            }
+            #sf-quest-drawer .sf-qd-own-badge.ok {
+                background: rgba(22, 163, 74, 0.25) !important;
+                color: #86efac !important;
+                border: 1px solid rgba(34, 197, 94, 0.55) !important;
+            }
+            #sf-quest-drawer .sf-qd-own-badge.err {
+                background: rgba(220, 38, 38, 0.26) !important;
+                color: #fca5a5 !important;
+                border: 1px solid rgba(248, 113, 113, 0.55) !important;
+            }
+            #sf-quest-drawer .sf-qd-own-badge.warn {
+                background: rgba(180, 83, 9, 0.38) !important;
+                color: #fde68a !important;
+                border: 1px solid rgba(251, 191, 36, 0.7) !important;
             }
             #sf-quest-drawer .sf-qd-row-actions {
                 display: flex !important;
@@ -36026,12 +36850,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         for (const rw of rewardsToShow) {
             const isCollectible = isRewardCollectible(rw);
-            const catLabel = (finder && typeof finder.classifyItem === 'function')
+            const showOwn = Boolean(finder && (typeof finder.shouldShowOwnershipBadge === 'function' ? finder.shouldShowOwnershipBadge(rw.itemId) : isCollectible));
+            const own = showOwn ? finder.getOwnershipInfo(rw.itemId) : null;
+            const badgeText = own ? finder.formatOwnershipBadgeText(own) : '';
+            const badgeCls = !own ? '' : own.isOwned ? 'ok' : ((own.cat.isMachine || own.cat.isHabitat) ? 'warn' : 'err');
+            const catLabel = own?.cat?.label || ((finder && typeof finder.classifyItem === 'function')
                 ? (finder.classifyItem(rw.itemId)?.label || '')
-                : '';
+                : '');
 
             const row = document.createElement('div');
-            row.className = 'sf-qd-row';
+            row.className = `sf-qd-row${own && !own.isOwned ? ' lack' : ''}`;
             row.innerHTML = `
                 <div class="sf-qd-row-left">
                     <img class="sf-qd-icon" loading="lazy" decoding="async" alt="${this._esc(rw.name)}" />
@@ -36043,7 +36871,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         </div>
                         <div class="sf-qd-meta-line">
                             <span>الكمية: <b>×${rw.qty}</b></span>
+                            ${own ? `<span class="sf-qd-own-badge ${badgeCls}">${this._esc(badgeText)}</span>` : ''}
                         </div>
+                        ${own?.breakdown?.length ? `<div class="sf-qd-subdesc">${this._esc(own.breakdown.join(' | '))}</div>` : ''}
                     </div>
                 </div>
                 <div class="sf-qd-row-actions">
