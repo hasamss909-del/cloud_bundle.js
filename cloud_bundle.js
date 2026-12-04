@@ -33984,10 +33984,33 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             ['BaseMissionTaskPanel', 'open'],
             ['NewMisssionTree', 'updateInfo'],
             ['NewMisssionTaskPanel', 'open'],
-            ['TaskNewView', 'updateInfo'],
-            ['TaskView', 'updateInfo'],
+            ['NewMisssionTaskPanel', 'updateInfo'],
+            ['TaskNewView', 'open'],
+            ['TaskNewView', 'updateView'],
+            ['TaskView', 'open'],
+            ['TaskView', 'updateView'],
+            ['CustomTaskView', 'updateView'],
+            ['BaseMissionTaskPanel', 'updateView'],
+            ['TaskGuideTypeView', 'updateView'],
+            ['TaskWaterView', 'updateView'],
+            ['TaskScene5View', 'updateView'],
+            ['BusySummerTaskView', 'open'],
+            ['MysteryShopkeeperTaskView', 'updateView'],
+            ['MergeTaskView', 'updateView'],
+            ['TakeOutShop4TaskView', 'updateView'],
+            ['ReturnPlayersTaskPanel', 'updateView'],
+            ['BattlePassTaskView', 'updateView'],
+            ['GrandmaMissionView', 'updateView'],
+            ['ItalianMissionPanel', 'updateView'],
+            ['JapaneseMissionView', 'updateView'],
+            ['ValentineMissionView', 'updateView'],
+            ['ValentineMission2View', 'updateView'],
+            ['Anniversary10TaskView', 'updateView'],
+            ['MagicBeanTaskView', 'updateView'],
+            ['A14DailyTaskView', 'updateView'],
             ['HamsterView', 'updateInfo'],
             ['TaskHamsterView', 'open'],
+            ['TaskHamsterView', 'updateView'],
             ['TheAztecTrialPanel', 'open'],
             ['NewHauntedHouseView', 'updateView'],
             ['DecorateXmasView', 'open'],
@@ -34495,11 +34518,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
     _canHaveQuestContext(view, clsName) {
         if (this._isSpinWinView(clsName)) return true;
-        if (/^(HoneymoonSonataMain|HoneymoonSonataTask|HoneymoonSonataLast|UnionMissionView|UnionMissionTaskView|CustomTaskMainView|CustomTaskView|FilmWatchMissionPanel|BaseMissionPanel|BaseMissionTaskPanel|NewMisssionTree|NewMisssionTaskPanel|TaskNewView|TaskView|HamsterView|TaskHamsterView|TheAztecTrialPanel|NewHauntedHouseView|NewHauntedHouseTaskView|DecorateXmasView|DecorateXmasTaskView|BusySummerView|BusySummerTaskView|BusySummerOrderView|NewOldMisssionPanel|SoilFairyView|SpringFairyDressUpEventPanel|DecorateMascotView|DecorateMascotOrderView|DecorateAreaMainView|DecorateAreaOrderView)$/.test(clsName)) {
+        if (/^(HoneymoonSonataMain|HoneymoonSonataTask|HoneymoonSonataLast|UnionMissionView|UnionMissionTaskView|CustomTaskMainView|CustomTaskView|FilmWatchMissionPanel|BaseMissionPanel|BaseMissionTaskPanel|NewMisssionTree|NewMisssionTaskPanel|TaskNewView|TaskView|TaskGuideTypeView|TaskWaterView|TaskScene5View|TaskWaterSceneView|TaskScene5ClearView|HamsterView|TaskHamsterView|TheAztecTrialPanel|NewHauntedHouseView|NewHauntedHouseTaskView|DecorateXmasView|DecorateXmasTaskView|BusySummerView|BusySummerTaskView|BusySummerOrderView|NewOldMisssionPanel|SoilFairyView|SpringFairyDressUpEventPanel|DecorateMascotView|DecorateMascotOrderView|DecorateAreaMainView|DecorateAreaOrderView|MysteryShopkeeperTaskView|MergeTaskView|TakeOutShop4TaskView|ReturnPlayersTaskPanel|BattlePassTaskView|GrandmaMissionView|ItalianMissionPanel|JapaneseMissionView|ValentineMissionView|ValentineMission2View|Anniversary10TaskView|Anniversary10TaskMainView|HappyEliminationTaskView|MagicBeanTaskView|MapCleanTaskView|CombinationExpertTaskView|A14DailyTaskView|DefendFarmTaskView)$/.test(clsName)) {
             return true;
         }
         return Boolean(
             view.taskId ||
+            view.curTaskId ||
+            view._taskId ||
             view.storyType ||
             view.myStory_type ||
             view.getBackSpringModel ||
@@ -34511,7 +34536,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             view.itemDate?.id ||
             view.data?.taskId ||
             view._data?.taskId ||
+            view.currentData?.filter_item ||
             (Array.isArray(view.ids) && view.ids.length > 0) ||
+            (Array.isArray(view.list?.dataProvider?.source) && view.list.dataProvider.source.some(x => x && x.subTask)) ||
+            Boolean(view.item1?.data?.subTask) ||
             (Array.isArray(view.myModel?.taskList) && view.myModel.taskList.length > 0)
         );
     }
@@ -34624,19 +34652,31 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (spinCtx) return spinCtx;
         }
 
+        let fallbackCtx = null;
+        const pickOrFallback = (candidate) => {
+            if (!candidate) return null;
+            if (Array.isArray(candidate.stages) && candidate.stages.length > 0) return candidate;
+            if (!fallbackCtx) fallbackCtx = candidate;
+            return null;
+        };
+
         // 1. GetBackSpring events (e.g. "فناء رقع الخريف" / AutumnPatchworkCourtyard & HoneymoonSonataLast)
         if (clsName === 'HoneymoonSonataMain' || clsName === 'HoneymoonSonataTask' || clsName === 'HoneymoonSonataLast' || view.getBackSpringModel || (view.taskId && gf.taskModel?.isGetBackSpring?.(view.taskId))) {
-            const ctx = this._extractGetBackSpringContext(view, clsName);
-            if (ctx) return ctx;
+            const hit = pickOrFallback(this._extractGetBackSpringContext(view, clsName));
+            if (hit) return hit;
         }
 
         // 2. UnionMission events (3-branch / multi-part missions)
         if (clsName === 'UnionMissionView' || clsName === 'UnionMissionTaskView' || view.extraData?.storyTypeAbc || view.CUR_EVENT_TYPE_ABC) {
-            const ctx = this._extractUnionMissionContext(view);
-            if (ctx) return ctx;
+            const hit = pickOrFallback(this._extractUnionMissionContext(view));
+            if (hit) return hit;
         }
         // Fallback: if a generic task dialog is showing a task belonging to a GalaStoryBandingSetting multi-part event
-        const taskHintId = Number(view.taskId || view.itemDate?.id || view.data?.taskId || view.data?.id || view._data?.id || 0);
+        const taskHintId = Number(
+            view.taskId || view.curTaskId || view._taskId ||
+            view.itemDate?.id || view.data?.taskId || view.data?.id || view._data?.id ||
+            view.list?.dataProvider?.source?.[0]?.parentId || view.item1?.data?.parentId || 0
+        );
         const taskHintStory = String(
             view.storyType ||
             view.myStory_type ||
@@ -34649,62 +34689,72 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const stCfg = Config.GalaStorySetting?.[taskHintStory];
             const bandAbc = stCfg?.banding_stype || taskHintStory.replace(/\d+$/, '');
             if (bandAbc && Config.GalaStoryBandingSetting?.[bandAbc]) {
-                const ctx = this._extractUnionMissionContext(view, bandAbc);
-                if (ctx) return ctx;
+                const hit = pickOrFallback(this._extractUnionMissionContext(view, bandAbc));
+                if (hit) return hit;
             }
         }
 
         // 3. NewHauntedHouse seasonal events
         if (clsName === 'NewHauntedHouseView' || clsName === 'NewHauntedHouseTaskView' || view.newHauntedHouseObject || view.openObj?.newHauntedHouseObject) {
-            const ctx = this._extractHauntedHouseContext(view);
-            if (ctx) return ctx;
+            const hit = pickOrFallback(this._extractHauntedHouseContext(view));
+            if (hit) return hit;
         }
 
         // 4. DecorateXmas events
         if (clsName === 'DecorateXmasView' || clsName === 'DecorateXmasTaskView') {
-            const ctx = this._extractDecorateXmasContext(view);
-            if (ctx) return ctx;
+            const hit = pickOrFallback(this._extractDecorateXmasContext(view));
+            if (hit) return hit;
         }
 
         // 5. BusySummer events (tasks + delivery orders)
         if (clsName === 'BusySummerView' || clsName === 'BusySummerTaskView' || clsName === 'BusySummerOrderView') {
-            const ctx = this._extractBusySummerContext(view);
-            if (ctx) return ctx;
+            const hit = pickOrFallback(this._extractBusySummerContext(view));
+            if (hit) return hit;
         }
 
         // 6. NewOldMisssionPanel (Special & Classic Missions Browser)
         if (clsName === 'NewOldMisssionPanel') {
-            const ctx = this._extractNewOldMissionPanelContext(view);
-            if (ctx) return ctx;
+            const hit = pickOrFallback(this._extractNewOldMissionPanelContext(view));
+            if (hit) return hit;
         }
 
         // 6b. SoilFairy ("جنية تربة الكريسماس") & similar fairy/decorating event views
         if (clsName === 'SoilFairyView' || view.soilFairyModel) {
-            const ctx = this._extractSoilFairyContext(view);
-            if (ctx) return ctx;
+            const hit = pickOrFallback(this._extractSoilFairyContext(view));
+            if (hit) return hit;
         }
         if (clsName === 'SpringFairyDressUpEventPanel') {
-            const ctx = this._extractSpringFairyContext(view);
-            if (ctx) return ctx;
+            const hit = pickOrFallback(this._extractSpringFairyContext(view));
+            if (hit) return hit;
         }
         if (clsName === 'DecorateMascotView' || clsName === 'DecorateMascotOrderView') {
-            const ctx = this._extractDecorateMascotContext(view);
-            if (ctx) return ctx;
+            const hit = pickOrFallback(this._extractDecorateMascotContext(view));
+            if (hit) return hit;
         }
         if (clsName === 'DecorateAreaMainView' || clsName === 'DecorateAreaOrderView') {
-            const ctx = this._extractDecorateAreaContext(view);
-            if (ctx) return ctx;
+            const hit = pickOrFallback(this._extractDecorateAreaContext(view));
+            if (hit) return hit;
         }
 
         // 7. Standard Story-based Quests / Missions / Events (Main quests, TaskNewView, CustomTask, Classic, Hamster, Water, Scene5, etc.)
         const storyCtx = this._extractGenericStoryContext(view, clsName);
-        if (storyCtx) return storyCtx;
+        if (storyCtx) {
+            if (fallbackCtx?.grandPrizes?.length && (!storyCtx.grandPrizes || !storyCtx.grandPrizes.length)) {
+                storyCtx.grandPrizes = fallbackCtx.grandPrizes;
+            }
+            return storyCtx;
+        }
 
-        // 8. Generic Daily/Event Task Views (A14DailyTaskView, DefendFarmTaskView, etc.)
+        // 8. Generic Daily/Event Task & Live View List Views (list.dataProvider, item1..3, A14DailyTaskView, DefendFarmTaskView, MagicBeanTaskView)
         const listCtx = this._extractGenericListContext(view, clsName);
-        if (listCtx) return listCtx;
+        if (listCtx) {
+            if (fallbackCtx?.grandPrizes?.length && (!listCtx.grandPrizes || !listCtx.grandPrizes.length)) {
+                listCtx.grandPrizes = fallbackCtx.grandPrizes;
+            }
+            return listCtx;
+        }
 
-        return null;
+        return fallbackCtx;
     }
 
     _lang(key, fallback = '') {
@@ -35219,7 +35269,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             });
         }
 
-        const activeTasks = Array.isArray(model.activeTasks) ? model.activeTasks : [];
+        const activeTasks = Array.isArray(model.activeTasks) ? model.activeTasks.slice() : [];
+        const directTid = Number(view.taskId || 0);
+        if (directTid > 0 && !activeTasks.map(Number).includes(directTid)) {
+            activeTasks.unshift(directTid);
+        }
         activeTasks.forEach((tid, idx) => {
             const st = this._buildStoryStage(Number(tid), idx + 1, activeTasks.length, 'current', 'المهام', 1);
             if (st) stages.push(st);
@@ -35515,11 +35569,17 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         let taskId = Number(
             view.taskId ||
+            view.curTaskId ||
+            view._taskId ||
+            view.currTaskId ||
             view.itemDate?.id ||
             view.data?.taskId ||
             view.data?.id ||
             view._data?.id ||
             view._data?.taskId ||
+            view.list?.dataProvider?.source?.[0]?.parentId ||
+            view.item1?.data?.parentId ||
+            view.itemList?.[0]?.data?.parentId ||
             0
         );
 
@@ -35549,6 +35609,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         }
         if ((!ids || !ids.length) && taskId > 0) {
             ids = this._collectForwardStoryIds(taskId);
+            if (!ids.length) ids = [taskId];
         }
 
         const grandPrizes = [];
@@ -35573,20 +35634,64 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
     }
 
     _extractGenericListContext(view, clsName) {
-        const rawList = view.myModel?.taskList || view.list?.dataProvider?.source || null;
-        if (!Array.isArray(rawList) || !rawList.length) return null;
+        const gf = this._gf();
+        const collectedSlots = [];
+        const srcList = view.list?.dataProvider?.source;
+        if (Array.isArray(srcList) && srcList.length) collectedSlots.push(...srcList);
+        else if (Array.isArray(view.itemList) && view.itemList.length) {
+            view.itemList.forEach(it => { if (it?.data) collectedSlots.push(it.data); });
+        } else if (view.item1?.data || view.item2?.data || view.item3?.data) {
+            [view.item1, view.item2, view.item3].forEach(it => { if (it?.data) collectedSlots.push(it.data); });
+        } else if (Array.isArray(view.myModel?.taskList)) {
+            collectedSlots.push(...view.myModel.taskList);
+        }
+
+        // MagicBean single active order
+        if (!collectedSlots.length && view.currentData?.filter_item) {
+            const cd = view.currentData;
+            const fid = Number(cd.filter_item.id || 0);
+            const built = fid > 0 ? this._buildDirectItemEntry(fid, Number(cd.total || 1), Number(cd.counter || 0), cd.questMessage || '') : null;
+            if (built) {
+                built.action = 'collect_product';
+                return {
+                    title: (view.lblDesc?.text || 'مهمة الفاصوليا السحرية').trim(),
+                    subtitle: '1 طلب',
+                    stages: [{ stageId: 'mb_order_1', label: 'الطلب الحالي', chainLabel: '', status: 'current', items: [built] }],
+                    viewClass: clsName
+                };
+            }
+        }
+
+        if (!collectedSlots.length) return null;
 
         const items = [];
-        rawList.forEach((entry) => {
+        let resolvedParentId = Number(view.taskId || view.itemDate?.id || view.data?.taskId || 0);
+        collectedSlots.forEach((entry) => {
             const st = entry?.subTask || entry;
             if (!st) return;
-            const filterId = Number(st.filter || st.itemId || st.id || 0);
+            const pId = Number(entry?.parentId || resolvedParentId || 0);
+            if (pId > 0 && !resolvedParentId) resolvedParentId = pId;
+
+            if (entry?.subTask && pId > 0) {
+                const subBuilt = this._buildSubTaskEntry(pId, st, 'current');
+                if (subBuilt) {
+                    if (entry.value != null) subBuilt.done = Math.max(Number(subBuilt.done || 0), Number(entry.value || 0));
+                    items.push(subBuilt);
+                    return;
+                }
+            }
+
+            const filterId = Number(st.filter || st.itemId || (st.filter_item?.id) || 0);
             const reqQty = Number(st.total || st.num || st.need || st.count || 0);
             if (!filterId || !reqQty) return;
             const cfg = this._uw().Config?.Store_GetItemData?.(filterId);
             if (!cfg) return;
-            const built = this._buildDirectItemEntry(filterId, reqQty, Number(entry.value || st.progress || 0), st.text || '');
-            if (built) items.push(built);
+            const done = Number(entry.value ?? st.progress ?? 0);
+            const built = this._buildDirectItemEntry(filterId, reqQty, done, st.text || '');
+            if (built) {
+                if (st.action) built.action = String(st.action);
+                items.push(built);
+            }
         });
 
         if (!items.length) return null;
@@ -35595,7 +35700,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             title,
             subtitle: `${items.length} طلب`,
             stages: [{
-                stageId: 'list_stage_1',
+                stageId: resolvedParentId > 0 ? resolvedParentId : 'list_stage_1',
                 label: 'الطلبات الحالية',
                 chainLabel: '',
                 status: 'current',
@@ -37106,16 +37211,18 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         this._injectStyles();
         this._hookDealMsg();
         const qb = window.SF.questBreakdown;
-        const v = view || qb?._currentView || null;
-        let ctx = preCtx || null;
-        if (!ctx && v && qb && typeof qb._extractQuestContext === 'function') {
-            ctx = qb._extractQuestContext(v);
-        }
+        const resolved = this._resolveLiveQuestContext(view, preCtx, qb);
+        const v = resolved.view;
+        const ctx = resolved.ctx;
         if (!ctx || ctx.isSpinWin || !ctx.stages || !ctx.stages.length) {
             this._showQuickNotice('هذه النافذة لا تحتوي على طلبات قابلة للتنفيذ التلقائي.');
             return;
         }
-        const hasPending = ctx.stages.some(s => s && s.status !== 'completed' && Array.isArray(s.items) && s.items.length > 0);
+        const hasPending = ctx.stages.some(s => s && Array.isArray(s.items) && s.items.some(it => {
+            if (!it) return false;
+            if (s.status !== 'completed') return true;
+            return Number(it.done || 0) < Number(it.required || 1);
+        }));
         if (!hasPending) {
             this._showQuickNotice('جميع طلبات هذه المهمة مكتملة بالفعل!');
             return;
@@ -37129,6 +37236,125 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         this._targetView = v;
         this._targetCtx = ctx;
         this._openConfigModal(ctx);
+    }
+
+    _resolveLiveQuestContext(view, preCtx, qb) {
+        const uw = this._uw();
+        const candidates = [];
+        const addCand = (cand) => {
+            if (cand && cand.stage && cand.visible !== false && !candidates.includes(cand)) {
+                candidates.push(cand);
+            }
+        };
+        addCand(view);
+        addCand(qb?._currentView);
+        if (Array.isArray(qb?._activeViews)) {
+            for (let i = qb._activeViews.length - 1; i >= 0; i--) addCand(qb._activeViews[i]);
+        }
+        try {
+            const vm = uw.App?.ViewManager;
+            if (vm && Array.isArray(vm.opens)) {
+                for (let i = vm.opens.length - 1; i >= 0; i--) {
+                    addCand(vm.getView?.(vm.opens[i]));
+                }
+            }
+        } catch (e) {}
+
+        if (preCtx && !preCtx.isSpinWin && Array.isArray(preCtx.stages) && preCtx.stages.length > 0) {
+            return { view: candidates[0] || view || qb?._currentView || null, ctx: preCtx };
+        }
+
+        for (let i = 0; i < candidates.length; i++) {
+            const cand = candidates[i];
+            let ctx = null;
+            if (qb && typeof qb._extractQuestContext === 'function') {
+                ctx = qb._extractQuestContext(cand);
+            }
+            if ((!ctx || !ctx.stages || !ctx.stages.length) && qb && typeof qb._extractGenericListContext === 'function') {
+                ctx = qb._extractGenericListContext(cand, qb._getViewClassName?.(cand) || '');
+            }
+            if ((!ctx || !ctx.stages || !ctx.stages.length)) {
+                ctx = this._extractDirectFromEgretView(cand);
+            }
+            if (ctx && !ctx.isSpinWin && Array.isArray(ctx.stages) && ctx.stages.length > 0) {
+                return { view: cand, ctx };
+            }
+        }
+        return { view: candidates[0] || view || qb?._currentView || null, ctx: null };
+    }
+
+    _extractDirectFromEgretView(v) {
+        if (!v) return null;
+        const uw = this._uw();
+        const Config = uw.Config;
+        const tm = this._tm();
+        const taskId = Number(
+            v.taskId || v.curTaskId || v._taskId || v.currTaskId ||
+            v.itemDate?.id || v.data?.taskId || v.data?.id || v._data?.id ||
+            v.list?.dataProvider?.source?.[0]?.parentId ||
+            v.item1?.data?.parentId || v.itemList?.[0]?.data?.parentId || 0
+        );
+
+        const rawSubItems = [];
+        const src = v.list?.dataProvider?.source;
+        if (Array.isArray(src)) {
+            src.forEach(entry => {
+                const st = entry?.subTask || entry;
+                if (st && (st.filter || st.itemId || st.action)) {
+                    rawSubItems.push({ parentId: Number(entry.parentId || taskId || 0), subTask: st, value: entry.value });
+                }
+            });
+        }
+        if (!rawSubItems.length && (v.item1?.data || v.item2?.data || v.item3?.data)) {
+            [v.item1, v.item2, v.item3].forEach(slot => {
+                const d = slot?.data;
+                const st = d?.subTask || d;
+                if (st && (st.filter || st.action)) {
+                    rawSubItems.push({ parentId: Number(d.parentId || taskId || 0), subTask: st, value: d.value });
+                }
+            });
+        }
+        if (!rawSubItems.length && taskId > 0 && Config?.Story_GetSubTasks) {
+            const subObj = Config.Story_GetSubTasks(taskId) || {};
+            Object.values(subObj).filter(Boolean).sort((a, b) => Number(a.task_id || 0) - Number(b.task_id || 0)).forEach(st => {
+                rawSubItems.push({ parentId: taskId, subTask: st });
+            });
+        }
+
+        if (!rawSubItems.length) return null;
+        const items = [];
+        rawSubItems.forEach(({ parentId, subTask, value }) => {
+            const filterNum = Number(subTask.filter || subTask.itemId || 0);
+            const itemData = filterNum > 0 ? Config?.Store_GetItemData?.(filterNum) : null;
+            const total = Math.max(1, Number(tm?.getSubTaskTotalCount?.(subTask) || subTask.total || 1));
+            const done = value != null
+                ? Number(value || 0)
+                : Math.min(total, Math.max(0, Number(parentId > 0 ? tm?.getSubTaskCompletedCount?.(parentId, subTask) : 0) || 0));
+            items.push({
+                itemId: itemData ? Number(itemData.id) : filterNum,
+                itemData: itemData || null,
+                name: (itemData && itemData.name) || subTask.text || `#${filterNum || subTask.action || ''}`,
+                required: total,
+                done,
+                subDesc: subTask.text ? String(subTask.text) : '',
+                action: String(subTask.action || ''),
+                canLocate: Boolean(itemData)
+            });
+        });
+
+        if (!items.length) return null;
+        const stagePid = Number(rawSubItems[0]?.parentId || taskId || 0);
+        const title = String(v.lblTitle?.text || v.title_txt?.text || 'تفاصيل المهمة').trim();
+        return {
+            title,
+            subtitle: `${items.length} طلب`,
+            stages: [{
+                stageId: stagePid > 0 ? stagePid : 'live_stage_1',
+                label: title,
+                status: 'current',
+                items
+            }]
+        };
     }
 
     stop() {
@@ -37377,8 +37603,8 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
     _openConfigModal(ctx) {
         this._ensureConfigModal();
         const subEl = this._dom.modalBackdrop.querySelector('#sf-aq-m-sub');
-        const pendingCount = (ctx.stages || []).filter(s => s && s.status !== 'completed').length;
-        subEl.textContent = `${ctx.questTitle || 'المهمة'} (${pendingCount} مرحلة متبقية)`;
+        const pendingCount = (ctx.stages || []).filter(s => s && (s.status !== 'completed' || (s.items || []).some(it => Number(it?.done || 0) < Number(it?.required || 1)))).length;
+        subEl.textContent = `${ctx.questTitle || ctx.title || 'المهمة'} (${pendingCount} مرحلة متبقية)`;
         this._dom.modalBackdrop.style.display = 'flex';
     }
 
@@ -37570,7 +37796,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         const ctx = this._targetCtx;
         if (!ctx || !Array.isArray(ctx.stages)) return null;
 
-        const targetStage = ctx.stages.find(s => s && s.status !== 'completed' && Array.isArray(s.items) && s.items.length > 0);
+        const targetStage = ctx.stages.find(s => s && Array.isArray(s.items) && s.items.some(it => it && (s.status !== 'completed' || Number(it.done || 0) < Number(it.required || 1))));
         if (!targetStage) return null;
 
         const steps = [];
@@ -37651,7 +37877,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
         // Story stage final finish if needed
         if (ctx.viewType === 'story' || ctx.viewType === 'task' || (!targetStage.stageId?.toString().includes('_'))) {
             if (targetStage.stageId && Number(targetStage.stageId) > 0) {
-                steps.push({ kind: 'finish_story_task', taskId: Number(targetStage.stageId), stageTitle: targetStage.title });
+                steps.push({ kind: 'finish_story_task', taskId: Number(targetStage.stageId), stageTitle: targetStage.label || targetStage.title });
             }
         } else if (ctx.viewType === 'busy_summer' || String(targetStage.stageId || '').startsWith('bs_order')) {
             steps.push({ kind: 'finish_event_order', eventType: 'busy_summer', stage: targetStage });
@@ -37663,7 +37889,7 @@ SF.SmartAutoQuestModule = class extends SF.ModuleBase {
             steps.push({ kind: 'finish_event_order', eventType: 'decorate_mascot', stage: targetStage });
         }
 
-        return { stageTitle: targetStage.title || `المرحلة`, steps };
+        return { stageTitle: targetStage.label || targetStage.title || `المرحلة الحالية`, steps };
     }
 
     _resolveDependencies(itemId, qtyNeeded, virtualBarn, visited, outSteps) {
