@@ -16570,2682 +16570,1704 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
-// --- File: src/features/HouseBatchActionsModule.js ---
-// --- File: features/HouseBatchActionsModule.js ---
+// --- File: src/features/GroupedHousesModule.js ---
+// --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
 
-/**
- * وحدة أزرار التشغيل والجمع اللحظي الاختيارية لجميع نوافذ المنازل والمباني المجمّعة
- * - Event-Driven 100%: تعمل حصراً عند فتح/تحديث/إغلاق النوافذ أو استلام استجابات السيرفر (Zero Polling).
- * - تحترم بروتوكول السيرفر الأصلي (NetUtils / HttpConst / Controllers / Models) دون أي Desync أو أخطاء حفظ.
- * - واجهة خفيفة 100% على كارت الشاشة (Static CSS، بدون backdrop-filter: blur، تحديث textContent فقط).
- */
-SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase {
+SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
     constructor() {
-        super('house_batch_actions', 'تشغيل وجمع المنازل لحظياً', '⚡');
-        this.skipMenuTab = true;
+        super('grouped-houses', 'المنازل المجمّعة', '🏡');
 
-        this._stylesInjected = false;
-        this._hooksBound = false;
-        this._busBound = false;
-        this._refreshScheduled = false;
+        this._uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+        this._hooksInstalled = false;
+        this._busInstalled = false;
         this._busy = false;
-        this._autoRunning = false;
-        this._pendingAutoRescan = false;
-        this._activeAdapter = null;
-        this._activeView = null;
-        this._barEl = null;
-        this._uiRefs = null;
-        this._msgTimer = null;
-        this._autoTickTimer = null;
-        this._autoDeadlineTimer = null;
-        this._autoLoadedKey = null;
-        this._autoEnabled = new Set();
-        this._hookedViews = new Set();
-        this._hookedModels = new Set();
-        this._collectMgrMemMap = new Map();
-        this._scene4MemMap = new Map();
+        this._stopFlag = false;
+        this._totalBrokenQty = 0;
+        this._lastErrorMsg = '';
+        this._dom = {};
 
-        this._adapters = this._buildAdapters();
-        this._loadAutoState(this._uw());
-        this._bindLifecycle();
+        this._prefs = {
+            harvestAuto: false,
+            harvestBreakLimit: true,
+            beeAuto: false,
+            treeHavenAuto: false,
+            feedBatchQty: 5,
+            autoCollectOnOpen: false
+        };
+
+        this._injectStyles();
+        this._bootHooks();
     }
 
-    _uw() {
+    _getSnsId() {
         try {
-            return (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+            const lm = this._uw.GF?.loginModel;
+            return String(
+                lm?.AppData?.snsid ||
+                lm?.ServerData?.data?.snsid ||
+                this._uw.snsid ||
+                this._uw.App?.Platform?.snsID?.() ||
+                'default'
+            );
         } catch (e) {
-            return window;
+            return 'default';
         }
     }
 
-    _resolveClass(name) {
-        const uw = this._uw();
+    _storageKey() {
+        return `sf_grouped_houses_v1_${this._getSnsId()}`;
+    }
+
+    _loadPrefs() {
         try {
-            if (uw[name]) return uw[name];
-            if (uw.egret && typeof uw.egret.getDefinitionByName === 'function') {
-                return uw.egret.getDefinitionByName(name);
+            const raw = localStorage.getItem(this._storageKey());
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+                Object.assign(this._prefs, parsed);
             }
         } catch (e) {}
-        return null;
     }
 
-    _nowTs(uw) {
-        return Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-    }
-
-    _isOwnActiveFarm(uw) {
+    _savePrefs() {
         try {
-            const lm = uw.GF?.loginModel;
-            if (!lm) return false;
-            if (lm.atMyHom === false) return false;
-            if (lm.inGuildScene) return false;
-            return true;
+            localStorage.setItem(this._storageKey(), JSON.stringify(this._prefs));
+        } catch (e) {}
+    }
+
+    _isZeroGasActive() {
+        try {
+            return Boolean(
+                window.SF?.modules?.get?.('zero-gas') ||
+                this._uw.NetUtils?.enqueue?.__sfZeroGasHooked
+            );
         } catch (e) {
             return false;
         }
     }
 
-    _flushBatch(uw) {
+    _safeNow() {
+        const ts = Number(this._uw.ServerTime?.timestamp || 0);
+        if (ts > 0) return ts - 2; // +2s PHP server-time margin
+        return Math.floor(Date.now() / 1000) - 2;
+    }
+
+    _nowRaw() {
+        return Number(this._uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+    }
+
+    _notify(msg, type = 'info') {
         try {
-            const nu = uw.NetUtils;
-            if (!nu || nu.sendable === false) return;
+            if (window.SF?.ui?.showToast) {
+                window.SF.ui.showToast(msg, type);
+                return;
+            }
+        } catch (e) {}
+        try {
+            const color = type === 'error'
+                ? this._uw.TipColorType?.Red
+                : (type === 'success' ? this._uw.TipColorType?.Green : this._uw.TipColorType?.Yellow);
+            if (this._uw.TipView?.showMsg) {
+                this._uw.TipView.showMsg(msg, color);
+                return;
+            }
+        } catch (e) {}
+        console.log('[GroupedHouses]', msg);
+    }
+
+    _flushNet() {
+        try {
+            const nu = this._uw.NetUtils;
+            if (!nu || nu.sendable === false || typeof nu.flush !== 'function') return;
             const nm = nu.netManager;
-            if (nm?.curBatch?.cmdLen > 0 && typeof nu.flush === 'function') {
-                nu.flush(() => {}, null, true);
+            if (nm?.topBatch?.state === 4) return;
+            if (!nm?.curBatch || nm.curBatch.cmdLen > 0) {
+                nu.flush();
             }
         } catch (e) {}
     }
 
-    _flushAndWait(uw) {
-        return new Promise((resolve) => {
-            const nu = uw.NetUtils;
-            const nm = nu?.netManager;
-            if (!nu || nu.sendable === false || !nm || typeof nu.flush !== 'function') {
-                resolve({ ok: false, error: 'شبكة اللعبة غير جاهزة', errors: [] });
-                return;
-            }
-            if (nm.topBatch?.state === 4) {
-                resolve({ ok: false, error: 'توقف طابور الحفظ (S_FAILED) — أعد تحميل اللعبة', errors: [] });
-                return;
-            }
-
-            const curCmds = Number(nm.curBatch?.cmdLen || 0);
-            const hasQueued = Array.isArray(nm._batchList) && nm._batchList.length > 1;
-            if (curCmds <= 0 && !hasQueued) {
-                resolve({ ok: true, errors: [], error: '' });
-                return;
-            }
-
-            const flushedWithCmds = curCmds > 0;
-            const bus = uw.SF?.bus || window.SF?.bus;
-            const batchErrors = [];
-            let settled = false;
-            let cbFired = false;
-            let dealMsgSeen = false;
-            let timer = null;
-            let settleDelayTimer = null;
-
-            const cleanup = () => {
-                if (timer) { clearTimeout(timer); timer = null; }
-                if (settleDelayTimer) { clearTimeout(settleDelayTimer); settleDelayTimer = null; }
-                if (bus && typeof bus.off === 'function') {
-                    bus.off('dealmsg:http', onHttp);
-                    bus.off('dealmsg:HTTP_FAIL', onFail);
-                }
-            };
-
-            const finish = (ok, errText = '') => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                resolve({ ok, errors: batchErrors, error: errText || batchErrors[0] || '' });
-            };
-
-            const tryFinalizeSuccess = () => {
-                if (!cbFired) return;
-                if (!flushedWithCmds || dealMsgSeen) {
-                    const ok = batchErrors.length === 0 && nm.topBatch?.state !== 4;
-                    finish(ok, batchErrors[0] || '');
-                }
-            };
-
-            const onHttp = (ev) => {
-                if (!cbFired) return;
-                const cmd = String(ev?.cmd || '');
-                if (!cmd.includes('execute_batch')) return;
-                try {
-                    const upd = ev?.data?.objects_to_update;
-                    if (Array.isArray(upd)) {
-                        for (let i = 0; i < upd.length; i++) {
-                            if (upd[i]?.error) {
-                                const msg = String(upd[i].error);
-                                if (!batchErrors.includes(msg)) batchErrors.push(msg);
-                            }
-                        }
-                    }
-                } catch (e) {}
-                dealMsgSeen = true;
-                tryFinalizeSuccess();
-            };
-
-            const onFail = () => {
-                finish(false, 'فشل حفظ الدفعة من السيرفر');
-            };
-
-            if (bus && typeof bus.on === 'function') {
-                bus.on('dealmsg:http', onHttp);
-                bus.on('dealmsg:HTTP_FAIL', onFail);
-            }
-
-            timer = setTimeout(() => {
-                finish(false, 'انتهت مهلة انتظار استجابة السيرفر');
-            }, 58000);
-
-            try {
-                nu.flush((resp) => {
-                    cbFired = true;
-                    try {
-                        const upd = resp?.data?.objects_to_update;
-                        if (Array.isArray(upd)) {
-                            for (let i = 0; i < upd.length; i++) {
-                                if (upd[i]?.error) {
-                                    const msg = String(upd[i].error);
-                                    if (!batchErrors.includes(msg)) batchErrors.push(msg);
-                                }
-                            }
-                        }
-                    } catch (e) {}
-                    if (!flushedWithCmds) {
-                        tryFinalizeSuccess();
-                    } else {
-                        // Allow App.MessageCenter frame (dealMsg) to complete LoginProxy updates first
-                        settleDelayTimer = setTimeout(() => {
-                            if (!settled) {
-                                dealMsgSeen = true;
-                                tryFinalizeSuccess();
-                            }
-                        }, 120);
-                    }
-                }, null, true);
-            } catch (err) {
-                finish(false, err?.message || 'تعذر إرسال الدفعة');
-            }
-        });
+    _yieldFrame(ms = 320) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
     }
 
-    // =========================================================================
-    // 1. تعريف محولات جميع نوافذ المنازل والمباني المجمّعة (Verified from v1.0.691)
-    // =========================================================================
-    _buildAdapters() {
-        const self = this;
+    // -------------------------------------------------------------------------
+    // Snapshot & Diagnostics (Zero Background Polling - Called on demand / events)
+    // -------------------------------------------------------------------------
+    _scanAllHouses() {
+        const uw = this._uw;
+        const gf = uw.GF;
+        const cfgFn = uw.Config?.Store_GetItemData;
+        const safeNow = this._safeNow();
 
-        return [
-            {
-                id: 'CircleOfCollectsView',
-                viewConstKey: 'CircleOfCollects',
-                title: '📦 القابلة للتحصيل',
-                supportsFeed: true,
-                supportsCollect: true,
-                feedLabel: '⚡ تشغيل',
-                collectLabel: '📦 جمع',
-                bothLabel: '⚡ الكل',
-                getHouses(uw, view) {
-                    if (view) {
-                        const mo = view.currMo || uw.GF?.circleOfCollectsController?.model?.currSelectMo;
-                        return mo ? [mo] : [];
-                    }
-                    const arr = uw.GF?.circleOfCollectsController?.model?.canUseHouseArr;
-                    return Array.isArray(arr) ? arr : [];
-                },
-                getStats(uw, view) {
-                    const houses = this.getHouses(uw, view);
-                    const now = self._nowTs(uw);
-                    const cbModel = uw.GF?.collectBuildingController?.model;
-                    let collectable = 0;
-                    let runnable = 0;
-                    for (let h = 0; h < houses.length; h++) {
-                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
-                        for (let i = 0; i < items.length; i++) {
-                            const it = items[i];
-                            if (!it) continue;
-                            const cfg = uw.Config?.Store_GetItemData?.(it.id);
-                            if (!cfg || cfg.kind === 'refinery' || cfg.kind === uw.Config_Store$Kind?.Refinery) continue;
-                            if (cfg.kind === 'multicollectbuilding') {
-                                const mgr = cbModel?.getByKey?.(it.mcid);
-                                if (mgr) {
-                                    const cStats = self._getCollectManagerStats(uw, mgr, now);
-                                    collectable += cStats.collectable;
-                                    runnable += cStats.runnable;
-                                }
-                            } else if (self._isCollectsHouseItemReady(cfg, it, now)) {
-                                collectable++;
-                            }
-                        }
-                    }
-                    return { collectable, runnable };
-                },
-                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const ctrl = uw.GF?.circleOfCollectsController;
-                    const model = ctrl?.model;
-                    const houses = this.getHouses(uw, view);
-                    if (!model || houses.length === 0) return 0;
-                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
-                    const cbModel = uw.GF?.collectBuildingController?.model;
-                    let count = 0;
-                    for (let h = 0; h < houses.length && count < maxOps; h++) {
-                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
-                        for (let i = 0; i < items.length && count < maxOps; i++) {
-                            const it = items[i];
-                            if (!it) continue;
-                            const cfg = uw.Config?.Store_GetItemData?.(it.id);
-                            if (!cfg || cfg.kind === 'refinery' || cfg.kind === uw.Config_Store$Kind?.Refinery) continue;
-                            if (cfg.kind === 'multicollectbuilding') {
-                                const mgr = cbModel?.getByKey?.(it.mcid);
-                                if (mgr) count += self._collectManagerCollectReady(uw, mgr, effNow, self._collectMgrMemMap, maxOps - count);
-                            } else if (self._isCollectsHouseItemReady(cfg, it, effNow)) {
-                                if (it.times_used === undefined) it.times_used = 0;
-                                const prevAuto = it.automatic;
-                                it.automatic = 0;
-                                try {
-                                    model.checkItem(it);
-                                    count++;
-                                } finally {
-                                    it.automatic = prevAuto;
-                                }
-                            }
-                        }
-                    }
-                    if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
-                },
-                feedAll(uw, view, maxOps = Infinity) {
-                    const houses = this.getHouses(uw, view);
-                    const cbModel = uw.GF?.collectBuildingController?.model;
-                    if (!cbModel || houses.length === 0) return 0;
-                    let count = 0;
-                    for (let h = 0; h < houses.length && count < maxOps; h++) {
-                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
-                        for (let i = 0; i < items.length && count < maxOps; i++) {
-                            const it = items[i];
-                            if (!it) continue;
-                            const cfg = uw.Config?.Store_GetItemData?.(it.id);
-                            if (cfg?.kind === 'multicollectbuilding') {
-                                const mgr = cbModel.getByKey?.(it.mcid);
-                                if (mgr) count += self._collectManagerStartIdle(uw, mgr, self._collectMgrMemMap, maxOps - count);
-                            }
-                        }
-                    }
-                    if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
-                },
-                getNextReadyAt(uw) {
-                    const houses = this.getHouses(uw, null);
-                    const cbModel = uw.GF?.collectBuildingController?.model;
-                    let minAt = 0;
-                    for (let h = 0; h < houses.length; h++) {
-                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
-                        for (let i = 0; i < items.length; i++) {
-                            const it = items[i];
-                            if (!it) continue;
-                            const cfg = uw.Config?.Store_GetItemData?.(it.id);
-                            if (!cfg || cfg.kind === 'refinery' || cfg.kind === uw.Config_Store$Kind?.Refinery) continue;
-                            if (cfg.kind === 'multicollectbuilding') {
-                                const mgr = cbModel?.getByKey?.(it.mcid);
-                                const mAt = mgr ? self._getCollectManagerNextReadyAt(uw, mgr) : 0;
-                                if (mAt > 0 && (!minAt || mAt < minAt)) minAt = mAt;
-                            } else {
-                                const readyAt = self._getCollectsHouseItemNextReadyAt(cfg, it);
-                                if (readyAt > 0 && (!minAt || readyAt < minAt)) minAt = readyAt;
-                            }
-                        }
-                    }
-                    return minAt;
-                }
-            },
-            {
-                id: 'BeeHouseView',
-                viewConstKey: 'BeeHouse',
-                title: '🐝 منزل النحل',
-                supportsFeed: true,
-                supportsCollect: true,
-                feedLabel: '⚡ تشغيل',
-                collectLabel: '📦 جمع',
-                bothLabel: '⚡ الكل',
-                getHouses(uw, view) {
-                    const bhModel = view?.model || uw.GF?.beeHouseModel || uw.GF?.beeHouseController?.beeHouseModel;
-                    if (view) {
-                        const mo = view.currMo || bhModel?.currSelectMo;
-                        return mo ? [mo] : [];
-                    }
-                    const arr = bhModel?.circleofanimalsCanUseArr;
-                    return Array.isArray(arr) ? arr : [];
-                },
-                getStats(uw, view) {
-                    const houses = this.getHouses(uw, view);
-                    const now = self._nowTs(uw);
-                    let collectable = 0;
-                    let runnable = 0;
-                    let cropMap = null;
-                    for (let h = 0; h < houses.length; h++) {
-                        const mo = houses[h];
-                        const state = self._syncBeeHouseState(uw, mo);
-                        if (!state) continue;
-                        const { list, pollenPool } = state;
-                        for (let i = 0; i < list.length; i++) {
-                            const bp = list[i];
-                            if (!bp) continue;
-                            const cycleDone = Boolean(
-                                bp.working &&
-                                Number(bp.start_time || 0) > 0 &&
-                                Number(bp.collect_in || 0) > 0 &&
-                                now >= Number(bp.start_time) + Number(bp.collect_in) + 2
-                            );
-                            const baseProd = Math.max(Number(bp.productNum || 0), Number(bp.itemData?.products || 0));
-                            const prodNum = baseProd + (cycleDone ? 1 : 0);
-                            if (prodNum > 0) collectable++;
-                            if (!bp.working && baseProd < Number(bp.maxProductNum || 3)) {
-                                const pid = bp.productID;
-                                if (Number(pollenPool[pid] || 0) > 0) {
-                                    pollenPool[pid]--;
-                                    runnable++;
-                                } else {
-                                    if (!cropMap) cropMap = self._buildReadyBeePollenMap(uw);
-                                    const allowed = self._getHiveAllowedFlowers(uw, bp);
-                                    if (self._popReadyBeePollenTarget(cropMap, allowed)) {
-                                        runnable++;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    return { collectable, runnable };
-                },
-                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const bhModel = view?.model || uw.GF?.beeHouseModel || uw.GF?.beeHouseController?.beeHouseModel;
-                    const houses = this.getHouses(uw, view);
-                    if (houses.length === 0) return 0;
-                    const prevMo = bhModel?.currSelectMo;
-                    const now = self._nowTs(uw);
-                    const silent = Boolean(isAutoBg && uw.NetUtils?.enqueue?.__sfZeroGasHooked);
-                    let count = 0;
-                    try {
-                        for (let h = 0; h < houses.length && count < maxOps; h++) {
-                            const mo = houses[h];
-                            const state = self._syncBeeHouseState(uw, mo);
-                            if (!state) continue;
-                            if (bhModel) bhModel.currSelectMo = mo;
-                            const { list } = state;
-                            for (let i = 0; i < list.length && count < maxOps; i++) {
-                                const bp = list[i];
-                                if (!bp) continue;
-                                if (bp.working && Number(bp.start_time || 0) > 0 && Number(bp.collect_in || 0) > 0 &&
-                                    now >= Number(bp.start_time) + Number(bp.collect_in) + 2) {
-                                    try {
-                                        bp.stopTimer?.();
-                                        bp.lefttime = 0;
-                                        bp.onProducted?.();
-                                    } catch (e) {}
-                                }
-                                const syncedNum = Math.max(Number(bp.productNum || 0), Number(bp.itemData?.products || 0));
-                                if (Number(bp.productNum || 0) === 0 && syncedNum > 0) {
-                                    bp.productNum = syncedNum;
-                                }
-                                const num = Number(bp.productNum || 0);
-                                if (num > 0 && typeof bp.collect === 'function') {
-                                    const wasWorking = Boolean(bp.working);
-                                    bp.collect(num, silent);
-                                    if (wasWorking && Number(bp.itemData?.raw_materials || 0) <= 0) {
-                                        bp.reviseServerData_raw_materials?.(1);
-                                    }
-                                    count++;
-                                }
-                            }
-                        }
-                    } finally {
-                        if (bhModel && prevMo && !view) bhModel.currSelectMo = prevMo;
-                    }
-                    if (count > 0 && view) {
-                        try {
-                            view.updataHuafen?.();
-                            view.updateView?.();
-                        } catch (e) {}
-                    }
-                    return count;
-                },
-                feedAll(uw, view, maxOps = Infinity) {
-                    const bhModel = view?.model || uw.GF?.beeHouseModel || uw.GF?.beeHouseController?.beeHouseModel;
-                    const houses = this.getHouses(uw, view);
-                    if (houses.length === 0) return 0;
-                    const prevMo = bhModel?.currSelectMo;
-                    let count = 0;
-                    let cropMap = null;
-                    try {
-                        for (let h = 0; h < houses.length && count < maxOps; h++) {
-                            const mo = houses[h];
-                            const state = self._syncBeeHouseState(uw, mo);
-                            if (!state) continue;
-                            if (bhModel) bhModel.currSelectMo = mo;
-                            const { list } = state;
-                            for (let i = 0; i < list.length && count < maxOps; i++) {
-                                const bp = list[i];
-                                if (!bp) continue;
-                                if (!bp.working && Number(bp.itemData?.raw_materials || 0) <= 0 && Number(bp.lefttime || 0) > 0) {
-                                    bp.lefttime = 0;
-                                }
-                            }
-                            for (let i = 0; i < list.length && count < maxOps; i++) {
-                                const bp = list[i];
-                                if (!bp || bp.working) continue;
-                                const prodNum = Math.max(Number(bp.productNum || 0), Number(bp.itemData?.products || 0));
-                                if (prodNum >= Number(bp.maxProductNum || 3)) continue;
-
-                                const pid = bp.productID;
-                                let pollenQty = Number(mo.getProduct?.(pid) ?? mo.pollenInfoList?.[pid] ?? 0);
-                                if (pollenQty <= 0) {
-                                    if (!cropMap) cropMap = self._buildReadyBeePollenMap(uw);
-                                    const allowed = self._getHiveAllowedFlowers(uw, bp);
-                                    const target = self._popReadyBeePollenTarget(cropMap, allowed);
-                                    if (target) {
-                                        self._pollinateForHive(uw, mo, bp, target);
-                                        pollenQty = Number(mo.getProduct?.(pid) ?? mo.pollenInfoList?.[pid] ?? 0);
-                                    }
-                                }
-                                if (bp.working) {
-                                    count++;
-                                    continue;
-                                }
-                                if (pollenQty > 0) {
-                                    if (Number(bp.lefttime || 0) > 0) bp.lefttime = 0;
-                                    if (typeof bp.callNextProduce === 'function') {
-                                        bp.callNextProduce();
-                                    }
-                                    if (!bp.working && typeof bp.startProduce === 'function') {
-                                        bp.startProduce();
-                                    }
-                                    if (bp.working) count++;
-                                }
-                            }
-                        }
-                    } finally {
-                        if (bhModel && prevMo && !view) bhModel.currSelectMo = prevMo;
-                    }
-                    if (count > 0 && view) {
-                        try {
-                            view.updataHuafen?.();
-                            view.updateView?.();
-                        } catch (e) {}
-                    }
-                    return count;
-                },
-                getNextReadyAt(uw) {
-                    const houses = this.getHouses(uw, null);
-                    let minAt = 0;
-                    for (let h = 0; h < houses.length; h++) {
-                        const state = self._syncBeeHouseState(uw, houses[h]);
-                        if (!state) continue;
-                        const { list } = state;
-                        for (let i = 0; i < list.length; i++) {
-                            const bp = list[i];
-                            if (!bp || !bp.working) continue;
-                            const st = Number(bp.start_time || 0);
-                            const cin = Number(bp.collect_in || 0);
-                            if (st > 0 && cin > 0) {
-                                const readyAt = st + cin + 2;
-                                if (!minAt || readyAt < minAt) minAt = readyAt;
-                            }
-                        }
-                    }
-                    return minAt;
-                }
-            },
-            {
-                id: 'BirdHouseMainView',
-                viewConstKey: 'BirdHouseMainView',
-                title: '🐦 منزل الطيور',
-                supportsFeed: true,
-                supportsCollect: true,
-                feedLabel: '⚡ إطعام',
-                collectLabel: '📦 جمع',
-                bothLabel: '⚡ الكل',
-                getHouses(uw, view) {
-                    const model = uw.GF?.birdHouseController?.birdModel;
-                    if (view) {
-                        const mo = view.currMo || model?.currSelectMo;
-                        return mo ? [mo] : [];
-                    }
-                    const arr = model?.circleofanimalsCanUseArr;
-                    return Array.isArray(arr) ? arr : [];
-                },
-                getStats(uw, view) {
-                    const model = uw.GF?.birdHouseController?.birdModel;
-                    const houses = this.getHouses(uw, view);
-                    return self._getAnimalOrBirdHouseStats(uw, model, houses);
-                },
-                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const ctrl = uw.GF?.birdHouseController;
-                    const model = ctrl?.birdModel;
-                    const houses = this.getHouses(uw, view);
-                    if (!ctrl || !model || houses.length === 0) return 0;
-                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
-                    const count = self._collectAnimalOrBirdHouses(uw, ctrl, model, houses, false, effNow, maxOps, Boolean(view));
-                    if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
-                },
-                feedAll(uw, view, maxOps = Infinity) {
-                    const ctrl = uw.GF?.birdHouseController;
-                    const model = ctrl?.birdModel;
-                    const houses = this.getHouses(uw, view);
-                    if (!ctrl || !model || houses.length === 0) return 0;
-                    const count = self._feedAnimalOrBirdHouses(uw, ctrl, model, houses, false, maxOps, Boolean(view));
-                    if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
-                },
-                getNextReadyAt(uw) {
-                    const model = uw.GF?.birdHouseController?.birdModel;
-                    return self._getAnimalOrBirdNextReadyAt(model, this.getHouses(uw, null));
-                }
-            },
-            {
-                id: 'CircleOfAnimalsView',
-                viewConstKey: 'CircleOfAnimalsView',
-                title: '🐄 بيت الحيوانات',
-                supportsFeed: true,
-                supportsCollect: true,
-                feedLabel: '⚡ إطعام',
-                collectLabel: '📦 جمع',
-                bothLabel: '⚡ الكل',
-                getHouses(uw, view) {
-                    const model = uw.GF?.circleOfAnimalsController?.circleOfAnimalsModel;
-                    if (view) {
-                        const mo = view.currMo || model?.currSelectMo;
-                        return mo ? [mo] : [];
-                    }
-                    const arr = model?.circleofanimalsCanUseArr;
-                    return Array.isArray(arr) ? arr : [];
-                },
-                getStats(uw, view) {
-                    const model = uw.GF?.circleOfAnimalsController?.circleOfAnimalsModel;
-                    const houses = this.getHouses(uw, view);
-                    return self._getAnimalOrBirdHouseStats(uw, model, houses);
-                },
-                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const ctrl = uw.GF?.circleOfAnimalsController;
-                    const model = ctrl?.circleOfAnimalsModel;
-                    const houses = this.getHouses(uw, view);
-                    if (!ctrl || !model || houses.length === 0) return 0;
-                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
-                    const count = self._collectAnimalOrBirdHouses(uw, ctrl, model, houses, true, effNow, maxOps, Boolean(view));
-                    if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
-                },
-                feedAll(uw, view, maxOps = Infinity) {
-                    const ctrl = uw.GF?.circleOfAnimalsController;
-                    const model = ctrl?.circleOfAnimalsModel;
-                    const houses = this.getHouses(uw, view);
-                    if (!ctrl || !model || houses.length === 0) return 0;
-                    const count = self._feedAnimalOrBirdHouses(uw, ctrl, model, houses, true, maxOps, Boolean(view));
-                    if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
-                },
-                getNextReadyAt(uw) {
-                    const model = uw.GF?.circleOfAnimalsController?.circleOfAnimalsModel;
-                    return self._getAnimalOrBirdNextReadyAt(model, this.getHouses(uw, null));
-                }
-            },
-            {
-                id: 'TreeHavenView',
-                viewConstKey: 'TreeHavenView',
-                title: '🌳 ملاذ الأشجار',
-                supportsFeed: false,
-                supportsCollect: true,
-                collectLabel: '📦 جمع',
-                getHouses(uw, view) {
-                    if (view) return view.treeHaven ? [view.treeHaven] : [];
-                    const arr = uw.GF?.treeHavenController?.selfModel?.canUseHouseArr;
-                    return Array.isArray(arr) ? arr : [];
-                },
-                getStats(uw, view) {
-                    const houses = this.getHouses(uw, view);
-                    const now = self._nowTs(uw);
-                    let collectable = 0;
-                    for (let h = 0; h < houses.length; h++) {
-                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
-                        for (let i = 0; i < items.length; i++) {
-                            const it = items[i];
-                            if (!it) continue;
-                            const cfg = uw.Config?.Store_GetItemData?.(it.itemid);
-                            if (cfg && Number(it.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
-                                collectable++;
-                            }
-                        }
-                    }
-                    return { collectable, runnable: 0 };
-                },
-                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const ctrl = uw.GF?.treeHavenController;
-                    const houses = this.getHouses(uw, view);
-                    if (!ctrl || houses.length === 0) return 0;
-                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
-                    let count = 0;
-                    for (let h = 0; h < houses.length && count < maxOps; h++) {
-                        const th = houses[h];
-                        const items = Array.isArray(th?.items) ? th.items : [];
-                        let thCollected = 0;
-                        for (let i = 0; i < items.length && count < maxOps; i++) {
-                            const it = items[i];
-                            if (!it) continue;
-                            const cfg = uw.Config?.Store_GetItemData?.(it.itemid);
-                            if (cfg && Number(it.start_time || 0) + Number(cfg.collect_in || 0) <= effNow) {
-                                if (ctrl.callServerForCollect(it, 0)) {
-                                    count++;
-                                    thCollected++;
-                                }
-                            }
-                        }
-                        if (thCollected > 0) {
-                            try { ctrl.selfModel?.update?.(th); } catch (e) {}
-                        }
-                    }
-                    if (count > 0 && view) {
-                        try {
-                            view.refreshCurrPage?.();
-                            view.onTimer?.();
-                        } catch (e) {}
-                    }
-                    return count;
-                },
-                getNextReadyAt(uw) {
-                    const houses = this.getHouses(uw, null);
-                    let minAt = 0;
-                    for (let h = 0; h < houses.length; h++) {
-                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
-                        for (let i = 0; i < items.length; i++) {
-                            const it = items[i];
-                            if (!it) continue;
-                            const cfg = uw.Config?.Store_GetItemData?.(it.itemid);
-                            const cin = Number(cfg?.collect_in || 0);
-                            if (cin > 0) {
-                                const readyAt = Number(it.start_time || 0) + cin + 2;
-                                if (!minAt || readyAt < minAt) minAt = readyAt;
-                            }
-                        }
-                    }
-                    return minAt;
-                }
-            },
-            {
-                id: 'NewCollectBuildingPanel',
-                viewConstKey: 'NewCollectBuildingPanel',
-                title: '🏭 التحصيل المجمع',
-                supportsFeed: true,
-                supportsCollect: true,
-                feedLabel: '⚡ تشغيل',
-                collectLabel: '📦 جمع',
-                bothLabel: '⚡ الكل',
-                getManagers(uw, view) {
-                    if (view) return view._manager ? [view._manager] : [];
-                    const dict = uw.GF?.collectBuildingController?.model?._managerDict;
-                    if (!dict) return [];
-                    const list = [];
-                    for (const k in dict) {
-                        const m = dict[k];
-                        if (m && m.collector?.allowCollect?.()) list.push(m);
-                    }
-                    return list;
-                },
-                getStats(uw, view) {
-                    const mgrs = this.getManagers(uw, view);
-                    const now = self._nowTs(uw);
-                    let collectable = 0;
-                    let runnable = 0;
-                    for (let i = 0; i < mgrs.length; i++) {
-                        const st = self._getCollectManagerStats(uw, mgrs[i], now);
-                        collectable += st.collectable;
-                        runnable += st.runnable;
-                    }
-                    return { collectable, runnable };
-                },
-                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const mgrs = this.getManagers(uw, view);
-                    if (mgrs.length === 0) return 0;
-                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
-                    let count = 0;
-                    for (let i = 0; i < mgrs.length && count < maxOps; i++) {
-                        count += self._collectManagerCollectReady(uw, mgrs[i], effNow, self._collectMgrMemMap, maxOps - count);
-                    }
-                    if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
-                },
-                feedAll(uw, view, maxOps = Infinity) {
-                    const mgrs = this.getManagers(uw, view);
-                    if (mgrs.length === 0) return 0;
-                    let count = 0;
-                    for (let i = 0; i < mgrs.length && count < maxOps; i++) {
-                        count += self._collectManagerStartIdle(uw, mgrs[i], self._collectMgrMemMap, maxOps - count);
-                    }
-                    if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
-                },
-                getNextReadyAt(uw) {
-                    const mgrs = this.getManagers(uw, null);
-                    let minAt = 0;
-                    for (let i = 0; i < mgrs.length; i++) {
-                        const mAt = self._getCollectManagerNextReadyAt(uw, mgrs[i]);
-                        if (mAt > 0 && (!minAt || mAt < minAt)) minAt = mAt;
-                    }
-                    return minAt;
-                }
-            },
-            {
-                id: 'Scene4CollectBuildingView',
-                viewConstKey: 'Scene4CollectBuilding',
-                title: '🏝️ تحصيل الجزيرة 4',
-                supportsFeed: true,
-                supportsCollect: true,
-                feedLabel: '⚡ تشغيل',
-                collectLabel: '📦 جمع',
-                bothLabel: '⚡ الكل',
-                getKeys(uw, view) {
-                    if (view) return view.key ? [view.key] : [];
-                    const cd = uw.GF?.scene4Model?.data?.collectData;
-                    return cd ? Object.keys(cd) : [];
-                },
-                getStats(uw, view) {
-                    const m4 = uw.GF?.scene4Model;
-                    const keys = this.getKeys(uw, view);
-                    if (!m4 || keys.length === 0) return { collectable: 0, runnable: 0 };
-                    const now = self._nowTs(uw);
-                    let collectable = 0;
-                    let runnable = 0;
-                    for (let k = 0; k < keys.length; k++) {
-                        const key = keys[k];
-                        const wares = m4.getCollectButtomItemDataList?.(key) || [];
-                        const tops = m4.getCollectTopItemDataList?.(key) || [];
-                        const hasUnlockedTop = tops.some(t => t?.serverData?.level > 0 && m4.getChefLevel() >= Number(t?.configData?.chef_level || 0));
-                        for (let i = 0; i < wares.length; i++) {
-                            const s = wares[i]?.serverData;
-                            if (!s || Number(s.level || 0) <= 0) continue;
-                            if (s.task) {
-                                const cfg = m4.getCollectItemLevelConfig(s.collect_key, s.task.item_id);
-                                if (cfg && Number(s.task.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
-                                    collectable++;
-                                }
-                            } else if (hasUnlockedTop) {
-                                runnable++;
-                            }
-                        }
-                    }
-                    return { collectable, runnable };
-                },
-                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const c4 = uw.GF?.scene4Controller;
-                    const m4 = uw.GF?.scene4Model;
-                    const keys = this.getKeys(uw, view);
-                    if (!c4 || !m4 || keys.length === 0) return 0;
-                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
-                    let count = 0;
-                    for (let k = 0; k < keys.length && count < maxOps; k++) {
-                        const wares = m4.getCollectButtomItemDataList?.(keys[k]) || [];
-                        for (let i = 0; i < wares.length && count < maxOps; i++) {
-                            const s = wares[i]?.serverData;
-                            if (!s || Number(s.level || 0) <= 0 || !s.task) continue;
-                            const cfg = m4.getCollectItemLevelConfig(s.collect_key, s.task.item_id);
-                            if (cfg && Number(s.task.start_time || 0) + Number(cfg.collect_in || 0) <= effNow) {
-                                self._scene4MemMap.set(`${s.collect_key}:${s.ware_id}`, s.task.item_id);
-                                s.__sfLastItemId = s.task.item_id;
-                                const prevAuto = s.auto;
-                                s.auto = 0;
-                                try {
-                                    c4._collectBuildingWareCollect(s, false, 0, null);
-                                    count++;
-                                } finally {
-                                    s.auto = prevAuto;
-                                }
-                            }
-                        }
-                    }
-                    if (count > 0 && view) {
-                        try {
-                            view.updateTopItemsView?.(true);
-                            view.updateButtomItemsView?.(true);
-                        } catch (e) {}
-                    }
-                    return count;
-                },
-                feedAll(uw, view, maxOps = Infinity) {
-                    const c4 = uw.GF?.scene4Controller;
-                    const m4 = uw.GF?.scene4Model;
-                    const keys = this.getKeys(uw, view);
-                    if (!c4 || !m4 || keys.length === 0) return 0;
-                    let count = 0;
-                    for (let k = 0; k < keys.length && count < maxOps; k++) {
-                        const key = keys[k];
-                        const wares = m4.getCollectButtomItemDataList?.(key) || [];
-                        const tops = m4.getCollectTopItemDataList?.(key) || [];
-                        const fallback = tops.find(t => t?.serverData?.level > 0 && m4.getChefLevel() >= Number(t?.configData?.chef_level || 0));
-                        const fallbackId = fallback?.configData?.id || 0;
-                        for (let i = 0; i < wares.length && count < maxOps; i++) {
-                            const s = wares[i]?.serverData;
-                            if (!s || Number(s.level || 0) <= 0 || s.task) continue;
-                            const itemId = self._scene4MemMap.get(`${s.collect_key}:${s.ware_id}`) || s.__sfLastItemId || fallbackId;
-                            if (!itemId) continue;
-                            s.__sfLastItemId = itemId;
-                            c4.collectBuildingItemMake(s.collect_key, itemId);
-                            count++;
-                        }
-                    }
-                    if (count > 0 && view) {
-                        try {
-                            view.updateTopItemsView?.(true);
-                            view.updateButtomItemsView?.(true);
-                        } catch (e) {}
-                    }
-                    return count;
-                },
-                getNextReadyAt(uw) {
-                    const m4 = uw.GF?.scene4Model;
-                    const keys = this.getKeys(uw, null);
-                    if (!m4 || keys.length === 0) return 0;
-                    let minAt = 0;
-                    for (let k = 0; k < keys.length; k++) {
-                        const wares = m4.getCollectButtomItemDataList?.(keys[k]) || [];
-                        for (let i = 0; i < wares.length; i++) {
-                            const s = wares[i]?.serverData;
-                            if (!s || Number(s.level || 0) <= 0 || !s.task) continue;
-                            const cfg = m4.getCollectItemLevelConfig(s.collect_key, s.task.item_id);
-                            const cin = Number(cfg?.collect_in || 0);
-                            if (cin > 0) {
-                                const readyAt = Number(s.task.start_time || 0) + cin + 2;
-                                if (!minAt || readyAt < minAt) minAt = readyAt;
-                            }
-                        }
-                    }
-                    return minAt;
-                }
-            },
-            {
-                id: 'CommercialZoneView',
-                viewConstKey: 'CommercialZone',
-                title: '🏢 المنطقة التجارية',
-                supportsFeed: true,
-                supportsCollect: true,
-                feedLabel: '⚡ تشغيل',
-                collectLabel: '📦 جمع',
-                bothLabel: '⚡ الكل',
-                getStats(uw, view) {
-                    const czModel = view?.model || uw.GF?.commercialZoneController?.model;
-                    const mhCtrl = uw.GF?.circleOfMachineController;
-                    const mhModel = mhCtrl?.circleOfMachineModel;
-                    if (!czModel) return { collectable: 0, runnable: 0 };
-                    const now = self._nowTs(uw);
-                    let collectable = 0;
-                    let runnable = 0;
-                    const crafts = Array.isArray(czModel.crafts) ? czModel.crafts : [];
-                    for (let i = 0; i < crafts.length; i++) {
-                        const cr = crafts[i];
-                        if (cr && parseInt(cr.start_time, 10) + Number(cr.collect_in || 0) <= now) {
-                            collectable++;
-                        }
-                    }
-                    const houses = Array.isArray(czModel.czHouses) ? czModel.czHouses : [];
-                    for (let h = 0; h < houses.length; h++) {
-                        const st = self._getMachineHouseStats(uw, mhModel, houses[h]?.items || []);
-                        collectable += st.collectable;
-                        runnable += st.runnable;
-                    }
-                    return { collectable, runnable };
-                },
-                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const czModel = view?.model || uw.GF?.commercialZoneController?.model;
-                    const mhCtrl = uw.GF?.circleOfMachineController;
-                    if (!czModel) return 0;
-                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
-                    let count = 0;
-                    const crafts = Array.isArray(czModel.crafts) ? czModel.crafts : [];
-                    for (let i = crafts.length - 1; i >= 0; i--) {
-                        if (count >= maxOps) break;
-                        const cr = crafts[i];
-                        if (cr && parseInt(cr.start_time, 10) + Number(cr.collect_in || 0) <= effNow) {
-                            const mlist = self._buildCzCraftMachineList(cr.machines);
-                            czModel.collectProduceChain(cr.machines, parseInt(cr.product, 10), parseInt(cr.qty, 10), i, mlist, null);
-                            count++;
-                        }
-                    }
-                    const houses = Array.isArray(czModel.czHouses) ? czModel.czHouses : [];
-                    if (mhCtrl) {
-                        for (let h = 0; h < houses.length; h++) {
-                            if (count >= maxOps) break;
-                            if (Array.isArray(houses[h]?.items)) {
-                                count += self._collectMachineList(uw, mhCtrl, houses[h].items, maxOps - count, effNow);
-                            }
-                        }
-                    }
-                    if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
-                },
-                feedAll(uw, view, maxOps = Infinity) {
-                    const czModel = view?.model || uw.GF?.commercialZoneController?.model;
-                    const mhCtrl = uw.GF?.circleOfMachineController;
-                    const mhModel = mhCtrl?.circleOfMachineModel;
-                    if (!czModel || !mhCtrl || !mhModel) return 0;
-                    let count = 0;
-                    const houses = Array.isArray(czModel.czHouses) ? czModel.czHouses : [];
-                    for (let h = 0; h < houses.length; h++) {
-                        if (count >= maxOps) break;
-                        if (Array.isArray(houses[h]?.items)) {
-                            count += self._feedMachineList(uw, mhCtrl, mhModel, houses[h].items, maxOps - count);
-                        }
-                    }
-                    if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
-                },
-                getNextReadyAt(uw) {
-                    const czModel = uw.GF?.commercialZoneController?.model;
-                    if (!czModel) return 0;
-                    let minAt = 0;
-                    const crafts = Array.isArray(czModel.crafts) ? czModel.crafts : [];
-                    for (let i = 0; i < crafts.length; i++) {
-                        const cr = crafts[i];
-                        const cin = Number(cr?.collect_in || 0);
-                        if (cr && cin > 0) {
-                            const readyAt = parseInt(cr.start_time, 10) + cin + 2;
-                            if (!minAt || readyAt < minAt) minAt = readyAt;
-                        }
-                    }
-                    const houses = Array.isArray(czModel.czHouses) ? czModel.czHouses : [];
-                    for (let h = 0; h < houses.length; h++) {
-                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
-                        for (let i = 0; i < items.length; i++) {
-                            const it = items[i];
-                            const qty = Number(it?.qty || 0);
-                            if (qty <= 0) continue;
-                            const cfg = uw.Config?.Store_GetItemData?.(it.id);
-                            if (!cfg) continue;
-                            const readyAt = Number(it.start_time || 0) + Math.ceil(qty * Number(cfg.collect_in || 0)) + 3;
-                            if (!minAt || readyAt < minAt) minAt = readyAt;
-                        }
-                    }
-                    return minAt;
-                }
-            },
-            {
-                id: 'DogMainView',
-                viewConstKey: 'DogMainView',
-                title: '🐶 مركز الجراء',
-                supportsFeed: false,
-                supportsCollect: true,
-                collectLabel: '📦 جمع',
-                getStats(uw, view) {
-                    const mm = view?._mainModel || uw.DogCenterModel?.I?.();
-                    return self._getZooCenterStats(uw, mm);
-                },
-                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const mm = view?._mainModel || uw.DogCenterModel?.I?.();
-                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
-                    return self._collectZooCenter(uw, view, mm, maxOps, effNow);
-                },
-                getNextReadyAt(uw) {
-                    return self._getZooCenterNextReadyAt(uw.DogCenterModel?.I?.());
-                }
-            },
-            {
-                id: 'CatMainView',
-                viewConstKey: 'CatMainView',
-                title: '🐱 مركز القطط',
-                supportsFeed: false,
-                supportsCollect: true,
-                collectLabel: '📦 جمع',
-                getStats(uw, view) {
-                    const mm = view?._mainModel || uw.CatCenterModel?.I?.();
-                    return self._getZooCenterStats(uw, mm);
-                },
-                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const mm = view?._mainModel || uw.CatCenterModel?.I?.();
-                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
-                    return self._collectZooCenter(uw, view, mm, maxOps, effNow);
-                },
-                getNextReadyAt(uw) {
-                    return self._getZooCenterNextReadyAt(uw.CatCenterModel?.I?.());
-                }
-            },
-            {
-                id: 'AquaSculptureHouseView',
-                viewConstKey: 'AquaSculptureHouseView',
-                title: '🗿 المنحوتات المائية',
-                supportsFeed: false,
-                supportsCollect: true,
-                collectLabel: '📦 جمع',
-                getStats(uw) {
-                    const model = uw.GF?.aquaSculptureHouseController?.getAquaSculptureModel?.();
-                    const work = model?.CraftData?.work;
-                    if (!work) return { collectable: 0, runnable: 0 };
-                    let collectable = 0;
-                    for (const k in work) {
-                        if (model.canCollect(+k)) collectable++;
-                    }
-                    return { collectable, runnable: 0 };
-                },
-                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const ctrl = uw.GF?.aquaSculptureHouseController;
-                    if (!ctrl) return 0;
-                    const model = ctrl.getAquaSculptureModel?.();
-                    const work = model?.CraftData?.work;
-                    if (!work) return 0;
-                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
-                    let count = 0;
-                    for (const k in work) {
-                        if (count >= maxOps) break;
-                        const w = work[k];
-                        if (!w || !w.ts) continue;
-                        const cfg = model.getConfigById?.(w.itemId);
-                        const ready = isAutoBg
-                            ? (cfg && effNow > Number(w.ts || 0) + Number(cfg.collectIn || 0))
-                            : model.canCollect(+k);
-                        if (ready) {
-                            if (cfg && typeof ctrl.onHarvest === 'function') {
-                                ctrl.onHarvest(cfg, 0, null);
-                                count++;
-                            } else {
-                                ctrl.collectAll(null);
-                                count = Object.keys(work).length || 1;
-                                break;
-                            }
-                        }
-                    }
-                    if (count > 0 && view) {
-                        try { view.refresh?.(); } catch (e) {}
-                    }
-                    return count;
-                },
-                getNextReadyAt(uw) {
-                    const model = uw.GF?.aquaSculptureHouseController?.getAquaSculptureModel?.();
-                    const work = model?.CraftData?.work;
-                    if (!work) return 0;
-                    let minAt = 0;
-                    for (const k in work) {
-                        const w = work[k];
-                        if (!w || !w.ts) continue;
-                        const cfg = model.getConfigById?.(w.itemId);
-                        const cin = Number(cfg?.collectIn || 0);
-                        if (cin > 0) {
-                            const readyAt = Number(w.ts) + cin + 3;
-                            if (!minAt || readyAt < minAt) minAt = readyAt;
-                        }
-                    }
-                    return minAt;
-                }
-            }
-        ];
-    }
-
-    // =========================================================================
-    // 2. دوال المساعدة الحسابية وبروتوكول الإطعام والتحصيل الدقيق لكل فئة
-    // =========================================================================
-    _isCollectsHouseItemReady(cfg, item, now) {
-        const elapsed = now - Number(item.start_time || 0);
-        if (cfg.hasOwnProperty('collect_mode') && cfg.hasOwnProperty('collect_in') && cfg.hasOwnProperty('collect_max') && cfg.hasOwnProperty('product')) {
-            const step = Number(cfg.collect_in) / Number(cfg.collect_max);
-            if (!(step > 0)) return false;
-            const rawCount = Math.floor(elapsed / step);
-            if (cfg.hasOwnProperty('limit_num')) {
-                const qty = Math.min(Number(cfg.limit_num) - Number(item.times_used || 0), rawCount, Number(cfg.collect_max));
-                return qty > 0;
-            }
-            return Math.min(Number(cfg.collect_max), rawCount) > 0;
-        }
-        if (cfg.hasOwnProperty('collect_mode') && cfg.hasOwnProperty('collect_in') && cfg.hasOwnProperty('drop_item_id') && cfg.hasOwnProperty('drop_item_num')) {
-            return Math.floor(elapsed / Number(cfg.collect_in)) >= 1;
-        }
-        if (cfg.hasOwnProperty('collect_mode') && cfg.hasOwnProperty('collect_in') && cfg.hasOwnProperty('collect_coin')) {
-            return Math.floor(elapsed / Number(cfg.collect_in)) >= 1;
-        }
-        if (cfg.hasOwnProperty('dropDecorationsVersion')) {
-            const rawCount = Math.floor(elapsed / Number(cfg.collect_in));
-            if (cfg.hasOwnProperty('reapLimit')) {
-                return Math.min(Number(cfg.reapLimit) - Number(item.times_used || 0), rawCount, 1) >= 1;
-            }
-            return rawCount >= 1;
-        }
-        if (cfg.hasOwnProperty('collect_exp')) {
-            return Math.floor(elapsed / Number(cfg.collect_in)) >= 1;
-        }
-        return false;
-    }
-
-    _getCollectsHouseItemNextReadyAt(cfg, item) {
-        const cin = Number(cfg?.collect_in || 0);
-        const st = Number(item?.start_time || 0);
-        if (!(cin > 0) || !(st > 0)) return 0;
-        if (cfg.hasOwnProperty('collect_mode') && cfg.hasOwnProperty('collect_max') && cfg.hasOwnProperty('product')) {
-            if (cfg.hasOwnProperty('limit_num') && Number(item.times_used || 0) >= Number(cfg.limit_num)) return 0;
-            const step = cin / Number(cfg.collect_max || 1);
-            return step > 0 ? st + Math.ceil(step) + 2 : 0;
-        }
-        if (cfg.hasOwnProperty('dropDecorationsVersion') && cfg.hasOwnProperty('reapLimit')) {
-            if (Number(item.times_used || 0) >= Number(cfg.reapLimit)) return 0;
-        }
-        return st + cin + 2;
-    }
-
-    _getCollectManagerNextReadyAt(uw, mgr) {
-        const wares = Array.isArray(mgr?.wareDataArray) ? mgr.wareDataArray : [];
-        let minAt = 0;
-        for (let i = 0; i < wares.length; i++) {
-            const w = wares[i];
-            if (!w || Number(w.level || 0) <= 0 || !w.task) continue;
-            const cfg = uw.ListUtils?.getItemByKey?.(mgr.orderCfgArray, 'id', w.task.item_id);
-            const collectIn = Number(cfg?.upgrade_levels?.[w.level]?.collect_in || 0);
-            if (collectIn > 0) {
-                const readyAt = Number(w.task.start_time || 0) + collectIn + 2;
-                if (!minAt || readyAt < minAt) minAt = readyAt;
-            }
-        }
-        return minAt;
-    }
-
-    _getAnimalOrBirdHouseStats(uw, model, houses) {
-        if (!model || !Array.isArray(houses) || houses.length === 0) return { collectable: 0, runnable: 0 };
-        const now = this._nowTs(uw);
-        const lm = uw.GF?.loginModel;
-        let tpLeft = Number(lm?.AppData?.time_points || 0);
-        const stockRem = {};
-        let collectable = 0;
-        let runnable = 0;
-
-        for (let h = 0; h < houses.length; h++) {
-            const list = Array.isArray(houses[h]?.machines) ? houses[h].machines : [];
-            for (let i = 0; i < list.length; i++) {
-                const it = list[i];
-                if (!it) continue;
-                const rawQty = Number(it.raw_materials || 0);
-                if (rawQty > 0) {
-                    const unitTime = Number(model.getCollect_in(it) || 0);
-                    const totalTime = Math.ceil(rawQty * unitTime);
-                    if (now - Number(it.start_time || 0) > totalTime) collectable++;
-                } else {
-                    const cfg = uw.Config?.Store_GetItemData?.(it.id);
-                    if (!cfg) continue;
-                    const pick = this._simulatePickAnimalOrBirdFeed(uw, model, it, cfg, tpLeft, stockRem);
-                    if (pick && pick.qty > 0) {
-                        runnable++;
-                        tpLeft -= pick.tpCost;
-                        stockRem[pick.matId] = Math.max(0, stockRem[pick.matId] - pick.qty);
-                    }
-                }
-            }
-        }
-        return { collectable, runnable };
-    }
-
-    _collectAnimalOrBirdHouses(uw, ctrl, model, houses, isAnimal, now, maxOps = Infinity, isViewOpen = true) {
-        const prevMo = model.currSelectMo;
-        const viewRef = isAnimal ? ctrl.circleOfAnimalsView : ctrl.mainView;
-        const viewReady = Boolean(isViewOpen && viewRef?.isInit?.());
-        let count = 0;
-        try {
-            for (let h = 0; h < houses.length && count < maxOps; h++) {
-                const mo = houses[h];
-                const list = Array.isArray(mo?.machines) ? mo.machines : [];
-                model.currSelectMo = mo;
-                for (let i = 0; i < list.length && count < maxOps; i++) {
-                    const it = list[i];
-                    if (!it) continue;
-                    const rawQty = Number(it.raw_materials || 0);
-                    if (rawQty <= 0) continue;
-                    const unitTime = Number(model.getCollect_in(it) || 0);
-                    const totalTime = Math.ceil(rawQty * unitTime);
-                    if (now - Number(it.start_time || 0) > totalTime) {
-                        const pr = uw.MachineFeedData?.getProductRaw?.(it.id, it.selected_product || 0);
-                        if (isAnimal) {
-                            if (viewReady) {
-                                ctrl.onCircleOfAnimalsCollect({ data: it, imgProduct: null });
-                            } else if (pr) {
-                                uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_ANIMALS_HOUSE, {
-                                    id: it.id, wid: it.wid, qid: it.qid, qty: it.raw_materials, productId: pr.product
-                                });
-                                uw.DropManager?.checkCollectMission?.(it.id, pr.product, it.raw_materials);
-                                model.collect_circleofanimals(it, pr);
-                                model.update?.(mo);
-                            }
-                        } else {
-                            if (viewReady) {
-                                ctrl.onCircleOfMachineCollect({ data: it, imgProduct: null, productId: pr ? pr.product : 0 });
-                            } else if (pr) {
-                                const cfg = uw.Config?.Store_GetItemData?.(it.id);
-                                uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_ANIMALHOUSE, {
-                                    id: it.id, wid: it.wid, qid: it.qid, qty: it.raw_materials, productId: pr.product
-                                });
-                                model.collect_circleofmachines(it);
-                                uw.DropManager?.checkCollectMission?.(it.id, Number(cfg?.product || pr.product), it.raw_materials);
-                                model.update?.(mo);
-                            }
-                        }
-                        count++;
-                    }
-                }
-            }
-        } finally {
-            if (prevMo && !isViewOpen) model.currSelectMo = prevMo;
-        }
-        return count;
-    }
-
-    _feedAnimalOrBirdHouses(uw, ctrl, model, houses, isAnimal, maxOps = Infinity, isViewOpen = true) {
-        const prevMo = model.currSelectMo;
-        const viewRef = isAnimal ? ctrl.circleOfAnimalsView : ctrl.mainView;
-        const viewReady = Boolean(isViewOpen && viewRef?.isInit?.());
-        let count = 0;
-        try {
-            for (let h = 0; h < houses.length && count < maxOps; h++) {
-                const mo = houses[h];
-                const list = Array.isArray(mo?.machines) ? mo.machines : [];
-                model.currSelectMo = mo;
-                for (let i = 0; i < list.length && count < maxOps; i++) {
-                    const it = list[i];
-                    if (!it || parseInt(it.raw_materials + '', 10) > 0) continue;
-                    const pick = this._pickAnimalOrBirdFeed(uw, model, it);
-                    if (!pick || !(pick.qty > 0)) continue;
-                    if (isAnimal) {
-                        if (!uw.AnimalsFeedData) continue;
-                        const feedData = new uw.AnimalsFeedData(pick.cfg, pick.selectedIdx);
-                        if (viewReady) {
-                            ctrl.onCircleOfAnimalsStartFeed({ item: it, qty: pick.qty, feedData, selected_product: pick.selectedIdx });
-                        } else if (model.feed_circleofanimals(it, pick.qty, feedData, pick.selectedIdx)) {
-                            uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_ANIMALS_HOUSE, {
-                                id: it.id, wid: mo.wid, qid: it.qid, qty: pick.qty, product: pick.selectedIdx
-                            });
-                            model.update?.(mo);
-                        }
-                    } else {
-                        it.selected_product = pick.selectedIdx;
-                        if (viewReady) {
-                            ctrl.onCircleOfMachineStartFeed({ item: it, qty: pick.qty, feedData: pick.rawMat });
-                        } else if (model.feed_circleofmachines(it, pick.qty, pick.rawMat)) {
-                            uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_ANIMALHOUSE, {
-                                id: it.id, wid: mo.wid, qid: it.qid, qty: pick.qty, product: it.selected_product
-                            });
-                            model.update?.(mo);
-                        }
-                    }
-                    count++;
-                }
-            }
-        } finally {
-            if (prevMo && !isViewOpen) model.currSelectMo = prevMo;
-        }
-        return count;
-    }
-
-    _getAnimalOrBirdNextReadyAt(model, houses) {
-        if (!model || !Array.isArray(houses)) return 0;
-        let minAt = 0;
-        for (let h = 0; h < houses.length; h++) {
-            const list = Array.isArray(houses[h]?.machines) ? houses[h].machines : [];
-            for (let i = 0; i < list.length; i++) {
-                const it = list[i];
-                const rawQty = Number(it?.raw_materials || 0);
-                if (rawQty <= 0) continue;
-                const unitTime = Number(model.getCollect_in(it) || 0);
-                const readyAt = Number(it.start_time || 0) + Math.ceil(rawQty * unitTime) + 3;
-                if (!minAt || readyAt < minAt) minAt = readyAt;
-            }
-        }
-        return minAt;
-    }
-
-    _getCollectManagerStats(uw, mgr, now) {
-        const wares = Array.isArray(mgr?.wareDataArray) ? mgr.wareDataArray : [];
-        const orders = Array.isArray(mgr?.orderDataArray) ? mgr.orderDataArray : [];
-        const userLv = Number(uw.GF?.userLevel || 0);
-        const hasUnlockedOrder = orders.some(o => Number(o?.level || 0) > 0 && userLv >= Number(o?.cfg?.level || 0));
-        let collectable = 0;
-        let runnable = 0;
-        for (let i = 0; i < wares.length; i++) {
-            const w = wares[i];
-            if (!w || Number(w.level || 0) <= 0) continue;
-            if (w.task) {
-                const cfg = uw.ListUtils?.getItemByKey?.(mgr.orderCfgArray, 'id', w.task.item_id);
-                const collectIn = Number(cfg?.upgrade_levels?.[w.level]?.collect_in || 0);
-                if (now >= Number(w.task.start_time || 0) + collectIn) collectable++;
-            } else if (hasUnlockedOrder) {
-                runnable++;
-            }
-        }
-        return { collectable, runnable };
-    }
-
-    _collectManagerCollectReady(uw, mgr, now, memMap, maxOps = Infinity) {
-        const wares = Array.isArray(mgr?.wareDataArray) ? mgr.wareDataArray : [];
-        let count = 0;
-        for (let i = 0; i < wares.length; i++) {
-            if (count >= maxOps) break;
-            const w = wares[i];
-            if (!w || Number(w.level || 0) <= 0 || !w.task) continue;
-            const cfg = uw.ListUtils?.getItemByKey?.(mgr.orderCfgArray, 'id', w.task.item_id);
-            const collectIn = Number(cfg?.upgrade_levels?.[w.level]?.collect_in || 0);
-            if (now >= Number(w.task.start_time || 0) + collectIn) {
-                if (memMap) memMap.set(w.ware_id, w.task.item_id);
-                w.__sfLastItemId = w.task.item_id;
-                if (mgr.collectWare(w, false, true)) count++;
-            }
-        }
-        return count;
-    }
-
-    _collectManagerStartIdle(uw, mgr, memMap, maxOps = Infinity) {
-        const wares = Array.isArray(mgr?.wareDataArray) ? mgr.wareDataArray : [];
-        const orders = Array.isArray(mgr?.orderDataArray) ? mgr.orderDataArray : [];
-        const userLv = Number(uw.GF?.userLevel || 0);
-        const fallback = orders.find(o => Number(o?.level || 0) > 0 && userLv >= Number(o?.cfg?.level || 0));
-        const fallbackId = fallback?.cfg?.id || fallback?.item_id || 0;
-        let count = 0;
-        for (let i = 0; i < wares.length; i++) {
-            if (count >= maxOps) break;
-            const w = wares[i];
-            if (!w || Number(w.level || 0) <= 0 || w.task) continue;
-            const itemId = memMap?.get(w.ware_id) || w.__sfLastItemId || fallbackId;
-            if (!itemId) continue;
-            w.__sfLastItemId = itemId;
-            mgr.makeOrder(w, itemId, false);
-            count++;
-        }
-        return count;
-    }
-
-    _getAnimalOrBirdStats(uw, model, list) {
-        if (!model || !Array.isArray(list)) return { collectable: 0, runnable: 0 };
-        const now = this._nowTs(uw);
-        const lm = uw.GF?.loginModel;
-        let tpLeft = Number(lm?.AppData?.time_points || 0);
-        const stockRem = {};
-        let collectable = 0;
-        let runnable = 0;
-
-        for (let i = 0; i < list.length; i++) {
-            const it = list[i];
-            if (!it) continue;
-            const rawQty = Number(it.raw_materials || 0);
-            if (rawQty > 0) {
-                const unitTime = Number(model.getCollect_in(it) || 0);
-                const totalTime = Math.ceil(rawQty * unitTime);
-                if (now - Number(it.start_time || 0) > totalTime) collectable++;
-            } else {
-                const cfg = uw.Config?.Store_GetItemData?.(it.id);
-                if (!cfg) continue;
-                const pick = this._simulatePickAnimalOrBirdFeed(uw, model, it, cfg, tpLeft, stockRem);
-                if (pick && pick.qty > 0) {
-                    runnable++;
-                    tpLeft -= pick.tpCost;
-                    stockRem[pick.matId] = Math.max(0, stockRem[pick.matId] - pick.qty);
-                }
-            }
-        }
-        return { collectable, runnable };
-    }
-
-    _simulatePickAnimalOrBirdFeed(uw, model, item, cfg, tpAvail, stockCache) {
-        const lm = uw.GF?.loginModel;
-        if (!lm) return null;
-        const unitTime = Number(model.getCollect_in(item) || 0);
-        const prodList = Array.isArray(cfg.product) ? cfg.product : [cfg.product];
-        const unlockedMax = cfg.is_multi
-            ? (Number(cfg.max_animals) === 1 ? prodList.length : Math.min(prodList.length, Math.max(1, Number(item.animals || 1))))
-            : 1;
-        const pref = Number(item.selected_product || 0);
-        const order = [];
-        if (pref >= 0 && pref < unlockedMax) order.push(pref);
-        for (let idx = 0; idx < unlockedMax; idx++) {
-            if (idx !== pref) order.push(idx);
-        }
-
-        for (let j = 0; j < order.length; j++) {
-            const idx = order[j];
-            const matId = cfg.is_multi ? cfg.raw_material?.[0]?.[idx] : cfg.raw_material;
-            if (!matId) continue;
-            if (stockCache[matId] === undefined) {
-                stockCache[matId] = Number(lm.getStorageQtyById?.(matId) || 0);
-            }
-            const have = Math.min(600, stockCache[matId]);
-            if (have <= 0) continue;
-            const maxByTp = unitTime > 0 ? Math.floor((tpAvail * 60) / unitTime) : have;
-            let qty = Math.min(have, maxByTp);
-            while (qty > 0 && Math.ceil((qty * unitTime) / 60) > tpAvail) qty--;
-            if (qty > 0) {
-                return { selectedIdx: idx, matId, qty, tpCost: Math.ceil((qty * unitTime) / 60) };
-            }
-        }
-        return null;
-    }
-
-    _pickAnimalOrBirdFeed(uw, model, item) {
-        const lm = uw.GF?.loginModel;
-        const cfg = uw.Config?.Store_GetItemData?.(item.id);
-        if (!lm || !cfg) return null;
-        const unitTime = Number(model.getCollect_in(item) || 0);
-        const tpAvail = Number(lm.AppData?.time_points || 0);
-        const prodList = Array.isArray(cfg.product) ? cfg.product : [cfg.product];
-        const unlockedMax = cfg.is_multi
-            ? (Number(cfg.max_animals) === 1 ? prodList.length : Math.min(prodList.length, Math.max(1, Number(item.animals || 1))))
-            : 1;
-        const pref = Number(item.selected_product || 0);
-        const order = [];
-        if (pref >= 0 && pref < unlockedMax) order.push(pref);
-        for (let idx = 0; idx < unlockedMax; idx++) {
-            if (idx !== pref) order.push(idx);
-        }
-
-        for (let j = 0; j < order.length; j++) {
-            const idx = order[j];
-            const matId = cfg.is_multi ? cfg.raw_material?.[0]?.[idx] : cfg.raw_material;
-            const rawMat = uw.Config?.Store_GetItemData?.(matId);
-            if (!rawMat) continue;
-            const have = Math.min(600, Number(lm.getStorageQtyById?.(rawMat.id) || 0));
-            if (have <= 0) continue;
-            const maxByTp = unitTime > 0 ? Math.floor((tpAvail * 60) / unitTime) : have;
-            let qty = Math.min(have, maxByTp);
-            while (qty > 0 && Math.ceil((qty * unitTime) / 60) > tpAvail) qty--;
-            if (qty > 0) {
-                return { selectedIdx: idx, cfg, rawMat, qty };
-            }
-        }
-        return null;
-    }
-
-    _getMachineHouseStats(uw, model, list) {
-        if (!model || !Array.isArray(list)) return { collectable: 0, runnable: 0 };
-        const now = this._nowTs(uw);
-        const lm = uw.GF?.loginModel;
-        const czModel = model.czModel;
-        let tpLeft = Number(lm?.AppData?.time_points || 0);
-        const stockRem = {};
-        let collectable = 0;
-        let runnable = 0;
-
-        for (let i = 0; i < list.length; i++) {
-            const it = list[i];
-            if (!it) continue;
-            const cfg = uw.Config?.Store_GetItemData?.(it.id);
-            if (!cfg) continue;
-            const qty = Number(it.qty || 0);
-            if (qty > 0) {
-                const totalTime = Math.ceil(qty * Number(cfg.collect_in || 0));
-                if (now - Number(it.start_time || 0) > totalTime) collectable++;
-            } else {
-                if (czModel?.getMachineChainPM?.(it, false)) continue;
-                const pick = this._pickMachineFeed(uw, it, cfg, tpLeft, stockRem);
-                if (pick && pick.qty > 0) {
-                    runnable++;
-                    tpLeft -= pick.tpCost;
-                    const mats = pick.feedData.getMaterials();
-                    for (let m = 0; m < mats.length; m++) {
-                        const mid = mats[m].id;
-                        stockRem[mid] = Math.max(0, stockRem[mid] - pick.qty);
-                    }
-                }
-            }
-        }
-        return { collectable, runnable };
-    }
-
-    _pickMachineFeed(uw, item, cfg, tpAvail, stockCache) {
-        const lm = uw.GF?.loginModel;
-        if (!lm || !uw.MachineFeedData) return null;
-        const prodCount = Array.isArray(cfg.product) ? cfg.product.length : 1;
-        let prefIdx = 0;
-        if (item.__sfLastRawMatId) {
-            const raws0 = Array.isArray(cfg.raw_material) ? cfg.raw_material[0] : [cfg.raw_material];
-            const found = Array.isArray(raws0) ? raws0.findIndex(r => Number(r) === Number(item.__sfLastRawMatId)) : -1;
-            if (found >= 0 && found < prodCount) prefIdx = found;
-        }
-        const order = [prefIdx];
-        for (let idx = 0; idx < prodCount; idx++) {
-            if (idx !== prefIdx) order.push(idx);
-        }
-
-        const unitTime = Number(cfg.collect_in || 0);
-        for (let j = 0; j < order.length; j++) {
-            const idx = order[j];
-            const feedData = new uw.MachineFeedData(cfg, idx);
-            const mats = feedData.getMaterials();
-            if (!Array.isArray(mats) || mats.length === 0) continue;
-            let have = 600;
-            for (let m = 0; m < mats.length; m++) {
-                const mid = mats[m].id;
-                if (stockCache) {
-                    if (stockCache[mid] === undefined) stockCache[mid] = Number(lm.getStorageQtyById?.(mid) || 0);
-                    have = Math.min(have, stockCache[mid]);
-                } else {
-                    have = Math.min(have, Number(lm.getStorageQtyById?.(mid) || 0));
-                }
-            }
-            if (have <= 0) continue;
-            const maxByTp = unitTime > 0 ? Math.floor((tpAvail * 60) / unitTime) : have;
-            let qty = Math.min(have, maxByTp);
-            while (qty > 0 && Math.ceil((qty * unitTime) / 60) > tpAvail) qty--;
-            if (qty > 0) {
-                return { feedData, qty, tpCost: Math.ceil((qty * unitTime) / 60) };
-            }
-        }
-        return null;
-    }
-
-    _collectMachineList(uw, ctrl, list, maxOps = Infinity, nowTs = null) {
-        const now = nowTs !== null ? nowTs : this._nowTs(uw);
-        let count = 0;
-        for (let i = 0; i < list.length; i++) {
-            if (count >= maxOps) break;
-            const it = list[i];
-            if (!it) continue;
-            const qty = Number(it.qty || 0);
-            if (qty <= 0) continue;
-            const cfg = uw.Config?.Store_GetItemData?.(it.id);
-            if (!cfg) continue;
-            const totalTime = Math.ceil(qty * Number(cfg.collect_in || 0));
-            if (now - Number(it.start_time || 0) > totalTime) {
-                it.__sfLastRawMatId = it.raw_material_id;
-                ctrl.onCircleOfMachineCollect({ data: it, imgProduct: null });
-                count++;
-            }
-        }
-        return count;
-    }
-
-    _feedMachineList(uw, ctrl, model, list, maxOps = Infinity) {
-        const czModel = model.czModel;
-        const lm = uw.GF?.loginModel;
-        let count = 0;
-        for (let i = 0; i < list.length; i++) {
-            if (count >= maxOps) break;
-            const it = list[i];
-            if (!it || Number(it.qty || 0) > 0) continue;
-            if (czModel?.getMachineChainPM?.(it, false)) continue;
-            const cfg = uw.Config?.Store_GetItemData?.(it.id);
-            if (!cfg) continue;
-            const tpAvail = Number(lm?.AppData?.time_points || 0);
-            const pick = this._pickMachineFeed(uw, it, cfg, tpAvail, null);
-            if (pick && pick.qty > 0) {
-                ctrl.onCircleOfMachineStartFeed({
-                    item: it,
-                    qty: pick.qty,
-                    feedData: pick.feedData
-                });
-                count++;
-            }
-        }
-        return count;
-    }
-
-    _buildCzCraftMachineList(machinesObj) {
-        const mlist = [];
-        const queue = [machinesObj];
-        while (queue.length > 0) {
-            const node = queue.shift();
-            if (!node || typeof node !== 'object') continue;
-            for (const s in node) {
-                const entry = node[s];
-                if (!entry) continue;
-                if (Array.isArray(entry.products) && entry.products.length > 0) {
-                    for (let r = 0; r < entry.products.length; r++) {
-                        mlist.push({
-                            id: s,
-                            wid: entry.wid,
-                            qid: entry.qid,
-                            layer: 0,
-                            products: [entry.products[r]]
-                        });
-                    }
-                } else {
-                    mlist.push({
-                        id: s,
-                        wid: entry.wid,
-                        qid: entry.qid,
-                        layer: 0
-                    });
-                }
-                if (entry.children) queue.push(entry.children);
-            }
-        }
-        return mlist;
-    }
-
-    _getZooCenterStats(uw, mm) {
-        const net = mm?.netData;
-        if (!net) return { collectable: 0, runnable: 0 };
-        const now = this._nowTs(uw);
-        let collectable = 0;
-        const mList = Array.isArray(net.craftMachineData) ? net.craftMachineData : [];
-        for (let i = 0; i < mList.length; i++) {
-            const m = mList[i];
-            const cfg = net.craftMachine?.[m?.machine_id];
-            if (cfg && now >= Number(m.start_time || 0) + Number(cfg.time || 0)) collectable++;
-        }
-        const tList = Array.isArray(net.craftCompoundData?.tasks) ? net.craftCompoundData.tasks : [];
-        for (let i = 0; i < tList.length; i++) {
-            const tk = tList[i];
-            const cfg = net.craftCompound?.[tk?.item_id];
-            if (cfg && now >= Number(tk.start_time || 0) + Number(cfg.time || 0)) collectable++;
-        }
-        return { collectable, runnable: 0 };
-    }
-
-    _getZooCenterNextReadyAt(mm) {
-        const net = mm?.netData;
-        if (!net) return 0;
-        let minAt = 0;
-        const mList = Array.isArray(net.craftMachineData) ? net.craftMachineData : [];
-        for (let i = 0; i < mList.length; i++) {
-            const m = mList[i];
-            const cfg = net.craftMachine?.[m?.machine_id];
-            const t = Number(cfg?.time || 0);
-            if (t > 0 && Number(m?.start_time || 0) > 0) {
-                const readyAt = Number(m.start_time) + t + 2;
-                if (!minAt || readyAt < minAt) minAt = readyAt;
-            }
-        }
-        const tList = Array.isArray(net.craftCompoundData?.tasks) ? net.craftCompoundData.tasks : [];
-        for (let i = 0; i < tList.length; i++) {
-            const tk = tList[i];
-            const cfg = net.craftCompound?.[tk?.item_id];
-            const t = Number(cfg?.time || 0);
-            if (t > 0 && Number(tk?.start_time || 0) > 0) {
-                const readyAt = Number(tk.start_time) + t + 2;
-                if (!minAt || readyAt < minAt) minAt = readyAt;
-            }
-        }
-        return minAt;
-    }
-
-    _collectZooCenter(uw, view, mm, maxOps = Infinity, nowTs = null) {
-        const net = mm?.netData;
-        const zc = uw.GF?.zooCenterController;
-        if (!mm || !net || !zc) return 0;
-        const now = nowTs !== null ? nowTs : this._nowTs(uw);
-        let count = 0;
-
-        const mList = Array.isArray(net.craftMachineData) ? net.craftMachineData : [];
-        for (let i = 0; i < mList.length; i++) {
-            if (count >= maxOps) break;
-            const m = mList[i];
-            const cfg = net.craftMachine?.[m?.machine_id];
-            if (!cfg || now < Number(m.start_time || 0) + Number(cfg.time || 0)) continue;
-            const qty = Number(cfg.upgrade_levels?.[m.level]?.product_qty || 1);
-            mm.addItemToStorage(cfg.product_id, qty, mm.keys);
-            m.start_time = now;
-            zc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.ZOO_COLLECT_MACHINE_C2S, {
-                action: 'collect',
-                machineId: cfg.id,
-                version: mm.keys
-            });
-            count++;
-        }
-
-        const tList = Array.isArray(net.craftCompoundData?.tasks) ? net.craftCompoundData.tasks : [];
-        for (let i = tList.length - 1; i >= 0; i--) {
-            if (count >= maxOps) break;
-            const tk = tList[i];
-            const cfg = net.craftCompound?.[tk?.item_id];
-            if (!cfg || now < Number(tk.start_time || 0) + Number(cfg.time || 0)) continue;
-            mm.addItemToStorage(tk.item_id, 1, mm.keys);
-            tList.splice(i, 1);
-            zc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.ZOO_TOOL_DO, {
-                action: 'collect',
-                itemId: tk.item_id,
-                wareId: tk.ware_id,
-                version: mm.keys
-            });
-            count++;
-        }
-
-        if (count > 0 && view) {
-            try {
-                view.upateMachineList?.();
-                view.upateToolList?.();
-            } catch (e) {}
-        }
-        return count;
-    }
-
-    _syncBeeHouseState(uw, mo) {
-        if (!mo || mo.isDestroyed) return null;
-        if ((!Array.isArray(mo.beeProductList) || mo.beeProductList.length === 0) &&
-            Array.isArray(mo.beehouse) && mo.beehouse.length > 0 &&
-            typeof mo.initBeeProductList === 'function') {
-            try { mo.initBeeProductList(); } catch (e) {}
-        }
-        const list = Array.isArray(mo.beeProductList) ? mo.beeProductList : [];
-        const rawPollen = (mo.pollenInfoList && Object.keys(mo.pollenInfoList).length > 0)
-            ? mo.pollenInfoList
-            : (mo.serverData?.pollenInfo || mo.pollenInfoList || null);
-        if ((!mo.pollenInfoList || Object.keys(mo.pollenInfoList).length === 0) &&
-            mo.serverData?.pollenInfo && typeof mo.setPollenInfo === 'function') {
-            try { mo.setPollenInfo(mo.serverData); } catch (e) {}
-        }
-        const pollenPool = {};
-        if (rawPollen && typeof rawPollen === 'object') {
-            for (const k in rawPollen) {
-                pollenPool[k] = Number(rawPollen[k] || 0);
-            }
-        }
-        return { list, pollenPool };
-    }
-
-    _buildReadyBeePollenMap(uw) {
-        const cropMap = new Map();
-        const moList = uw.GameGridData?.moList;
-        if (!Array.isArray(moList)) return cropMap;
-        const PlantCls = uw.Plant;
-        const TreeCls = uw.Tree;
-        for (let i = 0; i < moList.length; i++) {
-            const o = moList[i];
-            if (!o || o.isDestroyed || !o.parent) continue;
-            const isPlantOrTree = (PlantCls && o instanceof PlantCls) || (TreeCls && o instanceof TreeCls);
-            if (!isPlantOrTree) continue;
-            if (typeof o.isReady === 'function' && !o.isReady()) continue;
-            if (typeof o.is_pollinated === 'function' && o.is_pollinated()) continue;
-            if (typeof o.is_mark_pollination === 'function' && o.is_mark_pollination()) continue;
-            const tplId = Number(o.id || o.configData?.id || 0);
-            if (!tplId) continue;
-            let bucket = cropMap.get(tplId);
-            if (!bucket) {
-                bucket = [];
-                cropMap.set(tplId, bucket);
-            }
-            bucket.push(o);
-        }
-        return cropMap;
-    }
-
-    _getHiveAllowedFlowers(uw, bp) {
-        const flowers = bp?.config?.can_collect_flowers ||
-            uw.Config?.Store_GetItemData?.(bp?.id || bp?.itemData?.id)?.can_collect_flowers;
-        return Array.isArray(flowers) ? flowers : [];
-    }
-
-    _popReadyBeePollenTarget(cropMap, allowedFlowers) {
-        if (!cropMap || cropMap.size === 0 || !Array.isArray(allowedFlowers)) return null;
-        for (let f = 0; f < allowedFlowers.length; f++) {
-            const bucket = cropMap.get(Number(allowedFlowers[f]));
-            if (!bucket || bucket.length === 0) continue;
-            const target = bucket.pop();
-            if (bucket.length === 0) cropMap.delete(Number(allowedFlowers[f]));
-            if (target && !target.isDestroyed) return target;
-        }
-        return null;
-    }
-
-    _pollinateForHive(uw, mo, bp, target) {
-        if (!mo || !bp || !target || !uw.NetUtils?.enqueue) return false;
-        const LoginProxyCls = uw.LoginProxy || uw.GF?.loginModel?.loginProxy?.constructor;
-        let uid = 0;
-        if (LoginProxyCls && typeof LoginProxyCls.pollinate_beehouse_UID === 'number') {
-            uid = LoginProxyCls.pollinate_beehouse_UID++;
-        } else {
-            if (LoginProxyCls) LoginProxyCls.pollinate_beehouse_UID = 1;
-            uid = LoginProxyCls ? LoginProxyCls.pollinate_beehouse_UID++ : Date.now();
-        }
-        const payload = {
-            id: mo.id,
-            x: mo.serverData ? mo.serverData.x : mo.grid_x,
-            y: mo.serverData ? mo.serverData.y : mo.grid_y,
-            plant_id: target.id,
-            plant_x: target.serverData ? target.serverData.x : target.grid_x,
-            plant_y: target.serverData ? target.serverData.y : target.grid_y,
-            flip: mo.isFlip ? 1 : 0,
-            hive_id: bp.id || bp.itemData?.id,
-            unique_id: uid
+        const summary = {
+            harvest: { houses: 0, items: 0, autoOn: 0, ready: 0, readyUnits: 0 },
+            beehouse: { houses: 0, items: 0, autoOn: 0, working: 0, ready: 0, readyUnits: 0, idleFeedable: 0 },
+            treeHaven: { houses: 0, items: 0, autoOn: 0, ready: 0 },
+            animals: { houses: 0, items: 0, working: 0, ready: 0, idle: 0 },
+            birds: { houses: 0, items: 0, working: 0, ready: 0, idle: 0 },
+            machines: { houses: 0, items: 0, working: 0, ready: 0, idle: 0 },
+            atMyHome: Boolean(gf?.loginModel?.atMyHom ?? true),
+            timePoints: Number(gf?.loginModel?.AppData?.time_points || 0)
         };
-        uw.NetUtils.enqueue(uw.HttpConst?.POLLINATE_BEEHOUSE || 'pollinate_beehouse.save_data', payload);
-        if (typeof target.mark_for_pollination === 'function') {
-            target.mark_for_pollination();
-        }
-        if (target.serverData) {
-            target.serverData.pollinated = Number(target.serverData.pollinated || 0) + 1;
-        }
-        if (typeof target.updateStage === 'function') {
-            try { target.updateStage(); } catch (e) {}
-        }
-        if (typeof mo.addProduct === 'function') {
-            mo.addProduct(bp.productID);
+        if (!gf || !cfgFn) return summary;
+
+        // 1. CircleOfCollects (AppData.harvesthouse)
+        try {
+            const placedList = uw.GameGridData?.circleOfCollectsList || [];
+            summary.harvest.houses = placedList.filter((h) => h && !h.is_under_construction?.()).length;
+            const hh = gf.loginModel?.AppData?.harvesthouse || [];
+            summary.harvest.items = hh.length;
+            for (const item of hh) {
+                if (!item) continue;
+                if (Number(item.automatic) === 1) summary.harvest.autoOn++;
+                const cfg = cfgFn(item.id || item.itemid);
+                if (!cfg) continue;
+                if (cfg.kind === 'multicollectbuilding') {
+                    const m = gf.collectBuildingController?.model?.getByKey?.(item.mcid);
+                    if (m?.collector?.hasFinish) {
+                        summary.harvest.ready++;
+                        summary.harvest.readyUnits++;
+                    }
+                    continue;
+                }
+                const cin = Number(cfg.collect_in || 0);
+                if (cin <= 0 || !item.start_time) continue;
+                const elapsed = safeNow - Number(item.start_time || 0);
+                if (elapsed <= 0) continue;
+
+                if (cfg.collect_mode != null && cfg.collect_max && cfg.product) {
+                    const step = cin / Number(cfg.collect_max);
+                    if (step > 0) {
+                        let q = Math.floor(elapsed / step);
+                        if (cfg.limit_num != null) {
+                            const rem = Math.max(0, Number(cfg.limit_num) - Number(item.times_used || 0));
+                            q = Math.min(q, rem, Number(cfg.collect_max));
+                        } else if (!this._prefs.harvestBreakLimit) {
+                            q = Math.min(q, Number(cfg.collect_max));
+                        }
+                        if (q > 0) {
+                            summary.harvest.ready++;
+                            summary.harvest.readyUnits += q;
+                        }
+                    }
+                } else if (elapsed >= cin) {
+                    if (cfg.reapLimit != null) {
+                        const rem = Math.max(0, Number(cfg.reapLimit) - Number(item.times_used || 0));
+                        if (rem <= 0) continue;
+                    }
+                    summary.harvest.ready++;
+                    summary.harvest.readyUnits++;
+                }
+            }
+        } catch (e) {}
+
+        // 2. BeeHouse
+        try {
+            const beeArr = (gf.beeHouseModel?.circleofanimalsArr || uw.GameGridData?.beeHouseList || [])
+                .filter((b) => b && !b.isDestroyed && !b.is_under_construction?.());
+            summary.beehouse.houses = beeArr.length;
+            for (const bh of beeArr) {
+                const prods = bh.beeProductList || [];
+                for (const p of prods) {
+                    if (!p) continue;
+                    summary.beehouse.items++;
+                    if (p.automatic || Number(p.itemData?.automatic) === 1) summary.beehouse.autoOn++;
+                    const pNum = Number(p.productNum ?? p.itemData?.products ?? 0);
+                    if (pNum > 0) {
+                        summary.beehouse.ready++;
+                        summary.beehouse.readyUnits += pNum;
+                    }
+                    if (p.isWorking || Number(p.leftTime || 0) > 0) {
+                        summary.beehouse.working++;
+                    } else if (pNum < Number(p.maxProductNum || 3) && bh.getProduct?.(p.productID) > 0) {
+                        summary.beehouse.idleFeedable++;
+                    }
+                }
+            }
+        } catch (e) {}
+
+        // 3. TreeHaven
+        try {
+            const thHouses = (uw.GameGridData?.treeHavenList || []).filter((h) => h && !h.is_under_construction?.());
+            summary.treeHaven.houses = thHouses.length;
+            const trees = gf.loginModel?.AppData?.tree_haven || [];
+            summary.treeHaven.items = trees.length;
+            for (const tr of trees) {
+                if (!tr) continue;
+                if (Number(tr.automatic) === 1) summary.treeHaven.autoOn++;
+                const cfg = cfgFn(tr.itemid || tr.id);
+                if (cfg?.collect_in && Number(tr.start_time || 0) + Number(cfg.collect_in) <= safeNow) {
+                    summary.treeHaven.ready++;
+                }
+            }
+        } catch (e) {}
+
+        // 4. CircleOfAnimals
+        try {
+            const ahArr = gf.circleOfAnimalsModel?.canUseHouseArr || [];
+            summary.animals.houses = ahArr.length;
+            for (const h of ahArr) {
+                const list = h?.machines || [];
+                for (const it of list) {
+                    summary.animals.items++;
+                    const raw = Number(it.raw_materials || 0);
+                    if (raw <= 0) {
+                        summary.animals.idle++;
+                        continue;
+                    }
+                    const cfg = cfgFn(it.id);
+                    const anims = Math.max(1, Number(it.animals || 1));
+                    const perUnit = Math.ceil(Number(cfg?.collect_in || 0) / anims);
+                    const totalSec = Math.ceil(raw * perUnit);
+                    if (cfg && safeNow - Number(it.start_time || 0) >= totalSec) {
+                        summary.animals.ready++;
+                    } else {
+                        summary.animals.working++;
+                    }
+                }
+            }
+        } catch (e) {}
+
+        // 5. BirdHouse
+        try {
+            const bhArr = gf.birdHouseController?.birdModel?.canUseHouseArr || [];
+            summary.birds.houses = bhArr.length;
+            for (const h of bhArr) {
+                const list = h?.machines || [];
+                for (const it of list) {
+                    summary.birds.items++;
+                    const raw = Number(it.raw_materials || 0);
+                    if (raw <= 0) {
+                        summary.birds.idle++;
+                        continue;
+                    }
+                    const cfg = cfgFn(it.id);
+                    const anims = Math.max(1, Number(it.animals || 1));
+                    const perUnit = Math.ceil(Number(cfg?.collect_in || 0) / anims);
+                    const totalSec = Math.ceil(raw * perUnit);
+                    if (cfg && safeNow - Number(it.start_time || 0) >= totalSec) {
+                        summary.birds.ready++;
+                    } else {
+                        summary.birds.working++;
+                    }
+                }
+            }
+        } catch (e) {}
+
+        // 6. CircleOfMachines
+        try {
+            const mhArr = gf.circleOfMachineModel?.canUseHouseArr || [];
+            summary.machines.houses = mhArr.length;
+            for (const h of mhArr) {
+                const list = h?.items || [];
+                for (const it of list) {
+                    summary.machines.items++;
+                    const qty = Number(it.qty || 0);
+                    if (qty <= 0) {
+                        summary.machines.idle++;
+                        continue;
+                    }
+                    const cfg = cfgFn(it.id);
+                    const totalSec = Math.ceil(qty * Number(cfg?.collect_in || 0));
+                    if (cfg && safeNow - Number(it.start_time || 0) >= totalSec) {
+                        summary.machines.ready++;
+                    } else {
+                        summary.machines.working++;
+                    }
+                }
+            }
+        } catch (e) {}
+
+        return summary;
+    }
+
+    // -------------------------------------------------------------------------
+    // A. HarvestHouse (CircleOfCollects) — Exact Auto Pro + Safe Protocol
+    // -------------------------------------------------------------------------
+    _hasValidHarvestHouseRef(item) {
+        if (!item || item.qid == null || item.wid == null) return false;
+        const m = this._uw.GF?.CircleOfCollectsModel;
+        if (m && typeof m.getHouse === 'function') {
+            const h = m.getHouse(item.wid);
+            if (!h || h.is_under_construction?.()) return false;
         }
         return true;
     }
 
-    // =========================================================================
-    // 3. إدارة حفظ التفعيل التلقائي والأحداث الفورية (Zero Background Polling)
-    // =========================================================================
-    _getAutoStorageKey(uw) {
-        const uid = uw?.GF?.loginModel?.AppData?.uid || uw?.App?.Platform?.snsID?.() || 'default';
-        return `sf_house_auto_v1_${uid}`;
-    }
+    async toggleHarvestHouseAuto(enable, silent = false) {
+        const uw = this._uw;
+        const gf = uw.GF;
+        const list = gf?.loginModel?.AppData?.harvesthouse || [];
+        const target = enable ? 1 : 0;
+        const cfgFn = uw.Config?.Store_GetItemData;
+        const blockNet = this._isZeroGasActive();
+        let updated = 0;
+        let sent = 0;
 
-    _loadAutoState(uw) {
-        const key = this._getAutoStorageKey(uw);
-        if (this._autoLoadedKey === key) return;
-        this._autoLoadedKey = key;
-        const saved = SF.StorageManager?.get ? SF.StorageManager.get(key, []) : [];
-        const validIds = new Set(this._adapters.map(a => a.id));
-        this._autoEnabled.clear();
-        if (Array.isArray(saved)) {
-            for (let i = 0; i < saved.length; i++) {
-                if (validIds.has(saved[i])) this._autoEnabled.add(saved[i]);
+        for (const item of list) {
+            if (!item || item.qid == null || item.wid == null) continue;
+            const cfg = cfgFn?.(item.id || item.itemid);
+            if (cfg?.kind === 'multicollectbuilding') continue;
+            if (!this._hasValidHarvestHouseRef(item)) continue;
+
+            if (Number(item.automatic || 0) !== target) {
+                item.automatic = target;
+                updated++;
+                // Never send no-op or invalid server updates when ZeroGas blocks house auto sync
+                if (!blockNet && uw.HttpConst?.HARVEST_HOUSE_AUTOMATION) {
+                    uw.NetUtils?.enqueue?.(uw.HttpConst.HARVEST_HOUSE_AUTOMATION, {
+                        qid: item.qid,
+                        wid: item.wid,
+                        auto: target
+                    });
+                    sent++;
+                }
             }
         }
-    }
 
-    _saveAutoState(uw) {
-        const key = this._getAutoStorageKey(uw);
-        this._autoLoadedKey = key;
-        if (SF.StorageManager?.set) {
-            SF.StorageManager.set(key, Array.from(this._autoEnabled));
-        }
-    }
-
-    _toggleAutoForAdapter(adapterId) {
-        const uw = this._uw();
-        this._loadAutoState(uw);
-        if (!adapterId) return;
-        if (this._autoEnabled.has(adapterId)) {
-            this._autoEnabled.delete(adapterId);
-            this._saveAutoState(uw);
-            this._showStatusMsg('⏹ تم إيقاف التلقائي', true);
-            if (this._autoEnabled.size === 0 && this._autoDeadlineTimer) {
-                clearTimeout(this._autoDeadlineTimer);
-                this._autoDeadlineTimer = null;
-            }
-        } else {
-            this._autoEnabled.add(adapterId);
-            this._saveAutoState(uw);
-            this._showStatusMsg('🔄 تم تفعيل التلقائي', false);
-            this._scheduleAutoTick(80);
-        }
-        this._scheduleRefresh();
-    }
-
-    _stopAllAuto() {
-        const uw = this._uw();
-        this._autoEnabled.clear();
-        this._saveAutoState(uw);
-        if (this._autoTickTimer) {
-            clearTimeout(this._autoTickTimer);
-            this._autoTickTimer = null;
-        }
-        if (this._autoDeadlineTimer) {
-            clearTimeout(this._autoDeadlineTimer);
-            this._autoDeadlineTimer = null;
-        }
-        this._pendingAutoRescan = false;
-        this._scheduleRefresh();
-    }
-
-    _bindLifecycle() {
-        const tryBind = () => {
-            this._loadAutoState(this._uw());
-            this._hookNotificationCenter();
-            this._hookViewClasses();
-            this._hookGameModels();
-            this._hookSFBus();
-            if (this._autoEnabled.size > 0) this._scheduleAutoTick(300);
-            return this._hooksBound && this._hookedViews.size === this._adapters.length && this._hookedModels.size >= 2;
-        };
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(tryBind, () => {});
-        } else {
-            tryBind();
-        }
-    }
-
-    _hookNotificationCenter() {
-        const uw = this._uw();
-        const nc = uw.App?.NotificationCenter;
-        const NC = uw.NotificationConst || {};
-        if (!nc || typeof nc.addListener !== 'function') return;
-        if (!nc.__sfHouseBatchNotifHooked) {
-            nc.__sfHouseBatchNotifHooked = true;
-            const schedule = () => this._scheduleRefresh();
-            const onSceneReady = () => {
-                this._loadAutoState(this._uw());
-                this._hookViewClasses();
-                this._hookGameModels();
-                schedule();
-                if (this._autoEnabled.size > 0) this._scheduleAutoTick(250);
-            };
-            nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
-                this._hookViewClasses();
-                this._hookGameModels();
-                schedule();
-            }, this);
-            nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, this);
-            nc.addListener(NC.GAME_UI_VIEW_INIT || 'gameUIViewInit', onSceneReady, this);
-            nc.addListener(NC.GAME_OBJECT_INIT_COMPLETE || 'gameObjectInitComplete', onSceneReady, this);
-            nc.addListener(NC.ENTER_GAME_SCENE || 'enterGameScene', onSceneReady, this);
-        }
-        if (!this._resizeBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-            this._resizeBound = true;
-            window.addEventListener('resize', () => {
-                if (this._activeView) this._scheduleRefresh();
-            });
-        }
-        this._hooksBound = true;
-    }
-
-    _hookGameModels() {
-        const self = this;
-        if (!this._hookedModels.has('BeeHouseProduct')) {
-            const bhpCls = this._resolveClass('BeeHouseProduct');
-            if (bhpCls?.prototype) {
-                this._hookedModels.add('BeeHouseProduct');
-                SF.hookMethod(bhpCls.prototype, 'onProducted', '__sfHB_onProducted', (orig) => function() {
-                    const res = orig.apply(this, arguments);
-                    if (self._autoEnabled.has('BeeHouseView') && !this?.working) {
-                        self._scheduleAutoTick(2200);
-                    }
-                    return res;
-                });
-            }
-        }
-        if (!this._hookedModels.has('BeeHouse')) {
-            const bhCls = this._resolveClass('BeeHouse');
-            if (bhCls?.prototype) {
-                this._hookedModels.add('BeeHouse');
-                SF.hookMethod(bhCls.prototype, 'addProduct', '__sfHB_addProduct', (orig) => function() {
-                    const res = orig.apply(this, arguments);
-                    if (self._autoEnabled.has('BeeHouseView')) {
-                        self._scheduleAutoTick(250);
-                    }
-                    return res;
-                });
-            }
-        }
-    }
-
-    _hookSFBus() {
-        if (this._busBound || !SF.bus || typeof SF.bus.on !== 'function') return;
-        this._busBound = true;
-        const onServerUpdate = (ev) => {
-            if (this._activeView || this._autoEnabled.size > 0) this._scheduleRefresh();
-            if (this._autoEnabled.size === 0 || this._autoRunning || this._busy) return;
-            const cmd = String(ev?.cmd || '');
-            if (cmd.includes('retrieve_data') || cmd.includes('load_farm')) {
-                this._loadAutoState(this._uw());
-                this._scheduleAutoTick(350);
-                return;
-            }
-            if (cmd.includes('pollinate') || cmd.includes('use_scene') || cmd.includes('harvest_plants') || cmd.includes('water_tree')) {
-                this._scheduleAutoTick(250);
-            }
-        };
-        SF.bus.on('dealmsg:http', onServerUpdate);
-        SF.bus.on('rpc:response', onServerUpdate);
-    }
-
-    _hookViewClasses() {
-        const self = this;
-        for (let i = 0; i < this._adapters.length; i++) {
-            const adp = this._adapters[i];
-            if (this._hookedViews.has(adp.id)) continue;
-            const cls = this._resolveClass(adp.id);
-            if (!cls?.prototype) continue;
-
-            this._hookedViews.add(adp.id);
-
-            const wrapLifecycle = (methodName) => {
-                SF.hookMethod(cls.prototype, methodName, `__sfHB_${methodName}`, (orig) => function() {
-                    const res = orig.apply(this, arguments);
-                    self._scheduleRefresh();
-                    return res;
-                });
-            };
-            wrapLifecycle('open');
-            wrapLifecycle('close');
-            wrapLifecycle('updateView');
-            wrapLifecycle('refreshCurrPage');
-            wrapLifecycle('refresh');
-            wrapLifecycle('updateCurrSelectItem');
-            wrapLifecycle('updataHuafen');
-            wrapLifecycle('onLastIndex');
-            wrapLifecycle('onNextIndex');
-        }
-    }
-
-    _scheduleAutoTick(delayMs = 150) {
-        if (this._autoEnabled.size === 0) return;
-        if (this._busy || this._autoRunning) {
-            this._pendingAutoRescan = true;
-            return;
-        }
-        if (this._autoTickTimer) clearTimeout(this._autoTickTimer);
-        this._autoTickTimer = setTimeout(() => {
-            this._autoTickTimer = null;
-            this._runAutoCycle();
-        }, Math.max(40, delayMs));
-    }
-
-    _armNextAutoTimer(uw) {
-        if (this._autoDeadlineTimer) {
-            clearTimeout(this._autoDeadlineTimer);
-            this._autoDeadlineTimer = null;
-        }
-        if (this._autoEnabled.size === 0 || !this._isOwnActiveFarm(uw)) return;
-        const now = this._nowTs(uw);
-        let minReadyAt = 0;
-        for (let i = 0; i < this._adapters.length; i++) {
-            const adp = this._adapters[i];
-            if (!this._autoEnabled.has(adp.id) || typeof adp.getNextReadyAt !== 'function') continue;
-            const readyAt = Number(adp.getNextReadyAt(uw) || 0);
-            if (readyAt > 0 && (!minReadyAt || readyAt < minReadyAt)) {
-                minReadyAt = readyAt;
-            }
-        }
-        if (minReadyAt > 0) {
-            const waitMs = Math.max(1000, Math.min(2147483000, (minReadyAt - now) * 1000));
-            this._autoDeadlineTimer = setTimeout(() => {
-                this._autoDeadlineTimer = null;
-                this._runAutoCycle();
-            }, waitMs);
-        }
-    }
-
-    async _runAutoCycle() {
-        if (this._autoEnabled.size === 0) return;
-        if (this._busy || this._autoRunning) {
-            this._pendingAutoRescan = true;
-            return;
-        }
-        const uw = this._uw();
-        if (!this._isOwnActiveFarm(uw) || uw.GF?.loginModel?.isChangeSceneing) {
-            this._armNextAutoTimer(uw);
-            return;
-        }
-        const nm = uw.NetUtils?.netManager;
-        if (!uw.NetUtils || uw.NetUtils.sendable === false || nm?.topBatch?.state === 4) {
-            return;
-        }
-
-        this._autoRunning = true;
-        this._pendingAutoRescan = false;
-        let totalCollected = 0;
-        let totalFed = 0;
-        let hadError = '';
+        if (sent > 0) this._flushNet();
+        this._prefs.harvestAuto = Boolean(enable);
+        this._savePrefs();
 
         try {
-            const preRes = await this._flushAndWait(uw);
-            if (!preRes.ok) {
-                hadError = preRes.error || 'تعذر مزامنة الدفعة';
-                return;
-            }
+            gf?.CircleOfCollectsModel?._controller?.mainView?.updateView?.();
+        } catch (e) {}
 
-            for (let i = 0; i < this._adapters.length; i++) {
-                const adp = this._adapters[i];
-                if (!this._autoEnabled.has(adp.id)) continue;
-                if (!this._isOwnActiveFarm(uw) || uw.GF?.loginModel?.isChangeSceneing) break;
-                const targetView = (this._activeAdapter?.id === adp.id && this._activeView) ? this._activeView : null;
+        if (!silent) {
+            this._notify(
+                enable
+                    ? `🟢 تم تفعيل تشغيل منزل المقتنيات (${updated})`
+                    : `🔴 تم إيقاف تشغيل منزل المقتنيات (${updated})`,
+                'success'
+            );
+        }
+        this._refreshUI();
+        return updated;
+    }
 
-                if (adp.supportsCollect && typeof adp.collectAll === 'function') {
-                    const cRes = await this._runBatchPhase(uw, adp.collectAll.bind(adp), targetView, true);
-                    totalCollected += cRes.total;
-                    if (cRes.error) { hadError = cRes.error; break; }
+    async collectHarvestHouse(breakDecorLimit = this._prefs.harvestBreakLimit, silent = false) {
+        const uw = this._uw;
+        const gf = uw.GF;
+        const model = gf?.CircleOfCollectsModel;
+        const list = gf?.loginModel?.AppData?.harvesthouse || [];
+        const cfgFn = uw.Config?.Store_GetItemData;
+        const cmd = uw.HttpConst?.COLLECT_HARVEST_HOUSE || 'collect_harvest_house.collect_harvest_house';
+        if (!gf || !cfgFn || !list.length) {
+            if (!silent) this._notify('⚠️ لا توجد عناصر داخل منزل المقتنيات', 'info');
+            return { items: 0, qty: 0 };
+        }
+
+        const safeNow = this._safeNow();
+        const nowRaw = this._nowRaw();
+        let collectedItems = 0;
+        let collectedQty = 0;
+        let packetsQueued = 0;
+
+        uw.__sfDeferAutoFlush = true;
+        try {
+            for (const item of list) {
+                if (this._stopFlag) break;
+                if (!this._hasValidHarvestHouseRef(item)) continue;
+
+                const cfg = cfgFn(item.id || item.itemid);
+                if (!cfg) continue;
+
+                // check8: MultiCollectBuilding
+                if (cfg.kind === 'multicollectbuilding') {
+                    const mc = gf.collectBuildingController?.model?.getByKey?.(item.mcid);
+                    if (mc?.collector?.hasFinish) {
+                        try {
+                            mc.collector.tryCollect2(false);
+                            collectedItems++;
+                            collectedQty++;
+                        } catch (e) {}
+                    }
+                    continue;
                 }
-                if (adp.supportsFeed && typeof adp.feedAll === 'function') {
-                    const fRes = await this._runBatchPhase(uw, adp.feedAll.bind(adp), targetView, true);
-                    totalFed += fRes.total;
-                    if (fRes.error) { hadError = fRes.error; break; }
+
+                const cin = Number(cfg.collect_in || 0);
+                const start = Number(item.start_time || 0);
+                if (cin <= 0 || start <= 0) continue;
+                const elapsed = safeNow - start;
+                if (elapsed <= 0) continue;
+
+                // cata 1 or cata 2
+                if (cfg.collect_mode != null && cfg.collect_max && cfg.product) {
+                    const cMax = Math.max(1, Number(cfg.collect_max));
+                    const perStep = cin / cMax;
+                    let totalQty = Math.floor(elapsed / perStep);
+                    if (totalQty <= 0) continue;
+
+                    // cata 2: has limit_num (e.g. Greenery or capped decor)
+                    if (cfg.limit_num != null) {
+                        const rem = Math.max(0, Number(cfg.limit_num) - Number(item.times_used || 0));
+                        totalQty = Math.min(rem, totalQty, cMax);
+                        if (totalQty <= 0) continue;
+
+                        item.times_used = Number(item.times_used || 0) + totalQty;
+                        const prodCfg = cfgFn(cfg.product);
+                        if (prodCfg?.kind === uw.Config_Store$Kind?.Greenery) {
+                            gf.loginModel?.addTreasure?.(uw.TreasureType?.Greenery, totalQty);
+                        } else {
+                            model?.addToGame?.(cfg.product, totalQty);
+                        }
+                        item.start_time = totalQty < cMax ? (start + totalQty * perStep) : nowRaw;
+                        uw.NetUtils?.enqueue?.(cmd, {
+                            qid: item.qid,
+                            wid: item.wid,
+                            auto: 0,
+                            cata: 2,
+                            qty: totalQty,
+                            product: `${cfg.product}:${totalQty}`
+                        });
+                        collectedItems++;
+                        collectedQty += totalQty;
+                        packetsQueued++;
+                        continue;
+                    }
+
+                    // cata 1: regular or Auto Pro Break-Decor chunking (_0x1bb511)
+                    if (!breakDecorLimit) {
+                        totalQty = Math.min(cMax, totalQty);
+                    }
+                    const cmaxVal = Number(cfg.cmax || 0);
+                    const chunk = breakDecorLimit
+                        ? Math.max(1, cmaxVal > 1 ? cmaxVal - 1 : cMax)
+                        : cMax;
+
+                    let remaining = totalQty;
+                    let sentForItem = 0;
+                    while (remaining > 0) {
+                        if (this._stopFlag) break;
+                        const qty = Math.min(chunk, remaining);
+                        remaining -= qty;
+                        sentForItem += qty;
+                        uw.NetUtils?.enqueue?.(cmd, {
+                            qid: item.qid,
+                            wid: item.wid,
+                            auto: 0,
+                            cata: 1,
+                            qty,
+                            product: `${cfg.product}:${qty}`
+                        });
+                        packetsQueued++;
+                        if (packetsQueued % 100 === 0) {
+                            uw.__sfDeferAutoFlush = false;
+                            this._flushNet();
+                            this._updateStatusText(`⏳ جاري كسر حدود الديكورات (${collectedQty + sentForItem})...`);
+                            await this._yieldFrame(900);
+                            uw.__sfDeferAutoFlush = true;
+                        }
+                    }
+
+                    if (sentForItem > 0) {
+                        model?.addToGame?.(cfg.product, sentForItem);
+                        item.start_time = (!breakDecorLimit && sentForItem < cMax)
+                            ? (start + sentForItem * perStep)
+                            : nowRaw;
+                        collectedItems++;
+                        collectedQty += sentForItem;
+                        this._totalBrokenQty += sentForItem;
+                    }
+                } else if (cfg.collect_mode != null && cfg.drop_item_id && cfg.drop_item_num) {
+                    // cata 3
+                    if (elapsed < cin) continue;
+                    model?.addToGame?.(cfg.drop_item_id, cfg.drop_item_num);
+                    item.start_time = nowRaw;
+                    uw.NetUtils?.enqueue?.(cmd, {
+                        qid: item.qid,
+                        wid: item.wid,
+                        auto: 0,
+                        cata: 3,
+                        qty: 1,
+                        product: `${cfg.drop_item_id}:1`
+                    });
+                    collectedItems++;
+                    collectedQty++;
+                    packetsQueued++;
+                } else if (cfg.collect_mode != null && cfg.collect_coin) {
+                    // cata 4
+                    if (elapsed < cin) continue;
+                    const coins = Number(cfg.collect_coin);
+                    gf.loginModel?.addTreasure?.(uw.TreasureType?.Coins, coins);
+                    item.start_time = nowRaw;
+                    uw.NetUtils?.enqueue?.(cmd, {
+                        qid: item.qid,
+                        wid: item.wid,
+                        auto: 0,
+                        cata: 4,
+                        qty: 1
+                    });
+                    collectedItems++;
+                    collectedQty++;
+                    packetsQueued++;
+                } else if (cfg.dropDecorationsVersion != null) {
+                    if (elapsed < cin) continue;
+                    if (cfg.reapLimit != null) {
+                        // cata 6
+                        item.times_used = Number(item.times_used || 0);
+                        const rem = Math.max(0, Number(cfg.reapLimit) - item.times_used);
+                        if (rem <= 0) continue;
+                        item.times_used += 1;
+                        const prodStr = model?.addToGameFor6?.(item.MagicDrop);
+                        item.start_time = nowRaw;
+                        uw.NetUtils?.enqueue?.(cmd, {
+                            qid: item.qid,
+                            wid: item.wid,
+                            auto: 0,
+                            cata: 6,
+                            qty: 1,
+                            product: prodStr
+                        });
+                    } else {
+                        // cata 5
+                        const prodStr = model?.addToGameFor5?.(item);
+                        item.start_time = nowRaw;
+                        uw.NetUtils?.enqueue?.(cmd, {
+                            qid: item.qid,
+                            wid: item.wid,
+                            auto: 0,
+                            cata: 5,
+                            qty: 1,
+                            product: prodStr,
+                            isMagicDrop: Object.prototype.hasOwnProperty.call(item, 'MagicDrop')
+                        });
+                    }
+                    collectedItems++;
+                    collectedQty++;
+                    packetsQueued++;
+                } else if (cfg.collect_exp != null) {
+                    // cata 7
+                    if (elapsed < cin) continue;
+                    gf.loginModel?.addTreasure?.(uw.TreasureType?.Exp, Number(cfg.collect_exp));
+                    item.start_time = nowRaw;
+                    uw.NetUtils?.enqueue?.(cmd, {
+                        qid: item.qid,
+                        wid: item.wid,
+                        auto: 0,
+                        cata: 7,
+                        qty: 1
+                    });
+                    collectedItems++;
+                    collectedQty++;
+                    packetsQueued++;
                 }
             }
-
-            if (hadError) {
-                console.warn('[HouseBatchActions] Auto-run warning:', hadError);
-                this._showStatusMsg(`⚠️ ${hadError}`, true);
-            } else if (totalCollected > 0 || totalFed > 0) {
-                const parts = [];
-                if (totalCollected > 0) parts.push(`جمع ${totalCollected}`);
-                if (totalFed > 0) parts.push(`تشغيل ${totalFed}`);
-                this._showStatusMsg(`🔄 تلقائي: ${parts.join(' و ')}`, false);
-            }
-        } catch (err) {
-            console.error('[HouseBatchActions] Auto-run error:', err);
         } finally {
             uw.__sfDeferAutoFlush = false;
-            this._autoRunning = false;
-            this._armNextAutoTimer(uw);
-            this._scheduleRefresh();
-            if (this._pendingAutoRescan && this._autoEnabled.size > 0 && !hadError) {
-                this._pendingAutoRescan = false;
-                this._scheduleAutoTick(200);
-            }
+            if (packetsQueued > 0) this._flushNet();
         }
+
+        try {
+            gf?.CircleOfCollectsModel?._controller?.mainView?.updateView?.();
+        } catch (e) {}
+
+        if (!silent) {
+            this._notify(
+                collectedQty > 0
+                    ? `🏺 تم جمع ${collectedQty} منتج من ${collectedItems} عنصر في منزل المقتنيات`
+                    : 'ℹ️ لا توجد عناصر جاهزة للجمع في منزل المقتنيات',
+                collectedQty > 0 ? 'success' : 'info'
+            );
+        }
+        this._refreshUI();
+        return { items: collectedItems, qty: collectedQty };
     }
 
-    _scheduleRefresh() {
-        if (this._refreshScheduled) return;
-        this._refreshScheduled = true;
-        queueMicrotask(() => {
-            this._refreshScheduled = false;
-            this._refreshActiveBar();
-        });
-    }
+    // -------------------------------------------------------------------------
+    // B. BeeHouse — Exact Auto Pro (_0x4aa8ba) + Collect + Feed + Pollinate
+    // -------------------------------------------------------------------------
+    async toggleBeeHouseAuto(enable, silent = false) {
+        const uw = this._uw;
+        const gf = uw.GF;
+        const model = gf?.beeHouseModel;
+        const houses = model?.circleofanimalsArr || [];
+        const ctrl = gf?.beeHouseController;
+        const view = ctrl?.beeHouseView;
+        const targetInt = enable ? 1 : 0;
+        const targetBool = Boolean(enable);
+        const blockNet = this._isZeroGasActive();
+        let updated = 0;
 
-    _findOpenHouseView(uw) {
-        const vm = uw.App?.ViewManager;
-        const VC = uw.ViewConst;
-        if (!vm || !VC) return null;
+        for (const house of houses) {
+            if (!house || house.isDestroyed || house.is_under_construction?.()) continue;
+            const prods = house.beeProductList || [];
+            for (const prod of prods) {
+                if (!prod || prod.qid == null) continue;
+                const curBool = Boolean(prod.automatic);
+                if (curBool !== targetBool || Number(prod.itemData?.automatic || 0) !== targetInt) {
+                    prod.automatic = targetBool;
+                    if (prod.itemData) prod.itemData.automatic = targetInt;
+                    try { prod.reviseServerData_automatic?.(targetInt); } catch (e) {}
+                    try { model?.currSelectMo?.updateBeeProductPid?.(prod.qid, { automatic: targetInt }); } catch (e) {}
+                    try { view?.updateCurrSelectItem?.(prod.qid, { automatic: targetInt }); } catch (e) {}
 
-        for (let i = 0; i < this._adapters.length; i++) {
-            const adp = this._adapters[i];
-            const vcKey = VC[adp.viewConstKey];
-            if (vcKey === undefined) continue;
-            const view = vm.getView?.(vcKey);
-            if (!view) continue;
-            const isVisible = typeof view.isShow === 'function' ? view.isShow() : Boolean(view.parent);
-            if (isVisible && view.parent) {
-                return { adapter: adp, view };
+                    if (!blockNet && house.wid != null && uw.HttpConst?.TOGGLE_AUTOMATION_HOUSE) {
+                        uw.NetUtils?.enqueue?.(uw.HttpConst.TOGGLE_AUTOMATION_HOUSE, {
+                            cur_sceneid: house.sceneId,
+                            wid: house.wid,
+                            qid: prod.qid,
+                            id: house.id,
+                            automatic: targetInt
+                        });
+                    }
+                    updated++;
+                }
+                if (targetBool && Number(prod.productNum || 0) > 0) {
+                    try { prod.autoCollect?.(); } catch (e) {}
+                }
             }
         }
+
+        if (!blockNet && updated > 0) this._flushNet();
+        try { view?.updateView?.(); } catch (e) {}
+
+        this._prefs.beeAuto = targetBool;
+        this._savePrefs();
+
+        if (!silent) {
+            this._notify(
+                targetBool
+                    ? `🐝 تم تفعيل تشغيل منزل النحل (${updated})`
+                    : `🛑 تم إيقاف تشغيل منزل النحل (${updated})`,
+                'success'
+            );
+        }
+        this._refreshUI();
+        return updated;
+    }
+
+    async collectAndRunBeeHouses(runFeed = true, silent = false) {
+        const uw = this._uw;
+        const gf = uw.GF;
+        const model = gf?.beeHouseModel;
+        const ctrl = gf?.beeHouseController;
+        const houses = (model?.circleofanimalsArr || uw.GameGridData?.beeHouseList || [])
+            .filter((b) => b && !b.isDestroyed && !b.is_under_construction?.());
+        const cfgFn = uw.Config?.Store_GetItemData;
+
+        let collectedQty = 0;
+        let fedCount = 0;
+
+        uw.__sfDeferAutoFlush = true;
+        try {
+            for (const house of houses) {
+                const prods = house.beeProductList || [];
+                for (const prod of prods) {
+                    if (!prod || !prod.itemData || prod.qid == null) continue;
+                    const itemData = prod.itemData;
+                    const readyNum = Number(prod.productNum ?? itemData.products ?? 0);
+
+                    if (readyNum > 0) {
+                        const cfg = cfgFn?.(itemData.id);
+                        const prodId = cfg?.product || prod._productID;
+                        if (prodId) {
+                            prod.set_productNum(0);
+                            if (Number(itemData.raw_materials || 0) > 0) {
+                                itemData.raw_materials = Math.max(0, Number(itemData.raw_materials) - readyNum);
+                                prod.reviseServerData_raw_materials?.(itemData.raw_materials);
+                            }
+                            uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_BEEHOUSE || 'collect_beehouse.save_data', {
+                                id: house.id,
+                                wid: itemData.wid ?? house.wid,
+                                qid: itemData.qid,
+                                hive_id: itemData.id,
+                                qty: readyNum,
+                                automatic: false
+                            });
+                            gf.loginModel?.addStorage?.(prodId, readyNum);
+                            try { uw.DropManager?.checkCollectMission?.(house.id, prodId, readyNum); } catch (e) {}
+                            collectedQty += readyNum;
+                        }
+                    }
+
+                    if (runFeed && !prod.isWorking && Number(prod.leftTime || 0) <= 0 && Number(prod.productNum || 0) < Number(prod.maxProductNum || 3)) {
+                        if (house.getProduct?.(prod.productID) > 0 && typeof prod.startProduce === 'function') {
+                            prod.startProduce();
+                            fedCount++;
+                        }
+                    }
+                }
+                try { model?.update?.(house); } catch (e) {}
+            }
+        } finally {
+            uw.__sfDeferAutoFlush = false;
+            if (collectedQty > 0 || fedCount > 0) this._flushNet();
+        }
+
+        try { ctrl?.beeHouseView?.isShow?.() && ctrl.beeHouseView.updateView?.(); } catch (e) {}
+
+        if (!silent) {
+            this._notify(`🐝 منزل النحل: جمع ${collectedQty} | تشغيل/تغذية ${fedCount}`, 'success');
+        }
+        this._refreshUI();
+        return { collectedQty, fedCount };
+    }
+
+    async pollinateBeeHouses(silent = false) {
+        const uw = this._uw;
+        const gf = uw.GF;
+        const houses = (gf?.beeHouseModel?.circleofanimalsArr || uw.GameGridData?.beeHouseList || [])
+            .filter((b) => b && !b.isDestroyed && !b.is_under_construction?.());
+        if (!houses.length) {
+            if (!silent) this._notify('⚠️ لا يوجد منزل نحل جاهز في هذه المزرعة', 'info');
+            return 0;
+        }
+
+        const moList = uw.GameGridData?.moList || [];
+        const targets = [];
+        for (const obj of moList) {
+            if (!obj || obj.isDestroyed) continue;
+            if ((uw.Plant && obj instanceof uw.Plant) || (uw.Tree && obj instanceof uw.Tree)) {
+                const pid = obj.configData?.product || obj.getCurrProduct?.();
+                if (!pid) continue;
+                targets.push({ obj, productId: Number(pid), isSuper: Boolean(obj.isOnSuperSoil?.()) });
+            }
+        }
+        if (!targets.length) {
+            if (!silent) this._notify('ℹ️ لا توجد نباتات أو أشجار مناسبة للتلقيح حالياً', 'info');
+            return 0;
+        }
+
+        const LP = uw.LoginProxy;
+        const getNextUid = () => {
+            if (LP && typeof LP.pollinate_beehouse_UID === 'number') return LP.pollinate_beehouse_UID++;
+            if (gf.loginController?.proxy && typeof gf.loginController.proxy.pollinate_beehouse_UID === 'number') {
+                return gf.loginController.proxy.pollinate_beehouse_UID++;
+            }
+            if (LP) LP.pollinate_beehouse_UID = 2;
+            return 1;
+        };
+
+        let pollinated = 0;
+        uw.__sfDeferAutoFlush = true;
+        try {
+            for (const house of houses) {
+                if (!house.beeHiveList?.length && typeof house.initBeehiveList === 'function') {
+                    house.initBeehiveList();
+                }
+                const hives = house.beeHiveList || [];
+                if (!hives.length) continue;
+
+                const hx = house.serverData?.x ?? house.grid_x;
+                const hy = house.serverData?.y ?? house.grid_y;
+                const hFlip = house.isFlip ? 1 : 0;
+
+                for (const tgt of targets) {
+                    const matchedHive = hives.find((h) => {
+                        const flowers = h.canCollectFlowers?.() || [];
+                        return !flowers.length || flowers.includes(tgt.obj.id) || flowers.includes(String(tgt.obj.id));
+                    }) || hives[0];
+                    if (!matchedHive) continue;
+
+                    const times = tgt.isSuper ? 5 : 1;
+                    for (let k = 0; k < times; k++) {
+                        uw.NetUtils?.enqueue?.(uw.HttpConst?.POLLINATE_BEEHOUSE || 'pollinate_beehouse.save_data', {
+                            unique_id: getNextUid(),
+                            id: house.id,
+                            x: hx,
+                            y: hy,
+                            flip: hFlip,
+                            hive_id: matchedHive.itemid || matchedHive.beeHouseData?.id || matchedHive.id,
+                            plant_id: tgt.obj.id,
+                            plant_x: tgt.obj.grid_x,
+                            plant_y: tgt.obj.grid_y
+                        });
+                        house.addProduct?.(tgt.productId);
+                        pollinated++;
+                    }
+                    if (pollinated >= 300) break;
+                }
+            }
+        } finally {
+            uw.__sfDeferAutoFlush = false;
+            if (pollinated > 0) this._flushNet();
+        }
+
+        if (!silent) {
+            this._notify(`🌸 تم إرسال ${pollinated} عملية تلقيح لمنزل النحل`, pollinated > 0 ? 'success' : 'info');
+        }
+        this._refreshUI();
+        return pollinated;
+    }
+
+    // -------------------------------------------------------------------------
+    // C. TreeHaven (ملاذ الأشجار) — _0x181488 + Safe Manual Collect
+    // -------------------------------------------------------------------------
+    async toggleTreeHavenAuto(enable, silent = false) {
+        const uw = this._uw;
+        const gf = uw.GF;
+        const trees = gf?.loginModel?.AppData?.tree_haven || [];
+        const target = enable ? 1 : 0;
+        const blockNet = this._isZeroGasActive();
+        let updated = 0;
+
+        for (const tr of trees) {
+            if (!tr || tr.qid == null || tr.wid == null) continue;
+            if (Number(tr.automatic || 0) !== target) {
+                tr.automatic = target;
+                updated++;
+                if (!blockNet) {
+                    uw.NetUtils?.enqueue?.('Building/TreeHaven.save_data', {
+                        action: 'setAuto',
+                        auto: target,
+                        qid: tr.qid,
+                        wid: tr.wid
+                    });
+                }
+            }
+        }
+
+        if (!blockNet && updated > 0) this._flushNet();
+        try { gf?.treeHavenController?.mainView?.updateView?.(); } catch (e) {}
+
+        this._prefs.treeHavenAuto = Boolean(enable);
+        this._savePrefs();
+
+        if (!silent) {
+            this._notify(
+                enable
+                    ? `🌳 تم تفعيل تشغيل ملاذ الأشجار (${updated})`
+                    : `🛑 تم إيقاف تشغيل ملاذ الأشجار (${updated})`,
+                'success'
+            );
+        }
+        this._refreshUI();
+        return updated;
+    }
+
+    async collectTreeHaven(silent = false) {
+        const uw = this._uw;
+        const gf = uw.GF;
+        const ctrl = gf?.treeHavenController;
+        const houses = (uw.GameGridData?.treeHavenList || []).filter((h) => h && !h.is_under_construction?.());
+        const cfgFn = uw.Config?.Store_GetItemData;
+        const safeNow = this._safeNow();
+        let collected = 0;
+
+        if (!ctrl || !cfgFn) return 0;
+
+        uw.__sfDeferAutoFlush = true;
+        try {
+            const seenQid = new Set();
+            const collectList = [];
+            for (const h of houses) {
+                for (const it of (h.items || [])) collectList.push(it);
+            }
+            for (const it of (gf.loginModel?.AppData?.tree_haven || [])) {
+                collectList.push(it);
+            }
+
+            for (const item of collectList) {
+                if (!item || item.qid == null || item.wid == null) continue;
+                const key = `${item.wid}_${item.qid}`;
+                if (seenQid.has(key)) continue;
+                seenQid.add(key);
+
+                const cfg = cfgFn(item.itemid || item.id);
+                if (!cfg?.collect_in) continue;
+                if (Number(item.start_time || 0) + Number(cfg.collect_in) > safeNow) continue;
+
+                // Ensure item.itemid exists for TreeHavenController
+                if (!item.itemid && item.id) item.itemid = item.id;
+                const ok = ctrl.callServerForCollect(item, 0);
+                if (ok) collected++;
+            }
+        } finally {
+            uw.__sfDeferAutoFlush = false;
+            if (collected > 0) this._flushNet();
+        }
+
+        try { ctrl.mainView?.isShow?.() && ctrl.mainView.updateView?.(); } catch (e) {}
+
+        if (!silent) {
+            this._notify(
+                collected > 0 ? `🌳 تم جمع ${collected} شجرة من ملاذ الأشجار` : 'ℹ️ لا توجد أشجار جاهزة في ملاذ الأشجار',
+                collected > 0 ? 'success' : 'info'
+            );
+        }
+        this._refreshUI();
+        return collected;
+    }
+
+    // -------------------------------------------------------------------------
+    // D. CircleOfAnimals, BirdHouse & CircleOfMachines — Collect Ready & Feed Idle
+    // -------------------------------------------------------------------------
+    _buildFeedData(type, cfg, selectedIndex = 0) {
+        const uw = this._uw;
+        try {
+            if (type === 'animals' && uw.AnimalsFeedData) return new uw.AnimalsFeedData(cfg, selectedIndex);
+            if (type === 'birds' && uw.BirdHouseFeedData) return new uw.BirdHouseFeedData(cfg, selectedIndex);
+            if (type === 'machines' && uw.MachineFeedData) return new uw.MachineFeedData(cfg, selectedIndex);
+        } catch (e) {}
         return null;
     }
 
-    // =========================================================================
-    // 4. واجهة التحكم الخفيفة والمدمجة (Compact Sleek / Zero Blur / Static CSS)
-    // =========================================================================
-    _ensureStyles() {
-        if (this._stylesInjected || !document.head) return;
-        if (document.getElementById('sf-house-batch-styles')) {
-            this._stylesInjected = true;
-            return;
+    _calcMaxFeedQty(item, cfg, feedData, isMachine = false) {
+        const uw = this._uw;
+        const lm = uw.GF?.loginModel;
+        if (!lm || !cfg || !feedData) return 0;
+
+        const tp = Number(lm.AppData?.time_points || 0);
+        const unitSec = isMachine
+            ? Number(cfg.collect_in || 1)
+            : Math.ceil(Number(cfg.collect_in || 1) / Math.max(1, Number(item.animals || 1)));
+        const maxByTp = unitSec > 0 ? Math.floor((tp * 60) / unitSec) : 0;
+
+        const mats = feedData.getMaterials?.() || [];
+        if (!mats.length) return 0;
+        let maxByStock = Infinity;
+        for (const m of mats) {
+            const q = Number(lm.getStorageQtyById?.(m.id) || 0);
+            if (q < maxByStock) maxByStock = q;
         }
-        const style = document.createElement('style');
-        style.id = 'sf-house-batch-styles';
-        style.textContent = `
-            #sf-house-batch-bar {
-                position: fixed;
-                top: 8px;
-                left: 10px;
-                transform: none;
-                z-index: 2147483645;
-                display: none;
-                align-items: center;
-                justify-content: center;
-                flex-wrap: wrap;
-                max-width: calc(100vw - 16px);
-                gap: 4px;
-                padding: 3px 8px;
-                background: rgba(15, 23, 42, 0.94);
-                border: 1px solid rgba(56, 189, 248, 0.55);
-                border-radius: 999px;
-                box-shadow: 0 2px 8px rgba(2, 6, 23, 0.42);
-                direction: rtl;
-                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-                color: #f8fafc;
-                white-space: nowrap;
-                user-select: none;
-            }
-            #sf-house-batch-bar.sf-hb-mini {
-                top: 8px;
-                left: 10px;
-                transform: none;
-                padding: 2px 7px;
-                gap: 5px;
-                border-color: rgba(52, 211, 153, 0.65);
-            }
-            .sf-hb-title {
-                font-size: 10.5px;
-                font-weight: 700;
-                color: #7dd3fc;
-                padding-left: 6px;
-                border-left: 1px solid rgba(148, 163, 184, 0.3);
-                line-height: 1.2;
-            }
-            #sf-house-batch-bar.sf-hb-mini .sf-hb-title {
-                color: #6ee7b7;
-                font-size: 10px;
-            }
-            .sf-hb-btn {
-                border: 1px solid rgba(255, 255, 255, 0.2);
-                border-radius: 999px;
-                padding: 2px 7px;
-                font-size: 10.5px;
-                font-weight: 700;
-                color: #ffffff;
-                cursor: pointer;
-                font-family: inherit;
-                line-height: 1.2;
-            }
-            .sf-hb-btn:disabled {
-                opacity: 0.45;
-                cursor: default;
-            }
-            .sf-hb-btn-both {
-                background: #0284c7;
-                border-color: #7dd3fc;
-            }
-            .sf-hb-btn-both:hover:not(:disabled) {
-                background: #0369a1;
-            }
-            .sf-hb-btn-feed {
-                background: #15803d;
-                border-color: #86efac;
-            }
-            .sf-hb-btn-feed:hover:not(:disabled) {
-                background: #166534;
-            }
-            .sf-hb-btn-collect {
-                background: #d97706;
-                border-color: #fde68a;
-            }
-            .sf-hb-btn-collect:hover:not(:disabled) {
-                background: #b45309;
-            }
-            .sf-hb-btn-auto {
-                background: #1e293b;
-                border-color: #64748b;
-                color: #cbd5e1;
-            }
-            .sf-hb-btn-auto:hover:not(:disabled) {
-                background: #334155;
-            }
-            .sf-hb-btn-auto.is-on {
-                background: #047857;
-                border-color: #34d399;
-                color: #ffffff;
-            }
-            .sf-hb-btn-auto.is-on:hover:not(:disabled) {
-                background: #065f46;
-            }
-            .sf-hb-msg {
-                font-size: 10px;
-                font-weight: 700;
-                color: #4ade80;
-                padding-right: 3px;
-                display: none;
-                line-height: 1.2;
-            }
-        `;
-        document.head.appendChild(style);
-        this._stylesInjected = true;
+        return Math.max(0, Math.min(maxByTp, maxByStock, Number(this._prefs.feedBatchQty || 5)));
     }
 
-    _ensureBarDom() {
-        this._ensureStyles();
-        if (this._barEl && this._barEl.parentNode) return this._barEl;
-        if (!document.body) return null;
+    async collectProductionHouses(silent = false) {
+        const uw = this._uw;
+        const gf = uw.GF;
+        const cfgFn = uw.Config?.Store_GetItemData;
+        const safeNow = this._safeNow();
+        let collected = 0;
 
-        const bar = document.createElement('div');
-        bar.id = 'sf-house-batch-bar';
-
-        const titleEl = document.createElement('span');
-        titleEl.className = 'sf-hb-title';
-
-        const btnBoth = document.createElement('button');
-        btnBoth.type = 'button';
-        btnBoth.className = 'sf-hb-btn sf-hb-btn-both';
-
-        const btnFeed = document.createElement('button');
-        btnFeed.type = 'button';
-        btnFeed.className = 'sf-hb-btn sf-hb-btn-feed';
-
-        const btnCollect = document.createElement('button');
-        btnCollect.type = 'button';
-        btnCollect.className = 'sf-hb-btn sf-hb-btn-collect';
-
-        const btnAuto = document.createElement('button');
-        btnAuto.type = 'button';
-        btnAuto.className = 'sf-hb-btn sf-hb-btn-auto';
-
-        const msgEl = document.createElement('span');
-        msgEl.className = 'sf-hb-msg';
-
-        btnBoth.addEventListener('click', () => this._executeAction('both'));
-        btnFeed.addEventListener('click', () => this._executeAction('feed'));
-        btnCollect.addEventListener('click', () => this._executeAction('collect'));
-        btnAuto.addEventListener('click', () => {
-            if (this._activeAdapter) {
-                this._toggleAutoForAdapter(this._activeAdapter.id);
-            } else {
-                this._stopAllAuto();
-            }
-        });
-
-        bar.appendChild(titleEl);
-        bar.appendChild(btnBoth);
-        bar.appendChild(btnFeed);
-        bar.appendChild(btnCollect);
-        bar.appendChild(btnAuto);
-        bar.appendChild(msgEl);
-        document.body.appendChild(bar);
-
-        this._barEl = bar;
-        this._uiRefs = { titleEl, btnBoth, btnFeed, btnCollect, btnAuto, msgEl };
-        return bar;
-    }
-
-    _positionBarForView(uw, view, isMini) {
-        const bar = this._barEl;
-        if (!bar) return;
-        if (isMini || !view) {
-            bar.style.top = '';
-            bar.style.left = '';
-            bar.style.transform = '';
-            return;
-        }
-
-        const canvas = document.querySelector('.egret-player canvas') || document.querySelector('canvas');
-        const stage = view.stage || uw.egret?.MainContext?.instance?.stage;
-        if (!canvas || !stage || !stage.stageWidth || !stage.stageHeight) {
-            bar.style.left = '50%';
-            bar.style.top = `${Math.max(48, window.innerHeight - (bar.offsetHeight || 28) - 10)}px`;
-            bar.style.transform = 'translateX(-50%)';
-            return;
-        }
-
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = rect.width / stage.stageWidth;
-        const scaleY = rect.height / stage.stageHeight;
-        const barW = bar.offsetWidth || 260;
-        const barH = bar.offsetHeight || 28;
-
-        let fb = null;
-        let maxBtnBottom = 0;
-        let minBtnTop = 0;
-        const pt = uw.egret?.Point?.create ? uw.egret.Point.create(0, 0) : { x: 0, y: 0 };
-
-        const measureObj = (obj) => {
-            if (!obj || !obj.stage || obj.visible === false || typeof obj.localToGlobal !== 'function') return null;
-            obj.localToGlobal(0, 0, pt);
-            const sx = obj.scaleX != null ? obj.scaleX : 1;
-            const sy = obj.scaleY != null ? obj.scaleY : 1;
-            const x = rect.left + (pt.x - (obj.anchorOffsetX || 0) * sx) * scaleX;
-            const y = rect.top + (pt.y - (obj.anchorOffsetY || 0) * sy) * scaleY;
-            const w = (obj.width || 0) * sx * scaleX;
-            const h = (obj.height || 0) * sy * scaleY;
-            return (w > 0 && h > 0) ? { x, y, w, h } : null;
-        };
-
+        uw.__sfDeferAutoFlush = true;
         try {
-            const frameCandidates = [view.groupContent, view.contentGroup, view.gpContent, view.group_content, view.bgGroup];
-            for (let i = 0; i < frameCandidates.length; i++) {
-                const cand = frameCandidates[i];
-                if (!cand || !cand.stage || cand.visible === false) continue;
-                const cw = Number(cand.width || 0);
-                const ch = Number(cand.height || 0);
-                if (cw > 250 && cw < stage.stageWidth - 10 && ch > 180) {
-                    const box = measureObj(cand);
-                    if (box && box.w > 200 && box.h > 140) {
-                        fb = box;
-                        break;
+            // CircleOfAnimals
+            const aCtrl = gf?.circleOfAnimalsController;
+            const aModel = gf?.circleOfAnimalsModel || aCtrl?.circleOfAnimalsModel;
+            for (const h of (aModel?.canUseHouseArr || [])) {
+                aModel.currSelectMo = h;
+                for (const it of [...(h.machines || [])]) {
+                    const raw = Number(it.raw_materials || 0);
+                    if (raw <= 0) continue;
+                    const cfg = cfgFn?.(it.id);
+                    if (!cfg) continue;
+                    const perUnit = Math.ceil(Number(cfg.collect_in || 0) / Math.max(1, Number(it.animals || 1)));
+                    if (safeNow - Number(it.start_time || 0) >= Math.ceil(raw * perUnit)) {
+                        try {
+                            aCtrl.onCircleOfAnimalsCollect({ data: it });
+                            collected++;
+                        } catch (e) {}
                     }
                 }
             }
-            const bottomBtns = [view.btnBuy, view.btnUpgrade, view.btnAddMachine, view.btnLevelUp, view.btnAdd, view.btnExpand];
-            for (let i = 0; i < bottomBtns.length; i++) {
-                const bb = measureObj(bottomBtns[i]);
-                if (bb) {
-                    if (!maxBtnBottom || (bb.y + bb.h) > maxBtnBottom) maxBtnBottom = bb.y + bb.h;
-                    if (!minBtnTop || bb.y < minBtnTop) minBtnTop = bb.y;
+
+            // BirdHouse
+            const bCtrl = gf?.birdHouseController;
+            const bModel = bCtrl?.birdModel;
+            for (const h of (bModel?.canUseHouseArr || [])) {
+                bModel.currSelectMo = h;
+                for (const it of [...(h.machines || [])]) {
+                    const raw = Number(it.raw_materials || 0);
+                    if (raw <= 0) continue;
+                    const cfg = cfgFn?.(it.id);
+                    if (!cfg) continue;
+                    const perUnit = Math.ceil(Number(cfg.collect_in || 0) / Math.max(1, Number(it.animals || 1)));
+                    if (safeNow - Number(it.start_time || 0) >= Math.ceil(raw * perUnit)) {
+                        try {
+                            bCtrl.onCircleOfMachineCollect({ data: it });
+                            collected++;
+                        } catch (e) {}
+                    }
+                }
+            }
+
+            // CircleOfMachines
+            const mCtrl = gf?.circleOfMachineController;
+            const mModel = gf?.circleOfMachineModel || mCtrl?.circleOfMachineModel;
+            for (const h of (mModel?.canUseHouseArr || [])) {
+                mModel.currSelectMo = h;
+                for (const it of [...(h.items || [])]) {
+                    const qty = Number(it.qty || 0);
+                    if (qty <= 0) continue;
+                    const cfg = cfgFn?.(it.id);
+                    if (!cfg) continue;
+                    if (safeNow - Number(it.start_time || 0) >= Math.ceil(qty * Number(cfg.collect_in || 0))) {
+                        try {
+                            mCtrl.onCircleOfMachineCollect({ data: it });
+                            collected++;
+                        } catch (e) {}
+                    }
                 }
             }
         } finally {
-            if (uw.egret?.Point?.release) {
-                try { uw.egret.Point.release(pt); } catch (e) {}
-            }
+            uw.__sfDeferAutoFlush = false;
+            if (collected > 0) this._flushNet();
         }
 
-        const centerX = fb ? (fb.x + fb.w / 2) : (rect.left + rect.width / 2);
-        const minLeft = Math.max(8, rect.left + 8);
-        const maxLeft = Math.min(window.innerWidth - barW - 8, rect.right - barW - 8);
-        const domLeft = Math.max(minLeft, Math.min(Math.max(minLeft, maxLeft), centerX - barW / 2));
-
-        const topBarEl = document.getElementById('sf-top-bar');
-        const safeMinTop = Math.max(rect.top + 48, topBarEl ? (topBarEl.getBoundingClientRect().bottom + 6) : 48);
-        const safeMaxTop = Math.max(safeMinTop, Math.min(rect.bottom - barH - 6, window.innerHeight - barH - 6));
-
-        let domTop;
-        if (fb) {
-            domTop = fb.y + fb.h - barH - 6;
-            if (maxBtnBottom > 0 && domTop < maxBtnBottom + 3 && domTop + barH > minBtnTop - 3) {
-                const belowBtns = maxBtnBottom + 4;
-                domTop = (belowBtns <= safeMaxTop) ? belowBtns : Math.max(safeMinTop, minBtnTop - barH - 4);
-            }
-        } else {
-            domTop = safeMaxTop;
+        if (!silent) {
+            this._notify(
+                collected > 0 ? `🏭 تم جمع ${collected} عنصر من بيوت الحيوانات/الطيور/الآلات` : 'ℹ️ لا توجد منتجات جاهزة في بيوت الإنتاج',
+                collected > 0 ? 'success' : 'info'
+            );
         }
-        domTop = Math.max(safeMinTop, Math.min(safeMaxTop, domTop));
-
-        bar.style.transform = 'none';
-        bar.style.left = `${Math.round(domLeft)}px`;
-        bar.style.top = `${Math.round(domTop)}px`;
+        this._refreshUI();
+        return collected;
     }
 
-    _refreshActiveBar() {
-        const uw = this._uw();
-        this._loadAutoState(uw);
-        if (!this._isOwnActiveFarm(uw)) {
-            this._hideBar();
-            return;
-        }
-        const match = this._findOpenHouseView(uw);
-        const autoCount = this._autoEnabled.size;
-        if (!match && autoCount === 0) {
-            this._hideBar();
-            return;
-        }
+    async feedIdleProductionHouses(silent = false) {
+        const uw = this._uw;
+        const gf = uw.GF;
+        const cfgFn = uw.Config?.Store_GetItemData;
+        let started = 0;
 
-        const bar = this._ensureBarDom();
-        if (!bar || !this._uiRefs) return;
-        const { titleEl, btnBoth, btnFeed, btnCollect, btnAuto } = this._uiRefs;
-
-        if (!match) {
-            this._activeAdapter = null;
-            this._activeView = null;
-            bar.classList.add('sf-hb-mini');
-            const miniTitle = `🔄 تلقائي نشط (${autoCount})`;
-            if (titleEl.textContent !== miniTitle) titleEl.textContent = miniTitle;
-            btnBoth.style.display = 'none';
-            btnFeed.style.display = 'none';
-            btnCollect.style.display = 'none';
-            btnAuto.style.display = 'inline-block';
-            btnAuto.classList.add('is-on');
-            if (btnAuto.textContent !== '⏹ إيقاف') btnAuto.textContent = '⏹ إيقاف';
-            btnAuto.disabled = false;
-            if (bar.style.display !== 'flex') bar.style.display = 'flex';
-            this._positionBarForView(uw, null, true);
-            return;
-        }
-
-        bar.classList.remove('sf-hb-mini');
-        this._activeAdapter = match.adapter;
-        this._activeView = match.view;
-
-        const stats = match.adapter.getStats(uw, match.view) || { collectable: 0, runnable: 0 };
-        const cNum = Number(stats.collectable || 0);
-        const fNum = Number(stats.runnable || 0);
-
-        if (titleEl.textContent !== match.adapter.title) {
-            titleEl.textContent = match.adapter.title;
-        }
-
-        const isBusy = this._busy || this._autoRunning;
-        if (match.adapter.supportsFeed && match.adapter.supportsCollect) {
-            btnBoth.style.display = 'inline-block';
-            btnFeed.style.display = 'inline-block';
-            btnCollect.style.display = 'inline-block';
-
-            const bothTxt = match.adapter.bothLabel || '⚡ الكل';
-            const feedTxt = `${match.adapter.feedLabel || '⚡ تشغيل'} (${fNum})`;
-            const colTxt = `${match.adapter.collectLabel || '📦 جمع'} (${cNum})`;
-
-            if (btnBoth.textContent !== bothTxt) btnBoth.textContent = bothTxt;
-            if (btnFeed.textContent !== feedTxt) btnFeed.textContent = feedTxt;
-            if (btnCollect.textContent !== colTxt) btnCollect.textContent = colTxt;
-
-            btnBoth.disabled = isBusy || (cNum + fNum) <= 0;
-            btnFeed.disabled = isBusy || fNum <= 0;
-            btnCollect.disabled = isBusy || cNum <= 0;
-        } else {
-            btnBoth.style.display = 'none';
-            btnFeed.style.display = 'none';
-            btnCollect.style.display = 'inline-block';
-
-            const colTxt = `${match.adapter.collectLabel || '📦 جمع'} (${cNum})`;
-            if (btnCollect.textContent !== colTxt) btnCollect.textContent = colTxt;
-            btnCollect.disabled = isBusy || cNum <= 0;
-        }
-
-        const isAutoOn = this._autoEnabled.has(match.adapter.id);
-        btnAuto.style.display = 'inline-block';
-        btnAuto.classList.toggle('is-on', isAutoOn);
-        const autoTxt = isAutoOn ? '🔄 تلقائي: نشط' : '🔄 تلقائي';
-        if (btnAuto.textContent !== autoTxt) btnAuto.textContent = autoTxt;
-        btnAuto.disabled = false;
-
-        if (bar.style.display !== 'flex') {
-            bar.style.display = 'flex';
-        }
-        this._positionBarForView(uw, match.view, false);
-    }
-
-    _hideBar() {
-        this._activeAdapter = null;
-        this._activeView = null;
-        if (this._barEl && this._barEl.style.display !== 'none') {
-            this._barEl.style.display = 'none';
-        }
-        if (this._uiRefs?.msgEl) {
-            this._uiRefs.msgEl.style.display = 'none';
-            this._uiRefs.msgEl.textContent = '';
-        }
-    }
-
-    _showStatusMsg(text, isWarn = false) {
-        const msgEl = this._uiRefs?.msgEl;
-        if (!msgEl) return;
-        msgEl.style.color = isWarn ? '#fbbf24' : '#4ade80';
-        msgEl.textContent = text;
-        msgEl.style.display = 'inline-block';
-        if (this._msgTimer) clearTimeout(this._msgTimer);
-        this._msgTimer = setTimeout(() => {
-            if (msgEl) msgEl.style.display = 'none';
-        }, 2800);
-    }
-
-    async _runBatchPhase(uw, fn, view, isAutoBg = false, onProgress = null) {
-        if (typeof fn !== 'function') return { total: 0, error: '' };
-        const CHUNK_SIZE = 15;
-        let total = 0;
-        let guard = 0;
-        while (guard < 200) {
-            guard++;
-            if (!this._isOwnActiveFarm(uw)) break;
-            const nm = uw.NetUtils?.netManager;
-            const beforeCmds = Number(nm?.curBatch?.cmdLen || 0);
-            uw.__sfDeferAutoFlush = true;
-            let chunkCount = 0;
-            try {
-                chunkCount = Number(fn(uw, view, CHUNK_SIZE, isAutoBg) || 0);
-            } finally {
-                uw.__sfDeferAutoFlush = false;
-            }
-            if (chunkCount <= 0) break;
-            total += chunkCount;
-            const afterCmds = Number(nm?.curBatch?.cmdLen || 0);
-            const hasQueued = Array.isArray(nm?._batchList) && nm._batchList.length > 1;
-            if (afterCmds <= beforeCmds && !hasQueued) break;
-
-            if (typeof onProgress === 'function') onProgress(total);
-            const res = await this._flushAndWait(uw);
-            if (!res.ok) {
-                return { total, error: res.error || 'فشل الحفظ من السيرفر' };
-            }
-        }
-        return { total, error: '' };
-    }
-
-    async _executeAction(mode) {
-        if (this._busy || this._autoRunning) return;
-        const uw = this._uw();
-        const adp = this._activeAdapter;
-        const view = this._activeView;
-        if (!adp || !view || !this._isOwnActiveFarm(uw)) return;
-
-        this._busy = true;
-        this._refreshActiveBar();
-
-        let collected = 0;
-        let fed = 0;
-        let phaseError = '';
-
+        uw.__sfDeferAutoFlush = true;
         try {
-            // Drain any pre-existing un-flushed commands first so house batches never collide
-            const preRes = await this._flushAndWait(uw);
-            if (!preRes.ok) {
-                this._showStatusMsg(`⚠️ ${preRes.error || 'فشل حفظ الطلبات السابقة'}`, true);
-                return;
+            // Animals
+            const aCtrl = gf?.circleOfAnimalsController;
+            const aModel = gf?.circleOfAnimalsModel || aCtrl?.circleOfAnimalsModel;
+            for (const h of (aModel?.canUseHouseArr || [])) {
+                aModel.currSelectMo = h;
+                for (const it of (h.machines || [])) {
+                    if (Number(it.raw_materials || 0) > 0) continue;
+                    const cfg = cfgFn?.(it.id);
+                    if (!cfg) continue;
+                    const sel = Number(it.selected_product || 0);
+                    const fd = this._buildFeedData('animals', cfg, sel);
+                    const qty = this._calcMaxFeedQty(it, cfg, fd, false);
+                    if (qty <= 0) continue;
+                    try {
+                        aCtrl.onCircleOfAnimalsStartFeed({ item: it, qty, feedData: fd, selected_product: sel });
+                        started++;
+                    } catch (e) {}
+                }
             }
 
-            if (mode === 'collect' || mode === 'both') {
-                const cRes = await this._runBatchPhase(uw, adp.collectAll.bind(adp), view, false, (n) => {
-                    this._showStatusMsg(`⏳ جاري الجمع (${n})...`, false);
-                });
-                collected = cRes.total;
-                if (cRes.error) phaseError = cRes.error;
-            }
-            if (!phaseError && (mode === 'feed' || mode === 'both')) {
-                const fRes = await this._runBatchPhase(uw, adp.feedAll.bind(adp), view, false, (n) => {
-                    this._showStatusMsg(`⏳ جاري التشغيل (${n})...`, false);
-                });
-                fed = fRes.total;
-                if (fRes.error) phaseError = fRes.error;
+            // Birds
+            const bCtrl = gf?.birdHouseController;
+            const bModel = bCtrl?.birdModel;
+            for (const h of (bModel?.canUseHouseArr || [])) {
+                bModel.currSelectMo = h;
+                for (const it of (h.machines || [])) {
+                    if (Number(it.raw_materials || 0) > 0) continue;
+                    const cfg = cfgFn?.(it.id);
+                    if (!cfg) continue;
+                    const sel = Number(it.selected_product || 0);
+                    const fd = this._buildFeedData('birds', cfg, sel);
+                    const qty = this._calcMaxFeedQty(it, cfg, fd, false);
+                    if (qty <= 0) continue;
+                    try {
+                        bCtrl.onCircleOfMachineStartFeed({ item: it, qty, feedData: fd });
+                        started++;
+                    } catch (e) {}
+                }
             }
 
-            if (phaseError) {
-                this._showStatusMsg(`⚠️ ${phaseError}`, true);
-            } else if (collected > 0 || fed > 0) {
-                const parts = [];
-                if (collected > 0) parts.push(`تم جمع ${collected}`);
-                if (fed > 0) parts.push(`تم تشغيل ${fed}`);
-                this._showStatusMsg(`✅ ${parts.join(' و ')}`, false);
-            } else {
-                this._showStatusMsg('ℹ️ لا توجد عناصر متاحة حالياً', true);
+            // Machines
+            const mCtrl = gf?.circleOfMachineController;
+            const mModel = gf?.circleOfMachineModel || mCtrl?.circleOfMachineModel;
+            for (const h of (mModel?.canUseHouseArr || [])) {
+                mModel.currSelectMo = h;
+                for (const it of (h.items || [])) {
+                    if (Number(it.qty || 0) > 0) continue;
+                    const cfg = cfgFn?.(it.id);
+                    if (!cfg) continue;
+                    let sel = 0;
+                    if (cfg.is_multi && it.raw_material_id && Array.isArray(cfg.raw_material)) {
+                        const row = Array.isArray(cfg.raw_material[0]) ? cfg.raw_material[0] : cfg.raw_material;
+                        const found = row.findIndex((x) => Number(x) === Number(it.raw_material_id));
+                        if (found >= 0) sel = found;
+                    }
+                    const fd = this._buildFeedData('machines', cfg, sel);
+                    const qty = this._calcMaxFeedQty(it, cfg, fd, true);
+                    if (qty <= 0) continue;
+                    try {
+                        mCtrl.onCircleOfMachineStartFeed({ item: it, qty, feedData: fd });
+                        started++;
+                    } catch (e) {}
+                }
             }
-        } catch (err) {
-            console.error('[HouseBatchActions] Execution error:', err);
-            this._showStatusMsg('⚠️ تعذر التنفيذ', true);
         } finally {
             uw.__sfDeferAutoFlush = false;
-            this._busy = false;
-            this._armNextAutoTimer(uw);
-            this._scheduleRefresh();
-            if (this._pendingAutoRescan && this._autoEnabled.size > 0 && !phaseError) {
-                this._pendingAutoRescan = false;
-                this._scheduleAutoTick(150);
-            }
+            if (started > 0) this._flushNet();
         }
+
+        if (!silent) {
+            this._notify(
+                started > 0 ? `⚡ تم تشغيل/إطعام ${started} وحدة خاملة في المنازل المجمّعة` : 'ℹ️ لا توجد وحدات خاملة بمواد/نقاط وقت متاحة',
+                started > 0 ? 'success' : 'info'
+            );
+        }
+        this._refreshUI();
+        return started;
+    }
+
+    // -------------------------------------------------------------------------
+    // Master Orchestrator
+    // -------------------------------------------------------------------------
+    async runAndCollectAllHouses() {
+        if (this._busy) {
+            this._stopFlag = true;
+            this._notify('⏹️ جاري إيقاف دورة المنازل...', 'info');
+            return;
+        }
+        this._busy = true;
+        this._stopFlag = false;
+        this._refreshButtons();
+
+        try {
+            this._updateStatusText('⏳ جاري جمع وتشغيل كل المنازل المجمّعة...');
+            const hh = await this.collectHarvestHouse(this._prefs.harvestBreakLimit, true);
+            const bee = await this.collectAndRunBeeHouses(true, true);
+            const th = await this.collectTreeHaven(true);
+            const prodC = await this.collectProductionHouses(true);
+            const prodF = await this.feedIdleProductionHouses(true);
+
+            const totalCollected = hh.qty + bee.collectedQty + th + prodC;
+            const totalStarted = bee.fedCount + prodF;
+            this._updateStatusText(`✅ تم جمع (${totalCollected}) وتشغيل (${totalStarted}) بدون أخطاء`);
+            this._notify(`🏡 اكتمل: جمع ${totalCollected} منتج | تشغيل ${totalStarted} وحدة`, 'success');
+        } catch (err) {
+            this._lastErrorMsg = err?.message || String(err);
+            this._updateStatusText(`❌ خطأ: ${this._lastErrorMsg}`);
+        } finally {
+            this._busy = false;
+            this._stopFlag = false;
+            this._refreshUI();
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Native In-Window Hooks & Event Bus Sync (Zero Background Polling)
+    // -------------------------------------------------------------------------
+    _attachPopupButton(view, idSuffix, label, x, y, width, height, skin, handler) {
+        try {
+            const uw = this._uw;
+            if (!view || !uw.eui || !uw.egret) return;
+            const btnName = `sf_gh_btn_${idSuffix}`;
+            const old = view.getChildByName?.(btnName);
+            if (old && old.parent) old.parent.removeChild(old);
+
+            const btn = new uw.eui.Button();
+            btn.name = btnName;
+            btn.label = label;
+            btn.x = x;
+            btn.y = y;
+            btn.width = width;
+            btn.height = height;
+            if (skin) btn.skinName = skin;
+            btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                try { handler(btn); } catch (e) {}
+            }, view);
+            view.addChild(btn);
+            return btn;
+        } catch (e) { return null; }
+    }
+
+    _installViewHooks() {
+        if (this._hooksInstalled) return true;
+        const uw = this._uw;
+        if (!uw.CircleOfCollectsView && !uw.BeeHouseView && !uw.TreeHavenView) return false;
+        this._hooksInstalled = true;
+
+        const self = this;
+        const wrapViewOpen = (ViewClass, hookName, onAfterOpen) => {
+            try {
+                const proto = ViewClass?.prototype;
+                if (!proto || typeof proto.open !== 'function' || proto[hookName]) return;
+                proto[hookName] = true;
+                const origOpen = proto.open;
+                proto.open = function(...args) {
+                    const res = origOpen.apply(this, args);
+                    try { onAfterOpen(this, args); } catch (e) {}
+                    return res;
+                };
+            } catch (e) {}
+        };
+
+        // 1. CircleOfCollectsView (HarvestHouse): Break Decor Limits + Auto Toggle
+        wrapViewOpen(uw.CircleOfCollectsView, '__sfGhHooked', (view) => {
+            if (self._prefs.autoCollectOnOpen) {
+                setTimeout(() => self.collectHarvestHouse(self._prefs.harvestBreakLimit, true), 50);
+            }
+            self._attachPopupButton(
+                view,
+                'hh_collect',
+                self._prefs.harvestBreakLimit ? '⚡ جمع وكسر الحدود' : '📦 جمع الجاهز',
+                730,
+                195,
+                145,
+                40,
+                'BtnOper1Skin',
+                () => self.collectHarvestHouse(self._prefs.harvestBreakLimit, false)
+            );
+            self._attachPopupButton(
+                view,
+                'hh_auto',
+                self._prefs.harvestAuto ? 'تشغيل: مفعّل 🟢' : 'تشغيل: متوقف 🔴',
+                730,
+                244,
+                145,
+                40,
+                self._prefs.harvestAuto ? 'BtnOper1Skin' : 'BtnRedSkin',
+                async (btn) => {
+                    await self.toggleHarvestHouseAuto(!self._prefs.harvestAuto, false);
+                    if (btn) {
+                        btn.label = self._prefs.harvestAuto ? 'تشغيل: مفعّل 🟢' : 'تشغيل: متوقف 🔴';
+                        btn.skinName = self._prefs.harvestAuto ? 'BtnOper1Skin' : 'BtnRedSkin';
+                    }
+                }
+            );
+        });
+
+        // 2. BeeHouseView: Auto Toggle + Quick Collect & Feed
+        wrapViewOpen(uw.BeeHouseView, '__sfGhHooked', (view) => {
+            if (self._prefs.autoCollectOnOpen) {
+                setTimeout(() => self.collectAndRunBeeHouses(true, true), 50);
+            }
+            self._attachPopupButton(
+                view,
+                'bee_collect',
+                '🐝 جمع وتشغيل',
+                730,
+                240,
+                145,
+                40,
+                'BtnOper1Skin',
+                () => self.collectAndRunBeeHouses(true, false)
+            );
+            self._attachPopupButton(
+                view,
+                'bee_auto',
+                self._prefs.beeAuto ? 'تلقائي: مفعّل 🟢' : 'تلقائي: متوقف 🔴',
+                730,
+                290,
+                145,
+                40,
+                self._prefs.beeAuto ? 'BtnOper1Skin' : 'BtnRedSkin',
+                async (btn) => {
+                    await self.toggleBeeHouseAuto(!self._prefs.beeAuto, false);
+                    if (btn) {
+                        btn.label = self._prefs.beeAuto ? 'تلقائي: مفعّل 🟢' : 'تلقائي: متوقف 🔴';
+                        btn.skinName = self._prefs.beeAuto ? 'BtnOper1Skin' : 'BtnRedSkin';
+                    }
+                }
+            );
+        });
+
+        // 3. TreeHavenView: Quick Collect + Auto Toggle
+        wrapViewOpen(uw.TreeHavenView, '__sfGhHooked', (view) => {
+            self._attachPopupButton(
+                view,
+                'th_collect',
+                '🌳 جمع الجاهز',
+                730,
+                210,
+                145,
+                40,
+                'BtnOper1Skin',
+                () => self.collectTreeHaven(false)
+            );
+            self._attachPopupButton(
+                view,
+                'th_auto',
+                self._prefs.treeHavenAuto ? 'تلقائي: مفعّل 🟢' : 'تلقائي: متوقف 🔴',
+                730,
+                258,
+                145,
+                40,
+                self._prefs.treeHavenAuto ? 'BtnOper1Skin' : 'BtnRedSkin',
+                async (btn) => {
+                    await self.toggleTreeHavenAuto(!self._prefs.treeHavenAuto, false);
+                    if (btn) {
+                        btn.label = self._prefs.treeHavenAuto ? 'تلقائي: مفعّل 🟢' : 'تلقائي: متوقف 🔴';
+                        btn.skinName = self._prefs.treeHavenAuto ? 'BtnOper1Skin' : 'BtnRedSkin';
+                    }
+                }
+            );
+        });
+
+        // 4. Production Houses (CircleOfAnimals, BirdHouse, CircleOfMachines)
+        wrapViewOpen(uw.CircleOfAnimalsView, '__sfGhHooked', (view) => {
+            self._attachPopupButton(view, 'ani_run', '🐄 جمع + تشغيل', 730, 195, 145, 40, 'BtnOper1Skin', async () => {
+                await self.collectProductionHouses(false);
+                await self.feedIdleProductionHouses(false);
+            });
+        });
+        wrapViewOpen(uw.BirdHouseMainView, '__sfGhHooked', (view) => {
+            self._attachPopupButton(view, 'bird_run', '🦜 جمع + تشغيل', 730, 195, 145, 40, 'BtnOper1Skin', async () => {
+                await self.collectProductionHouses(false);
+                await self.feedIdleProductionHouses(false);
+            });
+        });
+        wrapViewOpen(uw.CircleOfMachineView, '__sfGhHooked', (view) => {
+            self._attachPopupButton(view, 'mach_run', '⚙️ جمع + تشغيل', 730, 195, 145, 40, 'BtnOper1Skin', async () => {
+                await self.collectProductionHouses(false);
+                await self.feedIdleProductionHouses(false);
+            });
+        });
+
+        return true;
+    }
+
+    _installBusListeners() {
+        if (this._busInstalled || !window.SF?.bus) return;
+        this._busInstalled = true;
+
+        const watchedCmds = new Set([
+            'load_farm',
+            'load_farm_data',
+            'farm.load',
+            'change_scene',
+            'collect_harvest_house.collect_harvest_house',
+            'harvest_house_automation.harvest_house_automation',
+            'collect_beehouse.save_data',
+            'feed_beehouse.save_data',
+            'pollinate_beehouse.save_data',
+            'toggle_automation_house.save_data',
+            'Building/TreeHaven.save_data',
+            'collect_animals_house.save_data',
+            'feed_animals_house.save_data',
+            'collect_animalhouse.save_data',
+            'feed_animalhouse.save_data',
+            'collect_machine_house.save_data',
+            'feed_machine_house.save_data'
+        ]);
+
+        window.SF.bus.on('dealmsg:http', (ev) => {
+            try {
+                const cmd = String(ev?.cmd || '');
+                if (!cmd) return;
+                const data = ev?.data;
+                if (data && typeof data === 'object' && (data.error || data.msg === 'update house item state failed')) {
+                    const errText = String(data.error || data.msg || '');
+                    if (/house item state/i.test(errText)) {
+                        this._lastErrorMsg = errText;
+                        this._updateStatusText(`⚠️ تنبيه السيرفر: ${errText}`);
+                    }
+                }
+                if (watchedCmds.has(cmd) || cmd.includes('house') || cmd.includes('TreeHaven')) {
+                    if (cmd.includes('load_farm') || cmd.includes('change_scene')) {
+                        this._loadPrefs();
+                        this._applyPersistedAutos();
+                    }
+                    if (this._isTabVisible()) {
+                        this._refreshSummaryOnly();
+                    }
+                }
+            } catch (e) {}
+        });
+    }
+
+    _applyPersistedAutos() {
+        try {
+            if (this._prefs.harvestAuto) this.toggleHarvestHouseAuto(true, true);
+            if (this._prefs.beeAuto) this.toggleBeeHouseAuto(true, true);
+            if (this._prefs.treeHavenAuto) this.toggleTreeHavenAuto(true, true);
+        } catch (e) {}
+    }
+
+    _bootHooks() {
+        this._loadPrefs();
+        this._installBusListeners();
+
+        const tryHook = () => {
+            const ok = this._installViewHooks();
+            if (ok) {
+                this._loadPrefs();
+                this._applyPersistedAutos();
+            }
+            return ok;
+        };
+
+        if (typeof window.SF?.whenReady === 'function') {
+            window.SF.whenReady(
+                () => Boolean(this._uw.CircleOfCollectsView && this._uw.BeeHouseView && this._uw.GF?.loginModel),
+                () => tryHook()
+            );
+        } else {
+            tryHook();
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Lightweight UI (Zero backdrop-filter, zero reflow loops, targeted DOM updates)
+    // -------------------------------------------------------------------------
+    _injectStyles() {
+        if (document.getElementById('sf-gh-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-gh-styles';
+        style.textContent = `
+            .sf-gh-wrap{direction:rtl;display:flex;flex-direction:column;gap:10px;color:#e2e8f0;font-size:12px}
+            .sf-gh-hero{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+            .sf-gh-hero-title{font-size:14px;font-weight:700;color:#f8fafc}
+            .sf-gh-hero-sub{font-size:11px;color:#94a3b8;margin-top:2px}
+            .sf-gh-actions{display:flex;gap:6px;flex-wrap:wrap}
+            .sf-gh-btn{border:1px solid #334155;background:#1e293b;color:#f1f5f9;border-radius:7px;padding:6px 11px;font-size:12px;font-weight:600;cursor:pointer;line-height:1.2}
+            .sf-gh-btn:hover{background:#273549;border-color:#475569}
+            .sf-gh-btn-primary{background:#0284c7;border-color:#0369a1;color:#fff}
+            .sf-gh-btn-primary:hover{background:#0369a1}
+            .sf-gh-btn-success{background:#15803d;border-color:#166534;color:#fff}
+            .sf-gh-btn-success:hover{background:#166534}
+            .sf-gh-btn-warn{background:#b45309;border-color:#92400e;color:#fff}
+            .sf-gh-btn-warn:hover{background:#92400e}
+            .sf-gh-btn-danger{background:#b91c1c;border-color:#991b1b;color:#fff}
+            .sf-gh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+            .sf-gh-card{background:#0f172a;border:1px solid #1e293b;border-radius:9px;padding:10px;display:flex;flex-direction:column;gap:8px}
+            .sf-gh-card-hdr{display:flex;align-items:center;justify-content:space-between;gap:6px}
+            .sf-gh-card-name{font-weight:700;color:#f8fafc;font-size:13px}
+            .sf-gh-badge{font-size:11px;padding:2px 7px;border-radius:99px;background:#1e293b;color:#cbd5e1;border:1px solid #334155}
+            .sf-gh-badge.ready{background:#14532d;color:#86efac;border-color:#166534}
+            .sf-gh-stats{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:#cbd5e1}
+            .sf-gh-stat{background:#1e293b;padding:3px 7px;border-radius:5px}
+            .sf-gh-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+            .sf-gh-opts{background:#0f172a;border:1px solid #1e293b;border-radius:9px;padding:9px 12px;display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+            .sf-gh-chk{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:#e2e8f0}
+            .sf-gh-num{width:56px;background:#1e293b;color:#fff;border:1px solid #334155;border-radius:5px;padding:3px 6px;text-align:center}
+            .sf-gh-status{background:#0b1120;border:1px solid #1e293b;border-radius:7px;padding:7px 10px;font-size:11px;color:#93c5fd;min-height:18px}
+        `;
+        document.head.appendChild(style);
+    }
+
+    _isTabVisible() {
+        return Boolean(this.container && this.container.offsetParent !== null);
+    }
+
+    _updateStatusText(txt) {
+        if (this._dom.status) this._dom.status.textContent = txt;
+    }
+
+    render() {
+        return `
+            <div class="sf-gh-wrap">
+                <div class="sf-gh-hero">
+                    <div>
+                        <div class="sf-gh-hero-title">🏡 تشغيل وجمع المنازل المجمّعة (Auto Pro Engine)</div>
+                        <div class="sf-gh-hero-sub">تشغيل وجمع فوري بدون فحص خلفي (Event-Driven) وحماية كاملة من أخطاء حفظ الحالة</div>
+                    </div>
+                    <div class="sf-gh-actions">
+                        <button type="button" class="sf-gh-btn sf-gh-btn-primary" id="sf-gh-run-all">🚀 تشغيل وجمع الكل</button>
+                        <button type="button" class="sf-gh-btn" id="sf-gh-refresh">🔄 فحص فوري</button>
+                    </div>
+                </div>
+
+                <div class="sf-gh-opts">
+                    <label class="sf-gh-chk">
+                        <input type="checkbox" id="sf-gh-opt-break">
+                        <span>⚡ كسر حدود الديكورات عند الجمع</span>
+                    </label>
+                    <label class="sf-gh-chk">
+                        <input type="checkbox" id="sf-gh-opt-open">
+                        <span>📥 جمع تلقائي عند فتح نافذة المنزل</span>
+                    </label>
+                    <label class="sf-gh-chk">
+                        <span>🔢 كمية الإطعام/التشغيل للوحدة الخاملة:</span>
+                        <input type="number" id="sf-gh-opt-qty" class="sf-gh-num" min="1" max="999" value="5">
+                    </label>
+                    <span class="sf-gh-stat">⏱️ نقاط الوقت: <b id="sf-gh-tp">0</b></span>
+                </div>
+
+                <div class="sf-gh-grid">
+                    <div class="sf-gh-card">
+                        <div class="sf-gh-card-hdr">
+                            <span class="sf-gh-card-name">🏺 منزل المقتنيات (HarvestHouse)</span>
+                            <span class="sf-gh-badge" id="sf-gh-hh-badge">0 جاهز</span>
+                        </div>
+                        <div class="sf-gh-stats">
+                            <span class="sf-gh-stat">منازل: <b id="sf-gh-hh-houses">0</b></span>
+                            <span class="sf-gh-stat">عناصر: <b id="sf-gh-hh-items">0</b></span>
+                            <span class="sf-gh-stat">تلقائي: <b id="sf-gh-hh-auto">0</b></span>
+                        </div>
+                        <div class="sf-gh-row">
+                            <button type="button" class="sf-gh-btn sf-gh-btn-success" id="sf-gh-hh-collect">جمع الكل</button>
+                            <button type="button" class="sf-gh-btn" id="sf-gh-hh-toggle">تشغيل: متوقف</button>
+                        </div>
+                    </div>
+
+                    <div class="sf-gh-card">
+                        <div class="sf-gh-card-hdr">
+                            <span class="sf-gh-card-name">🐝 منزل النحل (BeeHouse)</span>
+                            <span class="sf-gh-badge" id="sf-gh-bee-badge">0 جاهز</span>
+                        </div>
+                        <div class="sf-gh-stats">
+                            <span class="sf-gh-stat">منازل: <b id="sf-gh-bee-houses">0</b></span>
+                            <span class="sf-gh-stat">منتجات: <b id="sf-gh-bee-items">0</b></span>
+                            <span class="sf-gh-stat">قيد العمل: <b id="sf-gh-bee-work">0</b></span>
+                        </div>
+                        <div class="sf-gh-row">
+                            <button type="button" class="sf-gh-btn sf-gh-btn-success" id="sf-gh-bee-run">جمع + تشغيل</button>
+                            <button type="button" class="sf-gh-btn sf-gh-btn-warn" id="sf-gh-bee-poll">تلقيح 🌸</button>
+                            <button type="button" class="sf-gh-btn" id="sf-gh-bee-toggle">تلقائي: متوقف</button>
+                        </div>
+                    </div>
+
+                    <div class="sf-gh-card">
+                        <div class="sf-gh-card-hdr">
+                            <span class="sf-gh-card-name">🌳 ملاذ الأشجار (TreeHaven)</span>
+                            <span class="sf-gh-badge" id="sf-gh-th-badge">0 جاهز</span>
+                        </div>
+                        <div class="sf-gh-stats">
+                            <span class="sf-gh-stat">ملاذات: <b id="sf-gh-th-houses">0</b></span>
+                            <span class="sf-gh-stat">أشجار: <b id="sf-gh-th-items">0</b></span>
+                            <span class="sf-gh-stat">تلقائي: <b id="sf-gh-th-auto">0</b></span>
+                        </div>
+                        <div class="sf-gh-row">
+                            <button type="button" class="sf-gh-btn sf-gh-btn-success" id="sf-gh-th-collect">جمع الجاهز</button>
+                            <button type="button" class="sf-gh-btn" id="sf-gh-th-toggle">تلقائي: متوقف</button>
+                        </div>
+                    </div>
+
+                    <div class="sf-gh-card">
+                        <div class="sf-gh-card-hdr">
+                            <span class="sf-gh-card-name">🏭 بيوت الحيوانات والطيور والآلات</span>
+                            <span class="sf-gh-badge" id="sf-gh-prod-badge">0 جاهز</span>
+                        </div>
+                        <div class="sf-gh-stats">
+                            <span class="sf-gh-stat">حيوانات: <b id="sf-gh-ani-cnt">0/0</b></span>
+                            <span class="sf-gh-stat">طيور: <b id="sf-gh-bird-cnt">0/0</b></span>
+                            <span class="sf-gh-stat">آلات: <b id="sf-gh-mach-cnt">0/0</b></span>
+                        </div>
+                        <div class="sf-gh-row">
+                            <button type="button" class="sf-gh-btn sf-gh-btn-success" id="sf-gh-prod-collect">جمع الجاهز</button>
+                            <button type="button" class="sf-gh-btn sf-gh-btn-primary" id="sf-gh-prod-feed">تشغيل الخامل</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sf-gh-status" id="sf-gh-status">جاهز — اضغط «فحص فوري» أو «تشغيل وجمع الكل»</div>
+            </div>
+        `;
+    }
+
+    bindEvents() {
+        const c = this.container;
+        if (!c) return;
+
+        const q = (id) => c.querySelector(`#${id}`);
+        this._dom = {
+            runAll: q('sf-gh-run-all'),
+            refresh: q('sf-gh-refresh'),
+            optBreak: q('sf-gh-opt-break'),
+            optOpen: q('sf-gh-opt-open'),
+            optQty: q('sf-gh-opt-qty'),
+            tp: q('sf-gh-tp'),
+            hhBadge: q('sf-gh-hh-badge'),
+            hhHouses: q('sf-gh-hh-houses'),
+            hhItems: q('sf-gh-hh-items'),
+            hhAuto: q('sf-gh-hh-auto'),
+            hhCollect: q('sf-gh-hh-collect'),
+            hhToggle: q('sf-gh-hh-toggle'),
+            beeBadge: q('sf-gh-bee-badge'),
+            beeHouses: q('sf-gh-bee-houses'),
+            beeItems: q('sf-gh-bee-items'),
+            beeWork: q('sf-gh-bee-work'),
+            beeRun: q('sf-gh-bee-run'),
+            beePoll: q('sf-gh-bee-poll'),
+            beeToggle: q('sf-gh-bee-toggle'),
+            thBadge: q('sf-gh-th-badge'),
+            thHouses: q('sf-gh-th-houses'),
+            thItems: q('sf-gh-th-items'),
+            thAuto: q('sf-gh-th-auto'),
+            thCollect: q('sf-gh-th-collect'),
+            thToggle: q('sf-gh-th-toggle'),
+            prodBadge: q('sf-gh-prod-badge'),
+            aniCnt: q('sf-gh-ani-cnt'),
+            birdCnt: q('sf-gh-bird-cnt'),
+            machCnt: q('sf-gh-mach-cnt'),
+            prodCollect: q('sf-gh-prod-collect'),
+            prodFeed: q('sf-gh-prod-feed'),
+            status: q('sf-gh-status')
+        };
+
+        this._dom.optBreak.checked = Boolean(this._prefs.harvestBreakLimit);
+        this._dom.optOpen.checked = Boolean(this._prefs.autoCollectOnOpen);
+        this._dom.optQty.value = String(this._prefs.feedBatchQty || 5);
+
+        this._dom.optBreak.onchange = () => {
+            this._prefs.harvestBreakLimit = this._dom.optBreak.checked;
+            this._savePrefs();
+            this._refreshSummaryOnly();
+        };
+        this._dom.optOpen.onchange = () => {
+            this._prefs.autoCollectOnOpen = this._dom.optOpen.checked;
+            this._savePrefs();
+        };
+        this._dom.optQty.onchange = () => {
+            const val = Math.max(1, Math.min(999, parseInt(this._dom.optQty.value, 10) || 5));
+            this._prefs.feedBatchQty = val;
+            this._dom.optQty.value = String(val);
+            this._savePrefs();
+        };
+
+        this._dom.runAll.onclick = () => this.runAndCollectAllHouses();
+        this._dom.refresh.onclick = () => this._refreshUI();
+        this._dom.hhCollect.onclick = () => this.collectHarvestHouse(this._prefs.harvestBreakLimit, false);
+        this._dom.hhToggle.onclick = () => this.toggleHarvestHouseAuto(!this._prefs.harvestAuto, false);
+        this._dom.beeRun.onclick = () => this.collectAndRunBeeHouses(true, false);
+        this._dom.beePoll.onclick = () => this.pollinateBeeHouses(false);
+        this._dom.beeToggle.onclick = () => this.toggleBeeHouseAuto(!this._prefs.beeAuto, false);
+        this._dom.thCollect.onclick = () => this.collectTreeHaven(false);
+        this._dom.thToggle.onclick = () => this.toggleTreeHavenAuto(!this._prefs.treeHavenAuto, false);
+        this._dom.prodCollect.onclick = () => this.collectProductionHouses(false);
+        this._dom.prodFeed.onclick = () => this.feedIdleProductionHouses(false);
+
+        this._refreshUI();
+    }
+
+    _refreshButtons() {
+        const d = this._dom;
+        if (!d.runAll) return;
+
+        d.runAll.textContent = this._busy ? '⏹️ إيقاف التشغيل' : '🚀 تشغيل وجمع الكل';
+        d.runAll.className = this._busy ? 'sf-gh-btn sf-gh-btn-danger' : 'sf-gh-btn sf-gh-btn-primary';
+
+        d.hhToggle.textContent = this._prefs.harvestAuto ? 'تشغيل: مفعّل 🟢' : 'تشغيل: متوقف 🔴';
+        d.hhToggle.className = this._prefs.harvestAuto ? 'sf-gh-btn sf-gh-btn-success' : 'sf-gh-btn';
+
+        d.beeToggle.textContent = this._prefs.beeAuto ? 'تلقائي: مفعّل 🟢' : 'تلقائي: متوقف 🔴';
+        d.beeToggle.className = this._prefs.beeAuto ? 'sf-gh-btn sf-gh-btn-success' : 'sf-gh-btn';
+
+        d.thToggle.textContent = this._prefs.treeHavenAuto ? 'تلقائي: مفعّل 🟢' : 'تلقائي: متوقف 🔴';
+        d.thToggle.className = this._prefs.treeHavenAuto ? 'sf-gh-btn sf-gh-btn-success' : 'sf-gh-btn';
+    }
+
+    _refreshSummaryOnly() {
+        const d = this._dom;
+        if (!d.hhHouses) return;
+        const s = this._scanAllHouses();
+
+        d.tp.textContent = String(s.timePoints);
+
+        d.hhHouses.textContent = String(s.harvest.houses);
+        d.hhItems.textContent = String(s.harvest.items);
+        d.hhAuto.textContent = String(s.harvest.autoOn);
+        d.hhBadge.textContent = s.harvest.readyUnits > 0 ? `${s.harvest.readyUnits} جاهز` : '0 جاهز';
+        d.hhBadge.className = s.harvest.readyUnits > 0 ? 'sf-gh-badge ready' : 'sf-gh-badge';
+
+        d.beeHouses.textContent = String(s.beehouse.houses);
+        d.beeItems.textContent = String(s.beehouse.items);
+        d.beeWork.textContent = String(s.beehouse.working);
+        d.beeBadge.textContent = s.beehouse.readyUnits > 0 ? `${s.beehouse.readyUnits} جاهز` : '0 جاهز';
+        d.beeBadge.className = s.beehouse.readyUnits > 0 ? 'sf-gh-badge ready' : 'sf-gh-badge';
+
+        d.thHouses.textContent = String(s.treeHaven.houses);
+        d.thItems.textContent = String(s.treeHaven.items);
+        d.thAuto.textContent = String(s.treeHaven.autoOn);
+        d.thBadge.textContent = s.treeHaven.ready > 0 ? `${s.treeHaven.ready} جاهز` : '0 جاهز';
+        d.thBadge.className = s.treeHaven.ready > 0 ? 'sf-gh-badge ready' : 'sf-gh-badge';
+
+        const totalProdReady = s.animals.ready + s.birds.ready + s.machines.ready;
+        d.aniCnt.textContent = `${s.animals.ready}/${s.animals.idle}`;
+        d.birdCnt.textContent = `${s.birds.ready}/${s.birds.idle}`;
+        d.machCnt.textContent = `${s.machines.ready}/${s.machines.idle}`;
+        d.prodBadge.textContent = totalProdReady > 0 ? `${totalProdReady} جاهز` : '0 جاهز';
+        d.prodBadge.className = totalProdReady > 0 ? 'sf-gh-badge ready' : 'sf-gh-badge';
+    }
+
+    _refreshUI() {
+        this._refreshButtons();
+        this._refreshSummaryOnly();
+    }
+
+    update() {
+        this._refreshUI();
     }
 };
 
-if (window.SF && window.SF.modules) {
-    window.SF.modules.register(new SF.HouseBatchActionsModule());
-}
+SF.modules.register(new SF.GroupedHousesModule());
 
 // --- File: src/features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
@@ -23219,539 +22241,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
-// --- File: src/features/MiniSlot2AutoModule.js ---
-// --- File: features/MiniSlot2AutoModule.js ---
-// ==========================================
-// 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
-// شريط تحكم ذكي للعب التلقائي بعدد محدد
-// ==========================================
-(function() {
-    'use strict';
-
-    let topBarUI = null;
-    let isPlaying = false;
-    let spinTimeout = null;
-    let currentFreeSpins = 0;
-    let currentTokens = 0;
-    let todaySpinTimes = 0;
-    let targetSpins = 0;
-    let completedSpins = 0;
-    let totalRewards = {};
-    let spinLock = false; // قفل لمنع إرسال أكثر من spin في نفس الوقت
-
-    const CMD = '/Activity/MiniSlot2.save_data';
-    const TOKEN_ID = 225463; // عملة سلوت الخاصة بـ MiniSlot2
-
-    let isUIHidden = false; // لمنع إعادة الفتح التلقائي بعد الإغلاق
-
-    // ==========================================
-    // 1. نظام كشف الفعالية (Auto-Detect)
-    // ==========================================
-    function setupInterceptor() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        if (SF.bus && typeof SF.bus.on === 'function' && !setupInterceptor.__sfBusBound) {
-            setupInterceptor.__sfBusBound = true;
-            SF.bus.on('rpc:response', ({ cmd, data: res, params: data, ok }) => {
-                if (!ok || !cmd || !String(cmd).includes('MiniSlot2')) return;
-                let resData = res && res.data ? res.data : res;
-                if (resData) {
-                    if (cmd === CMD) {
-                        onMiniSlot2Response(gw, resData, data);
-                    } else {
-                        setTimeout(() => refreshFreeSpins(gw), 500);
-                    }
-                }
-            });
-        }
-
-        const tryInit = () => {
-            if (!gw.GF?.loginModel?.AppData) return false;
-            readInitialData(gw);
-            console.log('[MiniSlot2Auto] ✅ تم تفعيل مستمع SF.bus للشبكة.');
-            return true;
-        };
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(tryInit, () => {});
-        } else {
-            tryInit();
-        }
-    }
-
-    // ==========================================
-    // 2. قراءة البيانات الحية (Live Data Reading)
-    // ==========================================
-    function readInitialData(gw) {
-        try {
-            refreshFreeSpins(gw);
-            if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.AppData) {
-                let appData = gw.GF.loginModel.AppData;
-                if (appData.miniSlot2Data) {
-                    todaySpinTimes = appData.miniSlot2Data.todaySpinTimes || 0;
-                }
-            }
-        } catch (e) {
-            console.warn('[MiniSlot2Auto] خطأ في قراءة البيانات:', e);
-        }
-    }
-
-    function refreshFreeSpins(gw) {
-        try {
-            currentFreeSpins = 0;
-            currentTokens = 0;
-            
-            if (gw.GF && gw.GF.loginModel) {
-                if (gw.GF.loginModel.AppData) {
-                    currentFreeSpins = gw.GF.loginModel.AppData.free_spins || 0;
-                }
-                
-                // البحث عن معرف العملة الديناميكي من الإعدادات بدلاً من الاعتماد على رقم ثابت
-                let activeTokenID = TOKEN_ID;
-                try {
-                    let cfg = gw.Config.GetData('MiniSlot2') || gw.Config.GetData('minislot2');
-                    if (cfg && cfg.item_id) {
-                        activeTokenID = Number(cfg.item_id);
-                    }
-                } catch(e) {}
-
-                // الطريقة الأصلية والمضمونة للعبة
-                if (typeof gw.GF.loginModel.get_gifts_num_by_id === 'function') {
-                    currentTokens = gw.GF.loginModel.get_gifts_num_by_id(activeTokenID) || 0;
-                }
-                
-                // قراءة احتياطية مباشرة من الذاكرة إذا فشلت الطريقة الأولى
-                if (currentTokens === 0 && gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.gifts) {
-                    let gifts = gw.GF.loginModel.AppData.gifts;
-                    if (gifts && gifts[String(activeTokenID)] !== undefined) {
-                        currentTokens = Number(gifts[String(activeTokenID)]);
-                    }
-                }
-            }
-        } catch (e) {
-            console.error("[MiniSlot2Auto] خطأ في قراءة الرصيد:", e);
-        }
-        
-        // مهم جداً: تحديث الواجهة فوراً بعد قراءة الرقم الجديد
-        updateUIData();
-    }
-
-    function onMiniSlot2Response(gw, data, requestData) {
-        // تحديث من رد السيرفر مباشرة
-        if (data.load) {
-            todaySpinTimes = data.load.todaySpinTimes || 0;
-        }
-        if (data.spin) {
-            todaySpinTimes = data.spin.todaySpinTimes || todaySpinTimes;
-            
-            // استخراج وصف الجائزة
-            let rewards = data.spin.rewards || [];
-            let rewardDesc = rewards.map(r => {
-                let name = r.id;
-                try {
-                    let item = gw.Config.Store_GetItemData(Number(r.id));
-                    if (item && item.name) name = item.name;
-                } catch(e) {}
-                return name + ' x' + r.qty;
-            }).join(', ');
-            
-            // تحديث سجل اللعب الفعلي
-            if (isPlaying) {
-                completedSpins++; // زيادة العداد فقط عند التأكد من نجاح الدورة من السيرفر
-                logMessage('🎁 (' + completedSpins + '/' + targetSpins + ') النتيجة: ' + (rewardDesc || 'لا شيء'), true);
-                
-                if (completedSpins >= targetSpins) {
-                    logMessage('✅ اكتملت الدفعة (' + completedSpins + ') بنجاح!', true);
-                    stopAutoSpin();
-                }
-            }
-        }
-
-        // تحديث الذاكرة بعد تأخير قصير جداً لضمان تحديث الـ Bag
-        setTimeout(() => {
-            refreshFreeSpins(gw);
-            updateUIData();
-        }, 300);
-    }
-
-    // ==========================================
-    // 3. تصميم الشريط العلوي الاحترافي
-    // ==========================================
-    function showTopBarUI() {
-        if (topBarUI) {
-            updateUIData();
-            topBarUI.style.display = 'flex';
-            return;
-        }
-
-        topBarUI = document.createElement('div');
-        topBarUI.id = 'sf-minislot2-topbar';
-
-        topBarUI.innerHTML = `
-            <style>
-                #sf-minislot2-topbar {
-                    position: absolute;
-                    top: 43%; /* تم التنزيل قليلاً ليكون فوق الشريط الأسود مباشرة */
-                    left: 50%;
-                    transform: translate(-50%, -50%);
-                    background: rgba(0, 0, 0, 0.85);
-                    border: 1px solid #737373;
-                    border-radius: 8px;
-                    padding: 3px 8px;
-                    display: flex;
-                    flex-direction: row;
-                    align-items: center;
-                    justify-content: space-between;
-                    color: #fff;
-                    font-family: 'Segoe UI', Tahoma, sans-serif;
-                    z-index: 9999999;
-                    direction: rtl;
-                    gap: 8px;
-                    width: 220px; /* أصغر جداً */
-                    height: 30px; /* أنحف */
-                    box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 2px 10px rgba(0,0,0,0.5);
-                }
-                .sf-ms-item {
-                    display: flex; align-items: center; gap: 3px;
-                }
-                .sf-ms-label { font-size: 10px; color: #d4b896; }
-                .sf-ms-value { font-size: 12px; font-weight: bold; color: #fbbf24; }
-                .sf-ms-input {
-                    background: rgba(255,255,255,0.1); border: 1px solid #f59e0b;
-                    color: #fff; padding: 1px 3px; border-radius: 3px;
-                    width: 30px; text-align: center; font-weight: bold; font-size: 11px;
-                }
-                .sf-ms-btn-play {
-                    background: linear-gradient(180deg, #10b981, #059669);
-                    color: white; border: 1px solid #047857; border-radius: 6px;
-                    padding: 2px 8px; font-weight: bold; cursor: pointer;
-                    font-size: 10px; transition: 0.2s;
-                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-                }
-                .sf-ms-btn-play.stop { background: linear-gradient(180deg, #ef4444, #b91c1c); border-color: #991b1b; }
-                .sf-ms-btn-play:hover { transform: scale(1.05); }
-                .sf-ms-close {
-                    background: rgba(239, 68, 68, 0.8); color: white; border: 1px solid #fff;
-                    border-radius: 50%; width: 20px; height: 20px; line-height: 18px;
-                    font-size: 10px; cursor: pointer; text-align: center;
-                    position: absolute; left: -8px; top: -8px;
-                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-                }
-                #sf-ms-reward-box {
-                    position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%);
-                    font-size: 13px; color: #a7f3d0; background: rgba(16, 185, 129, 0.85);
-                    padding: 5px 15px; border-radius: 8px; white-space: nowrap;
-                    display: none; border: 1px solid #10b981; font-weight: bold;
-                }
-                #sf-ms-log {
-                    position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%);
-                    font-size: 11px; color: #fca5a5; background: rgba(0,0,0,0.8);
-                    padding: 3px 8px; border-radius: 4px; display: none; white-space: nowrap;
-                }
-                #sf-ms-log.show { display: block; }
-            </style>
-
-            <div class="sf-ms-close" id="sf-ms-hide-btn">✖</div>
-
-            <div class="sf-ms-item">
-                <span class="sf-ms-label">🎰 رصيد:</span>
-                <span class="sf-ms-value" id="sf-ms-free-val">0</span>
-            </div>
-
-            <div class="sf-ms-item">
-                <span class="sf-ms-label">🔢 ألعب:</span>
-                <input type="number" id="sf-ms-count-input" class="sf-ms-input" value="1" min="1" max="999">
-            </div>
-
-            <button id="sf-ms-play-btn" class="sf-ms-btn-play">▶️ تشغيل</button>
-
-            <div id="sf-ms-log"></div>
-        `;
-
-        document.body.appendChild(topBarUI);
-
-        // ربط الأحداث
-        document.getElementById('sf-ms-hide-btn').onclick = () => {
-            topBarUI.style.display = 'none';
-            isUIHidden = true; // نمنع ظهورها مجدداً حتى يتم إعادة تحميل الصفحة
-            stopAutoSpin();
-            logMessage('تم إخفاء الواجهة وإيقاف اللعب.', true);
-        };
-
-        document.getElementById('sf-ms-play-btn').onclick = () => {
-            if (isPlaying) {
-                stopAutoSpin();
-            } else {
-                startAutoSpin();
-            }
-        };
-
-        updateUIData();
-    }
-
-    function updateUIData() {
-        if (!topBarUI) return;
-        let freeEl = document.getElementById('sf-ms-free-val');
-        let progressEl = document.getElementById('sf-ms-progress');
-
-        // عرض رصيد العملات الحقيقي ليتطابق مع اللعبة 100%
-        if (freeEl) freeEl.innerText = currentTokens;
-        
-        if (progressEl && isPlaying) {
-            progressEl.innerText = `(${completedSpins}/${targetSpins})`;
-        } else if (progressEl) {
-            progressEl.innerText = '';
-        }
-    }
-
-    function logMessage(msg, keep) {
-        if (keep === undefined) keep = false;
-        console.log('[MiniSlot2Auto] ' + msg);
-        let logEl = document.getElementById('sf-ms-log');
-        if (logEl) {
-            logEl.innerText = msg;
-            logEl.classList.add('show');
-            if (!keep) {
-                setTimeout(() => logEl.classList.remove('show'), 4000);
-            }
-        }
-    }
-
-    // ==========================================
-    // 4. محرك اللعب التلقائي (Auto-Spin Engine)
-    // ==========================================
-    function startAutoSpin() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        refreshFreeSpins(gw);
-
-        let countInput = document.getElementById('sf-ms-count-input');
-        targetSpins = parseInt(countInput.value) || 1;
-
-        if (targetSpins <= 0) {
-            logMessage('⚠️ أدخل عدد دورات صحيح!');
-            return;
-        }
-
-        if ((currentFreeSpins + currentTokens) <= 0) {
-            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!');
-            return;
-        }
-
-        isPlaying = true;
-        completedSpins = 0;
-        totalRewards = {};
-        
-        // إخفاء صندوق الجائزة السابق
-        let rewardBox = document.getElementById('sf-ms-reward-box');
-        if (rewardBox) rewardBox.style.display = 'none';
-
-        let playBtn = document.getElementById('sf-ms-play-btn');
-        playBtn.innerText = '⏸️ إيقاف';
-        playBtn.classList.add('stop');
-        countInput.disabled = true;
-
-        logMessage('▶️ جاري اللعب التلقائي... (0/' + targetSpins + ')', true);
-        updateUIData();
-        executeSpinCycle();
-    }
-
-    function stopAutoSpin() {
-        isPlaying = false;
-        if (spinTimeout) {
-            clearTimeout(spinTimeout);
-            spinTimeout = null;
-        }
-        spinLock = false;
-
-        let playBtn = document.getElementById('sf-ms-play-btn');
-        let countInput = document.getElementById('sf-ms-count-input');
-        if (playBtn) {
-            playBtn.innerText = '▶️ تشغيل';
-            playBtn.classList.remove('stop');
-        }
-        if (countInput) countInput.disabled = false;
-
-        // ملخص النتائج
-        if (completedSpins > 0) {
-            let summary = '⏸️ انتهى! ' + completedSpins + ' دورة';
-            let rewardList = Object.keys(totalRewards);
-            if (rewardList.length > 0) {
-                let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-                let names = rewardList.map(id => {
-                    let name = id;
-                    try {
-                        let item = gw.Config.Store_GetItemData(Number(id));
-                        if (item && item.name) name = item.name;
-                    } catch(e) { /* fallback to id */ }
-                    return name + ' x' + totalRewards[id];
-                });
-                summary += ' | 🎁 ' + names.join(', ');
-            }
-            logMessage(summary, true);
-        } else {
-            logMessage('⏸️ تم الإيقاف.');
-        }
-
-        updateUIData();
-    }
-
-    async function executeSpinCycle() {
-        if (!isPlaying) return;
-        if (spinLock) return;
-
-        let inputEl = document.getElementById('sf-ms-count-input');
-        let targetSpins = inputEl ? Number(inputEl.value) : 1;
-        if (isNaN(targetSpins) || targetSpins <= 0) targetSpins = 99999;
-
-        if (completedSpins >= targetSpins) {
-            logMessage('✅ اكتملت جميع الدورات! (' + completedSpins + ')', true);
-            stopAutoSpin();
-            return;
-        }
-
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        refreshFreeSpins(gw);
-
-        if ((currentFreeSpins + currentTokens) <= 0) {
-            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!', true);
-            stopAutoSpin();
-            return;
-        }
-
-        spinLock = true;
-
-        try {
-            // البحث عن اللوحة والزر
-            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
-            let slotPanel = null;
-            for (let i = 0; i < popups.length; i++) {
-                let skin = popups[i].skinName || '';
-                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
-                    slotPanel = popups[i];
-                    break;
-                }
-            }
-
-            if (slotPanel && slotPanel.btnSpin) {
-                // التحقق من حالة الزر الطبيعية (لا يمكننا تخطي الأنميشن لأن السيرفر يحظر السرعة العالية)
-                let isLocked = (slotPanel.btnSpin.touchEnabled === false) || (slotPanel.btnSpin.enabled === false) || slotPanel.isSpinning;
-                
-                if (isLocked) {
-                    spinLock = false;
-                    spinTimeout = setTimeout(executeSpinCycle, 500); // انتظر حتى يفك السيرفر واللعبة القفل طبيعياً
-                    return;
-                }
-
-                // محاكاة النقر البشري الطبيعي
-                slotPanel.btnSpin.dispatchEventWith("touchTap");
-                
-                // ننتظر 1.5 ثانية. إذا كانت الضغطة حقيقية، سيتم قفل الزر تلقائياً.
-                // وإذا كانت مجرد إغلاق لنافذة جائزة، سيبقى مفتوحاً وسنضغط مجدداً بسرعة!
-                spinLock = false;
-                spinTimeout = setTimeout(executeSpinCycle, 1500);
-
-            } else {
-                spinLock = false;
-                logMessage('⚠️ تعذر العثور على زر التشغيل الأصلي!', true);
-                stopAutoSpin();
-            }
-
-        } catch (e) {
-            spinLock = false;
-            console.error("[MiniSlot2Auto]", e);
-            logMessage('⚠️ حدث خطأ غير متوقع.', true);
-            stopAutoSpin();
-        }
-    }
-
-    // ==========================================
-    // 5. نظام رصد النوافذ الدقيق (Native Panel Detection)
-    // ==========================================
-    function setupPanelDetector() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-
-        function checkSlotPanelState() {
-            if (!gw.LayerManager || !gw.LayerManager.UI_Popup) return;
-            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
-            let isSlotOpen = false;
-
-            for (let i = 0; i < popups.length; i++) {
-                let skin = popups[i].skinName || '';
-                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
-                    isSlotOpen = true;
-                    break;
-                }
-            }
-
-            if (isSlotOpen) {
-                if (!isUIHidden && (!topBarUI || topBarUI.style.display === 'none')) {
-                    refreshFreeSpins(gw);
-                    showTopBarUI();
-                }
-            } else {
-                if (topBarUI && topBarUI.style.display !== 'none') {
-                    topBarUI.style.display = 'none';
-                    isUIHidden = false;
-                    if (typeof stopAutoSpin === 'function') stopAutoSpin();
-                }
-            }
-        }
-
-        function bindEventHooks() {
-            let hooked = false;
-            try {
-                const nc = gw.App && gw.App.NotificationCenter;
-                const NC = gw.NotificationConst || {};
-                if (nc && typeof nc.addListener === 'function' && !nc.__sfMiniSlotHooked) {
-                    nc.__sfMiniSlotHooked = true;
-                    const schedule = () => setTimeout(checkSlotPanelState, 120);
-                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', schedule, null);
-                    nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, null);
-                    hooked = true;
-                }
-                const BaseView = gw.BaseGameEuiView || (gw.egret?.getDefinitionByName && gw.egret.getDefinitionByName('BaseGameEuiView'));
-                if (BaseView && BaseView.prototype && !BaseView.prototype.__sfMiniSlotHooked) {
-                    BaseView.prototype.__sfMiniSlotHooked = true;
-                    const origOpen = BaseView.prototype.open;
-                    const origClose = BaseView.prototype.close;
-                    if (typeof origOpen === 'function') {
-                        BaseView.prototype.open = function() {
-                            const res = origOpen.apply(this, arguments);
-                            setTimeout(checkSlotPanelState, 120);
-                            return res;
-                        };
-                    }
-                    if (typeof origClose === 'function') {
-                        BaseView.prototype.close = function() {
-                            const res = origClose.apply(this, arguments);
-                            setTimeout(checkSlotPanelState, 80);
-                            return res;
-                        };
-                    }
-                    hooked = true;
-                }
-            } catch(e) {}
-            return hooked;
-        }
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(bindEventHooks, () => checkSlotPanelState());
-        } else if (bindEventHooks()) {
-            checkSlotPanelState();
-        }
-
-        console.log('[MiniSlot2Auto] ✅ تم تفعيل رصد النوافذ الداخلي بدقة بدون استطلاع مستمر.');
-    }
-
-    // ==========================================
-    // 6. التشغيل الأساسي
-    // ==========================================
-    setupInterceptor();
-    setupPanelDetector();
-
-    console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
-
-})();
-
 // --- File: src/features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
@@ -25274,6 +23763,539 @@ SF.modules.register(new SF.MachineBuilderModule());
         uw.__standaloneMinerBooted = false;
         console.error('[SupremeFarm] Mining Assistant Error:', errMiner);
     }
+})();
+
+// --- File: src/features/MiniSlot2AutoModule.js ---
+// --- File: features/MiniSlot2AutoModule.js ---
+// ==========================================
+// 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
+// شريط تحكم ذكي للعب التلقائي بعدد محدد
+// ==========================================
+(function() {
+    'use strict';
+
+    let topBarUI = null;
+    let isPlaying = false;
+    let spinTimeout = null;
+    let currentFreeSpins = 0;
+    let currentTokens = 0;
+    let todaySpinTimes = 0;
+    let targetSpins = 0;
+    let completedSpins = 0;
+    let totalRewards = {};
+    let spinLock = false; // قفل لمنع إرسال أكثر من spin في نفس الوقت
+
+    const CMD = '/Activity/MiniSlot2.save_data';
+    const TOKEN_ID = 225463; // عملة سلوت الخاصة بـ MiniSlot2
+
+    let isUIHidden = false; // لمنع إعادة الفتح التلقائي بعد الإغلاق
+
+    // ==========================================
+    // 1. نظام كشف الفعالية (Auto-Detect)
+    // ==========================================
+    function setupInterceptor() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        if (SF.bus && typeof SF.bus.on === 'function' && !setupInterceptor.__sfBusBound) {
+            setupInterceptor.__sfBusBound = true;
+            SF.bus.on('rpc:response', ({ cmd, data: res, params: data, ok }) => {
+                if (!ok || !cmd || !String(cmd).includes('MiniSlot2')) return;
+                let resData = res && res.data ? res.data : res;
+                if (resData) {
+                    if (cmd === CMD) {
+                        onMiniSlot2Response(gw, resData, data);
+                    } else {
+                        setTimeout(() => refreshFreeSpins(gw), 500);
+                    }
+                }
+            });
+        }
+
+        const tryInit = () => {
+            if (!gw.GF?.loginModel?.AppData) return false;
+            readInitialData(gw);
+            console.log('[MiniSlot2Auto] ✅ تم تفعيل مستمع SF.bus للشبكة.');
+            return true;
+        };
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(tryInit, () => {});
+        } else {
+            tryInit();
+        }
+    }
+
+    // ==========================================
+    // 2. قراءة البيانات الحية (Live Data Reading)
+    // ==========================================
+    function readInitialData(gw) {
+        try {
+            refreshFreeSpins(gw);
+            if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.AppData) {
+                let appData = gw.GF.loginModel.AppData;
+                if (appData.miniSlot2Data) {
+                    todaySpinTimes = appData.miniSlot2Data.todaySpinTimes || 0;
+                }
+            }
+        } catch (e) {
+            console.warn('[MiniSlot2Auto] خطأ في قراءة البيانات:', e);
+        }
+    }
+
+    function refreshFreeSpins(gw) {
+        try {
+            currentFreeSpins = 0;
+            currentTokens = 0;
+            
+            if (gw.GF && gw.GF.loginModel) {
+                if (gw.GF.loginModel.AppData) {
+                    currentFreeSpins = gw.GF.loginModel.AppData.free_spins || 0;
+                }
+                
+                // البحث عن معرف العملة الديناميكي من الإعدادات بدلاً من الاعتماد على رقم ثابت
+                let activeTokenID = TOKEN_ID;
+                try {
+                    let cfg = gw.Config.GetData('MiniSlot2') || gw.Config.GetData('minislot2');
+                    if (cfg && cfg.item_id) {
+                        activeTokenID = Number(cfg.item_id);
+                    }
+                } catch(e) {}
+
+                // الطريقة الأصلية والمضمونة للعبة
+                if (typeof gw.GF.loginModel.get_gifts_num_by_id === 'function') {
+                    currentTokens = gw.GF.loginModel.get_gifts_num_by_id(activeTokenID) || 0;
+                }
+                
+                // قراءة احتياطية مباشرة من الذاكرة إذا فشلت الطريقة الأولى
+                if (currentTokens === 0 && gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.gifts) {
+                    let gifts = gw.GF.loginModel.AppData.gifts;
+                    if (gifts && gifts[String(activeTokenID)] !== undefined) {
+                        currentTokens = Number(gifts[String(activeTokenID)]);
+                    }
+                }
+            }
+        } catch (e) {
+            console.error("[MiniSlot2Auto] خطأ في قراءة الرصيد:", e);
+        }
+        
+        // مهم جداً: تحديث الواجهة فوراً بعد قراءة الرقم الجديد
+        updateUIData();
+    }
+
+    function onMiniSlot2Response(gw, data, requestData) {
+        // تحديث من رد السيرفر مباشرة
+        if (data.load) {
+            todaySpinTimes = data.load.todaySpinTimes || 0;
+        }
+        if (data.spin) {
+            todaySpinTimes = data.spin.todaySpinTimes || todaySpinTimes;
+            
+            // استخراج وصف الجائزة
+            let rewards = data.spin.rewards || [];
+            let rewardDesc = rewards.map(r => {
+                let name = r.id;
+                try {
+                    let item = gw.Config.Store_GetItemData(Number(r.id));
+                    if (item && item.name) name = item.name;
+                } catch(e) {}
+                return name + ' x' + r.qty;
+            }).join(', ');
+            
+            // تحديث سجل اللعب الفعلي
+            if (isPlaying) {
+                completedSpins++; // زيادة العداد فقط عند التأكد من نجاح الدورة من السيرفر
+                logMessage('🎁 (' + completedSpins + '/' + targetSpins + ') النتيجة: ' + (rewardDesc || 'لا شيء'), true);
+                
+                if (completedSpins >= targetSpins) {
+                    logMessage('✅ اكتملت الدفعة (' + completedSpins + ') بنجاح!', true);
+                    stopAutoSpin();
+                }
+            }
+        }
+
+        // تحديث الذاكرة بعد تأخير قصير جداً لضمان تحديث الـ Bag
+        setTimeout(() => {
+            refreshFreeSpins(gw);
+            updateUIData();
+        }, 300);
+    }
+
+    // ==========================================
+    // 3. تصميم الشريط العلوي الاحترافي
+    // ==========================================
+    function showTopBarUI() {
+        if (topBarUI) {
+            updateUIData();
+            topBarUI.style.display = 'flex';
+            return;
+        }
+
+        topBarUI = document.createElement('div');
+        topBarUI.id = 'sf-minislot2-topbar';
+
+        topBarUI.innerHTML = `
+            <style>
+                #sf-minislot2-topbar {
+                    position: absolute;
+                    top: 43%; /* تم التنزيل قليلاً ليكون فوق الشريط الأسود مباشرة */
+                    left: 50%;
+                    transform: translate(-50%, -50%);
+                    background: rgba(0, 0, 0, 0.85);
+                    border: 1px solid #737373;
+                    border-radius: 8px;
+                    padding: 3px 8px;
+                    display: flex;
+                    flex-direction: row;
+                    align-items: center;
+                    justify-content: space-between;
+                    color: #fff;
+                    font-family: 'Segoe UI', Tahoma, sans-serif;
+                    z-index: 9999999;
+                    direction: rtl;
+                    gap: 8px;
+                    width: 220px; /* أصغر جداً */
+                    height: 30px; /* أنحف */
+                    box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 2px 10px rgba(0,0,0,0.5);
+                }
+                .sf-ms-item {
+                    display: flex; align-items: center; gap: 3px;
+                }
+                .sf-ms-label { font-size: 10px; color: #d4b896; }
+                .sf-ms-value { font-size: 12px; font-weight: bold; color: #fbbf24; }
+                .sf-ms-input {
+                    background: rgba(255,255,255,0.1); border: 1px solid #f59e0b;
+                    color: #fff; padding: 1px 3px; border-radius: 3px;
+                    width: 30px; text-align: center; font-weight: bold; font-size: 11px;
+                }
+                .sf-ms-btn-play {
+                    background: linear-gradient(180deg, #10b981, #059669);
+                    color: white; border: 1px solid #047857; border-radius: 6px;
+                    padding: 2px 8px; font-weight: bold; cursor: pointer;
+                    font-size: 10px; transition: 0.2s;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+                }
+                .sf-ms-btn-play.stop { background: linear-gradient(180deg, #ef4444, #b91c1c); border-color: #991b1b; }
+                .sf-ms-btn-play:hover { transform: scale(1.05); }
+                .sf-ms-close {
+                    background: rgba(239, 68, 68, 0.8); color: white; border: 1px solid #fff;
+                    border-radius: 50%; width: 20px; height: 20px; line-height: 18px;
+                    font-size: 10px; cursor: pointer; text-align: center;
+                    position: absolute; left: -8px; top: -8px;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+                }
+                #sf-ms-reward-box {
+                    position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%);
+                    font-size: 13px; color: #a7f3d0; background: rgba(16, 185, 129, 0.85);
+                    padding: 5px 15px; border-radius: 8px; white-space: nowrap;
+                    display: none; border: 1px solid #10b981; font-weight: bold;
+                }
+                #sf-ms-log {
+                    position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%);
+                    font-size: 11px; color: #fca5a5; background: rgba(0,0,0,0.8);
+                    padding: 3px 8px; border-radius: 4px; display: none; white-space: nowrap;
+                }
+                #sf-ms-log.show { display: block; }
+            </style>
+
+            <div class="sf-ms-close" id="sf-ms-hide-btn">✖</div>
+
+            <div class="sf-ms-item">
+                <span class="sf-ms-label">🎰 رصيد:</span>
+                <span class="sf-ms-value" id="sf-ms-free-val">0</span>
+            </div>
+
+            <div class="sf-ms-item">
+                <span class="sf-ms-label">🔢 ألعب:</span>
+                <input type="number" id="sf-ms-count-input" class="sf-ms-input" value="1" min="1" max="999">
+            </div>
+
+            <button id="sf-ms-play-btn" class="sf-ms-btn-play">▶️ تشغيل</button>
+
+            <div id="sf-ms-log"></div>
+        `;
+
+        document.body.appendChild(topBarUI);
+
+        // ربط الأحداث
+        document.getElementById('sf-ms-hide-btn').onclick = () => {
+            topBarUI.style.display = 'none';
+            isUIHidden = true; // نمنع ظهورها مجدداً حتى يتم إعادة تحميل الصفحة
+            stopAutoSpin();
+            logMessage('تم إخفاء الواجهة وإيقاف اللعب.', true);
+        };
+
+        document.getElementById('sf-ms-play-btn').onclick = () => {
+            if (isPlaying) {
+                stopAutoSpin();
+            } else {
+                startAutoSpin();
+            }
+        };
+
+        updateUIData();
+    }
+
+    function updateUIData() {
+        if (!topBarUI) return;
+        let freeEl = document.getElementById('sf-ms-free-val');
+        let progressEl = document.getElementById('sf-ms-progress');
+
+        // عرض رصيد العملات الحقيقي ليتطابق مع اللعبة 100%
+        if (freeEl) freeEl.innerText = currentTokens;
+        
+        if (progressEl && isPlaying) {
+            progressEl.innerText = `(${completedSpins}/${targetSpins})`;
+        } else if (progressEl) {
+            progressEl.innerText = '';
+        }
+    }
+
+    function logMessage(msg, keep) {
+        if (keep === undefined) keep = false;
+        console.log('[MiniSlot2Auto] ' + msg);
+        let logEl = document.getElementById('sf-ms-log');
+        if (logEl) {
+            logEl.innerText = msg;
+            logEl.classList.add('show');
+            if (!keep) {
+                setTimeout(() => logEl.classList.remove('show'), 4000);
+            }
+        }
+    }
+
+    // ==========================================
+    // 4. محرك اللعب التلقائي (Auto-Spin Engine)
+    // ==========================================
+    function startAutoSpin() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        refreshFreeSpins(gw);
+
+        let countInput = document.getElementById('sf-ms-count-input');
+        targetSpins = parseInt(countInput.value) || 1;
+
+        if (targetSpins <= 0) {
+            logMessage('⚠️ أدخل عدد دورات صحيح!');
+            return;
+        }
+
+        if ((currentFreeSpins + currentTokens) <= 0) {
+            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!');
+            return;
+        }
+
+        isPlaying = true;
+        completedSpins = 0;
+        totalRewards = {};
+        
+        // إخفاء صندوق الجائزة السابق
+        let rewardBox = document.getElementById('sf-ms-reward-box');
+        if (rewardBox) rewardBox.style.display = 'none';
+
+        let playBtn = document.getElementById('sf-ms-play-btn');
+        playBtn.innerText = '⏸️ إيقاف';
+        playBtn.classList.add('stop');
+        countInput.disabled = true;
+
+        logMessage('▶️ جاري اللعب التلقائي... (0/' + targetSpins + ')', true);
+        updateUIData();
+        executeSpinCycle();
+    }
+
+    function stopAutoSpin() {
+        isPlaying = false;
+        if (spinTimeout) {
+            clearTimeout(spinTimeout);
+            spinTimeout = null;
+        }
+        spinLock = false;
+
+        let playBtn = document.getElementById('sf-ms-play-btn');
+        let countInput = document.getElementById('sf-ms-count-input');
+        if (playBtn) {
+            playBtn.innerText = '▶️ تشغيل';
+            playBtn.classList.remove('stop');
+        }
+        if (countInput) countInput.disabled = false;
+
+        // ملخص النتائج
+        if (completedSpins > 0) {
+            let summary = '⏸️ انتهى! ' + completedSpins + ' دورة';
+            let rewardList = Object.keys(totalRewards);
+            if (rewardList.length > 0) {
+                let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+                let names = rewardList.map(id => {
+                    let name = id;
+                    try {
+                        let item = gw.Config.Store_GetItemData(Number(id));
+                        if (item && item.name) name = item.name;
+                    } catch(e) { /* fallback to id */ }
+                    return name + ' x' + totalRewards[id];
+                });
+                summary += ' | 🎁 ' + names.join(', ');
+            }
+            logMessage(summary, true);
+        } else {
+            logMessage('⏸️ تم الإيقاف.');
+        }
+
+        updateUIData();
+    }
+
+    async function executeSpinCycle() {
+        if (!isPlaying) return;
+        if (spinLock) return;
+
+        let inputEl = document.getElementById('sf-ms-count-input');
+        let targetSpins = inputEl ? Number(inputEl.value) : 1;
+        if (isNaN(targetSpins) || targetSpins <= 0) targetSpins = 99999;
+
+        if (completedSpins >= targetSpins) {
+            logMessage('✅ اكتملت جميع الدورات! (' + completedSpins + ')', true);
+            stopAutoSpin();
+            return;
+        }
+
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        refreshFreeSpins(gw);
+
+        if ((currentFreeSpins + currentTokens) <= 0) {
+            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!', true);
+            stopAutoSpin();
+            return;
+        }
+
+        spinLock = true;
+
+        try {
+            // البحث عن اللوحة والزر
+            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
+            let slotPanel = null;
+            for (let i = 0; i < popups.length; i++) {
+                let skin = popups[i].skinName || '';
+                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
+                    slotPanel = popups[i];
+                    break;
+                }
+            }
+
+            if (slotPanel && slotPanel.btnSpin) {
+                // التحقق من حالة الزر الطبيعية (لا يمكننا تخطي الأنميشن لأن السيرفر يحظر السرعة العالية)
+                let isLocked = (slotPanel.btnSpin.touchEnabled === false) || (slotPanel.btnSpin.enabled === false) || slotPanel.isSpinning;
+                
+                if (isLocked) {
+                    spinLock = false;
+                    spinTimeout = setTimeout(executeSpinCycle, 500); // انتظر حتى يفك السيرفر واللعبة القفل طبيعياً
+                    return;
+                }
+
+                // محاكاة النقر البشري الطبيعي
+                slotPanel.btnSpin.dispatchEventWith("touchTap");
+                
+                // ننتظر 1.5 ثانية. إذا كانت الضغطة حقيقية، سيتم قفل الزر تلقائياً.
+                // وإذا كانت مجرد إغلاق لنافذة جائزة، سيبقى مفتوحاً وسنضغط مجدداً بسرعة!
+                spinLock = false;
+                spinTimeout = setTimeout(executeSpinCycle, 1500);
+
+            } else {
+                spinLock = false;
+                logMessage('⚠️ تعذر العثور على زر التشغيل الأصلي!', true);
+                stopAutoSpin();
+            }
+
+        } catch (e) {
+            spinLock = false;
+            console.error("[MiniSlot2Auto]", e);
+            logMessage('⚠️ حدث خطأ غير متوقع.', true);
+            stopAutoSpin();
+        }
+    }
+
+    // ==========================================
+    // 5. نظام رصد النوافذ الدقيق (Native Panel Detection)
+    // ==========================================
+    function setupPanelDetector() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
+        function checkSlotPanelState() {
+            if (!gw.LayerManager || !gw.LayerManager.UI_Popup) return;
+            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
+            let isSlotOpen = false;
+
+            for (let i = 0; i < popups.length; i++) {
+                let skin = popups[i].skinName || '';
+                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
+                    isSlotOpen = true;
+                    break;
+                }
+            }
+
+            if (isSlotOpen) {
+                if (!isUIHidden && (!topBarUI || topBarUI.style.display === 'none')) {
+                    refreshFreeSpins(gw);
+                    showTopBarUI();
+                }
+            } else {
+                if (topBarUI && topBarUI.style.display !== 'none') {
+                    topBarUI.style.display = 'none';
+                    isUIHidden = false;
+                    if (typeof stopAutoSpin === 'function') stopAutoSpin();
+                }
+            }
+        }
+
+        function bindEventHooks() {
+            let hooked = false;
+            try {
+                const nc = gw.App && gw.App.NotificationCenter;
+                const NC = gw.NotificationConst || {};
+                if (nc && typeof nc.addListener === 'function' && !nc.__sfMiniSlotHooked) {
+                    nc.__sfMiniSlotHooked = true;
+                    const schedule = () => setTimeout(checkSlotPanelState, 120);
+                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', schedule, null);
+                    nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, null);
+                    hooked = true;
+                }
+                const BaseView = gw.BaseGameEuiView || (gw.egret?.getDefinitionByName && gw.egret.getDefinitionByName('BaseGameEuiView'));
+                if (BaseView && BaseView.prototype && !BaseView.prototype.__sfMiniSlotHooked) {
+                    BaseView.prototype.__sfMiniSlotHooked = true;
+                    const origOpen = BaseView.prototype.open;
+                    const origClose = BaseView.prototype.close;
+                    if (typeof origOpen === 'function') {
+                        BaseView.prototype.open = function() {
+                            const res = origOpen.apply(this, arguments);
+                            setTimeout(checkSlotPanelState, 120);
+                            return res;
+                        };
+                    }
+                    if (typeof origClose === 'function') {
+                        BaseView.prototype.close = function() {
+                            const res = origClose.apply(this, arguments);
+                            setTimeout(checkSlotPanelState, 80);
+                            return res;
+                        };
+                    }
+                    hooked = true;
+                }
+            } catch(e) {}
+            return hooked;
+        }
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(bindEventHooks, () => checkSlotPanelState());
+        } else if (bindEventHooks()) {
+            checkSlotPanelState();
+        }
+
+        console.log('[MiniSlot2Auto] ✅ تم تفعيل رصد النوافذ الداخلي بدقة بدون استطلاع مستمر.');
+    }
+
+    // ==========================================
+    // 6. التشغيل الأساسي
+    // ==========================================
+    setupInterceptor();
+    setupPanelDetector();
+
+    console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
+
 })();
 
 // --- File: src/features/MonopolySmartHelper.js ---
@@ -30887,1876 +29909,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-// --- File: src/features/ProExtraToolsModule.js ---
-// --- File: features/ProExtraToolsModule.js ---
-window.SF = window.SF || {};
-
-SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
-    constructor() {
-        super('pro_extra_tools', 'أدوات برو المتقدمة', '🧰');
-        this.skipMenuTab = true;
-        this._uniqueSeq = Date.now() % 100000000;
-        this._progressCancel = false;
-        this._ensureModalStyles();
-    }
-
-    get _uw() {
-        return (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
-    }
-
-    get _gf() {
-        try { return this._uw.GF || null; } catch (e) { return null; }
-    }
-
-    get _appData() {
-        try { return this._gf?.loginModel?.AppData || null; } catch (e) { return null; }
-    }
-
-    _nextUid() {
-        return ++this._uniqueSeq;
-    }
-
-    _sleep(ms) {
-        return new Promise(r => setTimeout(r, ms));
-    }
-
-    _esc(str) {
-        return String(str == null ? '' : str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
-
-    _getItemData(id) {
-        try {
-            return this._uw.Config?.Store_GetItemData?.(Number(id)) || null;
-        } catch (e) { return null; }
-    }
-
-    _getItemIcon(id) {
-        try {
-            const cfg = this._getItemData(id);
-            if (!cfg?.url) return '';
-            const resUrl = String(this._gf?.resUrl || '');
-            const host = /akamaized|cloudfront/i.test(resUrl) ? 'ffh5.akamaized.net' : 'farm-cdn-cf-two.centurygame.com';
-            return `https://${host}/static/v3/resource/assets/Module/images_75/${cfg.url}.webp`;
-        } catch (e) { return ''; }
-    }
-
-    _getGiftsNum(id) {
-        try {
-            const lm = this._gf?.loginModel;
-            if (!lm) return 0;
-            if (typeof lm.getGiftsNumById === 'function') return Number(lm.getGiftsNumById(Number(id)) || 0);
-            if (typeof lm.get_gifts_num_by_id === 'function') return Number(lm.get_gifts_num_by_id(Number(id)) || 0);
-            return Number(lm.AppData?.gifts?.[id] || 0);
-        } catch (e) { return 0; }
-    }
-
-    _getMapLimits() {
-        try {
-            const ad = this._appData;
-            const topMap = Number(ad?.top_map_size || 0);
-            const mapXY = Math.max(Number(ad?.size_x || 0), Number(ad?.size_y || 0), 38);
-            return { topMap, mapXY };
-        } catch (e) {
-            return { topMap: 0, mapXY: 38 };
-        }
-    }
-
-    _canPlaceOnMap(x, y, sx, sy) {
-        try {
-            const ad = this._appData;
-            if (!ad) return false;
-            const top = ad.top_map_size ? -Number(ad.top_map_size) : 0;
-            if (x < top || x + sx > Number(ad.size_x || 0) || y < top || y + sy > Number(ad.size_y || 0)) return false;
-            const map = Array.isArray(ad.map) ? ad.map : [];
-            for (const obj of map) {
-                const cfg = this._getItemData(obj?.id);
-                if (!cfg) continue;
-                const ox = parseInt(obj.x, 10), oy = parseInt(obj.y, 10);
-                const ow = Number(cfg.size_x || 1), oh = Number(cfg.size_y || 1);
-                if (x < ox + ow && x + sx > ox && y < oy + oh && y + sy > oy) return false;
-            }
-            return true;
-        } catch (e) { return false; }
-    }
-
-    async _flushNet() {
-        try {
-            const nu = this._uw.NetUtils;
-            const nm = nu?.netManager;
-            if (!nm) return true;
-            if (nm.curBatch?.cmdLen === 0 && (!nm._batchList || nm._batchList.length === 0)) return true;
-            const batch = nm.curBatch;
-            if (typeof nu.flush === 'function') nu.flush(() => {});
-            for (let i = 0; i < 100; i++) {
-                if (batch?.state === 3) return true;
-                if (batch?.state === 4) return false;
-                await this._sleep(50);
-            }
-        } catch (e) {}
-        return false;
-    }
-
-    async _reloadFarm(sceneId = null) {
-        try {
-            const gf = this._gf;
-            const curScene = gf?.loginModel?.AppData?.scene_select;
-            const targetScene = sceneId == null ? curScene : sceneId;
-            const selfUid = this._uw.App?.Platform?.snsID?.() || this._uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || this._uw.flashVars?.uid;
-            await this._flushNet();
-            if (selfUid && gf?.loginController?.loginProxy?.send && this._uw.HttpConst?.LOAD_FARM) {
-                if (gf.loginModel && gf.loginModel.atMyHom === false) {
-                    gf.loginModel.farmOtherData = null;
-                    if (gf.friendsController?.model) gf.friendsController.model.friendHomeUser = null;
-                }
-                await gf.loginController.loginProxy.send(this._uw.HttpConst.LOAD_FARM, {
-                    id: selfUid,
-                    sceneid: targetScene
-                });
-            }
-            await this._sleep(350);
-        } catch (e) {}
-    }
-
-    _toast(msg, type = 'info', duration = 3500) {
-        try {
-            let box = document.getElementById('sf-pet-toast-box');
-            if (!box && document.body) {
-                box = document.createElement('div');
-                box.id = 'sf-pet-toast-box';
-                box.style.cssText = 'position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;flex-direction:column;gap:6px;pointer-events:none;direction:rtl;font-family:Segoe UI,Tahoma,sans-serif;';
-                document.body.appendChild(box);
-            }
-            if (!box) return;
-            const colors = {
-                success: 'rgba(22, 101, 52, 0.94)',
-                warning: 'rgba(154, 52, 18, 0.94)',
-                error: 'rgba(153, 27, 27, 0.94)',
-                info: 'rgba(15, 23, 42, 0.94)'
-            };
-            const pill = document.createElement('div');
-            pill.textContent = String(msg || '');
-            pill.style.cssText = `background:${colors[type] || colors.info};color:#f8fafc;padding:9px 18px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid rgba(56,189,248,0.4);box-shadow:0 8px 24px rgba(2,6,23,0.6);white-space:pre-wrap;text-align:center;transition:opacity 0.25s;`;
-            box.appendChild(pill);
-            setTimeout(() => {
-                pill.style.opacity = '0';
-                setTimeout(() => pill.remove(), 260);
-            }, Math.max(1200, duration));
-        } catch (e) {}
-    }
-
-    _ensureModalStyles() {
-        if (document.getElementById('sf-pet-styles')) return;
-        const style = document.createElement('style');
-        style.id = 'sf-pet-styles';
-        style.textContent = `
-            .sf-pet-overlay {
-                position: fixed; inset: 0; z-index: 2147483647;
-                background: rgba(15, 20, 28, 0.94);
-                display: flex; align-items: center; justify-content: center;
-                padding: 14px; direction: rtl;
-                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            }
-            .sf-pet-modal {
-                width: min(470px, 95vw); max-height: 84vh;
-                display: flex; flex-direction: column; overflow: hidden;
-                background: rgba(15, 20, 28, 0.98);
-                border: 1px solid rgba(56, 189, 248, 0.35);
-                border-radius: 14px; color: #f1f5f9;
-                box-shadow: 0 24px 60px rgba(2, 6, 23, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-                animation: sf-menuIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-            }
-            .sf-pet-head {
-                display: flex; align-items: center; justify-content: space-between; gap: 10px;
-                padding: 12px 15px;
-                background: linear-gradient(180deg, rgba(14, 165, 233, 0.16), rgba(15, 23, 42, 0.35));
-                border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-            }
-            .sf-pet-title { font-size: 14.5px; font-weight: 700; color: #7dd3fc; }
-            .sf-pet-close {
-                background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.5);
-                color: #fca5a5; border-radius: 8px; padding: 3px 10px;
-                cursor: pointer; font-weight: 700; font-size: 12px; font-family: inherit;
-            }
-            .sf-pet-close:hover { background: #ef4444; color: #fff; }
-            .sf-pet-body {
-                padding: 14px 15px; overflow-y: auto;
-                display: flex; flex-direction: column; gap: 10px;
-                font-size: 13px; line-height: 1.55;
-            }
-            .sf-pet-body::-webkit-scrollbar { width: 6px; }
-            .sf-pet-body::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
-            .sf-pet-msg {
-                white-space: pre-wrap; color: #e2e8f0;
-                background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(148, 163, 184, 0.16);
-                padding: 10px 12px; border-radius: 10px; font-size: 12.5px;
-            }
-            .sf-pet-list { display: flex; flex-direction: column; gap: 6px; }
-            .sf-pet-item {
-                display: flex; align-items: center; gap: 10px; width: 100%;
-                background: rgba(30, 41, 59, 0.72); border: 1px solid rgba(148, 163, 184, 0.18);
-                color: #e2e8f0; padding: 9px 11px; border-radius: 10px;
-                cursor: pointer; text-align: right; font-family: inherit; font-size: 12.5px; font-weight: 600;
-                transition: background 0.16s, border-color 0.16s, transform 0.12s;
-            }
-            .sf-pet-item:hover {
-                background: rgba(51, 65, 85, 0.9); border-color: rgba(56, 189, 248, 0.55);
-                color: #fff; transform: translateY(-1px);
-            }
-            .sf-pet-item img { width: 26px; height: 26px; object-fit: contain; border-radius: 6px; flex-shrink: 0; }
-            .sf-pet-item-txt { flex: 1; white-space: pre-wrap; }
-            .sf-pet-note {
-                text-align: center; font-size: 12px; font-weight: 700; color: #fde047;
-                padding: 5px 8px; border-radius: 8px; background: rgba(234, 179, 8, 0.12);
-                border: 1px solid rgba(234, 179, 8, 0.25);
-            }
-            .sf-pet-input {
-                width: 100%; box-sizing: border-box; padding: 9px 12px;
-                background: rgba(15, 23, 42, 0.9); color: #f8fafc;
-                border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 9px;
-                font-family: inherit; font-size: 13px; outline: none;
-            }
-            .sf-pet-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
-            .sf-pet-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-            .sf-pet-chip {
-                background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.25);
-                color: #7dd3fc; padding: 5px 10px; border-radius: 999px;
-                cursor: pointer; font-size: 11.5px; font-weight: 700; font-family: inherit;
-            }
-            .sf-pet-chip:hover { background: rgba(14, 165, 233, 0.25); border-color: #38bdf8; color: #fff; }
-            .sf-pet-foot {
-                display: flex; justify-content: flex-end; gap: 8px;
-                padding: 10px 15px; border-top: 1px solid rgba(148, 163, 184, 0.16);
-                background: rgba(15, 23, 42, 0.6);
-            }
-            .sf-pet-btn {
-                padding: 7px 16px; border-radius: 9px; cursor: pointer;
-                font-family: inherit; font-size: 12.5px; font-weight: 700;
-                border: 1px solid rgba(148, 163, 184, 0.3);
-                background: rgba(30, 41, 59, 0.9); color: #e2e8f0;
-            }
-            .sf-pet-btn:hover { background: rgba(51, 65, 85, 0.95); }
-            .sf-pet-btn-primary {
-                background: linear-gradient(135deg, #0284c7, #2563eb);
-                border-color: rgba(125, 211, 252, 0.55); color: #fff;
-            }
-            .sf-pet-btn-danger {
-                background: linear-gradient(135deg, #dc2626, #991b1b);
-                border-color: rgba(252, 165, 165, 0.45); color: #fff;
-            }
-            .sf-pet-bar-bg { width: 100%; height: 10px; border-radius: 999px; background: rgba(30, 41, 59, 0.9); overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.2); }
-            .sf-pet-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #22c55e); transition: width 0.15s; }
-        `;
-        document.head.appendChild(style);
-    }
-
-    _showListModal(title, items) {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body"><div class="sf-pet-list"></div></div>
-                </div>
-            `;
-            const listEl = overlay.querySelector('.sf-pet-list');
-            const finish = (val) => { overlay.remove(); resolve(val); };
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
-            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
-
-            (items || []).forEach((it) => {
-                if (!it) return;
-                if (it.add === 'txt') {
-                    const txt = String(it.data || '').trim();
-                    if (!txt) return;
-                    const note = document.createElement('div');
-                    note.className = 'sf-pet-note';
-                    note.textContent = txt;
-                    listEl.appendChild(note);
-                    return;
-                }
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'sf-pet-item';
-                if (it.ico && /^https?:\/\//.test(it.ico)) {
-                    const img = document.createElement('img');
-                    img.src = it.ico;
-                    img.onerror = () => { img.style.display = 'none'; };
-                    btn.appendChild(img);
-                } else if (it.ico) {
-                    const spIco = document.createElement('span');
-                    spIco.textContent = it.ico;
-                    btn.appendChild(spIco);
-                }
-                const spTxt = document.createElement('span');
-                spTxt.className = 'sf-pet-item-txt';
-                spTxt.textContent = String(it.data || '');
-                btn.appendChild(spTxt);
-                btn.onclick = () => finish(it.add);
-                listEl.appendChild(btn);
-            });
-            document.body.appendChild(overlay);
-        });
-    }
-
-    _showInputModal(title, message, presets = [], defaultVal = '') {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body">
-                        ${message ? `<div class="sf-pet-msg">${this._esc(message)}</div>` : ''}
-                        <div class="sf-pet-chips"></div>
-                        <input type="text" class="sf-pet-input" value="${this._esc(defaultVal)}" placeholder="أدخل القيمة هنا..." />
-                    </div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">تأكيد ✔</button>
-                    </div>
-                </div>
-            `;
-            const inp = overlay.querySelector('.sf-pet-input');
-            const chips = overlay.querySelector('.sf-pet-chips');
-            const finish = (val) => { overlay.remove(); resolve(val); };
-            (presets || []).forEach(p => {
-                if (p === '' || p === ' ' || p == null) return;
-                const c = document.createElement('button');
-                c.type = 'button';
-                c.className = 'sf-pet-chip';
-                c.textContent = String(p);
-                c.onclick = () => { inp.value = String(p); inp.focus(); };
-                chips.appendChild(c);
-            });
-            if (!chips.children.length) chips.remove();
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
-            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
-            overlay.querySelector('[data-act="ok"]').onclick = () => finish(inp.value.trim());
-            inp.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') finish(inp.value.trim());
-                if (e.key === 'Escape') finish(null);
-            });
-            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
-            document.body.appendChild(overlay);
-            setTimeout(() => inp.focus(), 30);
-        });
-    }
-
-    _showConfirmModal(title, message) {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">متابعة ✔</button>
-                    </div>
-                </div>
-            `;
-            const finish = (val) => { overlay.remove(); resolve(val); };
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(false);
-            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(false);
-            overlay.querySelector('[data-act="ok"]').onclick = () => finish(true);
-            overlay.onclick = (e) => { if (e.target === overlay) finish(false); };
-            document.body.appendChild(overlay);
-        });
-    }
-
-    _showAlertModal(title, message) {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">حسناً</button>
-                    </div>
-                </div>
-            `;
-            const finish = () => { overlay.remove(); resolve(true); };
-            overlay.querySelector('.sf-pet-close').onclick = finish;
-            overlay.querySelector('[data-act="ok"]').onclick = finish;
-            overlay.onclick = (e) => { if (e.target === overlay) finish(); };
-            document.body.appendChild(overlay);
-        });
-    }
-
-    _createProgress(title, label, iconUrl = '') {
-        this._ensureModalStyles();
-        this._progressCancel = false;
-        const overlay = document.createElement('div');
-        overlay.className = 'sf-pet-overlay';
-        overlay.innerHTML = `
-            <div class="sf-pet-modal">
-                <div class="sf-pet-head">
-                    <div class="sf-pet-title">${this._esc(title)}</div>
-                </div>
-                <div class="sf-pet-body">
-                    <div style="display:flex;align-items:center;gap:10px;">
-                        ${iconUrl ? `<img src="${this._esc(iconUrl)}" style="width:32px;height:32px;object-fit:contain;border-radius:6px;" onerror="this.style.display='none'">` : ''}
-                        <div class="sf-pet-prog-lbl" style="font-weight:700;color:#e2e8f0;flex:1;">${this._esc(label)}</div>
-                    </div>
-                    <div class="sf-pet-bar-bg"><div class="sf-pet-bar-fill"></div></div>
-                    <div class="sf-pet-prog-num" style="text-align:center;font-size:12px;color:#7dd3fc;font-weight:700;">0 / 0</div>
-                </div>
-                <div class="sf-pet-foot">
-                    <button type="button" class="sf-pet-btn sf-pet-btn-danger" data-act="stop">إيقاف ⏹️</button>
-                </div>
-            </div>
-        `;
-        const fill = overlay.querySelector('.sf-pet-bar-fill');
-        const numEl = overlay.querySelector('.sf-pet-prog-num');
-        const lblEl = overlay.querySelector('.sf-pet-prog-lbl');
-        overlay.querySelector('[data-act="stop"]').onclick = () => { this._progressCancel = true; };
-        document.body.appendChild(overlay);
-        return {
-            update: (cur, total, text) => {
-                const pct = total > 0 ? Math.min(100, Math.round((cur / total) * 100)) : 0;
-                fill.style.width = `${pct}%`;
-                numEl.textContent = `${cur} / ${total} (${pct}%)`;
-                if (text) lblEl.textContent = text;
-            },
-            isCancelled: () => this._progressCancel,
-            close: () => overlay.remove()
-        };
-    }
-
-    async _pickMapOrStoreItem(title, mode) {
-        const ad = this._appData;
-        const items = [];
-        const seen = new Set();
-        try {
-            if (mode === 'new_cash') {
-                const store = this._uw.Config?.Store || {};
-                for (const k in store) {
-                    const it = store[k];
-                    if (it && (Number(it.new_cash1) > 0 || Number(it.new_cash2) > 0 || Number(it.new_cash3) > 0)) {
-                        items.push({ id: Number(it.id), name: it.name || `#${it.id}`, extra: `🟡${it.new_cash1||0} 🟣${it.new_cash2||0} 🟢${it.new_cash3||0}` });
-                    }
-                }
-            } else if (mode === 'storg') {
-                const sh = this._uw.GameGridData?.getMOInAllScene?.(30005);
-                const shItems = sh?.storehouse_items || {};
-                for (const k in shItems) {
-                    const arr = shItems[k];
-                    const cnt = Array.isArray(arr) ? arr.length : Number(arr || 0);
-                    if (cnt > 0) {
-                        const cfg = this._getItemData(k);
-                        items.push({ id: Number(k), name: cfg?.name || `#${k}`, extra: `الكمية: ${cnt}` });
-                    }
-                }
-            } else if (mode === 'mps_see' || mode === 'mps_tre' || mode === 'mps_wsee' || mode === 'mps_wtree') {
-                const map = Array.isArray(ad?.map) ? ad.map : [];
-                const isWater = mode === 'mps_wsee' || mode === 'mps_wtree';
-                const isTree = mode === 'mps_tre' || mode === 'mps_wtree';
-                const matchWaterCfg = (cfg) => isWater
-                    ? Boolean(cfg.water_exp || cfg.water_ranch)
-                    : (!cfg.water_exp && !cfg.water_ranch);
-
-                if (isTree) {
-                    for (const obj of map) {
-                        const cfg = this._getItemData(obj?.id);
-                        if (!cfg || cfg.type !== 'trees' || !matchWaterCfg(cfg)) continue;
-                        items.push({
-                            id: Number(obj.id),
-                            x: Number(obj.x),
-                            y: Number(obj.y),
-                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
-                            scr: ad?.scene_select || 0,
-                            name: cfg.name || `#${obj.id}`,
-                            extra: `X:${obj.x} Y:${obj.y}`,
-                            raw: obj
-                        });
-                    }
-                } else {
-                    const targetSoilId = isWater ? 203527 : 1;
-                    const defaultSoil = map.find(o => Number(o?.id) === targetSoilId)
-                        || map.find(o => {
-                            const c = this._getItemData(o?.id);
-                            return c && /soil/i.test(c.type || '') && (isWater ? Boolean(c.water_ranch) : !c.water_ranch);
-                        });
-                    const soilCfg = defaultSoil ? this._getItemData(defaultSoil.id) : null;
-
-                    for (const obj of map) {
-                        const cfg = this._getItemData(obj?.id);
-                        if (!cfg || cfg.type !== 'seeds' || !matchWaterCfg(cfg)) continue;
-                        seen.add(Number(obj.id));
-                        items.push({
-                            id: Number(obj.id),
-                            x: Number(obj.x),
-                            y: Number(obj.y),
-                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
-                            scr: ad?.scene_select || 0,
-                            name: cfg.name || `#${obj.id}`,
-                            extra: `X:${obj.x} Y:${obj.y}`,
-                            raw: obj
-                        });
-                    }
-
-                    const store = this._uw.Config?.Store || {};
-                    for (const k in store) {
-                        const cfg = store[k];
-                        if (!cfg || cfg.type !== 'seeds' || !cfg.product || cfg.not_in_store) continue;
-                        if (!matchWaterCfg(cfg) || seen.has(Number(cfg.id))) continue;
-                        seen.add(Number(cfg.id));
-                        items.push({
-                            id: Number(cfg.id),
-                            x: defaultSoil ? Number(defaultSoil.x) : undefined,
-                            y: defaultSoil ? Number(defaultSoil.y) : undefined,
-                            superSoil: Boolean(defaultSoil?.superSoil || soilCfg?.superSoil),
-                            scr: ad?.scene_select || 0,
-                            name: cfg.name || `#${cfg.id}`,
-                            extra: defaultSoil ? `X:${defaultSoil.x} Y:${defaultSoil.y}` : `ID:${cfg.id}`
-                        });
-                    }
-                }
-            } else {
-                const map = Array.isArray(ad?.map) ? ad.map : [];
-                for (const obj of map) {
-                    const cfg = this._getItemData(obj?.id);
-                    if (!cfg) continue;
-                    if (mode === 'mps_gear' && (!Array.isArray(cfg.product) || !cfg.product.length)) continue;
-                    if (seen.has(Number(obj.id))) continue;
-                    seen.add(Number(obj.id));
-                    items.push({ id: Number(obj.id), name: cfg.name || `#${obj.id}`, extra: `ID: ${obj.id}`, raw: obj });
-                }
-            }
-        } catch (e) {}
-
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body">
-                        <input type="text" class="sf-pet-input sf-pet-search" placeholder="ابحث بالاسم أو أدخل الـ ID مباشرة..." />
-                        <div class="sf-pet-list" style="max-height:46vh;overflow-y:auto;"></div>
-                    </div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="use-id">استخدام الـ ID المدخل ✔</button>
-                    </div>
-                </div>
-            `;
-            const searchInp = overlay.querySelector('.sf-pet-search');
-            const listEl = overlay.querySelector('.sf-pet-list');
-            const finish = (val) => { overlay.remove(); resolve(val); };
-
-            const renderRows = (q = '') => {
-                listEl.innerHTML = '';
-                const ql = q.trim().toLowerCase();
-                const filtered = items.filter(it => !ql || String(it.id).includes(ql) || String(it.name).toLowerCase().includes(ql)).slice(0, 80);
-                if (!filtered.length) {
-                    const empty = document.createElement('div');
-                    empty.className = 'sf-pet-note';
-                    empty.textContent = 'لا توجد نتائج مطابقة — يمكنك إدخال الـ ID مباشرة والضغط على "استخدام الـ ID المدخل"';
-                    listEl.appendChild(empty);
-                    return;
-                }
-                filtered.forEach(it => {
-                    const btn = document.createElement('button');
-                    btn.type = 'button';
-                    btn.className = 'sf-pet-item';
-                    const ico = this._getItemIcon(it.id);
-                    if (ico) {
-                        const img = document.createElement('img');
-                        img.src = ico;
-                        img.onerror = () => { img.style.display = 'none'; };
-                        btn.appendChild(img);
-                    }
-                    const sp = document.createElement('span');
-                    sp.className = 'sf-pet-item-txt';
-                    sp.textContent = `${it.name} (${it.extra})`;
-                    btn.appendChild(sp);
-                    btn.onclick = () => finish(it);
-                    listEl.appendChild(btn);
-                });
-            };
-            renderRows();
-            searchInp.addEventListener('input', () => renderRows(searchInp.value));
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
-            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
-            overlay.querySelector('[data-act="use-id"]').onclick = () => {
-                const n = parseInt(searchInp.value.trim(), 10);
-                if (!n || n <= 0) return finish(null);
-                finish({ id: n });
-            };
-            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
-            document.body.appendChild(overlay);
-            setTimeout(() => searchInp.focus(), 30);
-        });
-    }
-
-    getToolsList() {
-        return [
-            { id: 'spin_bulk', icon: '⚡', label: 'تدوير (للكميات)' },
-            { id: 'donor_trees', icon: '🦖', label: 'تبديل أشجار مانحة بحفريات/ذهب' },
-            { id: 'build_storage', icon: '🍷', label: 'تركيب (بيوت-تربة-مرشات) + المستودع' },
-            { id: 'add_remove_id', icon: '🌳', label: 'حذف و إضافة (ID-أشجار-آلات-مباني-تربة)' },
-            { id: 'coupon_shop', icon: '🛒', label: 'شراء من متجر القسائم (للكميات)' },
-            { id: 'limited_gifts', icon: '🎁', label: 'هدايا الروابط (محدود)' },
-            { id: 'repeat_fert', icon: '🛩️', label: 'تكرار تسميد وسقاية' },
-            { id: 'machine_prod', icon: '🎰', label: 'تغيير منتجات الالات' },
-            { id: 'exclusive_cal', icon: '🏆', label: 'فتح التقويم الحصري' },
-            { id: 'gas_to_pts', icon: '⛽', label: 'تبديل بنقاط تشغيل (بنزين الي نقاط)' },
-            { id: 'transfer_fert', icon: '🎀', label: 'نقل سماد إلى المخزن أو الأرض' }
-        ];
-    }
-
-    async runTool(toolId) {
-        try {
-            switch (toolId) {
-                case 'spin_bulk': return await this._toolSpinBulk();
-                case 'donor_trees': return await this._toolDonorTrees();
-                case 'build_storage': return await this._toolBuildStorage();
-                case 'add_remove_id': return await this._toolAddRemoveById();
-                case 'coupon_shop': return await this._toolCouponShop();
-                case 'limited_gifts': return await this._toolLimitedGifts();
-                case 'repeat_fert': return await this._toolRepeatFertilize();
-                case 'machine_prod': return await this._toolMachineProducts();
-                case 'exclusive_cal': return await this._toolExclusiveCalendar();
-                case 'gas_to_pts': return await this._toolGasToTimePoints();
-                case 'transfer_fert': return await this._toolTransferFertilizer();
-                default: this._toast('أداة غير معروفة', 'warning');
-            }
-        } catch (err) {
-            console.error('[ProExtraToolsModule] Error in tool', toolId, err);
-            this._toast('حدث خطأ أثناء تنفيذ الأداة', 'error');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 1. ⚡ تدوير (للكميات)
-    // -------------------------------------------------------------------------
-    async _toolSpinBulk() {
-        const choice = await this._showListModal('⚡ تدوير (للكميات)', [
-            { add: 'txt', data: 'يستخدم للكميات ⚠️' },
-            { add: 1, ico: this._getItemIcon(225463), data: 'دور واربح' },
-            { add: 2, ico: this._getItemIcon(211365), data: 'حدث النرد' },
-            { add: 3, ico: this._getItemIcon(232302), data: 'حدث النرد (مفاتيح)' },
-            { add: 4, ico: this._getItemIcon(244401), data: 'عملات الدوب' },
-            { add: 5, ico: this._getItemIcon(237131), data: 'تدوير حدث هيدرا (استدعاءات)' },
-            { add: 6, ico: this._getItemIcon(208588), data: 'حدث التلوين' },
-            { add: 9, ico: this._getItemIcon(251131), data: 'حدث عملة بستان التخفيضات' }
-        ]);
-        if (choice == null) return;
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!gf || !uw.NetUtils) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        if (choice === 1) {
-            const tokenId = gf.miniSlot2Model?.voucherItemId || 225463;
-            const avail = this._getGiftsNum(tokenId);
-            const raw = await this._showInputModal('دور واربح', `لديك ${avail} عملة\nأضف العدد المطلوب:`, [30, 10, 5, 3, 1, avail]);
-            if (raw == null) return;
-            const count = parseInt(raw, 10);
-            if (isNaN(count) || count <= 0) return this._toast('❌ يرجى إدخال رقم صحيح!', 'warning');
-            if (!(await this._showConfirmModal('تأكيد', `متابعة تدوير ${count} مرة؟`))) return;
-            const prog = this._createProgress('دور واربح', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0;
-            while (done < count && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request(uw.HttpConst?.ACTIVITY_MINISLOT2, { action: 'spin', useGift: true, rc: 0 });
-                if (!res?.data?.spin) { this._toast('❌ انتهت العملات أو حدث خطأ!', 'warning'); break; }
-                if (res.data.load && gf.miniSlot2Model) gf.miniSlot2Model.data = res.data.load;
-                const rew = res.data.spin.rewards?.[0];
-                if (rew) {
-                    if (rew.id === 'rc') gf.loginModel?.addTreasure?.(uw.TreasureType?.RC, rew.qty);
-                    else gf.loginModel?.addGift?.(rew.id, rew.qty);
-                }
-                gf.loginModel?.useGift?.(tokenId);
-                const view = gf.miniSlot2Controller?.miniSlot2View;
-                if (view?.isShow?.()) {
-                    view.updateTokenInfo?.(); view.updateGotRcInfo?.(); view.updateGlobalInfo?.();
-                    view.updateRewardItems?.(); view.checkHasStepReward?.();
-                }
-                done++;
-                prog.update(done, count);
-                await this._sleep(250);
-            }
-            prog.close();
-            this._toast(`✅ تم تدوير ${done} مرة`, 'success');
-        } else if (choice === 2) {
-            const ldm = gf.luckyDrawModel;
-            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
-            const tokenId = ldm.tokenId || 224989;
-            const avail = this._getGiftsNum(tokenId);
-            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك نقاط النرد الكافية');
-            const raw = await this._showInputModal('حدث النرد', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
-            if (raw == null) return;
-            const count = Math.min(avail, parseInt(raw, 10) || 0);
-            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
-            const prog = this._createProgress('حدث النرد', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0;
-            while (done < count && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request('Activity/Monopoly', { action: 'play' });
-                const rew = res?.data?.reward;
-                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
-                if (res?.data && ldm.activeData) {
-                    ldm.activeData.pos = res.data.pos;
-                    ldm.activeData.score = (ldm.activeData.score || 0) + 1;
-                }
-                gf.loginModel?.useGift?.(tokenId, 1);
-                done++;
-                prog.update(done, count);
-                await this._sleep(200);
-            }
-            prog.close();
-            gf.luckyDrawController?.onOpen?.();
-        } else if (choice === 3) {
-            const ldm = gf.luckyDrawModel;
-            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
-            const tokenId = ldm.spinVoucherId || 232302;
-            const avail = this._getGiftsNum(tokenId);
-            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك مفاتيح النرد الكافية');
-            const raw = await this._showInputModal('حدث النرد (مفاتيح)', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
-            if (raw == null) return;
-            const count = Math.min(avail, parseInt(raw, 10) || 0);
-            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
-            const prog = this._createProgress('حدث النرد (مفاتيح)', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0;
-            while (done < count && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request('Activity/Turntable', { action: 'play' });
-                const rew = res?.data?.reward;
-                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
-                if (res?.data && ldm.spinServerData) {
-                    ldm.spinServerData.data = res.data.data;
-                    ldm.spinServerData.finish = res.data.finish;
-                    ldm.analysisSpinData?.();
-                }
-                gf.loginModel?.useGift?.(tokenId, 1);
-                done++;
-                prog.update(done, count);
-                await this._sleep(200);
-            }
-            prog.close();
-            this._toast(`✅ تم تجميع ${done} جولة`, 'success');
-            gf.luckyDrawController?.onOpen?.();
-        } else if (choice === 4) {
-            const dropData = this._appData?.universalDrop?.dropData;
-            const currCfg = uw.UniversalDropManager?.prototype?.currConfig;
-            if (!dropData || !currCfg) return this._showAlertModal('تنبيه', '⚠️ حدث الدوب غير متاح حالياً');
-            const voucherId = currCfg.voucher_id;
-            const avail = this._getGiftsNum(voucherId);
-            const rem = gf.rouletteEventModel;
-            const dtc = gf.deliciousToppingsController;
-            const evName = rem?.iconTips || dtc?.deliciousToppingsModel?.iconTips || 'عملات الدوب';
-            const sub = await this._showListModal(`عملات الدوب (${evName})`, [
-                { add: 1, ico: '1 ▪', data: 'تجميع عملات - عدد محدد' },
-                { add: 3, ico: '3 ▪', data: `تدوير عملات الحدث ♻️ = ${avail}` }
-            ]);
-            if (sub === 1) {
-                const raw = await this._showInputModal('تجميع عملات الدوب', 'في اليوم 100 ~ 150 عملة\nعدد العملات المطلوب:', [150, 100, 50]);
-                const qty = parseInt(raw, 10) || 0;
-                if (qty <= 0) return;
-                const prog = this._createProgress('تجميع عملات الدوب', evName, this._getItemIcon(voucherId));
-                const types = ['seeds', 'trees', 'neighbor_trees', 'neighbor_seeds'];
-                let done = 0;
-                while (done < qty && !prog.isCancelled()) {
-                    for (const t of types) {
-                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: true, type: t, action: 'getDrop' });
-                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: false, type: t, action: 'getDrop' });
-                    }
-                    if (done > 0 && done % 20 === 0) {
-                        await uw.NetUtils.request('/Activity/UniversalDrop.save_data', { isDouble: false, type: 'seeds', action: 'getDrop' });
-                    }
-                    done++;
-                    prog.update(done, qty);
-                    await this._sleep(50);
-                }
-                prog.close();
-                this._toast('✅ تم إرسال طلبات تجميع عملات الدوب', 'success');
-            } else if (sub === 3) {
-                if (!rem?.endTimeTo) return this._showAlertModal('تنبيه', '⚠️ التدوير متاح في حدث الدوب فقط');
-                const raw = await this._showInputModal('تدوير عملات الدوب', `تملك: ${avail} عملة\nأضف العدد المطلوب:`, [avail, 100, 30, 10]);
-                const qty = parseInt(raw, 10) || 0;
-                if (qty < 1 || qty > avail) return this._showAlertModal('خطأ', 'العدد غير صالح');
-                const prog = this._createProgress('تدوير عملات الدوب', evName, this._getItemIcon(voucherId));
-                let done = 0;
-                while (done < qty && !prog.isCancelled()) {
-                    const res = await uw.NetUtils.request('Activity/RouletteEvent', { action: 'play' });
-                    const d = res?.data;
-                    if (!d) break;
-                    if (d.hit) {
-                        const [k, v] = d.hit.split(':');
-                        const add = Number(v) * (d.multi || 1);
-                        const ad = rem.activeData || rem.actData;
-                        if (ad) {
-                            if (k === 'step') ad.steps = (ad.steps || 0) + add;
-                            else ad.cards = (ad.cards || 0) + add;
-                        }
-                    }
-                    const rewards = [d.cardReward, ...(d.stepReward ? d.stepReward.split(';') : [])].filter(Boolean);
-                    for (const r of rewards) {
-                        const [rid, rqty] = r.split(':');
-                        gf.loginModel?.addGift?.(Number(rid), Number(rqty));
-                    }
-                    gf.loginModel?.useGift?.(voucherId, 1);
-                    try { if (gf.rouletteEventController?.panel?.isShow?.()) gf.rouletteEventController.panel.updateView?.(); } catch (e) {}
-                    done++;
-                    prog.update(done, qty);
-                    await this._sleep(150);
-                }
-                prog.close();
-                this._toast('✅ تم تدوير عملات الدوب', 'success');
-            }
-        } else if (choice === 5) {
-            const hbm = gf.hitBirdModel;
-            const hbc = gf.hitBirdController;
-            if (!hbm?.isVisible?.()) return this._toast('⚠️ حدث هيدرا غير متاح حالياً!', 'warning');
-            const ammo = this._getGiftsNum(hbm.zhaDanId);
-            const refs = this._getGiftsNum(hbm.refreshId);
-            const raw = await this._showInputModal('تدوير حدث هيدرا', `القذائف: ${ammo} | أدوات الاستدعاء: ${refs}\nأضف عدد مرات الاستدعاء:`, [30, 20, 10, 5, 1, refs]);
-            const count = parseInt(raw, 10) || 0;
-            if (count <= 0) return;
-            await hbc?.openHitBirdView?.();
-            await this._sleep(800);
-            const view = hbc?.hitBirdView;
-            if (!view?.isShow?.()) return this._toast('⚠️ يجب فتح واجهة الحدث أولاً!', 'warning');
-            const prog = this._createProgress('حدث هيدرا', 'جاري الاستدعاء...', this._getItemIcon(hbm.zhaDanId));
-            let refDone = 0, giftsTotal = 0;
-            while (!prog.isCancelled()) {
-                const list = hbm.getBarrelList?.() || [];
-                let hitAny = false;
-                for (let pos = 0; pos < list.length; pos++) {
-                    const b = list[pos];
-                    if (b && b.items && !b.hit) {
-                        if (this._getGiftsNum(hbm.zhaDanId) <= 0) { hitAny = false; break; }
-                        hitAny = true;
-                        view.currentBallIsZhadan = true;
-                        const res = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'shoot', pos });
-                        if (res?.status) {
-                            b.hit = 1;
-                            hbm.useGift?.(hbm.zhaDanId, 1);
-                            for (const it of b.items) {
-                                const q = Number(it.qty) || 1;
-                                giftsTotal += q;
-                                hbm.addGiftBoxCount?.(it.id, q);
-                            }
-                            view.updateView?.();
-                            await this._sleep(200);
-                        } else if (res?.msg === 'not enough req') {
-                            hitAny = false; break;
-                        }
-                    }
-                }
-                if (!hitAny) {
-                    if (this._getGiftsNum(hbm.zhaDanId) <= 0 || refDone >= count) break;
-                    const useCrab = hbm.isInUseCrab ? hbm.isInUseCrab() : false;
-                    if (!useCrab && this._getGiftsNum(hbm.refreshId) <= 0) break;
-                    const r = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'refresh', useCrab });
-                    if (r?.status && r?.data?.barrel) {
-                        if (!useCrab) hbm.useGift?.(hbm.refreshId, 1);
-                        hbm.data.barrel = r.data.barrel;
-                        hbm.barrelList = r.data.barrel;
-                        view.updateView?.();
-                        refDone++;
-                        prog.update(refDone, count);
-                    } else break;
-                }
-                await this._sleep(200);
-            }
-            prog.close();
-            this._toast(`🎯 تم إكمال ${refDone} استدعاء | 🎁 كسب ${giftsTotal} هدية`, 'success');
-        } else if (choice === 6) {
-            const hem = gf.happyEliminationModel;
-            const hec = gf.happyEliminationController;
-            if (!hem || hem.endTimeTo === 0 || hem.endTimeTo <= (uw.ServerTime?.timestamp || 0)) {
-                return this._toast('⚠️ حدث التلوين غير متاح حالياً!', 'warning');
-            }
-            await hec?.openMainView?.();
-            await this._sleep(300);
-            const tokenId = hem.eventConf?.tokenId || 0;
-            const cost = hem.fruitGameCost || 1;
-            const avail = this._getGiftsNum(tokenId);
-            const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
-            const raw = await this._showInputModal('حدث التلوين', `النقاط: ${hem.score || 0}\nالحد الأقصى للتدوير: ${maxSpins}\nأضف عدد التدويرات:`, [50, 30, 10, 5, 1, maxSpins]);
-            const spins = Math.min(maxSpins, parseInt(raw, 10) || 0);
-            if (spins <= 0) return;
-            const prog = this._createProgress('حدث التلوين', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0;
-            for (let i = 0; i < spins && !prog.isCancelled(); i++) {
-                let isFree = false;
-                if (hem.free_times > 0) { isFree = true; hem.free_times -= 1; }
-                else { gf.loginModel?.useGift?.(tokenId, cost); }
-                const startRes = await uw.NetUtils.request('Activity/HappyElimination', { action: 'gameStart', luckyNum: hem.luckyNum || 1, free: isFree });
-                if (startRes?.status) {
-                    for (let offset = 1; offset <= 100; offset++) {
-                        uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
-                    }
-                }
-                const overRes = await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
-                if (overRes?.status) hem.score = (hem.score || 0) + (overRes.data?.addScore || 0);
-                done++;
-                prog.update(done, spins);
-                await this._sleep(250);
-            }
-            prog.close();
-            this._toast(`🍁 تم إنهاء ${done} تدويرات | النقاط: ${hem.score || 0}`, 'success');
-        } else if (choice === 9) {
-            const lpm = gf.luckyPlantModel;
-            const lpc = gf.luckyPlantController;
-            if (!lpm || lpm.endTimeTo === 0) return this._showAlertModal('تنبيه', '🚫 حدث بستان التخفيضات غير متاح');
-            const tokenId = lpm.tokenId || 251131;
-            const tokenQty = lpm.tokenQty || 10;
-            const maxSpins = Math.floor(this._getGiftsNum(tokenId) / tokenQty);
-            if (maxSpins <= 0) return this._showAlertModal('تنبيه', `🚫 لا تملك ما يكفي من العملات (الجولة = ${tokenQty})`);
-            const raw = await this._showInputModal('بستان التخفيضات', `المتوفر: ${maxSpins} لفة\nأضف عدد اللفات:`, [50, 30, 10, 5, maxSpins]);
-            const spins = Math.min(maxSpins, parseInt(raw, 10) || 0);
-            if (spins <= 0) return;
-            const prog = this._createProgress('بستان التخفيضات', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0, pts = 0;
-            while (done < spins && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request('Activity/LuckyPlant', { action: 'spin', multi: 0 });
-                done++;
-                prog.update(done, spins);
-                if (res && res.status !== false && res.data) {
-                    const addPts = +(res.data.add || 0);
-                    pts += addPts;
-                    lpm.tureScore = (lpm.tureScore || 0) + addPts;
-                    if (lpm.activeData) lpm.activeData.score = (lpm.activeData.score || 0) + addPts;
-                    gf.loginModel?.useGift?.(tokenId, tokenQty);
-                    const parts = String(res.data.result || '').split(',').filter(Boolean);
-                    for (const p of parts) {
-                        const sd = lpm.spinData?.[Number(p) - 1];
-                        if (sd?.reward && String(sd.reward).includes(':')) {
-                            const [rid, rq] = String(sd.reward).split(':');
-                            gf.loginModel?.addGift?.(+rid, +rq);
-                        }
-                    }
-                }
-                await this._sleep(250);
-            }
-            prog.close();
-            lpm.spinRewardData = null;
-            if (lpc?.luckyPlantView?.spinView) lpc.luckyPlantView.spinView.isPlaying = false;
-            lpc?.updateTokenNum?.(); lpc?.updateSpinScore?.(); lpc?.udpateBP?.();
-            this._toast(`🪙 تم تجميع ${pts} نقطة`, 'success');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 2. 🦖 تبديل أشجار مانحة بحفريات/ذهب
-    // -------------------------------------------------------------------------
-    async _toolDonorTrees() {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-        let treesRaw = [];
-        try {
-            const selfUid = uw.App?.Platform?.snsID?.() || uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid;
-            const res = await uw.NetUtils.loadAmfUrl('load_farm.save_data', {
-                id: selfUid,
-                sceneid: 4
-            });
-            treesRaw = res?.data?.channel5?.treehouse_rich || [];
-        } catch (e) {
-            return this._showAlertModal('تنبيه', '❗ لا تملك بلاد الأمل أو أنك لا تملك مستودع');
-        }
-        if (!Array.isArray(treesRaw) || !treesRaw.length) {
-            return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
-        }
-        const donorSet = treesRaw.filter(t => t?.current_phase == 1);
-        const nobleSet = treesRaw.filter(t => t?.current_phase == 2);
-
-        const mode = await this._showListModal('🦖 تبديل أشجار مانحة', [
-            { add: 'txt', data: `شجر مانح (${donorSet.length}) :: شجر نبيل (${nobleSet.length})` },
-            { add: 1, ico: this._getItemIcon(209062), data: 'تبديل بذهب 81,000' },
-            { add: 2, ico: this._getItemIcon(371736), data: 'تبديل بحفريات 1,200' }
-        ]);
-        if (!mode) return;
-
-        const list = mode === 2 ? nobleSet : donorSet;
-        if (!list.length) return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
-
-        const menu = [{ add: -1, ico: '💸', data: `بيع الكل (${list.length})` }];
-        list.forEach((t, idx) => {
-            const cfg = this._getItemData(t.item_id);
-            menu.push({ add: idx, ico: this._getItemIcon(t.item_id), data: `${idx + 1} ▪ ${cfg?.name || '#' + t.item_id}` });
-        });
-        const pick = await this._showListModal('اختر الشجرة للبيع', menu);
-        if (pick == null) return;
-
-        const targetId = pick === -1 ? 0 : list[pick]?.item_id;
-        for (const t of list) {
-            if (targetId === 0 || t.item_id === targetId) {
-                const sellId = mode === 1 ? 235919 : 200747;
-                if (mode === 1) gf.loginModel?.addTreasure?.(uw.TreasureType?.Coins, 81000);
-                else gf.loginModel?.addTreasure?.(uw.TreasureType?.AncientCoins, 1200);
-                await uw.NetUtils.enqueue('sell_storage_item.save_data', {
-                    id: sellId,
-                    qty: 1,
-                    guid: t.guid,
-                    from_treehouse: true,
-                    cur_sceneid: 4
-                });
-            }
-        }
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast('✅ تم تبديل الأشجار بنجاح', 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 3. 🍷 تركيب (بيوت-تربة-مرشات) + المستودع
-    // -------------------------------------------------------------------------
-    async _toolBuildStorage() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const scene = ad.scene_select;
-        const { topMap, mapXY } = this._getMapLimits();
-        const startMin = scene == 2 ? -topMap : 0;
-
-        const action = await this._showListModal('🍷 تركيب (بيوت-تربة-مرشات) + المستودع', [
-            { add: 11, ico: this._getItemIcon(1422), data: 'مرشات - من الهدايا / من المتجر (5000 ذهب)' },
-            { add: 12, ico: this._getItemIcon(203976), data: 'قصب - من الهدايا (المزرعة المائية)' },
-            { add: 6, ico: this._getItemIcon(30005), data: '+ تخزين في المستودع' },
-            { add: 13, ico: this._getItemIcon(30005), data: '- استخراج من المستودع' },
-            { add: 7, ico: this._getItemIcon(1), data: 'إضافة تربة عادية' },
-            { add: 8, ico: this._getItemIcon(39999), data: 'إضافة تربة مائية' },
-            { add: 9, ico: this._getItemIcon(1), data: 'حذف كل التربة العادية' },
-            { add: 10, ico: this._getItemIcon(39999), data: 'حذف كل التربة المائية' },
-            { add: 1, ico: this._getItemIcon(93), data: 'من المتجر مباشر (بيت زجاجي عادي 25%)' },
-            { add: 2, ico: this._getItemIcon(209736), data: 'من المتجر مباشر (بيت زجاجي مائي 25%)' },
-            { add: 3, ico: this._getItemIcon(93), data: 'من المستودع (بيت زجاجي عادي 25%)' },
-            { add: 4, ico: this._getItemIcon(209736), data: 'من المستودع (بيت زجاجي مائي 25%)' },
-            { add: 5, ico: this._getItemIcon(206590), data: 'من المستودع (بيت زجاجي كبير 40%)' }
-        ]);
-        if (action == null) return;
-
-        let count = 0;
-        if (action === 1 || action === 2 || action === 3 || action === 4 || action === 5) {
-            const cfgMap = {
-                1: { msg: '⚠️ سعر البيت الزجاجي = 15,000 ذهب (عادي 25%)\nيفضل حذف التربة لتجنب الفراغات', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'add_object.save_data', store: false },
-                2: { msg: '⚠️ سعر البيت الزجاجي المائي = 50,000 ذهب (مائي 25%)', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'add_object.save_data', store: false },
-                3: { msg: '⚠️ سحب بيت زجاجي عادي (25%) من المستودع', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'use_storehouse_item.save_data', store: true },
-                4: { msg: '⚠️ سحب بيت زجاجي مائي (25%) من المستودع', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'use_storehouse_item.save_data', store: true },
-                5: { msg: '⚠️ سحب بيت زجاجي كبير (40%) من المستودع', id: 206590, sx: 26, sy: 30, s: startMin, cmd: 'use_storehouse_item.save_data', store: true }
-            }[action];
-            if (!(await this._showConfirmModal('تأكيد التركيب', cfgMap.msg))) return;
-            for (let x = cfgMap.s; x <= mapXY; x += cfgMap.sx) {
-                for (let y = cfgMap.s; y <= mapXY; y += cfgMap.sy) {
-                    const payload = cfgMap.store
-                        ? { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, plants: '[]' }
-                        : { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, is_storage: 0 };
-                    await uw.NetUtils.enqueue(cfgMap.cmd, payload);
-                    count++;
-                }
-            }
-        } else if (action === 7 || action === 8) {
-            const isWater = action === 8;
-            if (!(await this._showConfirmModal('تأكيد', isWater ? '⚠️ سعر تربة مائية 15 ذهب' : '⚠️ سعر تربة عادية 15 ذهب'))) return;
-            const s = isWater ? 0 : startMin;
-            const id = isWater ? 203527 : 1;
-            for (let x = s; x <= mapXY; x += 4) {
-                for (let y = s; y <= mapXY; y += 4) {
-                    await uw.NetUtils.enqueue('plow_soils.save_data', { soils: [{ id, x, y, daily_limit: false }] });
-                    count++;
-                }
-            }
-        } else if (action === 9 || action === 10) {
-            const id = action === 10 ? 203527 : 1;
-            if (!(await this._showConfirmModal('تأكيد الحذف', '⚠️ سيتم حذف كل التربة المحددة!'))) return;
-            for (let x = startMin; x <= mapXY; x += 4) {
-                for (let y = startMin; y <= mapXY; y += 4) {
-                    await uw.NetUtils.enqueue('remove_object.save_data', { unique_id: this._nextUid(), id, x, y, flip: 0 });
-                    count++;
-                }
-            }
-        } else if (action === 6) {
-            const picked = await this._pickMapOrStoreItem('أدخل ID للتخزين في المستودع', 'mps_stor');
-            const itemId = Number(picked?.id || 0);
-            if (!itemId) return;
-            const cfg = this._getItemData(itemId);
-            const mapObjs = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
-            if (!(await this._showConfirmModal('تأكيد التخزين', `تخزين ${cfg?.name || itemId} (${mapObjs.length} متاح) في المستودع؟`))) return;
-            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${mapObjs.length} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, mapObjs.length]);
-            const qty = parseInt(qtyRaw, 10) || 0;
-            for (const o of mapObjs) {
-                if (count >= qty) break;
-                await uw.NetUtils.enqueue(uw.HttpConst?.MOVE_TO_STOREHOUSE || 'move_to_storehouse.save_data', {
-                    id: o.id, x: o.x, y: o.y, flip: o.flip || 0, flipped: o.flipped || 0
-                });
-                count++;
-            }
-        } else if (action === 13) {
-            const picked = await this._pickMapOrStoreItem('أدخل ID للاستخراج من المستودع', 'storg');
-            const itemId = Number(picked?.id || 0);
-            if (!itemId) return;
-            const cfg = this._getItemData(itemId);
-            const sh = uw.GameGridData?.getMOInAllScene?.(30005);
-            const rawAvail = sh?.storehouse_items?.[itemId];
-            const avail = Array.isArray(rawAvail) ? rawAvail.length : Number(rawAvail || 0);
-            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${avail} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, avail]);
-            const qty = Math.min(avail, parseInt(qtyRaw, 10) || 0);
-            if (qty <= 0) return;
-
-            let minCoord = 0;
-            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg?.type)) {
-                const area = await this._showListModal('اختر المنطقة', [
-                    { add: 1, ico: '1 ▪', data: 'منطقة الآلات' },
-                    { add: 2, ico: '2 ▪', data: 'منطقة التربة' }
-                ]);
-                if (area == null) return;
-                minCoord = area === 1 ? -topMap : 0;
-            }
-            const dir = await this._showListModal('اتجاه التركيب', [
-                { add: 1, ico: '1 ▪', data: 'رأسي' },
-                { add: 2, ico: '2 ▪', data: 'أفقي' }
-            ]);
-            if (dir == null) return;
-            if (!(await this._showConfirmModal('تأكيد', `استخراج ${qty} من ${cfg?.name || itemId}؟`))) return;
-
-            const sx = Number(cfg?.size_x || 1), sy = Number(cfg?.size_y || 1);
-            const placed = [];
-            for (let a = minCoord; a <= mapXY && count < qty; a++) {
-                for (let b = minCoord; b <= mapXY && count < qty; b++) {
-                    const x = dir === 2 ? b : a;
-                    const y = dir === 2 ? a : b;
-                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
-                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
-                    await uw.NetUtils.enqueue(uw.HttpConst?.USE_STOREHOUSE_ITEM || 'use_storehouse_item.save_data', {
-                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0
-                    });
-                    placed.push({ x, y, w: sx, h: sy });
-                    count++;
-                }
-            }
-        } else if (action === 11) {
-            let g142 = this._getGiftsNum(142), g1422 = this._getGiftsNum(1422);
-            const soils = (Array.isArray(ad.map) ? ad.map : []).filter(o => {
-                const c = this._getItemData(o?.id);
-                return c && /soil/i.test(c.type || '') && !o.water_pipe;
-            });
-            const src = await this._showListModal('تركيب مرشات', [
-                { add: 'txt', data: `الهدايا: ${g142 + g1422} | تربة بدون مرشات: ${soils.length}` },
-                { add: 1, ico: '1 ▪', data: 'من صندوق الهدايا' },
-                { add: 2, ico: '2 ▪', data: `من المتجر (5000 ذهب للواحدة)` }
-            ]);
-            if (!src) return;
-            for (const s of soils) {
-                if (src === 1) {
-                    let wp = 0;
-                    if (g142 > 0) { g142--; wp = 142; }
-                    else if (g1422 > 0) { g1422--; wp = 1422; }
-                    else break;
-                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: wp, is_gift: 1 });
-                } else {
-                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 1422, is_gift: 0 });
-                }
-                count++;
-            }
-        } else if (action === 12) {
-            if (scene !== 2) return this._showAlertModal('تنبيه', '⚠️ متاح في المزرعة المائية فقط!');
-            let g203976 = this._getGiftsNum(203976);
-            const wSoils = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === 203527 && !o.water_pipe);
-            if (!(await this._showConfirmModal('تركيب قصب', `لديك: ${g203976} قصب | تربة مائية شاغرة: ${wSoils.length}`))) return;
-            for (const s of wSoils) {
-                if (g203976 <= 0) break;
-                g203976--;
-                await uw.NetUtils.enqueue('install_third_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 203976, is_gift: 1, well_sceneid: 2 });
-                count++;
-            }
-        }
-
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast(`✅ تم تنفيذ العملية (${count})`, 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 4. 🌳 حذف و إضافة (ID-أشجار-آلات-مباني-تربة)
-    // -------------------------------------------------------------------------
-    async _toolAddRemoveById() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const mode = await this._showListModal('🌳 حذف و إضافة بالـ ID', [
-            { add: 'txt', data: 'يستخدم بحذر (خصم ذهب أو حذف عناصر) ⚠️' },
-            { add: 1, ico: '1 ▪', data: 'أضف: ID شراء من المتجر (سريع)' },
-            { add: 2, ico: '2 ▪', data: 'حذف: ID حذف من الخريطة (سريع)' },
-            { add: 3, ico: '3 ▪', data: 'أضف: ID شراء من المتجر (بطيء)' },
-            { add: 4, ico: '4 ▪', data: 'حذف: ID حذف من الخريطة (بطيء)' }
-        ]);
-        if (!mode) return;
-
-        const isDelete = mode === 2 || mode === 4;
-        const picked = await this._pickMapOrStoreItem('أدخل المعرف (ID)', isDelete ? 'mps_map' : 'map');
-        const itemId = Number(picked?.id || 0);
-        if (!itemId) return;
-
-        const cfg = this._getItemData(itemId);
-        if (!cfg || !cfg.map_object) return this._showAlertModal('خطأ', 'خطأ: المعرف غير صالح أو لا يمكن وضعه على الخريطة ⚠️');
-
-        const qtyRaw = await this._showInputModal('الكمية', 'أدخل العدد المطلوب:', [200, 100, 50, 30, 20, 10, 5]);
-        const qty = parseInt(qtyRaw, 10) || 0;
-        if (qty <= 0) return;
-
-        const { topMap, mapXY } = this._getMapLimits();
-        const sx = Number(cfg.size_x || 1), sy = Number(cfg.size_y || 1);
-
-        if (!isDelete) {
-            let area = 1;
-            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg.type)) {
-                area = await this._showListModal(`${cfg.name} (${sx}×${sy})`, [
-                    { add: 'txt', data: `السعر للقطعة: ${cfg.price || 0} ذهب` },
-                    { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
-                    { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
-                    { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' }
-                ]);
-                if (!area) return;
-            }
-            const dir = await this._showListModal('اتجاه الإضافة', [
-                { add: 1, ico: '1 ▪', data: 'رأسي' },
-                { add: 2, ico: '2 ▪', data: 'أفقي' }
-            ]);
-            if (!dir) return;
-
-            const totalCost = (cfg.price || 0) * qty;
-            if (!(await this._showConfirmModal('تأكيد الشراء', `⚠️ سيتم خصم ${totalCost} ذهب لشراء ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
-
-            const prog = this._createProgress('شراء و إضافة', cfg.name, this._getItemIcon(itemId));
-            const minC = area <= 2 ? -topMap : 0;
-            const placed = [];
-            let done = 0;
-            const needsWid = Boolean(cfg.wid || (cfg.kind && /workshop|beehouse|circleofanimals|machinehouse|harvestableitemhouse|treehaven/i.test(cfg.kind)));
-
-            for (let a = minC; a <= mapXY && done < qty && !prog.isCancelled(); a++) {
-                for (let b = minC; b <= mapXY && done < qty && !prog.isCancelled(); b++) {
-                    const x = dir === 2 ? b : a;
-                    const y = dir === 2 ? a : b;
-                    if (area === 2 && x >= 0 && y >= 0) continue;
-                    if (area === 3 && (x < 0 || y < 0)) continue;
-                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
-                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
-
-                    const payload = {
-                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0,
-                        is_storage: 0, is_gift: 0, is_circle: 0,
-                        daily_limit: Number(ad.buyTimes || 0) >= Number(ad.buyLimit || 0) + 1,
-                        cur_sceneid: ad.scene_select || 1
-                    };
-                    if (needsWid) {
-                        payload.wid = uw.WidUtil?.ins?.getNewWid?.() || cfg.wid || Math.floor(1000 + Math.random() * 8999);
-                    }
-                    if (mode === 3) await uw.NetUtils.request('add_object.save_data', payload);
-                    else await uw.NetUtils.enqueue('add_object.save_data', payload);
-
-                    placed.push({ x, y, w: sx, h: sy });
-                    done++;
-                    gf.loginModel?.shopBuy?.(cfg, 1);
-                    prog.update(done, qty);
-                    await this._sleep(1);
-                }
-            }
-            prog.close();
-        } else {
-            const sellGain = (cfg.sell_price || cfg.sell_for || 0) * qty;
-            const area = await this._showListModal(`حذف ${cfg.name}`, [
-                { add: 'txt', data: `سعر البيع المتوقع: ${sellGain} ذهب` },
-                { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
-                { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
-                { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' },
-                { add: 4, ico: '4 ▪', data: 'خارج الحدود' }
-            ]);
-            if (!area) return;
-            if (!(await this._showConfirmModal('تأكيد الحذف', `⚠️ سيتم إضافة ${sellGain} ذهب عند حذف ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
-
-            const targets = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
-            const prog = this._createProgress('حذف و إزالة', cfg.name, this._getItemIcon(itemId));
-            let done = 0;
-            for (const o of targets) {
-                if (done >= qty || prog.isCancelled()) break;
-                const x = parseInt(o.x, 10), y = parseInt(o.y, 10);
-                if (area === 2 && x >= 0 && y >= 0) continue;
-                if (area === 3 && (x < 0 || y < 0)) continue;
-                if (area === 4 && !(x > mapXY - sx || y > mapXY - sy || x < -topMap || y < -topMap)) continue;
-                const payload = { unique_id: this._nextUid(), id: itemId, x, y, flip: 0 };
-                if (mode === 4) await uw.NetUtils.request('remove_object.save_data', payload);
-                else await uw.NetUtils.enqueue('remove_object.save_data', payload);
-                done++;
-                prog.update(done, qty);
-                await this._sleep(1);
-            }
-            prog.close();
-        }
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast('✅ تمت العملية بنجاح', 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 5. 🛒 شراء من متجر القسائم (للكميات)
-    // -------------------------------------------------------------------------
-    async _toolCouponShop() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const picked = await this._pickMapOrStoreItem('🛒 شراء من متجر القسائم', 'new_cash');
-        const itemId = Number(picked?.id || 0);
-        if (!itemId) return;
-        const cfg = this._getItemData(itemId);
-        if (!cfg) return this._showAlertModal('خطأ', 'العنصر غير موجود!');
-
-        const p1 = Number(cfg.new_cash1 || 0), p2 = Number(cfg.new_cash2 || 0), p3 = Number(cfg.new_cash3 || 0);
-        const h1 = Number(ad.new_cash1 || 0), h2 = Number(ad.new_cash2 || 0), h3 = Number(ad.new_cash3 || 0);
-
-        const raw = await this._showInputModal('الكمية المطلوبة',
-            `تمتلك: 🟡 ${h1} | 🟣 ${h2} | 🟢 ${h3}\nالاسم: ${cfg.name}\nالسعر: 🟡 ${p1} | 🟣 ${p2} | 🟢 ${p3}`,
-            [50, 20, 10, 5, 1]
-        );
-        if (raw == null) return;
-        const qty = Number(raw);
-        if (!qty || qty <= 0) return this._showAlertModal('خطأ', '⚠️ أدخل كمية صحيحة!');
-
-        if (h1 < p1 * qty || h2 < p2 * qty || h3 < p3 * qty) {
-            return this._showAlertModal('رصيد غير كافٍ', `⚠️ لا تملك قسائم كافية:\nالمطلوب: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`);
-        }
-        if (!(await this._showConfirmModal('تأكيد الشراء', `شراء ${cfg.name} × ${qty}\nالتكلفة: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`))) return;
-
-        const prog = this._createProgress('شراء من متجر القسائم', cfg.name, this._getItemIcon(itemId));
-        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
-            await uw.NetUtils.enqueue(uw.HttpConst?.SHIP_ORDER_SHOP_BUY || 'ship_order_shop_buy.save_data', { id: itemId });
-            await gf.loginModel?.addGift?.(itemId, 1);
-            prog.update(i, qty);
-            await this._sleep(150);
-        }
-        prog.close();
-        this._showAlertModal('تم الشراء', '✅ تم الشراء وإضافة العناصر إلى صندوق الهدايا');
-    }
-
-    // -------------------------------------------------------------------------
-    // 6. 🎁 هدايا الروابط (محدود)
-    // -------------------------------------------------------------------------
-    async _toolLimitedGifts() {
-        const gifts = [
-            { add: 1, id: 9409, name: 'شجرة الشوكولاتة', url: 'https://www.facebook.com/Darryl.adventure/posts/132174229135216' },
-            { add: 2, id: 205004, name: 'شجرة قلب القرفة', ref: 'FP_8hjuw' },
-            { add: 3, id: 20058, name: 'جمل عربي', ref: 'mena2us' },
-            { add: 4, id: 201537, name: 'مثلجات مقلية', ref: 'FP_6dav' },
-            { add: 5, id: 205930, name: 'مادة مغذية للنبات', ref: 'FP_5adv' },
-            { add: 6, id: 203891, name: 'خشب أحمر', ref: 'FP_wrtgqh' },
-            { add: 7, id: 202805, name: 'بيت قزوم', ref: 'ak3iO0' },
-            { add: 8, id: 200487, name: 'مزهرية حجرية', ref: 'FP_kieikdqf1' },
-            { add: 9, id: 202387, name: 'ملابس سباحة', ref: 'FP_wu4f' },
-            { add: 10, id: 40066, name: 'بركة سباحة', ref: 'FP_ab23f' }
-        ];
-        const menu = [{ add: 'txt', data: 'يستخدم لمرة واحدة ⚠️' }];
-        gifts.forEach(g => menu.push({ add: g.add, ico: this._getItemIcon(g.id), data: g.name }));
-        const pick = await this._showListModal('🎁 هدايا الروابط (محدود)', menu);
-        if (!pick) return;
-        const g = gifts.find(x => x.add === pick);
-        if (!g) return;
-        const targetUrl = g.url || `https://farm.centurygames.com/play?gv=us&ref=${g.ref}`;
-        if (typeof GM_openInTab === 'function') GM_openInTab(targetUrl, { active: true });
-        else window.open(targetUrl, '_blank');
-    }
-
-    // -------------------------------------------------------------------------
-    // 7. 🛩️ تكرار تسميد وسقاية
-    // -------------------------------------------------------------------------
-    async _toolRepeatFertilize() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-        const fertHouse = ad.fertilizer_house;
-        if (!Array.isArray(fertHouse)) return this._showAlertModal('تنبيه', '⚠️ آلة السماد غير موجودة في المزرعة!');
-
-        const classify = (cfg) => ({
-            isseed: cfg.kind === 'fertilizer' || cfg.kind === 'plantfertilizer' || cfg.kind === 'reward_fertilizer',
-            istree: cfg.action === 'kettle' || cfg.kind === 'water' || cfg.kind === 'doublefertilizer',
-            iswater: Boolean(cfg.show_water_tag && cfg.water_ranch),
-            isuper: cfg.percent === 1,
-            isdubl: cfg.percent === 0
-        });
-
-        const list = [];
-        fertHouse.forEach(f => {
-            const id = Number(f?.id);
-            const cfg = this._getItemData(id);
-            if (!cfg) return;
-            const cls = classify(cfg);
-            if (!cls.isseed && !cls.istree) return;
-            const pct = cfg.percent || 'x2';
-            const label = pct === 'x2' ? `${cfg.name} (x2)` : `${cfg.name} (${Number(pct) * 100}%)`;
-            const num = Math.max(0, Number(cfg.uses || 0) - (parseInt(f.times_used, 10) || 0));
-            list.push({ id, name: label, gnum: this._getGiftsNum(id), num, percent: pct, action: cfg.action, ...cls });
-        });
-        if (!list.length) return this._showAlertModal('تنبيه', 'لا يوجد سماد في آلة المزرعة');
-
-        const menu = [{ add: 'txt', data: 'اختر السماد (الآلة / الهدايا)' }];
-        list.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${idx} ▪ ${f.name}\nالآلة: ${f.num} / الهدايا: ${f.gnum}` }));
-        const pickIdx = await this._showListModal('🛩️ تكرار تسميد وسقاية', menu);
-        if (pickIdx == null) return;
-        const mainFert = list[pickIdx];
-        if (!mainFert) return;
-
-        const src = await this._showListModal('مصدر السماد', [
-            { add: 2, ico: this._getItemIcon(203138), data: `آلة المزرعة (${mainFert.num})` },
-            { add: 1, ico: this._getItemIcon(29999), data: `صندوق الهدايا (${mainFert.gnum})` }
-        ]);
-        if (!src) return;
-        if (src === 1 && mainFert.gnum <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في صندوق الهدايا!');
-        if (src === 1 && mainFert.gnum > 9999) return this._showAlertModal('تنبيه', '⚠️ رصيد الهدايا يتجاوز 9999! شغّل أداة نقل السماد أولاً.');
-        if (src === 2 && mainFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في آلة السماد!');
-
-        let helperFert = mainFert, isSuper = mainFert.isuper;
-        let helperEntry = null;
-        if (mainFert.isdubl) {
-            const superOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && f.isuper);
-            const normOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && !f.isuper && !f.isdubl);
-            const hPick = await this._showListModal('حدد السماد المساعد (للمضاعفة)', [
-                { add: 1, ico: this._getItemIcon(superOpt?.id || 10003), data: `سماد خارق ← ${superOpt?.num || 0}` },
-                { add: 2, ico: this._getItemIcon(normOpt?.id || 10000), data: `سماد عادي ← ${normOpt?.num || 0}` }
-            ]);
-            if (!hPick) return;
-            helperFert = hPick === 1 ? superOpt : normOpt;
-            isSuper = hPick === 1;
-            if (!helperFert || helperFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد المساعد غير متوفر في آلة السماد!');
-            helperEntry = fertHouse.find(x => Number(x.id) === helperFert.id) || null;
-        }
-
-        const cellMode = mainFert.isseed
-            ? (mainFert.iswater ? 'mps_wsee' : 'mps_see')
-            : (mainFert.iswater ? 'mps_wtree' : 'mps_tre');
-        const cell = await this._pickMapOrStoreItem('حدد الخلية المستهدفة من المزرعة', cellMode);
-        if (!cell?.id) return;
-
-        const cellCfg = this._getItemData(cell.id);
-        if (!cellCfg) return this._showAlertModal('تنبيه', '⚠️ رقم العنصر غير معروف!');
-        if (cellCfg.water_ranch && !mainFert.iswater) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المزرعة المائية!');
-        if (cellCfg.type === 'trees' && !mainFert.istree) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد الأشجار!');
-        if (cellCfg.type === 'seeds' && !mainFert.isseed) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المحاصيل!');
-        if (cellCfg.type !== 'trees' && cellCfg.type !== 'seeds') {
-            return this._showAlertModal('تنبيه', '⚠️ العنصر المحدد ليس بذرة أو شجرة صالحة!');
-        }
-
-        if (cell.x == null || cell.y == null) {
-            const map = Array.isArray(ad.map) ? ad.map : [];
-            if (cellCfg.type === 'seeds') {
-                const isWaterCell = Boolean(cellCfg.water_exp || cellCfg.water_ranch);
-                const soilId = isWaterCell ? 203527 : 1;
-                const soilObj = map.find(o => Number(o?.id) === soilId)
-                    || map.find(o => {
-                        const c = this._getItemData(o?.id);
-                        return c && /soil/i.test(c.type || '') && (isWaterCell ? Boolean(c.water_ranch) : !c.water_ranch);
-                    });
-                if (!soilObj) return this._showAlertModal('تنبيه', '⚠️ لا توجد تربة فارغة متاحة في المزرعة!');
-                const soilCfg = this._getItemData(soilObj.id);
-                cell.x = Number(soilObj.x);
-                cell.y = Number(soilObj.y);
-                cell.superSoil = Boolean(soilObj.superSoil || soilCfg?.superSoil);
-            } else {
-                const treeObj = map.find(o => Number(o?.id) === Number(cell.id));
-                if (!treeObj) return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على هذه الشجرة في المزرعة!');
-                cell.x = Number(treeObj.x);
-                cell.y = Number(treeObj.y);
-                cell.superSoil = Boolean(treeObj.superSoil || cellCfg.superSoil);
-            }
-        }
-
-        const soilMult = cell.superSoil ? 5 : 1;
-        const dblMult = mainFert.isdubl ? 2 : 1;
-        const mainCost = mainFert.isdubl ? soilMult : soilMult * (isSuper ? 1 : 4);
-        const helperCost = mainFert.isdubl ? soilMult * (isSuper ? 1 : 4) : 0;
-        const initialMainNum = Number(mainFert.num);
-
-        const repRaw = await this._showInputModal('عدد التكرار',
-            `السماد: ${mainFert.name}\nالخلية: ${cellCfg.name} (X:${cell.x}, Y:${cell.y})\nحجم الخلية: ${soilMult * dblMult}`,
-            [100, 70, 50, 30, 20, 10]
-        );
-        const loops = parseInt(repRaw, 10) || 0;
-        if (loops <= 0) return;
-
-        const coins = Number(ad.coins || 0);
-        const seedTotalCost = mainFert.isseed ? (cellCfg.price || 0) * soilMult * loops : 0;
-        if (mainFert.isseed && seedTotalCost > coins) {
-            return this._showAlertModal('رصيد غير كافٍ', `⚠️ رصيدك (${coins}) غير كافٍ لتكلفة البذور (${seedTotalCost})`);
-        }
-        if (!(await this._showConfirmModal('تأكيد التشغيل', `بدء ${loops} دورة على ${cellCfg.name}؟\nالإنتاج المتوقع: ${soilMult * dblMult * loops}`))) return;
-
-        const prog = this._createProgress('تكرار تسميد وسقاية', `${mainFert.name} × ${cellCfg.name}`, this._getItemIcon(cell.id));
-        const ghInfo = { greenhouse_id: 100249, greenhouse_x: cell.x, greenhouse_y: cell.y };
-        let houseEntry = fertHouse.find(x => Number(x.id) === mainFert.id);
-        const mainCfg = this._getItemData(mainFert.id);
-        let houseAvail = houseEntry ? Number(mainCfg?.uses || 0) - (parseInt(houseEntry.times_used, 10) || 0) : 0;
-        let doneLoops = 0;
-
-        for (let i = 1; i <= loops && !prog.isCancelled(); i++) {
-            prog.update(i, loops);
-            if (src === 1 && mainFert.gnum + houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الهدايا!', 'warning'); break; }
-            if (src === 2 && houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الآلة!', 'warning'); break; }
-            if (mainFert.isdubl && helperFert.num < helperCost) { this._toast('⚠️ نفد السماد المساعد!', 'warning'); break; }
-
-            if (src === 1 && houseAvail < mainCost) {
-                const moveQty = Math.min(9999 - houseAvail, mainFert.gnum);
-                if (moveQty >= mainCost) {
-                    await gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(mainFert.id, moveQty);
-                    gf.loginModel?.useGift?.(mainFert.id, moveQty);
-                    try {
-                        uw.App?.Controller?.applyFunc?.(uw.AppConst?.GiftBox, uw.ViewConst?.UPDATE_GIFT_BOX_VIEW, gf.loginModel?.giftBoxModel);
-                        gf.fertilizerMergeController?.fertilizerMergeModel?.setDataByAddInfo?.(mainFert.id, moveQty);
-                    } catch (e) {}
-                    mainFert.gnum -= moveQty;
-                    mainFert.num += moveQty;
-                    houseAvail += moveQty;
-                    houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
-                    if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) - moveQty);
-                }
-            }
-
-            if (mainFert.isseed) {
-                const stepCost = (cellCfg.price || 0) * soilMult;
-                if (stepCost > Number(ad.coins || 0)) {
-                    this._toast('⚠️ نفدت العملات الذهبية!', 'warning');
-                    break;
-                }
-                gf.loginModel?.shopBuy?.(cellCfg, soilMult);
-                uw.NetUtils.enqueue('add_plant.save_data', {
-                    unique_id: this._nextUid(),
-                    plant_id: cell.id,
-                    soil_x: cell.x,
-                    soil_y: cell.y,
-                    isOnSuperSoil: false,
-                    qty: soilMult,
-                    ...ghInfo
-                });
-            }
-
-            const proxy = gf.loginController?.loginProxy;
-            if (mainFert.isdubl && mainFert.isseed) proxy?.fertilizerDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            if (mainFert.isseed) {
-                const reps = isSuper ? 1 : 4;
-                for (let r = 0; r < reps; r++) proxy?.fertilizer?.({ id: helperFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            }
-            if (mainFert.isdubl && mainFert.istree) proxy?.waterTreeDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            if (mainFert.istree) {
-                const reps = isSuper ? 1 : 4;
-                for (let r = 0; r < reps; r++) proxy?.waterTree?.({ id: helperFert.id, uses_left: initialMainNum }, { map_unique_id: cell.id, id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            }
-
-            houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
-            if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) + mainCost);
-            mainFert.num -= mainCost;
-            houseAvail -= mainCost;
-            if (mainFert.isdubl && helperFert) {
-                helperFert.num -= helperCost;
-                helperEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === helperFert.id) || helperEntry;
-                if (helperEntry) helperEntry.times_used = String((parseInt(helperEntry.times_used, 10) || 0) + helperCost);
-            }
-
-            const outQty = soilMult * dblMult;
-            if (!mainFert.iswater) gf.loginModel?.addStorage?.(cellCfg.product, outQty);
-            else gf.loginModel?.addStorageOrDryMachine?.(cellCfg.product, outQty, uw.dry?.TipsType?.BarnNewGoods);
-            gf.loginModel?.addTreasure?.(uw.TreasureType?.Exp, outQty);
-
-            const collectPayload = mainFert.isseed
-                ? { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, isOnSuperSoil: Boolean(cell.superSoil), automatic: false, flip: 0, ...ghInfo }
-                : { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, tree_product: cellCfg.product, automatic: false, flip: 0, startTime_log: Date.now(), ...ghInfo };
-            uw.NetUtils.enqueue('collect_product.save_data', collectPayload);
-
-            doneLoops = i;
-            await this._sleep(10);
-
-            if (houseEntry && String(houseEntry.times_used) === '9999') {
-                this._toast('⚠️ وصل السماد للحد الأقصى (9999)!', 'warning');
-                break;
-            }
-            if (mainFert.isdubl && helperEntry && String(helperEntry.times_used) === '9999') {
-                this._toast('⚠️ وصل السماد المساعد للحد الأقصى (9999)!', 'warning');
-                break;
-            }
-        }
-        const wasCancelled = prog.isCancelled();
-        prog.close();
-        await this._flushNet();
-        const totalOut = doneLoops * soilMult * dblMult;
-        if (wasCancelled) {
-            this._toast(`⏹️ تم الإيقاف — تم تنفيذ ${doneLoops}/${loops} دورة (+${totalOut} ${cellCfg.name})`, 'warning');
-        } else {
-            this._toast(`✅ انتهت عملية التسميد والسقاية (${doneLoops} دورة / +${totalOut} ${cellCfg.name})`, 'success');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 8. 🎰 تغيير منتجات الالات
-    // -------------------------------------------------------------------------
-    async _toolMachineProducts() {
-        const uw = this._uw;
-        const ad = this._appData;
-        if (!uw.NetUtils || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const picked = await this._pickMapOrStoreItem('🎰 حدد آلة لتغيير المنتج', 'mps_gear');
-        const machineId = Number(picked?.id || 0);
-        if (!machineId) return;
-
-        const cfg = this._getItemData(machineId);
-        const prods = Array.isArray(cfg?.product) ? cfg.product : [];
-        if (!prods.length) return this._showAlertModal('تنبيه', '⚠️ هذه الآلة لا تحتوي على منتجات!');
-
-        const menu = [{ add: 'txt', data: `اختر منتج لآلة ${cfg.name}` }];
-        prods.forEach((pid, idx) => {
-            const pCfg = this._getItemData(pid);
-            menu.push({ add: pid, ico: this._getItemIcon(pid), data: `${idx + 1} ▪ ${pCfg?.name || '#' + pid}` });
-        });
-        const prodId = await this._showListModal('اختر المنتج الجديد', menu);
-        if (prodId == null) return;
-        const prodIdx = prods.indexOf(prodId);
-        if (prodIdx === -1) return;
-
-        const machines = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === machineId);
-        const rawQty = await this._showInputModal('عدد الآلات', `الآلات المتاحة: ${machines.length}\nأدخل العدد المطلوب (أو 999 للكل):`, [999, machines.length]);
-        if (rawQty == null) return;
-        const limit = parseInt(rawQty, 10) || 0;
-
-        let changed = 0;
-        for (let i = 0; i < machines.length; i++) {
-            if (limit > 0 && i >= limit) break;
-            const m = machines[i];
-            uw.NetUtils.enqueue(uw.HttpConst?.SAVE_MATERIAL || 'save_material.save_data', {
-                id: m.id, x: m.x, y: m.y, flip: m.flipped || 0, material: prodIdx
-            });
-            changed++;
-        }
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast(`✅ تم تغيير منتج ${changed} آلة`, 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 9. 🏆 فتح التقويم الحصري
-    // -------------------------------------------------------------------------
-    async _toolExclusiveCalendar() {
-        const gf = this._gf;
-        const uw = this._uw;
-        try {
-            if (!gf?.webOfficialEntranceController || !uw.WebOfficialEntranceConst?.OPEN_SIGN) {
-                return this._showAlertModal('تنبيه', '⚠️ متاحة على نسخة الويب فقط 🛑');
-            }
-            await gf.webOfficialEntranceController.applyFunc(uw.WebOfficialEntranceConst.OPEN_SIGN);
-        } catch (e) {
-            this._showAlertModal('تنبيه', '⚠️ تعذر فتح التقويم الحصري حالياً');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 10. ⛽ تبديل بنقاط تشغيل (بنزين الي نقاط)
-    // -------------------------------------------------------------------------
-    async _toolGasToTimePoints() {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const pick = await this._showListModal('⛽ تبديل بنزين إلى نقاط تشغيل', [
-            { add: 'txt', data: 'حدد الباقة المطلوبة' },
-            { add: 1, ico: this._getItemIcon(100254), data: '⚙️ 60 نقطة تشغيل ✕ ⛽ 1 بنزين' },
-            { add: 2, ico: this._getItemIcon(203233), data: '⚙️ 330 نقطة تشغيل ✕ ⛽ 5 بنزين' },
-            { add: 3, ico: this._getItemIcon(200508), data: '⚙️ 700 نقطة تشغيل ✕ ⛽ 10 بنزين' }
-        ]);
-        if (!pick) return;
-
-        const map = {
-            1: { id: 300051, pts: 60, gas: 1 },
-            2: { id: 300052, pts: 330, gas: 5 },
-            3: { id: 300053, pts: 700, gas: 10 }
-        }[pick];
-        if (!map) return;
-
-        const raw = await this._showInputModal('العدد المطلوب', `النقاط: ${map.pts} | خصم بنزين: ${map.gas}\nأضف العدد المطلوب:`, [20, 10, 5, 3, 1]);
-        const qty = parseInt(raw, 10) || 0;
-        if (qty <= 0) return;
-
-        if (!(await this._showConfirmModal('تأكيد التبديل', `⛽ خصم ${map.gas * qty} بنزين\nمقابل ${map.pts * qty} نقطة تشغيل ⚙️\nمتابعة؟`))) return;
-
-        const cfg = this._getItemData(map.id) || { gas: map.gas, time_points: map.pts };
-        const prog = this._createProgress('تبديل بنزين إلى نقاط', `${map.pts} نقطة × ${qty}`, this._getItemIcon(100254));
-        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
-            if (gf.loginModel?.treasureIsMeet?.(uw.TreasureType?.Gasoline, cfg.gas)) {
-                gf.loginModel.costTreasure?.(uw.TreasureType?.Gasoline, cfg.gas);
-                gf.loginModel.addTreasure?.(uw.TreasureType?.TimePoints, cfg.time_points);
-                uw.NetUtils.enqueue(uw.HttpConst?.ITEM_EXCHANGE_ITEM || 'item_exchange_item.save_data', { id: map.id });
-            } else {
-                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst?.Cropinator, uw.CropinatorConst?.OPEN_GASOLINE_INSUFFICIENT);
-                this._toast('⚠️ نفد رصيد البنزين!', 'warning');
-                break;
-            }
-            prog.update(i, qty);
-            await this._sleep(350);
-        }
-        prog.close();
-        this._toast('✅ تم تبديل النقاط بنجاح', 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 11. 🎀 نقل سماد إلى المخزن أو الأرض
-    // -------------------------------------------------------------------------
-    async _toolTransferFertilizer() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-        if (ad.scene_select === 2) return this._showAlertModal('تنبيه', '⚠️ غير متاح في المزرعة المائية!');
-
-        const fertHouse = Array.isArray(ad.fertilizer_house) ? ad.fertilizer_house : [];
-        const gifts = ad.gifts || {};
-        const ids = new Set();
-        for (const gid in gifts) {
-            const c = this._getItemData(gid);
-            if (c && c.type === 'special_events' && c.map_object === true && c.percent !== null) ids.add(Number(gid));
-        }
-        fertHouse.forEach(f => ids.add(Number(f.id)));
-
-        const ferts = [];
-        ids.forEach(id => {
-            const c = this._getItemData(id);
-            if (!c) return;
-            const gnum = this._getGiftsNum(id);
-            const entry = fertHouse.find(x => Number(x.id) === id);
-            let num = 0;
-            if (entry) {
-                let tu = parseInt(entry.times_used, 10);
-                if (isNaN(tu) || tu < 0 || tu > 9999) tu = Number(c.uses || 0);
-                num = Math.max(0, 9999 - tu);
-            }
-            ferts.push({ id, name: c.name, gnum, num, uses: Number(c.uses || 25) });
-        });
-        if (!ferts.length) return this._showAlertModal('تنبيه', '⚠️ لا يوجد سماد في الآلة أو الهدايا!');
-
-        const menu = [
-            { add: 'txt', data: 'العدد: الهدايا / آلة المزرعة' },
-            { add: 'all', ico: '📦', data: 'نقل الكل' }
-        ];
-        ferts.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${f.name}\nهدايا: ${f.gnum} | آلة: ${f.num}` }));
-        const pick = await this._showListModal('🎀 نقل سماد إلى المخزن أو الأرض', menu);
-        if (pick == null) return;
-
-        const dest = await this._showListModal('وجهة النقل', [
-            { add: 1, ico: this._getItemIcon(203138), data: 'نقل إلى آلة المزرعة' },
-            { add: 2, ico: this._getItemIcon(30000), data: 'نقل ونشر على الأرض مباشرة' }
-        ]);
-        if (!dest) return;
-
-        const targets = (pick === 'all' ? ferts.filter(f => f.gnum > 0) : [ferts[pick]]).filter(Boolean);
-        if (!targets.length || targets.every(t => t.gnum <= 0)) return this._showAlertModal('تنبيه', '⚠️ صندوق الهدايا فارغ!');
-
-        const qtyRaw = pick === 'all' ? 9999 : await this._showInputModal('الكمية', 'الكمية المراد نقلها:', [9999, 1000, 500, 100, 50]);
-        const qtyReq = parseInt(qtyRaw, 10) || 0;
-        if (qtyReq <= 0) return;
-
-        let dir = 1;
-        if (dest === 2) {
-            dir = await this._showListModal('اتجاه النشر على الأرض', [
-                { add: 1, ico: '1 ▪', data: 'أفقي ====' },
-                { add: 2, ico: '2 ▪', data: 'رأسي ||||' }
-            ]);
-            if (!dir) return;
-        }
-        if (!(await this._showConfirmModal('تأكيد', dest === 1 ? 'تأكيد نقل السماد إلى آلة المزرعة؟' : 'تأكيد نشر السماد على الأرض؟'))) return;
-
-        const { mapXY } = this._getMapLimits();
-        const prog = this._createProgress('نقل السماد', dest === 1 ? 'نقل للآلة...' : 'نشر على الأرض...', this._getItemIcon(targets[0].id));
-        let idx = 0;
-
-        for (const f of targets) {
-            if (prog.isCancelled()) break;
-            idx++;
-            prog.update(idx, targets.length, f.name);
-            const perUnit = f.uses === 9999 ? 1 : f.uses;
-
-            if (dest === 1) {
-                const availSpace = Math.max(0, 9999 - f.num);
-                const maxUnits = Math.floor(availSpace / perUnit);
-                const toMove = Math.min(qtyReq, f.gnum, maxUnits);
-                if (toMove > 0) {
-                    if (f.uses === 9999 && f.gnum > 9999) {
-                        for (let x = 0; x <= mapXY; x++) {
-                            let placed = false;
-                            for (let y = 0; y <= mapXY; y++) {
-                                if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
-                                await uw.NetUtils.request('add_object.save_data', {
-                                    unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: toMove
-                                });
-                                await uw.NetUtils.request('move_to_fertilizer_house.save_data', { id: f.id, x, y, flip: 0, flipped: 0 });
-                                gf.loginModel?.useGift?.(f.id, toMove);
-                                placed = true; break;
-                            }
-                            if (placed) break;
-                        }
-                    } else {
-                        gf.loginModel?.useGift?.(f.id, toMove);
-                        gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(f.id, toMove);
-                    }
-                    const addUses = toMove * perUnit;
-                    if (gf.fertilizerMergeController?.fertilizerMergeModel) {
-                        gf.fertilizerMergeController.fertilizerMergeModel.setDataByAddInfo?.(f.id, addUses);
-                    }
-                    await this._sleep(350);
-                }
-            } else {
-                const toPlace = Math.min(qtyReq, f.gnum);
-                let rem = toPlace;
-                for (let a = 0; a <= mapXY && rem > 0; a++) {
-                    for (let b = 0; b <= mapXY && rem > 0; b++) {
-                        const x = dir === 1 ? b : a;
-                        const y = dir === 1 ? a : b;
-                        if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
-                        const q = f.uses === 9999 ? rem : 1;
-                        await uw.NetUtils.request('add_object.save_data', {
-                            unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: q
-                        });
-                        gf.loginModel?.useGift?.(f.id, q);
-                        rem -= q;
-                    }
-                }
-            }
-        }
-        prog.close();
-        this._toast(dest === 1 ? '✅ تم نقل السماد للآلة' : '✅ تم نشر السماد على الأرض', 'success');
-    }
-};
-
-SF.proExtraTools = new SF.ProExtraToolsModule();
-SF.modules.register(SF.proExtraTools);
-
 // --- File: src/features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -37075,6 +34227,1876 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 };
 
 SF.modules.register(new SF.ProductionSchedulerModule());
+
+// --- File: src/features/ProExtraToolsModule.js ---
+// --- File: features/ProExtraToolsModule.js ---
+window.SF = window.SF || {};
+
+SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
+    constructor() {
+        super('pro_extra_tools', 'أدوات برو المتقدمة', '🧰');
+        this.skipMenuTab = true;
+        this._uniqueSeq = Date.now() % 100000000;
+        this._progressCancel = false;
+        this._ensureModalStyles();
+    }
+
+    get _uw() {
+        return (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
+    }
+
+    get _gf() {
+        try { return this._uw.GF || null; } catch (e) { return null; }
+    }
+
+    get _appData() {
+        try { return this._gf?.loginModel?.AppData || null; } catch (e) { return null; }
+    }
+
+    _nextUid() {
+        return ++this._uniqueSeq;
+    }
+
+    _sleep(ms) {
+        return new Promise(r => setTimeout(r, ms));
+    }
+
+    _esc(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    _getItemData(id) {
+        try {
+            return this._uw.Config?.Store_GetItemData?.(Number(id)) || null;
+        } catch (e) { return null; }
+    }
+
+    _getItemIcon(id) {
+        try {
+            const cfg = this._getItemData(id);
+            if (!cfg?.url) return '';
+            const resUrl = String(this._gf?.resUrl || '');
+            const host = /akamaized|cloudfront/i.test(resUrl) ? 'ffh5.akamaized.net' : 'farm-cdn-cf-two.centurygame.com';
+            return `https://${host}/static/v3/resource/assets/Module/images_75/${cfg.url}.webp`;
+        } catch (e) { return ''; }
+    }
+
+    _getGiftsNum(id) {
+        try {
+            const lm = this._gf?.loginModel;
+            if (!lm) return 0;
+            if (typeof lm.getGiftsNumById === 'function') return Number(lm.getGiftsNumById(Number(id)) || 0);
+            if (typeof lm.get_gifts_num_by_id === 'function') return Number(lm.get_gifts_num_by_id(Number(id)) || 0);
+            return Number(lm.AppData?.gifts?.[id] || 0);
+        } catch (e) { return 0; }
+    }
+
+    _getMapLimits() {
+        try {
+            const ad = this._appData;
+            const topMap = Number(ad?.top_map_size || 0);
+            const mapXY = Math.max(Number(ad?.size_x || 0), Number(ad?.size_y || 0), 38);
+            return { topMap, mapXY };
+        } catch (e) {
+            return { topMap: 0, mapXY: 38 };
+        }
+    }
+
+    _canPlaceOnMap(x, y, sx, sy) {
+        try {
+            const ad = this._appData;
+            if (!ad) return false;
+            const top = ad.top_map_size ? -Number(ad.top_map_size) : 0;
+            if (x < top || x + sx > Number(ad.size_x || 0) || y < top || y + sy > Number(ad.size_y || 0)) return false;
+            const map = Array.isArray(ad.map) ? ad.map : [];
+            for (const obj of map) {
+                const cfg = this._getItemData(obj?.id);
+                if (!cfg) continue;
+                const ox = parseInt(obj.x, 10), oy = parseInt(obj.y, 10);
+                const ow = Number(cfg.size_x || 1), oh = Number(cfg.size_y || 1);
+                if (x < ox + ow && x + sx > ox && y < oy + oh && y + sy > oy) return false;
+            }
+            return true;
+        } catch (e) { return false; }
+    }
+
+    async _flushNet() {
+        try {
+            const nu = this._uw.NetUtils;
+            const nm = nu?.netManager;
+            if (!nm) return true;
+            if (nm.curBatch?.cmdLen === 0 && (!nm._batchList || nm._batchList.length === 0)) return true;
+            const batch = nm.curBatch;
+            if (typeof nu.flush === 'function') nu.flush(() => {});
+            for (let i = 0; i < 100; i++) {
+                if (batch?.state === 3) return true;
+                if (batch?.state === 4) return false;
+                await this._sleep(50);
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    async _reloadFarm(sceneId = null) {
+        try {
+            const gf = this._gf;
+            const curScene = gf?.loginModel?.AppData?.scene_select;
+            const targetScene = sceneId == null ? curScene : sceneId;
+            const selfUid = this._uw.App?.Platform?.snsID?.() || this._uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || this._uw.flashVars?.uid;
+            await this._flushNet();
+            if (selfUid && gf?.loginController?.loginProxy?.send && this._uw.HttpConst?.LOAD_FARM) {
+                if (gf.loginModel && gf.loginModel.atMyHom === false) {
+                    gf.loginModel.farmOtherData = null;
+                    if (gf.friendsController?.model) gf.friendsController.model.friendHomeUser = null;
+                }
+                await gf.loginController.loginProxy.send(this._uw.HttpConst.LOAD_FARM, {
+                    id: selfUid,
+                    sceneid: targetScene
+                });
+            }
+            await this._sleep(350);
+        } catch (e) {}
+    }
+
+    _toast(msg, type = 'info', duration = 3500) {
+        try {
+            let box = document.getElementById('sf-pet-toast-box');
+            if (!box && document.body) {
+                box = document.createElement('div');
+                box.id = 'sf-pet-toast-box';
+                box.style.cssText = 'position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;flex-direction:column;gap:6px;pointer-events:none;direction:rtl;font-family:Segoe UI,Tahoma,sans-serif;';
+                document.body.appendChild(box);
+            }
+            if (!box) return;
+            const colors = {
+                success: 'rgba(22, 101, 52, 0.94)',
+                warning: 'rgba(154, 52, 18, 0.94)',
+                error: 'rgba(153, 27, 27, 0.94)',
+                info: 'rgba(15, 23, 42, 0.94)'
+            };
+            const pill = document.createElement('div');
+            pill.textContent = String(msg || '');
+            pill.style.cssText = `background:${colors[type] || colors.info};color:#f8fafc;padding:9px 18px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid rgba(56,189,248,0.4);box-shadow:0 8px 24px rgba(2,6,23,0.6);white-space:pre-wrap;text-align:center;transition:opacity 0.25s;`;
+            box.appendChild(pill);
+            setTimeout(() => {
+                pill.style.opacity = '0';
+                setTimeout(() => pill.remove(), 260);
+            }, Math.max(1200, duration));
+        } catch (e) {}
+    }
+
+    _ensureModalStyles() {
+        if (document.getElementById('sf-pet-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-pet-styles';
+        style.textContent = `
+            .sf-pet-overlay {
+                position: fixed; inset: 0; z-index: 2147483647;
+                background: rgba(15, 20, 28, 0.94);
+                display: flex; align-items: center; justify-content: center;
+                padding: 14px; direction: rtl;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            }
+            .sf-pet-modal {
+                width: min(470px, 95vw); max-height: 84vh;
+                display: flex; flex-direction: column; overflow: hidden;
+                background: rgba(15, 20, 28, 0.98);
+                border: 1px solid rgba(56, 189, 248, 0.35);
+                border-radius: 14px; color: #f1f5f9;
+                box-shadow: 0 24px 60px rgba(2, 6, 23, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+                animation: sf-menuIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+            .sf-pet-head {
+                display: flex; align-items: center; justify-content: space-between; gap: 10px;
+                padding: 12px 15px;
+                background: linear-gradient(180deg, rgba(14, 165, 233, 0.16), rgba(15, 23, 42, 0.35));
+                border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+            }
+            .sf-pet-title { font-size: 14.5px; font-weight: 700; color: #7dd3fc; }
+            .sf-pet-close {
+                background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.5);
+                color: #fca5a5; border-radius: 8px; padding: 3px 10px;
+                cursor: pointer; font-weight: 700; font-size: 12px; font-family: inherit;
+            }
+            .sf-pet-close:hover { background: #ef4444; color: #fff; }
+            .sf-pet-body {
+                padding: 14px 15px; overflow-y: auto;
+                display: flex; flex-direction: column; gap: 10px;
+                font-size: 13px; line-height: 1.55;
+            }
+            .sf-pet-body::-webkit-scrollbar { width: 6px; }
+            .sf-pet-body::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
+            .sf-pet-msg {
+                white-space: pre-wrap; color: #e2e8f0;
+                background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(148, 163, 184, 0.16);
+                padding: 10px 12px; border-radius: 10px; font-size: 12.5px;
+            }
+            .sf-pet-list { display: flex; flex-direction: column; gap: 6px; }
+            .sf-pet-item {
+                display: flex; align-items: center; gap: 10px; width: 100%;
+                background: rgba(30, 41, 59, 0.72); border: 1px solid rgba(148, 163, 184, 0.18);
+                color: #e2e8f0; padding: 9px 11px; border-radius: 10px;
+                cursor: pointer; text-align: right; font-family: inherit; font-size: 12.5px; font-weight: 600;
+                transition: background 0.16s, border-color 0.16s, transform 0.12s;
+            }
+            .sf-pet-item:hover {
+                background: rgba(51, 65, 85, 0.9); border-color: rgba(56, 189, 248, 0.55);
+                color: #fff; transform: translateY(-1px);
+            }
+            .sf-pet-item img { width: 26px; height: 26px; object-fit: contain; border-radius: 6px; flex-shrink: 0; }
+            .sf-pet-item-txt { flex: 1; white-space: pre-wrap; }
+            .sf-pet-note {
+                text-align: center; font-size: 12px; font-weight: 700; color: #fde047;
+                padding: 5px 8px; border-radius: 8px; background: rgba(234, 179, 8, 0.12);
+                border: 1px solid rgba(234, 179, 8, 0.25);
+            }
+            .sf-pet-input {
+                width: 100%; box-sizing: border-box; padding: 9px 12px;
+                background: rgba(15, 23, 42, 0.9); color: #f8fafc;
+                border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 9px;
+                font-family: inherit; font-size: 13px; outline: none;
+            }
+            .sf-pet-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
+            .sf-pet-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+            .sf-pet-chip {
+                background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.25);
+                color: #7dd3fc; padding: 5px 10px; border-radius: 999px;
+                cursor: pointer; font-size: 11.5px; font-weight: 700; font-family: inherit;
+            }
+            .sf-pet-chip:hover { background: rgba(14, 165, 233, 0.25); border-color: #38bdf8; color: #fff; }
+            .sf-pet-foot {
+                display: flex; justify-content: flex-end; gap: 8px;
+                padding: 10px 15px; border-top: 1px solid rgba(148, 163, 184, 0.16);
+                background: rgba(15, 23, 42, 0.6);
+            }
+            .sf-pet-btn {
+                padding: 7px 16px; border-radius: 9px; cursor: pointer;
+                font-family: inherit; font-size: 12.5px; font-weight: 700;
+                border: 1px solid rgba(148, 163, 184, 0.3);
+                background: rgba(30, 41, 59, 0.9); color: #e2e8f0;
+            }
+            .sf-pet-btn:hover { background: rgba(51, 65, 85, 0.95); }
+            .sf-pet-btn-primary {
+                background: linear-gradient(135deg, #0284c7, #2563eb);
+                border-color: rgba(125, 211, 252, 0.55); color: #fff;
+            }
+            .sf-pet-btn-danger {
+                background: linear-gradient(135deg, #dc2626, #991b1b);
+                border-color: rgba(252, 165, 165, 0.45); color: #fff;
+            }
+            .sf-pet-bar-bg { width: 100%; height: 10px; border-radius: 999px; background: rgba(30, 41, 59, 0.9); overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.2); }
+            .sf-pet-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #22c55e); transition: width 0.15s; }
+        `;
+        document.head.appendChild(style);
+    }
+
+    _showListModal(title, items) {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body"><div class="sf-pet-list"></div></div>
+                </div>
+            `;
+            const listEl = overlay.querySelector('.sf-pet-list');
+            const finish = (val) => { overlay.remove(); resolve(val); };
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
+            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
+
+            (items || []).forEach((it) => {
+                if (!it) return;
+                if (it.add === 'txt') {
+                    const txt = String(it.data || '').trim();
+                    if (!txt) return;
+                    const note = document.createElement('div');
+                    note.className = 'sf-pet-note';
+                    note.textContent = txt;
+                    listEl.appendChild(note);
+                    return;
+                }
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'sf-pet-item';
+                if (it.ico && /^https?:\/\//.test(it.ico)) {
+                    const img = document.createElement('img');
+                    img.src = it.ico;
+                    img.onerror = () => { img.style.display = 'none'; };
+                    btn.appendChild(img);
+                } else if (it.ico) {
+                    const spIco = document.createElement('span');
+                    spIco.textContent = it.ico;
+                    btn.appendChild(spIco);
+                }
+                const spTxt = document.createElement('span');
+                spTxt.className = 'sf-pet-item-txt';
+                spTxt.textContent = String(it.data || '');
+                btn.appendChild(spTxt);
+                btn.onclick = () => finish(it.add);
+                listEl.appendChild(btn);
+            });
+            document.body.appendChild(overlay);
+        });
+    }
+
+    _showInputModal(title, message, presets = [], defaultVal = '') {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body">
+                        ${message ? `<div class="sf-pet-msg">${this._esc(message)}</div>` : ''}
+                        <div class="sf-pet-chips"></div>
+                        <input type="text" class="sf-pet-input" value="${this._esc(defaultVal)}" placeholder="أدخل القيمة هنا..." />
+                    </div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">تأكيد ✔</button>
+                    </div>
+                </div>
+            `;
+            const inp = overlay.querySelector('.sf-pet-input');
+            const chips = overlay.querySelector('.sf-pet-chips');
+            const finish = (val) => { overlay.remove(); resolve(val); };
+            (presets || []).forEach(p => {
+                if (p === '' || p === ' ' || p == null) return;
+                const c = document.createElement('button');
+                c.type = 'button';
+                c.className = 'sf-pet-chip';
+                c.textContent = String(p);
+                c.onclick = () => { inp.value = String(p); inp.focus(); };
+                chips.appendChild(c);
+            });
+            if (!chips.children.length) chips.remove();
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
+            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
+            overlay.querySelector('[data-act="ok"]').onclick = () => finish(inp.value.trim());
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') finish(inp.value.trim());
+                if (e.key === 'Escape') finish(null);
+            });
+            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
+            document.body.appendChild(overlay);
+            setTimeout(() => inp.focus(), 30);
+        });
+    }
+
+    _showConfirmModal(title, message) {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">متابعة ✔</button>
+                    </div>
+                </div>
+            `;
+            const finish = (val) => { overlay.remove(); resolve(val); };
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(false);
+            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(false);
+            overlay.querySelector('[data-act="ok"]').onclick = () => finish(true);
+            overlay.onclick = (e) => { if (e.target === overlay) finish(false); };
+            document.body.appendChild(overlay);
+        });
+    }
+
+    _showAlertModal(title, message) {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">حسناً</button>
+                    </div>
+                </div>
+            `;
+            const finish = () => { overlay.remove(); resolve(true); };
+            overlay.querySelector('.sf-pet-close').onclick = finish;
+            overlay.querySelector('[data-act="ok"]').onclick = finish;
+            overlay.onclick = (e) => { if (e.target === overlay) finish(); };
+            document.body.appendChild(overlay);
+        });
+    }
+
+    _createProgress(title, label, iconUrl = '') {
+        this._ensureModalStyles();
+        this._progressCancel = false;
+        const overlay = document.createElement('div');
+        overlay.className = 'sf-pet-overlay';
+        overlay.innerHTML = `
+            <div class="sf-pet-modal">
+                <div class="sf-pet-head">
+                    <div class="sf-pet-title">${this._esc(title)}</div>
+                </div>
+                <div class="sf-pet-body">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        ${iconUrl ? `<img src="${this._esc(iconUrl)}" style="width:32px;height:32px;object-fit:contain;border-radius:6px;" onerror="this.style.display='none'">` : ''}
+                        <div class="sf-pet-prog-lbl" style="font-weight:700;color:#e2e8f0;flex:1;">${this._esc(label)}</div>
+                    </div>
+                    <div class="sf-pet-bar-bg"><div class="sf-pet-bar-fill"></div></div>
+                    <div class="sf-pet-prog-num" style="text-align:center;font-size:12px;color:#7dd3fc;font-weight:700;">0 / 0</div>
+                </div>
+                <div class="sf-pet-foot">
+                    <button type="button" class="sf-pet-btn sf-pet-btn-danger" data-act="stop">إيقاف ⏹️</button>
+                </div>
+            </div>
+        `;
+        const fill = overlay.querySelector('.sf-pet-bar-fill');
+        const numEl = overlay.querySelector('.sf-pet-prog-num');
+        const lblEl = overlay.querySelector('.sf-pet-prog-lbl');
+        overlay.querySelector('[data-act="stop"]').onclick = () => { this._progressCancel = true; };
+        document.body.appendChild(overlay);
+        return {
+            update: (cur, total, text) => {
+                const pct = total > 0 ? Math.min(100, Math.round((cur / total) * 100)) : 0;
+                fill.style.width = `${pct}%`;
+                numEl.textContent = `${cur} / ${total} (${pct}%)`;
+                if (text) lblEl.textContent = text;
+            },
+            isCancelled: () => this._progressCancel,
+            close: () => overlay.remove()
+        };
+    }
+
+    async _pickMapOrStoreItem(title, mode) {
+        const ad = this._appData;
+        const items = [];
+        const seen = new Set();
+        try {
+            if (mode === 'new_cash') {
+                const store = this._uw.Config?.Store || {};
+                for (const k in store) {
+                    const it = store[k];
+                    if (it && (Number(it.new_cash1) > 0 || Number(it.new_cash2) > 0 || Number(it.new_cash3) > 0)) {
+                        items.push({ id: Number(it.id), name: it.name || `#${it.id}`, extra: `🟡${it.new_cash1||0} 🟣${it.new_cash2||0} 🟢${it.new_cash3||0}` });
+                    }
+                }
+            } else if (mode === 'storg') {
+                const sh = this._uw.GameGridData?.getMOInAllScene?.(30005);
+                const shItems = sh?.storehouse_items || {};
+                for (const k in shItems) {
+                    const arr = shItems[k];
+                    const cnt = Array.isArray(arr) ? arr.length : Number(arr || 0);
+                    if (cnt > 0) {
+                        const cfg = this._getItemData(k);
+                        items.push({ id: Number(k), name: cfg?.name || `#${k}`, extra: `الكمية: ${cnt}` });
+                    }
+                }
+            } else if (mode === 'mps_see' || mode === 'mps_tre' || mode === 'mps_wsee' || mode === 'mps_wtree') {
+                const map = Array.isArray(ad?.map) ? ad.map : [];
+                const isWater = mode === 'mps_wsee' || mode === 'mps_wtree';
+                const isTree = mode === 'mps_tre' || mode === 'mps_wtree';
+                const matchWaterCfg = (cfg) => isWater
+                    ? Boolean(cfg.water_exp || cfg.water_ranch)
+                    : (!cfg.water_exp && !cfg.water_ranch);
+
+                if (isTree) {
+                    for (const obj of map) {
+                        const cfg = this._getItemData(obj?.id);
+                        if (!cfg || cfg.type !== 'trees' || !matchWaterCfg(cfg)) continue;
+                        items.push({
+                            id: Number(obj.id),
+                            x: Number(obj.x),
+                            y: Number(obj.y),
+                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
+                            scr: ad?.scene_select || 0,
+                            name: cfg.name || `#${obj.id}`,
+                            extra: `X:${obj.x} Y:${obj.y}`,
+                            raw: obj
+                        });
+                    }
+                } else {
+                    const targetSoilId = isWater ? 203527 : 1;
+                    const defaultSoil = map.find(o => Number(o?.id) === targetSoilId)
+                        || map.find(o => {
+                            const c = this._getItemData(o?.id);
+                            return c && /soil/i.test(c.type || '') && (isWater ? Boolean(c.water_ranch) : !c.water_ranch);
+                        });
+                    const soilCfg = defaultSoil ? this._getItemData(defaultSoil.id) : null;
+
+                    for (const obj of map) {
+                        const cfg = this._getItemData(obj?.id);
+                        if (!cfg || cfg.type !== 'seeds' || !matchWaterCfg(cfg)) continue;
+                        seen.add(Number(obj.id));
+                        items.push({
+                            id: Number(obj.id),
+                            x: Number(obj.x),
+                            y: Number(obj.y),
+                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
+                            scr: ad?.scene_select || 0,
+                            name: cfg.name || `#${obj.id}`,
+                            extra: `X:${obj.x} Y:${obj.y}`,
+                            raw: obj
+                        });
+                    }
+
+                    const store = this._uw.Config?.Store || {};
+                    for (const k in store) {
+                        const cfg = store[k];
+                        if (!cfg || cfg.type !== 'seeds' || !cfg.product || cfg.not_in_store) continue;
+                        if (!matchWaterCfg(cfg) || seen.has(Number(cfg.id))) continue;
+                        seen.add(Number(cfg.id));
+                        items.push({
+                            id: Number(cfg.id),
+                            x: defaultSoil ? Number(defaultSoil.x) : undefined,
+                            y: defaultSoil ? Number(defaultSoil.y) : undefined,
+                            superSoil: Boolean(defaultSoil?.superSoil || soilCfg?.superSoil),
+                            scr: ad?.scene_select || 0,
+                            name: cfg.name || `#${cfg.id}`,
+                            extra: defaultSoil ? `X:${defaultSoil.x} Y:${defaultSoil.y}` : `ID:${cfg.id}`
+                        });
+                    }
+                }
+            } else {
+                const map = Array.isArray(ad?.map) ? ad.map : [];
+                for (const obj of map) {
+                    const cfg = this._getItemData(obj?.id);
+                    if (!cfg) continue;
+                    if (mode === 'mps_gear' && (!Array.isArray(cfg.product) || !cfg.product.length)) continue;
+                    if (seen.has(Number(obj.id))) continue;
+                    seen.add(Number(obj.id));
+                    items.push({ id: Number(obj.id), name: cfg.name || `#${obj.id}`, extra: `ID: ${obj.id}`, raw: obj });
+                }
+            }
+        } catch (e) {}
+
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body">
+                        <input type="text" class="sf-pet-input sf-pet-search" placeholder="ابحث بالاسم أو أدخل الـ ID مباشرة..." />
+                        <div class="sf-pet-list" style="max-height:46vh;overflow-y:auto;"></div>
+                    </div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="use-id">استخدام الـ ID المدخل ✔</button>
+                    </div>
+                </div>
+            `;
+            const searchInp = overlay.querySelector('.sf-pet-search');
+            const listEl = overlay.querySelector('.sf-pet-list');
+            const finish = (val) => { overlay.remove(); resolve(val); };
+
+            const renderRows = (q = '') => {
+                listEl.innerHTML = '';
+                const ql = q.trim().toLowerCase();
+                const filtered = items.filter(it => !ql || String(it.id).includes(ql) || String(it.name).toLowerCase().includes(ql)).slice(0, 80);
+                if (!filtered.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'sf-pet-note';
+                    empty.textContent = 'لا توجد نتائج مطابقة — يمكنك إدخال الـ ID مباشرة والضغط على "استخدام الـ ID المدخل"';
+                    listEl.appendChild(empty);
+                    return;
+                }
+                filtered.forEach(it => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'sf-pet-item';
+                    const ico = this._getItemIcon(it.id);
+                    if (ico) {
+                        const img = document.createElement('img');
+                        img.src = ico;
+                        img.onerror = () => { img.style.display = 'none'; };
+                        btn.appendChild(img);
+                    }
+                    const sp = document.createElement('span');
+                    sp.className = 'sf-pet-item-txt';
+                    sp.textContent = `${it.name} (${it.extra})`;
+                    btn.appendChild(sp);
+                    btn.onclick = () => finish(it);
+                    listEl.appendChild(btn);
+                });
+            };
+            renderRows();
+            searchInp.addEventListener('input', () => renderRows(searchInp.value));
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
+            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
+            overlay.querySelector('[data-act="use-id"]').onclick = () => {
+                const n = parseInt(searchInp.value.trim(), 10);
+                if (!n || n <= 0) return finish(null);
+                finish({ id: n });
+            };
+            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
+            document.body.appendChild(overlay);
+            setTimeout(() => searchInp.focus(), 30);
+        });
+    }
+
+    getToolsList() {
+        return [
+            { id: 'spin_bulk', icon: '⚡', label: 'تدوير (للكميات)' },
+            { id: 'donor_trees', icon: '🦖', label: 'تبديل أشجار مانحة بحفريات/ذهب' },
+            { id: 'build_storage', icon: '🍷', label: 'تركيب (بيوت-تربة-مرشات) + المستودع' },
+            { id: 'add_remove_id', icon: '🌳', label: 'حذف و إضافة (ID-أشجار-آلات-مباني-تربة)' },
+            { id: 'coupon_shop', icon: '🛒', label: 'شراء من متجر القسائم (للكميات)' },
+            { id: 'limited_gifts', icon: '🎁', label: 'هدايا الروابط (محدود)' },
+            { id: 'repeat_fert', icon: '🛩️', label: 'تكرار تسميد وسقاية' },
+            { id: 'machine_prod', icon: '🎰', label: 'تغيير منتجات الالات' },
+            { id: 'exclusive_cal', icon: '🏆', label: 'فتح التقويم الحصري' },
+            { id: 'gas_to_pts', icon: '⛽', label: 'تبديل بنقاط تشغيل (بنزين الي نقاط)' },
+            { id: 'transfer_fert', icon: '🎀', label: 'نقل سماد إلى المخزن أو الأرض' }
+        ];
+    }
+
+    async runTool(toolId) {
+        try {
+            switch (toolId) {
+                case 'spin_bulk': return await this._toolSpinBulk();
+                case 'donor_trees': return await this._toolDonorTrees();
+                case 'build_storage': return await this._toolBuildStorage();
+                case 'add_remove_id': return await this._toolAddRemoveById();
+                case 'coupon_shop': return await this._toolCouponShop();
+                case 'limited_gifts': return await this._toolLimitedGifts();
+                case 'repeat_fert': return await this._toolRepeatFertilize();
+                case 'machine_prod': return await this._toolMachineProducts();
+                case 'exclusive_cal': return await this._toolExclusiveCalendar();
+                case 'gas_to_pts': return await this._toolGasToTimePoints();
+                case 'transfer_fert': return await this._toolTransferFertilizer();
+                default: this._toast('أداة غير معروفة', 'warning');
+            }
+        } catch (err) {
+            console.error('[ProExtraToolsModule] Error in tool', toolId, err);
+            this._toast('حدث خطأ أثناء تنفيذ الأداة', 'error');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. ⚡ تدوير (للكميات)
+    // -------------------------------------------------------------------------
+    async _toolSpinBulk() {
+        const choice = await this._showListModal('⚡ تدوير (للكميات)', [
+            { add: 'txt', data: 'يستخدم للكميات ⚠️' },
+            { add: 1, ico: this._getItemIcon(225463), data: 'دور واربح' },
+            { add: 2, ico: this._getItemIcon(211365), data: 'حدث النرد' },
+            { add: 3, ico: this._getItemIcon(232302), data: 'حدث النرد (مفاتيح)' },
+            { add: 4, ico: this._getItemIcon(244401), data: 'عملات الدوب' },
+            { add: 5, ico: this._getItemIcon(237131), data: 'تدوير حدث هيدرا (استدعاءات)' },
+            { add: 6, ico: this._getItemIcon(208588), data: 'حدث التلوين' },
+            { add: 9, ico: this._getItemIcon(251131), data: 'حدث عملة بستان التخفيضات' }
+        ]);
+        if (choice == null) return;
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!gf || !uw.NetUtils) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        if (choice === 1) {
+            const tokenId = gf.miniSlot2Model?.voucherItemId || 225463;
+            const avail = this._getGiftsNum(tokenId);
+            const raw = await this._showInputModal('دور واربح', `لديك ${avail} عملة\nأضف العدد المطلوب:`, [30, 10, 5, 3, 1, avail]);
+            if (raw == null) return;
+            const count = parseInt(raw, 10);
+            if (isNaN(count) || count <= 0) return this._toast('❌ يرجى إدخال رقم صحيح!', 'warning');
+            if (!(await this._showConfirmModal('تأكيد', `متابعة تدوير ${count} مرة؟`))) return;
+            const prog = this._createProgress('دور واربح', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0;
+            while (done < count && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request(uw.HttpConst?.ACTIVITY_MINISLOT2, { action: 'spin', useGift: true, rc: 0 });
+                if (!res?.data?.spin) { this._toast('❌ انتهت العملات أو حدث خطأ!', 'warning'); break; }
+                if (res.data.load && gf.miniSlot2Model) gf.miniSlot2Model.data = res.data.load;
+                const rew = res.data.spin.rewards?.[0];
+                if (rew) {
+                    if (rew.id === 'rc') gf.loginModel?.addTreasure?.(uw.TreasureType?.RC, rew.qty);
+                    else gf.loginModel?.addGift?.(rew.id, rew.qty);
+                }
+                gf.loginModel?.useGift?.(tokenId);
+                const view = gf.miniSlot2Controller?.miniSlot2View;
+                if (view?.isShow?.()) {
+                    view.updateTokenInfo?.(); view.updateGotRcInfo?.(); view.updateGlobalInfo?.();
+                    view.updateRewardItems?.(); view.checkHasStepReward?.();
+                }
+                done++;
+                prog.update(done, count);
+                await this._sleep(250);
+            }
+            prog.close();
+            this._toast(`✅ تم تدوير ${done} مرة`, 'success');
+        } else if (choice === 2) {
+            const ldm = gf.luckyDrawModel;
+            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
+            const tokenId = ldm.tokenId || 224989;
+            const avail = this._getGiftsNum(tokenId);
+            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك نقاط النرد الكافية');
+            const raw = await this._showInputModal('حدث النرد', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
+            if (raw == null) return;
+            const count = Math.min(avail, parseInt(raw, 10) || 0);
+            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
+            const prog = this._createProgress('حدث النرد', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0;
+            while (done < count && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request('Activity/Monopoly', { action: 'play' });
+                const rew = res?.data?.reward;
+                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
+                if (res?.data && ldm.activeData) {
+                    ldm.activeData.pos = res.data.pos;
+                    ldm.activeData.score = (ldm.activeData.score || 0) + 1;
+                }
+                gf.loginModel?.useGift?.(tokenId, 1);
+                done++;
+                prog.update(done, count);
+                await this._sleep(200);
+            }
+            prog.close();
+            gf.luckyDrawController?.onOpen?.();
+        } else if (choice === 3) {
+            const ldm = gf.luckyDrawModel;
+            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
+            const tokenId = ldm.spinVoucherId || 232302;
+            const avail = this._getGiftsNum(tokenId);
+            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك مفاتيح النرد الكافية');
+            const raw = await this._showInputModal('حدث النرد (مفاتيح)', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
+            if (raw == null) return;
+            const count = Math.min(avail, parseInt(raw, 10) || 0);
+            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
+            const prog = this._createProgress('حدث النرد (مفاتيح)', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0;
+            while (done < count && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request('Activity/Turntable', { action: 'play' });
+                const rew = res?.data?.reward;
+                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
+                if (res?.data && ldm.spinServerData) {
+                    ldm.spinServerData.data = res.data.data;
+                    ldm.spinServerData.finish = res.data.finish;
+                    ldm.analysisSpinData?.();
+                }
+                gf.loginModel?.useGift?.(tokenId, 1);
+                done++;
+                prog.update(done, count);
+                await this._sleep(200);
+            }
+            prog.close();
+            this._toast(`✅ تم تجميع ${done} جولة`, 'success');
+            gf.luckyDrawController?.onOpen?.();
+        } else if (choice === 4) {
+            const dropData = this._appData?.universalDrop?.dropData;
+            const currCfg = uw.UniversalDropManager?.prototype?.currConfig;
+            if (!dropData || !currCfg) return this._showAlertModal('تنبيه', '⚠️ حدث الدوب غير متاح حالياً');
+            const voucherId = currCfg.voucher_id;
+            const avail = this._getGiftsNum(voucherId);
+            const rem = gf.rouletteEventModel;
+            const dtc = gf.deliciousToppingsController;
+            const evName = rem?.iconTips || dtc?.deliciousToppingsModel?.iconTips || 'عملات الدوب';
+            const sub = await this._showListModal(`عملات الدوب (${evName})`, [
+                { add: 1, ico: '1 ▪', data: 'تجميع عملات - عدد محدد' },
+                { add: 3, ico: '3 ▪', data: `تدوير عملات الحدث ♻️ = ${avail}` }
+            ]);
+            if (sub === 1) {
+                const raw = await this._showInputModal('تجميع عملات الدوب', 'في اليوم 100 ~ 150 عملة\nعدد العملات المطلوب:', [150, 100, 50]);
+                const qty = parseInt(raw, 10) || 0;
+                if (qty <= 0) return;
+                const prog = this._createProgress('تجميع عملات الدوب', evName, this._getItemIcon(voucherId));
+                const types = ['seeds', 'trees', 'neighbor_trees', 'neighbor_seeds'];
+                let done = 0;
+                while (done < qty && !prog.isCancelled()) {
+                    for (const t of types) {
+                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: true, type: t, action: 'getDrop' });
+                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: false, type: t, action: 'getDrop' });
+                    }
+                    if (done > 0 && done % 20 === 0) {
+                        await uw.NetUtils.request('/Activity/UniversalDrop.save_data', { isDouble: false, type: 'seeds', action: 'getDrop' });
+                    }
+                    done++;
+                    prog.update(done, qty);
+                    await this._sleep(50);
+                }
+                prog.close();
+                this._toast('✅ تم إرسال طلبات تجميع عملات الدوب', 'success');
+            } else if (sub === 3) {
+                if (!rem?.endTimeTo) return this._showAlertModal('تنبيه', '⚠️ التدوير متاح في حدث الدوب فقط');
+                const raw = await this._showInputModal('تدوير عملات الدوب', `تملك: ${avail} عملة\nأضف العدد المطلوب:`, [avail, 100, 30, 10]);
+                const qty = parseInt(raw, 10) || 0;
+                if (qty < 1 || qty > avail) return this._showAlertModal('خطأ', 'العدد غير صالح');
+                const prog = this._createProgress('تدوير عملات الدوب', evName, this._getItemIcon(voucherId));
+                let done = 0;
+                while (done < qty && !prog.isCancelled()) {
+                    const res = await uw.NetUtils.request('Activity/RouletteEvent', { action: 'play' });
+                    const d = res?.data;
+                    if (!d) break;
+                    if (d.hit) {
+                        const [k, v] = d.hit.split(':');
+                        const add = Number(v) * (d.multi || 1);
+                        const ad = rem.activeData || rem.actData;
+                        if (ad) {
+                            if (k === 'step') ad.steps = (ad.steps || 0) + add;
+                            else ad.cards = (ad.cards || 0) + add;
+                        }
+                    }
+                    const rewards = [d.cardReward, ...(d.stepReward ? d.stepReward.split(';') : [])].filter(Boolean);
+                    for (const r of rewards) {
+                        const [rid, rqty] = r.split(':');
+                        gf.loginModel?.addGift?.(Number(rid), Number(rqty));
+                    }
+                    gf.loginModel?.useGift?.(voucherId, 1);
+                    try { if (gf.rouletteEventController?.panel?.isShow?.()) gf.rouletteEventController.panel.updateView?.(); } catch (e) {}
+                    done++;
+                    prog.update(done, qty);
+                    await this._sleep(150);
+                }
+                prog.close();
+                this._toast('✅ تم تدوير عملات الدوب', 'success');
+            }
+        } else if (choice === 5) {
+            const hbm = gf.hitBirdModel;
+            const hbc = gf.hitBirdController;
+            if (!hbm?.isVisible?.()) return this._toast('⚠️ حدث هيدرا غير متاح حالياً!', 'warning');
+            const ammo = this._getGiftsNum(hbm.zhaDanId);
+            const refs = this._getGiftsNum(hbm.refreshId);
+            const raw = await this._showInputModal('تدوير حدث هيدرا', `القذائف: ${ammo} | أدوات الاستدعاء: ${refs}\nأضف عدد مرات الاستدعاء:`, [30, 20, 10, 5, 1, refs]);
+            const count = parseInt(raw, 10) || 0;
+            if (count <= 0) return;
+            await hbc?.openHitBirdView?.();
+            await this._sleep(800);
+            const view = hbc?.hitBirdView;
+            if (!view?.isShow?.()) return this._toast('⚠️ يجب فتح واجهة الحدث أولاً!', 'warning');
+            const prog = this._createProgress('حدث هيدرا', 'جاري الاستدعاء...', this._getItemIcon(hbm.zhaDanId));
+            let refDone = 0, giftsTotal = 0;
+            while (!prog.isCancelled()) {
+                const list = hbm.getBarrelList?.() || [];
+                let hitAny = false;
+                for (let pos = 0; pos < list.length; pos++) {
+                    const b = list[pos];
+                    if (b && b.items && !b.hit) {
+                        if (this._getGiftsNum(hbm.zhaDanId) <= 0) { hitAny = false; break; }
+                        hitAny = true;
+                        view.currentBallIsZhadan = true;
+                        const res = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'shoot', pos });
+                        if (res?.status) {
+                            b.hit = 1;
+                            hbm.useGift?.(hbm.zhaDanId, 1);
+                            for (const it of b.items) {
+                                const q = Number(it.qty) || 1;
+                                giftsTotal += q;
+                                hbm.addGiftBoxCount?.(it.id, q);
+                            }
+                            view.updateView?.();
+                            await this._sleep(200);
+                        } else if (res?.msg === 'not enough req') {
+                            hitAny = false; break;
+                        }
+                    }
+                }
+                if (!hitAny) {
+                    if (this._getGiftsNum(hbm.zhaDanId) <= 0 || refDone >= count) break;
+                    const useCrab = hbm.isInUseCrab ? hbm.isInUseCrab() : false;
+                    if (!useCrab && this._getGiftsNum(hbm.refreshId) <= 0) break;
+                    const r = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'refresh', useCrab });
+                    if (r?.status && r?.data?.barrel) {
+                        if (!useCrab) hbm.useGift?.(hbm.refreshId, 1);
+                        hbm.data.barrel = r.data.barrel;
+                        hbm.barrelList = r.data.barrel;
+                        view.updateView?.();
+                        refDone++;
+                        prog.update(refDone, count);
+                    } else break;
+                }
+                await this._sleep(200);
+            }
+            prog.close();
+            this._toast(`🎯 تم إكمال ${refDone} استدعاء | 🎁 كسب ${giftsTotal} هدية`, 'success');
+        } else if (choice === 6) {
+            const hem = gf.happyEliminationModel;
+            const hec = gf.happyEliminationController;
+            if (!hem || hem.endTimeTo === 0 || hem.endTimeTo <= (uw.ServerTime?.timestamp || 0)) {
+                return this._toast('⚠️ حدث التلوين غير متاح حالياً!', 'warning');
+            }
+            await hec?.openMainView?.();
+            await this._sleep(300);
+            const tokenId = hem.eventConf?.tokenId || 0;
+            const cost = hem.fruitGameCost || 1;
+            const avail = this._getGiftsNum(tokenId);
+            const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
+            const raw = await this._showInputModal('حدث التلوين', `النقاط: ${hem.score || 0}\nالحد الأقصى للتدوير: ${maxSpins}\nأضف عدد التدويرات:`, [50, 30, 10, 5, 1, maxSpins]);
+            const spins = Math.min(maxSpins, parseInt(raw, 10) || 0);
+            if (spins <= 0) return;
+            const prog = this._createProgress('حدث التلوين', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0;
+            for (let i = 0; i < spins && !prog.isCancelled(); i++) {
+                let isFree = false;
+                if (hem.free_times > 0) { isFree = true; hem.free_times -= 1; }
+                else { gf.loginModel?.useGift?.(tokenId, cost); }
+                const startRes = await uw.NetUtils.request('Activity/HappyElimination', { action: 'gameStart', luckyNum: hem.luckyNum || 1, free: isFree });
+                if (startRes?.status) {
+                    for (let offset = 1; offset <= 100; offset++) {
+                        uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
+                    }
+                }
+                const overRes = await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
+                if (overRes?.status) hem.score = (hem.score || 0) + (overRes.data?.addScore || 0);
+                done++;
+                prog.update(done, spins);
+                await this._sleep(250);
+            }
+            prog.close();
+            this._toast(`🍁 تم إنهاء ${done} تدويرات | النقاط: ${hem.score || 0}`, 'success');
+        } else if (choice === 9) {
+            const lpm = gf.luckyPlantModel;
+            const lpc = gf.luckyPlantController;
+            if (!lpm || lpm.endTimeTo === 0) return this._showAlertModal('تنبيه', '🚫 حدث بستان التخفيضات غير متاح');
+            const tokenId = lpm.tokenId || 251131;
+            const tokenQty = lpm.tokenQty || 10;
+            const maxSpins = Math.floor(this._getGiftsNum(tokenId) / tokenQty);
+            if (maxSpins <= 0) return this._showAlertModal('تنبيه', `🚫 لا تملك ما يكفي من العملات (الجولة = ${tokenQty})`);
+            const raw = await this._showInputModal('بستان التخفيضات', `المتوفر: ${maxSpins} لفة\nأضف عدد اللفات:`, [50, 30, 10, 5, maxSpins]);
+            const spins = Math.min(maxSpins, parseInt(raw, 10) || 0);
+            if (spins <= 0) return;
+            const prog = this._createProgress('بستان التخفيضات', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0, pts = 0;
+            while (done < spins && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request('Activity/LuckyPlant', { action: 'spin', multi: 0 });
+                done++;
+                prog.update(done, spins);
+                if (res && res.status !== false && res.data) {
+                    const addPts = +(res.data.add || 0);
+                    pts += addPts;
+                    lpm.tureScore = (lpm.tureScore || 0) + addPts;
+                    if (lpm.activeData) lpm.activeData.score = (lpm.activeData.score || 0) + addPts;
+                    gf.loginModel?.useGift?.(tokenId, tokenQty);
+                    const parts = String(res.data.result || '').split(',').filter(Boolean);
+                    for (const p of parts) {
+                        const sd = lpm.spinData?.[Number(p) - 1];
+                        if (sd?.reward && String(sd.reward).includes(':')) {
+                            const [rid, rq] = String(sd.reward).split(':');
+                            gf.loginModel?.addGift?.(+rid, +rq);
+                        }
+                    }
+                }
+                await this._sleep(250);
+            }
+            prog.close();
+            lpm.spinRewardData = null;
+            if (lpc?.luckyPlantView?.spinView) lpc.luckyPlantView.spinView.isPlaying = false;
+            lpc?.updateTokenNum?.(); lpc?.updateSpinScore?.(); lpc?.udpateBP?.();
+            this._toast(`🪙 تم تجميع ${pts} نقطة`, 'success');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. 🦖 تبديل أشجار مانحة بحفريات/ذهب
+    // -------------------------------------------------------------------------
+    async _toolDonorTrees() {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+        let treesRaw = [];
+        try {
+            const selfUid = uw.App?.Platform?.snsID?.() || uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid;
+            const res = await uw.NetUtils.loadAmfUrl('load_farm.save_data', {
+                id: selfUid,
+                sceneid: 4
+            });
+            treesRaw = res?.data?.channel5?.treehouse_rich || [];
+        } catch (e) {
+            return this._showAlertModal('تنبيه', '❗ لا تملك بلاد الأمل أو أنك لا تملك مستودع');
+        }
+        if (!Array.isArray(treesRaw) || !treesRaw.length) {
+            return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
+        }
+        const donorSet = treesRaw.filter(t => t?.current_phase == 1);
+        const nobleSet = treesRaw.filter(t => t?.current_phase == 2);
+
+        const mode = await this._showListModal('🦖 تبديل أشجار مانحة', [
+            { add: 'txt', data: `شجر مانح (${donorSet.length}) :: شجر نبيل (${nobleSet.length})` },
+            { add: 1, ico: this._getItemIcon(209062), data: 'تبديل بذهب 81,000' },
+            { add: 2, ico: this._getItemIcon(371736), data: 'تبديل بحفريات 1,200' }
+        ]);
+        if (!mode) return;
+
+        const list = mode === 2 ? nobleSet : donorSet;
+        if (!list.length) return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
+
+        const menu = [{ add: -1, ico: '💸', data: `بيع الكل (${list.length})` }];
+        list.forEach((t, idx) => {
+            const cfg = this._getItemData(t.item_id);
+            menu.push({ add: idx, ico: this._getItemIcon(t.item_id), data: `${idx + 1} ▪ ${cfg?.name || '#' + t.item_id}` });
+        });
+        const pick = await this._showListModal('اختر الشجرة للبيع', menu);
+        if (pick == null) return;
+
+        const targetId = pick === -1 ? 0 : list[pick]?.item_id;
+        for (const t of list) {
+            if (targetId === 0 || t.item_id === targetId) {
+                const sellId = mode === 1 ? 235919 : 200747;
+                if (mode === 1) gf.loginModel?.addTreasure?.(uw.TreasureType?.Coins, 81000);
+                else gf.loginModel?.addTreasure?.(uw.TreasureType?.AncientCoins, 1200);
+                await uw.NetUtils.enqueue('sell_storage_item.save_data', {
+                    id: sellId,
+                    qty: 1,
+                    guid: t.guid,
+                    from_treehouse: true,
+                    cur_sceneid: 4
+                });
+            }
+        }
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast('✅ تم تبديل الأشجار بنجاح', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. 🍷 تركيب (بيوت-تربة-مرشات) + المستودع
+    // -------------------------------------------------------------------------
+    async _toolBuildStorage() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const scene = ad.scene_select;
+        const { topMap, mapXY } = this._getMapLimits();
+        const startMin = scene == 2 ? -topMap : 0;
+
+        const action = await this._showListModal('🍷 تركيب (بيوت-تربة-مرشات) + المستودع', [
+            { add: 11, ico: this._getItemIcon(1422), data: 'مرشات - من الهدايا / من المتجر (5000 ذهب)' },
+            { add: 12, ico: this._getItemIcon(203976), data: 'قصب - من الهدايا (المزرعة المائية)' },
+            { add: 6, ico: this._getItemIcon(30005), data: '+ تخزين في المستودع' },
+            { add: 13, ico: this._getItemIcon(30005), data: '- استخراج من المستودع' },
+            { add: 7, ico: this._getItemIcon(1), data: 'إضافة تربة عادية' },
+            { add: 8, ico: this._getItemIcon(39999), data: 'إضافة تربة مائية' },
+            { add: 9, ico: this._getItemIcon(1), data: 'حذف كل التربة العادية' },
+            { add: 10, ico: this._getItemIcon(39999), data: 'حذف كل التربة المائية' },
+            { add: 1, ico: this._getItemIcon(93), data: 'من المتجر مباشر (بيت زجاجي عادي 25%)' },
+            { add: 2, ico: this._getItemIcon(209736), data: 'من المتجر مباشر (بيت زجاجي مائي 25%)' },
+            { add: 3, ico: this._getItemIcon(93), data: 'من المستودع (بيت زجاجي عادي 25%)' },
+            { add: 4, ico: this._getItemIcon(209736), data: 'من المستودع (بيت زجاجي مائي 25%)' },
+            { add: 5, ico: this._getItemIcon(206590), data: 'من المستودع (بيت زجاجي كبير 40%)' }
+        ]);
+        if (action == null) return;
+
+        let count = 0;
+        if (action === 1 || action === 2 || action === 3 || action === 4 || action === 5) {
+            const cfgMap = {
+                1: { msg: '⚠️ سعر البيت الزجاجي = 15,000 ذهب (عادي 25%)\nيفضل حذف التربة لتجنب الفراغات', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'add_object.save_data', store: false },
+                2: { msg: '⚠️ سعر البيت الزجاجي المائي = 50,000 ذهب (مائي 25%)', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'add_object.save_data', store: false },
+                3: { msg: '⚠️ سحب بيت زجاجي عادي (25%) من المستودع', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'use_storehouse_item.save_data', store: true },
+                4: { msg: '⚠️ سحب بيت زجاجي مائي (25%) من المستودع', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'use_storehouse_item.save_data', store: true },
+                5: { msg: '⚠️ سحب بيت زجاجي كبير (40%) من المستودع', id: 206590, sx: 26, sy: 30, s: startMin, cmd: 'use_storehouse_item.save_data', store: true }
+            }[action];
+            if (!(await this._showConfirmModal('تأكيد التركيب', cfgMap.msg))) return;
+            for (let x = cfgMap.s; x <= mapXY; x += cfgMap.sx) {
+                for (let y = cfgMap.s; y <= mapXY; y += cfgMap.sy) {
+                    const payload = cfgMap.store
+                        ? { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, plants: '[]' }
+                        : { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, is_storage: 0 };
+                    await uw.NetUtils.enqueue(cfgMap.cmd, payload);
+                    count++;
+                }
+            }
+        } else if (action === 7 || action === 8) {
+            const isWater = action === 8;
+            if (!(await this._showConfirmModal('تأكيد', isWater ? '⚠️ سعر تربة مائية 15 ذهب' : '⚠️ سعر تربة عادية 15 ذهب'))) return;
+            const s = isWater ? 0 : startMin;
+            const id = isWater ? 203527 : 1;
+            for (let x = s; x <= mapXY; x += 4) {
+                for (let y = s; y <= mapXY; y += 4) {
+                    await uw.NetUtils.enqueue('plow_soils.save_data', { soils: [{ id, x, y, daily_limit: false }] });
+                    count++;
+                }
+            }
+        } else if (action === 9 || action === 10) {
+            const id = action === 10 ? 203527 : 1;
+            if (!(await this._showConfirmModal('تأكيد الحذف', '⚠️ سيتم حذف كل التربة المحددة!'))) return;
+            for (let x = startMin; x <= mapXY; x += 4) {
+                for (let y = startMin; y <= mapXY; y += 4) {
+                    await uw.NetUtils.enqueue('remove_object.save_data', { unique_id: this._nextUid(), id, x, y, flip: 0 });
+                    count++;
+                }
+            }
+        } else if (action === 6) {
+            const picked = await this._pickMapOrStoreItem('أدخل ID للتخزين في المستودع', 'mps_stor');
+            const itemId = Number(picked?.id || 0);
+            if (!itemId) return;
+            const cfg = this._getItemData(itemId);
+            const mapObjs = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
+            if (!(await this._showConfirmModal('تأكيد التخزين', `تخزين ${cfg?.name || itemId} (${mapObjs.length} متاح) في المستودع؟`))) return;
+            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${mapObjs.length} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, mapObjs.length]);
+            const qty = parseInt(qtyRaw, 10) || 0;
+            for (const o of mapObjs) {
+                if (count >= qty) break;
+                await uw.NetUtils.enqueue(uw.HttpConst?.MOVE_TO_STOREHOUSE || 'move_to_storehouse.save_data', {
+                    id: o.id, x: o.x, y: o.y, flip: o.flip || 0, flipped: o.flipped || 0
+                });
+                count++;
+            }
+        } else if (action === 13) {
+            const picked = await this._pickMapOrStoreItem('أدخل ID للاستخراج من المستودع', 'storg');
+            const itemId = Number(picked?.id || 0);
+            if (!itemId) return;
+            const cfg = this._getItemData(itemId);
+            const sh = uw.GameGridData?.getMOInAllScene?.(30005);
+            const rawAvail = sh?.storehouse_items?.[itemId];
+            const avail = Array.isArray(rawAvail) ? rawAvail.length : Number(rawAvail || 0);
+            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${avail} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, avail]);
+            const qty = Math.min(avail, parseInt(qtyRaw, 10) || 0);
+            if (qty <= 0) return;
+
+            let minCoord = 0;
+            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg?.type)) {
+                const area = await this._showListModal('اختر المنطقة', [
+                    { add: 1, ico: '1 ▪', data: 'منطقة الآلات' },
+                    { add: 2, ico: '2 ▪', data: 'منطقة التربة' }
+                ]);
+                if (area == null) return;
+                minCoord = area === 1 ? -topMap : 0;
+            }
+            const dir = await this._showListModal('اتجاه التركيب', [
+                { add: 1, ico: '1 ▪', data: 'رأسي' },
+                { add: 2, ico: '2 ▪', data: 'أفقي' }
+            ]);
+            if (dir == null) return;
+            if (!(await this._showConfirmModal('تأكيد', `استخراج ${qty} من ${cfg?.name || itemId}؟`))) return;
+
+            const sx = Number(cfg?.size_x || 1), sy = Number(cfg?.size_y || 1);
+            const placed = [];
+            for (let a = minCoord; a <= mapXY && count < qty; a++) {
+                for (let b = minCoord; b <= mapXY && count < qty; b++) {
+                    const x = dir === 2 ? b : a;
+                    const y = dir === 2 ? a : b;
+                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
+                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
+                    await uw.NetUtils.enqueue(uw.HttpConst?.USE_STOREHOUSE_ITEM || 'use_storehouse_item.save_data', {
+                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0
+                    });
+                    placed.push({ x, y, w: sx, h: sy });
+                    count++;
+                }
+            }
+        } else if (action === 11) {
+            let g142 = this._getGiftsNum(142), g1422 = this._getGiftsNum(1422);
+            const soils = (Array.isArray(ad.map) ? ad.map : []).filter(o => {
+                const c = this._getItemData(o?.id);
+                return c && /soil/i.test(c.type || '') && !o.water_pipe;
+            });
+            const src = await this._showListModal('تركيب مرشات', [
+                { add: 'txt', data: `الهدايا: ${g142 + g1422} | تربة بدون مرشات: ${soils.length}` },
+                { add: 1, ico: '1 ▪', data: 'من صندوق الهدايا' },
+                { add: 2, ico: '2 ▪', data: `من المتجر (5000 ذهب للواحدة)` }
+            ]);
+            if (!src) return;
+            for (const s of soils) {
+                if (src === 1) {
+                    let wp = 0;
+                    if (g142 > 0) { g142--; wp = 142; }
+                    else if (g1422 > 0) { g1422--; wp = 1422; }
+                    else break;
+                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: wp, is_gift: 1 });
+                } else {
+                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 1422, is_gift: 0 });
+                }
+                count++;
+            }
+        } else if (action === 12) {
+            if (scene !== 2) return this._showAlertModal('تنبيه', '⚠️ متاح في المزرعة المائية فقط!');
+            let g203976 = this._getGiftsNum(203976);
+            const wSoils = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === 203527 && !o.water_pipe);
+            if (!(await this._showConfirmModal('تركيب قصب', `لديك: ${g203976} قصب | تربة مائية شاغرة: ${wSoils.length}`))) return;
+            for (const s of wSoils) {
+                if (g203976 <= 0) break;
+                g203976--;
+                await uw.NetUtils.enqueue('install_third_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 203976, is_gift: 1, well_sceneid: 2 });
+                count++;
+            }
+        }
+
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast(`✅ تم تنفيذ العملية (${count})`, 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. 🌳 حذف و إضافة (ID-أشجار-آلات-مباني-تربة)
+    // -------------------------------------------------------------------------
+    async _toolAddRemoveById() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const mode = await this._showListModal('🌳 حذف و إضافة بالـ ID', [
+            { add: 'txt', data: 'يستخدم بحذر (خصم ذهب أو حذف عناصر) ⚠️' },
+            { add: 1, ico: '1 ▪', data: 'أضف: ID شراء من المتجر (سريع)' },
+            { add: 2, ico: '2 ▪', data: 'حذف: ID حذف من الخريطة (سريع)' },
+            { add: 3, ico: '3 ▪', data: 'أضف: ID شراء من المتجر (بطيء)' },
+            { add: 4, ico: '4 ▪', data: 'حذف: ID حذف من الخريطة (بطيء)' }
+        ]);
+        if (!mode) return;
+
+        const isDelete = mode === 2 || mode === 4;
+        const picked = await this._pickMapOrStoreItem('أدخل المعرف (ID)', isDelete ? 'mps_map' : 'map');
+        const itemId = Number(picked?.id || 0);
+        if (!itemId) return;
+
+        const cfg = this._getItemData(itemId);
+        if (!cfg || !cfg.map_object) return this._showAlertModal('خطأ', 'خطأ: المعرف غير صالح أو لا يمكن وضعه على الخريطة ⚠️');
+
+        const qtyRaw = await this._showInputModal('الكمية', 'أدخل العدد المطلوب:', [200, 100, 50, 30, 20, 10, 5]);
+        const qty = parseInt(qtyRaw, 10) || 0;
+        if (qty <= 0) return;
+
+        const { topMap, mapXY } = this._getMapLimits();
+        const sx = Number(cfg.size_x || 1), sy = Number(cfg.size_y || 1);
+
+        if (!isDelete) {
+            let area = 1;
+            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg.type)) {
+                area = await this._showListModal(`${cfg.name} (${sx}×${sy})`, [
+                    { add: 'txt', data: `السعر للقطعة: ${cfg.price || 0} ذهب` },
+                    { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
+                    { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
+                    { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' }
+                ]);
+                if (!area) return;
+            }
+            const dir = await this._showListModal('اتجاه الإضافة', [
+                { add: 1, ico: '1 ▪', data: 'رأسي' },
+                { add: 2, ico: '2 ▪', data: 'أفقي' }
+            ]);
+            if (!dir) return;
+
+            const totalCost = (cfg.price || 0) * qty;
+            if (!(await this._showConfirmModal('تأكيد الشراء', `⚠️ سيتم خصم ${totalCost} ذهب لشراء ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
+
+            const prog = this._createProgress('شراء و إضافة', cfg.name, this._getItemIcon(itemId));
+            const minC = area <= 2 ? -topMap : 0;
+            const placed = [];
+            let done = 0;
+            const needsWid = Boolean(cfg.wid || (cfg.kind && /workshop|beehouse|circleofanimals|machinehouse|harvestableitemhouse|treehaven/i.test(cfg.kind)));
+
+            for (let a = minC; a <= mapXY && done < qty && !prog.isCancelled(); a++) {
+                for (let b = minC; b <= mapXY && done < qty && !prog.isCancelled(); b++) {
+                    const x = dir === 2 ? b : a;
+                    const y = dir === 2 ? a : b;
+                    if (area === 2 && x >= 0 && y >= 0) continue;
+                    if (area === 3 && (x < 0 || y < 0)) continue;
+                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
+                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
+
+                    const payload = {
+                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0,
+                        is_storage: 0, is_gift: 0, is_circle: 0,
+                        daily_limit: Number(ad.buyTimes || 0) >= Number(ad.buyLimit || 0) + 1,
+                        cur_sceneid: ad.scene_select || 1
+                    };
+                    if (needsWid) {
+                        payload.wid = uw.WidUtil?.ins?.getNewWid?.() || cfg.wid || Math.floor(1000 + Math.random() * 8999);
+                    }
+                    if (mode === 3) await uw.NetUtils.request('add_object.save_data', payload);
+                    else await uw.NetUtils.enqueue('add_object.save_data', payload);
+
+                    placed.push({ x, y, w: sx, h: sy });
+                    done++;
+                    gf.loginModel?.shopBuy?.(cfg, 1);
+                    prog.update(done, qty);
+                    await this._sleep(1);
+                }
+            }
+            prog.close();
+        } else {
+            const sellGain = (cfg.sell_price || cfg.sell_for || 0) * qty;
+            const area = await this._showListModal(`حذف ${cfg.name}`, [
+                { add: 'txt', data: `سعر البيع المتوقع: ${sellGain} ذهب` },
+                { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
+                { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
+                { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' },
+                { add: 4, ico: '4 ▪', data: 'خارج الحدود' }
+            ]);
+            if (!area) return;
+            if (!(await this._showConfirmModal('تأكيد الحذف', `⚠️ سيتم إضافة ${sellGain} ذهب عند حذف ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
+
+            const targets = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
+            const prog = this._createProgress('حذف و إزالة', cfg.name, this._getItemIcon(itemId));
+            let done = 0;
+            for (const o of targets) {
+                if (done >= qty || prog.isCancelled()) break;
+                const x = parseInt(o.x, 10), y = parseInt(o.y, 10);
+                if (area === 2 && x >= 0 && y >= 0) continue;
+                if (area === 3 && (x < 0 || y < 0)) continue;
+                if (area === 4 && !(x > mapXY - sx || y > mapXY - sy || x < -topMap || y < -topMap)) continue;
+                const payload = { unique_id: this._nextUid(), id: itemId, x, y, flip: 0 };
+                if (mode === 4) await uw.NetUtils.request('remove_object.save_data', payload);
+                else await uw.NetUtils.enqueue('remove_object.save_data', payload);
+                done++;
+                prog.update(done, qty);
+                await this._sleep(1);
+            }
+            prog.close();
+        }
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast('✅ تمت العملية بنجاح', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. 🛒 شراء من متجر القسائم (للكميات)
+    // -------------------------------------------------------------------------
+    async _toolCouponShop() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const picked = await this._pickMapOrStoreItem('🛒 شراء من متجر القسائم', 'new_cash');
+        const itemId = Number(picked?.id || 0);
+        if (!itemId) return;
+        const cfg = this._getItemData(itemId);
+        if (!cfg) return this._showAlertModal('خطأ', 'العنصر غير موجود!');
+
+        const p1 = Number(cfg.new_cash1 || 0), p2 = Number(cfg.new_cash2 || 0), p3 = Number(cfg.new_cash3 || 0);
+        const h1 = Number(ad.new_cash1 || 0), h2 = Number(ad.new_cash2 || 0), h3 = Number(ad.new_cash3 || 0);
+
+        const raw = await this._showInputModal('الكمية المطلوبة',
+            `تمتلك: 🟡 ${h1} | 🟣 ${h2} | 🟢 ${h3}\nالاسم: ${cfg.name}\nالسعر: 🟡 ${p1} | 🟣 ${p2} | 🟢 ${p3}`,
+            [50, 20, 10, 5, 1]
+        );
+        if (raw == null) return;
+        const qty = Number(raw);
+        if (!qty || qty <= 0) return this._showAlertModal('خطأ', '⚠️ أدخل كمية صحيحة!');
+
+        if (h1 < p1 * qty || h2 < p2 * qty || h3 < p3 * qty) {
+            return this._showAlertModal('رصيد غير كافٍ', `⚠️ لا تملك قسائم كافية:\nالمطلوب: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`);
+        }
+        if (!(await this._showConfirmModal('تأكيد الشراء', `شراء ${cfg.name} × ${qty}\nالتكلفة: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`))) return;
+
+        const prog = this._createProgress('شراء من متجر القسائم', cfg.name, this._getItemIcon(itemId));
+        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
+            await uw.NetUtils.enqueue(uw.HttpConst?.SHIP_ORDER_SHOP_BUY || 'ship_order_shop_buy.save_data', { id: itemId });
+            await gf.loginModel?.addGift?.(itemId, 1);
+            prog.update(i, qty);
+            await this._sleep(150);
+        }
+        prog.close();
+        this._showAlertModal('تم الشراء', '✅ تم الشراء وإضافة العناصر إلى صندوق الهدايا');
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. 🎁 هدايا الروابط (محدود)
+    // -------------------------------------------------------------------------
+    async _toolLimitedGifts() {
+        const gifts = [
+            { add: 1, id: 9409, name: 'شجرة الشوكولاتة', url: 'https://www.facebook.com/Darryl.adventure/posts/132174229135216' },
+            { add: 2, id: 205004, name: 'شجرة قلب القرفة', ref: 'FP_8hjuw' },
+            { add: 3, id: 20058, name: 'جمل عربي', ref: 'mena2us' },
+            { add: 4, id: 201537, name: 'مثلجات مقلية', ref: 'FP_6dav' },
+            { add: 5, id: 205930, name: 'مادة مغذية للنبات', ref: 'FP_5adv' },
+            { add: 6, id: 203891, name: 'خشب أحمر', ref: 'FP_wrtgqh' },
+            { add: 7, id: 202805, name: 'بيت قزوم', ref: 'ak3iO0' },
+            { add: 8, id: 200487, name: 'مزهرية حجرية', ref: 'FP_kieikdqf1' },
+            { add: 9, id: 202387, name: 'ملابس سباحة', ref: 'FP_wu4f' },
+            { add: 10, id: 40066, name: 'بركة سباحة', ref: 'FP_ab23f' }
+        ];
+        const menu = [{ add: 'txt', data: 'يستخدم لمرة واحدة ⚠️' }];
+        gifts.forEach(g => menu.push({ add: g.add, ico: this._getItemIcon(g.id), data: g.name }));
+        const pick = await this._showListModal('🎁 هدايا الروابط (محدود)', menu);
+        if (!pick) return;
+        const g = gifts.find(x => x.add === pick);
+        if (!g) return;
+        const targetUrl = g.url || `https://farm.centurygames.com/play?gv=us&ref=${g.ref}`;
+        if (typeof GM_openInTab === 'function') GM_openInTab(targetUrl, { active: true });
+        else window.open(targetUrl, '_blank');
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. 🛩️ تكرار تسميد وسقاية
+    // -------------------------------------------------------------------------
+    async _toolRepeatFertilize() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+        const fertHouse = ad.fertilizer_house;
+        if (!Array.isArray(fertHouse)) return this._showAlertModal('تنبيه', '⚠️ آلة السماد غير موجودة في المزرعة!');
+
+        const classify = (cfg) => ({
+            isseed: cfg.kind === 'fertilizer' || cfg.kind === 'plantfertilizer' || cfg.kind === 'reward_fertilizer',
+            istree: cfg.action === 'kettle' || cfg.kind === 'water' || cfg.kind === 'doublefertilizer',
+            iswater: Boolean(cfg.show_water_tag && cfg.water_ranch),
+            isuper: cfg.percent === 1,
+            isdubl: cfg.percent === 0
+        });
+
+        const list = [];
+        fertHouse.forEach(f => {
+            const id = Number(f?.id);
+            const cfg = this._getItemData(id);
+            if (!cfg) return;
+            const cls = classify(cfg);
+            if (!cls.isseed && !cls.istree) return;
+            const pct = cfg.percent || 'x2';
+            const label = pct === 'x2' ? `${cfg.name} (x2)` : `${cfg.name} (${Number(pct) * 100}%)`;
+            const num = Math.max(0, Number(cfg.uses || 0) - (parseInt(f.times_used, 10) || 0));
+            list.push({ id, name: label, gnum: this._getGiftsNum(id), num, percent: pct, action: cfg.action, ...cls });
+        });
+        if (!list.length) return this._showAlertModal('تنبيه', 'لا يوجد سماد في آلة المزرعة');
+
+        const menu = [{ add: 'txt', data: 'اختر السماد (الآلة / الهدايا)' }];
+        list.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${idx} ▪ ${f.name}\nالآلة: ${f.num} / الهدايا: ${f.gnum}` }));
+        const pickIdx = await this._showListModal('🛩️ تكرار تسميد وسقاية', menu);
+        if (pickIdx == null) return;
+        const mainFert = list[pickIdx];
+        if (!mainFert) return;
+
+        const src = await this._showListModal('مصدر السماد', [
+            { add: 2, ico: this._getItemIcon(203138), data: `آلة المزرعة (${mainFert.num})` },
+            { add: 1, ico: this._getItemIcon(29999), data: `صندوق الهدايا (${mainFert.gnum})` }
+        ]);
+        if (!src) return;
+        if (src === 1 && mainFert.gnum <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في صندوق الهدايا!');
+        if (src === 1 && mainFert.gnum > 9999) return this._showAlertModal('تنبيه', '⚠️ رصيد الهدايا يتجاوز 9999! شغّل أداة نقل السماد أولاً.');
+        if (src === 2 && mainFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في آلة السماد!');
+
+        let helperFert = mainFert, isSuper = mainFert.isuper;
+        let helperEntry = null;
+        if (mainFert.isdubl) {
+            const superOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && f.isuper);
+            const normOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && !f.isuper && !f.isdubl);
+            const hPick = await this._showListModal('حدد السماد المساعد (للمضاعفة)', [
+                { add: 1, ico: this._getItemIcon(superOpt?.id || 10003), data: `سماد خارق ← ${superOpt?.num || 0}` },
+                { add: 2, ico: this._getItemIcon(normOpt?.id || 10000), data: `سماد عادي ← ${normOpt?.num || 0}` }
+            ]);
+            if (!hPick) return;
+            helperFert = hPick === 1 ? superOpt : normOpt;
+            isSuper = hPick === 1;
+            if (!helperFert || helperFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد المساعد غير متوفر في آلة السماد!');
+            helperEntry = fertHouse.find(x => Number(x.id) === helperFert.id) || null;
+        }
+
+        const cellMode = mainFert.isseed
+            ? (mainFert.iswater ? 'mps_wsee' : 'mps_see')
+            : (mainFert.iswater ? 'mps_wtree' : 'mps_tre');
+        const cell = await this._pickMapOrStoreItem('حدد الخلية المستهدفة من المزرعة', cellMode);
+        if (!cell?.id) return;
+
+        const cellCfg = this._getItemData(cell.id);
+        if (!cellCfg) return this._showAlertModal('تنبيه', '⚠️ رقم العنصر غير معروف!');
+        if (cellCfg.water_ranch && !mainFert.iswater) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المزرعة المائية!');
+        if (cellCfg.type === 'trees' && !mainFert.istree) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد الأشجار!');
+        if (cellCfg.type === 'seeds' && !mainFert.isseed) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المحاصيل!');
+        if (cellCfg.type !== 'trees' && cellCfg.type !== 'seeds') {
+            return this._showAlertModal('تنبيه', '⚠️ العنصر المحدد ليس بذرة أو شجرة صالحة!');
+        }
+
+        if (cell.x == null || cell.y == null) {
+            const map = Array.isArray(ad.map) ? ad.map : [];
+            if (cellCfg.type === 'seeds') {
+                const isWaterCell = Boolean(cellCfg.water_exp || cellCfg.water_ranch);
+                const soilId = isWaterCell ? 203527 : 1;
+                const soilObj = map.find(o => Number(o?.id) === soilId)
+                    || map.find(o => {
+                        const c = this._getItemData(o?.id);
+                        return c && /soil/i.test(c.type || '') && (isWaterCell ? Boolean(c.water_ranch) : !c.water_ranch);
+                    });
+                if (!soilObj) return this._showAlertModal('تنبيه', '⚠️ لا توجد تربة فارغة متاحة في المزرعة!');
+                const soilCfg = this._getItemData(soilObj.id);
+                cell.x = Number(soilObj.x);
+                cell.y = Number(soilObj.y);
+                cell.superSoil = Boolean(soilObj.superSoil || soilCfg?.superSoil);
+            } else {
+                const treeObj = map.find(o => Number(o?.id) === Number(cell.id));
+                if (!treeObj) return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على هذه الشجرة في المزرعة!');
+                cell.x = Number(treeObj.x);
+                cell.y = Number(treeObj.y);
+                cell.superSoil = Boolean(treeObj.superSoil || cellCfg.superSoil);
+            }
+        }
+
+        const soilMult = cell.superSoil ? 5 : 1;
+        const dblMult = mainFert.isdubl ? 2 : 1;
+        const mainCost = mainFert.isdubl ? soilMult : soilMult * (isSuper ? 1 : 4);
+        const helperCost = mainFert.isdubl ? soilMult * (isSuper ? 1 : 4) : 0;
+        const initialMainNum = Number(mainFert.num);
+
+        const repRaw = await this._showInputModal('عدد التكرار',
+            `السماد: ${mainFert.name}\nالخلية: ${cellCfg.name} (X:${cell.x}, Y:${cell.y})\nحجم الخلية: ${soilMult * dblMult}`,
+            [100, 70, 50, 30, 20, 10]
+        );
+        const loops = parseInt(repRaw, 10) || 0;
+        if (loops <= 0) return;
+
+        const coins = Number(ad.coins || 0);
+        const seedTotalCost = mainFert.isseed ? (cellCfg.price || 0) * soilMult * loops : 0;
+        if (mainFert.isseed && seedTotalCost > coins) {
+            return this._showAlertModal('رصيد غير كافٍ', `⚠️ رصيدك (${coins}) غير كافٍ لتكلفة البذور (${seedTotalCost})`);
+        }
+        if (!(await this._showConfirmModal('تأكيد التشغيل', `بدء ${loops} دورة على ${cellCfg.name}؟\nالإنتاج المتوقع: ${soilMult * dblMult * loops}`))) return;
+
+        const prog = this._createProgress('تكرار تسميد وسقاية', `${mainFert.name} × ${cellCfg.name}`, this._getItemIcon(cell.id));
+        const ghInfo = { greenhouse_id: 100249, greenhouse_x: cell.x, greenhouse_y: cell.y };
+        let houseEntry = fertHouse.find(x => Number(x.id) === mainFert.id);
+        const mainCfg = this._getItemData(mainFert.id);
+        let houseAvail = houseEntry ? Number(mainCfg?.uses || 0) - (parseInt(houseEntry.times_used, 10) || 0) : 0;
+        let doneLoops = 0;
+
+        for (let i = 1; i <= loops && !prog.isCancelled(); i++) {
+            prog.update(i, loops);
+            if (src === 1 && mainFert.gnum + houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الهدايا!', 'warning'); break; }
+            if (src === 2 && houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الآلة!', 'warning'); break; }
+            if (mainFert.isdubl && helperFert.num < helperCost) { this._toast('⚠️ نفد السماد المساعد!', 'warning'); break; }
+
+            if (src === 1 && houseAvail < mainCost) {
+                const moveQty = Math.min(9999 - houseAvail, mainFert.gnum);
+                if (moveQty >= mainCost) {
+                    await gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(mainFert.id, moveQty);
+                    gf.loginModel?.useGift?.(mainFert.id, moveQty);
+                    try {
+                        uw.App?.Controller?.applyFunc?.(uw.AppConst?.GiftBox, uw.ViewConst?.UPDATE_GIFT_BOX_VIEW, gf.loginModel?.giftBoxModel);
+                        gf.fertilizerMergeController?.fertilizerMergeModel?.setDataByAddInfo?.(mainFert.id, moveQty);
+                    } catch (e) {}
+                    mainFert.gnum -= moveQty;
+                    mainFert.num += moveQty;
+                    houseAvail += moveQty;
+                    houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
+                    if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) - moveQty);
+                }
+            }
+
+            if (mainFert.isseed) {
+                const stepCost = (cellCfg.price || 0) * soilMult;
+                if (stepCost > Number(ad.coins || 0)) {
+                    this._toast('⚠️ نفدت العملات الذهبية!', 'warning');
+                    break;
+                }
+                gf.loginModel?.shopBuy?.(cellCfg, soilMult);
+                uw.NetUtils.enqueue('add_plant.save_data', {
+                    unique_id: this._nextUid(),
+                    plant_id: cell.id,
+                    soil_x: cell.x,
+                    soil_y: cell.y,
+                    isOnSuperSoil: false,
+                    qty: soilMult,
+                    ...ghInfo
+                });
+            }
+
+            const proxy = gf.loginController?.loginProxy;
+            if (mainFert.isdubl && mainFert.isseed) proxy?.fertilizerDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            if (mainFert.isseed) {
+                const reps = isSuper ? 1 : 4;
+                for (let r = 0; r < reps; r++) proxy?.fertilizer?.({ id: helperFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            }
+            if (mainFert.isdubl && mainFert.istree) proxy?.waterTreeDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            if (mainFert.istree) {
+                const reps = isSuper ? 1 : 4;
+                for (let r = 0; r < reps; r++) proxy?.waterTree?.({ id: helperFert.id, uses_left: initialMainNum }, { map_unique_id: cell.id, id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            }
+
+            houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
+            if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) + mainCost);
+            mainFert.num -= mainCost;
+            houseAvail -= mainCost;
+            if (mainFert.isdubl && helperFert) {
+                helperFert.num -= helperCost;
+                helperEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === helperFert.id) || helperEntry;
+                if (helperEntry) helperEntry.times_used = String((parseInt(helperEntry.times_used, 10) || 0) + helperCost);
+            }
+
+            const outQty = soilMult * dblMult;
+            if (!mainFert.iswater) gf.loginModel?.addStorage?.(cellCfg.product, outQty);
+            else gf.loginModel?.addStorageOrDryMachine?.(cellCfg.product, outQty, uw.dry?.TipsType?.BarnNewGoods);
+            gf.loginModel?.addTreasure?.(uw.TreasureType?.Exp, outQty);
+
+            const collectPayload = mainFert.isseed
+                ? { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, isOnSuperSoil: Boolean(cell.superSoil), automatic: false, flip: 0, ...ghInfo }
+                : { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, tree_product: cellCfg.product, automatic: false, flip: 0, startTime_log: Date.now(), ...ghInfo };
+            uw.NetUtils.enqueue('collect_product.save_data', collectPayload);
+
+            doneLoops = i;
+            await this._sleep(10);
+
+            if (houseEntry && String(houseEntry.times_used) === '9999') {
+                this._toast('⚠️ وصل السماد للحد الأقصى (9999)!', 'warning');
+                break;
+            }
+            if (mainFert.isdubl && helperEntry && String(helperEntry.times_used) === '9999') {
+                this._toast('⚠️ وصل السماد المساعد للحد الأقصى (9999)!', 'warning');
+                break;
+            }
+        }
+        const wasCancelled = prog.isCancelled();
+        prog.close();
+        await this._flushNet();
+        const totalOut = doneLoops * soilMult * dblMult;
+        if (wasCancelled) {
+            this._toast(`⏹️ تم الإيقاف — تم تنفيذ ${doneLoops}/${loops} دورة (+${totalOut} ${cellCfg.name})`, 'warning');
+        } else {
+            this._toast(`✅ انتهت عملية التسميد والسقاية (${doneLoops} دورة / +${totalOut} ${cellCfg.name})`, 'success');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. 🎰 تغيير منتجات الالات
+    // -------------------------------------------------------------------------
+    async _toolMachineProducts() {
+        const uw = this._uw;
+        const ad = this._appData;
+        if (!uw.NetUtils || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const picked = await this._pickMapOrStoreItem('🎰 حدد آلة لتغيير المنتج', 'mps_gear');
+        const machineId = Number(picked?.id || 0);
+        if (!machineId) return;
+
+        const cfg = this._getItemData(machineId);
+        const prods = Array.isArray(cfg?.product) ? cfg.product : [];
+        if (!prods.length) return this._showAlertModal('تنبيه', '⚠️ هذه الآلة لا تحتوي على منتجات!');
+
+        const menu = [{ add: 'txt', data: `اختر منتج لآلة ${cfg.name}` }];
+        prods.forEach((pid, idx) => {
+            const pCfg = this._getItemData(pid);
+            menu.push({ add: pid, ico: this._getItemIcon(pid), data: `${idx + 1} ▪ ${pCfg?.name || '#' + pid}` });
+        });
+        const prodId = await this._showListModal('اختر المنتج الجديد', menu);
+        if (prodId == null) return;
+        const prodIdx = prods.indexOf(prodId);
+        if (prodIdx === -1) return;
+
+        const machines = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === machineId);
+        const rawQty = await this._showInputModal('عدد الآلات', `الآلات المتاحة: ${machines.length}\nأدخل العدد المطلوب (أو 999 للكل):`, [999, machines.length]);
+        if (rawQty == null) return;
+        const limit = parseInt(rawQty, 10) || 0;
+
+        let changed = 0;
+        for (let i = 0; i < machines.length; i++) {
+            if (limit > 0 && i >= limit) break;
+            const m = machines[i];
+            uw.NetUtils.enqueue(uw.HttpConst?.SAVE_MATERIAL || 'save_material.save_data', {
+                id: m.id, x: m.x, y: m.y, flip: m.flipped || 0, material: prodIdx
+            });
+            changed++;
+        }
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast(`✅ تم تغيير منتج ${changed} آلة`, 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. 🏆 فتح التقويم الحصري
+    // -------------------------------------------------------------------------
+    async _toolExclusiveCalendar() {
+        const gf = this._gf;
+        const uw = this._uw;
+        try {
+            if (!gf?.webOfficialEntranceController || !uw.WebOfficialEntranceConst?.OPEN_SIGN) {
+                return this._showAlertModal('تنبيه', '⚠️ متاحة على نسخة الويب فقط 🛑');
+            }
+            await gf.webOfficialEntranceController.applyFunc(uw.WebOfficialEntranceConst.OPEN_SIGN);
+        } catch (e) {
+            this._showAlertModal('تنبيه', '⚠️ تعذر فتح التقويم الحصري حالياً');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. ⛽ تبديل بنقاط تشغيل (بنزين الي نقاط)
+    // -------------------------------------------------------------------------
+    async _toolGasToTimePoints() {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const pick = await this._showListModal('⛽ تبديل بنزين إلى نقاط تشغيل', [
+            { add: 'txt', data: 'حدد الباقة المطلوبة' },
+            { add: 1, ico: this._getItemIcon(100254), data: '⚙️ 60 نقطة تشغيل ✕ ⛽ 1 بنزين' },
+            { add: 2, ico: this._getItemIcon(203233), data: '⚙️ 330 نقطة تشغيل ✕ ⛽ 5 بنزين' },
+            { add: 3, ico: this._getItemIcon(200508), data: '⚙️ 700 نقطة تشغيل ✕ ⛽ 10 بنزين' }
+        ]);
+        if (!pick) return;
+
+        const map = {
+            1: { id: 300051, pts: 60, gas: 1 },
+            2: { id: 300052, pts: 330, gas: 5 },
+            3: { id: 300053, pts: 700, gas: 10 }
+        }[pick];
+        if (!map) return;
+
+        const raw = await this._showInputModal('العدد المطلوب', `النقاط: ${map.pts} | خصم بنزين: ${map.gas}\nأضف العدد المطلوب:`, [20, 10, 5, 3, 1]);
+        const qty = parseInt(raw, 10) || 0;
+        if (qty <= 0) return;
+
+        if (!(await this._showConfirmModal('تأكيد التبديل', `⛽ خصم ${map.gas * qty} بنزين\nمقابل ${map.pts * qty} نقطة تشغيل ⚙️\nمتابعة؟`))) return;
+
+        const cfg = this._getItemData(map.id) || { gas: map.gas, time_points: map.pts };
+        const prog = this._createProgress('تبديل بنزين إلى نقاط', `${map.pts} نقطة × ${qty}`, this._getItemIcon(100254));
+        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
+            if (gf.loginModel?.treasureIsMeet?.(uw.TreasureType?.Gasoline, cfg.gas)) {
+                gf.loginModel.costTreasure?.(uw.TreasureType?.Gasoline, cfg.gas);
+                gf.loginModel.addTreasure?.(uw.TreasureType?.TimePoints, cfg.time_points);
+                uw.NetUtils.enqueue(uw.HttpConst?.ITEM_EXCHANGE_ITEM || 'item_exchange_item.save_data', { id: map.id });
+            } else {
+                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst?.Cropinator, uw.CropinatorConst?.OPEN_GASOLINE_INSUFFICIENT);
+                this._toast('⚠️ نفد رصيد البنزين!', 'warning');
+                break;
+            }
+            prog.update(i, qty);
+            await this._sleep(350);
+        }
+        prog.close();
+        this._toast('✅ تم تبديل النقاط بنجاح', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. 🎀 نقل سماد إلى المخزن أو الأرض
+    // -------------------------------------------------------------------------
+    async _toolTransferFertilizer() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+        if (ad.scene_select === 2) return this._showAlertModal('تنبيه', '⚠️ غير متاح في المزرعة المائية!');
+
+        const fertHouse = Array.isArray(ad.fertilizer_house) ? ad.fertilizer_house : [];
+        const gifts = ad.gifts || {};
+        const ids = new Set();
+        for (const gid in gifts) {
+            const c = this._getItemData(gid);
+            if (c && c.type === 'special_events' && c.map_object === true && c.percent !== null) ids.add(Number(gid));
+        }
+        fertHouse.forEach(f => ids.add(Number(f.id)));
+
+        const ferts = [];
+        ids.forEach(id => {
+            const c = this._getItemData(id);
+            if (!c) return;
+            const gnum = this._getGiftsNum(id);
+            const entry = fertHouse.find(x => Number(x.id) === id);
+            let num = 0;
+            if (entry) {
+                let tu = parseInt(entry.times_used, 10);
+                if (isNaN(tu) || tu < 0 || tu > 9999) tu = Number(c.uses || 0);
+                num = Math.max(0, 9999 - tu);
+            }
+            ferts.push({ id, name: c.name, gnum, num, uses: Number(c.uses || 25) });
+        });
+        if (!ferts.length) return this._showAlertModal('تنبيه', '⚠️ لا يوجد سماد في الآلة أو الهدايا!');
+
+        const menu = [
+            { add: 'txt', data: 'العدد: الهدايا / آلة المزرعة' },
+            { add: 'all', ico: '📦', data: 'نقل الكل' }
+        ];
+        ferts.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${f.name}\nهدايا: ${f.gnum} | آلة: ${f.num}` }));
+        const pick = await this._showListModal('🎀 نقل سماد إلى المخزن أو الأرض', menu);
+        if (pick == null) return;
+
+        const dest = await this._showListModal('وجهة النقل', [
+            { add: 1, ico: this._getItemIcon(203138), data: 'نقل إلى آلة المزرعة' },
+            { add: 2, ico: this._getItemIcon(30000), data: 'نقل ونشر على الأرض مباشرة' }
+        ]);
+        if (!dest) return;
+
+        const targets = (pick === 'all' ? ferts.filter(f => f.gnum > 0) : [ferts[pick]]).filter(Boolean);
+        if (!targets.length || targets.every(t => t.gnum <= 0)) return this._showAlertModal('تنبيه', '⚠️ صندوق الهدايا فارغ!');
+
+        const qtyRaw = pick === 'all' ? 9999 : await this._showInputModal('الكمية', 'الكمية المراد نقلها:', [9999, 1000, 500, 100, 50]);
+        const qtyReq = parseInt(qtyRaw, 10) || 0;
+        if (qtyReq <= 0) return;
+
+        let dir = 1;
+        if (dest === 2) {
+            dir = await this._showListModal('اتجاه النشر على الأرض', [
+                { add: 1, ico: '1 ▪', data: 'أفقي ====' },
+                { add: 2, ico: '2 ▪', data: 'رأسي ||||' }
+            ]);
+            if (!dir) return;
+        }
+        if (!(await this._showConfirmModal('تأكيد', dest === 1 ? 'تأكيد نقل السماد إلى آلة المزرعة؟' : 'تأكيد نشر السماد على الأرض؟'))) return;
+
+        const { mapXY } = this._getMapLimits();
+        const prog = this._createProgress('نقل السماد', dest === 1 ? 'نقل للآلة...' : 'نشر على الأرض...', this._getItemIcon(targets[0].id));
+        let idx = 0;
+
+        for (const f of targets) {
+            if (prog.isCancelled()) break;
+            idx++;
+            prog.update(idx, targets.length, f.name);
+            const perUnit = f.uses === 9999 ? 1 : f.uses;
+
+            if (dest === 1) {
+                const availSpace = Math.max(0, 9999 - f.num);
+                const maxUnits = Math.floor(availSpace / perUnit);
+                const toMove = Math.min(qtyReq, f.gnum, maxUnits);
+                if (toMove > 0) {
+                    if (f.uses === 9999 && f.gnum > 9999) {
+                        for (let x = 0; x <= mapXY; x++) {
+                            let placed = false;
+                            for (let y = 0; y <= mapXY; y++) {
+                                if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
+                                await uw.NetUtils.request('add_object.save_data', {
+                                    unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: toMove
+                                });
+                                await uw.NetUtils.request('move_to_fertilizer_house.save_data', { id: f.id, x, y, flip: 0, flipped: 0 });
+                                gf.loginModel?.useGift?.(f.id, toMove);
+                                placed = true; break;
+                            }
+                            if (placed) break;
+                        }
+                    } else {
+                        gf.loginModel?.useGift?.(f.id, toMove);
+                        gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(f.id, toMove);
+                    }
+                    const addUses = toMove * perUnit;
+                    if (gf.fertilizerMergeController?.fertilizerMergeModel) {
+                        gf.fertilizerMergeController.fertilizerMergeModel.setDataByAddInfo?.(f.id, addUses);
+                    }
+                    await this._sleep(350);
+                }
+            } else {
+                const toPlace = Math.min(qtyReq, f.gnum);
+                let rem = toPlace;
+                for (let a = 0; a <= mapXY && rem > 0; a++) {
+                    for (let b = 0; b <= mapXY && rem > 0; b++) {
+                        const x = dir === 1 ? b : a;
+                        const y = dir === 1 ? a : b;
+                        if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
+                        const q = f.uses === 9999 ? rem : 1;
+                        await uw.NetUtils.request('add_object.save_data', {
+                            unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: q
+                        });
+                        gf.loginModel?.useGift?.(f.id, q);
+                        rem -= q;
+                    }
+                }
+            }
+        }
+        prog.close();
+        this._toast(dest === 1 ? '✅ تم نقل السماد للآلة' : '✅ تم نشر السماد على الأرض', 'success');
+    }
+};
+
+SF.proExtraTools = new SF.ProExtraToolsModule();
+SF.modules.register(SF.proExtraTools);
 
 // --- File: src/features/QuestRequestsBreakdownModule.js ---
 // --- File: features/QuestRequestsBreakdownModule.js ---
