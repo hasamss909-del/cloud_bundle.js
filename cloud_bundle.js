@@ -28615,6 +28615,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._itemTimers = new Map();
         this._debounceTimers = new Map();
         this._lastActionAt = new Map();
+        this._pendingOps = new Map();
+        this._serverStartTimes = new Map();
+        this._collectCooldown = new Map();
 
         this._storageLoaded = false;
         this._loadedUid = null;
@@ -30352,12 +30355,65 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             proto[name] = wrapped;
         };
 
+        const wrapCheckProducts = (proto) => {
+            if (!proto || typeof proto.checkProducts !== 'function' || proto.checkProducts.__sfPsCheckHooked) return;
+            const origCheck = proto.checkProducts;
+            const wrappedCheck = function() {
+                try {
+                    const key = self._moToKey.get(this) || self._getMoKey(this);
+                    if (key && self.schedules[key]?.running) {
+                        const maxProd = Number(this.max_products || 3);
+                        const curProd = typeof this.getProducts === 'function'
+                            ? Number(this.getProducts()) || 0
+                            : (Array.isArray(this.products) ? this.products.length : (Number(this.products) || 0));
+                        if (curProd < maxProd) {
+                            if (self._isPendingServerOp(key)) {
+                                self._armItemTimer(key, 500);
+                                return;
+                            }
+                            const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                            const srvSt = Math.max(Number(this.start_time || 0), Number(self._serverStartTimes?.get(key) || 0));
+                            const collectIn = Number(this.collect_in || 0);
+                            if (srvSt > 0 && collectIn > 0 && stNow < srvSt + collectIn + 3) {
+                                const waitMs = Math.max(500, ((srvSt + collectIn + 3.2) - stNow) * 1000);
+                                self._armItemTimer(key, waitMs);
+                                return;
+                            }
+                        }
+                    }
+                } catch (e) {}
+                return origCheck.apply(this, arguments);
+            };
+            wrappedCheck.__sfPsCheckHooked = true;
+            proto.checkProducts = wrappedCheck;
+        };
+
+        const wrapAutoCheck = (proto) => {
+            if (!proto || typeof proto._automation_check !== 'function' || proto._automation_check.__sfPsAutoBlockHooked) return;
+            const origAuto = proto._automation_check;
+            const wrappedAuto = function() {
+                try {
+                    const key = self._moToKey.get(this) || self._getMoKey(this);
+                    if (key && self.schedules[key]?.running) {
+                        return;
+                    }
+                } catch (e) {}
+                return origAuto.apply(this, arguments);
+            };
+            wrappedAuto.__sfPsAutoBlockHooked = true;
+            proto._automation_check = wrappedAuto;
+        };
+
         const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
         if (machineCls?.prototype) {
+            wrapCheckProducts(machineCls.prototype);
+            wrapAutoCheck(machineCls.prototype);
             ['onProduction', 'onProductComplete', 'collect', 'refill', 'update'].forEach(m => hookMethod(machineCls.prototype, m));
         }
         const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
         if (animalCls?.prototype) {
+            wrapCheckProducts(animalCls.prototype);
+            wrapAutoCheck(animalCls.prototype);
             ['onProduction', 'onProductComplete', 'collect', 'feed', 'update'].forEach(m => hookMethod(animalCls.prototype, m));
         }
     }
@@ -30375,6 +30431,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
 
         if (type === 'HTTP_FAIL') {
+            if (this._pendingOps) this._pendingOps.clear();
             if (uw.NetUtils?.netManager?.topBatch?.state === 4) {
                 const activeKeys = Object.keys(this.schedules).filter(k => this.schedules[k]?.running);
                 for (const k of activeKeys) {
@@ -30417,8 +30474,46 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const mo = uw.GameGridData.getMOByUniqueId(upd.unique_id);
                 if (mo && !mo.isDestroyed) {
                     const key = this._moToKey.get(mo) || this._getMoKey(mo);
+                    this._clearPendingServerOp(key);
+                    if (upd.error && String(upd.error).includes('not products')) {
+                        const m = String(upd.error).match(/start time:\s*(\d+),\s*products:\s*(\d+),\s*raw materials:\s*(\d+)/i);
+                        if (m) {
+                            const srvSt = Number(m[1] || 0);
+                            const srvProd = Number(m[2] || 0);
+                            const srvRaw = Number(m[3] || 0);
+                            this._serverStartTimes.set(key, srvSt);
+                            try {
+                                mo.start_time = srvSt;
+                                if (!Array.isArray(mo.products)) mo.products = srvProd;
+                                if (!Array.isArray(mo.raw_materials)) mo.raw_materials = srvRaw;
+                                mo.stopTimer?.();
+                                if (srvSt > 0) mo.startTimer?.();
+                                mo.updateStage?.();
+                            } catch (e) {}
+                        }
+                        if (this._collectCooldown) this._collectCooldown.delete(key);
+                        if (this.schedules[key]?.running) {
+                            matchedAny = true;
+                            const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                            const srvSt = Number(this._serverStartTimes.get(key) || mo.start_time || 0);
+                            const collectIn = Number(mo.collect_in || 0);
+                            const waitMs = (srvSt > 0 && collectIn > 0)
+                                ? Math.max(800, ((srvSt + collectIn + 3.2) - stNow) * 1000)
+                                : 1500;
+                            this._armItemTimer(key, waitMs);
+                        }
+                        continue;
+                    }
                     if (upd.start_time !== undefined) {
-                        this._serverStartTimes.set(key, Number(upd.start_time || 0));
+                        const srvSt = Number(upd.start_time || 0);
+                        this._serverStartTimes.set(key, srvSt);
+                        if (srvSt > 0 && srvSt > Number(mo.start_time || 0)) {
+                            try {
+                                mo.start_time = srvSt;
+                                mo.stopTimer?.();
+                                mo.startTimer?.();
+                            } catch (e) {}
+                        }
                     }
                     if (this._collectCooldown) this._collectCooldown.delete(key);
                     if (this.schedules[key]?.running) {
@@ -30435,7 +30530,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             queueMethods.some(m => m.includes('collect_product') || m.includes('refill_object') || m.includes('feed_object') || m.includes('save_selected_material') || m.includes('save_selected_product'));
         if (isProdPacket) {
             const sentList = (url.includes('execute_batch') && Array.isArray(sent?.queue))
-                ? sent.queue.map(q => q?.params || q)
+                ? sent.queue.map(q => q?.data || q?.params || q)
                 : [sent];
             let matchedPacket = false;
             for (const sp of sentList) {
@@ -30446,6 +30541,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const sameId = sp.id !== undefined && Number(sp.id) === Number(s.id);
                     const sameXY = sp.x !== undefined && sp.y !== undefined && Number(sp.x) === Number(s.x) && Number(sp.y) === Number(s.y);
                     if (sameId && sameXY) {
+                        this._clearPendingServerOp(k);
                         matchedPacket = true;
                         this._triggerKeyDebounced(k, 60);
                     }
@@ -30479,6 +30575,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._canvasBadges.clear();
         this._keyToMo.clear();
         this._moToKey = new WeakMap();
+        if (this._pendingOps) this._pendingOps.clear();
     }
 
     _onEntityStored(mo) {
@@ -31764,6 +31861,26 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (Number.isFinite(gy)) sd.y = gy;
     }
 
+    _isPendingServerOp(key) {
+        if (!this._pendingOps || !key) return false;
+        const until = this._pendingOps.get(key) || 0;
+        if (!until) return false;
+        if (Date.now() >= until) {
+            this._pendingOps.delete(key);
+            return false;
+        }
+        return true;
+    }
+
+    _markPendingServerOp(key, ttlMs = 8000) {
+        if (!this._pendingOps) this._pendingOps = new Map();
+        if (key) this._pendingOps.set(key, Date.now() + ttlMs);
+    }
+
+    _clearPendingServerOp(key) {
+        if (this._pendingOps && key) this._pendingOps.delete(key);
+    }
+
     _processEntity(key) {
         const uw = this._uw();
         if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
@@ -31789,6 +31906,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             return;
         }
 
+        if (this._isPendingServerOp(key)) {
+            this._armItemTimer(key, 500);
+            return;
+        }
+
         const mo = this._getExactMO(key);
         if (!mo || (typeof mo.is_under_construction === 'function' && mo.is_under_construction())) return;
         if (!mo.usable || mo.waiting_to_process) {
@@ -31800,22 +31922,23 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         try {
             if (!this._serverStartTimes) this._serverStartTimes = new Map();
             if (!this._collectCooldown) this._collectCooldown = new Map();
-            const SAFE_SERVER_SKEW = 2;
+            const SAFE_SERVER_SKEW = 3;
             const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
             const rawPCount = typeof mo.getProducts === 'function'
                 ? Number(mo.getProducts()) || 0
                 : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
             const srvSt = Math.max(Number(mo.start_time || 0), Number(this._serverStartTimes.get(key) || 0));
             const collectIn = Number(mo.collect_in || 0);
+            const withinSkew = srvSt > 0 && collectIn > 0 && stNow < srvSt + collectIn + SAFE_SERVER_SKEW;
 
             // Prevent premature client-side checkProducts promotion ahead of PHP server time() (fixes "not products")
-            if (rawPCount === 0 && srvSt > 0 && collectIn > 0 && stNow < srvSt + collectIn + SAFE_SERVER_SKEW) {
+            if (rawPCount === 0 && withinSkew) {
                 const waitSec = Math.max(0.8, (srvSt + collectIn + SAFE_SERVER_SKEW + 0.2) - stNow);
                 this._armItemTimer(key, waitSec * 1000);
                 return;
             }
 
-            if (typeof mo.checkProducts === 'function') {
+            if (!withinSkew && typeof mo.checkProducts === 'function') {
                 try { mo.checkProducts(); } catch (e) {}
             }
 
@@ -31831,6 +31954,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     return;
                 }
                 this._collectCooldown.set(key, Date.now() + 2500);
+                this._markPendingServerOp(key, 8000);
                 this._syncLiveServerCoords(mo);
                 const gc = uw.GF?.gameController;
                 if (gc && typeof gc._collectMapObject === 'function') {
@@ -31838,6 +31962,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 } else if (typeof mo.collect === 'function') {
                     mo.collect();
                 }
+                const nextSt = Number(mo.start_time || 0);
+                this._serverStartTimes.set(key, nextSt > 0 ? Math.max(stNow, nextSt) : 0);
                 this._flushNetSafe(uw);
 
                 sched.done++;
@@ -31975,6 +32101,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const gc = uw.GF?.gameController;
         if (gc) {
+            this._markPendingServerOp(key, 8000);
             for (const { slotNum, matId } of slotsToFill) {
                 if (isMulti && typeof gc._refillMapObject === 'function') {
                     gc._refillMapObject(mo, matId, slotNum, false);
@@ -31982,6 +32109,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     gc._feedMapObject(mo, matId, false);
                 }
             }
+            const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+            if (!this._serverStartTimes) this._serverStartTimes = new Map();
+            this._serverStartTimes.set(key, Math.max(stNow, Number(mo.start_time || 0)));
             this._flushNetSafe(uw);
         }
 
@@ -32054,11 +32184,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const gc = uw.GF?.gameController;
         if (gc) {
+            this._markPendingServerOp(key, 8000);
             if (isMulti && typeof gc._refillMapObject === 'function') {
                 gc._refillMapObject(mo, matId, 0, false);
             } else if (!isMulti && typeof gc._feedMapObject === 'function') {
                 gc._feedMapObject(mo, matId, false);
             }
+            const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+            if (!this._serverStartTimes) this._serverStartTimes = new Map();
+            this._serverStartTimes.set(key, Math.max(stNow, Number(mo.start_time || 0)));
             this._flushNetSafe(uw);
         }
 
@@ -37115,6 +37249,100 @@ SF.ZeroGasModule = class ZeroGasModule {
                         });
                     } catch(e) {}
 
+                    // 4. Native Timing & House Sync Guards (prevents "not products" & "update house item state failed")
+                    try {
+                        const hookAutoSkew = function(cls, method, checkFn) {
+                            if (cls?.prototype && typeof cls.prototype[method] === 'function' && !cls.prototype[method].__sfZgHooked) {
+                                const orig = cls.prototype[method];
+                                const wrapped = function() {
+                                    if (checkFn.apply(this, arguments) === false) return;
+                                    return orig.apply(this, arguments);
+                                };
+                                wrapped.__sfZgHooked = true;
+                                cls.prototype[method] = wrapped;
+                            }
+                        };
+
+                        // Sync server start_time when server responds later than optimistic client feed/refill
+                        const syncUpdateStartTime = function(cls) {
+                            if (cls?.prototype && typeof cls.prototype.update === 'function' && !cls.prototype.update.__sfZgUpdHooked) {
+                                const origUpd = cls.prototype.update;
+                                const wrappedUpd = function(srvObj) {
+                                    try {
+                                        if (srvObj && Number(srvObj.start_time || 0) > Number(this.start_time || 0)) {
+                                            this._updateST = true;
+                                        }
+                                    } catch (e) {}
+                                    return origUpd.apply(this, arguments);
+                                };
+                                wrappedUpd.__sfZgUpdHooked = true;
+                                cls.prototype.update = wrappedUpd;
+                            }
+                        };
+                        syncUpdateStartTime(window.Machine);
+                        syncUpdateStartTime(window.Animal);
+
+                        // Keep CollectManager.makeOrder synced with server when auto-collect is normalized to auto=0
+                        if (window.CollectManager?.prototype && typeof window.CollectManager.prototype.makeOrder === 'function' && !window.CollectManager.prototype.makeOrder.__sfZgHooked) {
+                            const origMakeOrder = window.CollectManager.prototype.makeOrder;
+                            const wrappedMakeOrder = function(ware, itemId, isAuto) {
+                                const res = origMakeOrder.apply(this, arguments);
+                                try {
+                                    if (isAuto && ware && ware.task && window.NetUtils?.enqueue) {
+                                        window.NetUtils.enqueue(window.HttpConst?.MULTI_COLLECT_BUILDING || 'multi_collect_building.save_data', {
+                                            mcid: this.mcid, key: this.cataKey, action: 'make', wareId: ware.ware_id, itemId: itemId
+                                        });
+                                    }
+                                } catch (e) {}
+                                return res;
+                            };
+                            wrappedMakeOrder.__sfZgHooked = true;
+                            window.CollectManager.prototype.makeOrder = wrappedMakeOrder;
+                        }
+
+                        // Defer native BeeHouse auto-collect by +2s skew so feed_beehouse & PHP time() settle
+                        hookAutoSkew(window.BeeHouseProduct, 'onProducted', function() {
+                            try {
+                                const stNow = Number(window.ServerTime?.timestamp || 0);
+                                const st = Number(this.start_time || 0);
+                                const cin = Number(this.collect_in || 0);
+                                if (this.automatic && st > 0 && cin > 0 && stNow > 0 && stNow < st + cin + 2) {
+                                    this.lefttime = (st + cin + 2) - stNow;
+                                    this.stopTimer?.();
+                                    this.showTimerLeft?.();
+                                    return false;
+                                }
+                            } catch (e) {}
+                        });
+
+                        // Defer HarvestHouse auto-collect by +2s skew
+                        hookAutoSkew(window.CircleOfCollectsModel, 'checkItem', function(item) {
+                            try {
+                                if (!item || Number(item.automatic) !== 1) return true;
+                                const cfg = window.Config?.Store_GetItemData?.(item.id);
+                                const cin = Number(cfg?.collect_in || 0);
+                                const st = Number(item.start_time || 0);
+                                const stNow = Number(window.ServerTime?.timestamp || 0);
+                                if (cfg && cin > 0 && st > 0 && stNow > 0) {
+                                    const step = cfg.collect_max ? (cin / Number(cfg.collect_max)) : cin;
+                                    if (stNow < st + step + 2) return false;
+                                }
+                            } catch (e) {}
+                        });
+
+                        // Defer TreeHaven auto-collect by +2s skew
+                        hookAutoSkew(window.TreeHavenController, 'checkItem', function(item) {
+                            try {
+                                if (!item || !item.automatic) return true;
+                                const cfg = window.Config?.Store_GetItemData?.(item.itemid);
+                                const cin = Number(cfg?.collect_in || 0);
+                                const st = Number(item.start_time || 0);
+                                const stNow = Number(window.ServerTime?.timestamp || 0);
+                                if (cin > 0 && st > 0 && stNow > 0 && stNow < st + cin + 2) return false;
+                            } catch (e) {}
+                        });
+                    } catch (e) {}
+
                     console.log('[SF-ZeroGas] Hooked OP verification & locked AppData.op successfully!');
                     return true;
                 }
@@ -37147,17 +37375,50 @@ SF.ZeroGasModule = class ZeroGasModule {
                 'automation', 'auto', 'gas', 'is_auto', 'automate', 'is_automatic'
             ];
 
+            const immediateFlushMethods = new Set([
+                'feed_object',
+                'refill_object',
+                'feed_beehouse',
+                'collect_beehouse',
+                'collect_harvest_house'
+            ]);
+            let flushScheduled = false;
+            const scheduleImmediateFlush = function() {
+                if (flushScheduled) return;
+                flushScheduled = true;
+                queueMicrotask(function() {
+                    flushScheduled = false;
+                    try {
+                        const nu = window.NetUtils;
+                        if (!nu || nu.sendable === false || typeof nu.flush !== 'function') return;
+                        const nm = nu.netManager;
+                        if (nm?.topBatch?.state === 4) return;
+                        if (!nm?.curBatch || nm.curBatch.cmdLen > 0) nu.flush();
+                    } catch (e) {}
+                });
+            };
+
             const sanitizeNetCall = function(action, payload) {
                 try {
-                    // Layer 1: Block toggle_automation & toggle_automation_house from reaching server
-                    if (action === 'toggle_automation.save_data' || action === 'toggle_automation_house.save_data') {
+                    const actStr = String(action || '');
+                    const baseMethod = actStr.split('.')[0];
+                    const isRequestCall = Boolean(payload && typeof payload === 'object' && payload.needResponse && payload.needResponse !== actStr);
+
+                    // Layer 1: Block server-side automation state toggles so DB never diverges from manual collect payloads
+                    if (!isRequestCall && (
+                        baseMethod === 'toggle_automation' ||
+                        baseMethod === 'toggle_automation_house' ||
+                        baseMethod === 'harvest_house_automation' ||
+                        (baseMethod === 'Building/TreeHaven' && payload?.action === 'setAuto') ||
+                        (baseMethod === 'multi_collect_building' && payload?.action === 'set_auto')
+                    )) {
                         console.log(`[SF-ZeroGas] Blocked ${action} → server never knows auto-run is ON`);
                         return false;
                     }
 
                     // Layer 1.5: Aggressively block ALL non-.save_data tracking, error reporting, and telemetry!
-                    if (!(action && action.endsWith('.save_data'))) {
-                        const actLow = (action || '').toLowerCase();
+                    if (!isRequestCall && !(actStr && actStr.endsWith('.save_data'))) {
+                        const actLow = actStr.toLowerCase();
                         if (actLow.match(/\b(log|track|analytic|report|metrics|adjust\.com|appsflyer|sentry|datadog|telemetry|pixel|bugsnag|error|debug|monitor|detect|cheat|ban|suspicious)\b/) &&
                             !actLow.includes('login') && !actLow.includes('dialog')) {
                             console.log(`[SF-ZeroGas] 🛑 BLOCKED TELEMETRY: ${action}`);
@@ -37165,17 +37426,17 @@ SF.ZeroGasModule = class ZeroGasModule {
                         }
                     }
 
-                    if (payload && typeof payload === 'object' && action) {
-                        // Layer 2a: Normalize House collect commands to manual (preserves required field without OP; keeps setAuto/set_auto intact)
-                        if (action === 'collect_beehouse.save_data') {
+                    if (payload && typeof payload === 'object' && actStr) {
+                        // Layer 2a: Normalize House collect commands to manual (preserves required field without OP)
+                        if (baseMethod === 'collect_beehouse') {
                             payload.automatic = false;
-                        } else if (action === 'collect_harvest_house.collect_harvest_house') {
+                        } else if (baseMethod === 'collect_harvest_house') {
                             payload.auto = 0;
-                        } else if (action === 'Building/TreeHaven.save_data' && payload.action === 'collect') {
+                        } else if (baseMethod === 'Building/TreeHaven' && payload.action === 'collect') {
                             payload.automatic = 0;
-                        } else if (action === 'multi_collect_building.save_data' && payload.action === 'collect') {
+                        } else if (baseMethod === 'multi_collect_building' && payload.action === 'collect') {
                             payload.auto = 0;
-                        } else if (stripPayloadActions.has(action)) {
+                        } else if (stripPayloadActions.has(actStr)) {
                             // Layer 2b: Strip automation flags ONLY from targeted direct production payloads
                             for (let i = 0; i < forbiddenKeys.length; i++) {
                                 const k = forbiddenKeys[i];
@@ -37183,6 +37444,15 @@ SF.ZeroGasModule = class ZeroGasModule {
                                     delete payload[k];
                                 }
                             }
+                        }
+
+                        // Flush production/house feed & collect packets on microtask instead of waiting 5s in micro.Batch
+                        if (!isRequestCall && (
+                            immediateFlushMethods.has(baseMethod) ||
+                            (baseMethod === 'Building/TreeHaven' && payload.action === 'collect') ||
+                            (baseMethod === 'multi_collect_building' && (payload.action === 'collect' || payload.action === 'make'))
+                        )) {
+                            scheduleImmediateFlush();
                         }
                     }
                 } catch(e) {}
