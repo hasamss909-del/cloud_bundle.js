@@ -1,3 +1,4 @@
+// --- File: src/00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
 // Do NOT install this file directly in Tampermonkey.
@@ -8,6 +9,7 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
+// --- File: src/core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -151,6 +153,7 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
+// --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -182,6 +185,7 @@ SF.ModuleBase = class ModuleBase {
     update() {}
 };
 
+// --- File: src/core/ModuleManager.js ---
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
 window.SF = window.SF || {};
@@ -221,6 +225,7 @@ SF.ModuleManager = class ModuleManager {
 // Global instance
 SF.modules = new SF.ModuleManager();
 
+// --- File: src/core/StorageManager.js ---
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
 window.SF = window.SF || {};
@@ -293,6 +298,7 @@ SF.StorageManager = class StorageManager {
     }
 };
 
+// --- File: src/network/NetworkInterceptor.js ---
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
 window.SF = window.SF || {};
@@ -600,6 +606,7 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
+// --- File: src/network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -638,6 +645,7 @@ SF.GameDataExtractor = class GameDataExtractor {
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
 
+// --- File: src/ui/Styles.js ---
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
 window.SF = window.SF || {};
@@ -1261,6 +1269,7 @@ SF.Styles = `
     }
 `;
 
+// --- File: src/ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1453,6 +1462,7 @@ SF.SplashScreen = class SplashScreen {
     }
 };
 
+// --- File: src/ui/UIManager.js ---
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
 window.SF = window.SF || {};
@@ -2110,6 +2120,7 @@ SF.UIManager = class UIManager {
     }
 };
 
+// --- File: src/config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2154,6 +2165,7 @@ window.MachineBuilderAccounts = `
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
 
+// --- File: src/features/AlbumTrackerModule.js ---
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
 
@@ -3453,6 +3465,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+// --- File: src/features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -4175,6 +4188,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
 
+// --- File: src/features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
@@ -5322,6 +5336,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
+// --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6006,6 +6021,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
 
+// --- File: src/features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
 // - Interactive Visual Card Grid (66x88px, images, stars, owned badges)
@@ -8447,6 +8463,7 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
+// --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -8870,6 +8887,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
+// --- File: src/features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
     var _0x48b7 = function() { return ''; };
@@ -8891,6 +8909,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+// --- File: src/features/BattlePassModule.js ---
 // --- File: features/BattlePassModule.js ---
 window.SF = window.SF || {};
 
@@ -9163,6 +9182,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.BattlePassModule());
 }
 
+// --- File: src/features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -9590,6 +9610,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
+// --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -9714,6 +9735,7 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 
 new SF.CustomBackgroundModule();
 
+// --- File: src/features/DhikrNotificationsModule.js ---
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
     'use strict';
@@ -9975,6 +9997,7 @@ new SF.CustomBackgroundModule();
     }
 })();
 
+// --- File: src/features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -11284,6 +11307,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.EventsListModule());
 
+// --- File: src/features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
     'use strict';
@@ -16271,6 +16295,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+// --- File: src/features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -16545,6 +16570,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
+// --- File: src/features/HouseBatchActionsModule.js ---
 // --- File: features/HouseBatchActionsModule.js ---
 window.SF = window.SF || {};
 
@@ -16891,7 +16917,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 collectLabel: '📦 جمع',
                 bothLabel: '⚡ الكل',
                 getHouses(uw, view) {
-                    const bhModel = uw.GF?.beeHouseController?.beeHouseModel;
+                    const bhModel = view?.model || uw.GF?.beeHouseModel || uw.GF?.beeHouseController?.beeHouseModel;
                     if (view) {
                         const mo = view.currMo || bhModel?.currSelectMo;
                         return mo ? [mo] : [];
@@ -16904,16 +16930,12 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     const now = self._nowTs(uw);
                     let collectable = 0;
                     let runnable = 0;
+                    let cropMap = null;
                     for (let h = 0; h < houses.length; h++) {
                         const mo = houses[h];
-                        if (!mo || mo.isDestroyed) continue;
-                        const list = Array.isArray(mo.beeProductList) ? mo.beeProductList : [];
-                        const pollenPool = {};
-                        if (mo.pollenInfoList) {
-                            for (const k in mo.pollenInfoList) {
-                                pollenPool[k] = Number(mo.pollenInfoList[k] || 0);
-                            }
-                        }
+                        const state = self._syncBeeHouseState(uw, mo);
+                        if (!state) continue;
+                        const { list, pollenPool } = state;
                         for (let i = 0; i < list.length; i++) {
                             const bp = list[i];
                             if (!bp) continue;
@@ -16923,13 +16945,20 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                                 Number(bp.collect_in || 0) > 0 &&
                                 now >= Number(bp.start_time) + Number(bp.collect_in) + 2
                             );
-                            const prodNum = Number(bp.productNum || 0) + (cycleDone ? 1 : 0);
+                            const baseProd = Math.max(Number(bp.productNum || 0), Number(bp.itemData?.products || 0));
+                            const prodNum = baseProd + (cycleDone ? 1 : 0);
                             if (prodNum > 0) collectable++;
-                            if (!bp.working && Number(bp.lefttime || 0) <= 0 && prodNum < Number(bp.maxProductNum || 3)) {
+                            if (!bp.working && baseProd < Number(bp.maxProductNum || 3)) {
                                 const pid = bp.productID;
                                 if (Number(pollenPool[pid] || 0) > 0) {
                                     pollenPool[pid]--;
                                     runnable++;
+                                } else {
+                                    if (!cropMap) cropMap = self._buildReadyBeePollenMap(uw);
+                                    const allowed = self._getHiveAllowedFlowers(uw, bp);
+                                    if (self._popReadyBeePollenTarget(cropMap, allowed)) {
+                                        runnable++;
+                                    }
                                 }
                             }
                         }
@@ -16937,7 +16966,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     return { collectable, runnable };
                 },
                 collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
-                    const bhModel = uw.GF?.beeHouseController?.beeHouseModel;
+                    const bhModel = view?.model || uw.GF?.beeHouseModel || uw.GF?.beeHouseController?.beeHouseModel;
                     const houses = this.getHouses(uw, view);
                     if (houses.length === 0) return 0;
                     const prevMo = bhModel?.currSelectMo;
@@ -16947,9 +16976,10 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     try {
                         for (let h = 0; h < houses.length && count < maxOps; h++) {
                             const mo = houses[h];
-                            if (!mo || mo.isDestroyed) continue;
+                            const state = self._syncBeeHouseState(uw, mo);
+                            if (!state) continue;
                             if (bhModel) bhModel.currSelectMo = mo;
-                            const list = Array.isArray(mo.beeProductList) ? mo.beeProductList : [];
+                            const { list } = state;
                             for (let i = 0; i < list.length && count < maxOps; i++) {
                                 const bp = list[i];
                                 if (!bp) continue;
@@ -16960,6 +16990,10 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                                         bp.lefttime = 0;
                                         bp.onProducted?.();
                                     } catch (e) {}
+                                }
+                                const syncedNum = Math.max(Number(bp.productNum || 0), Number(bp.itemData?.products || 0));
+                                if (Number(bp.productNum || 0) === 0 && syncedNum > 0) {
+                                    bp.productNum = syncedNum;
                                 }
                                 const num = Number(bp.productNum || 0);
                                 if (num > 0 && typeof bp.collect === 'function') {
@@ -16976,31 +17010,64 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                         if (bhModel && prevMo && !view) bhModel.currSelectMo = prevMo;
                     }
                     if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
+                        try {
+                            view.updataHuafen?.();
+                            view.updateView?.();
+                        } catch (e) {}
                     }
                     return count;
                 },
                 feedAll(uw, view, maxOps = Infinity) {
-                    const bhModel = uw.GF?.beeHouseController?.beeHouseModel;
+                    const bhModel = view?.model || uw.GF?.beeHouseModel || uw.GF?.beeHouseController?.beeHouseModel;
                     const houses = this.getHouses(uw, view);
                     if (houses.length === 0) return 0;
                     const prevMo = bhModel?.currSelectMo;
                     let count = 0;
+                    let cropMap = null;
                     try {
                         for (let h = 0; h < houses.length && count < maxOps; h++) {
                             const mo = houses[h];
-                            if (!mo || mo.isDestroyed) continue;
+                            const state = self._syncBeeHouseState(uw, mo);
+                            if (!state) continue;
                             if (bhModel) bhModel.currSelectMo = mo;
-                            const list = Array.isArray(mo.beeProductList) ? mo.beeProductList : [];
+                            const { list } = state;
                             for (let i = 0; i < list.length && count < maxOps; i++) {
-                                if (count >= maxOps) break;
                                 const bp = list[i];
                                 if (!bp) continue;
-                                if (!bp.working && Number(bp.lefttime || 0) <= 0 && Number(bp.productNum || 0) < Number(bp.maxProductNum || 3)) {
+                                if (!bp.working && Number(bp.itemData?.raw_materials || 0) <= 0 && Number(bp.lefttime || 0) > 0) {
+                                    bp.lefttime = 0;
+                                }
+                            }
+                            for (let i = 0; i < list.length && count < maxOps; i++) {
+                                const bp = list[i];
+                                if (!bp || bp.working) continue;
+                                const prodNum = Math.max(Number(bp.productNum || 0), Number(bp.itemData?.products || 0));
+                                if (prodNum >= Number(bp.maxProductNum || 3)) continue;
+
+                                const pid = bp.productID;
+                                let pollenQty = Number(mo.getProduct?.(pid) ?? mo.pollenInfoList?.[pid] ?? 0);
+                                if (pollenQty <= 0) {
+                                    if (!cropMap) cropMap = self._buildReadyBeePollenMap(uw);
+                                    const allowed = self._getHiveAllowedFlowers(uw, bp);
+                                    const target = self._popReadyBeePollenTarget(cropMap, allowed);
+                                    if (target) {
+                                        self._pollinateForHive(uw, mo, bp, target);
+                                        pollenQty = Number(mo.getProduct?.(pid) ?? mo.pollenInfoList?.[pid] ?? 0);
+                                    }
+                                }
+                                if (bp.working) {
+                                    count++;
+                                    continue;
+                                }
+                                if (pollenQty > 0) {
+                                    if (Number(bp.lefttime || 0) > 0) bp.lefttime = 0;
                                     if (typeof bp.callNextProduce === 'function') {
                                         bp.callNextProduce();
-                                        if (bp.working) count++;
                                     }
+                                    if (!bp.working && typeof bp.startProduce === 'function') {
+                                        bp.startProduce();
+                                    }
+                                    if (bp.working) count++;
                                 }
                             }
                         }
@@ -17008,7 +17075,10 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                         if (bhModel && prevMo && !view) bhModel.currSelectMo = prevMo;
                     }
                     if (count > 0 && view) {
-                        try { view.updateView?.(); } catch (e) {}
+                        try {
+                            view.updataHuafen?.();
+                            view.updateView?.();
+                        } catch (e) {}
                     }
                     return count;
                 },
@@ -17016,9 +17086,9 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     const houses = this.getHouses(uw, null);
                     let minAt = 0;
                     for (let h = 0; h < houses.length; h++) {
-                        const mo = houses[h];
-                        if (!mo || mo.isDestroyed) continue;
-                        const list = Array.isArray(mo.beeProductList) ? mo.beeProductList : [];
+                        const state = self._syncBeeHouseState(uw, houses[h]);
+                        if (!state) continue;
+                        const { list } = state;
                         for (let i = 0; i < list.length; i++) {
                             const bp = list[i];
                             if (!bp || !bp.working) continue;
@@ -18256,6 +18326,111 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         return count;
     }
 
+    _syncBeeHouseState(uw, mo) {
+        if (!mo || mo.isDestroyed) return null;
+        if ((!Array.isArray(mo.beeProductList) || mo.beeProductList.length === 0) &&
+            Array.isArray(mo.beehouse) && mo.beehouse.length > 0 &&
+            typeof mo.initBeeProductList === 'function') {
+            try { mo.initBeeProductList(); } catch (e) {}
+        }
+        const list = Array.isArray(mo.beeProductList) ? mo.beeProductList : [];
+        const rawPollen = (mo.pollenInfoList && Object.keys(mo.pollenInfoList).length > 0)
+            ? mo.pollenInfoList
+            : (mo.serverData?.pollenInfo || mo.pollenInfoList || null);
+        if ((!mo.pollenInfoList || Object.keys(mo.pollenInfoList).length === 0) &&
+            mo.serverData?.pollenInfo && typeof mo.setPollenInfo === 'function') {
+            try { mo.setPollenInfo(mo.serverData); } catch (e) {}
+        }
+        const pollenPool = {};
+        if (rawPollen && typeof rawPollen === 'object') {
+            for (const k in rawPollen) {
+                pollenPool[k] = Number(rawPollen[k] || 0);
+            }
+        }
+        return { list, pollenPool };
+    }
+
+    _buildReadyBeePollenMap(uw) {
+        const cropMap = new Map();
+        const moList = uw.GameGridData?.moList;
+        if (!Array.isArray(moList)) return cropMap;
+        const PlantCls = uw.Plant;
+        const TreeCls = uw.Tree;
+        for (let i = 0; i < moList.length; i++) {
+            const o = moList[i];
+            if (!o || o.isDestroyed || !o.parent) continue;
+            const isPlantOrTree = (PlantCls && o instanceof PlantCls) || (TreeCls && o instanceof TreeCls);
+            if (!isPlantOrTree) continue;
+            if (typeof o.isReady === 'function' && !o.isReady()) continue;
+            if (typeof o.is_pollinated === 'function' && o.is_pollinated()) continue;
+            if (typeof o.is_mark_pollination === 'function' && o.is_mark_pollination()) continue;
+            const tplId = Number(o.id || o.configData?.id || 0);
+            if (!tplId) continue;
+            let bucket = cropMap.get(tplId);
+            if (!bucket) {
+                bucket = [];
+                cropMap.set(tplId, bucket);
+            }
+            bucket.push(o);
+        }
+        return cropMap;
+    }
+
+    _getHiveAllowedFlowers(uw, bp) {
+        const flowers = bp?.config?.can_collect_flowers ||
+            uw.Config?.Store_GetItemData?.(bp?.id || bp?.itemData?.id)?.can_collect_flowers;
+        return Array.isArray(flowers) ? flowers : [];
+    }
+
+    _popReadyBeePollenTarget(cropMap, allowedFlowers) {
+        if (!cropMap || cropMap.size === 0 || !Array.isArray(allowedFlowers)) return null;
+        for (let f = 0; f < allowedFlowers.length; f++) {
+            const bucket = cropMap.get(Number(allowedFlowers[f]));
+            if (!bucket || bucket.length === 0) continue;
+            const target = bucket.pop();
+            if (bucket.length === 0) cropMap.delete(Number(allowedFlowers[f]));
+            if (target && !target.isDestroyed) return target;
+        }
+        return null;
+    }
+
+    _pollinateForHive(uw, mo, bp, target) {
+        if (!mo || !bp || !target || !uw.NetUtils?.enqueue) return false;
+        const LoginProxyCls = uw.LoginProxy || uw.GF?.loginModel?.loginProxy?.constructor;
+        let uid = 0;
+        if (LoginProxyCls && typeof LoginProxyCls.pollinate_beehouse_UID === 'number') {
+            uid = LoginProxyCls.pollinate_beehouse_UID++;
+        } else {
+            if (LoginProxyCls) LoginProxyCls.pollinate_beehouse_UID = 1;
+            uid = LoginProxyCls ? LoginProxyCls.pollinate_beehouse_UID++ : Date.now();
+        }
+        const payload = {
+            id: mo.id,
+            x: mo.serverData ? mo.serverData.x : mo.grid_x,
+            y: mo.serverData ? mo.serverData.y : mo.grid_y,
+            plant_id: target.id,
+            plant_x: target.serverData ? target.serverData.x : target.grid_x,
+            plant_y: target.serverData ? target.serverData.y : target.grid_y,
+            flip: mo.isFlip ? 1 : 0,
+            hive_id: bp.id || bp.itemData?.id,
+            unique_id: uid
+        };
+        uw.NetUtils.enqueue(uw.HttpConst?.POLLINATE_BEEHOUSE || 'pollinate_beehouse.save_data', payload);
+        if (typeof target.mark_for_pollination === 'function') {
+            target.mark_for_pollination();
+        }
+        if (target.serverData) {
+            target.serverData.pollinated = Number(target.serverData.pollinated || 0) + 1;
+        }
+        if (typeof target.updateStage === 'function') {
+            try { target.updateStage(); } catch (e) {}
+        }
+        if (typeof mo.addProduct === 'function') {
+            mo.addProduct(bp.productID);
+        }
+        return true;
+    }
+
     // =========================================================================
     // 3. إدارة حفظ التفعيل التلقائي والأحداث الفورية (Zero Background Polling)
     // =========================================================================
@@ -18366,6 +18541,12 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             nc.addListener(NC.GAME_OBJECT_INIT_COMPLETE || 'gameObjectInitComplete', onSceneReady, this);
             nc.addListener(NC.ENTER_GAME_SCENE || 'enterGameScene', onSceneReady, this);
         }
+        if (!this._resizeBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            this._resizeBound = true;
+            window.addEventListener('resize', () => {
+                if (this._activeView) this._scheduleRefresh();
+            });
+        }
         this._hooksBound = true;
     }
 
@@ -18441,6 +18622,10 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             wrapLifecycle('updateView');
             wrapLifecycle('refreshCurrPage');
             wrapLifecycle('refresh');
+            wrapLifecycle('updateCurrSelectItem');
+            wrapLifecycle('updataHuafen');
+            wrapLifecycle('onLastIndex');
+            wrapLifecycle('onNextIndex');
         }
     }
 
@@ -18595,8 +18780,8 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             #sf-house-batch-bar {
                 position: fixed;
                 top: 8px;
-                left: 50%;
-                transform: translateX(-50%);
+                left: 10px;
+                transform: none;
                 z-index: 2147483645;
                 display: none;
                 align-items: center;
@@ -18616,7 +18801,9 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 user-select: none;
             }
             #sf-house-batch-bar.sf-hb-mini {
-                top: 6px;
+                top: 8px;
+                left: 10px;
+                transform: none;
                 padding: 2px 7px;
                 gap: 5px;
                 border-color: rgba(52, 211, 153, 0.65);
@@ -18752,6 +18939,103 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         return bar;
     }
 
+    _positionBarForView(uw, view, isMini) {
+        const bar = this._barEl;
+        if (!bar) return;
+        if (isMini || !view) {
+            bar.style.top = '';
+            bar.style.left = '';
+            bar.style.transform = '';
+            return;
+        }
+
+        const canvas = document.querySelector('.egret-player canvas') || document.querySelector('canvas');
+        const stage = view.stage || uw.egret?.MainContext?.instance?.stage;
+        if (!canvas || !stage || !stage.stageWidth || !stage.stageHeight) {
+            bar.style.left = '50%';
+            bar.style.top = `${Math.max(48, window.innerHeight - (bar.offsetHeight || 28) - 10)}px`;
+            bar.style.transform = 'translateX(-50%)';
+            return;
+        }
+
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = rect.width / stage.stageWidth;
+        const scaleY = rect.height / stage.stageHeight;
+        const barW = bar.offsetWidth || 260;
+        const barH = bar.offsetHeight || 28;
+
+        let fb = null;
+        let maxBtnBottom = 0;
+        let minBtnTop = 0;
+        const pt = uw.egret?.Point?.create ? uw.egret.Point.create(0, 0) : { x: 0, y: 0 };
+
+        const measureObj = (obj) => {
+            if (!obj || !obj.stage || obj.visible === false || typeof obj.localToGlobal !== 'function') return null;
+            obj.localToGlobal(0, 0, pt);
+            const sx = obj.scaleX != null ? obj.scaleX : 1;
+            const sy = obj.scaleY != null ? obj.scaleY : 1;
+            const x = rect.left + (pt.x - (obj.anchorOffsetX || 0) * sx) * scaleX;
+            const y = rect.top + (pt.y - (obj.anchorOffsetY || 0) * sy) * scaleY;
+            const w = (obj.width || 0) * sx * scaleX;
+            const h = (obj.height || 0) * sy * scaleY;
+            return (w > 0 && h > 0) ? { x, y, w, h } : null;
+        };
+
+        try {
+            const frameCandidates = [view.groupContent, view.contentGroup, view.gpContent, view.group_content, view.bgGroup];
+            for (let i = 0; i < frameCandidates.length; i++) {
+                const cand = frameCandidates[i];
+                if (!cand || !cand.stage || cand.visible === false) continue;
+                const cw = Number(cand.width || 0);
+                const ch = Number(cand.height || 0);
+                if (cw > 250 && cw < stage.stageWidth - 10 && ch > 180) {
+                    const box = measureObj(cand);
+                    if (box && box.w > 200 && box.h > 140) {
+                        fb = box;
+                        break;
+                    }
+                }
+            }
+            const bottomBtns = [view.btnBuy, view.btnUpgrade, view.btnAddMachine, view.btnLevelUp, view.btnAdd, view.btnExpand];
+            for (let i = 0; i < bottomBtns.length; i++) {
+                const bb = measureObj(bottomBtns[i]);
+                if (bb) {
+                    if (!maxBtnBottom || (bb.y + bb.h) > maxBtnBottom) maxBtnBottom = bb.y + bb.h;
+                    if (!minBtnTop || bb.y < minBtnTop) minBtnTop = bb.y;
+                }
+            }
+        } finally {
+            if (uw.egret?.Point?.release) {
+                try { uw.egret.Point.release(pt); } catch (e) {}
+            }
+        }
+
+        const centerX = fb ? (fb.x + fb.w / 2) : (rect.left + rect.width / 2);
+        const minLeft = Math.max(8, rect.left + 8);
+        const maxLeft = Math.min(window.innerWidth - barW - 8, rect.right - barW - 8);
+        const domLeft = Math.max(minLeft, Math.min(Math.max(minLeft, maxLeft), centerX - barW / 2));
+
+        const topBarEl = document.getElementById('sf-top-bar');
+        const safeMinTop = Math.max(rect.top + 48, topBarEl ? (topBarEl.getBoundingClientRect().bottom + 6) : 48);
+        const safeMaxTop = Math.max(safeMinTop, Math.min(rect.bottom - barH - 6, window.innerHeight - barH - 6));
+
+        let domTop;
+        if (fb) {
+            domTop = fb.y + fb.h - barH - 6;
+            if (maxBtnBottom > 0 && domTop < maxBtnBottom + 3 && domTop + barH > minBtnTop - 3) {
+                const belowBtns = maxBtnBottom + 4;
+                domTop = (belowBtns <= safeMaxTop) ? belowBtns : Math.max(safeMinTop, minBtnTop - barH - 4);
+            }
+        } else {
+            domTop = safeMaxTop;
+        }
+        domTop = Math.max(safeMinTop, Math.min(safeMaxTop, domTop));
+
+        bar.style.transform = 'none';
+        bar.style.left = `${Math.round(domLeft)}px`;
+        bar.style.top = `${Math.round(domTop)}px`;
+    }
+
     _refreshActiveBar() {
         const uw = this._uw();
         this._loadAutoState(uw);
@@ -18784,6 +19068,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             if (btnAuto.textContent !== '⏹ إيقاف') btnAuto.textContent = '⏹ إيقاف';
             btnAuto.disabled = false;
             if (bar.style.display !== 'flex') bar.style.display = 'flex';
+            this._positionBarForView(uw, null, true);
             return;
         }
 
@@ -18836,6 +19121,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         if (bar.style.display !== 'flex') {
             bar.style.display = 'flex';
         }
+        this._positionBarForView(uw, match.view, false);
     }
 
     _hideBar() {
@@ -18961,6 +19247,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.HouseBatchActionsModule());
 }
 
+// --- File: src/features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -18975,6 +19262,7 @@ if (window.SF && window.SF.modules) {
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
+// --- File: src/features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -19732,6 +20020,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+// --- File: src/features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -20024,6 +20313,7 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.IslandPointBuyerModule());
 
+// --- File: src/features/LevelUpToolsModule.js ---
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -21200,6 +21490,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
+// --- File: src/features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -22199,6 +22490,7 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
+// --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -22247,6 +22539,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+// --- File: src/features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
 (function() {
     'use strict';
@@ -22926,6 +23219,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
+// --- File: src/features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -23458,6 +23752,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 })();
 
+// --- File: src/features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
 (function() {
@@ -24981,6 +25276,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+// --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -25388,6 +25684,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     setupInterceptor();
 })();
 
+// --- File: src/features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
 
@@ -30590,6 +30887,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
+// --- File: src/features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -32459,6 +32757,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
+// --- File: src/features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -36777,6 +37076,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
 SF.modules.register(new SF.ProductionSchedulerModule());
 
+// --- File: src/features/QuestRequestsBreakdownModule.js ---
 // --- File: features/QuestRequestsBreakdownModule.js ---
 window.SF = window.SF || {};
 
@@ -40893,6 +41193,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
 SF.modules.register(new SF.QuestRequestsBreakdownModule());
 
+// --- File: src/features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -41049,6 +41350,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
 
+// --- File: src/features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -41155,6 +41457,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
 
+// --- File: src/features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -41356,6 +41659,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
 
+// --- File: src/features/UnionMissionUnlockModule.js ---
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -41678,6 +41982,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
 
+// --- File: src/features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -42022,6 +42327,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
+// --- File: src/99_init.js ---
 // --- System Initialization ---
 (function() {
     'use strict';
