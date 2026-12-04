@@ -3453,7 +3453,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-// --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -6007,7 +6006,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
 
-// --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
 // - Interactive Visual Card Grid (66x88px, images, stars, owned badges)
@@ -8449,7 +8447,6 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
-// --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -8873,7 +8870,6 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
-// --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
     var _0x48b7 = function() { return ''; };
@@ -11288,7 +11284,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.EventsListModule());
 
-// --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
     'use strict';
@@ -16569,13 +16564,24 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         this._busBound = false;
         this._refreshScheduled = false;
         this._busy = false;
+        this._autoRunning = false;
+        this._pendingAutoRescan = false;
         this._activeAdapter = null;
         this._activeView = null;
         this._barEl = null;
         this._uiRefs = null;
+        this._msgTimer = null;
+        this._autoTickTimer = null;
+        this._autoDeadlineTimer = null;
+        this._autoLoadedKey = null;
+        this._autoEnabled = new Set();
         this._hookedViews = new Set();
+        this._hookedModels = new Set();
+        this._collectMgrMemMap = new Map();
+        this._scene4MemMap = new Map();
 
         this._adapters = this._buildAdapters();
+        this._loadAutoState(this._uw());
         this._bindLifecycle();
     }
 
@@ -16752,90 +16758,127 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             {
                 id: 'CircleOfCollectsView',
                 viewConstKey: 'CircleOfCollects',
-                title: '📦 منزل المواد القابلة للتحصيل',
+                title: '📦 القابلة للتحصيل',
                 supportsFeed: true,
                 supportsCollect: true,
-                feedLabel: '⚡ تشغيل الكل',
-                collectLabel: '📦 جمع الكل',
-                bothLabel: '⚡ تشغيل وجمع الكل',
+                feedLabel: '⚡ تشغيل',
+                collectLabel: '📦 جمع',
+                bothLabel: '⚡ الكل',
+                getHouses(uw, view) {
+                    if (view) {
+                        const mo = view.currMo || uw.GF?.circleOfCollectsController?.model?.currSelectMo;
+                        return mo ? [mo] : [];
+                    }
+                    const arr = uw.GF?.circleOfCollectsController?.model?.canUseHouseArr;
+                    return Array.isArray(arr) ? arr : [];
+                },
                 getStats(uw, view) {
-                    const mo = view?.currMo || uw.GF?.circleOfCollectsController?.model?.currSelectMo;
-                    const items = Array.isArray(mo?.items) ? mo.items : [];
+                    const houses = this.getHouses(uw, view);
                     const now = self._nowTs(uw);
                     const cbModel = uw.GF?.collectBuildingController?.model;
                     let collectable = 0;
                     let runnable = 0;
-                    for (let i = 0; i < items.length; i++) {
-                        const it = items[i];
-                        if (!it) continue;
-                        const cfg = uw.Config?.Store_GetItemData?.(it.id);
-                        if (!cfg || cfg.kind === 'refinery' || cfg.kind === uw.Config_Store$Kind?.Refinery) continue;
-                        if (cfg.kind === 'multicollectbuilding') {
-                            const mgr = cbModel?.getByKey?.(it.mcid);
-                            if (mgr) {
-                                const cStats = self._getCollectManagerStats(uw, mgr, now);
-                                collectable += cStats.collectable;
-                                runnable += cStats.runnable;
+                    for (let h = 0; h < houses.length; h++) {
+                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
+                        for (let i = 0; i < items.length; i++) {
+                            const it = items[i];
+                            if (!it) continue;
+                            const cfg = uw.Config?.Store_GetItemData?.(it.id);
+                            if (!cfg || cfg.kind === 'refinery' || cfg.kind === uw.Config_Store$Kind?.Refinery) continue;
+                            if (cfg.kind === 'multicollectbuilding') {
+                                const mgr = cbModel?.getByKey?.(it.mcid);
+                                if (mgr) {
+                                    const cStats = self._getCollectManagerStats(uw, mgr, now);
+                                    collectable += cStats.collectable;
+                                    runnable += cStats.runnable;
+                                }
+                            } else if (self._isCollectsHouseItemReady(cfg, it, now)) {
+                                collectable++;
                             }
-                        } else if (self._isCollectsHouseItemReady(cfg, it, now)) {
-                            collectable++;
                         }
                     }
                     return { collectable, runnable };
                 },
-                collectAll(uw, view, maxOps = Infinity) {
+                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
                     const ctrl = uw.GF?.circleOfCollectsController;
                     const model = ctrl?.model;
-                    const mo = view?.currMo || model?.currSelectMo;
-                    if (!model || !Array.isArray(mo?.items)) return 0;
-                    const now = self._nowTs(uw);
+                    const houses = this.getHouses(uw, view);
+                    if (!model || houses.length === 0) return 0;
+                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
                     const cbModel = uw.GF?.collectBuildingController?.model;
                     let count = 0;
-                    for (let i = 0; i < mo.items.length; i++) {
-                        if (count >= maxOps) break;
-                        const it = mo.items[i];
-                        if (!it) continue;
-                        const cfg = uw.Config?.Store_GetItemData?.(it.id);
-                        if (!cfg || cfg.kind === 'refinery' || cfg.kind === uw.Config_Store$Kind?.Refinery) continue;
-                        if (cfg.kind === 'multicollectbuilding') {
-                            const mgr = cbModel?.getByKey?.(it.mcid);
-                            if (mgr) count += self._collectManagerCollectReady(uw, mgr, now, null, maxOps - count);
-                        } else if (self._isCollectsHouseItemReady(cfg, it, now)) {
-                            if (it.times_used === undefined) it.times_used = 0;
-                            const prevAuto = it.automatic;
-                            it.automatic = 0;
-                            try {
-                                model.checkItem(it);
-                                count++;
-                            } finally {
-                                it.automatic = prevAuto;
+                    for (let h = 0; h < houses.length && count < maxOps; h++) {
+                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
+                        for (let i = 0; i < items.length && count < maxOps; i++) {
+                            const it = items[i];
+                            if (!it) continue;
+                            const cfg = uw.Config?.Store_GetItemData?.(it.id);
+                            if (!cfg || cfg.kind === 'refinery' || cfg.kind === uw.Config_Store$Kind?.Refinery) continue;
+                            if (cfg.kind === 'multicollectbuilding') {
+                                const mgr = cbModel?.getByKey?.(it.mcid);
+                                if (mgr) count += self._collectManagerCollectReady(uw, mgr, effNow, self._collectMgrMemMap, maxOps - count);
+                            } else if (self._isCollectsHouseItemReady(cfg, it, effNow)) {
+                                if (it.times_used === undefined) it.times_used = 0;
+                                const prevAuto = it.automatic;
+                                it.automatic = 0;
+                                try {
+                                    model.checkItem(it);
+                                    count++;
+                                } finally {
+                                    it.automatic = prevAuto;
+                                }
                             }
                         }
                     }
-                    if (count > 0) {
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
                 },
                 feedAll(uw, view, maxOps = Infinity) {
-                    const mo = view?.currMo || uw.GF?.circleOfCollectsController?.model?.currSelectMo;
+                    const houses = this.getHouses(uw, view);
                     const cbModel = uw.GF?.collectBuildingController?.model;
-                    if (!Array.isArray(mo?.items) || !cbModel) return 0;
+                    if (!cbModel || houses.length === 0) return 0;
                     let count = 0;
-                    for (let i = 0; i < mo.items.length; i++) {
-                        if (count >= maxOps) break;
-                        const it = mo.items[i];
-                        if (!it) continue;
-                        const cfg = uw.Config?.Store_GetItemData?.(it.id);
-                        if (cfg?.kind === 'multicollectbuilding') {
-                            const mgr = cbModel.getByKey?.(it.mcid);
-                            if (mgr) count += self._collectManagerStartIdle(uw, mgr, null, maxOps - count);
+                    for (let h = 0; h < houses.length && count < maxOps; h++) {
+                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
+                        for (let i = 0; i < items.length && count < maxOps; i++) {
+                            const it = items[i];
+                            if (!it) continue;
+                            const cfg = uw.Config?.Store_GetItemData?.(it.id);
+                            if (cfg?.kind === 'multicollectbuilding') {
+                                const mgr = cbModel.getByKey?.(it.mcid);
+                                if (mgr) count += self._collectManagerStartIdle(uw, mgr, self._collectMgrMemMap, maxOps - count);
+                            }
                         }
                     }
-                    if (count > 0) {
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
+                },
+                getNextReadyAt(uw) {
+                    const houses = this.getHouses(uw, null);
+                    const cbModel = uw.GF?.collectBuildingController?.model;
+                    let minAt = 0;
+                    for (let h = 0; h < houses.length; h++) {
+                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
+                        for (let i = 0; i < items.length; i++) {
+                            const it = items[i];
+                            if (!it) continue;
+                            const cfg = uw.Config?.Store_GetItemData?.(it.id);
+                            if (!cfg || cfg.kind === 'refinery' || cfg.kind === uw.Config_Store$Kind?.Refinery) continue;
+                            if (cfg.kind === 'multicollectbuilding') {
+                                const mgr = cbModel?.getByKey?.(it.mcid);
+                                const mAt = mgr ? self._getCollectManagerNextReadyAt(uw, mgr) : 0;
+                                if (mAt > 0 && (!minAt || mAt < minAt)) minAt = mAt;
+                            } else {
+                                const readyAt = self._getCollectsHouseItemNextReadyAt(cfg, it);
+                                if (readyAt > 0 && (!minAt || readyAt < minAt)) minAt = readyAt;
+                            }
+                        }
+                    }
+                    return minAt;
                 }
             },
             {
@@ -16844,81 +16887,150 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 title: '🐝 منزل النحل',
                 supportsFeed: true,
                 supportsCollect: true,
-                feedLabel: '⚡ تشغيل الكل',
-                collectLabel: '📦 جمع الكل',
-                bothLabel: '⚡ تشغيل وجمع الكل',
-                getStats(uw, view) {
-                    const mo = view?.currMo || uw.GF?.beeHouseController?.beeHouseModel?.currSelectMo;
-                    const list = Array.isArray(mo?.beeProductList) ? mo.beeProductList : [];
-                    const pollenPool = {};
-                    if (mo?.pollenInfoList) {
-                        for (const k in mo.pollenInfoList) {
-                            pollenPool[k] = Number(mo.pollenInfoList[k] || 0);
-                        }
+                feedLabel: '⚡ تشغيل',
+                collectLabel: '📦 جمع',
+                bothLabel: '⚡ الكل',
+                getHouses(uw, view) {
+                    const bhModel = uw.GF?.beeHouseController?.beeHouseModel;
+                    if (view) {
+                        const mo = view.currMo || bhModel?.currSelectMo;
+                        return mo ? [mo] : [];
                     }
+                    const arr = bhModel?.circleofanimalsCanUseArr;
+                    return Array.isArray(arr) ? arr : [];
+                },
+                getStats(uw, view) {
+                    const houses = this.getHouses(uw, view);
+                    const now = self._nowTs(uw);
                     let collectable = 0;
                     let runnable = 0;
-                    for (let i = 0; i < list.length; i++) {
-                        const bp = list[i];
-                        if (!bp) continue;
-                        if (Number(bp.productNum || 0) > 0) collectable++;
-                        if (!bp.working && Number(bp.lefttime || 0) <= 0 && Number(bp.productNum || 0) < Number(bp.maxProductNum || 3)) {
-                            const pid = bp.productID;
-                            if (Number(pollenPool[pid] || 0) > 0) {
-                                pollenPool[pid]--;
-                                runnable++;
+                    for (let h = 0; h < houses.length; h++) {
+                        const mo = houses[h];
+                        if (!mo || mo.isDestroyed) continue;
+                        const list = Array.isArray(mo.beeProductList) ? mo.beeProductList : [];
+                        const pollenPool = {};
+                        if (mo.pollenInfoList) {
+                            for (const k in mo.pollenInfoList) {
+                                pollenPool[k] = Number(mo.pollenInfoList[k] || 0);
+                            }
+                        }
+                        for (let i = 0; i < list.length; i++) {
+                            const bp = list[i];
+                            if (!bp) continue;
+                            const cycleDone = Boolean(
+                                bp.working &&
+                                Number(bp.start_time || 0) > 0 &&
+                                Number(bp.collect_in || 0) > 0 &&
+                                now >= Number(bp.start_time) + Number(bp.collect_in) + 2
+                            );
+                            const prodNum = Number(bp.productNum || 0) + (cycleDone ? 1 : 0);
+                            if (prodNum > 0) collectable++;
+                            if (!bp.working && Number(bp.lefttime || 0) <= 0 && prodNum < Number(bp.maxProductNum || 3)) {
+                                const pid = bp.productID;
+                                if (Number(pollenPool[pid] || 0) > 0) {
+                                    pollenPool[pid]--;
+                                    runnable++;
+                                }
                             }
                         }
                     }
                     return { collectable, runnable };
                 },
-                collectAll(uw, view, maxOps = Infinity) {
+                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
                     const bhModel = uw.GF?.beeHouseController?.beeHouseModel;
-                    const mo = view?.currMo || bhModel?.currSelectMo;
-                    if (bhModel && mo) bhModel.currSelectMo = mo;
-                    const list = Array.isArray(mo?.beeProductList) ? mo.beeProductList : [];
+                    const houses = this.getHouses(uw, view);
+                    if (houses.length === 0) return 0;
+                    const prevMo = bhModel?.currSelectMo;
+                    const now = self._nowTs(uw);
+                    const silent = Boolean(isAutoBg && uw.NetUtils?.enqueue?.__sfZeroGasHooked);
                     let count = 0;
-                    for (let i = 0; i < list.length; i++) {
-                        if (count >= maxOps) break;
-                        const bp = list[i];
-                        if (!bp) continue;
-                        const num = Number(bp.productNum || 0);
-                        if (num > 0 && typeof bp.collect === 'function') {
-                            const wasWorking = Boolean(bp.working);
-                            bp.collect(num, false);
-                            if (wasWorking && Number(bp.itemData?.raw_materials || 0) <= 0) {
-                                bp.reviseServerData_raw_materials?.(1);
+                    try {
+                        for (let h = 0; h < houses.length && count < maxOps; h++) {
+                            const mo = houses[h];
+                            if (!mo || mo.isDestroyed) continue;
+                            if (bhModel) bhModel.currSelectMo = mo;
+                            const list = Array.isArray(mo.beeProductList) ? mo.beeProductList : [];
+                            for (let i = 0; i < list.length && count < maxOps; i++) {
+                                const bp = list[i];
+                                if (!bp) continue;
+                                if (bp.working && Number(bp.start_time || 0) > 0 && Number(bp.collect_in || 0) > 0 &&
+                                    now >= Number(bp.start_time) + Number(bp.collect_in) + 2) {
+                                    try {
+                                        bp.stopTimer?.();
+                                        bp.lefttime = 0;
+                                        bp.onProducted?.();
+                                    } catch (e) {}
+                                }
+                                const num = Number(bp.productNum || 0);
+                                if (num > 0 && typeof bp.collect === 'function') {
+                                    const wasWorking = Boolean(bp.working);
+                                    bp.collect(num, silent);
+                                    if (wasWorking && Number(bp.itemData?.raw_materials || 0) <= 0) {
+                                        bp.reviseServerData_raw_materials?.(1);
+                                    }
+                                    count++;
+                                }
                             }
-                            count++;
                         }
+                    } finally {
+                        if (bhModel && prevMo && !view) bhModel.currSelectMo = prevMo;
                     }
-                    if (count > 0) {
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
                 },
                 feedAll(uw, view, maxOps = Infinity) {
                     const bhModel = uw.GF?.beeHouseController?.beeHouseModel;
-                    const mo = view?.currMo || bhModel?.currSelectMo;
-                    if (bhModel && mo) bhModel.currSelectMo = mo;
-                    const list = Array.isArray(mo?.beeProductList) ? mo.beeProductList : [];
+                    const houses = this.getHouses(uw, view);
+                    if (houses.length === 0) return 0;
+                    const prevMo = bhModel?.currSelectMo;
                     let count = 0;
-                    for (let i = 0; i < list.length; i++) {
-                        if (count >= maxOps) break;
-                        const bp = list[i];
-                        if (!bp) continue;
-                        const wasWorking = Boolean(bp.working);
-                        if (!wasWorking && Number(bp.lefttime || 0) <= 0 && Number(bp.productNum || 0) < Number(bp.maxProductNum || 3)) {
-                            if (typeof bp.callNextProduce === 'function') {
-                                bp.callNextProduce();
-                                if (bp.working) count++;
+                    try {
+                        for (let h = 0; h < houses.length && count < maxOps; h++) {
+                            const mo = houses[h];
+                            if (!mo || mo.isDestroyed) continue;
+                            if (bhModel) bhModel.currSelectMo = mo;
+                            const list = Array.isArray(mo.beeProductList) ? mo.beeProductList : [];
+                            for (let i = 0; i < list.length && count < maxOps; i++) {
+                                if (count >= maxOps) break;
+                                const bp = list[i];
+                                if (!bp) continue;
+                                if (!bp.working && Number(bp.lefttime || 0) <= 0 && Number(bp.productNum || 0) < Number(bp.maxProductNum || 3)) {
+                                    if (typeof bp.callNextProduce === 'function') {
+                                        bp.callNextProduce();
+                                        if (bp.working) count++;
+                                    }
+                                }
                             }
                         }
+                    } finally {
+                        if (bhModel && prevMo && !view) bhModel.currSelectMo = prevMo;
                     }
-                    if (count > 0) {
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
+                },
+                getNextReadyAt(uw) {
+                    const houses = this.getHouses(uw, null);
+                    let minAt = 0;
+                    for (let h = 0; h < houses.length; h++) {
+                        const mo = houses[h];
+                        if (!mo || mo.isDestroyed) continue;
+                        const list = Array.isArray(mo.beeProductList) ? mo.beeProductList : [];
+                        for (let i = 0; i < list.length; i++) {
+                            const bp = list[i];
+                            if (!bp || !bp.working) continue;
+                            const st = Number(bp.start_time || 0);
+                            const cin = Number(bp.collect_in || 0);
+                            if (st > 0 && cin > 0) {
+                                const readyAt = st + cin + 2;
+                                if (!minAt || readyAt < minAt) minAt = readyAt;
+                            }
+                        }
+                    }
+                    return minAt;
                 }
             },
             {
@@ -16927,43 +17039,31 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 title: '🐦 منزل الطيور',
                 supportsFeed: true,
                 supportsCollect: true,
-                feedLabel: '⚡ إطعام الكل',
-                collectLabel: '📦 جمع الكل',
-                bothLabel: '⚡ إطعام وجمع الكل',
-                getStats(uw, view) {
-                    const ctrl = uw.GF?.birdHouseController;
-                    const model = ctrl?.birdModel;
-                    const mo = view?.currMo || model?.currSelectMo;
-                    const list = Array.isArray(mo?.machines) ? mo.machines : [];
-                    return self._getAnimalOrBirdStats(uw, model, list, false);
-                },
-                collectAll(uw, view, maxOps = Infinity) {
-                    const ctrl = uw.GF?.birdHouseController;
-                    const model = ctrl?.birdModel;
-                    const mo = view?.currMo || model?.currSelectMo;
-                    if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
-                    model.currSelectMo = mo;
-                    const now = self._nowTs(uw);
-                    let count = 0;
-                    for (let i = 0; i < mo.machines.length; i++) {
-                        if (count >= maxOps) break;
-                        const it = mo.machines[i];
-                        if (!it) continue;
-                        const rawQty = Number(it.raw_materials || 0);
-                        if (rawQty <= 0) continue;
-                        const unitTime = Number(model.getCollect_in(it) || 0);
-                        const totalTime = Math.ceil(rawQty * unitTime);
-                        if (now - Number(it.start_time || 0) > totalTime) {
-                            const pr = uw.MachineFeedData?.getProductRaw?.(it.id, it.selected_product || 0);
-                            ctrl.onCircleOfMachineCollect({
-                                data: it,
-                                imgProduct: null,
-                                productId: pr ? pr.product : 0
-                            });
-                            count++;
-                        }
+                feedLabel: '⚡ إطعام',
+                collectLabel: '📦 جمع',
+                bothLabel: '⚡ الكل',
+                getHouses(uw, view) {
+                    const model = uw.GF?.birdHouseController?.birdModel;
+                    if (view) {
+                        const mo = view.currMo || model?.currSelectMo;
+                        return mo ? [mo] : [];
                     }
-                    if (count > 0) {
+                    const arr = model?.circleofanimalsCanUseArr;
+                    return Array.isArray(arr) ? arr : [];
+                },
+                getStats(uw, view) {
+                    const model = uw.GF?.birdHouseController?.birdModel;
+                    const houses = this.getHouses(uw, view);
+                    return self._getAnimalOrBirdHouseStats(uw, model, houses);
+                },
+                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
+                    const ctrl = uw.GF?.birdHouseController;
+                    const model = ctrl?.birdModel;
+                    const houses = this.getHouses(uw, view);
+                    if (!ctrl || !model || houses.length === 0) return 0;
+                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
+                    const count = self._collectAnimalOrBirdHouses(uw, ctrl, model, houses, false, effNow, maxOps, Boolean(view));
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
@@ -16971,29 +17071,17 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 feedAll(uw, view, maxOps = Infinity) {
                     const ctrl = uw.GF?.birdHouseController;
                     const model = ctrl?.birdModel;
-                    const mo = view?.currMo || model?.currSelectMo;
-                    if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
-                    model.currSelectMo = mo;
-                    let count = 0;
-                    for (let i = 0; i < mo.machines.length; i++) {
-                        if (count >= maxOps) break;
-                        const it = mo.machines[i];
-                        if (!it || parseInt(it.raw_materials + '', 10) > 0) continue;
-                        const pick = self._pickAnimalOrBirdFeed(uw, model, it);
-                        if (pick && pick.qty > 0) {
-                            it.selected_product = pick.selectedIdx;
-                            ctrl.onCircleOfMachineStartFeed({
-                                item: it,
-                                qty: pick.qty,
-                                feedData: pick.rawMat
-                            });
-                            count++;
-                        }
-                    }
-                    if (count > 0) {
+                    const houses = this.getHouses(uw, view);
+                    if (!ctrl || !model || houses.length === 0) return 0;
+                    const count = self._feedAnimalOrBirdHouses(uw, ctrl, model, houses, false, maxOps, Boolean(view));
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
+                },
+                getNextReadyAt(uw) {
+                    const model = uw.GF?.birdHouseController?.birdModel;
+                    return self._getAnimalOrBirdNextReadyAt(model, this.getHouses(uw, null));
                 }
             },
             {
@@ -17002,38 +17090,31 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 title: '🐄 بيت الحيوانات',
                 supportsFeed: true,
                 supportsCollect: true,
-                feedLabel: '⚡ إطعام الكل',
-                collectLabel: '📦 جمع الكل',
-                bothLabel: '⚡ إطعام وجمع الكل',
-                getStats(uw, view) {
-                    const ctrl = uw.GF?.circleOfAnimalsController;
-                    const model = ctrl?.circleOfAnimalsModel;
-                    const mo = view?.currMo || model?.currSelectMo;
-                    const list = Array.isArray(mo?.machines) ? mo.machines : [];
-                    return self._getAnimalOrBirdStats(uw, model, list, true);
-                },
-                collectAll(uw, view, maxOps = Infinity) {
-                    const ctrl = uw.GF?.circleOfAnimalsController;
-                    const model = ctrl?.circleOfAnimalsModel;
-                    const mo = view?.currMo || model?.currSelectMo;
-                    if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
-                    model.currSelectMo = mo;
-                    const now = self._nowTs(uw);
-                    let count = 0;
-                    for (let i = 0; i < mo.machines.length; i++) {
-                        if (count >= maxOps) break;
-                        const it = mo.machines[i];
-                        if (!it) continue;
-                        const rawQty = Number(it.raw_materials || 0);
-                        if (rawQty <= 0) continue;
-                        const unitTime = Number(model.getCollect_in(it) || 0);
-                        const totalTime = Math.ceil(rawQty * unitTime);
-                        if (now - Number(it.start_time || 0) > totalTime) {
-                            ctrl.onCircleOfAnimalsCollect({ data: it, imgProduct: null });
-                            count++;
-                        }
+                feedLabel: '⚡ إطعام',
+                collectLabel: '📦 جمع',
+                bothLabel: '⚡ الكل',
+                getHouses(uw, view) {
+                    const model = uw.GF?.circleOfAnimalsController?.circleOfAnimalsModel;
+                    if (view) {
+                        const mo = view.currMo || model?.currSelectMo;
+                        return mo ? [mo] : [];
                     }
-                    if (count > 0) {
+                    const arr = model?.circleofanimalsCanUseArr;
+                    return Array.isArray(arr) ? arr : [];
+                },
+                getStats(uw, view) {
+                    const model = uw.GF?.circleOfAnimalsController?.circleOfAnimalsModel;
+                    const houses = this.getHouses(uw, view);
+                    return self._getAnimalOrBirdHouseStats(uw, model, houses);
+                },
+                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
+                    const ctrl = uw.GF?.circleOfAnimalsController;
+                    const model = ctrl?.circleOfAnimalsModel;
+                    const houses = this.getHouses(uw, view);
+                    if (!ctrl || !model || houses.length === 0) return 0;
+                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
+                    const count = self._collectAnimalOrBirdHouses(uw, ctrl, model, houses, true, effNow, maxOps, Boolean(view));
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
@@ -17041,71 +17122,17 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 feedAll(uw, view, maxOps = Infinity) {
                     const ctrl = uw.GF?.circleOfAnimalsController;
                     const model = ctrl?.circleOfAnimalsModel;
-                    const mo = view?.currMo || model?.currSelectMo;
-                    if (!ctrl || !model || !Array.isArray(mo?.machines)) return 0;
-                    model.currSelectMo = mo;
-                    let count = 0;
-                    for (let i = 0; i < mo.machines.length; i++) {
-                        if (count >= maxOps) break;
-                        const it = mo.machines[i];
-                        if (!it || parseInt(it.raw_materials + '', 10) > 0) continue;
-                        const pick = self._pickAnimalOrBirdFeed(uw, model, it);
-                        if (pick && pick.qty > 0 && uw.AnimalsFeedData) {
-                            const feedData = new uw.AnimalsFeedData(pick.cfg, pick.selectedIdx);
-                            ctrl.onCircleOfAnimalsStartFeed({
-                                item: it,
-                                qty: pick.qty,
-                                feedData,
-                                selected_product: pick.selectedIdx
-                            });
-                            count++;
-                        }
-                    }
-                    if (count > 0) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
-                }
-            },
-            {
-                id: 'CircleOfMachineView',
-                viewConstKey: 'CircleOfMachine',
-                title: '⚙️ بيت الآلات',
-                supportsFeed: true,
-                supportsCollect: true,
-                feedLabel: '⚡ تشغيل الكل',
-                collectLabel: '📦 جمع الكل',
-                bothLabel: '⚡ تشغيل وجمع الكل',
-                getStats(uw, view) {
-                    const ctrl = uw.GF?.circleOfMachineController;
-                    const model = ctrl?.circleOfMachineModel;
-                    const mo = view?.currMo || model?.currSelectMo;
-                    const list = Array.isArray(mo?.items) ? mo.items : [];
-                    return self._getMachineHouseStats(uw, model, list);
-                },
-                collectAll(uw, view, maxOps = Infinity) {
-                    const ctrl = uw.GF?.circleOfMachineController;
-                    const model = ctrl?.circleOfMachineModel;
-                    const mo = view?.currMo || model?.currSelectMo;
-                    if (!ctrl || !model || !Array.isArray(mo?.items)) return 0;
-                    model.currSelectMo = mo;
-                    const count = self._collectMachineList(uw, ctrl, mo.items, maxOps);
-                    if (count > 0) {
+                    const houses = this.getHouses(uw, view);
+                    if (!ctrl || !model || houses.length === 0) return 0;
+                    const count = self._feedAnimalOrBirdHouses(uw, ctrl, model, houses, true, maxOps, Boolean(view));
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
                 },
-                feedAll(uw, view, maxOps = Infinity) {
-                    const ctrl = uw.GF?.circleOfMachineController;
-                    const model = ctrl?.circleOfMachineModel;
-                    const mo = view?.currMo || model?.currSelectMo;
-                    if (!ctrl || !model || !Array.isArray(mo?.items)) return 0;
-                    model.currSelectMo = mo;
-                    const count = self._feedMachineList(uw, ctrl, model, mo.items, maxOps);
-                    if (count > 0) {
-                        try { view.updateView?.(); } catch (e) {}
-                    }
-                    return count;
+                getNextReadyAt(uw) {
+                    const model = uw.GF?.circleOfAnimalsController?.circleOfAnimalsModel;
+                    return self._getAnimalOrBirdNextReadyAt(model, this.getHouses(uw, null));
                 }
             },
             {
@@ -17114,142 +17141,217 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 title: '🌳 ملاذ الأشجار',
                 supportsFeed: false,
                 supportsCollect: true,
-                collectLabel: '📦 جمع الكل',
+                collectLabel: '📦 جمع',
+                getHouses(uw, view) {
+                    if (view) return view.treeHaven ? [view.treeHaven] : [];
+                    const arr = uw.GF?.treeHavenController?.selfModel?.canUseHouseArr;
+                    return Array.isArray(arr) ? arr : [];
+                },
                 getStats(uw, view) {
-                    const th = view?.treeHaven;
-                    const items = Array.isArray(th?.items) ? th.items : [];
+                    const houses = this.getHouses(uw, view);
                     const now = self._nowTs(uw);
                     let collectable = 0;
-                    for (let i = 0; i < items.length; i++) {
-                        const it = items[i];
-                        if (!it) continue;
-                        const cfg = uw.Config?.Store_GetItemData?.(it.itemid);
-                        if (cfg && Number(it.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
-                            collectable++;
+                    for (let h = 0; h < houses.length; h++) {
+                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
+                        for (let i = 0; i < items.length; i++) {
+                            const it = items[i];
+                            if (!it) continue;
+                            const cfg = uw.Config?.Store_GetItemData?.(it.itemid);
+                            if (cfg && Number(it.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
+                                collectable++;
+                            }
                         }
                     }
                     return { collectable, runnable: 0 };
                 },
-                collectAll(uw, view, maxOps = Infinity) {
+                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
                     const ctrl = uw.GF?.treeHavenController;
-                    const th = view?.treeHaven;
-                    if (!ctrl || !Array.isArray(th?.items)) return 0;
-                    const now = self._nowTs(uw);
+                    const houses = this.getHouses(uw, view);
+                    if (!ctrl || houses.length === 0) return 0;
+                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
                     let count = 0;
-                    for (let i = 0; i < th.items.length; i++) {
-                        if (count >= maxOps) break;
-                        const it = th.items[i];
-                        if (!it) continue;
-                        const cfg = uw.Config?.Store_GetItemData?.(it.itemid);
-                        if (cfg && Number(it.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
-                            if (ctrl.callServerForCollect(it, 0)) count++;
+                    for (let h = 0; h < houses.length && count < maxOps; h++) {
+                        const th = houses[h];
+                        const items = Array.isArray(th?.items) ? th.items : [];
+                        let thCollected = 0;
+                        for (let i = 0; i < items.length && count < maxOps; i++) {
+                            const it = items[i];
+                            if (!it) continue;
+                            const cfg = uw.Config?.Store_GetItemData?.(it.itemid);
+                            if (cfg && Number(it.start_time || 0) + Number(cfg.collect_in || 0) <= effNow) {
+                                if (ctrl.callServerForCollect(it, 0)) {
+                                    count++;
+                                    thCollected++;
+                                }
+                            }
+                        }
+                        if (thCollected > 0) {
+                            try { ctrl.selfModel?.update?.(th); } catch (e) {}
                         }
                     }
-                    if (count > 0) {
+                    if (count > 0 && view) {
                         try {
                             view.refreshCurrPage?.();
                             view.onTimer?.();
-                            ctrl.selfModel?.update?.(th);
                         } catch (e) {}
                     }
                     return count;
+                },
+                getNextReadyAt(uw) {
+                    const houses = this.getHouses(uw, null);
+                    let minAt = 0;
+                    for (let h = 0; h < houses.length; h++) {
+                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
+                        for (let i = 0; i < items.length; i++) {
+                            const it = items[i];
+                            if (!it) continue;
+                            const cfg = uw.Config?.Store_GetItemData?.(it.itemid);
+                            const cin = Number(cfg?.collect_in || 0);
+                            if (cin > 0) {
+                                const readyAt = Number(it.start_time || 0) + cin + 2;
+                                if (!minAt || readyAt < minAt) minAt = readyAt;
+                            }
+                        }
+                    }
+                    return minAt;
                 }
             },
             {
                 id: 'NewCollectBuildingPanel',
                 viewConstKey: 'NewCollectBuildingPanel',
-                title: '🏭 مبنى التحصيل المجمع',
+                title: '🏭 التحصيل المجمع',
                 supportsFeed: true,
                 supportsCollect: true,
-                feedLabel: '⚡ تشغيل الكل',
-                collectLabel: '📦 جمع الكل',
-                bothLabel: '⚡ تشغيل وجمع الكل',
-                getStats(uw, view) {
-                    const mgr = view?._manager;
-                    if (!mgr) return { collectable: 0, runnable: 0 };
-                    return self._getCollectManagerStats(uw, mgr, self._nowTs(uw));
+                feedLabel: '⚡ تشغيل',
+                collectLabel: '📦 جمع',
+                bothLabel: '⚡ الكل',
+                getManagers(uw, view) {
+                    if (view) return view._manager ? [view._manager] : [];
+                    const dict = uw.GF?.collectBuildingController?.model?._managerDict;
+                    if (!dict) return [];
+                    const list = [];
+                    for (const k in dict) {
+                        const m = dict[k];
+                        if (m && m.collector?.allowCollect?.()) list.push(m);
+                    }
+                    return list;
                 },
-                collectAll(uw, view, maxOps = Infinity) {
-                    const mgr = view?._manager;
-                    if (!mgr) return 0;
-                    const mem = view.__sfRestartItemMap || (view.__sfRestartItemMap = new Map());
-                    const count = self._collectManagerCollectReady(uw, mgr, self._nowTs(uw), mem, maxOps);
-                    if (count > 0) {
+                getStats(uw, view) {
+                    const mgrs = this.getManagers(uw, view);
+                    const now = self._nowTs(uw);
+                    let collectable = 0;
+                    let runnable = 0;
+                    for (let i = 0; i < mgrs.length; i++) {
+                        const st = self._getCollectManagerStats(uw, mgrs[i], now);
+                        collectable += st.collectable;
+                        runnable += st.runnable;
+                    }
+                    return { collectable, runnable };
+                },
+                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
+                    const mgrs = this.getManagers(uw, view);
+                    if (mgrs.length === 0) return 0;
+                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
+                    let count = 0;
+                    for (let i = 0; i < mgrs.length && count < maxOps; i++) {
+                        count += self._collectManagerCollectReady(uw, mgrs[i], effNow, self._collectMgrMemMap, maxOps - count);
+                    }
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
                 },
                 feedAll(uw, view, maxOps = Infinity) {
-                    const mgr = view?._manager;
-                    if (!mgr) return 0;
-                    const mem = view.__sfRestartItemMap || null;
-                    const count = self._collectManagerStartIdle(uw, mgr, mem, maxOps);
-                    if (count > 0) {
+                    const mgrs = this.getManagers(uw, view);
+                    if (mgrs.length === 0) return 0;
+                    let count = 0;
+                    for (let i = 0; i < mgrs.length && count < maxOps; i++) {
+                        count += self._collectManagerStartIdle(uw, mgrs[i], self._collectMgrMemMap, maxOps - count);
+                    }
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
+                },
+                getNextReadyAt(uw) {
+                    const mgrs = this.getManagers(uw, null);
+                    let minAt = 0;
+                    for (let i = 0; i < mgrs.length; i++) {
+                        const mAt = self._getCollectManagerNextReadyAt(uw, mgrs[i]);
+                        if (mAt > 0 && (!minAt || mAt < minAt)) minAt = mAt;
+                    }
+                    return minAt;
                 }
             },
             {
                 id: 'Scene4CollectBuildingView',
                 viewConstKey: 'Scene4CollectBuilding',
-                title: '🏝️ مبنى التحصيل (الجزيرة 4)',
+                title: '🏝️ تحصيل الجزيرة 4',
                 supportsFeed: true,
                 supportsCollect: true,
-                feedLabel: '⚡ تشغيل الكل',
-                collectLabel: '📦 جمع الكل',
-                bothLabel: '⚡ تشغيل وجمع الكل',
+                feedLabel: '⚡ تشغيل',
+                collectLabel: '📦 جمع',
+                bothLabel: '⚡ الكل',
+                getKeys(uw, view) {
+                    if (view) return view.key ? [view.key] : [];
+                    const cd = uw.GF?.scene4Model?.data?.collectData;
+                    return cd ? Object.keys(cd) : [];
+                },
                 getStats(uw, view) {
                     const m4 = uw.GF?.scene4Model;
-                    const key = view?.key;
-                    if (!m4 || !key) return { collectable: 0, runnable: 0 };
-                    const wares = m4.getCollectButtomItemDataList?.(key) || [];
-                    const tops = m4.getCollectTopItemDataList?.(key) || [];
-                    const hasUnlockedTop = tops.some(t => t?.serverData?.level > 0 && m4.getChefLevel() >= Number(t?.configData?.chef_level || 0));
+                    const keys = this.getKeys(uw, view);
+                    if (!m4 || keys.length === 0) return { collectable: 0, runnable: 0 };
                     const now = self._nowTs(uw);
                     let collectable = 0;
                     let runnable = 0;
-                    for (let i = 0; i < wares.length; i++) {
-                        const s = wares[i]?.serverData;
-                        if (!s || Number(s.level || 0) <= 0) continue;
-                        if (s.task) {
-                            const cfg = m4.getCollectItemLevelConfig(s.collect_key, s.task.item_id);
-                            if (cfg && Number(s.task.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
-                                collectable++;
+                    for (let k = 0; k < keys.length; k++) {
+                        const key = keys[k];
+                        const wares = m4.getCollectButtomItemDataList?.(key) || [];
+                        const tops = m4.getCollectTopItemDataList?.(key) || [];
+                        const hasUnlockedTop = tops.some(t => t?.serverData?.level > 0 && m4.getChefLevel() >= Number(t?.configData?.chef_level || 0));
+                        for (let i = 0; i < wares.length; i++) {
+                            const s = wares[i]?.serverData;
+                            if (!s || Number(s.level || 0) <= 0) continue;
+                            if (s.task) {
+                                const cfg = m4.getCollectItemLevelConfig(s.collect_key, s.task.item_id);
+                                if (cfg && Number(s.task.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
+                                    collectable++;
+                                }
+                            } else if (hasUnlockedTop) {
+                                runnable++;
                             }
-                        } else if (hasUnlockedTop) {
-                            runnable++;
                         }
                     }
                     return { collectable, runnable };
                 },
-                collectAll(uw, view, maxOps = Infinity) {
+                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
                     const c4 = uw.GF?.scene4Controller;
                     const m4 = uw.GF?.scene4Model;
-                    const key = view?.key;
-                    if (!c4 || !m4 || !key) return 0;
-                    const wares = m4.getCollectButtomItemDataList?.(key) || [];
-                    const now = self._nowTs(uw);
-                    const mem = view.__sfRestartItemMap || (view.__sfRestartItemMap = new Map());
+                    const keys = this.getKeys(uw, view);
+                    if (!c4 || !m4 || keys.length === 0) return 0;
+                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
                     let count = 0;
-                    for (let i = 0; i < wares.length; i++) {
-                        if (count >= maxOps) break;
-                        const s = wares[i]?.serverData;
-                        if (!s || Number(s.level || 0) <= 0 || !s.task) continue;
-                        const cfg = m4.getCollectItemLevelConfig(s.collect_key, s.task.item_id);
-                        if (cfg && Number(s.task.start_time || 0) + Number(cfg.collect_in || 0) <= now) {
-                            mem.set(s.ware_id, s.task.item_id);
-                            const prevAuto = s.auto;
-                            s.auto = 0;
-                            try {
-                                c4._collectBuildingWareCollect(s, false, 0, null);
-                                count++;
-                            } finally {
-                                s.auto = prevAuto;
+                    for (let k = 0; k < keys.length && count < maxOps; k++) {
+                        const wares = m4.getCollectButtomItemDataList?.(keys[k]) || [];
+                        for (let i = 0; i < wares.length && count < maxOps; i++) {
+                            const s = wares[i]?.serverData;
+                            if (!s || Number(s.level || 0) <= 0 || !s.task) continue;
+                            const cfg = m4.getCollectItemLevelConfig(s.collect_key, s.task.item_id);
+                            if (cfg && Number(s.task.start_time || 0) + Number(cfg.collect_in || 0) <= effNow) {
+                                self._scene4MemMap.set(`${s.collect_key}:${s.ware_id}`, s.task.item_id);
+                                s.__sfLastItemId = s.task.item_id;
+                                const prevAuto = s.auto;
+                                s.auto = 0;
+                                try {
+                                    c4._collectBuildingWareCollect(s, false, 0, null);
+                                    count++;
+                                } finally {
+                                    s.auto = prevAuto;
+                                }
                             }
                         }
                     }
-                    if (count > 0) {
+                    if (count > 0 && view) {
                         try {
                             view.updateTopItemsView?.(true);
                             view.updateButtomItemsView?.(true);
@@ -17260,31 +17362,52 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 feedAll(uw, view, maxOps = Infinity) {
                     const c4 = uw.GF?.scene4Controller;
                     const m4 = uw.GF?.scene4Model;
-                    const key = view?.key;
-                    if (!c4 || !m4 || !key) return 0;
-                    const wares = m4.getCollectButtomItemDataList?.(key) || [];
-                    const tops = m4.getCollectTopItemDataList?.(key) || [];
-                    const fallback = tops.find(t => t?.serverData?.level > 0 && m4.getChefLevel() >= Number(t?.configData?.chef_level || 0));
-                    const fallbackId = fallback?.configData?.id || 0;
-                    const mem = view.__sfRestartItemMap || null;
+                    const keys = this.getKeys(uw, view);
+                    if (!c4 || !m4 || keys.length === 0) return 0;
                     let count = 0;
-                    for (let i = 0; i < wares.length; i++) {
-                        if (count >= maxOps) break;
-                        const s = wares[i]?.serverData;
-                        if (!s || Number(s.level || 0) <= 0 || s.task) continue;
-                        const itemId = mem?.get(s.ware_id) || s.__sfLastItemId || fallbackId;
-                        if (!itemId) continue;
-                        s.__sfLastItemId = itemId;
-                        c4.collectBuildingItemMake(s.collect_key, itemId);
-                        count++;
+                    for (let k = 0; k < keys.length && count < maxOps; k++) {
+                        const key = keys[k];
+                        const wares = m4.getCollectButtomItemDataList?.(key) || [];
+                        const tops = m4.getCollectTopItemDataList?.(key) || [];
+                        const fallback = tops.find(t => t?.serverData?.level > 0 && m4.getChefLevel() >= Number(t?.configData?.chef_level || 0));
+                        const fallbackId = fallback?.configData?.id || 0;
+                        for (let i = 0; i < wares.length && count < maxOps; i++) {
+                            const s = wares[i]?.serverData;
+                            if (!s || Number(s.level || 0) <= 0 || s.task) continue;
+                            const itemId = self._scene4MemMap.get(`${s.collect_key}:${s.ware_id}`) || s.__sfLastItemId || fallbackId;
+                            if (!itemId) continue;
+                            s.__sfLastItemId = itemId;
+                            c4.collectBuildingItemMake(s.collect_key, itemId);
+                            count++;
+                        }
                     }
-                    if (count > 0) {
+                    if (count > 0 && view) {
                         try {
                             view.updateTopItemsView?.(true);
                             view.updateButtomItemsView?.(true);
                         } catch (e) {}
                     }
                     return count;
+                },
+                getNextReadyAt(uw) {
+                    const m4 = uw.GF?.scene4Model;
+                    const keys = this.getKeys(uw, null);
+                    if (!m4 || keys.length === 0) return 0;
+                    let minAt = 0;
+                    for (let k = 0; k < keys.length; k++) {
+                        const wares = m4.getCollectButtomItemDataList?.(keys[k]) || [];
+                        for (let i = 0; i < wares.length; i++) {
+                            const s = wares[i]?.serverData;
+                            if (!s || Number(s.level || 0) <= 0 || !s.task) continue;
+                            const cfg = m4.getCollectItemLevelConfig(s.collect_key, s.task.item_id);
+                            const cin = Number(cfg?.collect_in || 0);
+                            if (cin > 0) {
+                                const readyAt = Number(s.task.start_time || 0) + cin + 2;
+                                if (!minAt || readyAt < minAt) minAt = readyAt;
+                            }
+                        }
+                    }
+                    return minAt;
                 }
             },
             {
@@ -17293,9 +17416,9 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 title: '🏢 المنطقة التجارية',
                 supportsFeed: true,
                 supportsCollect: true,
-                feedLabel: '⚡ تشغيل الآلات',
-                collectLabel: '📦 جمع الكل',
-                bothLabel: '⚡ تشغيل وجمع الكل',
+                feedLabel: '⚡ تشغيل',
+                collectLabel: '📦 جمع',
+                bothLabel: '⚡ الكل',
                 getStats(uw, view) {
                     const czModel = view?.model || uw.GF?.commercialZoneController?.model;
                     const mhCtrl = uw.GF?.circleOfMachineController;
@@ -17319,17 +17442,17 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return { collectable, runnable };
                 },
-                collectAll(uw, view, maxOps = Infinity) {
+                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
                     const czModel = view?.model || uw.GF?.commercialZoneController?.model;
                     const mhCtrl = uw.GF?.circleOfMachineController;
                     if (!czModel) return 0;
-                    const now = self._nowTs(uw);
+                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
                     let count = 0;
                     const crafts = Array.isArray(czModel.crafts) ? czModel.crafts : [];
                     for (let i = crafts.length - 1; i >= 0; i--) {
                         if (count >= maxOps) break;
                         const cr = crafts[i];
-                        if (cr && parseInt(cr.start_time, 10) + Number(cr.collect_in || 0) <= now) {
+                        if (cr && parseInt(cr.start_time, 10) + Number(cr.collect_in || 0) <= effNow) {
                             const mlist = self._buildCzCraftMachineList(cr.machines);
                             czModel.collectProduceChain(cr.machines, parseInt(cr.product, 10), parseInt(cr.qty, 10), i, mlist, null);
                             count++;
@@ -17340,11 +17463,11 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                         for (let h = 0; h < houses.length; h++) {
                             if (count >= maxOps) break;
                             if (Array.isArray(houses[h]?.items)) {
-                                count += self._collectMachineList(uw, mhCtrl, houses[h].items, maxOps - count);
+                                count += self._collectMachineList(uw, mhCtrl, houses[h].items, maxOps - count, effNow);
                             }
                         }
                     }
-                    if (count > 0) {
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
@@ -17362,10 +17485,38 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                             count += self._feedMachineList(uw, mhCtrl, mhModel, houses[h].items, maxOps - count);
                         }
                     }
-                    if (count > 0) {
+                    if (count > 0 && view) {
                         try { view.updateView?.(); } catch (e) {}
                     }
                     return count;
+                },
+                getNextReadyAt(uw) {
+                    const czModel = uw.GF?.commercialZoneController?.model;
+                    if (!czModel) return 0;
+                    let minAt = 0;
+                    const crafts = Array.isArray(czModel.crafts) ? czModel.crafts : [];
+                    for (let i = 0; i < crafts.length; i++) {
+                        const cr = crafts[i];
+                        const cin = Number(cr?.collect_in || 0);
+                        if (cr && cin > 0) {
+                            const readyAt = parseInt(cr.start_time, 10) + cin + 2;
+                            if (!minAt || readyAt < minAt) minAt = readyAt;
+                        }
+                    }
+                    const houses = Array.isArray(czModel.czHouses) ? czModel.czHouses : [];
+                    for (let h = 0; h < houses.length; h++) {
+                        const items = Array.isArray(houses[h]?.items) ? houses[h].items : [];
+                        for (let i = 0; i < items.length; i++) {
+                            const it = items[i];
+                            const qty = Number(it?.qty || 0);
+                            if (qty <= 0) continue;
+                            const cfg = uw.Config?.Store_GetItemData?.(it.id);
+                            if (!cfg) continue;
+                            const readyAt = Number(it.start_time || 0) + Math.ceil(qty * Number(cfg.collect_in || 0)) + 3;
+                            if (!minAt || readyAt < minAt) minAt = readyAt;
+                        }
+                    }
+                    return minAt;
                 }
             },
             {
@@ -17374,12 +17525,18 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 title: '🐶 مركز الجراء',
                 supportsFeed: false,
                 supportsCollect: true,
-                collectLabel: '📦 جمع الكل',
+                collectLabel: '📦 جمع',
                 getStats(uw, view) {
-                    return self._getZooCenterStats(uw, view);
+                    const mm = view?._mainModel || uw.DogCenterModel?.I?.();
+                    return self._getZooCenterStats(uw, mm);
                 },
-                collectAll(uw, view, maxOps = Infinity) {
-                    return self._collectZooCenter(uw, view, maxOps);
+                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
+                    const mm = view?._mainModel || uw.DogCenterModel?.I?.();
+                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
+                    return self._collectZooCenter(uw, view, mm, maxOps, effNow);
+                },
+                getNextReadyAt(uw) {
+                    return self._getZooCenterNextReadyAt(uw.DogCenterModel?.I?.());
                 }
             },
             {
@@ -17388,21 +17545,27 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                 title: '🐱 مركز القطط',
                 supportsFeed: false,
                 supportsCollect: true,
-                collectLabel: '📦 جمع الكل',
+                collectLabel: '📦 جمع',
                 getStats(uw, view) {
-                    return self._getZooCenterStats(uw, view);
+                    const mm = view?._mainModel || uw.CatCenterModel?.I?.();
+                    return self._getZooCenterStats(uw, mm);
                 },
-                collectAll(uw, view, maxOps = Infinity) {
-                    return self._collectZooCenter(uw, view, maxOps);
+                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
+                    const mm = view?._mainModel || uw.CatCenterModel?.I?.();
+                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
+                    return self._collectZooCenter(uw, view, mm, maxOps, effNow);
+                },
+                getNextReadyAt(uw) {
+                    return self._getZooCenterNextReadyAt(uw.CatCenterModel?.I?.());
                 }
             },
             {
                 id: 'AquaSculptureHouseView',
                 viewConstKey: 'AquaSculptureHouseView',
-                title: '🗿 منزل المنحوتات المائية',
+                title: '🗿 المنحوتات المائية',
                 supportsFeed: false,
                 supportsCollect: true,
-                collectLabel: '📦 جمع الكل',
+                collectLabel: '📦 جمع',
                 getStats(uw) {
                     const model = uw.GF?.aquaSculptureHouseController?.getAquaSculptureModel?.();
                     const work = model?.CraftData?.work;
@@ -17413,17 +17576,23 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                     }
                     return { collectable, runnable: 0 };
                 },
-                collectAll(uw, view, maxOps = Infinity) {
+                collectAll(uw, view, maxOps = Infinity, isAutoBg = false) {
                     const ctrl = uw.GF?.aquaSculptureHouseController;
                     if (!ctrl) return 0;
                     const model = ctrl.getAquaSculptureModel?.();
                     const work = model?.CraftData?.work;
                     if (!work) return 0;
+                    const effNow = self._nowTs(uw) - (isAutoBg ? 2 : 0);
                     let count = 0;
                     for (const k in work) {
                         if (count >= maxOps) break;
-                        if (model.canCollect(+k)) {
-                            const cfg = model.getConfigById?.(work[k]?.itemId);
+                        const w = work[k];
+                        if (!w || !w.ts) continue;
+                        const cfg = model.getConfigById?.(w.itemId);
+                        const ready = isAutoBg
+                            ? (cfg && effNow > Number(w.ts || 0) + Number(cfg.collectIn || 0))
+                            : model.canCollect(+k);
+                        if (ready) {
                             if (cfg && typeof ctrl.onHarvest === 'function') {
                                 ctrl.onHarvest(cfg, 0, null);
                                 count++;
@@ -17434,10 +17603,27 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
                             }
                         }
                     }
-                    if (count > 0) {
+                    if (count > 0 && view) {
                         try { view.refresh?.(); } catch (e) {}
                     }
                     return count;
+                },
+                getNextReadyAt(uw) {
+                    const model = uw.GF?.aquaSculptureHouseController?.getAquaSculptureModel?.();
+                    const work = model?.CraftData?.work;
+                    if (!work) return 0;
+                    let minAt = 0;
+                    for (const k in work) {
+                        const w = work[k];
+                        if (!w || !w.ts) continue;
+                        const cfg = model.getConfigById?.(w.itemId);
+                        const cin = Number(cfg?.collectIn || 0);
+                        if (cin > 0) {
+                            const readyAt = Number(w.ts) + cin + 3;
+                            if (!minAt || readyAt < minAt) minAt = readyAt;
+                        }
+                    }
+                    return minAt;
                 }
             }
         ];
@@ -17475,6 +17661,187 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             return Math.floor(elapsed / Number(cfg.collect_in)) >= 1;
         }
         return false;
+    }
+
+    _getCollectsHouseItemNextReadyAt(cfg, item) {
+        const cin = Number(cfg?.collect_in || 0);
+        const st = Number(item?.start_time || 0);
+        if (!(cin > 0) || !(st > 0)) return 0;
+        if (cfg.hasOwnProperty('collect_mode') && cfg.hasOwnProperty('collect_max') && cfg.hasOwnProperty('product')) {
+            if (cfg.hasOwnProperty('limit_num') && Number(item.times_used || 0) >= Number(cfg.limit_num)) return 0;
+            const step = cin / Number(cfg.collect_max || 1);
+            return step > 0 ? st + Math.ceil(step) + 2 : 0;
+        }
+        if (cfg.hasOwnProperty('dropDecorationsVersion') && cfg.hasOwnProperty('reapLimit')) {
+            if (Number(item.times_used || 0) >= Number(cfg.reapLimit)) return 0;
+        }
+        return st + cin + 2;
+    }
+
+    _getCollectManagerNextReadyAt(uw, mgr) {
+        const wares = Array.isArray(mgr?.wareDataArray) ? mgr.wareDataArray : [];
+        let minAt = 0;
+        for (let i = 0; i < wares.length; i++) {
+            const w = wares[i];
+            if (!w || Number(w.level || 0) <= 0 || !w.task) continue;
+            const cfg = uw.ListUtils?.getItemByKey?.(mgr.orderCfgArray, 'id', w.task.item_id);
+            const collectIn = Number(cfg?.upgrade_levels?.[w.level]?.collect_in || 0);
+            if (collectIn > 0) {
+                const readyAt = Number(w.task.start_time || 0) + collectIn + 2;
+                if (!minAt || readyAt < minAt) minAt = readyAt;
+            }
+        }
+        return minAt;
+    }
+
+    _getAnimalOrBirdHouseStats(uw, model, houses) {
+        if (!model || !Array.isArray(houses) || houses.length === 0) return { collectable: 0, runnable: 0 };
+        const now = this._nowTs(uw);
+        const lm = uw.GF?.loginModel;
+        let tpLeft = Number(lm?.AppData?.time_points || 0);
+        const stockRem = {};
+        let collectable = 0;
+        let runnable = 0;
+
+        for (let h = 0; h < houses.length; h++) {
+            const list = Array.isArray(houses[h]?.machines) ? houses[h].machines : [];
+            for (let i = 0; i < list.length; i++) {
+                const it = list[i];
+                if (!it) continue;
+                const rawQty = Number(it.raw_materials || 0);
+                if (rawQty > 0) {
+                    const unitTime = Number(model.getCollect_in(it) || 0);
+                    const totalTime = Math.ceil(rawQty * unitTime);
+                    if (now - Number(it.start_time || 0) > totalTime) collectable++;
+                } else {
+                    const cfg = uw.Config?.Store_GetItemData?.(it.id);
+                    if (!cfg) continue;
+                    const pick = this._simulatePickAnimalOrBirdFeed(uw, model, it, cfg, tpLeft, stockRem);
+                    if (pick && pick.qty > 0) {
+                        runnable++;
+                        tpLeft -= pick.tpCost;
+                        stockRem[pick.matId] = Math.max(0, stockRem[pick.matId] - pick.qty);
+                    }
+                }
+            }
+        }
+        return { collectable, runnable };
+    }
+
+    _collectAnimalOrBirdHouses(uw, ctrl, model, houses, isAnimal, now, maxOps = Infinity, isViewOpen = true) {
+        const prevMo = model.currSelectMo;
+        const viewRef = isAnimal ? ctrl.circleOfAnimalsView : ctrl.mainView;
+        const viewReady = Boolean(isViewOpen && viewRef?.isInit?.());
+        let count = 0;
+        try {
+            for (let h = 0; h < houses.length && count < maxOps; h++) {
+                const mo = houses[h];
+                const list = Array.isArray(mo?.machines) ? mo.machines : [];
+                model.currSelectMo = mo;
+                for (let i = 0; i < list.length && count < maxOps; i++) {
+                    const it = list[i];
+                    if (!it) continue;
+                    const rawQty = Number(it.raw_materials || 0);
+                    if (rawQty <= 0) continue;
+                    const unitTime = Number(model.getCollect_in(it) || 0);
+                    const totalTime = Math.ceil(rawQty * unitTime);
+                    if (now - Number(it.start_time || 0) > totalTime) {
+                        const pr = uw.MachineFeedData?.getProductRaw?.(it.id, it.selected_product || 0);
+                        if (isAnimal) {
+                            if (viewReady) {
+                                ctrl.onCircleOfAnimalsCollect({ data: it, imgProduct: null });
+                            } else if (pr) {
+                                uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_ANIMALS_HOUSE, {
+                                    id: it.id, wid: it.wid, qid: it.qid, qty: it.raw_materials, productId: pr.product
+                                });
+                                uw.DropManager?.checkCollectMission?.(it.id, pr.product, it.raw_materials);
+                                model.collect_circleofanimals(it, pr);
+                                model.update?.(mo);
+                            }
+                        } else {
+                            if (viewReady) {
+                                ctrl.onCircleOfMachineCollect({ data: it, imgProduct: null, productId: pr ? pr.product : 0 });
+                            } else if (pr) {
+                                const cfg = uw.Config?.Store_GetItemData?.(it.id);
+                                uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_ANIMALHOUSE, {
+                                    id: it.id, wid: it.wid, qid: it.qid, qty: it.raw_materials, productId: pr.product
+                                });
+                                model.collect_circleofmachines(it);
+                                uw.DropManager?.checkCollectMission?.(it.id, Number(cfg?.product || pr.product), it.raw_materials);
+                                model.update?.(mo);
+                            }
+                        }
+                        count++;
+                    }
+                }
+            }
+        } finally {
+            if (prevMo && !isViewOpen) model.currSelectMo = prevMo;
+        }
+        return count;
+    }
+
+    _feedAnimalOrBirdHouses(uw, ctrl, model, houses, isAnimal, maxOps = Infinity, isViewOpen = true) {
+        const prevMo = model.currSelectMo;
+        const viewRef = isAnimal ? ctrl.circleOfAnimalsView : ctrl.mainView;
+        const viewReady = Boolean(isViewOpen && viewRef?.isInit?.());
+        let count = 0;
+        try {
+            for (let h = 0; h < houses.length && count < maxOps; h++) {
+                const mo = houses[h];
+                const list = Array.isArray(mo?.machines) ? mo.machines : [];
+                model.currSelectMo = mo;
+                for (let i = 0; i < list.length && count < maxOps; i++) {
+                    const it = list[i];
+                    if (!it || parseInt(it.raw_materials + '', 10) > 0) continue;
+                    const pick = this._pickAnimalOrBirdFeed(uw, model, it);
+                    if (!pick || !(pick.qty > 0)) continue;
+                    if (isAnimal) {
+                        if (!uw.AnimalsFeedData) continue;
+                        const feedData = new uw.AnimalsFeedData(pick.cfg, pick.selectedIdx);
+                        if (viewReady) {
+                            ctrl.onCircleOfAnimalsStartFeed({ item: it, qty: pick.qty, feedData, selected_product: pick.selectedIdx });
+                        } else if (model.feed_circleofanimals(it, pick.qty, feedData, pick.selectedIdx)) {
+                            uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_ANIMALS_HOUSE, {
+                                id: it.id, wid: mo.wid, qid: it.qid, qty: pick.qty, product: pick.selectedIdx
+                            });
+                            model.update?.(mo);
+                        }
+                    } else {
+                        it.selected_product = pick.selectedIdx;
+                        if (viewReady) {
+                            ctrl.onCircleOfMachineStartFeed({ item: it, qty: pick.qty, feedData: pick.rawMat });
+                        } else if (model.feed_circleofmachines(it, pick.qty, pick.rawMat)) {
+                            uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_ANIMALHOUSE, {
+                                id: it.id, wid: mo.wid, qid: it.qid, qty: pick.qty, product: it.selected_product
+                            });
+                            model.update?.(mo);
+                        }
+                    }
+                    count++;
+                }
+            }
+        } finally {
+            if (prevMo && !isViewOpen) model.currSelectMo = prevMo;
+        }
+        return count;
+    }
+
+    _getAnimalOrBirdNextReadyAt(model, houses) {
+        if (!model || !Array.isArray(houses)) return 0;
+        let minAt = 0;
+        for (let h = 0; h < houses.length; h++) {
+            const list = Array.isArray(houses[h]?.machines) ? houses[h].machines : [];
+            for (let i = 0; i < list.length; i++) {
+                const it = list[i];
+                const rawQty = Number(it?.raw_materials || 0);
+                if (rawQty <= 0) continue;
+                const unitTime = Number(model.getCollect_in(it) || 0);
+                const readyAt = Number(it.start_time || 0) + Math.ceil(rawQty * unitTime) + 3;
+                if (!minAt || readyAt < minAt) minAt = readyAt;
+            }
+        }
+        return minAt;
     }
 
     _getCollectManagerStats(uw, mgr, now) {
@@ -17713,8 +18080,8 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         return null;
     }
 
-    _collectMachineList(uw, ctrl, list, maxOps = Infinity) {
-        const now = this._nowTs(uw);
+    _collectMachineList(uw, ctrl, list, maxOps = Infinity, nowTs = null) {
+        const now = nowTs !== null ? nowTs : this._nowTs(uw);
         let count = 0;
         for (let i = 0; i < list.length; i++) {
             if (count >= maxOps) break;
@@ -17792,8 +18159,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         return mlist;
     }
 
-    _getZooCenterStats(uw, view) {
-        const mm = view?._mainModel;
+    _getZooCenterStats(uw, mm) {
         const net = mm?.netData;
         if (!net) return { collectable: 0, runnable: 0 };
         const now = this._nowTs(uw);
@@ -17813,12 +18179,38 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         return { collectable, runnable: 0 };
     }
 
-    _collectZooCenter(uw, view, maxOps = Infinity) {
-        const mm = view?._mainModel;
+    _getZooCenterNextReadyAt(mm) {
+        const net = mm?.netData;
+        if (!net) return 0;
+        let minAt = 0;
+        const mList = Array.isArray(net.craftMachineData) ? net.craftMachineData : [];
+        for (let i = 0; i < mList.length; i++) {
+            const m = mList[i];
+            const cfg = net.craftMachine?.[m?.machine_id];
+            const t = Number(cfg?.time || 0);
+            if (t > 0 && Number(m?.start_time || 0) > 0) {
+                const readyAt = Number(m.start_time) + t + 2;
+                if (!minAt || readyAt < minAt) minAt = readyAt;
+            }
+        }
+        const tList = Array.isArray(net.craftCompoundData?.tasks) ? net.craftCompoundData.tasks : [];
+        for (let i = 0; i < tList.length; i++) {
+            const tk = tList[i];
+            const cfg = net.craftCompound?.[tk?.item_id];
+            const t = Number(cfg?.time || 0);
+            if (t > 0 && Number(tk?.start_time || 0) > 0) {
+                const readyAt = Number(tk.start_time) + t + 2;
+                if (!minAt || readyAt < minAt) minAt = readyAt;
+            }
+        }
+        return minAt;
+    }
+
+    _collectZooCenter(uw, view, mm, maxOps = Infinity, nowTs = null) {
         const net = mm?.netData;
         const zc = uw.GF?.zooCenterController;
         if (!mm || !net || !zc) return 0;
-        const now = this._nowTs(uw);
+        const now = nowTs !== null ? nowTs : this._nowTs(uw);
         let count = 0;
 
         const mList = Array.isArray(net.craftMachineData) ? net.craftMachineData : [];
@@ -17855,7 +18247,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             count++;
         }
 
-        if (count > 0) {
+        if (count > 0 && view) {
             try {
                 view.upateMachineList?.();
                 view.upateToolList?.();
@@ -17865,14 +18257,81 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
     }
 
     // =========================================================================
-    // 3. ربط دورة حياة النوافذ بالأحداث فقط (Event-Driven Hooks)
+    // 3. إدارة حفظ التفعيل التلقائي والأحداث الفورية (Zero Background Polling)
     // =========================================================================
+    _getAutoStorageKey(uw) {
+        const uid = uw?.GF?.loginModel?.AppData?.uid || uw?.App?.Platform?.snsID?.() || 'default';
+        return `sf_house_auto_v1_${uid}`;
+    }
+
+    _loadAutoState(uw) {
+        const key = this._getAutoStorageKey(uw);
+        if (this._autoLoadedKey === key) return;
+        this._autoLoadedKey = key;
+        const saved = SF.StorageManager?.get ? SF.StorageManager.get(key, []) : [];
+        const validIds = new Set(this._adapters.map(a => a.id));
+        this._autoEnabled.clear();
+        if (Array.isArray(saved)) {
+            for (let i = 0; i < saved.length; i++) {
+                if (validIds.has(saved[i])) this._autoEnabled.add(saved[i]);
+            }
+        }
+    }
+
+    _saveAutoState(uw) {
+        const key = this._getAutoStorageKey(uw);
+        this._autoLoadedKey = key;
+        if (SF.StorageManager?.set) {
+            SF.StorageManager.set(key, Array.from(this._autoEnabled));
+        }
+    }
+
+    _toggleAutoForAdapter(adapterId) {
+        const uw = this._uw();
+        this._loadAutoState(uw);
+        if (!adapterId) return;
+        if (this._autoEnabled.has(adapterId)) {
+            this._autoEnabled.delete(adapterId);
+            this._saveAutoState(uw);
+            this._showStatusMsg('⏹ تم إيقاف التلقائي', true);
+            if (this._autoEnabled.size === 0 && this._autoDeadlineTimer) {
+                clearTimeout(this._autoDeadlineTimer);
+                this._autoDeadlineTimer = null;
+            }
+        } else {
+            this._autoEnabled.add(adapterId);
+            this._saveAutoState(uw);
+            this._showStatusMsg('🔄 تم تفعيل التلقائي', false);
+            this._scheduleAutoTick(80);
+        }
+        this._scheduleRefresh();
+    }
+
+    _stopAllAuto() {
+        const uw = this._uw();
+        this._autoEnabled.clear();
+        this._saveAutoState(uw);
+        if (this._autoTickTimer) {
+            clearTimeout(this._autoTickTimer);
+            this._autoTickTimer = null;
+        }
+        if (this._autoDeadlineTimer) {
+            clearTimeout(this._autoDeadlineTimer);
+            this._autoDeadlineTimer = null;
+        }
+        this._pendingAutoRescan = false;
+        this._scheduleRefresh();
+    }
+
     _bindLifecycle() {
         const tryBind = () => {
+            this._loadAutoState(this._uw());
             this._hookNotificationCenter();
             this._hookViewClasses();
+            this._hookGameModels();
             this._hookSFBus();
-            return this._hooksBound && this._hookedViews.size === this._adapters.length;
+            if (this._autoEnabled.size > 0) this._scheduleAutoTick(300);
+            return this._hooksBound && this._hookedViews.size === this._adapters.length && this._hookedModels.size >= 2;
         };
 
         if (typeof SF.whenReady === 'function') {
@@ -17890,23 +18349,71 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         if (!nc.__sfHouseBatchNotifHooked) {
             nc.__sfHouseBatchNotifHooked = true;
             const schedule = () => this._scheduleRefresh();
+            const onSceneReady = () => {
+                this._loadAutoState(this._uw());
+                this._hookViewClasses();
+                this._hookGameModels();
+                schedule();
+                if (this._autoEnabled.size > 0) this._scheduleAutoTick(250);
+            };
             nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
                 this._hookViewClasses();
+                this._hookGameModels();
                 schedule();
             }, this);
             nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, this);
-            nc.addListener(NC.GAME_UI_VIEW_INIT || 'gameUIViewInit', () => {
-                this._hookViewClasses();
-            }, this);
+            nc.addListener(NC.GAME_UI_VIEW_INIT || 'gameUIViewInit', onSceneReady, this);
+            nc.addListener(NC.GAME_OBJECT_INIT_COMPLETE || 'gameObjectInitComplete', onSceneReady, this);
+            nc.addListener(NC.ENTER_GAME_SCENE || 'enterGameScene', onSceneReady, this);
         }
         this._hooksBound = true;
+    }
+
+    _hookGameModels() {
+        const self = this;
+        if (!this._hookedModels.has('BeeHouseProduct')) {
+            const bhpCls = this._resolveClass('BeeHouseProduct');
+            if (bhpCls?.prototype) {
+                this._hookedModels.add('BeeHouseProduct');
+                SF.hookMethod(bhpCls.prototype, 'onProducted', '__sfHB_onProducted', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    if (self._autoEnabled.has('BeeHouseView') && !this?.working) {
+                        self._scheduleAutoTick(2200);
+                    }
+                    return res;
+                });
+            }
+        }
+        if (!this._hookedModels.has('BeeHouse')) {
+            const bhCls = this._resolveClass('BeeHouse');
+            if (bhCls?.prototype) {
+                this._hookedModels.add('BeeHouse');
+                SF.hookMethod(bhCls.prototype, 'addProduct', '__sfHB_addProduct', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    if (self._autoEnabled.has('BeeHouseView')) {
+                        self._scheduleAutoTick(250);
+                    }
+                    return res;
+                });
+            }
+        }
     }
 
     _hookSFBus() {
         if (this._busBound || !SF.bus || typeof SF.bus.on !== 'function') return;
         this._busBound = true;
-        const onServerUpdate = () => {
-            if (this._activeView) this._scheduleRefresh();
+        const onServerUpdate = (ev) => {
+            if (this._activeView || this._autoEnabled.size > 0) this._scheduleRefresh();
+            if (this._autoEnabled.size === 0 || this._autoRunning || this._busy) return;
+            const cmd = String(ev?.cmd || '');
+            if (cmd.includes('retrieve_data') || cmd.includes('load_farm')) {
+                this._loadAutoState(this._uw());
+                this._scheduleAutoTick(350);
+                return;
+            }
+            if (cmd.includes('pollinate') || cmd.includes('use_scene') || cmd.includes('harvest_plants') || cmd.includes('water_tree')) {
+                this._scheduleAutoTick(250);
+            }
         };
         SF.bus.on('dealmsg:http', onServerUpdate);
         SF.bus.on('rpc:response', onServerUpdate);
@@ -17934,6 +18441,114 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             wrapLifecycle('updateView');
             wrapLifecycle('refreshCurrPage');
             wrapLifecycle('refresh');
+        }
+    }
+
+    _scheduleAutoTick(delayMs = 150) {
+        if (this._autoEnabled.size === 0) return;
+        if (this._busy || this._autoRunning) {
+            this._pendingAutoRescan = true;
+            return;
+        }
+        if (this._autoTickTimer) clearTimeout(this._autoTickTimer);
+        this._autoTickTimer = setTimeout(() => {
+            this._autoTickTimer = null;
+            this._runAutoCycle();
+        }, Math.max(40, delayMs));
+    }
+
+    _armNextAutoTimer(uw) {
+        if (this._autoDeadlineTimer) {
+            clearTimeout(this._autoDeadlineTimer);
+            this._autoDeadlineTimer = null;
+        }
+        if (this._autoEnabled.size === 0 || !this._isOwnActiveFarm(uw)) return;
+        const now = this._nowTs(uw);
+        let minReadyAt = 0;
+        for (let i = 0; i < this._adapters.length; i++) {
+            const adp = this._adapters[i];
+            if (!this._autoEnabled.has(adp.id) || typeof adp.getNextReadyAt !== 'function') continue;
+            const readyAt = Number(adp.getNextReadyAt(uw) || 0);
+            if (readyAt > 0 && (!minReadyAt || readyAt < minReadyAt)) {
+                minReadyAt = readyAt;
+            }
+        }
+        if (minReadyAt > 0) {
+            const waitMs = Math.max(1000, Math.min(2147483000, (minReadyAt - now) * 1000));
+            this._autoDeadlineTimer = setTimeout(() => {
+                this._autoDeadlineTimer = null;
+                this._runAutoCycle();
+            }, waitMs);
+        }
+    }
+
+    async _runAutoCycle() {
+        if (this._autoEnabled.size === 0) return;
+        if (this._busy || this._autoRunning) {
+            this._pendingAutoRescan = true;
+            return;
+        }
+        const uw = this._uw();
+        if (!this._isOwnActiveFarm(uw) || uw.GF?.loginModel?.isChangeSceneing) {
+            this._armNextAutoTimer(uw);
+            return;
+        }
+        const nm = uw.NetUtils?.netManager;
+        if (!uw.NetUtils || uw.NetUtils.sendable === false || nm?.topBatch?.state === 4) {
+            return;
+        }
+
+        this._autoRunning = true;
+        this._pendingAutoRescan = false;
+        let totalCollected = 0;
+        let totalFed = 0;
+        let hadError = '';
+
+        try {
+            const preRes = await this._flushAndWait(uw);
+            if (!preRes.ok) {
+                hadError = preRes.error || 'تعذر مزامنة الدفعة';
+                return;
+            }
+
+            for (let i = 0; i < this._adapters.length; i++) {
+                const adp = this._adapters[i];
+                if (!this._autoEnabled.has(adp.id)) continue;
+                if (!this._isOwnActiveFarm(uw) || uw.GF?.loginModel?.isChangeSceneing) break;
+                const targetView = (this._activeAdapter?.id === adp.id && this._activeView) ? this._activeView : null;
+
+                if (adp.supportsCollect && typeof adp.collectAll === 'function') {
+                    const cRes = await this._runBatchPhase(uw, adp.collectAll.bind(adp), targetView, true);
+                    totalCollected += cRes.total;
+                    if (cRes.error) { hadError = cRes.error; break; }
+                }
+                if (adp.supportsFeed && typeof adp.feedAll === 'function') {
+                    const fRes = await this._runBatchPhase(uw, adp.feedAll.bind(adp), targetView, true);
+                    totalFed += fRes.total;
+                    if (fRes.error) { hadError = fRes.error; break; }
+                }
+            }
+
+            if (hadError) {
+                console.warn('[HouseBatchActions] Auto-run warning:', hadError);
+                this._showStatusMsg(`⚠️ ${hadError}`, true);
+            } else if (totalCollected > 0 || totalFed > 0) {
+                const parts = [];
+                if (totalCollected > 0) parts.push(`جمع ${totalCollected}`);
+                if (totalFed > 0) parts.push(`تشغيل ${totalFed}`);
+                this._showStatusMsg(`🔄 تلقائي: ${parts.join(' و ')}`, false);
+            }
+        } catch (err) {
+            console.error('[HouseBatchActions] Auto-run error:', err);
+        } finally {
+            uw.__sfDeferAutoFlush = false;
+            this._autoRunning = false;
+            this._armNextAutoTimer(uw);
+            this._scheduleRefresh();
+            if (this._pendingAutoRescan && this._autoEnabled.size > 0 && !hadError) {
+                this._pendingAutoRescan = false;
+                this._scheduleAutoTick(200);
+            }
         }
     }
 
@@ -17966,7 +18581,7 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
     }
 
     // =========================================================================
-    // 4. واجهة التحكم الخفيفة (Zero Blur / Static CSS / Targeted textContent)
+    // 4. واجهة التحكم الخفيفة والمدمجة (Compact Sleek / Zero Blur / Static CSS)
     // =========================================================================
     _ensureStyles() {
         if (this._stylesInjected || !document.head) return;
@@ -17979,41 +18594,55 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         style.textContent = `
             #sf-house-batch-bar {
                 position: fixed;
-                top: 40px;
+                top: 8px;
                 left: 50%;
                 transform: translateX(-50%);
                 z-index: 2147483645;
                 display: none;
                 align-items: center;
-                gap: 8px;
-                padding: 5px 12px;
-                background: #0f172a;
-                border: 1px solid #38bdf8;
+                justify-content: center;
+                flex-wrap: wrap;
+                max-width: calc(100vw - 16px);
+                gap: 4px;
+                padding: 3px 8px;
+                background: rgba(15, 23, 42, 0.94);
+                border: 1px solid rgba(56, 189, 248, 0.55);
                 border-radius: 999px;
-                box-shadow: 0 4px 12px rgba(2, 6, 23, 0.45);
+                box-shadow: 0 2px 8px rgba(2, 6, 23, 0.42);
                 direction: rtl;
                 font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
                 color: #f8fafc;
                 white-space: nowrap;
                 user-select: none;
             }
+            #sf-house-batch-bar.sf-hb-mini {
+                top: 6px;
+                padding: 2px 7px;
+                gap: 5px;
+                border-color: rgba(52, 211, 153, 0.65);
+            }
             .sf-hb-title {
-                font-size: 12px;
+                font-size: 10.5px;
                 font-weight: 700;
                 color: #7dd3fc;
                 padding-left: 6px;
-                border-left: 1px solid rgba(148, 163, 184, 0.35);
+                border-left: 1px solid rgba(148, 163, 184, 0.3);
+                line-height: 1.2;
+            }
+            #sf-house-batch-bar.sf-hb-mini .sf-hb-title {
+                color: #6ee7b7;
+                font-size: 10px;
             }
             .sf-hb-btn {
-                border: 1px solid rgba(255, 255, 255, 0.22);
+                border: 1px solid rgba(255, 255, 255, 0.2);
                 border-radius: 999px;
-                padding: 4px 11px;
-                font-size: 12px;
+                padding: 2px 7px;
+                font-size: 10.5px;
                 font-weight: 700;
                 color: #ffffff;
                 cursor: pointer;
                 font-family: inherit;
-                line-height: 1.3;
+                line-height: 1.2;
             }
             .sf-hb-btn:disabled {
                 opacity: 0.45;
@@ -18040,12 +18669,29 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             .sf-hb-btn-collect:hover:not(:disabled) {
                 background: #b45309;
             }
+            .sf-hb-btn-auto {
+                background: #1e293b;
+                border-color: #64748b;
+                color: #cbd5e1;
+            }
+            .sf-hb-btn-auto:hover:not(:disabled) {
+                background: #334155;
+            }
+            .sf-hb-btn-auto.is-on {
+                background: #047857;
+                border-color: #34d399;
+                color: #ffffff;
+            }
+            .sf-hb-btn-auto.is-on:hover:not(:disabled) {
+                background: #065f46;
+            }
             .sf-hb-msg {
-                font-size: 11.5px;
+                font-size: 10px;
                 font-weight: 700;
                 color: #4ade80;
-                padding-right: 4px;
+                padding-right: 3px;
                 display: none;
+                line-height: 1.2;
             }
         `;
         document.head.appendChild(style);
@@ -18075,77 +18721,117 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         btnCollect.type = 'button';
         btnCollect.className = 'sf-hb-btn sf-hb-btn-collect';
 
+        const btnAuto = document.createElement('button');
+        btnAuto.type = 'button';
+        btnAuto.className = 'sf-hb-btn sf-hb-btn-auto';
+
         const msgEl = document.createElement('span');
         msgEl.className = 'sf-hb-msg';
 
         btnBoth.addEventListener('click', () => this._executeAction('both'));
         btnFeed.addEventListener('click', () => this._executeAction('feed'));
         btnCollect.addEventListener('click', () => this._executeAction('collect'));
+        btnAuto.addEventListener('click', () => {
+            if (this._activeAdapter) {
+                this._toggleAutoForAdapter(this._activeAdapter.id);
+            } else {
+                this._stopAllAuto();
+            }
+        });
 
         bar.appendChild(titleEl);
         bar.appendChild(btnBoth);
         bar.appendChild(btnFeed);
         bar.appendChild(btnCollect);
+        bar.appendChild(btnAuto);
         bar.appendChild(msgEl);
         document.body.appendChild(bar);
 
         this._barEl = bar;
-        this._uiRefs = { titleEl, btnBoth, btnFeed, btnCollect, msgEl };
+        this._uiRefs = { titleEl, btnBoth, btnFeed, btnCollect, btnAuto, msgEl };
         return bar;
     }
 
     _refreshActiveBar() {
         const uw = this._uw();
+        this._loadAutoState(uw);
         if (!this._isOwnActiveFarm(uw)) {
             this._hideBar();
             return;
         }
         const match = this._findOpenHouseView(uw);
-        if (!match) {
+        const autoCount = this._autoEnabled.size;
+        if (!match && autoCount === 0) {
             this._hideBar();
             return;
         }
 
         const bar = this._ensureBarDom();
         if (!bar || !this._uiRefs) return;
+        const { titleEl, btnBoth, btnFeed, btnCollect, btnAuto } = this._uiRefs;
 
+        if (!match) {
+            this._activeAdapter = null;
+            this._activeView = null;
+            bar.classList.add('sf-hb-mini');
+            const miniTitle = `🔄 تلقائي نشط (${autoCount})`;
+            if (titleEl.textContent !== miniTitle) titleEl.textContent = miniTitle;
+            btnBoth.style.display = 'none';
+            btnFeed.style.display = 'none';
+            btnCollect.style.display = 'none';
+            btnAuto.style.display = 'inline-block';
+            btnAuto.classList.add('is-on');
+            if (btnAuto.textContent !== '⏹ إيقاف') btnAuto.textContent = '⏹ إيقاف';
+            btnAuto.disabled = false;
+            if (bar.style.display !== 'flex') bar.style.display = 'flex';
+            return;
+        }
+
+        bar.classList.remove('sf-hb-mini');
         this._activeAdapter = match.adapter;
         this._activeView = match.view;
 
         const stats = match.adapter.getStats(uw, match.view) || { collectable: 0, runnable: 0 };
         const cNum = Number(stats.collectable || 0);
         const fNum = Number(stats.runnable || 0);
-        const { titleEl, btnBoth, btnFeed, btnCollect } = this._uiRefs;
 
         if (titleEl.textContent !== match.adapter.title) {
             titleEl.textContent = match.adapter.title;
         }
 
+        const isBusy = this._busy || this._autoRunning;
         if (match.adapter.supportsFeed && match.adapter.supportsCollect) {
             btnBoth.style.display = 'inline-block';
             btnFeed.style.display = 'inline-block';
             btnCollect.style.display = 'inline-block';
 
-            const bothTxt = match.adapter.bothLabel || '⚡ تشغيل وجمع الكل';
-            const feedTxt = `${match.adapter.feedLabel || '⚡ تشغيل الكل'} (${fNum})`;
-            const colTxt = `${match.adapter.collectLabel || '📦 جمع الكل'} (${cNum})`;
+            const bothTxt = match.adapter.bothLabel || '⚡ الكل';
+            const feedTxt = `${match.adapter.feedLabel || '⚡ تشغيل'} (${fNum})`;
+            const colTxt = `${match.adapter.collectLabel || '📦 جمع'} (${cNum})`;
 
             if (btnBoth.textContent !== bothTxt) btnBoth.textContent = bothTxt;
             if (btnFeed.textContent !== feedTxt) btnFeed.textContent = feedTxt;
             if (btnCollect.textContent !== colTxt) btnCollect.textContent = colTxt;
 
-            btnBoth.disabled = this._busy || (cNum + fNum) <= 0;
-            btnFeed.disabled = this._busy || fNum <= 0;
-            btnCollect.disabled = this._busy || cNum <= 0;
+            btnBoth.disabled = isBusy || (cNum + fNum) <= 0;
+            btnFeed.disabled = isBusy || fNum <= 0;
+            btnCollect.disabled = isBusy || cNum <= 0;
         } else {
             btnBoth.style.display = 'none';
             btnFeed.style.display = 'none';
             btnCollect.style.display = 'inline-block';
 
-            const colTxt = `${match.adapter.collectLabel || '📦 جمع الكل'} (${cNum})`;
+            const colTxt = `${match.adapter.collectLabel || '📦 جمع'} (${cNum})`;
             if (btnCollect.textContent !== colTxt) btnCollect.textContent = colTxt;
-            btnCollect.disabled = this._busy || cNum <= 0;
+            btnCollect.disabled = isBusy || cNum <= 0;
         }
+
+        const isAutoOn = this._autoEnabled.has(match.adapter.id);
+        btnAuto.style.display = 'inline-block';
+        btnAuto.classList.toggle('is-on', isAutoOn);
+        const autoTxt = isAutoOn ? '🔄 تلقائي: نشط' : '🔄 تلقائي';
+        if (btnAuto.textContent !== autoTxt) btnAuto.textContent = autoTxt;
+        btnAuto.disabled = false;
 
         if (bar.style.display !== 'flex') {
             bar.style.display = 'flex';
@@ -18176,51 +18862,51 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         }, 2800);
     }
 
+    async _runBatchPhase(uw, fn, view, isAutoBg = false, onProgress = null) {
+        if (typeof fn !== 'function') return { total: 0, error: '' };
+        const CHUNK_SIZE = 15;
+        let total = 0;
+        let guard = 0;
+        while (guard < 200) {
+            guard++;
+            if (!this._isOwnActiveFarm(uw)) break;
+            const nm = uw.NetUtils?.netManager;
+            const beforeCmds = Number(nm?.curBatch?.cmdLen || 0);
+            uw.__sfDeferAutoFlush = true;
+            let chunkCount = 0;
+            try {
+                chunkCount = Number(fn(uw, view, CHUNK_SIZE, isAutoBg) || 0);
+            } finally {
+                uw.__sfDeferAutoFlush = false;
+            }
+            if (chunkCount <= 0) break;
+            total += chunkCount;
+            const afterCmds = Number(nm?.curBatch?.cmdLen || 0);
+            const hasQueued = Array.isArray(nm?._batchList) && nm._batchList.length > 1;
+            if (afterCmds <= beforeCmds && !hasQueued) break;
+
+            if (typeof onProgress === 'function') onProgress(total);
+            const res = await this._flushAndWait(uw);
+            if (!res.ok) {
+                return { total, error: res.error || 'فشل الحفظ من السيرفر' };
+            }
+        }
+        return { total, error: '' };
+    }
+
     async _executeAction(mode) {
-        if (this._busy) return;
+        if (this._busy || this._autoRunning) return;
         const uw = this._uw();
         const adp = this._activeAdapter;
         const view = this._activeView;
         if (!adp || !view || !this._isOwnActiveFarm(uw)) return;
 
-        const CHUNK_SIZE = 15;
         this._busy = true;
         this._refreshActiveBar();
 
         let collected = 0;
         let fed = 0;
         let phaseError = '';
-
-        const runPhase = async (fn, phaseLabel) => {
-            if (typeof fn !== 'function') return { total: 0, error: '' };
-            let total = 0;
-            let guard = 0;
-            while (guard < 200) {
-                guard++;
-                if (!this._isOwnActiveFarm(uw)) break;
-                const nm = uw.NetUtils?.netManager;
-                const beforeCmds = Number(nm?.curBatch?.cmdLen || 0);
-                uw.__sfDeferAutoFlush = true;
-                let chunkCount = 0;
-                try {
-                    chunkCount = Number(fn(uw, view, CHUNK_SIZE) || 0);
-                } finally {
-                    uw.__sfDeferAutoFlush = false;
-                }
-                if (chunkCount <= 0) break;
-                total += chunkCount;
-                const afterCmds = Number(nm?.curBatch?.cmdLen || 0);
-                const hasQueued = Array.isArray(nm?._batchList) && nm._batchList.length > 1;
-                if (afterCmds <= beforeCmds && !hasQueued) break;
-
-                this._showStatusMsg(`⏳ ${phaseLabel} (${total})...`, false);
-                const res = await this._flushAndWait(uw);
-                if (!res.ok) {
-                    return { total, error: res.error || 'فشل الحفظ من السيرفر' };
-                }
-            }
-            return { total, error: '' };
-        };
 
         try {
             // Drain any pre-existing un-flushed commands first so house batches never collide
@@ -18231,12 +18917,16 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
             }
 
             if (mode === 'collect' || mode === 'both') {
-                const cRes = await runPhase(adp.collectAll, 'جاري الجمع والحفظ');
+                const cRes = await this._runBatchPhase(uw, adp.collectAll.bind(adp), view, false, (n) => {
+                    this._showStatusMsg(`⏳ جاري الجمع (${n})...`, false);
+                });
                 collected = cRes.total;
                 if (cRes.error) phaseError = cRes.error;
             }
             if (!phaseError && (mode === 'feed' || mode === 'both')) {
-                const fRes = await runPhase(adp.feedAll, 'جاري التشغيل والحفظ');
+                const fRes = await this._runBatchPhase(uw, adp.feedAll.bind(adp), view, false, (n) => {
+                    this._showStatusMsg(`⏳ جاري التشغيل (${n})...`, false);
+                });
                 fed = fRes.total;
                 if (fRes.error) phaseError = fRes.error;
             }
@@ -18257,7 +18947,12 @@ SF.HouseBatchActionsModule = class HouseBatchActionsModule extends SF.ModuleBase
         } finally {
             uw.__sfDeferAutoFlush = false;
             this._busy = false;
+            this._armNextAutoTimer(uw);
             this._scheduleRefresh();
+            if (this._pendingAutoRescan && this._autoEnabled.size > 0 && !phaseError) {
+                this._pendingAutoRescan = false;
+                this._scheduleAutoTick(150);
+            }
         }
     }
 };
@@ -18266,7 +18961,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.HouseBatchActionsModule());
 }
 
-// --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -21505,7 +22199,6 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
-// --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -21554,7 +22247,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-// --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
 (function() {
     'use strict';
@@ -22766,7 +23458,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 })();
 
-// --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
 (function() {
