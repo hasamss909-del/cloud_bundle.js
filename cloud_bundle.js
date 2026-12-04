@@ -22694,6 +22694,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         // O(1) In-Memory Inventory Cache (zero polling, passive delta sync)
         this._ownershipBuilt = false;
         this._sceneDirty = true;
+        this._placementEpoch = 0;
+        this._nonBarnKeys = new Set(['tree', 'seed', 'machine', 'building', 'habitat', 'animal', 'decor', 'avatar', 'scene']);
         this.ownedItemsMap = new Map();
         this._ownedCounts = this.ownedItemsMap;
         this._ownedDetails = new Map();
@@ -22821,6 +22823,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         } else {
             this.ownedItemsMap.delete(id);
         }
+        this._placementEpoch = (this._placementEpoch || 0) + 1;
     }
 
     _syncStorageOrGiftFromModel(rawId, bucketKey) {
@@ -22911,6 +22914,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         }
         this._ownershipBuilt = true;
         this._sceneDirty = false;
+        this._placementEpoch = (this._placementEpoch || 0) + 1;
 
         const Config = uw.Config;
         const SpecialMoId = uw.SpecialMoId || {
@@ -23359,7 +23363,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             || cat.key === 'building';
     }
 
-    getOwnershipInfo(rawId) {
+    getOwnershipInfo(rawId, lightweight = false) {
         const uw = this._uw();
         const id = Number(rawId);
         if (!Number.isFinite(id) || id <= 0) {
@@ -23378,14 +23382,13 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         }
 
         // Physical/placeable entities (trees, buildings, machines, animals, decor, etc.) must NEVER read Barn storage counts
-        const nonBarnKeys = new Set(['tree', 'seed', 'machine', 'building', 'habitat', 'animal', 'decor', 'avatar', 'scene']);
+        const nonBarnKeys = this._nonBarnKeys || new Set(['tree', 'seed', 'machine', 'building', 'habitat', 'animal', 'decor', 'avatar', 'scene']);
         const isTree = cat.key === 'tree';
         const allowBarn = !nonBarnKeys.has(cat.key);
 
         let ownedCount = 0;
         let isUnlocked = false;
-        const labelsSet = new Set();
-        const sums = { map: 0, houses: 0, warehouse: 0, barn: 0, gifts: 0, zoo: 0 };
+        const sums = lightweight ? null : { map: 0, houses: 0, warehouse: 0, barn: 0, gifts: 0, zoo: 0 };
 
         const accumulateId = (cid) => {
             if (!isTree && this._unlockedSet.has(cid)) isUnlocked = true;
@@ -23396,21 +23399,22 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     ? (det.map + det.houses + det.warehouse + det.gifts)
                     : (det.map + det.houses + det.warehouse + det.gifts + det.zoo + (allowBarn ? det.barn : 0));
                 ownedCount += entityCount;
-                sums.map += det.map;
-                sums.houses += det.houses;
-                sums.warehouse += det.warehouse;
-                if (!isTree && allowBarn) sums.barn += det.barn;
-                sums.gifts += det.gifts;
-                if (!isTree) sums.zoo += det.zoo;
+                if (sums) {
+                    sums.map += det.map;
+                    sums.houses += det.houses;
+                    sums.warehouse += det.warehouse;
+                    if (!isTree && allowBarn) sums.barn += det.barn;
+                    sums.gifts += det.gifts;
+                    if (!isTree) sums.zoo += det.zoo;
+                }
                 if (!isTree && det.unlocked) isUnlocked = true;
-                det.labels.forEach(l => labelsSet.add(l));
             } else if (!isTree && allowBarn) {
                 ownedCount += this._ownedCounts.get(cid) || 0;
             }
         };
 
-        for (const cid of candidateIds) {
-            accumulateId(cid);
+        for (let i = 0; i < candidateIds.length; i++) {
+            accumulateId(candidateIds[i]);
         }
 
         // Only check host_item as fallback when primary ID is 0 so the host building is never double-counted
@@ -23445,14 +23449,16 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             }
         }
 
-        const breakdown = [];
-        if (sums.map > 0) breakdown.push(`المزرعة: ${sums.map}`);
-        if (sums.houses > 0) breakdown.push(`المباني/الحظائر: ${sums.houses}`);
-        if (sums.warehouse > 0) breakdown.push(`المستودع: ${sums.warehouse}`);
-        if (sums.barn > 0) breakdown.push(`الحظيرة: ${sums.barn}`);
-        if (sums.gifts > 0) breakdown.push(`صندوق الهدايا: ${sums.gifts}`);
-        if (sums.zoo > 0) breakdown.push(`حديقة الحيوان: ${sums.zoo}`);
-        if (isUnlocked && breakdown.length === 0) breakdown.push('مفتوح/مقتنى بالحساب');
+        let breakdown = [];
+        if (sums) {
+            if (sums.map > 0) breakdown.push(`المزرعة: ${sums.map}`);
+            if (sums.houses > 0) breakdown.push(`المباني/الحظائر: ${sums.houses}`);
+            if (sums.warehouse > 0) breakdown.push(`المستودع: ${sums.warehouse}`);
+            if (sums.barn > 0) breakdown.push(`الحظيرة: ${sums.barn}`);
+            if (sums.gifts > 0) breakdown.push(`صندوق الهدايا: ${sums.gifts}`);
+            if (sums.zoo > 0) breakdown.push(`حديقة الحيوان: ${sums.zoo}`);
+            if (isUnlocked && breakdown.length === 0) breakdown.push('مفتوح/مقتنى بالحساب');
+        }
 
         const effectiveOwned = ownedCount > 0 || siblingCount > 0;
         return {
@@ -23919,7 +23925,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         const resolvedCls = clsName || this._getObjClassName(renderer);
         const itemId = this._extractItemIdFromRenderer(renderer, resolvedCls);
         if (!itemId) {
-            this._removeEgretBadge(renderer);
+            this._removeEgretBadge(renderer, '__sfOwnBadge', true);
             return;
         }
         const isWinBig = resolvedCls === 'WinBigRcItem' || resolvedCls === 'WinBigRcItem2';
@@ -23932,7 +23938,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 maxW: 62
             });
         } else {
-            this._applyEgretBadge(renderer, itemId, { storeMode: true, compact: false });
+            this._applyEgretBadge(renderer, itemId, { storeMode: true, compact: true, clsName: resolvedCls });
         }
     }
 
@@ -24272,10 +24278,61 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         }
     }
 
-    _removeEgretBadge(container, badgeName = '__sfOwnBadge') {
-        if (!container || typeof container.getChildByName !== 'function') return;
-        const old = container.getChildByName(badgeName);
-        if (old && old.parent) old.parent.removeChild(old);
+    _removeEgretBadge(container, badgeName = '__sfOwnBadge', keepCached = false) {
+        if (!container) return;
+        const refKey = badgeName === '__sfOwnBadge' ? '__sfOwnBadgeRef' : `__sfOwnBadgeRef_${badgeName}`;
+        const old = container[refKey] || (typeof container.getChildByName === 'function' ? container.getChildByName(badgeName) : null);
+        if (!old) return;
+        old.__sfItemId = 0;
+        old.__sfStateKey = '';
+        old.__sfEpoch = -1;
+        if (keepCached) {
+            old.visible = false;
+        } else if (old.parent) {
+            old.parent.removeChild(old);
+        }
+    }
+
+    _computeStoreBadgePosition(container, clsName, rawW, rawH, w, h) {
+        if (clsName === 'ShopItem') {
+            const x = Math.max(2, rawW - w - 4);
+            const y = container.imgVip?.visible
+                ? 84
+                : (container.btnInfo?.visible === false ? 34 : 54);
+            return { x, y };
+        }
+        if (clsName === 'ShipOrderShopItem' || clsName === 'EliteShopItem' || clsName === 'ThemeParkShopItem' || clsName === 'GuildShopItem') {
+            const btn = container.btnBuy || container.btnExchange || container.btnBuyGray;
+            return {
+                x: Math.max(2, rawW - w - 6),
+                y: btn ? Math.round(btn.y + 6) : Math.max(28, rawH - h - 8)
+            };
+        }
+        if (clsName === 'GrandSpinShopItem') {
+            return { x: 5, y: 40 };
+        }
+        if (clsName === 'CommonShopItem') {
+            return { x: 4, y: 26 };
+        }
+        if (clsName === 'MysteryShopkeeperItem') {
+            return { x: 4, y: 76 };
+        }
+        const bi = container.btnInfo;
+        if (bi && bi.visible !== false) {
+            return {
+                x: Math.max(2, rawW - w - 4),
+                y: Math.min(Math.max(30, rawH - h - 6), Math.round((bi.y || 26) + (bi.height || 24) + 3))
+            };
+        }
+        const ln = container.lblName || container.lblName1;
+        if (ln) {
+            const nameBottom = Math.round((ln.y || 8) + (ln.height || 20));
+            return {
+                x: Math.max(2, rawW - w - 4),
+                y: nameBottom + 4
+            };
+        }
+        return { x: 3, y: 3 };
     }
 
     _applyEgretBadge(container, itemId, opts = null) {
@@ -24285,40 +24342,68 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
         const badgeName = opts?.badgeName || '__sfOwnBadge';
         const storeMode = Boolean(opts?.storeMode);
-        const compact = Boolean(opts?.compact);
+        const clsName = opts?.clsName || '';
+        const refKey = badgeName === '__sfOwnBadge' ? '__sfOwnBadgeRef' : `__sfOwnBadgeRef_${badgeName}`;
+        const skipKey = badgeName === '__sfOwnBadge' ? '__sfOwnSkipId' : `__sfOwnSkipId_${badgeName}`;
 
-        // Selective filtering: strictly show badges ONLY for Machines, Animals/Habitats, Trees, Decorations/Buildings
-        if (!this.shouldShowOwnershipBadge(itemId)) {
-            this._removeEgretBadge(container, badgeName);
+        let badge = container[refKey] || (typeof container.getChildByName === 'function' ? container.getChildByName(badgeName) : null);
+        if (badge && !container[refKey]) container[refKey] = badge;
+
+        const hasExplicitPos = Boolean(opts && typeof opts.x === 'number' && typeof opts.y === 'number');
+        const rot = Number(opts?.rotation || 0);
+        const vipVis = Boolean(container.imgVip?.visible);
+        const infoVis = Boolean(container.btnInfo?.visible !== false);
+        const optSig = hasExplicitPos
+            ? `P:${opts.x}:${opts.y}:${rot}:${opts?.anchorOffsetX || 0}:${opts?.anchorOffsetY || 0}`
+            : `S:${clsName}:${vipVis ? 1 : 0}:${infoVis ? 1 : 0}:${rot}`;
+
+        // O(1) Dirty Check: skip all inventory/classification/drawing work if item & epoch unchanged
+        if (!this._sceneDirty && badge && badge.visible && badge.parent === container
+            && badge.__sfItemId === itemId && badge.__sfEpoch === this._placementEpoch && badge.__sfOptSig === optSig) {
+            return;
+        }
+        if (container[skipKey] === itemId && (!badge || !badge.visible || !badge.parent)) {
             return;
         }
 
-        const info = this.getOwnershipInfo(itemId);
-        const text = this.formatOwnershipBadgeText(info, storeMode, compact);
+        // Selective filtering: strictly show badges ONLY for Machines, Animals/Habitats, Trees, Decorations/Buildings
+        if (!this.shouldShowOwnershipBadge(itemId)) {
+            container[skipKey] = itemId;
+            this._removeEgretBadge(container, badgeName, storeMode);
+            return;
+        }
+        container[skipKey] = 0;
 
-        const rawW = Number(container.width || container.measuredWidth || container.explicitWidth || 116);
-        const w = compact
-            ? Math.min(opts?.maxW || 62, Math.max(46, rawW - 2))
-            : Math.min(opts?.maxW || 116, Math.max(72, rawW > 20 ? rawW - 6 : 104));
-        const h = compact ? 15 : 17;
+        const info = this.getOwnershipInfo(itemId, true);
+        const epoch = this._placementEpoch;
+        const isOwned = Boolean(info.isOwned);
+        const displayCount = info.ownedCount > 0 ? info.ownedCount : info.siblingCount;
+        const countStr = isOwned ? String(displayCount) : '';
 
-        let fillColor = 0x7f1d1d;
-        let strokeColor = 0xf87171;
-        let textColor = 0xfee2e2;
-        if (info.isOwned) {
-            fillColor = 0x14532d;
-            strokeColor = 0x4ade80;
-            textColor = 0xdcfce7;
-        } else if (info.cat.isMachine || info.cat.isHabitat) {
-            fillColor = 0x92400e;
-            strokeColor = 0xfbbf24;
-            textColor = 0xfef08a;
+        const h = 16;
+        const w = isOwned ? Math.min(44, 17 + countStr.length * 6) : 16;
+
+        let fillColor = 0xb91c1c;
+        let strokeColor = 0xfca5a5;
+        if (info.ownedCount > 0) {
+            fillColor = 0x15803d;
+            strokeColor = 0x86efac;
+        } else if (isOwned) {
+            fillColor = 0x0f766e;
+            strokeColor = 0x5eead4;
         }
 
-        const rot = Number(opts?.rotation || 0);
-        const stateKey = `${itemId}|${info.ownedCount}|${info.siblingCount}|${storeMode ? 1 : 0}|${compact ? 1 : 0}|${w}|${rot}`;
-        let badge = container.getChildByName(badgeName);
+        const bgChild = !hasExplicitPos && container.numChildren > 0 ? container.getChildAt(0) : null;
+        const rawW = hasExplicitPos ? 0 : Number(container.explicitWidth || container.width || container.measuredWidth || bgChild?.width || 158);
+        const rawH = hasExplicitPos ? 0 : Number(container.explicitHeight || container.height || container.measuredHeight || bgChild?.height || 190);
+        const stateKey = `${itemId}|${isOwned ? 1 : 0}|${displayCount}|${fillColor}|${w}|${rawW}|${rawH}|${optSig}`;
+
         if (badge && badge.__sfStateKey === stateKey && badge.__sfItemId === itemId) {
+            if (!badge.parent) container.addChild(badge);
+            else if (container.getChildIndex(badge) !== container.numChildren - 1) container.setChildIndex(badge, container.numChildren - 1);
+            badge.visible = true;
+            badge.__sfEpoch = epoch;
+            badge.__sfOptSig = optSig;
             return;
         }
 
@@ -24348,54 +24433,80 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     this._hideLazyTooltip();
                 }
             }, badge);
+            container[refKey] = badge;
             container.addChild(badge);
-        } else if (container.getChildIndex(badge) !== container.numChildren - 1) {
-            container.setChildIndex(badge, container.numChildren - 1);
+        } else {
+            if (!badge.parent) container.addChild(badge);
+            else if (container.getChildIndex(badge) !== container.numChildren - 1) container.setChildIndex(badge, container.numChildren - 1);
+            badge.visible = true;
         }
 
         badge.__sfStateKey = stateKey;
         badge.__sfItemId = itemId;
-        badge.__sfOwnedInfo = info;
+        badge.__sfEpoch = epoch;
+        badge.__sfOptSig = optSig;
 
-        const gfxKey = `${fillColor}|${w}|${h}`;
+        const gfxKey = `${isOwned ? 1 : 0}|${fillColor}|${w}|${h}`;
         if (badge.__sfGfxKey !== gfxKey) {
             badge.__sfGfxKey = gfxKey;
-            badge.graphics.clear();
-            badge.graphics.beginFill(fillColor, 0.94);
-            badge.graphics.lineStyle(1.2, strokeColor, 0.95);
-            badge.graphics.drawRoundRect(0, 0, w, h, 7);
-            badge.graphics.endFill();
+            const g = badge.graphics;
+            g.clear();
+            g.beginFill(fillColor, 0.92);
+            g.lineStyle(1.1, strokeColor, 0.95);
+            g.drawRoundRect(0, 0, w, h, 8);
+            g.endFill();
+            g.lineStyle(1.8, 0xffffff, 0.98);
+            if (isOwned) {
+                g.moveTo(4.2, 8.3);
+                g.lineTo(6.8, 10.9);
+                g.lineTo(10.8, 5.1);
+            } else {
+                g.moveTo(5.2, 5.2);
+                g.lineTo(10.8, 10.8);
+                g.moveTo(10.8, 5.2);
+                g.lineTo(5.2, 10.8);
+            }
         }
 
         let tf = badge.__sfTf;
-        if (!tf) {
-            tf = new egret.TextField();
-            tf.touchEnabled = false;
-            tf.fontFamily = 'Cairo, Tajawal, Segoe UI, Tahoma, sans-serif';
-            tf.bold = true;
-            tf.textAlign = 'center';
-            tf.verticalAlign = 'middle';
-            badge.addChild(tf);
-            badge.__sfTf = tf;
+        if (isOwned) {
+            if (!tf) {
+                tf = new egret.TextField();
+                tf.touchEnabled = false;
+                tf.fontFamily = 'Segoe UI, Tahoma, Arial, sans-serif';
+                tf.bold = true;
+                tf.textAlign = 'center';
+                tf.verticalAlign = 'middle';
+                tf.textColor = 0xffffff;
+                badge.addChild(tf);
+                badge.__sfTf = tf;
+            }
+            tf.visible = true;
+            const tfKey = `${countStr}|${w}`;
+            if (badge.__sfTfKey !== tfKey) {
+                badge.__sfTfKey = tfKey;
+                tf.x = 11;
+                tf.y = 0;
+                tf.width = w - 13;
+                tf.height = h;
+                tf.size = countStr.length > 2 ? 9 : 10;
+                tf.text = countStr;
+            }
+        } else if (tf) {
+            tf.visible = false;
         }
-        tf.width = w - 4;
-        tf.height = h;
-        tf.x = 2;
-        tf.y = 0;
-        tf.size = compact ? (text.length > 11 ? 8 : 9) : (text.length > 13 ? 9 : 10);
-        tf.textColor = textColor;
-        tf.text = text;
 
         badge.rotation = rot;
         badge.anchorOffsetX = Number(opts?.anchorOffsetX || 0);
         badge.anchorOffsetY = Number(opts?.anchorOffsetY || 0);
 
-        if (opts && typeof opts.x === 'number' && typeof opts.y === 'number') {
+        if (hasExplicitPos) {
             badge.x = opts.x;
             badge.y = opts.y;
         } else {
-            badge.x = Math.max(2, Math.round((rawW - w) / 2));
-            badge.y = 2;
+            const pos = this._computeStoreBadgePosition(container, clsName, rawW, rawH, w, h);
+            badge.x = pos.x;
+            badge.y = pos.y;
         }
     }
 
