@@ -24252,12 +24252,13 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
     }
 
     _ensureProductProducerIndex() {
-        if (this._productProducerIndex) return this._productProducerIndex;
         const uw = this._uw();
         const Config = uw.Config;
+        if (this._productProducerIndex && this._productProducerIndex.size > 0 && Config?.isInit) {
+            return this._productProducerIndex;
+        }
         const idx = new Map();
-        if (!Config || !Config.Store) {
-            this._productProducerIndex = idx;
+        if (!Config || !Config.Store || Object.keys(Config.Store).length === 0) {
             return idx;
         }
 
@@ -24327,14 +24328,22 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             for (const bid of bIds) addProducer(pid, bid);
         }
 
-        this._productProducerIndex = idx;
+        if (idx.size > 0 && Config?.isInit) {
+            this._productProducerIndex = idx;
+        }
         return idx;
     }
 
     _producerOutputsItem(cfg, itemId) {
         if (!cfg || !itemId) return false;
         const target = Number(itemId);
-        if (!cfg.product && !cfg.multi_product && !cfg.multi_level_tree) return true;
+        const uw = this._uw();
+        const hasExplicitOutput = Boolean(
+            cfg.product || cfg.multi_product || cfg.multi_level_tree ||
+            cfg.drop_item_id || cfg.multicollectbuilding_key ||
+            cfg.RewardA || cfg.RewardB || cfg.rewards || cfg.fishtoolArr
+        );
+        if (!hasExplicitOutput) return true;
         if (cfg.product) {
             const prods = Array.isArray(cfg.product) ? cfg.product : [cfg.product];
             if (prods.some(p => Number(p) === target)) return true;
@@ -24344,6 +24353,29 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         }
         if (Array.isArray(cfg.multi_level_tree)) {
             if (cfg.multi_level_tree.some(lv => Number(lv?.product) === target)) return true;
+        }
+        if (Number(cfg.drop_item_id || 0) === target) return true;
+        if (cfg.kind === 'Multicollectbuilding' && cfg.multicollectbuilding_key && uw.Config?.MultiCollectBuilding) {
+            const mcb = uw.Config.MultiCollectBuilding[cfg.multicollectbuilding_key];
+            if (mcb?.item_list && typeof mcb.item_list === 'object') {
+                if (Object.values(mcb.item_list).some(it => Number(it?.id) === target)) return true;
+            }
+        }
+        if (Array.isArray(cfg.fishtoolArr) && cfg.fishtoolArr.some(fid => Number(fid) === target)) return true;
+        if (cfg.kind === 'DropDecorationsByKind' || (cfg.collect_mode && cfg.dropDecorationsVersion === 'A')) {
+            const out = [];
+            if (cfg.dropDecorationsVersion === 'B' && cfg.rewards && typeof cfg.rewards === 'object') {
+                for (const rk in cfg.rewards) this._parseIdQtyList(cfg.rewards[rk], out);
+            } else {
+                if (cfg.RewardA) this._parseIdQtyList(cfg.RewardA, out);
+                if (cfg.RewardB) this._parseIdQtyList(cfg.RewardB, out);
+                if (Array.isArray(cfg.odds)) {
+                    for (const ok of cfg.odds) {
+                        if (cfg[`Reward${ok}`]) this._parseIdQtyList(cfg[`Reward${ok}`], out);
+                    }
+                }
+            }
+            if (out.some(it => Number(it?.id) === target)) return true;
         }
         return false;
     }
@@ -24614,6 +24646,33 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         return null;
     }
 
+    _isVoucherShopItem(itemId, itemCfg = null) {
+        const uw = this._uw();
+        const gf = this._gf();
+        const Config = uw.Config;
+        const idNum = Number(itemId || 0);
+        if (!idNum) return false;
+        const cfg = itemCfg || Config?.Store_GetItemData?.(idNum) || null;
+        const nowMs = 1000 * Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        if (cfg?.limit_config && cfg.limit_config.start_time !== undefined && cfg.limit_config.duration !== undefined) {
+            const endMs = 1000 * Number(cfg.limit_config.start_time) + 3600 * Number(cfg.limit_config.duration) * 24 * 1000;
+            if (nowMs >= endMs) return false;
+        }
+        try {
+            if (Array.isArray(Config?.StoreShipOrder) && Config.StoreShipOrder.some(x => Number(x) === idNum)) {
+                return true;
+            }
+            const soModel = gf?.shipOrderController?.model || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.ShipOrder);
+            const cash3List = typeof soModel?.getCash3Shop === 'function'
+                ? soModel.getCash3Shop()
+                : (Array.isArray(soModel?.shipordersExtra?.shop) ? soModel.shipordersExtra.shop : null);
+            if (Array.isArray(cash3List) && cash3List.some(it => Number(typeof it === 'object' ? it?.id : it) === idNum)) {
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
     resolveProducersForItem(itemId, itemData = null, opts = null) {
         const uw = this._uw();
         const gf = this._gf();
@@ -24699,17 +24758,21 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         // Expand ALL candidate producer IDs via MakerSiblings so every upgraded/alternate variant is included
         const producerIds = this._expandWithMakerSiblings(baseIds, isDirectEntity ? 0 : idNum);
 
+        const skipPlacement = Boolean(opts?.skipPlacement);
         const producers = producerIds.map((pid) => {
             const pCfg = Config?.Store_GetItemData?.(pid) || null;
             const pCat = this.classifyItem(pid, pCfg);
             const pName = Config?.Store_GetName?.(pid) || pCfg?.name || `#${pid}`;
-            const pOwn = this.getOwnershipInfo(pid);
-            const bestPlacement = this._getBestPlacement(pid, false);
+            const pOwn = skipPlacement ? { isOwned: false, ownedCount: 0 } : this.getOwnershipInfo(pid);
+            const bestPlacement = skipPlacement ? null : this._getBestPlacement(pid, false);
             const isCraftBuilding = craftIds.has(pid);
+            const inShop = !skipPlacement && Boolean(uw.GameUtils?.isShopSaleItem?.(pid));
+            const inVoucherShop = !skipPlacement && this._isVoucherShopItem(pid, pCfg);
             let sortPrio = 60;
             if (bestPlacement) sortPrio = bestPlacement.prio;
             else if (pOwn.isOwned) sortPrio = 38;
-            else if (uw.GameUtils?.isShopSaleItem?.(pid)) sortPrio = 50;
+            else if (inShop) sortPrio = 50;
+            else if (inVoucherShop) sortPrio = 52;
 
             return {
                 id: pid,
@@ -24720,6 +24783,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 isCraftBuilding,
                 bestPlacement,
                 onCurrentFarm: Boolean(bestPlacement?.onCurrentFarm),
+                inShop,
+                inVoucherShop,
                 sortPrio
             };
         });
@@ -24745,6 +24810,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             isDirectEntity,
             isCraftable,
             isProduct: !isDirectEntity && (cat.key === 'product' || isCraftable || producers.length > 0),
+            directVoucherShop: !skipPlacement && this._isVoucherShopItem(idNum, cfg),
             producers
         };
     }
@@ -24752,9 +24818,23 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
     _enrichInfoMachinesList(infoModel, itemCfg, list, doSort = true) {
         if (!itemCfg?.id || !Array.isArray(list)) return list;
         const uw = this._uw();
+        const gf = this._gf();
         const Config = uw.Config;
+        const curScene = Number(gf?.loginModel?.AppData?.scene_select ?? -1);
+        const now = Date.now();
+        if (!this._enrichedMachinesMeta) this._enrichedMachinesMeta = new WeakMap();
+        const cachedMeta = this._enrichedMachinesMeta.get(list);
+        if (cachedMeta && cachedMeta.scene === curScene && (now - cachedMeta.ts) < 2000) {
+            if (doSort && typeof infoModel?.sortMachine === 'function') {
+                infoModel.sortMachine(list);
+            }
+            return list;
+        }
         const resolved = this.resolveProducersForItem(itemCfg.id, itemCfg, { skipInfoModel: true });
-        if (!resolved || !Array.isArray(resolved.producers) || resolved.producers.length === 0) return list;
+        if (!resolved || !Array.isArray(resolved.producers) || resolved.producers.length === 0) {
+            this._enrichedMachinesMeta.set(list, { scene: curScene, ts: now });
+            return list;
+        }
 
         const existingIds = new Set(list.map(m => Number(m?.id || 0)).filter(n => n > 0));
         for (const p of resolved.producers) {
@@ -24765,6 +24845,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 existingIds.add(p.id);
             }
         }
+        this._enrichedMachinesMeta.set(list, { scene: curScene, ts: now });
         if (doSort && typeof infoModel?.sortMachine === 'function') {
             infoModel.sortMachine(list);
         }
@@ -24774,8 +24855,14 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
     _enhanceInfoGoToParams(infoModel, machineList) {
         if (!infoModel?.gotoParam || !Array.isArray(machineList)) return;
         const uw = this._uw();
+        const gf = this._gf();
         const jumpType = uw.InfoGoToType || {};
         const findLabel = this._lang('go_to_find_it_button', 'اذهب للعثور عليه');
+        const voucherLabel = this._lang('go_to_voucher_shop_button', 'متجر القسائم');
+        const shopLabel = this._lang('go_to_shop_button', 'متجر اللعبة');
+        const curScene = Number(gf?.loginModel?.AppData?.scene_select ?? -1);
+        const now = Date.now();
+        if (!this._goToEnhancedMeta) this._goToEnhancedMeta = new WeakMap();
 
         for (const m of machineList) {
             const nid = Number(m?.id || 0);
@@ -24784,6 +24871,10 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             if (!Array.isArray(params)) {
                 params = [];
                 infoModel.gotoParam[nid] = params;
+            }
+            const meta = this._goToEnhancedMeta.get(params);
+            if (meta && meta.scene === curScene && (now - meta.ts) < 1500) {
+                continue;
             }
             const best = this._getBestPlacement(nid, true);
             if (best && (best.tier === 'current_map' || best.tier === 'current_house' || best.tier === 'other_map' || best.tier === 'other_house')) {
@@ -24808,7 +24899,24 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     });
                 }
             }
+            if (jumpType.Shop !== undefined && !params.some(p => p && p.type === jumpType.Shop) && uw.GameUtils?.isShopSaleItem?.(nid)) {
+                params.push({
+                    id: nid,
+                    type: jumpType.Shop,
+                    btnLabel: shopLabel,
+                    priority: 50
+                });
+            }
+            if (jumpType.VoucherShop !== undefined && !params.some(p => p && p.type === jumpType.VoucherShop) && this._isVoucherShopItem(nid, m)) {
+                params.push({
+                    id: nid,
+                    type: jumpType.VoucherShop,
+                    btnLabel: voucherLabel,
+                    priority: 52
+                });
+            }
             params.sort((a, b) => (Number(a?.priority) || 9999) - (Number(b?.priority) || 9999));
+            this._goToEnhancedMeta.set(params, { scene: curScene, ts: now });
         }
     }
 
@@ -25050,6 +25158,17 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 this._showSourceToast(`🛒 المصدر غير مملوك — فتح المتجر: ${shopProd.name}`);
                 return true;
             }
+            const voucherProd = resolved.producers.find(p => p.inVoucherShop || this._isVoucherShopItem(p.id, p.cfg));
+            if (voucherProd && uw.ControllerConst?.ShipOrder !== undefined && uw.ShipOrderConst?.OPEN_SHOP !== undefined) {
+                uw.App.ControllerManager.applyFunc(uw.ControllerConst.ShipOrder, uw.ShipOrderConst.OPEN_SHOP, { id: voucherProd.id });
+                this._showSourceToast(`🎟️ متاح في متجر قسائم السيارة: ${voucherProd.name}`);
+                return true;
+            }
+            if (this._isVoucherShopItem(idNum, cfg) && uw.ControllerConst?.ShipOrder !== undefined && uw.ShipOrderConst?.OPEN_SHOP !== undefined) {
+                uw.App.ControllerManager.applyFunc(uw.ControllerConst.ShipOrder, uw.ShipOrderConst.OPEN_SHOP, { id: idNum });
+                this._showSourceToast(`🎟️ متاح في متجر قسائم السيارة: ${resolved.name}`);
+                return true;
+            }
             this.openFinder(topProd?.id || idNum);
             return true;
         }
@@ -25060,6 +25179,10 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         }
         if (uw.GameUtils?.isShopSaleItem?.(idNum) && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
             uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: idNum });
+            return true;
+        }
+        if (this._isVoucherShopItem(idNum, cfg) && uw.ControllerConst?.ShipOrder !== undefined && uw.ShipOrderConst?.OPEN_SHOP !== undefined) {
+            uw.App.ControllerManager.applyFunc(uw.ControllerConst.ShipOrder, uw.ShipOrderConst.OPEN_SHOP, { id: idNum });
             return true;
         }
         if (typeof gf?.infoController?.onShowFrom === 'function') {
@@ -28799,11 +28922,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
     }
 
     _ensureProdSrcIndex() {
-        if (this._prodSrcIndex) return this._prodSrcIndex;
+        const uw = this._uw();
+        const cfgObj = uw.Config;
+        if (this._prodSrcIndex && this._prodSrcIndex.size > 0 && cfgObj?.isInit) return this._prodSrcIndex;
         const idx = new Map();
-        const store = this._uw().Config?.Store;
-        if (!store) {
-            this._prodSrcIndex = idx;
+        const store = cfgObj?.Store;
+        if (!store || Object.keys(store).length === 0) {
             return idx;
         }
         const addProd = (prodRaw, srcRaw) => {
@@ -28848,8 +28972,37 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 for (const fid of st.fishtoolArr) addProd(fid, stId);
             }
         }
-        this._prodSrcIndex = idx;
+        if (idx.size > 0 && cfgObj?.isInit) {
+            this._prodSrcIndex = idx;
+        }
         return idx;
+    }
+
+    _isVoucherShopItem(itemId, itemCfg = null) {
+        const uw = this._uw();
+        const finder = uw.SF?.ownershipFinder;
+        if (typeof finder?._isVoucherShopItem === 'function') {
+            return finder._isVoucherShopItem(itemId, itemCfg);
+        }
+        const gf = uw.GF;
+        const Config = uw.Config;
+        const idNum = Number(itemId || 0);
+        if (!idNum) return false;
+        const cfg = itemCfg || Config?.Store_GetItemData?.(idNum) || null;
+        const nowMs = 1000 * Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        if (cfg?.limit_config && cfg.limit_config.start_time !== undefined && cfg.limit_config.duration !== undefined) {
+            const endMs = 1000 * Number(cfg.limit_config.start_time) + 3600 * Number(cfg.limit_config.duration) * 24 * 1000;
+            if (nowMs >= endMs) return false;
+        }
+        try {
+            if (Array.isArray(Config?.StoreShipOrder) && Config.StoreShipOrder.some(x => Number(x) === idNum)) return true;
+            const soModel = gf?.shipOrderController?.model || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.ShipOrder);
+            const cash3List = typeof soModel?.getCash3Shop === 'function'
+                ? soModel.getCash3Shop()
+                : (Array.isArray(soModel?.shipordersExtra?.shop) ? soModel.shipordersExtra.shop : null);
+            if (Array.isArray(cash3List) && cash3List.some(it => Number(typeof it === 'object' ? it?.id : it) === idNum)) return true;
+        } catch (e) {}
+        return false;
     }
 
     _getSrcCategoryIcon(srcCfg) {
@@ -29039,6 +29192,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 let hasFindIt = false;
                 let hasShop = false;
                 let hasGift = false;
+                let hasVoucherShop = false;
 
                 for (const p of params) {
                     if (!p || p.type === jumpType.NoJump) continue;
@@ -29098,6 +29252,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             subLabel: 'متجر اللعبة',
                             priority: 50
                         });
+                    } else if (jumpType.VoucherShop !== undefined && p.type === jumpType.VoucherShop) {
+                        hasVoucherShop = true;
+                        addOpt({
+                            sig: `vshop:${srcId}`,
+                            kind: 'voucher_shop',
+                            targetId: srcId,
+                            icon: '🎟️',
+                            label: srcName,
+                            subLabel: 'متجر قسائم السيارة',
+                            priority: hasFindIt ? 54 : 52
+                        });
                     } else if (p.type === jumpType.FishPond) {
                         addOpt({
                             sig: `fishpond:${srcId}`,
@@ -29146,9 +29311,20 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         priority: hasFindIt ? 52 : 50
                     });
                 }
+                if (!hasVoucherShop && this._isVoucherShopItem(srcId, src)) {
+                    addOpt({
+                        sig: `vshop:${srcId}`,
+                        kind: 'voucher_shop',
+                        targetId: srcId,
+                        icon: '🎟️',
+                        label: srcName,
+                        subLabel: 'متجر قسائم السيارة',
+                        priority: hasFindIt ? 54 : 52
+                    });
+                }
             }
 
-            // 3. Direct GiftBox / Shop checks for the ingredient item itself
+            // 3. Direct GiftBox / Shop / Car Voucher Shop checks for the ingredient item itself
             if (Number(lm?.getGiftsNumById?.(idNum) || 0) > 0) {
                 addOpt({
                     sig: `gift:${idNum}`,
@@ -29169,6 +29345,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     label: resolvedName,
                     subLabel: 'شراء مباشر من المتجر',
                     priority: 49
+                });
+            }
+            if (this._isVoucherShopItem(idNum, cfg)) {
+                addOpt({
+                    sig: `vshop:${idNum}`,
+                    kind: 'voucher_shop',
+                    targetId: idNum,
+                    icon: '🎟️',
+                    label: resolvedName,
+                    subLabel: 'متجر قسائم السيارة',
+                    priority: 51
                 });
             }
         } catch (e) {}
@@ -29203,6 +29390,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (opt.kind === 'shop') {
                 finishJump();
                 uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: opt.targetId });
+                return true;
+            }
+            if (opt.kind === 'voucher_shop') {
+                finishJump();
+                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.ShipOrder, uw.ShipOrderConst.OPEN_SHOP, { id: opt.targetId });
                 return true;
             }
             if (opt.kind === 'info_from') {
@@ -29574,6 +29766,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (uw.GameUtils?.isShopSaleItem?.(idNum) && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
                 this._closeUiForNavigation(modal);
                 uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: idNum });
+                return;
+            }
+            if (this._isVoucherShopItem(idNum, cfg) && uw.ControllerConst?.ShipOrder !== undefined && uw.ShipOrderConst?.OPEN_SHOP !== undefined) {
+                this._closeUiForNavigation(modal);
+                uw.App.ControllerManager.applyFunc(uw.ControllerConst.ShipOrder, uw.ShipOrderConst.OPEN_SHOP, { id: idNum });
                 return;
             }
         } catch (e) {}
@@ -30172,12 +30369,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const updates = Array.isArray(data?.objects_to_update) ? data.objects_to_update : [];
         if (updates.length > 0 && uw.GameGridData?.getMOByUniqueId) {
+            if (!this._serverStartTimes) this._serverStartTimes = new Map();
             let matchedAny = false;
             for (const upd of updates) {
                 if (!upd?.unique_id) continue;
                 const mo = uw.GameGridData.getMOByUniqueId(upd.unique_id);
                 if (mo && !mo.isDestroyed) {
                     const key = this._moToKey.get(mo) || this._getMoKey(mo);
+                    if (upd.start_time !== undefined) {
+                        this._serverStartTimes.set(key, Number(upd.start_time || 0));
+                    }
+                    if (this._collectCooldown) this._collectCooldown.delete(key);
                     if (this.schedules[key]?.running) {
                         matchedAny = true;
                         this._triggerKeyDebounced(key, 60);
@@ -31555,6 +31757,23 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         this._internalAction = true;
         try {
+            if (!this._serverStartTimes) this._serverStartTimes = new Map();
+            if (!this._collectCooldown) this._collectCooldown = new Map();
+            const SAFE_SERVER_SKEW = 2;
+            const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+            const rawPCount = typeof mo.getProducts === 'function'
+                ? Number(mo.getProducts()) || 0
+                : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
+            const srvSt = Math.max(Number(mo.start_time || 0), Number(this._serverStartTimes.get(key) || 0));
+            const collectIn = Number(mo.collect_in || 0);
+
+            // Prevent premature client-side checkProducts promotion ahead of PHP server time() (fixes "not products")
+            if (rawPCount === 0 && srvSt > 0 && collectIn > 0 && stNow < srvSt + collectIn + SAFE_SERVER_SKEW) {
+                const waitSec = Math.max(0.8, (srvSt + collectIn + SAFE_SERVER_SKEW + 0.2) - stNow);
+                this._armItemTimer(key, waitSec * 1000);
+                return;
+            }
+
             if (typeof mo.checkProducts === 'function') {
                 try { mo.checkProducts(); } catch (e) {}
             }
@@ -31566,6 +31785,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
             // Phase A: Collect ready product(s) from this exact MO
             if (pCount > 0 && canCollect) {
+                if (Date.now() < (this._collectCooldown.get(key) || 0)) {
+                    this._armItemTimer(key, 600);
+                    return;
+                }
+                this._collectCooldown.set(key, Date.now() + 2500);
                 this._syncLiveServerCoords(mo);
                 const gc = uw.GF?.gameController;
                 if (gc && typeof gc._collectMapObject === 'function') {
@@ -31586,18 +31810,18 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 this._save();
                 this._syncBadgeForKey(key);
                 this._updateRowDom(key);
-                this._armItemTimer(key, 250);
+                this._armItemTimer(key, 600);
                 return;
             }
 
             // Phase B: Wait for in-progress production
             const rem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
             if (mo.is_working || rem > 0) {
-                this._armItemTimer(key, (Math.max(1, rem) + 0.6) * 1000);
+                this._armItemTimer(key, (Math.max(1, rem) + 2.2) * 1000);
                 return;
             }
 
-            // Phase C: Start production if raw materials already loaded
+            // Phase C: Start production if raw materials already loaded (never overwrite active start_time)
             const isMachine = item.type === 'Machine';
             const isPoll = !isMachine && Boolean(uw.PollinizerManager?.instance?.isPollAnimal?.(mo));
             const hasRaw = isMachine
@@ -31605,10 +31829,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 : (!isPoll && (typeof mo.getRawMaterials === 'function' ? mo.getRawMaterials() > 0 : false));
 
             const maxProd = Number(mo.max_products || 3);
-            if (hasRaw && pCount < maxProd && typeof mo.produce === 'function') {
+            if (hasRaw && pCount < maxProd && !mo.is_working && !(Number(mo.start_time || 0) > 0) && typeof mo.produce === 'function') {
                 mo.produce();
                 const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 2;
-                this._armItemTimer(key, (nextRem + 0.6) * 1000);
+                this._armItemTimer(key, (nextRem + 2.2) * 1000);
                 return;
             }
 
@@ -31723,7 +31947,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
         const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
-        this._armItemTimer(key, (nextRem + 0.6) * 1000);
+        this._armItemTimer(key, (nextRem + 2.2) * 1000);
     }
 
     _feedExactAnimal(key, item, mo, sched, now) {
@@ -31761,7 +31985,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (!canFeedNow) {
             this._flushNetSafe(uw);
             const waitRem = typeof mo.nextProductTime === 'function' ? (Number(mo.nextProductTime()) || 0) : 0;
-            this._armItemTimer(key, waitRem > 0 ? (waitRem + 0.6) * 1000 : 1200);
+            this._armItemTimer(key, waitRem > 0 ? (waitRem + 2.2) * 1000 : 1200);
             return;
         }
 
@@ -31800,7 +32024,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
         const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 5;
-        this._armItemTimer(key, (nextRem + 0.6) * 1000);
+        this._armItemTimer(key, (nextRem + 2.2) * 1000);
     }
 
     _completeSchedule(key, item, sched) {
@@ -35034,22 +35258,25 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             return `🏭 ${n}`;
         };
 
+        if (cacheKey > 0 && this._machineCache[cacheKey]) {
+            return this._machineCache[cacheKey];
+        }
+
         let resolved = '';
         try {
             const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
             if (cacheKey > 0 && finder && typeof finder.resolveProducersForItem === 'function') {
-                const res = finder.resolveProducersForItem(cacheKey, itemData);
+                const res = finder.resolveProducersForItem(cacheKey, itemData, { skipPlacement: true });
                 if (res?.producers?.length > 0) {
                     const top = res.producers[0];
                     resolved = formatSourceObj(top.cfg || { id: top.id, name: top.name, type: top.cat?.key === 'tree' ? 'trees' : (top.cat?.key === 'animal' ? 'animals' : (top.cat?.key === 'seed' ? 'seeds' : 'gear')) });
-                    if (resolved) return resolved;
+                    if (resolved) {
+                        this._machineCache[cacheKey] = resolved;
+                        return resolved;
+                    }
                 }
             }
         } catch (e) {}
-
-        if (cacheKey > 0 && this._machineCache[cacheKey]) {
-            return this._machineCache[cacheKey];
-        }
 
         try {
             if (gf?.infoModel?.getAllMachines && itemData) {
@@ -36853,12 +37080,34 @@ SF.ZeroGasModule = class ZeroGasModule {
             const initNetUtils = function() {
                 if (window.NetUtils && window.NetUtils.enqueue) {
                     const orig_enqueue = window.NetUtils.enqueue;
+                    // Only strip automation/OP flags from direct production/harvest actions;
+                    // NEVER strip fields from house/shop state update commands (fixes "update house item state failed").
+                    const stripPayloadActions = new Set([
+                        'collect_product.save_data',
+                        'collect_beehouse.save_data',
+                        'feed_object.save_data',
+                        'refill_object.save_data',
+                        'add_plant.save_data',
+                        'plant_seeds.save_data',
+                        'harvest_plants.save_data',
+                        'water_tree.save_data',
+                        'doublefertilize.save_data',
+                        'fertilize.save_data',
+                        'doubleplantfertilizer.save_data',
+                        'multi_fertilize.save_data',
+                        'multi_doubleFertilize.save_data',
+                        'pollinate.save_data',
+                        'pollinate_beehouse.save_data',
+                        'collect_working.collect_working',
+                        'drier_machine.save_data',
+                        'drier_machine_batch.save_data'
+                    ]);
                     window.NetUtils.enqueue = function(action, payload) {
                         try {
-                            // Layer 1: Block toggle_automation from reaching server
-                            // (client-side state is already set before this call)
-                            if (action === 'toggle_automation.save_data') {
-                                console.log('[SF-ZeroGas] Blocked toggle_automation → server never knows auto-run is ON');
+                            // Layer 1: Block toggle_automation & toggle_automation_house from reaching server
+                            // (client-side state is already set before this call; prevents malformed house toggle packets)
+                            if (action === 'toggle_automation.save_data' || action === 'toggle_automation_house.save_data') {
+                                console.log(`[SF-ZeroGas] Blocked ${action} → server never knows auto-run is ON`);
                                 return;
                             }
                             
@@ -36876,8 +37125,8 @@ SF.ZeroGasModule = class ZeroGasModule {
                                 }
                             }
 
-                            // Layer 2: Strip automation flags from payloads
-                            if (payload) {
+                            // Layer 2: Strip automation flags ONLY from targeted direct production payloads
+                            if (payload && action && stripPayloadActions.has(action)) {
                                 const forbiddenKeys = [
                                     'op_cost', 'useOp', 'automatic', 'isAuto', 
                                     'automation', 'auto', 'gas', 'is_auto', 'automate', 'is_automatic'
