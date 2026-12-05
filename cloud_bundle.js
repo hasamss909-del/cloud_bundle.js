@@ -32344,7 +32344,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-srcpop-tag.shop { color:#38bdf8; background:#0c2d48; border-color:#0369a1; }
             .sf-ps-srcpop-tag.gift { color:#fbbf24; background:#3b2606; border-color:#b45309; }
             .sf-ps-srcpop-tag.craft { color:#c4b5fd; background:#2e1065; border-color:#6d28d9; }
-            .sf-ps-qsec { background:#121c30; border:1px solid #334155; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+            .sf-ps-qsec { background:#121c30; border:1.5px solid #334155; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+            .sf-ps-qsec.editing { border-color:#f59e0b; background:#1c1917; }
             .sf-ps-qhead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
             .sf-ps-qvalpill { font-size:12px; font-weight:800; color:#7dd3fc; background:#0c2d48; border:1px solid #0284c7; border-radius:6px; padding:2px 9px; white-space:nowrap; }
             .sf-ps-slider-wrap { display:flex; align-items:center; gap:8px; }
@@ -32359,27 +32360,36 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-maxbtn:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
             .sf-ps-infbtn { padding:7px 12px; border-radius:8px; border:1px solid #7c3aed; background:#4c1d95; color:#ede9fe; font-size:13px; font-weight:800; cursor:pointer; white-space:nowrap; }
             .sf-ps-infbtn:hover { background:#5b21b6; }
-            .sf-ps-madd { width:100%; padding:10px 14px; border:1px solid #60a5fa; border-radius:9px; background:#1d4ed8; color:#fff; font-weight:800; font-size:13.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; }
+            .sf-ps-madd-bar { display:flex; gap:7px; align-items:stretch; }
+            .sf-ps-madd { flex:1; padding:10px 14px; border:1px solid #60a5fa; border-radius:9px; background:#1d4ed8; color:#fff; font-weight:800; font-size:13.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; }
             .sf-ps-madd:hover { background:#2563eb; }
+            .sf-ps-madd.editing { background:#d97706; border-color:#fbbf24; color:#fff; }
+            .sf-ps-madd.editing:hover { background:#b45309; }
+            .sf-ps-mcancel { padding:10px 14px; border:1px solid #64748b; border-radius:9px; background:#1e293b; color:#e2e8f0; font-weight:800; font-size:12.5px; cursor:pointer; white-space:nowrap; }
+            .sf-ps-mcancel:hover { background:#334155; color:#fff; }
             .sf-ps-qwrap { background:#121c30; border:1.5px solid #334155; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
             .sf-ps-qwrap-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-            .sf-ps-qclear { padding:4px 10px; border-radius:6px; border:1px solid #7f1d1d; background:#3b1219; color:#fca5a5; font-size:11.5px; font-weight:700; cursor:pointer; }
+            .sf-ps-qclear { padding:5px 11px; border-radius:7px; border:1px solid #991b1b; background:#3b1219; color:#fca5a5; font-size:12px; font-weight:700; cursor:pointer; }
             .sf-ps-qclear:hover { background:#7f1d1d; color:#fff; }
-            .sf-ps-qlist { min-height:76px; max-height:210px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; }
+            .sf-ps-qlist { min-height:76px; max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:7px; }
             .sf-ps-qempty { text-align:center; color:#94a3b8; font-size:12px; padding:18px 10px; background:#0b1220; border:1px dashed #334155; border-radius:8px; }
-            .sf-ps-qitem { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:8px; background:#0b1220; border:1px solid #24324a; font-size:12.5px; }
+            .sf-ps-qitem { display:flex; align-items:center; justify-content:space-between; gap:9px; padding:9px 11px; border-radius:9px; background:#0b1220; border:1.5px solid #24324a; font-size:12.5px; }
+            .sf-ps-qitem.editing { border-color:#f59e0b; background:#1c1917; }
             .sf-ps-qitem-l { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
-            .sf-ps-qord { color:#7dd3fc; font-weight:800; flex-shrink:0; min-width:20px; }
-            .sf-ps-qimg { width:28px; height:28px; border-radius:6px; object-fit:contain; background:#162033; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-qord { color:#7dd3fc; font-weight:800; flex-shrink:0; min-width:22px; font-size:13px; }
+            .sf-ps-qimg { width:30px; height:30px; border-radius:6px; object-fit:contain; background:#162033; border:1px solid #334155; flex-shrink:0; }
             .sf-ps-qname { color:#f8fafc; font-weight:700; white-space:normal; word-break:break-word; }
-            .sf-ps-qitem-r { display:flex; align-items:center; gap:5px; flex-shrink:0; }
-            .sf-ps-qcnt { color:#4ade80; font-weight:800; font-size:12px; margin-left:4px; background:#063729; border:1px solid #047857; padding:2px 7px; border-radius:5px; }
-            .sf-ps-qedit-inp { width:62px; padding:4px 6px; border-radius:6px; border:1.5px solid #38bdf8; background:#162033; color:#fff; font-size:12.5px; font-weight:800; text-align:center; }
-            .sf-ps-qbtn { border:1px solid #475569; border-radius:6px; background:#1e293b; color:#e2e8f0; min-width:34px; height:30px; font-size:13px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0 7px; }
+            .sf-ps-qitem-r { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+            .sf-ps-qcnt { color:#6ee7b7; font-weight:800; font-size:13px; margin-left:4px; background:#064e3b; border:1.5px solid #10b981; padding:4px 10px; border-radius:7px; min-width:44px; text-align:center; white-space:nowrap; }
+            .sf-ps-qbtn { border:1px solid #475569; border-radius:7px; background:#1e293b; color:#e2e8f0; min-width:38px; height:34px; font-size:15px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0 9px; }
             .sf-ps-qbtn:hover:not(:disabled) { border-color:#60a5fa; background:#334155; }
             .sf-ps-qbtn:disabled { opacity:0.35; cursor:not-allowed; }
-            .sf-ps-qbtn.ok { background:#16a34a; border-color:#22c55e; color:#fff; }
-            .sf-ps-qbtn.del { color:#fca5a5; border-color:#991b1b; background:#3b1219; }
+            .sf-ps-qbtn.move { color:#93c5fd; border-color:#3b82f6; background:#172554; }
+            .sf-ps-qbtn.move:hover:not(:disabled) { background:#1d4ed8; color:#fff; }
+            .sf-ps-qbtn.edit { color:#fde68a; border-color:#d97706; background:#3b2606; }
+            .sf-ps-qbtn.edit:hover { background:#b45309; color:#fff; }
+            .sf-ps-qbtn.edit.active { background:#d97706; border-color:#fbbf24; color:#fff; }
+            .sf-ps-qbtn.del { color:#fca5a5; border-color:#b91c1c; background:#3b1219; }
             .sf-ps-qbtn.del:hover { background:#991b1b; color:#fff; }
             .sf-ps-mactions { display:flex; gap:8px; align-items:stretch; flex-wrap:wrap; }
             .sf-ps-mrun { flex:2; min-width:160px; min-height:42px; padding:10px 14px; border:1px solid #22c55e; border-radius:9px; background:#16a34a; color:#fff; font-weight:800; font-size:14px; cursor:pointer; }
@@ -33324,6 +33334,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         let matBox = null;
         let matCardRefs = [];
         let currentMaxCraftable = null;
+        let editingIdx = -1;
+        let selectProductByIndex = null;
         const existingSched = this.schedules[item.key];
         const draftQueue = (existingSched && Array.isArray(existingSched.queue) && existingSched.queue.length > 0)
             ? existingSched.queue.map(q => ({
@@ -33384,10 +33396,35 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         infQtyBtn.title = 'تشغيل مستمر بلا حدود';
         infQtyBtn.textContent = '∞ مستمر';
 
+        const addBar = document.createElement('div');
+        addBar.className = 'sf-ps-madd-bar';
         const addQueueBtn = document.createElement('button');
         addQueueBtn.type = 'button';
         addQueueBtn.className = 'sf-ps-madd';
         addQueueBtn.textContent = '➕ إضافة لقائمة الجدولة';
+        const cancelEditBtn = document.createElement('button');
+        cancelEditBtn.type = 'button';
+        cancelEditBtn.className = 'sf-ps-mcancel';
+        cancelEditBtn.textContent = '✕ إلغاء';
+        cancelEditBtn.style.display = 'none';
+        addBar.appendChild(addQueueBtn);
+        addBar.appendChild(cancelEditBtn);
+
+        const syncEditModeUi = () => {
+            const isEditing = editingIdx >= 0 && editingIdx < draftQueue.length;
+            qWrap.classList.toggle('editing', isEditing);
+            addQueueBtn.classList.toggle('editing', isEditing);
+            if (isEditing) {
+                addQueueBtn.textContent = `💾 حفظ التعديل للمهمة #${editingIdx + 1}`;
+                cancelEditBtn.style.display = '';
+                qLbl.textContent = `تعديل العدد المطلوب للمهمة #${editingIdx + 1} (0 = مستمر ∞):`;
+            } else {
+                editingIdx = -1;
+                addQueueBtn.textContent = '➕ إضافة لقائمة الجدولة';
+                cancelEditBtn.style.display = 'none';
+                qLbl.textContent = 'اختيار العدد المطلوب (0 = مستمر ∞):';
+            }
+        };
 
         const updateMatDeficits = () => {
             const rawTarget = Math.max(0, parseInt(qInp.value, 10) || 0);
@@ -33703,6 +33740,24 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (!curChoice || curChoice.locked) {
                 selectedProdIdx = unlockedFirst.index;
             }
+            const prodBtnByIndex = new Map();
+            const activateProdBtn = (pObj, pBtnEl) => {
+                if (!pObj || pObj.locked) return;
+                selectedProdIdx = pObj.index;
+                if (activeBtn && activeBtn !== pBtnEl) activeBtn.classList.remove('active');
+                if (pBtnEl) {
+                    pBtnEl.classList.add('active');
+                    activeBtn = pBtnEl;
+                }
+                renderMatInfo(pObj);
+            };
+            selectProductByIndex = (pIdx) => {
+                const targetObj = item.products.find(x => x.index === pIdx);
+                const targetBtn = prodBtnByIndex.get(pIdx);
+                if (targetObj && !targetObj.locked && targetBtn) {
+                    activateProdBtn(targetObj, targetBtn);
+                }
+            };
 
             for (const p of item.products) {
                 const pBtn = document.createElement('button');
@@ -33712,6 +33767,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 pBtn.className = `sf-ps-pitem${isActive ? ' active' : ''}${isLocked ? ' locked' : ''}`;
                 pBtn.disabled = isLocked;
                 if (isActive) activeBtn = pBtn;
+                prodBtnByIndex.set(p.index, pBtn);
 
                 const img = document.createElement('img');
                 img.className = 'sf-ps-pimg';
@@ -33764,12 +33820,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 pBtn.appendChild(badges);
 
                 pBtn.onclick = () => {
-                    if (isLocked) return;
-                    selectedProdIdx = p.index;
-                    if (activeBtn && activeBtn !== pBtn) activeBtn.classList.remove('active');
-                    pBtn.classList.add('active');
-                    activeBtn = pBtn;
-                    renderMatInfo(p);
+                    activateProdBtn(p, pBtn);
                 };
 
                 const matNames = (p.reqMats || []).map(rm => this._getItemName(rm.id)).join(' ');
@@ -33799,7 +33850,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         qWrap.appendChild(qHead);
         qWrap.appendChild(sliderWrap);
         qWrap.appendChild(qRow);
-        qWrap.appendChild(addQueueBtn);
+        qWrap.appendChild(addBar);
         body.appendChild(qWrap);
 
         const queueWrap = document.createElement('div');
@@ -33819,10 +33870,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         queueListEl.className = 'sf-ps-qlist';
         queueWrap.appendChild(queueHead);
         queueWrap.appendChild(queueListEl);
-        body.appendChild(queueWrap);
 
         let scopeMode = 'single';
-        let editingIdx = -1;
         const customChecks = new Map();
         const actionsBar = document.createElement('div');
         actionsBar.className = 'sf-ps-mactions';
@@ -33920,6 +33969,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             queueClearBtn.style.display = draftQueue.length > 0 ? '' : 'none';
             if (draftQueue.length === 0) {
                 editingIdx = -1;
+                syncEditModeUi();
                 const emptyQ = document.createElement('div');
                 emptyQ.className = 'sf-ps-qempty';
                 emptyQ.textContent = 'لا توجد مهام مضافة للقائمة بعد — اختر المنتج والعدد ثم اضغط (➕ إضافة لقائمة الجدولة)';
@@ -33927,16 +33977,20 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 syncRunBtnState();
                 return;
             }
+            if (editingIdx >= draftQueue.length) {
+                editingIdx = -1;
+            }
+            syncEditModeUi();
             const frag = document.createDocumentFragment();
-            let focusEditInp = null;
 
             draftQueue.forEach((qItem, idx) => {
                 const prodObj = item.products.find(p => p.index === qItem.productIndex) || item.products[0];
                 const prodName = prodObj?.name || `منتج #${qItem.productIndex + 1}`;
                 const prodId = prodObj?.productId || 0;
+                const isEditingRow = editingIdx === idx;
 
                 const row = document.createElement('div');
-                row.className = 'sf-ps-qitem';
+                row.className = `sf-ps-qitem${isEditingRow ? ' editing' : ''}`;
 
                 const left = document.createElement('span');
                 left.className = 'sf-ps-qitem-l';
@@ -33962,46 +34016,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const right = document.createElement('span');
                 right.className = 'sf-ps-qitem-r';
 
-                if (editingIdx === idx) {
-                    const editInp = document.createElement('input');
-                    editInp.type = 'number';
-                    editInp.min = '0';
-                    editInp.className = 'sf-ps-qedit-inp';
-                    editInp.value = String(qItem.target);
-                    focusEditInp = editInp;
-
-                    const commitEdit = () => {
-                        qItem.target = Math.max(0, parseInt(editInp.value, 10) || 0);
-                        editingIdx = -1;
-                        syncRunningSingleQueue();
-                        renderQueueList();
-                    };
-
-                    editInp.addEventListener('keydown', (ev) => {
-                        if (ev.key === 'Enter') { ev.preventDefault(); commitEdit(); }
-                        else if (ev.key === 'Escape') { editingIdx = -1; renderQueueList(); }
-                    });
-
-                    const okBtn = document.createElement('button');
-                    okBtn.type = 'button';
-                    okBtn.className = 'sf-ps-qbtn ok';
-                    okBtn.title = 'حفظ العدد';
-                    okBtn.textContent = '✓';
-                    okBtn.onclick = commitEdit;
-
-                    right.appendChild(editInp);
-                    right.appendChild(okBtn);
-                } else {
-                    const cnt = document.createElement('span');
-                    cnt.className = 'sf-ps-qcnt';
-                    const tgtLbl = qItem.target === 0 ? '∞' : `${qItem.target}×`;
-                    cnt.textContent = qItem.done > 0 && qItem.target > 0 ? `${qItem.done}/${qItem.target}` : tgtLbl;
-                    right.appendChild(cnt);
-                }
+                const cnt = document.createElement('span');
+                cnt.className = 'sf-ps-qcnt';
+                const tgtLbl = qItem.target === 0 ? '∞' : `×${qItem.target}`;
+                cnt.textContent = qItem.done > 0 && qItem.target > 0 ? `${qItem.done}/${qItem.target}` : tgtLbl;
+                right.appendChild(cnt);
 
                 const upBtn = document.createElement('button');
                 upBtn.type = 'button';
-                upBtn.className = 'sf-ps-qbtn';
+                upBtn.className = 'sf-ps-qbtn move';
                 upBtn.title = 'رفع لأعلى';
                 upBtn.textContent = '⬆️';
                 upBtn.disabled = idx === 0;
@@ -34010,14 +34033,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const tmp = draftQueue[idx - 1];
                     draftQueue[idx - 1] = draftQueue[idx];
                     draftQueue[idx] = tmp;
-                    editingIdx = -1;
+                    if (editingIdx === idx) editingIdx = idx - 1;
+                    else if (editingIdx === idx - 1) editingIdx = idx;
                     syncRunningSingleQueue();
                     renderQueueList();
                 };
 
                 const downBtn = document.createElement('button');
                 downBtn.type = 'button';
-                downBtn.className = 'sf-ps-qbtn';
+                downBtn.className = 'sf-ps-qbtn move';
                 downBtn.title = 'خفض لأسفل';
                 downBtn.textContent = '⬇️';
                 downBtn.disabled = idx === draftQueue.length - 1;
@@ -34026,19 +34050,32 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const tmp = draftQueue[idx + 1];
                     draftQueue[idx + 1] = draftQueue[idx];
                     draftQueue[idx] = tmp;
-                    editingIdx = -1;
+                    if (editingIdx === idx) editingIdx = idx + 1;
+                    else if (editingIdx === idx + 1) editingIdx = idx;
                     syncRunningSingleQueue();
                     renderQueueList();
                 };
 
                 const editBtn = document.createElement('button');
                 editBtn.type = 'button';
-                editBtn.className = 'sf-ps-qbtn';
-                editBtn.title = 'تعديل العدد';
+                editBtn.className = `sf-ps-qbtn edit${isEditingRow ? ' active' : ''}`;
+                editBtn.title = isEditingRow ? 'إلغاء التعديل' : 'تعديل العدد من الشريط العلوي';
                 editBtn.textContent = '✏️';
                 editBtn.onclick = () => {
-                    editingIdx = editingIdx === idx ? -1 : idx;
+                    if (editingIdx === idx) {
+                        editingIdx = -1;
+                        renderQueueList();
+                        return;
+                    }
+                    editingIdx = idx;
+                    if (typeof selectProductByIndex === 'function') {
+                        selectProductByIndex(qItem.productIndex);
+                    }
+                    setQtyValue(qItem.target);
                     renderQueueList();
+                    try { qWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+                    qInp.focus();
+                    qInp.select();
                 };
 
                 const delBtn = document.createElement('button');
@@ -34048,7 +34085,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 delBtn.textContent = '🗑️';
                 delBtn.onclick = () => {
                     draftQueue.splice(idx, 1);
-                    editingIdx = -1;
+                    if (editingIdx === idx) editingIdx = -1;
+                    else if (editingIdx > idx) editingIdx--;
                     syncRunningSingleQueue();
                     renderQueueList();
                 };
@@ -34064,10 +34102,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             });
 
             queueListEl.appendChild(frag);
-            if (focusEditInp) {
-                focusEditInp.focus();
-                focusEditInp.select();
-            }
             syncRunBtnState();
         };
 
@@ -34078,12 +34112,28 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             renderQueueList();
         };
 
+        cancelEditBtn.onclick = () => {
+            editingIdx = -1;
+            renderQueueList();
+        };
+
         addQueueBtn.onclick = () => {
             const qty = Math.max(0, parseInt(qInp.value, 10) || 0);
             const prodIdx = Math.max(0, Number(selectedProdIdx) || 0);
             const chosenProd = item.products.find(p => p.index === prodIdx);
             if (chosenProd?.locked) {
                 this._toast('🔒 هذا المنتج يتطلب ترقية الموئل أولاً');
+                return;
+            }
+            if (editingIdx >= 0 && editingIdx < draftQueue.length) {
+                const editTask = draftQueue[editingIdx];
+                const savedNum = editingIdx + 1;
+                editTask.productIndex = prodIdx;
+                editTask.target = qty;
+                editingIdx = -1;
+                syncRunningSingleQueue();
+                renderQueueList();
+                this._toast(`💾 تم حفظ التعديل للمهمة #${savedNum}`);
                 return;
             }
             draftQueue.push({ productIndex: prodIdx, target: qty, done: 0 });
@@ -34271,6 +34321,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         };
         body.appendChild(actionsBar);
+        body.appendChild(queueWrap);
 
         box.appendChild(head);
         box.appendChild(body);
