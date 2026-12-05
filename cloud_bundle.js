@@ -35217,6 +35217,11 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         this._bindNeighborEquipAutoHook();
         this._exposeMailboxApi();
         this._bindMailboxAutoHook();
+        this._exposeEvej3And4Api();
+        this._bindAirshipOffersHook();
+        this._bindConstructionAskHook();
+        this._exposeTentSkipTimerApi();
+        this._bindTentSkipTimerHook();
     }
 
     _exposeNeighborHelpApi() {
@@ -35975,6 +35980,15 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         const mailboxOn = typeof window.SF?.isAutoMailboxEnabled === 'function'
             ? window.SF.isAutoMailboxEnabled()
             : (() => { try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; } })();
+        const airshipOffersOn = typeof window.SF?.isAirshipOffersAlertEnabled === 'function'
+            ? window.SF.isAirshipOffersAlertEnabled()
+            : (() => { try { return localStorage.getItem('sf_airship_offers_alert_enabled') !== '0'; } catch (e) { return true; } })();
+        const quickAskOn = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
+            ? window.SF.isQuickMaterialAskEnabled()
+            : (() => { try { return localStorage.getItem('sf_quick_material_ask_enabled') !== '0'; } catch (e) { return true; } })();
+        const tentSkipOn = typeof window.SF?.isTentSkipTimerEnabled === 'function'
+            ? window.SF.isTentSkipTimerEnabled()
+            : (() => { try { return localStorage.getItem('sf_tent_skip_timer_enabled') !== '0'; } catch (e) { return true; } })();
         return [
             { id: 'spin_bulk', icon: '⚡', label: 'تدوير (للكميات)' },
             { id: 'donor_trees', icon: '🦖', label: 'تبديل أشجار مانحة بحفريات/ذهب' },
@@ -35992,6 +36006,9 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             { id: 'pro_auto_mailbox', icon: mailboxOn ? '🟢' : '⚪', label: 'إرسال واستقبال تلقائي للبريد (JID 24)' },
             { id: 'help_neighbors_equip_now', icon: '🛠️', label: 'مساعدة الجيران في إكمال المعدات (تنفيذ الآن)' },
             { id: 'pro_auto_help_neighbors', icon: helpNeighOn ? '🟢' : '⚪', label: 'مساعدة الجيران تلقائياً عند الزيارة (JID 10)' },
+            { id: 'pro_airship_offers', icon: airshipOffersOn ? '🟢' : '⚪', label: '📌 تنبيه لعروض المنطاد (JID j3)' },
+            { id: 'pro_quick_material_ask', icon: quickAskOn ? '🟢' : '⚪', label: '📭 زر طلب معدات من الجيران (JID j4)' },
+            { id: 'pro_tent_skip_timer', icon: tentSkipOn ? '🟢' : '⚪', label: '⏱️ إلغاء وقت انتظار الخيمة بدون دينار (JID 15)' },
             { id: 'pro_auto_product_search', icon: autoProdOn ? '🟢' : '⚪', label: 'البحث الآلي عن المنتجات في المباني والمخازن' },
             { id: 'pro_copy_product_info', icon: copyInfoOn ? '🟢' : '⚪', label: 'نسخ اسم المنتجات + بيانات المصدر ⓘ' }
         ];
@@ -36041,6 +36058,27 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                     }
                     try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
                     this._toast(next ? '✅ تم تفعيل مساعدة الجيران تلقائياً عند الزيارة (JID 10)' : '⚪ تم إيقاف مساعدة الجيران التلقائية عند الزيارة (JID 10)', next ? 'success' : 'info');
+                    return;
+                }
+                case 'pro_airship_offers': {
+                    const next = this._toggleBoolSetting('isAirshipOffersAlertEnabled', 'setAirshipOffersAlertEnabled', 'sf_airship_offers_alert_enabled');
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '📌 تم تفعيل تنبيه عروض المنطاد (JID j3)' : '⚪ تم إيقاف تنبيه عروض المنطاد (JID j3)', next ? 'success' : 'info');
+                    if (!next) this._removeAirshipOffersBar();
+                    else this._evaluateAirshipOffers('toggle');
+                    return;
+                }
+                case 'pro_quick_material_ask': {
+                    const next = this._toggleBoolSetting('isQuickMaterialAskEnabled', 'setQuickMaterialAskEnabled', 'sf_quick_material_ask_enabled');
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '📭 تم تفعيل زر طلب المعدات السريع (JID j4)' : '⚪ تم إيقاف زر طلب المعدات السريع (JID j4)', next ? 'success' : 'info');
+                    if (!next) this._removeConstructionAskBar();
+                    return;
+                }
+                case 'pro_tent_skip_timer': {
+                    const next = this._toggleBoolSetting('isTentSkipTimerEnabled', 'setTentSkipTimerEnabled', 'sf_tent_skip_timer_enabled');
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '⏱️ تم تفعيل إلغاء وقت انتظار الخيمة بدون دينار (JID 15)' : '⚪ تم إيقاف إلغاء وقت انتظار الخيمة (JID 15)', next ? 'success' : 'info');
                     return;
                 }
                 case 'pro_auto_product_search': {
@@ -37690,6 +37728,572 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                 '📫 صندوق البريد',
                 `✅ تم بنجاح:\n• الهدايا المضافة لصندوق الهدايا: ${res.collected}\n• رسائل النظام المستلمة: ${res.sysClaimed}`
             );
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 15. 📌 تنبيه لعروض المنطاد (evej_3 / j3) & 📭 طلب معدات من الجيران (evej_4 / j4)
+    // -------------------------------------------------------------------------
+
+    _bindToggleApi(getFnName, setFnName, storageKey) {
+        const uw = this._uw;
+        window.SF = window.SF || {};
+        window.SF[getFnName] = () => {
+            try { return localStorage.getItem(storageKey) !== '0'; } catch (e) { return true; }
+        };
+        window.SF[setFnName] = (enabled) => {
+            try { localStorage.setItem(storageKey, enabled ? '1' : '0'); } catch (e) {}
+            return !!enabled;
+        };
+        try {
+            uw.SF = uw.SF || window.SF;
+            uw.SF[getFnName] = window.SF[getFnName];
+            uw.SF[setFnName] = window.SF[setFnName];
+        } catch (e) {}
+    }
+
+    _toggleBoolSetting(getFnName, setFnName, storageKey) {
+        const cur = typeof window.SF?.[getFnName] === 'function'
+            ? window.SF[getFnName]()
+            : (() => { try { return localStorage.getItem(storageKey) !== '0'; } catch (e) { return true; } })();
+        const next = !cur;
+        if (typeof window.SF?.[setFnName] === 'function') window.SF[setFnName](next);
+        else { try { localStorage.setItem(storageKey, next ? '1' : '0'); } catch (e) {} }
+        return next;
+    }
+
+    _exposeEvej3And4Api() {
+        this._bindToggleApi('isAirshipOffersAlertEnabled', 'setAirshipOffersAlertEnabled', 'sf_airship_offers_alert_enabled');
+        this._bindToggleApi('isQuickMaterialAskEnabled', 'setQuickMaterialAskEnabled', 'sf_quick_material_ask_enabled');
+    }
+
+    _ensureQuickBarStyles() {
+        if (document.getElementById('sf-evej-quick-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-evej-quick-styles';
+        style.textContent = `
+            .sf-evej-bar {
+                position: fixed; left: 50%; transform: translateX(-50%);
+                z-index: 2147483646; display: flex; flex-wrap: wrap; align-items: center;
+                justify-content: center; gap: 6px; max-width: min(92vw, 680px);
+                padding: 7px 11px; border-radius: 12px; direction: rtl;
+                background: #0f172a; border: 1px solid #38bdf8;
+                color: #f8fafc; font-family: Segoe UI, Tahoma, sans-serif; font-size: 12px;
+            }
+            #sf-airship-offers-bar { top: 48px; border-color: #f59e0b; }
+            #sf-construction-ask-bar { bottom: 68px; border-color: #22c55e; }
+            .sf-evej-head {
+                display: inline-flex; align-items: center; gap: 6px;
+                font-weight: 700; color: #fde047; padding-inline: 4px;
+            }
+            .sf-evej-btn {
+                display: inline-flex; align-items: center; gap: 5px;
+                background: #1e293b; color: #f8fafc; border: 1px solid #475569;
+                border-radius: 8px; padding: 4px 9px; font-size: 12px; font-weight: 700;
+                cursor: pointer; font-family: inherit;
+            }
+            .sf-evej-btn:hover { background: #334155; border-color: #38bdf8; }
+            .sf-evej-btn-primary { background: #15803d; border-color: #4ade80; }
+            .sf-evej-btn-primary:hover { background: #16a34a; }
+            .sf-evej-btn img { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; }
+            .sf-evej-close {
+                background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444;
+                border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700;
+                cursor: pointer; font-family: inherit;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    /** Subscribes evej_3 directly to SkyAdventure dealMsg packets & SkyAdventureView lifecycle (zero polling). */
+    _bindAirshipOffersHook() {
+        const uw = this._uw;
+        const bus = window.SF?.bus || uw.SF?.bus;
+        if (bus && typeof bus.on === 'function' && !bus.__sfEvej3Bound) {
+            bus.__sfEvej3Bound = true;
+            bus.on('dealmsg', (snap) => {
+                try {
+                    if (!snap || !snap.type) return;
+                    const t = String(snap.type);
+                    let isSkyPacket = t.startsWith('SkyAdventure/');
+                    if (!isSkyPacket && t === 'HTTP_SUCCESS' && Array.isArray(snap.param)) {
+                        const [cmd, data, reqParams] = snap.param;
+                        const cmdStr = String(cmd || '');
+                        if (cmdStr.startsWith('SkyAdventure/')) {
+                            isSkyPacket = true;
+                        } else if (cmdStr === 'execute_batch.save_data') {
+                            const q = reqParams?.queue;
+                            const objs = data?.objects_to_update;
+                            isSkyPacket = (Array.isArray(q) && q.some(x => String(x?.method || '').startsWith('SkyAdventure/')))
+                                || (Array.isArray(objs) && objs.some(o => String(o?.needResponse?.channel || '').startsWith('SkyAdventure/')));
+                        }
+                    }
+                    if (isSkyPacket) {
+                        queueMicrotask(() => this._evaluateAirshipOffers('dealmsg'));
+                    }
+                } catch (e) {}
+            });
+        }
+
+        const self = this;
+        const hookSkyView = () => {
+            try {
+                const cls = uw.SkyAdventureView || uw.egret?.getDefinitionByName?.('SkyAdventureView');
+                if (!cls?.prototype) return false;
+                if (!cls.prototype.__sfEvej3Hooked) {
+                    cls.prototype.__sfEvej3Hooked = true;
+                    const origOpen = cls.prototype.open;
+                    if (typeof origOpen === 'function') {
+                        cls.prototype.open = function() {
+                            const res = origOpen.apply(this, arguments);
+                            queueMicrotask(() => self._evaluateAirshipOffers('view'));
+                            return res;
+                        };
+                    }
+                    const origClose = cls.prototype.close;
+                    if (typeof origClose === 'function') {
+                        cls.prototype.close = function() {
+                            self._removeAirshipOffersBar();
+                            return origClose.apply(this, arguments);
+                        };
+                    }
+                }
+                return true;
+            } catch (e) { return false; }
+        };
+        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookSkyView, () => {});
+        else hookSkyView();
+    }
+
+    _getAirshipConstructionOffers() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const saData = gf?.skyAdventureModel?.data;
+        if (!saData || !Array.isArray(saData.shop)) return { token: 0, offers: [], saData: null };
+
+        const token = Number(saData.token || 0);
+        const shopCfgMap = uw.Config?.SkyAdventure?.shop || {};
+        const offers = [];
+
+        for (let i = 0; i < saData.shop.length; i++) {
+            const entry = saData.shop[i];
+            const id = Number(entry?.id || 0);
+            const stock = Number(entry?.stock ?? 0);
+            if (!id || stock < 1) continue;
+            const itemCfg = this._getItemData(id);
+            const shopCfg = shopCfgMap[id];
+            if (!itemCfg || itemCfg.type !== 'materials' || itemCfg.action !== 'construction') continue;
+            if (!shopCfg || shopCfg.token == null) continue;
+            const cost = Number(shopCfg.token);
+            if (token >= cost) {
+                offers.push({
+                    id,
+                    idx: i,
+                    name: String(itemCfg.name || `#${id}`),
+                    tokenCost: cost,
+                    stock,
+                    icon: this._getItemIcon(id)
+                });
+            }
+        }
+        return { token, offers, saData };
+    }
+
+    _removeAirshipOffersBar() {
+        const el = document.getElementById('sf-airship-offers-bar');
+        if (el) el.remove();
+    }
+
+    _evaluateAirshipOffers(source = 'dealmsg') {
+        const on = typeof window.SF?.isAirshipOffersAlertEnabled === 'function'
+            ? window.SF.isAirshipOffersAlertEnabled()
+            : true;
+        if (!on) {
+            this._removeAirshipOffersBar();
+            return;
+        }
+        const { token, offers, saData } = this._getAirshipConstructionOffers();
+        if (!saData || !offers.length) {
+            this._removeAirshipOffersBar();
+            return;
+        }
+        const viewOpen = Boolean(this._gf?.skyAdventureController?.skyAdventureView?.isShow?.());
+        const sig = `${saData.stage || 0}|${saData.level || 0}|${token}|${offers.map(o => `${o.id}:${o.stock}`).join(',')}`;
+        if (source === 'dealmsg' && !viewOpen && this._lastAirshipOfferSig === sig) return;
+        this._lastAirshipOfferSig = sig;
+        this._renderAirshipOffersBar(offers, token);
+    }
+
+    _renderAirshipOffersBar(offers, token) {
+        if (!document.body) return;
+        this._ensureQuickBarStyles();
+        let bar = document.getElementById('sf-airship-offers-bar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'sf-airship-offers-bar';
+            bar.className = 'sf-evej-bar';
+            document.body.appendChild(bar);
+        }
+
+        const frag = document.createDocumentFragment();
+        const head = document.createElement('span');
+        head.className = 'sf-evej-head';
+        head.textContent = `📌 عروض المنطاد (${offers.length}) • 🪙 ${token}`;
+        frag.appendChild(head);
+
+        const maxShow = Math.min(offers.length, 20);
+        for (let i = 0; i < maxShow; i++) {
+            const offer = offers[i];
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sf-evej-btn';
+            btn.title = `${offer.name} (${offer.tokenCost} نقطة | المتاح: ${offer.stock})`;
+            if (offer.icon) {
+                const img = document.createElement('img');
+                img.src = offer.icon;
+                img.onerror = () => { img.style.display = 'none'; };
+                btn.appendChild(img);
+            }
+            const lbl = document.createElement('span');
+            lbl.textContent = `${offer.name} (${offer.tokenCost} نقطة)`;
+            btn.appendChild(lbl);
+            btn.onclick = () => this._buyAirshipOffer(offer);
+            frag.appendChild(btn);
+        }
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'sf-evej-close';
+        closeBtn.textContent = '✖';
+        closeBtn.onclick = () => this._removeAirshipOffersBar();
+        frag.appendChild(closeBtn);
+
+        bar.replaceChildren(frag);
+    }
+
+    async _buyAirshipOffer(offer) {
+        const uw = this._uw;
+        const gf = this._gf;
+        const saData = gf?.skyAdventureModel?.data;
+        if (!saData || !uw.NetUtils) return;
+
+        const shopEntry = saData.shop?.[offer.idx];
+        if (!shopEntry || Number(shopEntry.stock ?? 0) < 1) {
+            this._toast(`⚠️ العرض (${offer.name}) تم شراؤه بالفعل`, 'warning');
+            this._evaluateAirshipOffers('buy');
+            return;
+        }
+        const curToken = Number(saData.token || 0);
+        if (curToken < offer.tokenCost) {
+            this._toast('⚠️ رصيد نقاط المنطاد غير كافٍ!', 'warning');
+            return;
+        }
+
+        const ok = await this._showConfirmModal(
+            '📌 شراء عرض المنطاد',
+            `لديك: ${curToken} نقطة جوية\nشراء: ${offer.name}\nالتكلفة: ${offer.tokenCost} نقطة\n\nهل تريد تأكيد الشراء؟`
+        );
+        if (!ok) return;
+
+        const cmd = uw.HttpConst?.SKY_ADVENTURE_SHOP_BUY || 'SkyAdventure/ShopBuy.save_data';
+        const res = await uw.NetUtils.request(cmd, { id: offer.id, action: 'Null' });
+        if (res === false || res?.error) {
+            this._toast('❌ تعذر إتمام شراء عرض المنطاد', 'error');
+            return;
+        }
+
+        saData.token = Math.max(0, Number(saData.token || 0) - offer.tokenCost);
+        shopEntry.stock = Math.max(0, Number(shopEntry.stock || 0) - 1);
+        try { gf.loginModel?.addGift?.(offer.id, 1); } catch (e) {}
+        try {
+            const saView = gf.skyAdventureController?.skyAdventureView;
+            if (saView?.isShow?.()) saView.updateAttView?.();
+        } catch (e) {}
+
+        this._toast(`✅ تم شراء ${offer.name} وإضافته لصندوق الهدايا`, 'success');
+        this._evaluateAirshipOffers('buy');
+    }
+
+    /** Hooks ConstructionView directly for zero-polling quick neighbor material requests (evej_4 / j4). */
+    _bindConstructionAskHook() {
+        const uw = this._uw;
+        const self = this;
+        const hookConstruction = () => {
+            try {
+                const cls = uw.ConstructionView || uw.egret?.getDefinitionByName?.('ConstructionView');
+                if (!cls?.prototype) return false;
+                if (!cls.prototype.__sfEvej4Hooked) {
+                    cls.prototype.__sfEvej4Hooked = true;
+                    const origGetMats = cls.prototype.getCurMaterials;
+                    if (typeof origGetMats === 'function') {
+                        cls.prototype.getCurMaterials = function() {
+                            const res = origGetMats.apply(this, arguments);
+                            try {
+                                const on = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
+                                    ? window.SF.isQuickMaterialAskEnabled()
+                                    : true;
+                                if (on && this?.targetMo && !this.onlyAskData) {
+                                    const viewRef = this;
+                                    queueMicrotask(() => self._onConstructionMaterialsOpen(viewRef));
+                                } else {
+                                    self._removeConstructionAskBar();
+                                }
+                            } catch (e) {}
+                            return res;
+                        };
+                    }
+                    const origOnClose = cls.prototype.onClose;
+                    if (typeof origOnClose === 'function') {
+                        cls.prototype.onClose = function() {
+                            self._removeConstructionAskBar();
+                            return origOnClose.apply(this, arguments);
+                        };
+                    }
+                }
+                return true;
+            } catch (e) { return false; }
+        };
+        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookConstruction, () => {});
+        else hookConstruction();
+    }
+
+    _extractConstructionMissingGiftables(targetMo, isUpgrade = false) {
+        const uw = this._uw;
+        if (!targetMo) return [];
+        const serverData = targetMo.data?.server_data || targetMo.serverData || {};
+        const cfg = targetMo.configData || this._getItemData(targetMo.id);
+        let rawMats = [];
+        if (isUpgrade && typeof targetMo.can_upgrade === 'function' && targetMo.can_upgrade()) {
+            rawMats = cfg?.upgrade_levels?.[Number(targetMo.upgrade_level || 0) + 1] || [];
+        } else {
+            rawMats = serverData.currentMaterials || cfg?.materials || [];
+        }
+        if (!Array.isArray(rawMats) || !rawMats.length) return [];
+
+        const obtained = targetMo.obtained_materials || serverData.obtained_materials || {};
+        const neighborGot = targetMo.neighbor_materials?.materials || serverData.neighbor_materials?.materials || {};
+        const missing = [];
+
+        for (const mat of rawMats) {
+            const id = Number(mat?.id || 0);
+            const qty = Number(mat?.qty || 0);
+            if (!id || qty <= 0) continue;
+            const mCfg = uw.Config?.Store_GetItemData?.(id);
+            if (!mCfg?.giftable) continue;
+            const have = Number(obtained[String(id)] || 0) + Number(neighborGot[String(id)] || 0);
+            const need = qty - have;
+            if (need > 0) {
+                missing.push({
+                    id,
+                    name: String(mCfg.name || `#${id}`),
+                    qty: need,
+                    icon: this._getItemIcon(id)
+                });
+            }
+        }
+        return missing;
+    }
+
+    _removeConstructionAskBar() {
+        const el = document.getElementById('sf-construction-ask-bar');
+        if (el) el.remove();
+    }
+
+    _onConstructionMaterialsOpen(view) {
+        const on = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
+            ? window.SF.isQuickMaterialAskEnabled()
+            : true;
+        if (!on || !view?.targetMo || view.onlyAskData) {
+            this._removeConstructionAskBar();
+            return;
+        }
+        const missing = this._extractConstructionMissingGiftables(view.targetMo, Boolean(view.isUpgrade));
+        if (!missing.length) {
+            this._removeConstructionAskBar();
+            return;
+        }
+        if (!document.body) return;
+        this._ensureQuickBarStyles();
+
+        let bar = document.getElementById('sf-construction-ask-bar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'sf-construction-ask-bar';
+            bar.className = 'sf-evej-bar';
+            document.body.appendChild(bar);
+        }
+
+        const totalQty = missing.reduce((acc, m) => acc + m.qty, 0);
+        const moName = String(view.targetMo.configData?.name || view.targetMo.name || 'المبنى');
+        const frag = document.createDocumentFragment();
+
+        const askBtn = document.createElement('button');
+        askBtn.type = 'button';
+        askBtn.className = 'sf-evej-btn sf-evej-btn-primary';
+        const iconUrl = this._getItemIcon(view.targetMo.id);
+        if (iconUrl) {
+            const img = document.createElement('img');
+            img.src = iconUrl;
+            img.onerror = () => { img.style.display = 'none'; };
+            askBtn.appendChild(img);
+        }
+        const txt = document.createElement('span');
+        txt.textContent = `📭 طلب معدات من الجيران: ${moName} (${missing.length} نوع / ${totalQty} قطعة)`;
+        askBtn.appendChild(txt);
+        askBtn.onclick = () => this._sendQuickMaterialAsk(view.targetMo, missing);
+        frag.appendChild(askBtn);
+
+        if (this._uw.App?.VersionManager?.is_facebook && typeof this._gf?.friendsController?.openAskDialog === 'function') {
+            const fbBtn = document.createElement('button');
+            fbBtn.type = 'button';
+            fbBtn.className = 'sf-evej-btn';
+            fbBtn.textContent = `📣 إرسال لائحة الأصدقاء (${missing[0].name})`;
+            fbBtn.onclick = () => {
+                try { this._gf.friendsController.openAskDialog({ giftid: missing[0].id }); } catch (e) {}
+            };
+            frag.appendChild(fbBtn);
+        }
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'sf-evej-close';
+        closeBtn.textContent = '✖';
+        closeBtn.onclick = () => this._removeConstructionAskBar();
+        frag.appendChild(closeBtn);
+
+        bar.replaceChildren(frag);
+    }
+
+    async _sendQuickMaterialAsk(targetMo, missing) {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!uw.NetUtils || !gf?.loginModel) {
+            this._toast('⚠️ اللعبة غير جاهزة بعد!', 'warning');
+            return;
+        }
+        if (!Array.isArray(missing) || !missing.length) {
+            this._toast('ℹ️ لا توجد معدات قابلة للطلب ناقصة', 'info');
+            return;
+        }
+
+        // Wish list accepts up to 3 giftable IDs via HttpConst.SET_WISH (set_gift_wish.save_data)
+        const selected = missing.slice(0, 3);
+        const wishIds = selected.map(m => Number(m.id));
+        const cmd = uw.HttpConst?.SET_WISH || 'set_gift_wish.save_data';
+
+        uw.NetUtils.enqueue(cmd, { gifts: wishIds.join(',') });
+        const ok = await this._flushNet();
+        try {
+            if (gf.loginModel.AppData) gf.loginModel.AppData.gift_wish_data = wishIds.slice();
+            if (gf.wishGiftController) gf.wishGiftController.chooseItems = wishIds.slice();
+        } catch (e) {}
+
+        const names = selected.map(m => `${m.name} (×${m.qty})`).join(' • ');
+        if (ok) {
+            this._toast(`✅ تم إرسال طلب المعدات للجيران: ${names}`, 'success', 3800);
+        } else {
+            this._toast(`⚠️ تعذر تأكيد إرسال الطلب عبر الشبكة (${names})`, 'warning', 3800);
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // PRO_T_15 (JID 15): Tent / AnimalRegCenter Zero-RC Timer Skip
+    // ═══════════════════════════════════════════════════════════════
+
+    /** Expose tent timer skip settings on window.SF. */
+    _exposeTentSkipTimerApi() {
+        const SF = window.SF = window.SF || {};
+        SF.isTentSkipTimerEnabled = () => {
+            try { return localStorage.getItem('sf_tent_skip_timer_enabled') !== '0'; } catch (e) { return true; }
+        };
+        SF.setTentSkipTimerEnabled = (on) => {
+            try { localStorage.setItem('sf_tent_skip_timer_enabled', on ? '1' : '0'); } catch (e) {}
+        };
+    }
+
+    /** Hook AnimalRegCenterController & /AnimalRegisterCenter/Collect to skip wait time with 0 RC. */
+    _bindTentSkipTimerHook() {
+        const self = this;
+        const applyHook = () => {
+            const Ctor = window.AnimalRegCenterController;
+            const proto = Ctor && Ctor.prototype;
+            if (!proto || proto.__sfTentSkipHooked) return;
+            const origCollect = proto.collectLocation;
+            const origSpeed = proto.trySpeedCollectionLocation;
+            if (typeof origCollect !== 'function' || typeof origSpeed !== 'function') return;
+
+            proto.__sfTentSkipHooked = true;
+
+            proto.collectLocation = async function (location, rc = 0) {
+                if (window.SF?.isTentSkipTimerEnabled && !window.SF.isTentSkipTimerEnabled()) {
+                    return origCollect.call(this, location, rc);
+                }
+                const model = this.model;
+                const locKey = 'loc_' + location;
+                const prevMake = model?.data?.makeList?.[locKey] ? { ...model.data.makeList[locKey] } : null;
+                const key = model.collectLocation(location);
+                const req = { location, rc: rc ? -Math.abs(rc) : 0 };
+                let resp = null;
+                try {
+                    resp = await window.NetUtils.request('/AnimalRegisterCenter/Collect', req);
+                } catch (err) {
+                    if (prevMake && model?.data?.makeList) model.data.makeList[locKey] = prevMake;
+                    self._toast('⚠️ تعذر الاتصال بالخيمة، حاول بعد قليل', 'warning', 3200);
+                    return;
+                }
+                if (resp && resp.status !== 0) {
+                    model.updateFinishedRank(key, resp.rank);
+                    await new Promise((resolve) => this.openRewardPanel({ key, rank: resp.rank, onClose: resolve }));
+                    self._toast('🎁 تم إنهاء وقت الخيمة بدون دينار بنجاح', 'success', 3200);
+                } else {
+                    if (prevMake && model?.data?.makeList) model.data.makeList[locKey] = prevMake;
+                    self._toast('⚠️ غير متاح الآن، حاول بعد قليل', 'warning', 3200);
+                }
+            };
+
+            proto.trySpeedCollectionLocation = async function (location) {
+                if (window.SF?.isTentSkipTimerEnabled && !window.SF.isTentSkipTimerEnabled()) {
+                    return origSpeed.call(this, location);
+                }
+                const model = this.model;
+                const info = model?.getLocationInfoByIndex?.(location);
+                if (!info || !info.key) return;
+                const cfg = model?.config?.data?.[info.key];
+                const collectIn = cfg ? Number(cfg.collectIn || 0) : 0;
+                const timeLeft = typeof window.ServerTime?.getTimeLeft === 'function'
+                    ? window.ServerTime.getTimeLeft(info.time + collectIn)
+                    : 0;
+                if (timeLeft < 0) return;
+
+                const confirmed = await new Promise((resolve) => {
+                    if (typeof window.ConfirmView?.Show === 'function') {
+                        window.ConfirmView.Show('جمع الآن بدون خصم 🟢', () => resolve(true), this, () => resolve(false));
+                    } else {
+                        resolve(true);
+                    }
+                });
+                if (!confirmed) return;
+
+                const loginModel = window.GF?.loginModel;
+                if (!loginModel || loginModel.isMeetUseRC(-1)) {
+                    try { loginModel?.costTreasure?.(window.TreasureType?.RC, 0); } catch (e) {}
+                    await this.collectLocation(location, 1);
+                }
+            };
+        };
+
+        if (window.SF?.whenReady) {
+            window.SF.whenReady(() => !!window.AnimalRegCenterController?.prototype?.collectLocation, applyHook);
+        } else {
+            applyHook();
+        }
+        if (window.SF?.bus?.on && !this._tentBusBound) {
+            this._tentBusBound = true;
+            window.SF.bus.on('dealmsg', (msg) => {
+                if (msg?.cmd === '/AnimalRegisterCenter/LoadData' || msg?.cmd === '/AnimalRegisterCenter/Collect') {
+                    applyHook();
+                }
+            });
         }
     }
 };
