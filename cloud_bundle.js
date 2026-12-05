@@ -34901,7 +34901,8 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             { id: 'machine_prod', icon: '🎰', label: 'تغيير منتجات الالات' },
             { id: 'exclusive_cal', icon: '🏆', label: 'فتح التقويم الحصري' },
             { id: 'gas_to_pts', icon: '⛽', label: 'تبديل بنقاط تشغيل (بنزين الي نقاط)' },
-            { id: 'transfer_fert', icon: '🎀', label: 'نقل سماد إلى المخزن أو الأرض' }
+            { id: 'transfer_fert', icon: '🎀', label: 'نقل سماد إلى المخزن أو الأرض' },
+            { id: 'weekly_refuel', icon: '🎁', label: 'التفويل الأسبوعي (×700)' }
         ];
     }
 
@@ -34919,6 +34920,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                 case 'exclusive_cal': return await this._toolExclusiveCalendar();
                 case 'gas_to_pts': return await this._toolGasToTimePoints();
                 case 'transfer_fert': return await this._toolTransferFertilizer();
+                case 'weekly_refuel': return await this._toolWeeklyRefuel();
                 default: this._toast('أداة غير معروفة', 'warning');
             }
         } catch (err) {
@@ -36121,6 +36123,128 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         }
         prog.close();
         this._toast(dest === 1 ? '✅ تم نقل السماد للآلة' : '✅ تم نشر السماد على الأرض', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. 🎁 التفويل الأسبوعي (×700)
+    // -------------------------------------------------------------------------
+    /** Executes a user-triggered weekly feed gift claim batch and syncs native giftbox state. */
+    async _claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog) {
+        const mode = 2;
+        const batchSize = 50;
+        const results = [];
+
+        const buildUrl = (idx) => {
+            const time = Date.now() - 600000 + idx * 20;
+            const uid = mode === 1 ? 25 : Number('100000' + String(time).slice(-4) + idx);
+            const key = md5Hex(`${uid}_${type}${time}`);
+            return `https://farm.centurygames.com/getCoins/?s=${time}&key=${key}&uid=${uid}&type=${type}&gv=${encodeURIComponent(server)}&ref=feed`;
+        };
+
+        const sendOne = async (url) => {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 8000);
+            try {
+                const res = await fetch(url, { signal: ctrl.signal, credentials: 'include' });
+                clearTimeout(timer);
+                if (res.redirected) return -1;
+                if (res.status === 200) {
+                    const text = await res.text();
+                    if (text.includes('better') || (isWeb && text.includes('images_75'))) return 200;
+                    if (text.includes('accepted')) return 404;
+                }
+            } catch (e) {
+                clearTimeout(timer);
+            }
+            return 0;
+        };
+
+        const probeCount = Math.min(5, qty);
+        if (probeCount > 0) {
+            prog.update(0, qty, 'بحث 🔎 : تفويل أسبوعي');
+            const probe = await Promise.all(Array.from({ length: probeCount }, (_, i) => sendOne(buildUrl(i))));
+            results.push(...probe);
+            prog.update(probeCount, qty, 'بحث 🔎 : تفويل أسبوعي');
+            if (!probe.includes(200)) return results;
+        }
+
+        for (let offset = probeCount; offset < qty && !prog.isCancelled();) {
+            const step = (offset === probeCount && batchSize > probeCount) ? (batchSize - probeCount) : batchSize;
+            const end = Math.min(offset + step, qty);
+            const batch = await Promise.all(
+                Array.from({ length: end - offset }, (_, i) => sendOne(buildUrl(offset + i)))
+            );
+            results.push(...batch);
+            prog.update(end, qty, `تجميع 🧺 | ${end}`);
+            const okCnt = batch.filter(s => s === 200).length;
+            const limCnt = batch.filter(s => s === 404).length;
+            const redirCnt = batch.filter(s => s === -1).length;
+            if (okCnt === 0 && (limCnt > 0 || redirCnt >= 5)) break;
+            offset = end;
+        }
+        return results;
+    }
+
+    /** UI flow for Weekly Refuel (التفويل الأسبوعي): selects gift type, quantity, and claims via server feed endpoint. */
+    async _toolWeeklyRefuel() {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!gf || !gf.loginModel) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const isWeb = Boolean(uw.flashVars?.isWeb || uw.App?.Platform?.isWeb?.());
+        if (!isWeb) return this._showAlertModal('تنبيه', '⚠️ متاحة على نسخة الويب فقط 🛑');
+
+        const md5Hex = uw.md5?.hex;
+        if (typeof md5Hex !== 'function') return this._showAlertModal('تنبيه', '⚠️ مكتبة التشفير غير جاهزة بعد!');
+
+        const type = await this._showListModal('🎁 التفويل الأسبوعي (×700)', [
+            { add: 'txt', data: 'عدد الهدايا المتاح 700 كل أسبوع\n⚠️ تحذير: لن تستلم أي طلبات من الجيران خلال الأسبوع' },
+            { add: 'normalfertilizer', ico: this._getItemIcon(10000), data: 'سماد عادي' },
+            { add: 'normalcan', ico: this._getItemIcon(10004), data: 'دلو عادي' },
+            { add: 'freegifts', ico: this._getItemIcon(29999) || '🎁', data: 'محاصيل / أشجار' }
+        ]);
+        if (!type) return;
+
+        const qtyRaw = await this._showInputModal('🎁 التفويل الأسبوعي', 'أضف العدد المطلوب (الحد الأقصى 710):', [100, 200, 300, 400, 710], '710');
+        const qty = parseInt(qtyRaw, 10) || 0;
+        if (qty <= 0 || qty > 710) return;
+
+        const vm = uw.App?.VersionManager;
+        const server = gf.loginModel?._serverData?.gameVersion
+            || (vm?.GameVersionNoPrefix && vm.GameVersionNoPrefix !== 'test' ? vm.GameVersionNoPrefix : '')
+            || String(uw.flashVars?.GameVersion || 'farm-us').replace(/^farm-/, '')
+            || 'us';
+
+        const iconMap = { normalfertilizer: 10000, normalcan: 10004, freegifts: 29999 };
+        const prog = this._createProgress('🎁 التفويل الأسبوعي', 'جاري التحضير...', this._getItemIcon(iconMap[type]));
+        let results = [];
+        try {
+            results = await this._claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog);
+        } finally {
+            prog.close();
+        }
+
+        const successCount = results.filter(s => s === 200).length;
+        if (successCount > 0) {
+            const rewardItemMap = { normalfertilizer: 10000, normalcan: 10004 };
+            const itemId = rewardItemMap[type];
+            if (itemId) {
+                try { gf.loginModel.addGift?.(itemId, successCount); } catch (e) {}
+                try {
+                    gf.taskController?.openShowItemView?.({
+                        data: { items: [{ id: itemId, qty: successCount }], pack_name: 'التفويل الأسبوعي' },
+                        type: 'onlyShow'
+                    });
+                } catch (e) {}
+            } else {
+                await this._showAlertModal('التفويل الأسبوعي', `✅ تم استلام ${successCount} هدية (محاصيل / أشجار) بنجاح!`);
+            }
+            this._toast(`✅ تم استلام ${successCount} هدية بنجاح`, 'success');
+        } else if (results.includes(404)) {
+            await this._showAlertModal('التفويل الأسبوعي', '⚠️ لقد وصلت إلى الحد الأسبوعي من الروابط! عد الأسبوع القادم.');
+        } else {
+            this._toast('⚠️ لم يتم استلام أي هدايا (تحقق من الحد الأسبوعي)', 'warning');
+        }
     }
 };
 
