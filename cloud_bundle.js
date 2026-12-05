@@ -9,6 +9,9 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
+
+
+
 // --- File: src/core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -153,6 +156,11 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
+
+
+
+
+
 // --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -184,6 +192,11 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
+
+
+
+
 
 // --- File: src/core/ModuleManager.js ---
 // --- File: core/ModuleManager.js ---
@@ -224,6 +237,11 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
+
+
+
+
 
 // --- File: src/core/StorageManager.js ---
 // --- File: core/StorageManager.js ---
@@ -297,6 +315,11 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
+
+
+
+
 
 // --- File: src/network/NetworkInterceptor.js ---
 // --- File: network/NetworkInterceptor.js ---
@@ -606,6 +629,11 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
+
+
+
+
+
 // --- File: src/network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -644,6 +672,11 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
+
+
+
+
 
 // --- File: src/ui/Styles.js ---
 // --- File: ui/Styles.js ---
@@ -1269,6 +1302,11 @@ SF.Styles = `
     }
 `;
 
+
+
+
+
+
 // --- File: src/ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
@@ -1461,6 +1499,9 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
+
+
 
 // --- File: src/ui/UIManager.js ---
 // --- File: ui/UIManager.js ---
@@ -2120,6 +2161,12 @@ SF.UIManager = class UIManager {
     }
 };
 
+
+
+
+
+
+
 // --- File: src/config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2164,6 +2211,9 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
+
+
 
 // --- File: src/features/AlbumTrackerModule.js ---
 // --- File: features/AlbumTrackerModule.js ---
@@ -3465,6 +3515,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 // --- File: src/features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4187,6 +4238,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
+
 
 // --- File: src/features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
@@ -5336,6 +5388,12 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
+
+
+
+
+
+
 // --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6020,6 +6078,9 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
+
+
 
 // --- File: src/features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -8463,6 +8524,10 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
+
+
+
+
 // --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -8887,6 +8952,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
+
 // --- File: src/features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -8908,6 +8974,11 @@ if (window.SF && window.SF.modules) {
         console.error("[SupremeFarm] SkyAdventure Engine Error:", err107);
     }
 })();
+
+
+
+
+
 
 // --- File: src/features/BattlePassModule.js ---
 // --- File: features/BattlePassModule.js ---
@@ -9181,6 +9252,9 @@ SF.BattlePassModule = class BattlePassModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.BattlePassModule());
 }
+
+
+
 
 // --- File: src/features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
@@ -9610,6 +9684,9 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
+
+
+
 // --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -9734,6 +9811,11 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
+
+
+
+
 
 // --- File: src/features/DhikrNotificationsModule.js ---
 // --- File: features/DhikrNotificationsModule.js ---
@@ -9996,6 +10078,7 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
 
 // --- File: src/features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
@@ -11306,6 +11389,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // --- File: src/features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -16295,6 +16379,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
 // --- File: src/features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
@@ -16569,6 +16654,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
 
 // --- File: src/features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
@@ -18298,6 +18384,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
 // --- File: src/features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -18312,6 +18399,8 @@ SF.modules.register(new SF.GroupedHousesModule());
     console.log('%c[SupremeFarm] 🏝️ تم دمج بوت الدمج الآلي لخريطة أيسلندا (Travel Island Merge Bot) من سكريبت ميجا بنجاح!', 'color:#0284c7;font-weight:bold;font-size:13px;');
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
+
+
 
 // --- File: src/features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
@@ -19071,6 +19160,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
 // --- File: src/features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
@@ -19363,6 +19453,9 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
+
+
 
 // --- File: src/features/LevelUpToolsModule.js ---
 // --- File: features/LevelUpToolsModule.js ---
@@ -20541,6 +20634,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
+
 // --- File: src/features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
@@ -21541,6 +21635,9 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
+
+
+
 // --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -21589,6 +21686,8 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
+
 
 // --- File: src/features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -22269,6 +22368,11 @@ SF.modules.register(new SF.MachineBuilderModule());
     } catch(e) {}
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
+
+
+
+
+
 
 // --- File: src/features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -23794,6 +23898,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+
 // --- File: src/features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
@@ -24327,6 +24432,9 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 })();
 
+
+
+
 // --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -24735,6 +24843,9 @@ SF.modules.register(new SF.MachineBuilderModule());
     setupInterceptor();
 })();
 
+
+
+
 // --- File: src/features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -24810,10 +24921,30 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         window.SF = window.SF || {};
         window.SF.ownershipFinder = this;
         window.SF.ownedItemsMap = this.ownedItemsMap;
+        window.SF.isAutoProductSearchEnabled = () => {
+            try { return localStorage.getItem('sf_auto_product_search_enabled') !== '0'; } catch (e) { return true; }
+        };
+        window.SF.setAutoProductSearchEnabled = (enabled) => {
+            try { localStorage.setItem('sf_auto_product_search_enabled', enabled ? '1' : '0'); } catch (e) {}
+            try { window.dispatchEvent(new CustomEvent('sf:auto-product-search-changed', { detail: { enabled: !!enabled } })); } catch (e) {}
+            return !!enabled;
+        };
+        window.SF.isAutoCopyProductInfoEnabled = () => {
+            try { return localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0'; } catch (e) { return true; }
+        };
+        window.SF.setAutoCopyProductInfoEnabled = (enabled) => {
+            try { localStorage.setItem('sf_auto_copy_product_info_enabled', enabled ? '1' : '0'); } catch (e) {}
+            try { window.dispatchEvent(new CustomEvent('sf:auto-copy-product-info-changed', { detail: { enabled: !!enabled } })); } catch (e) {}
+            return !!enabled;
+        };
         try {
             uw.SF = uw.SF || window.SF;
             uw.SF.ownershipFinder = this;
             uw.SF.ownedItemsMap = this.ownedItemsMap;
+            uw.SF.isAutoProductSearchEnabled = window.SF.isAutoProductSearchEnabled;
+            uw.SF.setAutoProductSearchEnabled = window.SF.setAutoProductSearchEnabled;
+            uw.SF.isAutoCopyProductInfoEnabled = window.SF.isAutoCopyProductInfoEnabled;
+            uw.SF.setAutoCopyProductInfoEnabled = window.SF.setAutoCopyProductInfoEnabled;
         } catch (e) {}
     }
 
@@ -25906,9 +26037,818 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             }
         } catch (e) {}
 
+        try {
+            pendingHooks += Number(this._hookProAutoProductSearch() || 0);
+        } catch (e) {}
+
         this._pendingHookCheckCount = pendingHooks;
         this._hooksBound = hookedAnyCore;
         return this._hooksBound;
+    }
+
+    // =========================================================================
+    // Direct Product Search & Machine Feed Navigation (pro_t_37 / JID 37)
+    // =========================================================================
+
+    /** Checks whether pro_t_37 auto product search routing is enabled. */
+    _isAutoProductSearchOn() {
+        try {
+            return typeof window.SF?.isAutoProductSearchEnabled === 'function'
+                ? window.SF.isAutoProductSearchEnabled()
+                : localStorage.getItem('sf_auto_product_search_enabled') !== '0';
+        } catch (e) { return true; }
+    }
+
+    /** Checks whether pro_t_38 copy name + source metadata toast is enabled. */
+    _isAutoCopyProductInfoOn() {
+        try {
+            return typeof window.SF?.isAutoCopyProductInfoEnabled === 'function'
+                ? window.SF.isAutoCopyProductInfoEnabled()
+                : localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0';
+        } catch (e) { return true; }
+    }
+
+    /** Copies text to clipboard using GM_setClipboard / Clipboard API / execCommand fallback. */
+    _copyTextToClipboard(text) {
+        const str = String(text || '');
+        if (!str) return;
+        try {
+            if (typeof GM_setClipboard === 'function') {
+                GM_setClipboard(str, 'text');
+                return;
+            }
+        } catch (e) {}
+        try {
+            if (navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(str).catch?.(() => {});
+                return;
+            }
+        } catch (e) {}
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = str;
+            ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+        } catch (e) {}
+    }
+
+    /** Renders multi-line source summary in a single reused GPU-lightweight toast node (zero reflow/blur). */
+    _showRichInfoToast(msg, duration = 4200) {
+        try {
+            if (!document.getElementById('sf-info-copy-toast-style')) {
+                const st = document.createElement('style');
+                st.id = 'sf-info-copy-toast-style';
+                st.textContent = '#sf-info-copy-toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#0f172a;color:#f8fafc;padding:10px 18px;border-radius:12px;border:1px solid #38bdf8;font-family:Segoe UI,Tahoma,sans-serif;font-size:12.5px;font-weight:700;line-height:1.55;white-space:pre-wrap;text-align:center;direction:rtl;pointer-events:none;max-width:min(420px,92vw);box-shadow:0 4px 14px rgba(0,0,0,0.45);display:none;}';
+                (document.head || document.documentElement).appendChild(st);
+            }
+            let el = document.getElementById('sf-info-copy-toast');
+            if (!el && document.body) {
+                el = document.createElement('div');
+                el.id = 'sf-info-copy-toast';
+                document.body.appendChild(el);
+            }
+            if (!el) return;
+            el.textContent = String(msg || '');
+            el.style.display = 'block';
+            if (this._richToastTimer) clearTimeout(this._richToastTimer);
+            this._richToastTimer = setTimeout(() => {
+                if (el) el.style.display = 'none';
+            }, Math.max(1500, duration));
+        } catch (e) {}
+    }
+
+    /** Copies product name and displays producer shop availability & trait metadata (pro_t_38 / JID 38). */
+    _copyAndShowProductSourceInfo(param) {
+        try {
+            const uw = this._uw();
+            const idNum = Number(param?.id || param || 0);
+            if (!idNum) return;
+            const itemCfg = uw.Config?.Store_GetItemData?.(idNum);
+            const producerId = itemCfg?.producer || false;
+            if (!producerId) return;
+            const producerCfg = uw.Config?.Store_GetItemData?.(producerId);
+            if (!producerCfg) return;
+
+            this._copyTextToClipboard(itemCfg.name);
+
+            const voucherDot = (producerCfg.new_cash1 || producerCfg.new_cash2 || producerCfg.new_cash3) ? '🟢' : '🔴';
+            const guildDot = (producerCfg.purchaseChance || producerCfg.greenDiamondPrice || producerCfg.pinkDiamondPrice || producerCfg.goldenDiamondPrice || producerCfg.type === 'guildPackage') ? '🟢' : '🔴';
+            const zooDot = producerCfg.scene_5th_store ? '🟢' : '🔴';
+            const islandScene = Number(uw.FarmScene?.SCENE4_ISLAND ?? 3);
+            const islandDot = (producerCfg.silver_coins || Number(producerCfg.only_scene) === islandScene) ? '🟢' : '🔴';
+
+            const isLocked = Boolean(producerCfg.cannot_move || producerCfg.cannot_delete);
+            const lockLine = isLocked ? '\n ⚠️ لا يمكن حذفه أو بيعه أو تحريكه ' : '';
+            let priceLine = '';
+            if (!isLocked && producerCfg.price) {
+                priceLine = '💰 سعـر الشراء : ' + producerCfg.price + ' ذهب ';
+            } else if (!isLocked && producerCfg.rp_price) {
+                priceLine = '💰 سعـر الشراء : ' + producerCfg.rp_price + ' دينار ';
+            }
+            const expLine = (!isLocked && producerCfg.exp) ? ('⭐ خـبـرة : ' + producerCfg.exp + ' ') : '';
+            const donorLine = (producerCfg.type === 'trees' && producerCfg.phases) ? '\n 🌴 شـجرة مـــــــــانحة + ' : '';
+
+            const line1 = `${voucherDot} متجر القسائم   -  متجر الفريق ${guildDot}`;
+            const line2 = `${zooDot} متجر بلاد الامل  -  متجر الجزيرة ${islandDot}`;
+            const msg = `✔️ تم النسخ \n المنتج : ${itemCfg.name}\n المصدر : ${producerCfg.name} \n${line1} \n${line2} \n${priceLine} \n${expLine} ${lockLine} ${donorLine}`.trim();
+            this._showRichInfoToast(msg, 4200);
+        } catch (e) {}
+    }
+
+    /** Directly opens a craft shop producer dialog via ControllerManager/CandyShop mapping when CraftUtils needs fallback. */
+    _openCraftProducerDirect(itemCfg) {
+        const uw = this._uw();
+        if (!itemCfg) return false;
+        try {
+            const producerCfg = uw.Config?.Store_GetItemData?.(itemCfg.producer);
+            if (!producerCfg) return false;
+            const kind = producerCfg.kind;
+            if (kind === 'CandyShop') {
+                const candyMo = uw.GameGridData?.getMOInAllSceneAndShopStreet?.(uw.SpecialMoId?.CandyShop);
+                if (!candyMo || !uw.GF?.candyShopController?.onOpen) return false;
+                uw.GF.candyShopController.onOpen(candyMo, itemCfg);
+                return true;
+            }
+            const routeMap = {
+                WorkShop: [uw.ControllerConst?.WorkShop, uw.CommonShopConst?.OPEN],
+                DessertShop: [uw.ControllerConst?.DessertShop, uw.DessertShopConst?.OPEN],
+                BeautyShop: [uw.ControllerConst?.BeautyShop, uw.BeautyShopConst?.OPEN],
+                WaterShop: [uw.ControllerConst?.AquaShop, uw.AquaShopConst?.OPEN],
+                kitchen: [uw.ControllerConst?.Kitchen, uw.CommonShopConst?.OPEN],
+                FloralArtShop: [uw.ControllerConst?.FloralArtShop, uw.CommonShopConst?.OPEN],
+                HobbyShop: [uw.ControllerConst?.HobbyShop, uw.CommonShopConst?.OPEN],
+                SantaWorkShop: [uw.ControllerConst?.SantaWorkShop, uw.CommonShopConst?.OPEN],
+                DollShop: [uw.ControllerConst?.DollShop, uw.DollShopConst?.OPEN],
+                AquaEcosculptureShop: [uw.ControllerConst?.AquaSculptureHouse, uw.CommonShopConst?.OPEN]
+            };
+            const target = routeMap[kind];
+            if (!target || target[0] === undefined || target[1] === undefined) return false;
+            uw.App?.ControllerManager?.applyFunc?.(target[0], target[1], itemCfg);
+            return true;
+        } catch (e) {
+            this._showSourceToast('⚠️ المبنى غير موجود أو داخل المستودع أو محطة التفكيك');
+            return false;
+        }
+    }
+
+    /** Routes craftable products synchronously to their craft shop without background polling. */
+    _trySmartCraftOrDirectOpen(itemId, itemCfg) {
+        const uw = this._uw();
+        const vm = uw.App?.ViewManager;
+        if (!itemCfg || !uw.CraftUtils?.canBeCraft?.(itemCfg)) return false;
+
+        try { if (uw.ViewConst?.StoreHouse !== undefined) vm?.close?.(uw.ViewConst.StoreHouse); } catch (e) {}
+        const beforeNum = typeof vm?.currOpenNum === 'function' ? vm.currOpenNum() : 0;
+
+        try { uw.CraftUtils.craftHandler(itemId); } catch (e) {}
+        const afterNum = typeof vm?.currOpenNum === 'function' ? vm.currOpenNum() : beforeNum;
+        const isLoading = Boolean(uw.App?.EasyLoading?.isLoading);
+
+        if (afterNum > beforeNum || isLoading) {
+            try { if (uw.ViewConst?.InfoFrom !== undefined) vm?.close?.(uw.ViewConst.InfoFrom); } catch (e) {}
+            return true;
+        }
+
+        const opened = this._openCraftProducerDirect(itemCfg);
+        if (opened) {
+            try { if (uw.ViewConst?.InfoFrom !== undefined) vm?.close?.(uw.ViewConst.InfoFrom); } catch (e) {}
+        } else if (this._isAutoCopyProductInfoOn() && itemCfg?.name) {
+            this._copyTextToClipboard(itemCfg.name);
+            this._showRichInfoToast('✔️ تم النسخ \n🔘 أنت بحاجة لشراء مبنى الإنتاج !\nليعمل بشكل صحيح', 3800);
+        }
+        return true;
+    }
+
+    /** Scans grouped houses (Machines / Animals / Birds) and opens an idle slot's feed dialog directly. */
+    _findAndOpenHouseFeed(itemCfg, openIfIdle = true, itemName = '') {
+        const uw = this._uw();
+        const gf = this._gf();
+        const cm = uw.App?.ControllerManager;
+        const CC = uw.ControllerConst;
+        const VC = uw.ViewConst;
+        if (!itemCfg || !gf || !cm || !CC) return {};
+
+        const infoModel = gf.infoModel || gf.infoController?.infoModel;
+        const machines = infoModel?.getAllMachines?.(itemCfg, false) || [];
+        if (!machines.length) return {};
+
+        const houseSpecs = [
+            [CC.CircleOfMachine, 'items', uw.CircleOfMachineConst?.CircleOfMachineFeed_Open, m => Boolean(m.qty), VC?.CircleOfMachineFeed],
+            [CC.CircleOfAnimals, 'machines', uw.CircleOfAnimalsConst?.CircleOfAnimalsFeed_Open, m => Boolean(parseInt(String(m.raw_materials || ''), 10)), null],
+            [CC.BirdHouse, 'machines', uw.BirdHouseConst?.CircleOfMachineFeed_Open, m => Boolean(parseInt(String(m.raw_materials || ''), 10)), null]
+        ];
+
+        let total = 0;
+        let busy = 0;
+
+        for (const [ctrlConst, listProp, openConst, isWorkingFn, feedViewConst] of houseSpecs) {
+            if (ctrlConst === undefined || openConst === undefined) continue;
+            const ctrlModel = cm.getControllerModel?.(ctrlConst);
+            const houses = ctrlModel?.canUseHouseArr;
+            if (!Array.isArray(houses)) continue;
+
+            for (const house of houses) {
+                const slots = house?.[listProp];
+                if (!Array.isArray(slots)) continue;
+                for (const slot of slots) {
+                    if (!slot || !machines.some(m => Number(m.id) === Number(slot.id))) continue;
+                    total++;
+                    if (isWorkingFn(slot)) {
+                        busy++;
+                    } else if (openIfIdle) {
+                        ctrlModel.currSelectMo = house;
+                        if (feedViewConst !== null && feedViewConst !== undefined && VC && feedViewConst === VC.CircleOfMachineFeed && itemName) {
+                            this._pendingFeedSearch = { name: String(itemName), expiry: Date.now() + 8000 };
+                        }
+                        cm.applyFunc(ctrlConst, openConst, slot);
+                        if (feedViewConst !== null && feedViewConst !== undefined && VC && feedViewConst === VC.CircleOfMachineFeed && itemName) {
+                            try {
+                                const feedView = uw.App?.ViewManager?.getView?.(feedViewConst);
+                                if (feedView && uw.App?.ViewManager?.isShow?.(feedViewConst) && feedView.search) {
+                                    feedView.search.setValue(String(itemName));
+                                    feedView.onSelectChange?.();
+                                    this._pendingFeedSearch = null;
+                                }
+                            } catch (e) {}
+                        }
+                        return { started: true };
+                    }
+                }
+            }
+        }
+
+        if (total > 0 && busy === total) {
+            this._showSourceToast('الـــهــــدف نـــشـــط ! 🟢');
+            return { hasMachine: true, isWorking: true };
+        }
+        return total > 0 ? { hasMachine: true } : {};
+    }
+
+    /** Installs event-driven pro_t_37 hooks on InfoController, TaskController, InfoFromBestView, Feed Views, and CommercialZone. */
+    _hookProAutoProductSearch() {
+        const uw = this._uw();
+        const gf = this._gf();
+        const getDef = (name) => uw[name] || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(name));
+        const self = this;
+
+        // 1. InfoController.onShowFrom + InfoConst.SHOW_FROM
+        try {
+            const ic = gf?.infoController;
+            if (ic && typeof ic.onShowFrom === 'function' && !ic.__sfProT37ShowFromHooked) {
+                ic.__sfProT37ShowFromHooked = true;
+                const origShowFrom = ic.onShowFrom;
+                ic.__sfOrigOnShowFrom = origShowFrom;
+                const wrappedShowFrom = function(param) {
+                    if (self._isAutoCopyProductInfoOn()) {
+                        self._copyAndShowProductSourceInfo(param);
+                    }
+                    if (!self._isAutoProductSearchOn()) {
+                        return origShowFrom.call(this, param);
+                    }
+                    const idNum = Number(param?.id || param || 0);
+                    const cfg = idNum > 0 ? uw.Config?.Store_GetItemData?.(idNum) : null;
+                    try { if (uw.ViewConst?.StoreHouse !== undefined) uw.App?.ViewManager?.close?.(uw.ViewConst.StoreHouse); } catch (e) {}
+
+                    if (cfg && uw.CraftUtils?.canBeCraft?.(cfg)) {
+                        self._trySmartCraftOrDirectOpen(idNum, cfg);
+                        return;
+                    }
+                    if (cfg) {
+                        const res = self._findAndOpenHouseFeed(cfg, true, cfg.name || '');
+                        if (res.started) return;
+                    }
+                    return origShowFrom.call(this, param);
+                };
+                ic.onShowFrom = wrappedShowFrom;
+                if (ic._messages && uw.InfoConst?.SHOW_FROM !== undefined && ic._messages[uw.InfoConst.SHOW_FROM]) {
+                    ic._messages[uw.InfoConst.SHOW_FROM][0] = wrappedShowFrom;
+                }
+            }
+        } catch (e) {}
+
+        // 2. TaskController.onSubTaskJump + TaskConst.SUB_TASK_JUMP
+        try {
+            const tc = gf?.taskController;
+            if (tc && typeof tc.onSubTaskJump === 'function' && !tc.__sfProT37JumpHooked) {
+                tc.__sfProT37JumpHooked = true;
+                const origJump = tc.onSubTaskJump;
+                const wrappedJump = function(t, e, extra) {
+                    if (self._isAutoProductSearchOn()) {
+                        const JT = uw.SubTaskJumpType || {};
+                        const allowedTypes = [JT.GotoFind ?? 5, JT.GotoCraft ?? 14];
+                        const where = t?.param?.where;
+                        if (allowedTypes.includes(t?.type) && ['machineHouse', 'animalHouse', 'birdHouse', 'shopStreet'].includes(where) && extra?.filter) {
+                            const filterId = Number(extra.filter);
+                            const cfg = filterId > 0 ? uw.Config?.Store_GetItemData?.(filterId) : null;
+                            if (cfg && uw.CraftUtils?.canBeCraft?.(cfg)) {
+                                self._trySmartCraftOrDirectOpen(filterId, cfg);
+                                return;
+                            }
+                            if (gf?.infoController?.onShowFrom) {
+                                gf.infoController.onShowFrom(filterId);
+                                return;
+                            }
+                        }
+                    }
+                    return origJump.call(this, t, e, extra);
+                };
+                tc.onSubTaskJump = wrappedJump;
+                if (tc._messages && uw.TaskConst?.SUB_TASK_JUMP !== undefined && tc._messages[uw.TaskConst.SUB_TASK_JUMP]) {
+                    tc._messages[uw.TaskConst.SUB_TASK_JUMP][0] = wrappedJump;
+                }
+            }
+        } catch (e) {}
+
+        // 3. InfoFromBestView.open (groupGoTo high-priority tap interception)
+        try {
+            const IFBV = getDef('InfoFromBestView');
+            if (IFBV?.prototype && typeof IFBV.prototype.open === 'function' && !IFBV.prototype.__sfProT37Hooked) {
+                IFBV.prototype.__sfProT37Hooked = true;
+                const origOpen = IFBV.prototype.open;
+                IFBV.prototype.open = function(...args) {
+                    origOpen.apply(this, args);
+                    const btn = this.groupGoTo;
+                    if (!btn || !uw.egret?.TouchEvent?.TOUCH_TAP) return;
+                    if (btn.__sfProGoToHandler) {
+                        btn.removeEventListener(uw.egret.TouchEvent.TOUCH_TAP, btn.__sfProGoToHandler, this);
+                    }
+                    const view = this;
+                    const handler = function(ev) {
+                        if (!self._isAutoProductSearchOn()) return;
+                        const itemId = Number(view.id || args?.[0]?.id || args?.[0] || 0);
+                        const cfg = itemId > 0 ? uw.Config?.Store_GetItemData?.(itemId) : null;
+                        if (!cfg) return;
+
+                        if (uw.CraftUtils?.canBeCraft?.(cfg)) {
+                            ev?.stopImmediatePropagation?.();
+                            ev?.stopPropagation?.();
+                            self._trySmartCraftOrDirectOpen(itemId, cfg);
+                            try {
+                                if (uw.ViewConst?.InfoFromBest !== undefined) uw.App?.ViewManager?.close?.(uw.ViewConst.InfoFromBest);
+                            } catch (e) {}
+                            return;
+                        }
+                        const res = self._findAndOpenHouseFeed(cfg, true, cfg.name || '');
+                        if (res.started || res.hasMachine) {
+                            ev?.stopImmediatePropagation?.();
+                            ev?.stopPropagation?.();
+                            if (!res.started) {
+                                const origShow = gf?.infoController?.__sfOrigOnShowFrom;
+                                if (typeof origShow === 'function') origShow.call(gf.infoController, itemId);
+                            }
+                            try {
+                                if (res.isWorking && uw.ViewConst?.InfoFrom !== undefined) uw.App?.ViewManager?.close?.(uw.ViewConst.InfoFrom);
+                                if (uw.ViewConst?.InfoFromBest !== undefined) uw.App?.ViewManager?.close?.(uw.ViewConst.InfoFromBest);
+                                if (uw.ViewConst?.CircleOfAnimalsView !== undefined) uw.App?.ViewManager?.close?.(uw.ViewConst.CircleOfAnimalsView);
+                            } catch (e) {}
+                        }
+                    };
+                    btn.__sfProGoToHandler = handler;
+                    btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, handler, this, false, 10);
+                };
+            }
+        } catch (e) {}
+
+        // 4. Feed Views, Cost Items & CommercialZone Direct Links
+        this._hookFeedAndCommercialViews(getDef);
+        let missing = 0;
+        if (!gf?.infoController || !gf?.taskController) missing++;
+        if (!getDef('InfoFromBestView') || !getDef('CircleOfMachineFeedView')) missing++;
+        if (!getDef('CommercialZoneProductView') || !getDef('CommercialZoneModel')) missing++;
+        return missing;
+    }
+
+    /** Adds clickable recipe material shortcuts, parent-house/CZ buttons, and CommercialZone safety patches. */
+    _hookFeedAndCommercialViews(getDef) {
+        const uw = this._uw();
+        const self = this;
+        if (!uw.egret || !uw.eui) return;
+
+        const setCanvasPointer = (on) => {
+            try {
+                const canvas = document.querySelector('canvas');
+                if (canvas) canvas.style.cursor = (on && self._isAutoProductSearchOn()) ? 'pointer' : 'default';
+            } catch (e) {}
+        };
+        const enableTouch = (obj) => {
+            if (!obj) return;
+            obj.touchEnabled = true;
+            obj.buttonModeForMouse = true;
+            try { uw.mouse?.setButtonMode?.(obj, true); } catch (e) {}
+        };
+        const mouseOverEvt = uw.mouse?.MouseEvent?.MOUSE_OVER || 'mouseOver';
+        const mouseOutEvt = uw.mouse?.MouseEvent?.MOUSE_OUT || 'mouseOut';
+        const TE = uw.egret.TouchEvent;
+
+        // 4a. CircleOfMachineFeedCostItem clickable recipe cost borders (lightweight vector line, zero GlowFilter)
+        try {
+            const CostItem = getDef('CircleOfMachineFeedCostItem');
+            if (CostItem?.prototype && !CostItem.prototype.__sfProT37Hooked) {
+                CostItem.prototype.__sfProT37Hooked = true;
+                const origUpdate = CostItem.prototype.updateView;
+                CostItem.prototype.updateView = function() {
+                    origUpdate.call(this);
+                    if (!this._sfInfoBorder) {
+                        this._sfInfoBorder = new uw.egret.Shape();
+                        this._sfInfoBorder.touchEnabled = false;
+                        this.addChild(this._sfInfoBorder);
+                    }
+                    const drawBorder = (hover) => {
+                        if (!this._sfInfoBorder) return;
+                        const g = this._sfInfoBorder.graphics;
+                        g.clear();
+                        g.lineStyle(hover ? 2.5 : 1.8, hover ? 0x22c55e : 0x3b82f6, hover ? 1 : 0.85);
+                        g.drawRoundRect(2, 2, 74, 74, 10, 10);
+                    };
+                    const active = self._isAutoProductSearchOn() && Boolean(this.itemData?.id);
+                    if (active) {
+                        drawBorder(false);
+                        this._sfInfoBorder.visible = true;
+                        enableTouch(this);
+                    } else {
+                        this._sfInfoBorder.visible = false;
+                    }
+                    if (!this._sfHasInfoTap && TE) {
+                        this._sfHasInfoTap = true;
+                        this.addEventListener(mouseOverEvt, () => {
+                            if (self._isAutoProductSearchOn() && this.itemData?.id) { drawBorder(true); setCanvasPointer(true); }
+                        }, this);
+                        this.addEventListener(mouseOutEvt, () => {
+                            if (this.itemData?.id) drawBorder(false);
+                            setCanvasPointer(false);
+                        }, this);
+                        this.addEventListener(TE.TOUCH_RELEASE_OUTSIDE, () => {
+                            if (this.itemData?.id) drawBorder(false);
+                            setCanvasPointer(false);
+                        }, this);
+                        this.addEventListener(TE.TOUCH_TAP, (ev) => {
+                            if (!self._isAutoProductSearchOn() || !this.itemData?.id) return;
+                            setCanvasPointer(false);
+                            ev?.stopPropagation?.();
+                            uw.GF?.infoController?.onShowFrom?.(this.itemData.id);
+                        }, this);
+                    }
+                };
+            }
+        } catch (e) {}
+
+        // 4b. Helper for AnimalFeedView & BirdFeedView material icons
+        const attachFeedMatClicks = (view, primaryTargets, secondaryTargets, getMatIdFn) => {
+            if (!view || !TE) return;
+            primaryTargets.forEach((target) => {
+                if (!target) return;
+                enableTouch(target);
+                if (!target._sfInfoBorder && target.parent) {
+                    const border = new uw.egret.Shape();
+                    enableTouch(border);
+                    target.parent.addChild(border);
+                    target._sfInfoBorder = border;
+                }
+                const drawTargetBorder = (hover) => {
+                    if (!target._sfInfoBorder) return;
+                    const ax = target.anchorOffsetX || 0;
+                    const ay = target.anchorOffsetY || 0;
+                    const x = (target.x || 0) - ax;
+                    const y = (target.y || 0) - ay;
+                    const w = (target.width && target.width >= 5) ? target.width : 35;
+                    const h = (target.height && target.height >= 5) ? target.height : 35;
+                    const g = target._sfInfoBorder.graphics;
+                    g.clear();
+                    g.lineStyle(hover ? 2.5 : 1.8, hover ? 0x22c55e : 0x3b82f6, hover ? 1 : 0.85);
+                    g.beginFill(0x000000, 0.001);
+                    g.drawRoundRect(x - 2, y - 2, w + 4, h + 4, 8, 8);
+                    g.endFill();
+                };
+                if (self._isAutoProductSearchOn()) {
+                    drawTargetBorder(false);
+                    target._sfInfoBorder.visible = true;
+                } else if (target._sfInfoBorder) {
+                    target._sfInfoBorder.visible = false;
+                }
+                if (!target._sfHasInfoTap) {
+                    target._sfHasInfoTap = true;
+                    const onOver = () => { if (self._isAutoProductSearchOn()) { drawTargetBorder(true); setCanvasPointer(true); } };
+                    const onOut = () => { drawTargetBorder(false); setCanvasPointer(false); };
+                    const onTap = (ev) => {
+                        if (!self._isAutoProductSearchOn()) return;
+                        setCanvasPointer(false);
+                        ev?.stopPropagation?.();
+                        const matId = Number(getMatIdFn() || 0);
+                        if (matId > 0) uw.GF?.infoController?.onShowFrom?.(matId);
+                    };
+                    [target, target._sfInfoBorder].filter(Boolean).forEach((node) => {
+                        enableTouch(node);
+                        node.addEventListener(mouseOverEvt, onOver, view);
+                        node.addEventListener(mouseOutEvt, onOut, view);
+                        node.addEventListener(TE.TOUCH_RELEASE_OUTSIDE, onOut, view);
+                        node.addEventListener(TE.TOUCH_TAP, onTap, view);
+                    });
+                }
+            });
+            (secondaryTargets || []).forEach((labelNode) => {
+                if (!labelNode || labelNode._sfHasInfoTap) return;
+                enableTouch(labelNode);
+                labelNode._sfHasInfoTap = true;
+                labelNode.addEventListener(mouseOverEvt, () => setCanvasPointer(true), view);
+                labelNode.addEventListener(mouseOutEvt, () => setCanvasPointer(false), view);
+                labelNode.addEventListener(TE.TOUCH_TAP, (ev) => {
+                    if (!self._isAutoProductSearchOn()) return;
+                    setCanvasPointer(false);
+                    ev?.stopPropagation?.();
+                    const matId = Number(getMatIdFn() || 0);
+                    if (matId > 0) uw.GF?.infoController?.onShowFrom?.(matId);
+                }, view);
+            });
+        };
+
+        try {
+            const CAF = getDef('CircleOfAnimalsFeedView');
+            if (CAF?.prototype && !CAF.prototype.__sfProT37InfoHooked) {
+                CAF.prototype.__sfProT37InfoHooked = true;
+                const origUpdate = CAF.prototype.updateInfo;
+                CAF.prototype.updateInfo = function() {
+                    origUpdate.call(this);
+                    attachFeedMatClicks(this, [this.matImg1, this.matImg2], [this.lblCost1], () => {
+                        const m = this.currentFeedData?.getMaterials?.()?.[0];
+                        return m?.id || m || 0;
+                    });
+                };
+            }
+        } catch (e) {}
+
+        try {
+            const BHF = getDef('BirdHouseBirdFeedView');
+            if (BHF?.prototype && !BHF.prototype.__sfProT37InfoHooked) {
+                BHF.prototype.__sfProT37InfoHooked = true;
+                const origUpdate = BHF.prototype.updateInfo;
+                BHF.prototype.updateInfo = function() {
+                    origUpdate.call(this);
+                    attachFeedMatClicks(this, [this.icon1, this.icon2], [this.t2, this.u2], () => this.raw_material?.id || 0);
+                };
+            }
+        } catch (e) {}
+
+        // 4c. Helper to build lightweight EUI buttons inside Machine/Animal/Bird Feed dialogs
+        const createEuiBtn = (view, horizOffset, skinName, fillHex, strokeHex, iconTxt, tipTxt, onClick) => {
+            const grp = new uw.eui.Group();
+            grp.width = 56;
+            grp.height = 48;
+            grp.horizontalCenter = horizOffset;
+            grp.y = view.btnStart?.y || 340;
+            const rect = new uw.eui.Rect();
+            rect.percentWidth = 100;
+            rect.percentHeight = 100;
+            rect.fillColor = fillHex;
+            rect.strokeColor = strokeHex;
+            rect.strokeWeight = 2.5;
+            rect.ellipseWidth = 14;
+            rect.ellipseHeight = 14;
+            grp.addChild(rect);
+            const img = new uw.eui.Image();
+            img.source = skinName;
+            img.scale9Grid = new uw.egret.Rectangle(12, 12, 20, 20);
+            img.percentWidth = 100;
+            img.percentHeight = 100;
+            grp.addChild(img);
+            const lbl = new uw.eui.Label();
+            lbl.text = iconTxt;
+            lbl.size = 22;
+            lbl.bold = true;
+            lbl.textColor = 0xffffff;
+            lbl.stroke = 2;
+            lbl.strokeColor = strokeHex;
+            lbl.horizontalCenter = 0;
+            lbl.verticalCenter = 0;
+            grp.addChild(lbl);
+            enableTouch(grp);
+            if (TE) {
+                grp.addEventListener(mouseOverEvt, () => setCanvasPointer(true), grp);
+                grp.addEventListener(mouseOutEvt, () => setCanvasPointer(false), grp);
+                grp.addEventListener(TE.TOUCH_BEGIN, () => { grp.scaleX = grp.scaleY = 0.92; }, grp);
+                const resetScale = () => { grp.scaleX = grp.scaleY = 1; };
+                grp.addEventListener(TE.TOUCH_END, resetScale, grp);
+                grp.addEventListener(TE.TOUCH_RELEASE_OUTSIDE, () => { resetScale(); setCanvasPointer(false); }, grp);
+                grp.addEventListener(TE.TOUCH_TAP, (ev) => { setCanvasPointer(false); onClick(ev); }, view);
+            }
+            try { if (uw.TipsConst?.NORMAL !== undefined) uw.App?.TipsManager?.add?.(grp, uw.TipsConst.NORMAL, tipTxt); } catch (e) {}
+            return grp;
+        };
+
+        // 4d. CommercialZone preload & safety patches
+        const loadCZArmature = () => {
+            try {
+                const ske = uw.RES?.getRes?.('CommercialZoneProductPanel_ske_json') || uw.RES?.getRes?.('CommercialZoneProductPanel_ske_dbbin');
+                const texJson = uw.RES?.getRes?.('CommercialZoneProductPanel_tex_json');
+                const texPng = uw.RES?.getRes?.('CommercialZoneProductPanel_tex_png');
+                const dbf = uw.App?.DragonBonesFactory;
+                if (ske && texJson && texPng && dbf) {
+                    dbf.addSkeletonData(ske);
+                    dbf.addTextureAtlas(texPng, texJson);
+                }
+            } catch (e) {}
+        };
+        const openCZProductChain = (itemData) => {
+            const runOpen = () => {
+                loadCZArmature();
+                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst?.CommercialZone, uw.CommercialZoneConst?.OPEN_PRODUCT, itemData);
+            };
+            if (uw.RES?.isGroupLoaded?.('commercialZone')) {
+                runOpen();
+            } else if (uw.App?.ResourceUtils?.loadGroup) {
+                uw.App.EasyLoading?.showLoading?.();
+                uw.App.ResourceUtils.loadGroup('commercialZone', () => {
+                    uw.App.EasyLoading?.hideLoading?.();
+                    runOpen();
+                }, () => {}, uw);
+            } else {
+                runOpen();
+            }
+        };
+
+        ['CommercialZoneProductItem2', 'CommercialZoneItem2', 'CommercialZoneItem3'].forEach((clsName) => {
+            try {
+                const Cls = getDef(clsName);
+                if (Cls?.prototype && !Cls.prototype._sfSafeCZDB) {
+                    Cls.prototype._sfSafeCZDB = true;
+                    Cls.prototype.initDB = function() {
+                        if (!this.ani) {
+                            loadCZArmature();
+                            this.ani = uw.App?.DragonBonesFactory?.makeFastArmature?.('anim', 'CommercialZoneProductPanel');
+                            if (this.ani) {
+                                this.groupTip?.addChild?.(this.ani);
+                                this.ani.play('idle');
+                                this.ani.addCompleteCallFunc(this.onComplete, this);
+                                if (uw.MouseEventObj) this.mouseEventObj = new uw.MouseEventObj(this, this.onMouseChange, this);
+                                const dispSlots = [this.tipM0, this.tipM1, this.tipM2, this.tipM3, this.tipP0];
+                                ['m1', 'm2', 'm3', 'm4', 'p1'].forEach((slotName, idx) => {
+                                    const s = this.ani.getSlot(slotName);
+                                    if (s && dispSlots[idx]) s.setDisplay(dispSlots[idx]);
+                                });
+                                this.ani.scaleX = this.ani.scaleY = 0.8;
+                            }
+                        }
+                    };
+                }
+            } catch (e) {}
+        });
+
+        try {
+            const CZModel = getDef('CommercialZoneModel');
+            if (CZModel?.prototype && !CZModel.prototype._sfSafeCZPatch) {
+                CZModel.prototype._sfSafeCZPatch = true;
+                const origGetMat = CZModel.prototype.getMaterialByMachineOut;
+                CZModel.prototype.getMaterialByMachineOut = function(machineId, productId) {
+                    if (!machineId) return [];
+                    const cfg = uw.Config?.Store_GetItemData?.(machineId);
+                    if (!cfg || !cfg.raw_material || !cfg.product) return [];
+                    return origGetMat.call(this, machineId, productId);
+                };
+                CZModel.prototype.showCZSingleMakePanel = function(machineId, productId) {
+                    let idle = this.getIdleMachine?.(machineId);
+                    if (!idle && this.machineHouseModel) {
+                        const arr = this.machineHouseModel.canUseHouseArr || [];
+                        for (const h of arr) {
+                            const pop = this.machineHouseModel.get_circleofmachines_popup_data_bywid?.(h.wid);
+                            if (!pop) continue;
+                            const found = pop.find(m => parseInt(m.id, 10) == machineId && this.checkCurrMachineStatus?.(m) == 0);
+                            if (found) { idle = found; break; }
+                        }
+                    }
+                    if (idle) {
+                        const house = this.machineHouseModel?.getHouse?.(idle.wid);
+                        if (house) {
+                            uw.App?.ControllerManager?.applyFunc?.(
+                                uw.ControllerConst?.CommercialZone,
+                                uw.CommercialZoneConst?.OPEN_SINGLE_MAKE,
+                                { info: idle, circleMachines: house, product: productId }
+                            );
+                        }
+                    } else {
+                        const mName = uw.Config?.Store_GetName?.(machineId) || 'الآلة';
+                        self._showSourceToast('⚠️ لم يتم العثور على آلة فارغة من (' + mName + ')!');
+                    }
+                };
+            }
+            const CZPView = getDef('CommercialZoneProductView');
+            if (CZPView?.prototype && !CZPView.prototype._sfSafeCZInit) {
+                CZPView.prototype._sfSafeCZInit = true;
+                CZPView.prototype._resources = ['commercialZone'];
+                const origCZOpen = CZPView.prototype.open;
+                CZPView.prototype.open = function(data) {
+                    loadCZArmature();
+                    origCZOpen.call(this, data);
+                };
+            }
+        } catch (e) {}
+
+        // 4e. CircleOfMachineFeedView.open (synchronous pending search + parent-house & CZ buttons)
+        try {
+            const CMFV = getDef('CircleOfMachineFeedView');
+            if (CMFV?.prototype && !CMFV.prototype.__sfProT37OpenHooked) {
+                CMFV.prototype.__sfProT37OpenHooked = true;
+                const origOpen = CMFV.prototype.open;
+                CMFV.prototype.open = function(t, e, i) {
+                    origOpen.call(this, t, e, i);
+                    if (self._isAutoProductSearchOn() && self._pendingFeedSearch && Date.now() < self._pendingFeedSearch.expiry) {
+                        const targetName = self._pendingFeedSearch.name;
+                        self._pendingFeedSearch = null;
+                        if (targetName && this.search) {
+                            try {
+                                this.search.setValue(targetName);
+                                this.onSelectChange?.();
+                            } catch (err) {}
+                        }
+                    }
+                    if (!this._sfMhBtn) {
+                        this._sfMhBtn = createEuiBtn(this, -108, 'GreenBtn_normal1_png', 0x2e7d32, 0x1b5e20, '🏠', 'الذهاب لمجمع الآلات', (ev) => {
+                            ev?.stopPropagation?.();
+                            uw.App?.ViewManager?.close?.(uw.ViewConst?.CircleOfMachineFeed);
+                            const mModel = uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CircleOfMachine);
+                            const mo = this.mo || mModel?.currSelectMo || (this.itemData && mModel?.getHouse?.(this.itemData.wid));
+                            const nm = this.itemData ? uw.Config?.Store_GetName?.(this.itemData.id) : '';
+                            uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst?.CircleOfMachine, uw.CircleOfMachineConst?.CircleOfMachine_Open, mo, nm);
+                        });
+                    }
+                    if (!this._sfCzBtn) {
+                        this._sfCzBtn = createEuiBtn(this, 108, 'BlueBtn_normal_png', 0x1565c0, 0x0d47a1, '⚡', 'سلسلة الإنتاج (مركز الآلات)', (ev) => {
+                            ev?.stopPropagation?.();
+                            uw.App?.ViewManager?.close?.(uw.ViewConst?.CircleOfMachineFeed);
+                            openCZProductChain(this.itemData);
+                        });
+                    }
+                    const showBtns = self._isAutoProductSearchOn();
+                    [this._sfMhBtn, this._sfCzBtn].forEach((b) => {
+                        if (!b) return;
+                        if (this.btnStart?.y) b.y = this.btnStart.y;
+                        if (this.groupContent && !b.parent) this.groupContent.addChild(b);
+                        b.visible = showBtns;
+                    });
+                };
+            }
+        } catch (e) {}
+
+        // 4f. Animal & Bird House feed views parent shortcut button
+        const attachHouseShortcutBtn = (clsName, ctrlConst, openConst, viewConsts, tipText, getItemFn) => {
+            try {
+                const ViewCls = getDef(clsName);
+                if (!ViewCls?.prototype || ViewCls.prototype.__sfProT37BtnHooked) return;
+                ViewCls.prototype.__sfProT37BtnHooked = true;
+                const origOpen = ViewCls.prototype.open;
+                ViewCls.prototype.open = function(...args) {
+                    origOpen.apply(this, args);
+                    if (!this._sfMhBtn) {
+                        this._sfMhBtn = createEuiBtn(this, -108, 'GreenBtn_normal1_png', 0x2e7d32, 0x1b5e20, '🏠', tipText, (ev) => {
+                            ev?.stopPropagation?.();
+                            viewConsts.forEach((vc) => { if (vc !== undefined) uw.App?.ViewManager?.close?.(vc); });
+                            const mdl = uw.App?.ControllerManager?.getControllerModel?.(ctrlConst);
+                            const it = getItemFn(this);
+                            const mo = this.mo || (it && mdl?.getHouse?.(it.wid)) || mdl?.currSelectMo;
+                            const nm = it ? uw.Config?.Store_GetName?.(it.id) : '';
+                            uw.App?.ControllerManager?.applyFunc?.(ctrlConst, openConst, mo, nm);
+                        });
+                    }
+                    if (this.btnStart?.y) this._sfMhBtn.y = this.btnStart.y;
+                    if (this.groupContent && !this._sfMhBtn.parent) this.groupContent.addChild(this._sfMhBtn);
+                    this._sfMhBtn.visible = self._isAutoProductSearchOn();
+                };
+            } catch (e) {}
+        };
+
+        attachHouseShortcutBtn(
+            'CircleOfAnimalsFeedView',
+            uw.ControllerConst?.CircleOfAnimals,
+            uw.CircleOfAnimalsConst?.OPEN,
+            [uw.ViewConst?.CircleOfAnimalsFeedView, uw.ViewConst?.CircleOfAnimalsFeedView2],
+            'أذهب الى بيت الحيوانات',
+            v => v.itemData
+        );
+        attachHouseShortcutBtn(
+            'CircleOfAnimalsFeedView2',
+            uw.ControllerConst?.CircleOfAnimals,
+            uw.CircleOfAnimalsConst?.OPEN,
+            [uw.ViewConst?.CircleOfAnimalsFeedView, uw.ViewConst?.CircleOfAnimalsFeedView2],
+            'أذهب الى بيت الحيوانات',
+            v => v.itemData
+        );
+        attachHouseShortcutBtn(
+            'BirdHouseBirdFeedView',
+            uw.ControllerConst?.BirdHouse,
+            uw.BirdHouseConst?.CircleOfMachine_Open,
+            [uw.ViewConst?.BirdHouseBirdFeedView, uw.ViewConst?.BirdHouseBirdFeedView2],
+            'أذهب الى بيت الطيور',
+            v => v._birdData || v.itemData
+        );
+        attachHouseShortcutBtn(
+            'BirdHouseBirdFeedView2',
+            uw.ControllerConst?.BirdHouse,
+            uw.BirdHouseConst?.CircleOfMachine_Open,
+            [uw.ViewConst?.BirdHouseBirdFeedView, uw.ViewConst?.BirdHouseBirdFeedView2],
+            'أذهب الى بيت الطيور',
+            v => v._birdData || v.itemData
+        );
     }
 
     _getObjClassName(obj) {
@@ -29937,6 +30877,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 };
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
+
 
 // --- File: src/features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
@@ -34257,6 +35198,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
 SF.modules.register(new SF.ProductionSchedulerModule());
 
+
 // --- File: src/features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
@@ -34267,7 +35209,138 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         this.skipMenuTab = true;
         this._uniqueSeq = Date.now() % 100000000;
         this._progressCancel = false;
+        this._scanningFriendUid = null;
+        this._mailboxBusy = false;
+        this._lastMailboxAutoTs = 0;
         this._ensureModalStyles();
+        this._exposeNeighborHelpApi();
+        this._bindNeighborEquipAutoHook();
+        this._exposeMailboxApi();
+        this._bindMailboxAutoHook();
+    }
+
+    _exposeNeighborHelpApi() {
+        const uw = this._uw;
+        window.SF = window.SF || {};
+        window.SF.isAutoHelpNeighborEquipEnabled = () => {
+            try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; }
+        };
+        window.SF.setAutoHelpNeighborEquipEnabled = (enabled) => {
+            try { localStorage.setItem('sf_auto_help_neighbors_enabled', enabled ? '1' : '0'); } catch (e) {}
+            return !!enabled;
+        };
+        try {
+            uw.SF = uw.SF || window.SF;
+            uw.SF.isAutoHelpNeighborEquipEnabled = window.SF.isAutoHelpNeighborEquipEnabled;
+            uw.SF.setAutoHelpNeighborEquipEnabled = window.SF.setAutoHelpNeighborEquipEnabled;
+        } catch (e) {}
+    }
+
+    /** Subscribes directly to App.MessageCenter dealMsg (LOAD_FARM) for zero-polling auto-help on neighbor visits (pro_t_10 / JID 10). */
+    _bindNeighborEquipAutoHook() {
+        const bus = window.SF?.bus || this._uw.SF?.bus;
+        if (!bus || typeof bus.on !== 'function' || bus.__sfProT10Bound) return;
+        bus.__sfProT10Bound = true;
+
+        bus.on('dealmsg:cmd:load_farm.load_farm', async (payload) => {
+            try {
+                const on = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
+                    ? window.SF.isAutoHelpNeighborEquipEnabled()
+                    : true;
+                if (!on || this._autoHelpBusy) return;
+
+                const reqParams = payload?.params || {};
+                const resp = payload?.data;
+                const data = resp?.data || resp;
+                if (!data?.farm?.map) return;
+
+                const uw = this._uw;
+                const gf = this._gf;
+                const myUid = String(uw.App?.Platform?.snsID?.() || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid || '');
+                const targetUid = String(reqParams.id || data?.user?.uid || data?.user?.snsid || '');
+                if (!targetUid || targetUid === myUid) return;
+                if (!reqParams.tofriendfarm && gf?.friendsController?.model?.atMyHome) return;
+                if (this._scanningFriendUid && String(this._scanningFriendUid) === targetUid) return;
+
+                this._autoHelpBusy = true;
+                try {
+                    const friendUser = gf?.friendsController?.model?.getUser?.(targetUid) || gf?.friendsController?.model?.friendHomeUser;
+                    if (friendUser?.isNpc || targetUid === '10001' || targetUid === '10002') return;
+                    const sceneId = Number(reqParams.sceneid ?? data.farm?.scene_select ?? 0);
+                    const res = await this._sendFriendMaterialsForFarmData(targetUid, friendUser?.name || 'الجار', data, sceneId);
+                    if (res.sent > 0) {
+                        try {
+                            const fData = gf?.friendsController?.model?.friendsFarmData;
+                            if (fData?.fertilizer?.friend && typeof fData.fertilizer.friend.free_material_quota_used === 'number') {
+                                fData.fertilizer.friend.free_material_quota_used += res.sent;
+                            }
+                        } catch (e) {}
+                        this._toast(`🛠️ تم مساعدة ${friendUser?.name || targetUid} بـ ${res.sent} قطعة معدات تلقائياً`, 'success', 3200);
+                    }
+                } finally {
+                    this._autoHelpBusy = false;
+                }
+            } catch (e) {}
+        });
+    }
+
+    _exposeMailboxApi() {
+        const uw = this._uw;
+        window.SF = window.SF || {};
+        window.SF.isAutoMailboxEnabled = () => {
+            try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; }
+        };
+        window.SF.setAutoMailboxEnabled = (enabled) => {
+            try { localStorage.setItem('sf_auto_mailbox_enabled', enabled ? '1' : '0'); } catch (e) {}
+            return !!enabled;
+        };
+        try {
+            uw.SF = uw.SF || window.SF;
+            uw.SF.isAutoMailboxEnabled = window.SF.isAutoMailboxEnabled;
+            uw.SF.setAutoMailboxEnabled = window.SF.setAutoMailboxEnabled;
+        } catch (e) {}
+    }
+
+    /** Binds pro_t_24 directly to dealMsg mailbox/login packets & ENTER_GAME_SCENE (zero background polling). */
+    _bindMailboxAutoHook() {
+        const uw = this._uw;
+        const bus = window.SF?.bus || uw.SF?.bus;
+        if (bus && typeof bus.on === 'function' && !bus.__sfProT24Bound) {
+            bus.__sfProT24Bound = true;
+            const triggerIfOn = () => {
+                const on = typeof window.SF?.isAutoMailboxEnabled === 'function' ? window.SF.isAutoMailboxEnabled() : true;
+                if (!on || this._mailboxBusy) return;
+                if (Date.now() - this._lastMailboxAutoTs < 45000) return;
+                this._runMailboxPass({ interactive: false });
+            };
+
+            bus.on('dealmsg:cmd:retrieve_data.retrieve', triggerIfOn);
+            bus.on('dealmsg:cmd:accept_gift.save_data', triggerIfOn);
+            bus.on('dealmsg:cmd:get_neighbors_wish.get_neighbors_wish', triggerIfOn);
+            bus.on('dealmsg:cmd:load_farm.load_farm', (payload) => {
+                if (payload?.params?.tofriendfarm) return;
+                triggerIfOn();
+            });
+        }
+
+        const bindSceneNotif = () => {
+            const nc = uw.App?.NotificationCenter;
+            const enterEvt = uw.NotificationConst?.ENTER_GAME_SCENE;
+            if (!nc || !enterEvt || nc.__sfProT24NotifBound) return false;
+            nc.__sfProT24NotifBound = true;
+            nc.addListener(enterEvt, () => {
+                const on = typeof window.SF?.isAutoMailboxEnabled === 'function' ? window.SF.isAutoMailboxEnabled() : true;
+                if (!on || this._mailboxBusy) return;
+                if (Date.now() - this._lastMailboxAutoTs < 45000) return;
+                this._runMailboxPass({ interactive: false });
+            }, this);
+            return true;
+        };
+        if (typeof window.SF?.whenReady === 'function') {
+            window.SF.whenReady(bindSceneNotif, () => {});
+        } else {
+            bindSceneNotif();
+        }
     }
 
     get _uw() {
@@ -34890,6 +35963,18 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
     }
 
     getToolsList() {
+        const autoProdOn = typeof window.SF?.isAutoProductSearchEnabled === 'function'
+            ? window.SF.isAutoProductSearchEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_product_search_enabled') !== '0'; } catch (e) { return true; } })();
+        const copyInfoOn = typeof window.SF?.isAutoCopyProductInfoEnabled === 'function'
+            ? window.SF.isAutoCopyProductInfoEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0'; } catch (e) { return true; } })();
+        const helpNeighOn = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
+            ? window.SF.isAutoHelpNeighborEquipEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; } })();
+        const mailboxOn = typeof window.SF?.isAutoMailboxEnabled === 'function'
+            ? window.SF.isAutoMailboxEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; } })();
         return [
             { id: 'spin_bulk', icon: '⚡', label: 'تدوير (للكميات)' },
             { id: 'donor_trees', icon: '🦖', label: 'تبديل أشجار مانحة بحفريات/ذهب' },
@@ -34902,7 +35987,13 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             { id: 'exclusive_cal', icon: '🏆', label: 'فتح التقويم الحصري' },
             { id: 'gas_to_pts', icon: '⛽', label: 'تبديل بنقاط تشغيل (بنزين الي نقاط)' },
             { id: 'transfer_fert', icon: '🎀', label: 'نقل سماد إلى المخزن أو الأرض' },
-            { id: 'weekly_refuel', icon: '🎁', label: 'التفويل الأسبوعي (×700)' }
+            { id: 'weekly_refuel', icon: '🎁', label: 'التفويل الأسبوعي (×700)' },
+            { id: 'mailbox_auto_run', icon: '📫', label: 'إرسال واستقبال صندوق البريد الآن' },
+            { id: 'pro_auto_mailbox', icon: mailboxOn ? '🟢' : '⚪', label: 'إرسال واستقبال تلقائي للبريد (JID 24)' },
+            { id: 'help_neighbors_equip_now', icon: '🛠️', label: 'مساعدة الجيران في إكمال المعدات (تنفيذ الآن)' },
+            { id: 'pro_auto_help_neighbors', icon: helpNeighOn ? '🟢' : '⚪', label: 'مساعدة الجيران تلقائياً عند الزيارة (JID 10)' },
+            { id: 'pro_auto_product_search', icon: autoProdOn ? '🟢' : '⚪', label: 'البحث الآلي عن المنتجات في المباني والمخازن' },
+            { id: 'pro_copy_product_info', icon: copyInfoOn ? '🟢' : '⚪', label: 'نسخ اسم المنتجات + بيانات المصدر ⓘ' }
         ];
     }
 
@@ -34921,6 +36012,65 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                 case 'gas_to_pts': return await this._toolGasToTimePoints();
                 case 'transfer_fert': return await this._toolTransferFertilizer();
                 case 'weekly_refuel': return await this._toolWeeklyRefuel();
+                case 'mailbox_auto_run': return await this._toolAutoMailboxNow();
+                case 'pro_auto_mailbox': {
+                    const cur = typeof window.SF?.isAutoMailboxEnabled === 'function'
+                        ? window.SF.isAutoMailboxEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoMailboxEnabled === 'function') {
+                        window.SF.setAutoMailboxEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_mailbox_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل الإرسال والاستقبال التلقائي للبريد (JID 24)' : '⚪ تم إيقاف التفريغ التلقائي للبريد (JID 24)', next ? 'success' : 'info');
+                    if (next) await this._runMailboxPass({ interactive: false });
+                    return;
+                }
+                case 'help_neighbors_equip_now': return await this._toolAutoHelpNeighborsEquip();
+                case 'pro_auto_help_neighbors': {
+                    const cur = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
+                        ? window.SF.isAutoHelpNeighborEquipEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoHelpNeighborEquipEnabled === 'function') {
+                        window.SF.setAutoHelpNeighborEquipEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_help_neighbors_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل مساعدة الجيران تلقائياً عند الزيارة (JID 10)' : '⚪ تم إيقاف مساعدة الجيران التلقائية عند الزيارة (JID 10)', next ? 'success' : 'info');
+                    return;
+                }
+                case 'pro_auto_product_search': {
+                    const cur = typeof window.SF?.isAutoProductSearchEnabled === 'function'
+                        ? window.SF.isAutoProductSearchEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_product_search_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoProductSearchEnabled === 'function') {
+                        window.SF.setAutoProductSearchEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_product_search_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل البحث الآلي عن المنتجات (JID 37)' : '⚪ تم إيقاف البحث الآلي عن المنتجات (JID 37)', next ? 'success' : 'info');
+                    return;
+                }
+                case 'pro_copy_product_info': {
+                    const cur = typeof window.SF?.isAutoCopyProductInfoEnabled === 'function'
+                        ? window.SF.isAutoCopyProductInfoEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoCopyProductInfoEnabled === 'function') {
+                        window.SF.setAutoCopyProductInfoEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_copy_product_info_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل نسخ اسم المنتجات وبيانات المصدر ⓘ (JID 38)' : '⚪ تم إيقاف نسخ اسم المنتجات وبيانات المصدر ⓘ (JID 38)', next ? 'success' : 'info');
+                    return;
+                }
                 default: this._toast('أداة غير معروفة', 'warning');
             }
         } catch (err) {
@@ -36246,10 +37396,307 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             this._toast('⚠️ لم يتم استلام أي هدايا (تحقق من الحد الأسبوعي)', 'warning');
         }
     }
+
+    // -------------------------------------------------------------------------
+    // 13. 🛠️ مساعدة الجيران في إكمال المعدات تلقائياً (pro_t_10 / JID 10)
+    // -------------------------------------------------------------------------
+
+    /** Computes missing giftable materials for an under-construction map object. */
+    _extractMissingGiftableMaterials(mapObj) {
+        const uw = this._uw;
+        if (!mapObj || !mapObj.under_construction) return [];
+        const cfg = this._getItemData(mapObj.id);
+        const rawMats = mapObj.currentMaterials || cfg?.materials || [];
+        if (!Array.isArray(rawMats) || !rawMats.length) return [];
+
+        const obtained = mapObj.obtained_materials || {};
+        const neighborGot = mapObj.neighbor_materials?.materials || {};
+        const missingList = [];
+
+        for (const mat of rawMats) {
+            const matId = Number(mat?.id || 0);
+            const reqQty = Number(mat?.qty || 0);
+            if (!matId || reqQty <= 0) continue;
+            const matCfg = uw.Config?.Store_GetItemData?.(matId);
+            if (!matCfg?.giftable) continue;
+            const have = Number(obtained[String(matId)] || 0) + Number(neighborGot[String(matId)] || 0);
+            const diff = reqQty - have;
+            if (diff > 0) missingList.push({ id: matId, qty: diff });
+        }
+        return missingList;
+    }
+
+    /** Sends missing giftable construction parts to a neighbor farm via HttpConst.FRIEND_SEND_MATERIAL. */
+    async _sendFriendMaterialsForFarmData(friendUid, friendName, farmData, sceneId = 0) {
+        const uw = this._uw;
+        const gf = this._gf;
+        const reqFn = uw.NetUtils?.netManager?.request
+            ? (cmd, p) => uw.NetUtils.netManager.request(cmd, p)
+            : (cmd, p) => uw.NetUtils.request(cmd, p);
+        const sendCmd = uw.HttpConst?.FRIEND_SEND_MATERIAL || 'Friend/SendMaterial';
+        const maxQuota = Number(uw.FriendsModel?.FREE_MATERIAL_QUOTA || 5);
+        const usedQuota = Number(farmData?.fertilizer?.friend?.free_material_quota_used ?? 0);
+        let quota = Math.max(maxQuota - usedQuota, 0);
+        if (quota <= 0) return { sent: 0, quotaExhausted: true };
+
+        const mapObjs = Object.values(farmData?.farm?.map || {});
+        if (!mapObjs.length) return { sent: 0, quotaExhausted: false };
+
+        const selfName = String(gf?.loginModel?.selfName || gf?.friendsController?.model?.self?.name || friendName || 'Neighbor');
+        let sent = 0;
+
+        for (const obj of mapObjs) {
+            if (quota <= 0) break;
+            const missing = this._extractMissingGiftableMaterials(obj);
+            if (!missing.length) continue;
+
+            const x = Number(obj.map_x ?? obj.grid_x ?? obj.x ?? 0);
+            const y = Number(obj.map_y ?? obj.grid_y ?? obj.y ?? 0);
+            const machineId = Number(obj.id);
+
+            for (const mat of missing) {
+                if (quota <= 0) break;
+                const count = Math.min(mat.qty, quota, 5);
+                for (let k = 0; k < count; k++) {
+                    if (quota <= 0) break;
+                    const resp = await reqFn(sendCmd, {
+                        machineId,
+                        x,
+                        y,
+                        cur_sceneid: sceneId,
+                        friend_id: String(friendUid),
+                        friendName: selfName,
+                        materialId: mat.id
+                    });
+                    const err = resp?.objects_to_update?.[0]?.error || resp?.error || (Array.isArray(resp) ? resp[0]?.error : null);
+                    if (err === 'quota used all') {
+                        return { sent, quotaExhausted: true };
+                    }
+                    if (err === 'machine moved') {
+                        break;
+                    }
+                    const matState = resp?.material || (Array.isArray(resp) ? resp[0]?.material : null);
+                    if (matState === 'no need') {
+                        break;
+                    }
+                    if (resp?.success || resp?.[0]?.success || resp?.objects_to_update?.[0]?.mid || !err) {
+                        sent++;
+                        quota--;
+                    }
+                }
+            }
+        }
+        return { sent, quotaExhausted: quota <= 0 };
+    }
+
+    /** Collects native neighbor list cleanly from GF.friendsController.model without background polling. */
+    _collectNativeNeighbors() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const fm = gf?.friendsModel || gf?.friendsController?.model;
+        if (!fm) return [];
+
+        const myUid = String(uw.App?.Platform?.snsID?.() || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid || '');
+        const sources = [
+            fm.allNeighbors,
+            fm._allUserList,
+            fm._userDict ? Object.values(fm._userDict) : null,
+            fm.backendFriendsData?.neighbors,
+            fm._backendFriendsData?.neighbors
+        ];
+        const map = new Map();
+        const favDict = fm.favorDict || {};
+
+        for (const list of sources) {
+            if (!Array.isArray(list)) continue;
+            for (const u of list) {
+                if (!u) continue;
+                const uid = String(u.uid || u.snsid || u.id || '');
+                if (!uid || uid === myUid || u.isNpc || uid === '10001' || uid === '10002' || map.has(uid)) continue;
+                map.set(uid, {
+                    uid,
+                    name: String(u.name || `جار #${uid}`),
+                    isFav: Boolean(favDict[uid])
+                });
+            }
+        }
+        return Array.from(map.values()).sort((a, b) => Number(b.isFav) - Number(a.isFav));
+    }
+
+    /** User-triggered batch flow: scans selected neighbors' farms via LOAD_FARM and sends missing giftable parts. */
+    async _toolAutoHelpNeighborsEquip() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const nm = uw.NetUtils?.netManager;
+        if (!gf || !nm?.loadUrl) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const neighbors = this._collectNativeNeighbors();
+        if (!neighbors.length) return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على جيران في القائمة!');
+
+        const limitChoice = await this._showListModal('🛠️ إكمال معدات الجيران تلقائياً', [
+            { add: 'txt', data: `تم العثور على ${neighbors.length} جار (المفضلة أولاً)\nيتم إرسال حتى 5 قطع مجانية لكل جار لديه مبانٍ تحت الإنشاء:` },
+            { add: Math.min(25, neighbors.length), ico: '⚡', data: `فحص أول ${Math.min(25, neighbors.length)} جار` },
+            { add: Math.min(100, neighbors.length), ico: '🏘️', data: `فحص أول ${Math.min(100, neighbors.length)} جار` },
+            { add: neighbors.length, ico: '🌍', data: `فحص جميع الجيران (${neighbors.length})` }
+        ]);
+        const targetCount = Number(limitChoice || 0);
+        if (targetCount <= 0) return;
+
+        const targets = neighbors.slice(0, targetCount);
+        const loadCmd = uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm';
+        const prog = this._createProgress('🛠️ مساعدة الجيران في المعدات', 'بدء الفحص...');
+        let totalSent = 0;
+        let helpedNeighbors = 0;
+
+        try {
+            for (let i = 0; i < targets.length && !prog.isCancelled(); i++) {
+                const n = targets[i];
+                prog.update(i + 1, targets.length, `${n.name} (أُرسل: ${totalSent})`);
+                this._scanningFriendUid = n.uid;
+                try {
+                    const resp = await nm.loadUrl(loadCmd, { id: n.uid, sceneid: 0, tofriendfarm: true });
+                    const data = resp?.data || resp;
+                    if (data?.farm?.map) {
+                        const r = await this._sendFriendMaterialsForFarmData(n.uid, n.name, data, 0);
+                        if (r.sent > 0) {
+                            totalSent += r.sent;
+                            helpedNeighbors++;
+                        }
+                    }
+                } catch (e) {}
+            }
+        } finally {
+            this._scanningFriendUid = null;
+            prog.close();
+        }
+
+        await this._showAlertModal(
+            '🛠️ مساعدة الجيران في المعدات',
+            totalSent > 0
+                ? `✅ تم إرسال ${totalSent} قطعة معدات بنجاح إلى ${helpedNeighbors} جار!`
+                : 'ℹ️ لم يتم العثور على مبانٍ تحت الإنشاء تحتاج قطعاً مجانية حالياً.'
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // 14. 📫 إرسال واستقبال تلقائي لصندوق البريد (pro_t_24 / JID 24)
+    // -------------------------------------------------------------------------
+
+    /** Executes one event-driven mailbox collect/send pass across InBox, Web Batch APIs, and System Email. */
+    async _runMailboxPass({ interactive = false, prog = null } = {}) {
+        if (this._mailboxBusy) return { collected: 0, sysClaimed: 0, ranAny: false };
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!gf || !gf.loginModel) return { collected: 0, sysClaimed: 0, ranAny: false };
+
+        this._mailboxBusy = true;
+        this._lastMailboxAutoTs = Date.now();
+        let beforeGifts = 0;
+        let sysClaimed = 0;
+        let ranAny = false;
+        const msgCntEl = document.getElementById('message_cnt');
+
+        try {
+            beforeGifts = Number(gf.giftBoxModel?.getGiftTotalNum?.() || 0);
+            if (msgCntEl) msgCntEl.textContent = '#';
+
+            // 1. HTML5 InBoxModel path (when client defines GF.inBoxModel)
+            if (gf.inBoxModel) {
+                ranAny = true;
+                for (let page = 0; page < 4 && !prog?.isCancelled?.(); page++) {
+                    prog?.update?.(page + 1, 6, 'جلب طلبات وهدايا صندوق البريد...');
+                    await Promise.allSettled([
+                        Promise.resolve(gf.inBoxModel.callServerSeeMoreAssists?.()),
+                        Promise.resolve(gf.inBoxModel.callServerSeeMoreWishes?.()),
+                        Promise.resolve(gf.inBoxModel.callServerSeeMoreGifts?.())
+                    ]);
+                    await this._sleep(300);
+                }
+                if (!prog?.isCancelled?.()) {
+                    prog?.update?.(5, 6, 'قبول وإرسال هدايا الجيران...');
+                    try { gf.inBoxModel.callServerAllAccept?.(); } catch (e) {}
+                    try { gf.inBoxModel.callServerSendDailyGift?.(); } catch (e) {}
+                    await this._sleep(400);
+                }
+            }
+
+            // 2. CenturyGames Web Portal Batch APIs (when hosted in web portal frame)
+            if (uw.VillageGiftsBatch) {
+                ranAny = true;
+                const webBatches = [
+                    ['قبول وإرسال هدايا القرية...', () => uw.VillageGiftsBatch?.acceptAndSendAll?.(true)],
+                    ['إرسال أمنيات الجيران...', () => uw.VillageWishesBatch?.sendAll?.(true)],
+                    ['إرسال دعوات المجتمع...', () => uw.CommunityInvitesBatch?.sendAll?.(true)],
+                    ['إرسال مساعدات القرية...', () => uw.VillageAssistsBatch?.sendAll?.(true)]
+                ];
+                for (let i = 0; i < webBatches.length && !prog?.isCancelled?.(); i++) {
+                    prog?.update?.(i + 1, webBatches.length, webBatches[i][0]);
+                    try { webBatches[i][1](); } catch (e) {}
+                    await this._sleep(interactive ? 450 : 250);
+                }
+            }
+
+            // 3. System Email letters (HttpConst.GAME_EMAIL)
+            const sysModel = gf.systemEmailController?.model || gf.systemEmailController?.systemEmailModel;
+            if (sysModel && !prog?.isCancelled?.()) {
+                let guard = 0;
+                while (guard++ < 50) {
+                    if (typeof sysModel.getMailCount === 'function' && sysModel.getMailCount() === 0) {
+                        if (Array.isArray(sysModel.totalMails) && sysModel.totalMails.length > 0) {
+                            sysModel.fetchPartMail?.();
+                        } else {
+                            break;
+                        }
+                    }
+                    const curMail = sysModel.getCurrentData?.();
+                    if (!curMail) break;
+                    ranAny = true;
+                    sysModel.callServerForClaim?.();
+                    sysClaimed++;
+                }
+            }
+
+            const afterGifts = Number(gf.giftBoxModel?.getGiftTotalNum?.() || beforeGifts);
+            const collected = Math.max(afterGifts - beforeGifts, 0);
+            if (msgCntEl) msgCntEl.textContent = '✔';
+            if (collected > 0 || sysClaimed > 0) {
+                const parts = [];
+                if (collected > 0) parts.push(`${collected} هدية`);
+                if (sysClaimed > 0) parts.push(`${sysClaimed} رسالة نظام`);
+                this._toast(`📫 تم تفريغ صندوق البريد (${parts.join(' • ')})`, 'success', 3400);
+            } else if (interactive) {
+                this._toast(ranAny ? '📫 تم فحص وتحديث صندوق البريد بنجاح' : 'ℹ️ لا توجد واجهة بريد معلّقة حالياً', 'info');
+            }
+            return { collected, sysClaimed, ranAny };
+        } finally {
+            this._mailboxBusy = false;
+        }
+    }
+
+    /** User-triggered single pass for mailbox collect & daily gift send (pro_t_24 / JID 24). */
+    async _toolAutoMailboxNow() {
+        const gf = this._gf;
+        if (!gf || !gf.loginModel) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const prog = this._createProgress('📫 صندوق البريد', 'جاري تفريغ وإرسال الهدايا...');
+        let res = { collected: 0, sysClaimed: 0, ranAny: false };
+        try {
+            res = await this._runMailboxPass({ interactive: true, prog });
+        } finally {
+            prog.close();
+        }
+        if (res.collected > 0 || res.sysClaimed > 0) {
+            await this._showAlertModal(
+                '📫 صندوق البريد',
+                `✅ تم بنجاح:\n• الهدايا المضافة لصندوق الهدايا: ${res.collected}\n• رسائل النظام المستلمة: ${res.sysClaimed}`
+            );
+        }
+    }
 };
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
+
 
 // --- File: src/features/QuestRequestsBreakdownModule.js ---
 // --- File: features/QuestRequestsBreakdownModule.js ---
@@ -40368,6 +41815,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
 SF.modules.register(new SF.QuestRequestsBreakdownModule());
 
+
 // --- File: src/features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
@@ -40525,6 +41973,9 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
 
+
+
+
 // --- File: src/features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
@@ -40631,6 +42082,9 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
+
+
+
 
 // --- File: src/features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
@@ -40833,6 +42287,9 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
+
+
 
 // --- File: src/features/UnionMissionUnlockModule.js ---
 // --- File: features/UnionMissionUnlockModule.js ---
@@ -41156,6 +42613,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
+
 
 // --- File: src/features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
@@ -41502,6 +42960,9 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
+
+
+
 // --- File: src/99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -41732,3 +43193,8 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
+
+
+
+
+
