@@ -11,7 +11,6 @@ _sf_target_win.SF = SF;
 
 
 
-
 // --- File: src/core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -160,7 +159,6 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
-
 // --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -192,7 +190,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
 
 
 
@@ -237,7 +234,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
 
 
 
@@ -315,11 +311,6 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
-
-
-
-
-
 
 // --- File: src/network/NetworkInterceptor.js ---
 // --- File: network/NetworkInterceptor.js ---
@@ -633,7 +624,6 @@ SF.netMonitor.install();
 
 
 
-
 // --- File: src/network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -672,7 +662,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
 
 
 
@@ -1306,7 +1295,6 @@ SF.Styles = `
 
 
 
-
 // --- File: src/ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
@@ -1499,7 +1487,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
 
 
 
@@ -2166,7 +2153,6 @@ SF.UIManager = class UIManager {
 
 
 
-
 // --- File: src/config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2211,7 +2197,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
 
 
 
@@ -3515,7 +3500,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-
 // --- File: src/features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4238,7 +4222,6 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
-
 
 // --- File: src/features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
@@ -5393,7 +5376,6 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
-
 // --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6078,7 +6060,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
 
 
 
@@ -8527,7 +8508,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -8952,7 +8932,6 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
-
 // --- File: src/features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -8974,7 +8953,6 @@ if (window.SF && window.SF.modules) {
         console.error("[SupremeFarm] SkyAdventure Engine Error:", err107);
     }
 })();
-
 
 
 
@@ -9252,7 +9230,6 @@ SF.BattlePassModule = class BattlePassModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.BattlePassModule());
 }
-
 
 
 
@@ -9686,7 +9663,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -9811,7 +9787,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
 
 
 
@@ -10078,7 +10053,6 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
-
 
 // --- File: src/features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
@@ -11389,7 +11363,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
-
 
 // --- File: src/features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -16379,7 +16352,6 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
-
 // --- File: src/features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
@@ -16654,7 +16626,6 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
-
 
 // --- File: src/features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
@@ -18384,7 +18355,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
-
 // --- File: src/features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -18399,7 +18369,6 @@ SF.modules.register(new SF.GroupedHousesModule());
     console.log('%c[SupremeFarm] 🏝️ تم دمج بوت الدمج الآلي لخريطة أيسلندا (Travel Island Merge Bot) من سكريبت ميجا بنجاح!', 'color:#0284c7;font-weight:bold;font-size:13px;');
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
-
 
 
 // --- File: src/features/InactiveNeighborsManagerModule.js ---
@@ -19160,7 +19129,6 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
-
 // --- File: src/features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
@@ -19453,7 +19421,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
 
 
 
@@ -20634,7 +20601,6 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
-
 // --- File: src/features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
@@ -21637,7 +21603,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
 // --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -21686,7 +21651,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
-
 
 
 // --- File: src/features/MarketOrdersTruckModule.js ---
@@ -22368,11 +22332,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     } catch(e) {}
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
-
-
-
-
-
 
 // --- File: src/features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -23898,7 +23857,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-
 // --- File: src/features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
@@ -24434,7 +24392,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
 // --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -24842,7 +24799,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
 
 
 
@@ -30878,7 +30834,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-
 // --- File: src/features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -32325,57 +32280,58 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-btn-stop { background:#dc2626; }
             .sf-ps-footer { display:flex; gap:8px; }
             .sf-ps-empty { text-align:center; color:#94a3b8; padding:28px 10px; font-size:13px; }
-            #sf-ps-modal { position:fixed; inset:0; z-index:2200000; background:rgba(10,14,22,0.82); display:flex; align-items:center; justify-content:center; direction:rtl; font-family:Tahoma,Arial,sans-serif; }
-            .sf-ps-mbox { position:relative; width:94%; max-width:580px; max-height:92vh; display:flex; flex-direction:column; background:#0f172a; border:1px solid #334155; border-radius:12px; overflow:hidden; color:#f8fafc; }
-            .sf-ps-mhead { background:#1e293b; padding:11px 14px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #334155; flex-shrink:0; }
-            .sf-ps-mclose { background:#334155; color:#fca5a5; border:none; border-radius:6px; width:26px; height:24px; font-weight:700; cursor:pointer; }
-            .sf-ps-mbody { padding:12px 14px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; }
-            .sf-ps-mlbl { display:block; font-size:12px; font-weight:700; color:#cbd5e1; margin-bottom:4px; }
+            #sf-ps-modal { position:fixed; inset:0; z-index:2200000; background:transparent; pointer-events:none; display:flex; align-items:center; justify-content:center; direction:rtl; font-family:Tahoma,Arial,sans-serif; }
+            .sf-ps-mbox { pointer-events:auto; position:relative; width:95%; max-width:650px; max-height:92vh; display:flex; flex-direction:column; background:#0b1220; border:2px solid #38bdf8; border-radius:14px; overflow:hidden; color:#f8fafc; box-shadow:0 8px 28px rgba(2,6,23,0.48); }
+            .sf-ps-mhead { background:#132038; padding:11px 16px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #334155; flex-shrink:0; cursor:move; user-select:none; }
+            .sf-ps-mclose { background:#1e293b; color:#fca5a5; border:1px solid #7f1d1d; border-radius:7px; width:30px; height:28px; font-size:14px; font-weight:700; cursor:pointer; }
+            .sf-ps-mclose:hover { background:#991b1b; color:#fff; }
+            .sf-ps-mbody { padding:14px 16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+            .sf-ps-mlbl { display:block; font-size:12.5px; font-weight:700; color:#e2e8f0; margin-bottom:5px; }
             .sf-ps-msel { width:100%; padding:8px; border-radius:8px; border:1px solid #475569; background:#1e293b; color:#fff; font-size:13px; font-weight:700; }
-            .sf-ps-ptoolbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px; }
-            .sf-ps-psearch { flex:1; min-width:140px; box-sizing:border-box; padding:6px 9px; border-radius:7px; border:1px solid #334155; background:#0f172a; color:#f8fafc; font-size:12px; }
-            .sf-ps-pfilters { display:flex; gap:4px; background:#0f172a; padding:3px; border-radius:7px; border:1px solid #334155; flex-shrink:0; }
-            .sf-ps-pfilter { padding:4px 8px; border:none; border-radius:5px; background:transparent; color:#94a3b8; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; }
+            .sf-ps-ptoolbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:7px; }
+            .sf-ps-psearch { flex:1; min-width:150px; box-sizing:border-box; padding:7px 10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#f8fafc; font-size:12.5px; }
+            .sf-ps-pfilters { display:flex; gap:4px; background:#0f172a; padding:3px; border-radius:8px; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-pfilter { padding:5px 9px; border:none; border-radius:6px; background:transparent; color:#94a3b8; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap; }
             .sf-ps-pfilter.active { background:#2563eb; color:#fff; }
-            .sf-ps-plist { max-height:272px; overflow-y:auto; display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); grid-auto-rows:1fr; align-items:stretch; gap:7px; margin-bottom:7px; padding:2px; }
-            @media (max-width:460px) { .sf-ps-plist { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
-            .sf-ps-pempty { grid-column:1 / -1; text-align:center; color:#94a3b8; font-size:11.5px; padding:12px 6px; background:#0f172a; border:1px dashed #334155; border-radius:7px; }
-            .sf-ps-pitem { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:5px; width:100%; height:100%; text-align:center; padding:8px 6px; border-radius:9px; border:1px solid #2b3852; background:#172033; color:#f8fafc; cursor:pointer; box-sizing:border-box; min-width:0; }
-            .sf-ps-pitem.active { border-color:#3b82f6; background:#172554; }
-            .sf-ps-pimg { width:38px; height:38px; border-radius:8px; object-fit:contain; background:#0f172a; border:1px solid #334155; flex-shrink:0; }
-            .sf-ps-pname { font-size:11.5px; font-weight:700; color:#f8fafc; line-height:1.3; height:30px; min-height:30px; max-height:30px; width:100%; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; text-overflow:ellipsis; word-break:break-word; }
-            .sf-ps-pbadges { display:flex; flex-direction:column; align-items:stretch; justify-content:flex-end; gap:2.5px; width:100%; margin-top:auto; }
-            .sf-ps-pico { font-size:9px; line-height:1; flex-shrink:0; }
-            .sf-ps-pready { display:flex; align-items:center; justify-content:center; gap:2px; width:100%; box-sizing:border-box; font-size:10px; line-height:1.2; font-weight:700; padding:1.5px 4px; border-radius:4px; border:1px solid #991b1b; background:#3b1219; color:#f87171; white-space:nowrap; text-align:center; }
-            .sf-ps-pready.ok { color:#34d399; border-color:#047857; background:#063729; }
-            .sf-ps-pstock { display:flex; align-items:center; justify-content:center; gap:2px; width:100%; box-sizing:border-box; font-size:10px; line-height:1.2; font-weight:700; color:#38bdf8; background:#0c2d48; border:1px solid #0369a1; border-radius:4px; padding:1.5px 4px; white-space:nowrap; text-align:center; }
-            .sf-ps-mmat { font-size:11.5px; color:#cbd5e1; background:#162033; border:1px solid #334155; border-right:3px solid #3b82f6; border-radius:8px; padding:8px 9px; display:flex; flex-direction:column; gap:6px; }
-            .sf-ps-mmat-head { font-size:11.5px; font-weight:700; color:#e2e8f0; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
-            .sf-ps-mmat-barn { font-size:11px; font-weight:700; color:#38bdf8; background:#0c2d48; border:1px solid #0369a1; border-radius:5px; padding:2px 7px; white-space:nowrap; }
-            .sf-ps-maxbar { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#0f172a; border:1px solid #1e3a8a; border-radius:7px; padding:6px 9px; }
-            .sf-ps-maxtxt { font-size:11.5px; font-weight:700; color:#e2e8f0; }
+            .sf-ps-plist { max-height:228px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; margin-bottom:8px; padding:5px; background:#090f1b; border:1px solid #1e293b; border-radius:10px; }
+            .sf-ps-pempty { text-align:center; color:#94a3b8; font-size:12px; padding:14px 8px; background:#0f172a; border:1px dashed #334155; border-radius:8px; }
+            .sf-ps-pitem { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; text-align:right; padding:8px 10px; border-radius:9px; border:1px solid #26344d; background:#141e33; color:#f8fafc; cursor:pointer; box-sizing:border-box; min-width:0; }
+            .sf-ps-pitem:hover:not(.locked) { border-color:#60a5fa; background:#1a2845; }
+            .sf-ps-pitem.active { border-color:#38bdf8; background:#172b4d; }
+            .sf-ps-pitem.locked { opacity:0.55; cursor:not-allowed; border-color:#475569; }
+            .sf-ps-pimg { width:36px; height:36px; border-radius:8px; object-fit:contain; background:#0b1220; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-pname { flex:1; min-width:0; font-size:13px; font-weight:700; color:#f8fafc; line-height:1.35; white-space:normal; overflow:visible; text-overflow:unset; word-break:break-word; text-align:right; }
+            .sf-ps-pbadges { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-shrink:0; flex-wrap:wrap; }
+            .sf-ps-pico { font-size:10px; line-height:1; flex-shrink:0; }
+            .sf-ps-pready { display:inline-flex; align-items:center; justify-content:center; gap:4px; box-sizing:border-box; font-size:11px; line-height:1.2; font-weight:700; padding:3px 8px; border-radius:6px; border:1px solid #b91c1c; background:#3b1219; color:#fca5a5; white-space:nowrap; }
+            .sf-ps-pready.ok { color:#6ee7b7; border-color:#059669; background:#063729; }
+            .sf-ps-pready.lock { color:#cbd5e1; border-color:#475569; background:#1e293b; }
+            .sf-ps-pstock { display:inline-flex; align-items:center; justify-content:center; gap:4px; box-sizing:border-box; font-size:11px; line-height:1.2; font-weight:700; color:#7dd3fc; background:#0c2d48; border:1px solid #0284c7; border-radius:6px; padding:3px 8px; white-space:nowrap; }
+            .sf-ps-mmat { font-size:12px; color:#cbd5e1; background:#121c30; border:1px solid #334155; border-right:3px solid #38bdf8; border-radius:10px; padding:9px 11px; display:flex; flex-direction:column; gap:7px; }
+            .sf-ps-mmat-head { font-size:12px; font-weight:700; color:#f1f5f9; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+            .sf-ps-mmat-barn { font-size:11.5px; font-weight:700; color:#7dd3fc; background:#0c2d48; border:1px solid #0284c7; border-radius:6px; padding:2px 8px; white-space:nowrap; }
+            .sf-ps-maxbar { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#0b1220; border:1px solid #1e3a8a; border-radius:8px; padding:6px 10px; }
+            .sf-ps-maxtxt { font-size:12px; font-weight:700; color:#e2e8f0; }
             .sf-ps-maxnum { color:#34d399; }
             .sf-ps-maxnum.zero { color:#f87171; }
-            .sf-ps-maxbtn { padding:4px 9px; border-radius:6px; border:1px solid #3b82f6; background:#1d4ed8; color:#fff; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; }
-            .sf-ps-maxbtn:disabled { background:#334155; border-color:#475569; color:#94a3b8; cursor:not-allowed; }
-            .sf-ps-mat-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); grid-auto-rows:1fr; align-items:stretch; gap:6px; }
+            .sf-ps-mat-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); grid-auto-rows:1fr; align-items:stretch; gap:7px; }
             .sf-ps-mat-grid.cols-2 { grid-template-columns:repeat(2, minmax(0, 1fr)); }
             .sf-ps-mat-grid.cols-1 { grid-template-columns:minmax(0, 1fr); }
-            @media (max-width:500px) { .sf-ps-mat-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } .sf-ps-mat-grid.cols-1 { grid-template-columns:minmax(0, 1fr); } }
-            .sf-ps-mat-card { display:flex; flex-direction:column; justify-content:space-between; gap:5px; background:#0f172a; border:1px solid #1e293b; border-radius:7px; padding:6px 7px; min-width:0; box-sizing:border-box; }
-            .sf-ps-mat-card.deficit { border-color:#991b1b; background:#231218; }
-            .sf-ps-mat-top { display:flex; align-items:center; gap:5px; min-width:0; width:100%; }
-            .sf-ps-mat-img { width:26px; height:26px; border-radius:5px; object-fit:contain; background:#1e293b; border:1px solid #334155; flex-shrink:0; }
-            .sf-ps-mat-txt { flex:1; min-width:0; font-size:11.5px; font-weight:700; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-            .sf-ps-mat-info-btn { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; min-width:20px; padding:0; border-radius:50%; border:1.5px solid #93c5fd; background:#2563eb; color:#fff; font-size:12px; font-weight:800; font-style:italic; font-family:Georgia,serif; cursor:pointer; flex-shrink:0; line-height:1; }
+            @media (max-width:520px) { .sf-ps-mat-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } .sf-ps-mat-grid.cols-1 { grid-template-columns:minmax(0, 1fr); } }
+            .sf-ps-mat-card { display:flex; flex-direction:column; justify-content:space-between; gap:6px; background:#0b1220; border:1px solid #24324a; border-radius:8px; padding:7px 8px; min-width:0; box-sizing:border-box; }
+            .sf-ps-mat-card.deficit { border-color:#b91c1c; background:#241118; }
+            .sf-ps-mat-top { display:flex; align-items:center; gap:6px; min-width:0; width:100%; }
+            .sf-ps-mat-img { width:28px; height:28px; border-radius:6px; object-fit:contain; background:#162033; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-mat-txt { flex:1; min-width:0; font-size:12px; font-weight:700; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .sf-ps-mat-info-btn { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; min-width:22px; padding:0; border-radius:50%; border:1.5px solid #93c5fd; background:#2563eb; color:#fff; font-size:12px; font-weight:800; font-style:italic; font-family:Georgia,serif; cursor:pointer; flex-shrink:0; line-height:1; }
             .sf-ps-mat-info-btn:hover { background:#1d4ed8; border-color:#dbeafe; }
             .sf-ps-mat-stats { display:flex; align-items:center; gap:4px; flex-wrap:wrap; width:100%; margin-top:auto; }
-            .sf-ps-mat-pill { font-size:10px; font-weight:700; padding:1.5px 5px; border-radius:4px; white-space:nowrap; }
-            .sf-ps-mat-pill.barn { color:#38bdf8; background:#0c2d48; border:1px solid #0369a1; }
-            .sf-ps-mat-pill.req { color:#fbbf24; background:#3b2606; border:1px solid #b45309; }
-            .sf-ps-mat-badge { font-size:10px; font-weight:700; padding:1.5px 5px; border-radius:4px; border:1px solid #334155; background:#1e293b; white-space:nowrap; }
-            .sf-ps-mat-badge.ok { color:#34d399; border-color:#047857; background:#063729; }
-            .sf-ps-mat-badge.err { color:#f87171; border-color:#991b1b; background:#3b1219; }
+            .sf-ps-mat-pill { font-size:10.5px; font-weight:700; padding:2px 6px; border-radius:5px; white-space:nowrap; }
+            .sf-ps-mat-pill.barn { color:#7dd3fc; background:#0c2d48; border:1px solid #0284c7; }
+            .sf-ps-mat-pill.req { color:#fde68a; background:#3b2606; border:1px solid #d97706; }
+            .sf-ps-mat-badge { font-size:10.5px; font-weight:700; padding:2px 6px; border-radius:5px; border:1px solid #334155; background:#1e293b; white-space:nowrap; }
+            .sf-ps-mat-badge.ok { color:#6ee7b7; border-color:#059669; background:#063729; }
+            .sf-ps-mat-badge.err { color:#fca5a5; border-color:#b91c1c; background:#3b1219; }
             .sf-ps-srcpop { position:absolute; z-index:40; width:244px; max-width:calc(100% - 16px); background:#0b1220; border:1px solid #38bdf8; border-radius:9px; padding:7px; display:flex; flex-direction:column; gap:5px; box-sizing:border-box; }
             .sf-ps-srcpop-head { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; font-weight:700; color:#38bdf8; border-bottom:1px solid #1e293b; padding-bottom:4px; }
             .sf-ps-srcpop-x { border:none; background:#1e293b; color:#fca5a5; border-radius:4px; width:20px; height:18px; font-size:10px; font-weight:700; cursor:pointer; padding:0; }
@@ -32388,42 +32344,67 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-srcpop-tag.shop { color:#38bdf8; background:#0c2d48; border-color:#0369a1; }
             .sf-ps-srcpop-tag.gift { color:#fbbf24; background:#3b2606; border-color:#b45309; }
             .sf-ps-srcpop-tag.craft { color:#c4b5fd; background:#2e1065; border-color:#6d28d9; }
-            .sf-ps-qrow { display:flex; gap:7px; align-items:stretch; }
-            .sf-ps-mqty { flex:1; min-width:0; box-sizing:border-box; padding:8px; border-radius:8px; border:1px solid #3b82f6; background:#1e293b; color:#fff; font-size:15px; font-weight:700; text-align:center; }
-            .sf-ps-madd { padding:0 12px; border:1px solid #3b82f6; border-radius:8px; background:#1d4ed8; color:#fff; font-weight:700; font-size:12px; cursor:pointer; white-space:nowrap; }
-            .sf-ps-qchips { display:flex; gap:6px; justify-content:center; margin-top:7px; flex-wrap:wrap; }
-            .sf-ps-qchip { padding:5px 10px; border-radius:6px; border:1px solid #475569; background:#1e293b; color:#e2e8f0; font-weight:700; font-size:12px; cursor:pointer; }
-            .sf-ps-qwrap { background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 10px; display:none; flex-direction:column; gap:6px; }
-            .sf-ps-qwrap.open { display:flex; }
-            .sf-ps-qlist { max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
-            .sf-ps-qitem { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; border-radius:6px; background:#0f172a; border:1px solid #1e293b; font-size:11.5px; }
-            .sf-ps-qitem-l { display:flex; align-items:center; gap:6px; min-width:0; flex:1; }
-            .sf-ps-qord { color:#93c5fd; font-weight:700; flex-shrink:0; min-width:18px; }
-            .sf-ps-qimg { width:22px; height:22px; border-radius:4px; object-fit:contain; background:#1e293b; border:1px solid #334155; flex-shrink:0; }
-            .sf-ps-qname { color:#f8fafc; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-            .sf-ps-qitem-r { display:flex; align-items:center; gap:4px; flex-shrink:0; }
-            .sf-ps-qcnt { color:#4ade80; font-weight:700; font-size:11px; margin-left:3px; }
-            .sf-ps-qedit-inp { width:52px; padding:2px 4px; border-radius:4px; border:1px solid #3b82f6; background:#1e293b; color:#fff; font-size:11px; font-weight:700; text-align:center; }
-            .sf-ps-qbtn { border:1px solid #334155; border-radius:4px; background:#1e293b; color:#cbd5e1; width:24px; height:22px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; }
+            .sf-ps-qsec { background:#121c30; border:1px solid #334155; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+            .sf-ps-qhead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+            .sf-ps-qvalpill { font-size:12px; font-weight:800; color:#7dd3fc; background:#0c2d48; border:1px solid #0284c7; border-radius:6px; padding:2px 9px; white-space:nowrap; }
+            .sf-ps-slider-wrap { display:flex; align-items:center; gap:8px; }
+            .sf-ps-slider-lim { font-size:11px; font-weight:700; color:#94a3b8; min-width:24px; text-align:center; }
+            .sf-ps-slider { flex:1; min-width:0; accent-color:#38bdf8; height:6px; cursor:pointer; }
+            .sf-ps-qrow { display:flex; gap:6px; align-items:stretch; flex-wrap:wrap; }
+            .sf-ps-qstep { padding:7px 11px; border:1px solid #475569; border-radius:8px; background:#1e293b; color:#f1f5f9; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; }
+            .sf-ps-qstep:hover { background:#334155; border-color:#60a5fa; }
+            .sf-ps-mqty { width:78px; min-width:64px; box-sizing:border-box; padding:7px 6px; border-radius:8px; border:1.5px solid #38bdf8; background:#0b1220; color:#fff; font-size:15px; font-weight:800; text-align:center; }
+            .sf-ps-maxbtn { flex:1; min-width:130px; padding:7px 10px; border-radius:8px; border:1px solid #3b82f6; background:#1d4ed8; color:#fff; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap; }
+            .sf-ps-maxbtn:hover:not(:disabled) { background:#2563eb; }
+            .sf-ps-maxbtn:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
+            .sf-ps-infbtn { padding:7px 12px; border-radius:8px; border:1px solid #7c3aed; background:#4c1d95; color:#ede9fe; font-size:13px; font-weight:800; cursor:pointer; white-space:nowrap; }
+            .sf-ps-infbtn:hover { background:#5b21b6; }
+            .sf-ps-madd { width:100%; padding:10px 14px; border:1px solid #60a5fa; border-radius:9px; background:#1d4ed8; color:#fff; font-weight:800; font-size:13.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; }
+            .sf-ps-madd:hover { background:#2563eb; }
+            .sf-ps-qwrap { background:#121c30; border:1.5px solid #334155; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+            .sf-ps-qwrap-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+            .sf-ps-qclear { padding:4px 10px; border-radius:6px; border:1px solid #7f1d1d; background:#3b1219; color:#fca5a5; font-size:11.5px; font-weight:700; cursor:pointer; }
+            .sf-ps-qclear:hover { background:#7f1d1d; color:#fff; }
+            .sf-ps-qlist { min-height:76px; max-height:210px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; }
+            .sf-ps-qempty { text-align:center; color:#94a3b8; font-size:12px; padding:18px 10px; background:#0b1220; border:1px dashed #334155; border-radius:8px; }
+            .sf-ps-qitem { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:8px; background:#0b1220; border:1px solid #24324a; font-size:12.5px; }
+            .sf-ps-qitem-l { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
+            .sf-ps-qord { color:#7dd3fc; font-weight:800; flex-shrink:0; min-width:20px; }
+            .sf-ps-qimg { width:28px; height:28px; border-radius:6px; object-fit:contain; background:#162033; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-qname { color:#f8fafc; font-weight:700; white-space:normal; word-break:break-word; }
+            .sf-ps-qitem-r { display:flex; align-items:center; gap:5px; flex-shrink:0; }
+            .sf-ps-qcnt { color:#4ade80; font-weight:800; font-size:12px; margin-left:4px; background:#063729; border:1px solid #047857; padding:2px 7px; border-radius:5px; }
+            .sf-ps-qedit-inp { width:62px; padding:4px 6px; border-radius:6px; border:1.5px solid #38bdf8; background:#162033; color:#fff; font-size:12.5px; font-weight:800; text-align:center; }
+            .sf-ps-qbtn { border:1px solid #475569; border-radius:6px; background:#1e293b; color:#e2e8f0; min-width:34px; height:30px; font-size:13px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0 7px; }
+            .sf-ps-qbtn:hover:not(:disabled) { border-color:#60a5fa; background:#334155; }
             .sf-ps-qbtn:disabled { opacity:0.35; cursor:not-allowed; }
             .sf-ps-qbtn.ok { background:#16a34a; border-color:#22c55e; color:#fff; }
-            .sf-ps-qbtn.del { color:#fca5a5; border-color:#7f1d1d; }
-            .sf-ps-mrun { padding:10px; border:none; border-radius:8px; background:#16a34a; color:#fff; font-weight:700; font-size:13.5px; cursor:pointer; }
-            .sf-ps-mrun:disabled { background:#334155; color:#94a3b8; cursor:not-allowed; }
-            .sf-ps-scope { background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
+            .sf-ps-qbtn.del { color:#fca5a5; border-color:#991b1b; background:#3b1219; }
+            .sf-ps-qbtn.del:hover { background:#991b1b; color:#fff; }
+            .sf-ps-mactions { display:flex; gap:8px; align-items:stretch; flex-wrap:wrap; }
+            .sf-ps-mrun { flex:2; min-width:160px; min-height:42px; padding:10px 14px; border:1px solid #22c55e; border-radius:9px; background:#16a34a; color:#fff; font-weight:800; font-size:14px; cursor:pointer; }
+            .sf-ps-mrun:hover:not(:disabled) { background:#15803d; }
+            .sf-ps-mrun:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
+            .sf-ps-mpause { flex:1; min-width:110px; min-height:42px; padding:10px 12px; border:1px solid #fbbf24; border-radius:9px; background:#b45309; color:#fff; font-weight:800; font-size:13px; cursor:pointer; }
+            .sf-ps-mpause:hover:not(:disabled) { background:#d97706; }
+            .sf-ps-mpause:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
+            .sf-ps-mstop { flex:1; min-width:110px; min-height:42px; padding:10px 12px; border:1px solid #f87171; border-radius:9px; background:#b91c1c; color:#fff; font-weight:800; font-size:13px; cursor:pointer; }
+            .sf-ps-mstop:hover:not(:disabled) { background:#dc2626; }
+            .sf-ps-mstop:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
+            .sf-ps-scope { background:#121c30; border:1px solid #334155; border-radius:10px; padding:9px 11px; display:flex; flex-direction:column; gap:6px; }
             .sf-ps-scope-opts { display:flex; flex-direction:column; gap:5px; }
             .sf-ps-sopt { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; color:#e2e8f0; cursor:pointer; }
-            .sf-ps-sopt input { accent-color:#3b82f6; cursor:pointer; }
+            .sf-ps-sopt input { accent-color:#38bdf8; cursor:pointer; }
             .sf-ps-slist-wrap { display:none; flex-direction:column; gap:5px; margin-top:3px; border-top:1px solid #334155; padding-top:6px; }
             .sf-ps-slist-wrap.open { display:flex; }
             .sf-ps-sactions { display:flex; gap:6px; justify-content:flex-end; }
-            .sf-ps-sact { padding:2px 8px; border-radius:5px; border:1px solid #475569; background:#0f172a; color:#93c5fd; font-size:11px; font-weight:700; cursor:pointer; }
+            .sf-ps-sact { padding:3px 9px; border-radius:5px; border:1px solid #475569; background:#0f172a; color:#93c5fd; font-size:11px; font-weight:700; cursor:pointer; }
             .sf-ps-slist { max-height:132px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
-            .sf-ps-sitem { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 7px; border-radius:6px; background:#0f172a; border:1px solid #1e293b; font-size:11.5px; cursor:pointer; }
+            .sf-ps-sitem { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 7px; border-radius:6px; background:#0b1220; border:1px solid #1e293b; font-size:11.5px; cursor:pointer; }
             .sf-ps-sitem-l { display:flex; align-items:center; gap:6px; color:#f8fafc; font-weight:700; }
             .sf-ps-sbadge { font-size:10.5px; color:#94a3b8; }
             .sf-ps-sbadge.on { color:#4ade80; }
-            #sf-ps-toast { position:fixed; bottom:74px; left:50%; transform:translateX(-50%); z-index:2200001; background:#0f172a; color:#f8fafc; border:1px solid #38bdf8; border-radius:16px; padding:7px 16px; font-size:12.5px; font-weight:700; pointer-events:none; display:none; }
+            #sf-ps-toast { position:fixed; bottom:74px; left:50%; transform:translateX(-50%); z-index:2200001; background:#0b1220; color:#f8fafc; border:1.5px solid #38bdf8; border-radius:16px; padding:7px 16px; font-size:12.5px; font-weight:700; pointer-events:none; display:none; }
         `;
         (document.head || document.documentElement).appendChild(style);
     }
@@ -32832,7 +32813,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                 try {
                                     mo.start_time = srvSt;
                                     mo._collTime = 0;
-                                    if (!Array.isArray(mo.products)) mo.products = srvProd;
+                                    if (Array.isArray(mo.products)) {
+                                        if (srvProd <= 0) mo.products.length = 0;
+                                        else if (mo.products.length > srvProd) mo.products.length = srvProd;
+                                    } else {
+                                        mo.products = srvProd;
+                                    }
                                     if (!Array.isArray(mo.raw_materials)) mo.raw_materials = srvRaw;
                                     mo.stopTimer?.();
                                     if (srvSt > 0) mo.startTimer?.();
@@ -33046,6 +33032,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const out = [];
 
         const isPoll = !isMachine && Boolean(uw.PollinizerManager?.instance?.isPollAnimal?.(mo));
+        const isMultiAnimal = !isMachine && Boolean(mo.isMulti ?? cfg.is_multi);
+        const maxAnimals = Number(mo.max_animals ?? cfg.max_animals ?? 1);
+        const curAnimals = Number(mo.animals ?? mo.serverData?.animals ?? 1);
 
         for (let i = 0; i < prodList.length; i++) {
             const pEntry = prodList[i];
@@ -33072,11 +33061,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const mId = Number(rawEntry?.id ?? rawEntry ?? mo.raw_material_id ?? mo.raw_material ?? 0);
                 if (mId > 0) reqMats.push({ id: mId, qty: Number(rawEntry?.qty || 1) });
             }
+            const locked = isMultiAnimal && maxAnimals > 1 && i >= curAnimals;
             out.push({
                 index: i,
                 productId: prodId,
                 reqMats,
                 isPoll,
+                locked,
                 name: this._getItemName(prodId)
             });
         }
@@ -33276,18 +33267,55 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const box = document.createElement('div');
         box.className = 'sf-ps-mbox';
 
+        const onEscKey = (ev) => {
+            if (ev.key === 'Escape') removeModal();
+        };
+        const removeModal = () => {
+            document.removeEventListener('keydown', onEscKey);
+            modal.remove();
+        };
+        document.addEventListener('keydown', onEscKey);
+
         const head = document.createElement('div');
         head.className = 'sf-ps-mhead';
         const titleEl = document.createElement('strong');
-        titleEl.style.fontSize = '13.5px';
+        titleEl.style.fontSize = '14px';
         titleEl.textContent = `${isMachine ? '⚙️' : '🐄'} ${item.name}${tag} (${item.x},${item.y})`;
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = 'sf-ps-mclose';
         closeBtn.textContent = '✕';
-        closeBtn.onclick = () => modal.remove();
+        closeBtn.onclick = removeModal;
         head.appendChild(titleEl);
         head.appendChild(closeBtn);
+
+        // Single-start drag on header so the user can move the panel freely over the clear farm
+        head.addEventListener('mousedown', (ev) => {
+            if (ev.button !== 0 || ev.target.closest('button')) return;
+            const rect = box.getBoundingClientRect();
+            const startX = ev.clientX;
+            const startY = ev.clientY;
+            const initLeft = rect.left;
+            const initTop = rect.top;
+            const boxW = box.offsetWidth;
+            let moved = false;
+            const onMove = (mEv) => {
+                const dx = mEv.clientX - startX;
+                const dy = mEv.clientY - startY;
+                if (!moved && Math.abs(dx) <= 4 && Math.abs(dy) <= 4) return;
+                moved = true;
+                box.style.position = 'fixed';
+                box.style.margin = '0';
+                box.style.left = `${Math.max(0, Math.min(window.innerWidth - boxW, initLeft + dx))}px`;
+                box.style.top = `${Math.max(0, Math.min(window.innerHeight - 44, initTop + dy))}px`;
+            };
+            const onUp = () => {
+                window.removeEventListener('mousemove', onMove);
+                window.removeEventListener('mouseup', onUp);
+            };
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+        });
 
         const body = document.createElement('div');
         body.className = 'sf-ps-mbody';
@@ -33295,6 +33323,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         let selectedProdIdx = curSel;
         let matBox = null;
         let matCardRefs = [];
+        let currentMaxCraftable = null;
         const existingSched = this.schedules[item.key];
         const draftQueue = (existingSched && Array.isArray(existingSched.queue) && existingSched.queue.length > 0)
             ? existingSched.queue.map(q => ({
@@ -33305,28 +33334,66 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             : [];
 
         const qWrap = document.createElement('div');
+        qWrap.className = 'sf-ps-qsec';
+
+        const qHead = document.createElement('div');
+        qHead.className = 'sf-ps-qhead';
         const qLbl = document.createElement('label');
         qLbl.className = 'sf-ps-mlbl';
-        qLbl.textContent = 'العدد المطلوب (0 = مستمر ∞):';
+        qLbl.style.marginBottom = '0';
+        qLbl.textContent = 'اختيار العدد المطلوب (0 = مستمر ∞):';
+        const qValPill = document.createElement('span');
+        qValPill.className = 'sf-ps-qvalpill';
+        qHead.appendChild(qLbl);
+        qHead.appendChild(qValPill);
+
+        const sliderWrap = document.createElement('div');
+        sliderWrap.className = 'sf-ps-slider-wrap';
+        const sliderMinEl = document.createElement('span');
+        sliderMinEl.className = 'sf-ps-slider-lim';
+        sliderMinEl.textContent = '0';
+        const qSlider = document.createElement('input');
+        qSlider.type = 'range';
+        qSlider.min = '0';
+        qSlider.max = '100';
+        qSlider.className = 'sf-ps-slider';
+        const sliderMaxEl = document.createElement('span');
+        sliderMaxEl.className = 'sf-ps-slider-lim';
+        sliderMaxEl.textContent = '100';
+        sliderWrap.appendChild(sliderMinEl);
+        sliderWrap.appendChild(qSlider);
+        sliderWrap.appendChild(sliderMaxEl);
+
         const qRow = document.createElement('div');
         qRow.className = 'sf-ps-qrow';
         const qInp = document.createElement('input');
         qInp.type = 'number';
         qInp.min = '0';
-        qInp.value = String(this.schedules[item.key]?.target || 5);
+        const initialQty = existingSched ? (Number(existingSched.target) || 0) : 5;
+        qInp.value = String(initialQty);
         qInp.className = 'sf-ps-mqty';
+
+        const maxQtyBtn = document.createElement('button');
+        maxQtyBtn.type = 'button';
+        maxQtyBtn.className = 'sf-ps-maxbtn';
+        maxQtyBtn.textContent = '⚡ الحد الأقصى المتاح';
+
+        const infQtyBtn = document.createElement('button');
+        infQtyBtn.type = 'button';
+        infQtyBtn.className = 'sf-ps-infbtn';
+        infQtyBtn.title = 'تشغيل مستمر بلا حدود';
+        infQtyBtn.textContent = '∞ مستمر';
 
         const addQueueBtn = document.createElement('button');
         addQueueBtn.type = 'button';
         addQueueBtn.className = 'sf-ps-madd';
-        addQueueBtn.textContent = '➕ إضافة للقائمة';
-
-        qRow.appendChild(qInp);
-        qRow.appendChild(addQueueBtn);
+        addQueueBtn.textContent = '➕ إضافة لقائمة الجدولة';
 
         const updateMatDeficits = () => {
-            if (matCardRefs.length === 0) return;
             const rawTarget = Math.max(0, parseInt(qInp.value, 10) || 0);
+            const valLabel = rawTarget === 0 ? 'مستمر ∞' : `${rawTarget.toLocaleString('en-US')}×`;
+            if (qValPill.textContent !== valLabel) qValPill.textContent = valLabel;
+            if (matCardRefs.length === 0) return;
             const mult = rawTarget > 0 ? rawTarget : 1;
             const reqLabel = rawTarget > 0 ? 'المطلوب' : 'للدورة (∞)';
             for (const ref of matCardRefs) {
@@ -33352,6 +33419,70 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         };
 
+        const setQtyValue = (nextVal) => {
+            const safeVal = Math.max(0, parseInt(nextVal, 10) || 0);
+            qInp.value = String(safeVal);
+            const curMax = Math.max(1, Number(qSlider.max) || 50);
+            if (safeVal > curMax) {
+                qSlider.max = String(safeVal);
+                sliderMaxEl.textContent = safeVal.toLocaleString('en-US');
+            }
+            qSlider.value = String(safeVal);
+            updateMatDeficits();
+        };
+
+        const syncQtyControlsForProduct = (maxCraftable) => {
+            currentMaxCraftable = maxCraftable;
+            const curVal = Math.max(0, parseInt(qInp.value, 10) || 0);
+            const baseMax = maxCraftable === null
+                ? 100
+                : (maxCraftable > 0 ? maxCraftable : 50);
+            const sMax = Math.max(baseMax, curVal, 1);
+            qSlider.max = String(sMax);
+            qSlider.value = String(curVal);
+            sliderMaxEl.textContent = sMax.toLocaleString('en-US');
+
+            if (maxCraftable === null) {
+                maxQtyBtn.disabled = false;
+                maxQtyBtn.textContent = '⚡ الحد الأقصى المتاح (∞)';
+            } else {
+                maxQtyBtn.disabled = maxCraftable <= 0;
+                maxQtyBtn.textContent = `⚡ الحد الأقصى المتاح (${maxCraftable.toLocaleString('en-US')})`;
+            }
+            updateMatDeficits();
+        };
+
+        const mkStepBtn = (delta) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sf-ps-qstep';
+            btn.textContent = delta > 0 ? `+${delta}` : String(delta);
+            btn.onclick = () => {
+                const cur = Math.max(0, parseInt(qInp.value, 10) || 0);
+                setQtyValue(cur + delta);
+            };
+            return btn;
+        };
+
+        qRow.appendChild(mkStepBtn(-10));
+        qRow.appendChild(mkStepBtn(-1));
+        qRow.appendChild(qInp);
+        qRow.appendChild(mkStepBtn(1));
+        qRow.appendChild(mkStepBtn(10));
+        qRow.appendChild(maxQtyBtn);
+        qRow.appendChild(infQtyBtn);
+
+        maxQtyBtn.onclick = () => {
+            if (currentMaxCraftable === null) setQtyValue(0);
+            else if (currentMaxCraftable > 0) setQtyValue(currentMaxCraftable);
+        };
+        infQtyBtn.onclick = () => setQtyValue(0);
+        qSlider.addEventListener('input', () => {
+            qInp.value = qSlider.value;
+            updateMatDeficits();
+        });
+        qInp.addEventListener('input', () => setQtyValue(qInp.value));
+
         const renderMatInfo = (prod) => {
             if (!matBox) return;
             box.querySelector('.sf-ps-srcpop')?.remove();
@@ -33359,6 +33490,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             matCardRefs = [];
             if (!prod) {
                 matBox.style.display = 'none';
+                syncQtyControlsForProduct(null);
                 return;
             }
             matBox.style.display = '';
@@ -33368,10 +33500,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const headRow = document.createElement('div');
             headRow.className = 'sf-ps-mmat-head';
             const headTitle = document.createElement('span');
-            headTitle.textContent = `📦 مخزون المنتج (${prod.name})`;
+            headTitle.textContent = `📦 المواد المطلوبة / المتاح للتصنيع (${prod.name})`;
             const headBarn = document.createElement('span');
             headBarn.className = 'sf-ps-mmat-barn';
-            headBarn.textContent = `الحظيرة: ${prodInv.barn.toLocaleString('en-US')}`;
+            headBarn.textContent = `مخزون المنتج بالحظيرة: ${prodInv.barn.toLocaleString('en-US')}`;
             headRow.appendChild(headTitle);
             headRow.appendChild(headBarn);
             frag.appendChild(headRow);
@@ -33381,7 +33513,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             maxBar.className = 'sf-ps-maxbar';
             const maxTxt = document.createElement('span');
             maxTxt.className = 'sf-ps-maxtxt';
-            const readyPrefix = isMachine ? 'متاح للتصنيع الآن: ' : 'متاح للتشغيل الآن: ';
+            const readyPrefix = isMachine ? 'المتاح للتصنيع الآن: ' : 'المتاح للتشغيل الآن: ';
             if (maxCraftable === null) {
                 maxTxt.textContent = `${readyPrefix}غير محدود`;
             } else {
@@ -33392,21 +33524,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 maxTxt.appendChild(numStrong);
             }
             maxBar.appendChild(maxTxt);
-
-            if (maxCraftable !== null) {
-                const maxBtn = document.createElement('button');
-                maxBtn.type = 'button';
-                maxBtn.className = 'sf-ps-maxbtn';
-                maxBtn.disabled = maxCraftable <= 0;
-                maxBtn.textContent = `⚡ الحد الأقصى (${maxCraftable.toLocaleString('en-US')})`;
-                maxBtn.onclick = () => {
-                    if (maxCraftable <= 0) return;
-                    qInp.value = String(maxCraftable);
-                    updateMatDeficits();
-                };
-                maxBar.appendChild(maxBtn);
-            }
             frag.appendChild(maxBar);
+
+            syncQtyControlsForProduct(maxCraftable);
 
             if (!prod.reqMats || prod.reqMats.length === 0) {
                 const emptyMat = document.createElement('div');
@@ -33501,7 +33621,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const pLbl = document.createElement('label');
             pLbl.className = 'sf-ps-mlbl';
             pLbl.textContent = item.products.length > 1
-                ? `اختر المنتج (${item.products.length}):`
+                ? (isMachine ? `اختر المنتج للتصنيع (${item.products.length}):` : `اختر المنتج للتشغيل (${item.products.length}):`)
                 : (isMachine ? 'منتج الآلة:' : 'منتج الحيوان:');
             pWrap.appendChild(pLbl);
 
@@ -33578,15 +33698,19 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
             const pFrag = document.createDocumentFragment();
 
-            if (!item.products.some(x => x.index === selectedProdIdx)) {
-                selectedProdIdx = item.products[0].index;
+            const unlockedFirst = item.products.find(x => !x.locked) || item.products[0];
+            const curChoice = item.products.find(x => x.index === selectedProdIdx);
+            if (!curChoice || curChoice.locked) {
+                selectedProdIdx = unlockedFirst.index;
             }
 
             for (const p of item.products) {
                 const pBtn = document.createElement('button');
                 pBtn.type = 'button';
-                const isActive = p.index === selectedProdIdx;
-                pBtn.className = `sf-ps-pitem${isActive ? ' active' : ''}`;
+                const isLocked = Boolean(p.locked);
+                const isActive = !isLocked && p.index === selectedProdIdx;
+                pBtn.className = `sf-ps-pitem${isActive ? ' active' : ''}${isLocked ? ' locked' : ''}`;
+                pBtn.disabled = isLocked;
                 if (isActive) activeBtn = pBtn;
 
                 const img = document.createElement('img');
@@ -33611,23 +33735,28 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 stockIco.className = 'sf-ps-pico';
                 stockIco.textContent = '📦';
                 stockEl.appendChild(stockIco);
-                stockEl.appendChild(document.createTextNode(stock.toLocaleString('en-US')));
+                stockEl.appendChild(document.createTextNode(`الحظيرة: ${stock.toLocaleString('en-US')}`));
                 stockEl.title = `المخزون في الحظيرة: ${stock.toLocaleString('en-US')}`;
                 badges.appendChild(stockEl);
 
                 const readyEl = document.createElement('span');
-                const canCraft = maxC === null || maxC > 0;
-                readyEl.className = `sf-ps-pready${canCraft ? ' ok' : ''}`;
-                const readyIco = document.createElement('span');
-                readyIco.className = 'sf-ps-pico';
-                readyIco.textContent = '⚡';
-                readyEl.appendChild(readyIco);
-                readyEl.appendChild(document.createTextNode(maxC === null ? '∞' : maxC.toLocaleString('en-US')));
-                readyEl.title = maxC === null
-                    ? (isMachine ? 'متاح للتصنيع الآن: غير محدود' : 'متاح للتشغيل الآن: غير محدود')
-                    : (maxC > 0
-                        ? `${isMachine ? 'متاح للتصنيع الآن' : 'متاح للتشغيل الآن'}: ${maxC.toLocaleString('en-US')}`
-                        : (isMachine ? 'غير متاح للتصنيع (0)' : 'غير متاح للتشغيل (0)'));
+                if (isLocked) {
+                    readyEl.className = 'sf-ps-pready lock';
+                    readyEl.textContent = '🔒 يتطلب ترقية الموئل';
+                } else {
+                    const canCraft = maxC === null || maxC > 0;
+                    readyEl.className = `sf-ps-pready${canCraft ? ' ok' : ''}`;
+                    const readyIco = document.createElement('span');
+                    readyIco.className = 'sf-ps-pico';
+                    readyIco.textContent = '⚡';
+                    readyEl.appendChild(readyIco);
+                    readyEl.appendChild(document.createTextNode(`المتاح: ${maxC === null ? '∞' : maxC.toLocaleString('en-US')}`));
+                    readyEl.title = maxC === null
+                        ? (isMachine ? 'متاح للتصنيع الآن: غير محدود' : 'متاح للتشغيل الآن: غير محدود')
+                        : (maxC > 0
+                            ? `${isMachine ? 'متاح للتصنيع الآن' : 'متاح للتشغيل الآن'}: ${maxC.toLocaleString('en-US')}`
+                            : (isMachine ? 'غير متاح للتصنيع (0)' : 'غير متاح للتشغيل (0)'));
+                }
                 badges.appendChild(readyEl);
 
                 pBtn.appendChild(img);
@@ -33635,6 +33764,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 pBtn.appendChild(badges);
 
                 pBtn.onclick = () => {
+                    if (isLocked) return;
                     selectedProdIdx = p.index;
                     if (activeBtn && activeBtn !== pBtn) activeBtn.classList.remove('active');
                     pBtn.classList.add('active');
@@ -33653,7 +33783,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             pWrap.appendChild(matBox);
             body.appendChild(pWrap);
 
-            const curProdObj = item.products.find(x => x.index === selectedProdIdx) || item.products[0];
+            const curProdObj = item.products.find(x => x.index === selectedProdIdx && !x.locked) || unlockedFirst;
             if (!activeBtn && prodRows[0]) {
                 activeBtn = prodRows[0].btn;
                 activeBtn.classList.add('active');
@@ -33662,45 +33792,54 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (activeBtn) {
                 try { activeBtn.scrollIntoView({ block: 'nearest' }); } catch (e) {}
             }
+        } else {
+            syncQtyControlsForProduct(null);
         }
 
-        qInp.addEventListener('input', updateMatDeficits);
-
-        const chips = document.createElement('div');
-        chips.className = 'sf-ps-qchips';
-        [1, 5, 10, 20, 50, 0].forEach(n => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'sf-ps-qchip';
-            btn.textContent = n === 0 ? '∞' : String(n);
-            btn.onclick = () => {
-                qInp.value = String(n);
-                updateMatDeficits();
-            };
-            chips.appendChild(btn);
-        });
-        qWrap.appendChild(qLbl);
+        qWrap.appendChild(qHead);
+        qWrap.appendChild(sliderWrap);
         qWrap.appendChild(qRow);
-        qWrap.appendChild(chips);
+        qWrap.appendChild(addQueueBtn);
         body.appendChild(qWrap);
 
         const queueWrap = document.createElement('div');
         queueWrap.className = 'sf-ps-qwrap';
+        const queueHead = document.createElement('div');
+        queueHead.className = 'sf-ps-qwrap-head';
         const queueLbl = document.createElement('label');
         queueLbl.className = 'sf-ps-mlbl';
         queueLbl.style.marginBottom = '0';
+        const queueClearBtn = document.createElement('button');
+        queueClearBtn.type = 'button';
+        queueClearBtn.className = 'sf-ps-qclear';
+        queueClearBtn.textContent = '🗑️ مسح القائمة';
+        queueHead.appendChild(queueLbl);
+        queueHead.appendChild(queueClearBtn);
         const queueListEl = document.createElement('div');
         queueListEl.className = 'sf-ps-qlist';
-        queueWrap.appendChild(queueLbl);
+        queueWrap.appendChild(queueHead);
         queueWrap.appendChild(queueListEl);
         body.appendChild(queueWrap);
 
         let scopeMode = 'single';
         let editingIdx = -1;
         const customChecks = new Map();
+        const actionsBar = document.createElement('div');
+        actionsBar.className = 'sf-ps-mactions';
         const runBtn = document.createElement('button');
         runBtn.type = 'button';
         runBtn.className = 'sf-ps-mrun';
+        const pauseBtn = document.createElement('button');
+        pauseBtn.type = 'button';
+        pauseBtn.className = 'sf-ps-mpause';
+        pauseBtn.textContent = '⏸ إيقاف مؤقت';
+        const stopFinalBtn = document.createElement('button');
+        stopFinalBtn.type = 'button';
+        stopFinalBtn.className = 'sf-ps-mstop';
+        stopFinalBtn.textContent = '⏹ إيقاف نهائي';
+        actionsBar.appendChild(runBtn);
+        actionsBar.appendChild(pauseBtn);
+        actionsBar.appendChild(stopFinalBtn);
 
         const getSelectedKeys = () => {
             if (scopeMode === 'single') return [item.key];
@@ -33714,33 +33853,42 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const syncRunBtnState = () => {
             const qCount = draftQueue.length;
-            const isSingleRunning = Boolean(scopeMode === 'single' && this.schedules[item.key]?.running);
+            const liveSched = this.schedules[item.key];
+            const isSingleRunning = Boolean(scopeMode === 'single' && liveSched?.running);
+            const isSinglePaused = Boolean(scopeMode === 'single' && liveSched && !liveSched.running && Array.isArray(liveSched.queue) && liveSched.queue.length > 0);
+            const targetKeys = getSelectedKeys();
+            const anyTargetRunning = targetKeys.some(k => Boolean(this.schedules[k]?.running));
+            const anyTargetHasData = qCount > 0 || targetKeys.some(k => Boolean(this.schedules[k]));
+
+            pauseBtn.disabled = !anyTargetRunning;
+            stopFinalBtn.disabled = !anyTargetHasData;
+
             if (siblings.length <= 1) {
                 runBtn.disabled = false;
                 runBtn.textContent = qCount > 0
-                    ? (isSingleRunning ? `💾 تحديث القائمة (${qCount})` : `▶ تشغيل القائمة (${qCount})`)
-                    : '▶ تشغيل';
+                    ? (isSingleRunning ? `💾 تحديث القائمة (${qCount})` : (isSinglePaused ? `▶ استئناف القائمة (${qCount})` : `▶ بدء تشغيل القائمة (${qCount})`))
+                    : '▶ بدء التشغيل';
                 return;
             }
             if (scopeMode === 'single') {
                 runBtn.disabled = false;
                 runBtn.textContent = qCount > 0
-                    ? (isSingleRunning ? `💾 تحديث القائمة (#${item.typeIndex} • ${qCount})` : `▶ تشغيل القائمة (#${item.typeIndex} • ${qCount})`)
-                    : `▶ تشغيل (#${item.typeIndex})`;
+                    ? (isSingleRunning ? `💾 تحديث القائمة (#${item.typeIndex} • ${qCount})` : (isSinglePaused ? `▶ استئناف القائمة (#${item.typeIndex} • ${qCount})` : `▶ بدء تشغيل القائمة (#${item.typeIndex} • ${qCount})`))
+                    : `▶ بدء التشغيل (#${item.typeIndex})`;
             } else if (scopeMode === 'all') {
                 runBtn.disabled = false;
                 runBtn.textContent = qCount > 0
-                    ? `▶ تشغيل القائمة للكل (${siblings.length} × ${qCount})`
-                    : `▶ تشغيل الكل (${siblings.length})`;
+                    ? `▶ بدء القائمة للكل (${siblings.length} × ${qCount})`
+                    : `▶ بدء تشغيل الكل (${siblings.length})`;
             } else {
-                const count = getSelectedKeys().length;
+                const count = targetKeys.length;
                 runBtn.disabled = count === 0;
                 if (count === 0) {
                     runBtn.textContent = 'اختر نسخة واحدة على الأقل';
                 } else {
                     runBtn.textContent = qCount > 0
-                        ? `▶ تشغيل القائمة للمحدد (${count} × ${qCount})`
-                        : `▶ تشغيل المحدد (${count})`;
+                        ? `▶ بدء القائمة للمحدد (${count} × ${qCount})`
+                        : `▶ بدء تشغيل المحدد (${count})`;
                 }
             }
         };
@@ -33750,7 +33898,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (!liveSched?.running || scopeMode !== 'single') return;
             const norm = this._normalizeQueue(draftQueue);
             if (norm.length === 0) {
-                this._stopOne(item.key);
+                this._stopOne(item.key, true);
                 return;
             }
             const head = norm[0];
@@ -33768,13 +33916,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const renderQueueList = () => {
             queueListEl.textContent = '';
-            queueWrap.classList.toggle('open', draftQueue.length > 0);
+            queueLbl.textContent = `📋 قائمة الجدولة / المهام المجدولة (${draftQueue.length}):`;
+            queueClearBtn.style.display = draftQueue.length > 0 ? '' : 'none';
             if (draftQueue.length === 0) {
                 editingIdx = -1;
+                const emptyQ = document.createElement('div');
+                emptyQ.className = 'sf-ps-qempty';
+                emptyQ.textContent = 'لا توجد مهام مضافة للقائمة بعد — اختر المنتج والعدد ثم اضغط (➕ إضافة لقائمة الجدولة)';
+                queueListEl.appendChild(emptyQ);
                 syncRunBtnState();
                 return;
             }
-            queueLbl.textContent = `قائمة الجدولة المتسلسلة (${draftQueue.length}):`;
             const frag = document.createDocumentFragment();
             let focusEditInp = null;
 
@@ -33919,13 +34071,52 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             syncRunBtnState();
         };
 
+        queueClearBtn.onclick = () => {
+            draftQueue.length = 0;
+            editingIdx = -1;
+            syncRunningSingleQueue();
+            renderQueueList();
+        };
+
         addQueueBtn.onclick = () => {
             const qty = Math.max(0, parseInt(qInp.value, 10) || 0);
             const prodIdx = Math.max(0, Number(selectedProdIdx) || 0);
+            const chosenProd = item.products.find(p => p.index === prodIdx);
+            if (chosenProd?.locked) {
+                this._toast('🔒 هذا المنتج يتطلب ترقية الموئل أولاً');
+                return;
+            }
             draftQueue.push({ productIndex: prodIdx, target: qty, done: 0 });
             editingIdx = -1;
             syncRunningSingleQueue();
             renderQueueList();
+        };
+
+        pauseBtn.onclick = () => {
+            const targetKeys = getSelectedKeys();
+            let pausedAny = false;
+            for (const tKey of targetKeys) {
+                if (this.schedules[tKey]?.running) {
+                    this._stopOne(tKey, false);
+                    pausedAny = true;
+                }
+            }
+            if (pausedAny) {
+                syncRunBtnState();
+                this._toast(`⏸ تم إيقاف ${targetKeys.length > 1 ? `${targetKeys.length} نسخ` : item.name} مؤقتاً`);
+            }
+        };
+
+        stopFinalBtn.onclick = () => {
+            const targetKeys = getSelectedKeys();
+            draftQueue.length = 0;
+            editingIdx = -1;
+            for (const tKey of targetKeys) {
+                this._stopOne(tKey, true);
+            }
+            renderQueueList();
+            syncRunBtnState();
+            this._toast(`⏹ تم الإيقاف النهائي ومسح قائمة ${targetKeys.length > 1 ? `${targetKeys.length} نسخ` : item.name}`);
         };
 
         renderQueueList();
@@ -34050,7 +34241,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const useQueue = draftQueue.length > 0
                 ? draftQueue.map(q => ({ productIndex: q.productIndex, target: q.target, done: q.done || 0 }))
                 : [{ productIndex: prodIdx, target: qty, done: 0 }];
-            modal.remove();
+            removeModal();
 
             let startedCount = 0;
             for (const tKey of targetKeys) {
@@ -34079,12 +34270,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 this._toast(`✅ تشغيل ${startedCount || targetKeys.length} نسخة من ${item.name} (${qtyLbl})`);
             }
         };
-        body.appendChild(runBtn);
+        body.appendChild(actionsBar);
 
         box.appendChild(head);
         box.appendChild(body);
         modal.appendChild(box);
-        modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
         (document.body || document.documentElement).appendChild(modal);
         qInp.focus();
         qInp.select();
@@ -34137,7 +34327,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._enqueueDispatch(key);
     }
 
-    _stopOne(key) {
+    _stopOne(key, clearQueue = false) {
         const prevTimer = this._itemTimers.get(key);
         if (prevTimer) {
             clearTimeout(prevTimer);
@@ -34149,9 +34339,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             this._debounceTimers.delete(key);
         }
         if (this.schedules[key]) {
-            this.schedules[key].running = false;
-            this.schedules[key].error = null;
-            this.schedules[key].missingItemId = null;
+            if (clearQueue) {
+                delete this.schedules[key];
+            } else {
+                this.schedules[key].running = false;
+                this.schedules[key].error = null;
+                this.schedules[key].missingItemId = null;
+            }
         }
         this._pendingOps?.delete(key);
         this._pendingCollects?.delete(key);
@@ -34169,7 +34363,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const s = this.schedules[item.key];
             if (!s) continue;
             if (!s.running && (Number(s.target) >= 0 || (Array.isArray(s.queue) && s.queue.length > 0))) {
-                s.done = 0;
+                const hasPendingQueue = Array.isArray(s.queue) && s.queue.length > 0 && (Number(s.target) === 0 || Number(s.done || 0) < Number(s.target));
+                if (!hasPendingQueue) s.done = 0;
                 s.running = true;
                 s.error = null;
                 s.missingItemId = null;
@@ -34507,6 +34702,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 this._collectCooldown.set(key, Date.now() + 2500);
                 this._markPendingServerOp(key, 8000);
                 this._syncLiveServerCoords(mo, sched);
+                if (mo.isMulti && Array.isArray(mo.products) && mo.products.length > 0 && !mo.products[mo.products.length - 1]) {
+                    const fbPid = item.products?.find(p => p.index === sched.productIndex)?.productId || item.products?.[0]?.productId || 0;
+                    if (fbPid > 0) mo.products[mo.products.length - 1] = fbPid;
+                }
                 this._pendingCollects.set(key, (this._pendingCollects.get(key) || 0) + 1);
                 const gc = uw.GF?.gameController;
                 if (gc && typeof gc._collectMapObject === 'function') {
@@ -34588,13 +34787,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const uw = this._uw();
         if (this._isNetQueueBlocked(uw)) return;
         const sd = mo.serverData || {};
-        const targetIdx = Math.max(0, Number(sched.productIndex) || 0);
+        const matCount = typeof mo.getRawMaterialCount === 'function'
+            ? Number(mo.getRawMaterialCount()) || 1
+            : (Array.isArray(mo.raw_material?.[0]) ? mo.raw_material[0].length : 1);
+        const rawTargetIdx = Math.max(0, Number(sched.productIndex) || 0);
+        const targetIdx = (rawTargetIdx >= 0 && rawTargetIdx < matCount) ? rawTargetIdx : 0;
         const rawSel = mo.selected_raw_material ?? sd.selected_raw_material;
         const hasValidSel = rawSel !== undefined && rawSel !== null && rawSel !== '' && Number.isFinite(Number(rawSel));
         const isMulti = Boolean(mo.isMulti ?? mo.configData?.is_multi);
-        const hasSelectableMat = isMulti || (typeof mo.getRawMaterialCount === 'function'
-            ? mo.getRawMaterialCount() > 1
-            : (Array.isArray(mo.raw_material?.[0]) && mo.raw_material[0].length > 1));
+        const hasSelectableMat = isMulti || matCount > 1;
         this._syncLiveServerCoords(mo, sched);
 
         if (hasSelectableMat && (!hasValidSel || parseInt(rawSel, 10) !== targetIdx)) {
@@ -34687,7 +34888,21 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._syncLiveServerCoords(mo, sched);
 
         if (isMulti) {
-            const targetProd = Math.max(0, Number(sched.productIndex) || 0);
+            if (!Array.isArray(mo.selected_product_queue)) mo.selected_product_queue = [];
+            if (!Array.isArray(mo.raw_materials)) mo.raw_materials = [[]];
+            if (!Array.isArray(mo.products)) mo.products = [];
+            const prodListLen = Array.isArray(mo.productList) ? mo.productList.length : (Array.isArray(mo.configData?.product) ? mo.configData.product.length : 1);
+            const rawTargetProd = Math.max(0, Number(sched.productIndex) || 0);
+            const targetProd = rawTargetProd < prodListLen ? rawTargetProd : 0;
+            const maxAnimals = Number(mo.max_animals ?? mo.configData?.max_animals ?? 1);
+            const curAnimals = Number(mo.animals ?? sd.animals ?? 1);
+            if (maxAnimals > 1 && targetProd >= curAnimals) {
+                this._flushNetSafe(uw);
+                sched.error = 'يتطلب ترقية الموئل لهذا المنتج';
+                this._syncBadgeForKey(key);
+                this._updateRowDom(key);
+                return;
+            }
             const rawProd = mo.selected_product ?? sd.selected_product;
             const hasValidProd = rawProd !== undefined && rawProd !== null && rawProd !== '' && Number.isFinite(Number(rawProd));
             if (!hasValidProd || parseInt(rawProd, 10) !== targetProd) {
@@ -34929,7 +35144,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
     }
 
     _formatStatus(sched) {
-        if (!sched || !sched.running) return '⚪ متوقف';
+        if (!sched || !sched.running) {
+            if (sched && Array.isArray(sched.queue) && sched.queue.length > 0) {
+                return `⏸ متوقف مؤقتاً (📋 ${sched.queue.length})`;
+            }
+            return '⚪ متوقف';
+        }
         if (sched.error) return `⚠️ ${sched.error}`;
         const done = Number(sched.done) || 0;
         const target = Number(sched.target) || 0;
@@ -35197,7 +35417,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 };
 
 SF.modules.register(new SF.ProductionSchedulerModule());
-
 
 // --- File: src/features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
@@ -38300,7 +38519,6 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
-
 
 // --- File: src/features/QuestRequestsBreakdownModule.js ---
 // --- File: features/QuestRequestsBreakdownModule.js ---
@@ -42419,7 +42637,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
 SF.modules.register(new SF.QuestRequestsBreakdownModule());
 
-
 // --- File: src/features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
@@ -42579,7 +42796,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: src/features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
@@ -42686,7 +42902,6 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
-
 
 
 
@@ -42891,7 +43106,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
 
 
 
@@ -43217,7 +43431,6 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
-
 
 // --- File: src/features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
@@ -43564,9 +43777,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
-
-
-
 // --- File: src/99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -43797,7 +44007,6 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
-
 
 
 
