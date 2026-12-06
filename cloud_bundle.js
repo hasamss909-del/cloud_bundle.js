@@ -16304,6 +16304,10 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
         super('grand_spin_auto', 'التدوير التلقائي', '🎡');
         this.skipMenuTab = true;
         this._hooksBound = false;
+        this._modelHooksBound = false;
+        window.SF = window.SF || {};
+        window.SF.grandSpinAuto = this;
+        try { this._uw().SF = this._uw().SF || window.SF; this._uw().SF.grandSpinAuto = this; } catch (e) {}
         this._bindLifecycle();
     }
 
@@ -16341,6 +16345,46 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
         const tokens = Number(lm.getGiftsNumById?.(gm.tokenId) || 0);
         if (cost <= 0 || tokens < cost) return { ok: false, reason: 'tokens', gm, cost, tokens };
         return { ok: true, gm, cost, tokens };
+    }
+
+    getWheelSnapshot(uw = this._uw()) {
+        const gm = uw?.GF?.grandSpinModel;
+        const lm = uw?.GF?.loginModel;
+        if (!gm?.data) return null;
+        const curLv = Number(gm.data.lv || 1);
+        const maxLv = Number(gm.getMaxLv?.() || 1);
+        const hitPositions = Array.isArray(gm.data.hit) ? gm.data.hit.map(Number) : [];
+        const currentSlots = Array.isArray(gm.getWheelReward?.()) ? gm.getWheelReward() : [];
+        const totalSlots = currentSlots.length || 8;
+        const nextLv = curLv < maxLv ? curLv + 1 : maxLv;
+        const groupCfg = gm.wheelCfg?.[gm.data.group] || {};
+        const nextWheelSlots = Array.isArray(groupCfg[nextLv]) ? groupCfg[nextLv] : [];
+        return {
+            curLv,
+            maxLv,
+            nextLv,
+            isResetAtMax: curLv >= maxLv,
+            hitPositions,
+            remainingSlots: Math.max(0, totalSlots - hitPositions.length),
+            totalSlots,
+            cost: Number(gm.getCurrentCost?.() || 0),
+            tokens: Number(lm?.getGiftsNumById?.(gm.tokenId) || 0),
+            tokenId: Number(gm.tokenId || 0),
+            voucherId: Number(gm.voucherId || 0),
+            isUnlock: Boolean(gm.isUnlock?.()),
+            done: Number(gm.data.done || 0),
+            nextWheelSlots
+        };
+    }
+
+    _emitWheelUpdate(uw = this._uw()) {
+        try {
+            const snap = this.getWheelSnapshot(uw);
+            if (!snap) return;
+            if (SF.bus && typeof SF.bus.emit === 'function') {
+                SF.bus.emit('grandspin:updated', snap);
+            }
+        } catch (e) {}
     }
 
     _ensureToggleButton(view) {
@@ -16468,6 +16512,22 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
         const self = this;
         const vp = ViewCls.prototype;
 
+        if (ModelCls?.prototype && !ModelCls.prototype.__sfGrandSpinModelHooked) {
+            ModelCls.prototype.__sfGrandSpinModelHooked = true;
+            const mp = ModelCls.prototype;
+            ['initData', 'updateData', 'applySpinData'].forEach((fnName) => {
+                const origFn = mp[fnName];
+                if (typeof origFn === 'function') {
+                    mp[fnName] = function() {
+                        const res = origFn.apply(this, arguments);
+                        self._emitWheelUpdate(uw);
+                        return res;
+                    };
+                }
+            });
+            this._modelHooksBound = true;
+        }
+
         if (!vp.__sfGrandSpinAutoHooked) {
             vp.__sfGrandSpinAutoHooked = true;
 
@@ -16477,6 +16537,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
                     const res = origOpen.apply(this, arguments);
                     this.__sfAutoSpinActive = false;
                     self._ensureToggleButton(this);
+                    self._emitWheelUpdate(uw);
                     return res;
                 };
             }
@@ -16510,6 +16571,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
             if (typeof origFlowComplete === 'function') {
                 vp.onSpinFlowComplete = function() {
                     const res = origFlowComplete.apply(this, arguments);
+                    self._emitWheelUpdate(uw);
                     if (this.__sfAutoSpinActive) {
                         const isOpen = Boolean(this.stage && this.visible !== false && (!this.isShow || this.isShow()));
                         const check = self._canAutoSpin(uw);
@@ -41194,6 +41256,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             decoratearea: { all: false, hidden: new Set(), slots: new Set() },
             decoratemascot: { all: false, hidden: new Set(), slots: new Set() }
         };
+        this._wheelPoolExpanded = false;
+        this._wheelPoolCat = 'all';
+        this._wheelPoolLimit = 20;
+        this._lwPoolCache = null;
 
         // DOM references
         this._ctxBtn = null;
@@ -42205,6 +42271,105 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     grid-template-columns: minmax(0, 1fr) !important;
                 }
             }
+            #sf-quest-drawer .sf-qd-wheel-notice {
+                display: block !important;
+                background: #172033 !important;
+                border: 1.5px solid rgba(251, 191, 36, 0.55) !important;
+                border-inline-start: 4px solid #f59e0b !important;
+                border-radius: 10px !important;
+                padding: 10px 12px !important;
+                margin-bottom: 8px !important;
+                color: #f1f5f9 !important;
+            }
+            #sf-quest-drawer .sf-qd-wheel-notice-head {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 8px !important;
+                flex-wrap: wrap !important;
+                margin-bottom: 6px !important;
+            }
+            #sf-quest-drawer .sf-qd-wheel-notice-title {
+                font-size: 13px !important;
+                font-weight: 800 !important;
+                color: #fde68a !important;
+            }
+            #sf-quest-drawer .sf-qd-wheel-notice-text {
+                font-size: 11.5px !important;
+                line-height: 1.5 !important;
+                color: #cbd5e1 !important;
+                margin-bottom: 8px !important;
+            }
+            #sf-quest-drawer .sf-qd-wheel-rules {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 6px !important;
+                margin-bottom: 8px !important;
+            }
+            #sf-quest-drawer .sf-qd-wheel-rule-box {
+                background: #0f172a !important;
+                border: 1px solid rgba(148, 163, 184, 0.25) !important;
+                border-radius: 8px !important;
+                padding: 6px 8px !important;
+                font-size: 11px !important;
+                line-height: 1.4 !important;
+                color: #e2e8f0 !important;
+            }
+            #sf-quest-drawer .sf-qd-wheel-rule-box b {
+                color: #7dd3fc !important;
+            }
+            #sf-quest-drawer .sf-qd-pool-bar {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 8px !important;
+                flex-wrap: wrap !important;
+                margin-top: 6px !important;
+            }
+            #sf-quest-drawer .sf-qd-pool-tabs {
+                display: flex !important;
+                align-items: center !important;
+                gap: 6px !important;
+                flex-wrap: wrap !important;
+                margin: 8px 0 !important;
+            }
+            #sf-quest-drawer .sf-qd-pool-tab {
+                background: #0f172a !important;
+                color: #cbd5e1 !important;
+                border: 1px solid #475569 !important;
+                border-radius: 999px !important;
+                padding: 3px 10px !important;
+                font-size: 11px !important;
+                font-weight: 700 !important;
+                cursor: pointer !important;
+            }
+            #sf-quest-drawer .sf-qd-pool-tab.active {
+                background: #0284c7 !important;
+                border-color: #7dd3fc !important;
+                color: #fff !important;
+            }
+            #sf-quest-drawer .sf-qd-pool-toggle,
+            #sf-quest-drawer .sf-qd-pool-more {
+                background: #0f766e !important;
+                color: #fffbeb !important;
+                border: 1px solid rgba(94, 234, 212, 0.65) !important;
+                border-radius: 8px !important;
+                padding: 5px 11px !important;
+                font-size: 11.5px !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+            }
+            #sf-quest-drawer .sf-qd-pool-more {
+                display: block !important;
+                width: 100% !important;
+                margin-top: 8px !important;
+                text-align: center !important;
+            }
+            @media (max-width: 640px) {
+                #sf-quest-drawer .sf-qd-wheel-rules {
+                    grid-template-columns: minmax(0, 1fr) !important;
+                }
+            }
         `;
         (document.head || document.documentElement).appendChild(style);
     }
@@ -42261,6 +42426,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             bus.on('unionmission:unlocked', () => {
                 this._scheduleActiveRefresh();
             });
+            bus.on('grandspin:updated', onServerEvent);
         }
     }
 
@@ -42398,6 +42564,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             ['WinBigRCView', 'updateView'],
             ['LuckyWheelView', 'open'],
             ['LuckyWheelView', 'updateView'],
+            ['LuckyWheelOrderView', 'open'],
+            ['LuckyWheelOrderView', 'updateView'],
             ['Anniversary10SpinView', 'open'],
             ['Anniversary10SpinView', 'updataList'],
             ['RouletteEventView', 'open'],
@@ -42840,6 +43008,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             || clsName === 'GrandSpinStorageView'
             || clsName === 'WinBigRCView'
             || clsName === 'LuckyWheelView'
+            || clsName === 'LuckyWheelOrderView'
             || clsName === 'Anniversary10SpinView'
             || clsName === 'RouletteEventView'
             || clsName === 'LuckGridView';
@@ -43242,6 +43411,170 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         } catch (e) {}
     }
 
+    _parseWheelOrderStages(orders, wheelNum, trackIndex, chainLabel, statusFn, stagesOut) {
+        if (!Array.isArray(orders) || orders.length === 0) return 0;
+        const wheelSize = orders.length;
+        let added = 0;
+        orders.forEach((ord, idx) => {
+            if (!ord || !ord.item) return;
+            const ordNum = idx + 1;
+            const items = [];
+            String(ord.item).split(',').forEach((chunk) => {
+                const part = chunk.trim();
+                if (!part) return;
+                const [iid, qty] = part.split(':');
+                const built = this._buildDirectItemEntry(Number(iid), Number(qty) || 1, 0, `${chainLabel} • طلب #${ordNum}`);
+                if (built) items.push(built);
+            });
+            if (items.length) {
+                stagesOut.push({
+                    stageId: `lw_r${wheelNum}_ord_${ordNum}`,
+                    label: `طلب العجلة ${ordNum}/${wheelSize}`,
+                    chainLabel,
+                    trackIndex,
+                    status: statusFn(ord, idx, ordNum),
+                    items
+                });
+                added++;
+            }
+        });
+        return added;
+    }
+
+    _buildLuckyWheelPoolData(setting, userLevel) {
+        const uw = this._uw();
+        const Config = uw.Config;
+        const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+        if (!Config?.Store_GetItemData) return { items: [], counts: { all: 0, expected: 0, seed: 0, tree: 0, animal: 0, gear: 0 } };
+
+        const epoch = Number(finder?._placementEpoch || 0);
+        const cacheKey = `${userLevel}|${epoch}|${setting?.expected_maker_ids || ''}|${setting?.excluded_maker_ids || ''}`;
+        if (this._lwPoolCache && this._lwPoolCache.key === cacheKey) {
+            return this._lwPoolCache.data;
+        }
+
+        const hardExcludedIds = new Set();
+        if (setting?.excluded_maker_ids) {
+            String(setting.excluded_maker_ids).split(',').forEach((s) => {
+                const n = Number(s.trim());
+                if (n > 0) hardExcludedIds.add(n);
+            });
+        }
+        const excludedIds = new Set(hardExcludedIds);
+        if (setting?.without_new_maker_ids) {
+            String(setting.without_new_maker_ids).split(',').forEach((s) => {
+                const n = Number(s.trim());
+                if (n > 0) excludedIds.add(n);
+            });
+        }
+        const expectedMakerIds = new Set();
+        if (setting?.expected_maker_ids) {
+            String(setting.expected_maker_ids).split(',').forEach((s) => {
+                const n = Number(s.trim());
+                if (n > 0) expectedMakerIds.add(n);
+            });
+        }
+
+        const byProductId = new Map();
+        const addProduct = (pid, catKey, isExpected, makerName) => {
+            const idNum = Number(pid);
+            if (!Number.isFinite(idNum) || idNum <= 0) return;
+            if (isExpected ? hardExcludedIds.has(idNum) : excludedIds.has(idNum)) return;
+            const pCfg = Config.Store_GetItemData(idNum);
+            if (!pCfg || pCfg.scene_5th_only) return;
+            const pLv = Number(pCfg.level || 0);
+            if (pLv > userLevel) return;
+            const prev = byProductId.get(idNum);
+            if (prev) {
+                if (isExpected) prev.isExpected = true;
+                return;
+            }
+            const entry = this._buildDirectItemEntry(idNum, 1, 0, isExpected ? `⭐ مرجّح بالتكوين (${makerName || ''})` : (makerName || ''));
+            if (!entry) return;
+            entry.poolCat = catKey;
+            entry.isExpected = Boolean(isExpected);
+            byProductId.set(idNum, entry);
+        };
+
+        const addMakerProducts = (makerId, forceExpected = false) => {
+            const mId = Number(makerId);
+            if (!Number.isFinite(mId) || mId <= 0) return;
+            const isExp = forceExpected || expectedMakerIds.has(mId);
+            if (isExp ? hardExcludedIds.has(mId) : excludedIds.has(mId)) return;
+            const mCfg = Config.Store_GetItemData(mId);
+            if (!mCfg || mCfg.scene_5th_only) return;
+            if (Number(mCfg.level || 0) > userLevel) return;
+            const mType = String(mCfg.type || '');
+            let catKey = 'gear';
+            if (mType === 'seeds') catKey = 'seed';
+            else if (mType === 'trees') catKey = 'tree';
+            else if (mType === 'animals') catKey = 'animal';
+            const mName = Config.Store_GetName?.(mId) || mCfg.name || '';
+
+            const prods = Array.isArray(mCfg.product)
+                ? mCfg.product
+                : (mCfg.product != null ? [mCfg.product] : (Array.isArray(mCfg.products) ? mCfg.products : []));
+            for (const p of prods) {
+                if (Array.isArray(p)) {
+                    for (const sub of p) addProduct(sub, catKey, isExp, mName);
+                } else {
+                    addProduct(p, catKey, isExp, mName);
+                }
+            }
+        };
+
+        for (const eid of expectedMakerIds) {
+            addMakerProducts(eid, true);
+        }
+
+        try {
+            finder?._ensureOwnershipIndex?.();
+            const ownedMap = finder?.ownedItemsMap;
+            if (ownedMap && typeof ownedMap.forEach === 'function') {
+                ownedMap.forEach((cnt, id) => {
+                    if (cnt > 0) addMakerProducts(id, false);
+                });
+            }
+        } catch (e) {}
+
+        // Also include player's unlocked coin-buyable seeds/crops (Config.Store)
+        try {
+            const store = Config.Store;
+            if (store && typeof store === 'object') {
+                for (const k in store) {
+                    const row = store[k];
+                    if (!row || row.type !== 'seeds' || row.scene_5th_only) continue;
+                    const sLv = Number(row.level || 0);
+                    if (sLv <= 0 || sLv > userLevel) continue;
+                    if (Number(row.rc_price || 0) > 0 || row.buy_with === 'rc') continue;
+                    const sid = Number(row.id || k);
+                    if (excludedIds.has(sid)) continue;
+                    if (row.product) addProduct(row.product, 'seed', expectedMakerIds.has(sid), row.name || '');
+                }
+            }
+        } catch (e) {}
+
+        const items = Array.from(byProductId.values());
+        items.sort((a, b) => {
+            if (a.isExpected !== b.isExpected) return a.isExpected ? -1 : 1;
+            const order = { seed: 1, tree: 2, animal: 3, gear: 4 };
+            const oa = order[a.poolCat] || 9;
+            const ob = order[b.poolCat] || 9;
+            if (oa !== ob) return oa - ob;
+            return a.itemId - b.itemId;
+        });
+
+        const counts = { all: items.length, expected: 0, seed: 0, tree: 0, animal: 0, gear: 0 };
+        for (const it of items) {
+            if (it.isExpected) counts.expected++;
+            if (counts[it.poolCat] != null) counts[it.poolCat]++;
+        }
+
+        const data = { items, counts };
+        this._lwPoolCache = { key: cacheKey, data };
+        return data;
+    }
+
     _extractSpinWinContext(view, clsName) {
         const uw = this._uw();
         const gf = this._gf();
@@ -43252,38 +43585,50 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const stages = [];
         let title = 'أدور وأربح';
         let subtitle = '';
+        let wheelNextMeta = null;
 
         // 1. GrandSpin (GrandSpinView / GrandSpinShopView / GrandSpinStorageView)
         if (clsName === 'GrandSpinView' || clsName === 'GrandSpinShopView' || clsName === 'GrandSpinStorageView') {
             const gs = gf.grandSpinModel;
             if (!gs) return null;
-            title = this._lang('GrandSpin_title', 'أدور وأربح (GrandSpin)');
+            title = this._lang('GrandSpin_title', 'التدويرة الكبرى (GrandSpin)');
+            const snap = uw.SF?.grandSpinAuto?.getWheelSnapshot?.(uw) || window.SF?.grandSpinAuto?.getWheelSnapshot?.(uw);
             const groupId = gs.data?.group;
-            const maxLv = gs.getMaxLv?.() || 1;
-            const curLv = Number(gs.data?.lv || 1);
+            const maxLv = snap?.maxLv || gs.getMaxLv?.() || 1;
+            const curLv = snap?.curLv || Number(gs.data?.lv || 1);
+            const hitSet = new Set(snap?.hitPositions || (Array.isArray(gs.data?.hit) ? gs.data.hit.map(Number) : []));
 
             // All wheel reward tiers (wheel_level 1..maxLv)
             const wheelCfg = gs.wheelCfg?.[groupId] || null;
+            const addTierSlots = (lv, slots) => {
+                const stateTag = lv < curLv ? '✅ سابق' : (lv === curLv ? '🎡 العجلة الحالية' : '⏭️ العجلة القادمة');
+                const tierLabel = `${stateTag} • مستوى ${lv}`;
+                for (const row of slots) {
+                    const posNum = Number(row?.pos || 0);
+                    const isHit = lv === curLv && hitSet.has(posNum);
+                    const slotNote = lv === curLv ? (isHit ? ' (مُستَلَم ✓)' : ' (متاح)') : '';
+                    if (row?.reward) this._pushGrandPrizeItems(grandPrizes, row.reward, `${tierLabel}${slotNote} • عادي`, lv >= maxLv);
+                    if (row?.reward_vip) this._pushGrandPrizeItems(grandPrizes, row.reward_vip, `${tierLabel}${slotNote} • VIP`, true);
+                }
+            };
+
             if (wheelCfg && typeof wheelCfg === 'object') {
                 const levels = Object.keys(wheelCfg).map(Number).filter(n => !isNaN(n)).sort((a, b) => a - b);
                 for (const lv of levels) {
-                    const slots = wheelCfg[lv] || [];
-                    const tierLabel = `العجلة - مستوى ${lv}${lv === curLv ? ' (الحالي)' : ''}`;
-                    for (const row of slots) {
-                        if (row?.reward) this._pushGrandPrizeItems(grandPrizes, row.reward, `${tierLabel} • عادي`, lv === maxLv);
-                        if (row?.reward_vip) this._pushGrandPrizeItems(grandPrizes, row.reward_vip, `${tierLabel} • VIP`, true);
-                    }
+                    addTierSlots(lv, wheelCfg[lv] || []);
                 }
             } else {
                 const fex = Config.GetData?.('FarmExcelConfig');
                 if (Array.isArray(fex?.GrandSpinWheelReward)) {
+                    const byLv = new Map();
                     for (const row of fex.GrandSpinWheelReward) {
                         if (groupId != null && Number(row.group) !== Number(groupId)) continue;
                         const lv = Number(row.wheel_level || 1);
-                        const tierLabel = `العجلة - مستوى ${lv}`;
-                        if (row?.reward) this._pushGrandPrizeItems(grandPrizes, row.reward, `${tierLabel} • عادي`, lv === maxLv);
-                        if (row?.reward_vip) this._pushGrandPrizeItems(grandPrizes, row.reward_vip, `${tierLabel} • VIP`, true);
+                        if (!byLv.has(lv)) byLv.set(lv, []);
+                        byLv.get(lv).push(row);
                     }
+                    const levels = Array.from(byLv.keys()).sort((a, b) => a - b);
+                    for (const lv of levels) addTierSlots(lv, byLv.get(lv));
                 }
             }
 
@@ -43292,7 +43637,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             for (const st of storeList) {
                 const raw = gs.getStoreReward?.(st) || st?.store_reward || st?.reward;
                 if (raw) {
-                    this._pushGrandPrizeItems(grandPrizes, raw, `متجر التدويرة (${st.need_voucher || 0} توكن)`, false);
+                    this._pushGrandPrizeItems(grandPrizes, raw, `متجر التدويرة (${st.need_voucher || 0} قسيمة)`, false);
                 }
             }
 
@@ -43305,18 +43650,71 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     this._pushGrandPrizeItems(grandPrizes, ms.milestone, isLast ? `🏆 الجائزة الكبرى (${ms.exchanges} استبدال)` : `🎁 معلم المتجر (${ms.exchanges} استبدال)`, isLast);
                 }
             }
-            subtitle = `المستوى الحالي ${curLv}/${maxLv} • ${grandPrizes.length} مكافأة`;
+
+            const cost = snap?.cost ?? Number(gs.getCurrentCost?.() || 0);
+            const tokens = snap?.tokens ?? Number(gf.loginModel?.getGiftsNumById?.(gs.tokenId) || 0);
+            const remSlots = snap?.remainingSlots ?? Math.max(0, 8 - hitSet.size);
+            const nextLvText = curLv < maxLv ? `المستوى ${curLv + 1} (الترقية عند خانات الصعود #1 و #5)` : `إعادة تدوير المستوى ${maxLv} بعد إكمال الخانات`;
+            const lwJoin = gs.joinEventMap?.LuckyWheel;
+            const lwJoinTxt = lwJoin ? `عجلة الحظ (+${lwJoin.reward || 0} رمز لكل طلب)` : 'فعاليات المهام المرتبطة';
+
+            wheelNextMeta = {
+                kind: 'grandspin',
+                noticeTitle: `🎡 حالة العجلة الحالية والقادمة — التدويرة الكبرى (${curLv}/${maxLv})`,
+                noticeText: 'هذه الفعالية تعتمد على مستويات عجلة ثابتة في التكوين (1 إلى ' + maxLv + ')؛ لا تحتوي على طلبات مزرعة مباشرة بل تستبدل الرموز المكتسبة من الفعاليات المرتبطة.',
+                rules: [
+                    `<b>العجلة الحالية:</b> مستوى ${curLv}/${maxLv} • متبقي ${remSlots}/8 خانات`,
+                    `<b>العجلة القادمة:</b> ${nextLvText}`,
+                    `<b>التكلفة والرصيد:</b> ${cost} رمز للتدويرة • رصيدك: ${tokens}`,
+                    `<b>مصدر الرموز:</b> ${lwJoinTxt}`
+                ]
+            };
+            subtitle = `المستوى ${curLv}/${maxLv} • متبقي ${remSlots}/8 خانات • ${grandPrizes.length} مكافأة`;
         }
         // 2. WinBigRC ("SpinWin_title" / Spin & Win)
         else if (clsName === 'WinBigRCView') {
             const wb = gf.winBigRCController;
             if (!wb?.eventData) return null;
             title = this._lang('SpinWin_title', 'أدور وأربح (Spin & Win)');
+            const curRound = Number(wb.eventData.round || 1);
+            const gotSet = new Set(Array.isArray(wb.eventData.got) ? wb.eventData.got.map(Number) : []);
             const spaces = wb.getItems?.() || wb.eventData.spaces || [];
             for (const sp of spaces) {
                 if (Array.isArray(sp) && sp[1]) {
-                    this._pushGrandPrizeItems(grandPrizes, sp[1], `🎡 خانة #${sp[0]} (جولة ${wb.eventData.round || 1})`, false);
+                    const isGot = gotSet.has(Number(sp[0]));
+                    this._pushGrandPrizeItems(grandPrizes, sp[1], `🎡 خانة #${sp[0]} (جولة ${curRound})${isGot ? ' ✓' : ''}`, false);
                 }
+            }
+            const nextSpaces = wb.eventData.nextRound?.spaces;
+            if (Array.isArray(nextSpaces) && nextSpaces.length > 0) {
+                for (const sp of nextSpaces) {
+                    if (Array.isArray(sp) && sp[1]) {
+                        this._pushGrandPrizeItems(grandPrizes, sp[1], `⏭️ الجولة القادمة (${curRound + 1}) • خانة #${sp[0]}`, false);
+                    }
+                }
+            } else {
+                const fex = Config.GetData?.('FarmExcelConfig');
+                const pool = fex?.SpinWinRewardsPool || {};
+                const poolSummary = [];
+                for (const pk in pool) {
+                    const row = pool[pk];
+                    if (!row?.item) continue;
+                    const spec = String(row.item);
+                    if (/^\d+:\d+/.test(spec)) {
+                        this._pushGrandPrizeItems(grandPrizes, spec, '🎲 مجمع الجولات القادمة (SpinWinRewardsPool)', false);
+                    } else {
+                        poolSummary.push(spec);
+                    }
+                }
+                wheelNextMeta = {
+                    kind: 'winbigrc',
+                    noticeTitle: `⏳ الجولة القادمة #${curRound + 1} — دوّر واربح`,
+                    noticeText: 'السيرفر يرسل بيانات الجولة القادمة (nextRound) لحظة إكمال جميع خانات الجولة الحالية فقط ولا يرسلها مسبقاً. الجوائز المحتملة معروضة أدناه مباشرة من SpinWinRewardsPool.',
+                    rules: [
+                        `<b>الجولة الحالية:</b> #${curRound} • متبقي ${Math.max(0, spaces.length - gotSet.size)}/${spaces.length}`,
+                        `<b>فئات ديناميكية في المجمع:</b> ${poolSummary.length ? Array.from(new Set(poolSummary)).join('، ') : 'عناصر محددة'}`
+                    ]
+                };
             }
             const miles = wb.getMilestones?.() || wb.eventData.milestones || [];
             for (let i = 0; i < miles.length; i++) {
@@ -43326,10 +43724,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     this._pushGrandPrizeItems(grandPrizes, ms[1], isLast ? `🏆 الجائزة الكبرى (${ms[0]} تدويرات)` : `🎁 معلم ${ms[0]} تدويرات`, isLast);
                 }
             }
-            subtitle = `جولة ${wb.eventData.round || 1} • ${grandPrizes.length} مكافأة`;
+            subtitle = `جولة ${curRound} • ${grandPrizes.length} مكافأة`;
         }
         // 3. LuckyWheel ("LuckyWheel_title")
-        else if (clsName === 'LuckyWheelView') {
+        else if (clsName === 'LuckyWheelView' || clsName === 'LuckyWheelOrderView') {
             const lw = gf.luckyWheelModel;
             if (!lw) return null;
             title = this._lang('LuckyWheel_title', 'عجلة الحظ (Lucky Wheel)');
@@ -43348,27 +43746,105 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             for (const es of (lw.endlessSaleData || [])) {
                 if (es?.reward) this._pushGrandPrizeItems(grandPrizes, es.reward, `✨ مكافأة مستمرة #${es.id}`, false);
             }
-            // Also include current wheel orders if present
-            const orders = lw.activeData?.order || [];
-            orders.forEach((ord, idx) => {
-                if (!ord?.item) return;
-                const items = [];
-                String(ord.item).split(',').forEach((chunk) => {
-                    const [iid, qty] = chunk.split(':');
-                    const built = this._buildDirectItemEntry(Number(iid), Number(qty) || 1, 0, `طلب العجلة #${idx + 1}`);
-                    if (built) items.push(built);
-                });
-                if (items.length) {
-                    stages.push({
-                        stageId: `lw_ord_${idx + 1}`,
-                        label: `طلب العجلة ${idx + 1}`,
-                        chainLabel: 'طلبات العجلة',
-                        status: (idx + 1) < lw.currOrderId ? 'completed' : ((idx + 1) === lw.currOrderId ? 'current' : 'upcoming'),
-                        items
-                    });
+
+            const activeData = lw.activeData || {};
+            const orders = Array.isArray(activeData.order) ? activeData.order : [];
+            const wheelSize = orders.length || 8;
+            const counter = Number(activeData.counter || 0);
+            const curWheelNum = Math.floor(counter / wheelSize) + 1;
+            const curOrderId = Number(lw.currOrderId || (counter % wheelSize) + 1);
+            const isClearingToNew = Boolean(lw.isHasNewOrder && Array.isArray(lw.newOrderData) && lw.newOrderData.length > 0);
+            const remInWheel = isClearingToNew ? 0 : Math.max(0, wheelSize - (counter % wheelSize));
+
+            // Current wheel's 8 orders
+            this._parseWheelOrderStages(
+                orders,
+                curWheelNum,
+                1,
+                `العجلة الحالية (جولة ${curWheelNum})`,
+                (_ord, _idx, ordNum) => (isClearingToNew || ordNum < curOrderId ? 'completed' : (ordNum === curOrderId ? 'current' : 'upcoming')),
+                stages
+            );
+
+            // Check buffered / server-supplied next wheel rounds (newOrderData after order #8 or any future round arrays)
+            let upcomingRoundsCount = 0;
+            if (Array.isArray(lw.newOrderData) && lw.newOrderData.length > 0) {
+                upcomingRoundsCount++;
+                this._parseWheelOrderStages(
+                    lw.newOrderData,
+                    curWheelNum + 1,
+                    2,
+                    `العجلة القادمة (جولة ${curWheelNum + 1})`,
+                    () => 'upcoming',
+                    stages
+                );
+            }
+            const extraRounds = [];
+            const candidateNext = activeData.next_order || activeData.nextOrder || activeData.next_orders || activeData.upcoming_orders || activeData.rounds;
+            if (Array.isArray(candidateNext) && candidateNext.length > 0) {
+                if (Array.isArray(candidateNext[0])) {
+                    for (const arr of candidateNext) extraRounds.push(arr);
+                } else if (candidateNext[0]?.item) {
+                    extraRounds.push(candidateNext);
                 }
-            });
-            subtitle = `${grandPrizes.length} مكافأة${stages.length ? ` • ${stages.length} طلب` : ''}`;
+            }
+            for (const rOrders of extraRounds) {
+                upcomingRoundsCount++;
+                const rNum = curWheelNum + upcomingRoundsCount;
+                this._parseWheelOrderStages(
+                    rOrders,
+                    rNum,
+                    upcomingRoundsCount + 1,
+                    upcomingRoundsCount === 1 ? `العجلة القادمة (جولة ${rNum})` : `العجلة التالية (جولة ${rNum})`,
+                    () => 'upcoming',
+                    stages
+                );
+            }
+
+            // Build exact config-based next-round info & candidate pool when server hasn't sent next wheel yet
+            const fex = Config.GetData?.('FarmExcelConfig') || {};
+            const roundTable = fex.LuckyWheelRound || {};
+            const setting = lw.setConfig || fex.LuckyWheelSetting || {};
+            const userLevel = Number(gf.loginModel?.AppData?.level ?? gf.userLevel ?? 1);
+            const nextRoundNum = curWheelNum + upcomingRoundsCount + 1;
+            const roundIds = Object.keys(roundTable).map(Number).filter(n => n > 0).sort((a, b) => a - b);
+            const curRoundCfg = roundTable[Math.min(curWheelNum, roundIds[roundIds.length - 1] || 4)] || roundTable[1] || null;
+            const nextRoundCfg = roundTable[Math.min(nextRoundNum, roundIds[roundIds.length - 1] || 4)] || roundTable[2] || curRoundCfg;
+
+            const excludedCount = setting.excluded_maker_ids ? String(setting.excluded_maker_ids).split(',').filter(Boolean).length : 0;
+            const withoutNewCount = setting.without_new_maker_ids ? String(setting.without_new_maker_ids).split(',').filter(Boolean).length : 0;
+            const expectedNames = [];
+            if (setting.expected_maker_ids) {
+                String(setting.expected_maker_ids).split(',').forEach((s) => {
+                    const id = Number(s.trim());
+                    if (id > 0) expectedNames.push(this._getItemName(id, `#${id}`));
+                });
+            }
+            const paidRewardSpec = String(setting.order_reward_paid || '').split(':')[0];
+            const paidRewardName = paidRewardSpec ? this._getItemName(Number(paidRewardSpec), `#${paidRewardSpec}`) : '';
+            const gsJoinReward = Number(gf.grandSpinModel?.getJoinEventReward?.('LuckyWheel') || 0);
+
+            if (upcomingRoundsCount === 0) {
+                const poolData = this._buildLuckyWheelPoolData(setting, userLevel);
+                wheelNextMeta = {
+                    kind: 'luckywheel',
+                    curWheelNum,
+                    nextRoundNum,
+                    remInWheel,
+                    wheelSize,
+                    noticeTitle: `⏳ حالة العجلة القادمة (جولة #${nextRoundNum})`,
+                    noticeText: 'السيرفر لا يرسل طلبات العجلة القادمة مسبقاً في حزمة الفعالية (loadData)، بل يولّد 8 طلبات عشوائية جديدة لحظة إتمام الطلب رقم 8 من العجلة الحالية (Activity/LuckyWheel → finishOrder → data.new).',
+                    rules: [
+                        `<b>العجلة الحالية (جولة ${curWheelNum}):</b> متبقي ${remInWheel}/${wheelSize} طلبات${curRoundCfg ? ` • خانات الطلبين: [${curRoundCfg.item_amount}] • خانة إضافية: [${curRoundCfg.paid}]` : ''}`,
+                        `<b>قالب الجولة القادمة (#${nextRoundNum}):</b>${nextRoundCfg ? ` خانات الطلبين: [${nextRoundCfg.item_amount}] • خانات المكافأة (${paidRewardName || 'إضافية'}): [${nextRoundCfg.paid}]` : ' يُولَّد عشوائياً عند الإغلاق'}`,
+                        `<b>مرجّح في التكوين (expected):</b> ${expectedNames.length ? expectedNames.join('، ') : 'لا يوجد'} • <b>مستبعدة:</b> ${excludedCount + withoutNewCount} آلة/بذرة`,
+                        `<b>تخطي الطلب:</b> ${Number(lw.rc_finish || setting.rc_finish || 10)} RC${gsJoinReward > 0 ? ` • <b>التدويرة الكبرى:</b> +${gsJoinReward} رمز/طلب` : ''}`
+                    ],
+                    poolData
+                };
+            }
+
+            subtitle = `جولة ${curWheelNum} • متبقي ${remInWheel}/${wheelSize} في العجلة الحالية${upcomingRoundsCount > 0 ? ` • +${upcomingRoundsCount} عجلة قادمة جاهزة` : ''} • ${grandPrizes.length} مكافأة`;
         }
         // 4. Anniversary10Spin ("luckyspin202107_panel_title")
         else if (clsName === 'Anniversary10SpinView') {
@@ -43416,8 +43892,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             subtitle = `${grandPrizes.length} مكافأة`;
         }
 
-        if (!grandPrizes.length && !stages.length) return null;
-        return { title, subtitle, stages, grandPrizes, viewClass: clsName, isSpinWin: true };
+        if (!grandPrizes.length && !stages.length && !wheelNextMeta) return null;
+        return { title, subtitle, stages, grandPrizes, viewClass: clsName, isSpinWin: true, wheelNextMeta };
     }
 
     _extractGetBackSpringContext(view, clsName) {
@@ -44775,6 +45251,17 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (!badge || !lbl) return;
 
         if (this._isSpinWinView(clsName)) {
+            if (clsName === 'LuckyWheelView' || clsName === 'LuckyWheelOrderView') {
+                const lw = this._gf()?.luckyWheelModel;
+                const len = lw?.activeData?.order?.length || 8;
+                const rem = lw?.activeData?.order
+                    ? (lw.isHasNewOrder ? (Array.isArray(lw.newOrderData) ? lw.newOrderData.length : 0) : Math.max(0, len - (Number(lw.activeData.counter || 0) % len)))
+                    : 0;
+                lbl.textContent = '📋 طلبات عجلة الحظ';
+                badge.className = 'sf-qctx-badge ok';
+                badge.textContent = rem > 0 ? `${rem} طلب` : 'عرض الطلبات';
+                return;
+            }
             lbl.textContent = '🎡 مكافآت أدور وأربح';
             badge.className = 'sf-qctx-badge ok';
             badge.textContent = 'عرض الجوائز';
@@ -44861,13 +45348,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const lbl = this._ctxBtn.querySelector('.sf-qctx-label');
         const badge = this._ctxBtn.querySelector('.sf-qctx-badge');
         if (!badge) return;
-        if (ctx?.isSpinWin) {
+        if (ctx?.isSpinWin && (!ctx.stages || ctx.stages.length === 0)) {
             if (lbl) lbl.textContent = '🎡 مكافآت أدور وأربح';
             badge.className = 'sf-qctx-badge ok';
             badge.textContent = `${ctx.grandPrizes?.length || 0} جائزة`;
             return;
         }
-        if (lbl) lbl.textContent = '📋 الطلبات القادمة';
+        if (lbl) lbl.textContent = ctx?.isSpinWin ? '📋 طلبات عجلة الحظ' : '📋 الطلبات القادمة';
         let activeCount = 0;
         for (const st of (ctx?.stages || [])) {
             if (st.status === 'completed') continue;
@@ -45814,6 +46301,142 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         itemsHost.replaceChildren(itemFrag);
     }
 
+    _renderWheelPoolBody(poolHost, poolData, liveMaps, diagCache) {
+        if (!poolHost || !poolData) return;
+        const maps = liveMaps || this._getLiveProdAndQueueMaps();
+        const diag = diagCache || new Map();
+
+        if (!this._wheelPoolExpanded) {
+            poolHost.style.display = 'none';
+            poolHost.replaceChildren();
+            return;
+        }
+        poolHost.style.display = 'block';
+
+        const counts = poolData.counts || {};
+        const catDefs = [
+            { id: 'all', label: `الكل (${counts.all || 0})` },
+            { id: 'expected', label: `⭐ مرجّح بالتكوين (${counts.expected || 0})` },
+            { id: 'seed', label: `🌾 محاصيل (${counts.seed || 0})` },
+            { id: 'tree', label: `🌳 أشجار (${counts.tree || 0})` },
+            { id: 'animal', label: `🐄 حيوانات (${counts.animal || 0})` },
+            { id: 'gear', label: `⚙️ آلات (${counts.gear || 0})` }
+        ];
+
+        const frag = document.createDocumentFragment();
+        const tabsDiv = document.createElement('div');
+        tabsDiv.className = 'sf-qd-pool-tabs';
+        for (const c of catDefs) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `sf-qd-pool-tab${this._wheelPoolCat === c.id ? ' active' : ''}`;
+            btn.textContent = c.label;
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this._wheelPoolCat = c.id;
+                this._wheelPoolLimit = 20;
+                this._renderWheelPoolBody(poolHost, poolData, null, null);
+            });
+            tabsDiv.appendChild(btn);
+        }
+        frag.appendChild(tabsDiv);
+
+        const filtered = (poolData.items || []).filter((it) => {
+            if (this._wheelPoolCat === 'all') return true;
+            if (this._wheelPoolCat === 'expected') return Boolean(it.isExpected);
+            return it.poolCat === this._wheelPoolCat;
+        });
+
+        if (!filtered.length) {
+            const empty = document.createElement('div');
+            empty.className = 'sf-qd-empty';
+            empty.textContent = 'لا توجد عناصر مطابقة لهذه الفئة في مستوى المزرعة الحالي.';
+            frag.appendChild(empty);
+            poolHost.replaceChildren(frag);
+            return;
+        }
+
+        const shown = filtered.slice(0, this._wheelPoolLimit);
+        const grid = document.createElement('div');
+        grid.className = `sf-qd-items sf-qd-grid-${shown.length === 1 ? 1 : (shown.length === 2 ? 2 : 3)}`;
+        for (const it of shown) {
+            grid.appendChild(this._createItemRow(it, 'upcoming', maps, diag));
+        }
+        frag.appendChild(grid);
+
+        if (filtered.length > shown.length) {
+            const moreBtn = document.createElement('button');
+            moreBtn.type = 'button';
+            moreBtn.className = 'sf-qd-pool-more';
+            moreBtn.textContent = `عرض 20 عنصراً إضافياً (${shown.length} / ${filtered.length})`;
+            moreBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this._wheelPoolLimit += 20;
+                this._renderWheelPoolBody(poolHost, poolData, null, null);
+            });
+            frag.appendChild(moreBtn);
+        }
+
+        poolHost.replaceChildren(frag);
+    }
+
+    _buildOrPatchWheelNextMetaCard(existingCard, ctx, liveMaps, diagCache) {
+        const meta = ctx?.wheelNextMeta;
+        if (!meta) return null;
+
+        const poolCounts = meta.poolData?.counts || {};
+        const metaSig = `${meta.kind}|${meta.noticeTitle}|${meta.noticeText}|${(meta.rules || []).join('|')}|${poolCounts.all || 0}|${this._wheelPoolExpanded ? 1 : 0}`;
+        let card = existingCard;
+
+        if (!card || card.dataset.metaSig !== metaSig) {
+            card = document.createElement('div');
+            card.className = 'sf-qd-wheel-notice';
+            card.dataset.stageKey = '__sf_wheel_next_meta__';
+            card.dataset.metaSig = metaSig;
+
+            const rulesHtml = Array.isArray(meta.rules) && meta.rules.length
+                ? `<div class="sf-qd-wheel-rules">${meta.rules.map(r => `<div class="sf-qd-wheel-rule-box">${r}</div>`).join('')}</div>`
+                : '';
+
+            const hasPool = Boolean(meta.poolData && Array.isArray(meta.poolData.items) && meta.poolData.items.length > 0);
+            const poolBtnHtml = hasPool
+                ? `<button type="button" class="sf-qd-pool-toggle">${this._wheelPoolExpanded ? '🔽 إخفاء العناصر المحتملة' : `📦 عرض العناصر المحتملة للجولة القادمة (${poolCounts.all || 0})`}</button>`
+                : '';
+
+            card.innerHTML = `
+                <div class="sf-qd-wheel-notice-head">
+                    <div class="sf-qd-wheel-notice-title">${this._esc(meta.noticeTitle || '')}</div>
+                    ${poolBtnHtml}
+                </div>
+                <div class="sf-qd-wheel-notice-text">${this._esc(meta.noticeText || '')}</div>
+                ${rulesHtml}
+                <div class="sf-qd-pool-body" style="display:none"></div>
+            `;
+
+            if (hasPool) {
+                const toggleBtn = card.querySelector('.sf-qd-pool-toggle');
+                const poolHost = card.querySelector('.sf-qd-pool-body');
+                toggleBtn?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this._wheelPoolExpanded = !this._wheelPoolExpanded;
+                    if (this._wheelPoolExpanded) this._wheelPoolLimit = 20;
+                    toggleBtn.textContent = this._wheelPoolExpanded
+                        ? '🔽 إخفاء العناصر المحتملة'
+                        : `📦 عرض العناصر المحتملة للجولة القادمة (${poolCounts.all || 0})`;
+                    this._renderWheelPoolBody(poolHost, meta.poolData, null, null);
+                });
+                if (this._wheelPoolExpanded) {
+                    this._renderWheelPoolBody(poolHost, meta.poolData, liveMaps, diagCache);
+                }
+            }
+        } else if (this._wheelPoolExpanded && meta.poolData) {
+            const poolHost = card.querySelector('.sf-qd-pool-body');
+            if (poolHost) this._renderWheelPoolBody(poolHost, meta.poolData, liveMaps, diagCache);
+        }
+
+        return card;
+    }
+
     _renderDrawer() {
         if (this._inRenderDrawer || !this._drawerBackdrop) return;
         this._inRenderDrawer = true;
@@ -45825,7 +46448,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const setText = (el, txt) => { if (el && el.textContent !== txt) el.textContent = txt; };
             this._syncAutoPrepUi();
 
-            if (!ctx || (!ctx.stages?.length && !ctx.grandPrizes?.length)) {
+            if (!ctx || (!ctx.stages?.length && !ctx.grandPrizes?.length && !ctx.wheelNextMeta)) {
                 setText(titleEl, 'طلبات المهمة');
                 setText(subEl, '');
                 delete bodyEl.dataset.spinSig;
@@ -45842,13 +46465,15 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (ctx.isSpinWin && (!ctx.stages || ctx.stages.length === 0)) {
                 setText(subEl, ctx.subtitle || `${ctx.grandPrizes?.length || 0} جائزة`);
                 const spinRewards = this._collectContextRewards(ctx);
-                const spinSig = `${ctx.viewClass || ''}|${ctx.title}|${spinRewards.map(r => `${r.itemId}:${r.qty}:${r.stageLabel}`).join(',')}`;
+                const spinSig = `${ctx.viewClass || ''}|${ctx.title}|${ctx.wheelNextMeta?.noticeTitle || ''}|${ctx.wheelNextMeta?.rules?.join('|') || ''}|${spinRewards.map(r => `${r.itemId}:${r.qty}:${r.stageLabel}`).join(',')}`;
                 if (bodyEl.dataset.spinSig === spinSig && bodyEl.children.length > 0) return;
 
                 const frag = document.createDocumentFragment();
+                const metaCard = ctx.wheelNextMeta ? this._buildOrPatchWheelNextMetaCard(null, ctx, null, null) : null;
+                if (metaCard) frag.appendChild(metaCard);
                 const hasRw = this._renderRewardsSection(frag, ctx, true);
                 delete bodyEl.dataset.emptyState;
-                if (hasRw) {
+                if (hasRw || metaCard) {
                     bodyEl.dataset.spinSig = spinSig;
                     bodyEl.replaceChildren(frag);
                 } else {
@@ -45860,7 +46485,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
 
             delete bodyEl.dataset.spinSig;
-            setText(subEl, `${ctx.stages.length} مرحلة • ${activeStages.length} متبقية/جارية`);
+            setText(subEl, (ctx.isSpinWin && ctx.subtitle) ? ctx.subtitle : `${ctx.stages.length} مرحلة • ${activeStages.length} متبقية/جارية`);
 
             let stagesToRender = ctx.stages;
             if (this._filterMode !== 'all') {
@@ -45957,6 +46582,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 }
 
                 nextNodes.push(stageDiv);
+            }
+
+            if (ctx.wheelNextMeta) {
+                const metaCard = this._buildOrPatchWheelNextMetaCard(existingByKey.get('__sf_wheel_next_meta__'), ctx, liveMaps, diagCache);
+                if (metaCard) {
+                    nextNodes.push(metaCard);
+                    renderedCount++;
+                }
             }
 
             if (renderedCount === 0) {
