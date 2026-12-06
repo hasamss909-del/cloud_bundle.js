@@ -9,8 +9,6 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
-
-
 // --- File: src/core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -155,10 +153,6 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
-
-
-
-
 // --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -190,10 +184,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
-
-
-
 
 // --- File: src/core/ModuleManager.js ---
 // --- File: core/ModuleManager.js ---
@@ -234,10 +224,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
-
-
-
 
 // --- File: src/core/StorageManager.js ---
 // --- File: core/StorageManager.js ---
@@ -620,10 +606,6 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
-
-
-
-
 // --- File: src/network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -662,10 +644,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
-
-
-
 
 // --- File: src/ui/Styles.js ---
 // --- File: ui/Styles.js ---
@@ -1291,10 +1269,6 @@ SF.Styles = `
     }
 `;
 
-
-
-
-
 // --- File: src/ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
@@ -1487,8 +1461,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
-
 
 // --- File: src/ui/UIManager.js ---
 // --- File: ui/UIManager.js ---
@@ -2148,11 +2120,6 @@ SF.UIManager = class UIManager {
     }
 };
 
-
-
-
-
-
 // --- File: src/config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2197,8 +2164,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
-
 
 // --- File: src/features/AlbumTrackerModule.js ---
 // --- File: features/AlbumTrackerModule.js ---
@@ -5371,11 +5336,6 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
-
-
-
-
-
 // --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6060,8 +6020,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
-
 
 // --- File: src/features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -8505,9 +8463,6 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
-
-
-
 // --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -8954,10 +8909,6 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
-
-
-
-
 // --- File: src/features/BattlePassModule.js ---
 // --- File: features/BattlePassModule.js ---
 window.SF = window.SF || {};
@@ -9230,8 +9181,6 @@ SF.BattlePassModule = class BattlePassModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.BattlePassModule());
 }
-
-
 
 // --- File: src/features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
@@ -9661,8 +9610,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
-
-
 // --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -9787,10 +9734,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
-
-
-
 
 // --- File: src/features/DhikrNotificationsModule.js ---
 // --- File: features/DhikrNotificationsModule.js ---
@@ -18370,7 +18313,6 @@ SF.modules.register(new SF.GroupedHousesModule());
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
-
 // --- File: src/features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
@@ -19421,8 +19363,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
-
 
 // --- File: src/features/LevelUpToolsModule.js ---
 // --- File: features/LevelUpToolsModule.js ---
@@ -20601,6 +20541,505 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
+// --- File: src/features/LuckyWheelAutoModule.js ---
+// --- File: features/LuckyWheelAutoModule.js ---
+window.SF = window.SF || {};
+
+SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
+    constructor() {
+        super('lucky_wheel_auto', 'عجلة الحظ التلقائي', '🎡');
+        this.skipMenuTab = true;
+        this._hooksBound = false;
+        this._busBound = false;
+        this._storageNotifBound = false;
+        this._awaitingOrderFinish = false;
+        this._waitingForStock = false;
+        this._stockCheckQueued = false;
+        this._activeView = null;
+        this._completedCount = 0;
+        this._bindLifecycle();
+    }
+
+    _uw() {
+        return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+    }
+
+    _bindLifecycle() {
+        const uw = this._uw();
+        const tryBind = () => this._tryHookLuckyWheel();
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(tryBind, () => {});
+        } else {
+            tryBind();
+        }
+
+        try {
+            const nc = uw.App?.NotificationCenter;
+            const NC = uw.NotificationConst || {};
+            if (nc && typeof nc.addListener === 'function' && !nc.__sfLuckyWheelAutoNotif) {
+                nc.__sfLuckyWheelAutoNotif = true;
+                nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
+                    if (!this._hooksBound) this._tryHookLuckyWheel();
+                }, uw);
+            }
+        } catch (e) {}
+    }
+
+    _isViewOpen(view) {
+        return Boolean(view && view.stage && view.visible !== false && (!view.isShow || view.isShow()));
+    }
+
+    _getItemName(uw, itemId) {
+        try {
+            return uw.Config?.Store_GetName?.(Number(itemId)) || uw.Config?.Store_GetItemData?.(Number(itemId))?.name || `#${itemId}`;
+        } catch (e) {
+            return `#${itemId}`;
+        }
+    }
+
+    _parseOrderRequirements(uw, lw, ord) {
+        const lm = uw.GF?.loginModel;
+        const reqs = [];
+        const missing = [];
+        if (!ord || !ord.item || !lm) return { reqs, missing };
+
+        const chunks = String(ord.item).split(',');
+        for (let i = 0; i < chunks.length; i++) {
+            const part = chunks[i].trim();
+            if (!part) continue;
+            const [rawId, rawQty] = part.split(':');
+            const id = Number(rawId) || 0;
+            const qty = Math.max(1, Number(rawQty) || 1);
+            if (id <= 0) continue;
+
+            const have = Number(lm.getStorageQtyById?.(id) || 0);
+            const need = Math.max(0, qty - have);
+            const name = this._getItemName(uw, id);
+            const entry = { id, qty, have, need, name };
+            reqs.push(entry);
+            if (need > 0) missing.push(entry);
+        }
+        return { reqs, missing };
+    }
+
+    _getCurrentOrder(lw) {
+        const orders = lw?.activeData?.order;
+        if (!Array.isArray(orders) || orders.length === 0) return null;
+        let idx = Number(lw.currOrderId || 1) - 1;
+        if (idx < 0 || idx >= orders.length) {
+            idx = Number(lw.activeData.counter || 0) % orders.length;
+        }
+        return orders[idx] || null;
+    }
+
+    _syncNewOrderBuffer(lw, view) {
+        if (!lw || !lw.isHasNewOrder || !lw.newOrderData) return false;
+        lw.activeData.order = lw.newOrderData;
+        lw.newOrderData = null;
+        lw.isHasNewOrder = false;
+        lw.isPlayOrderRotate = false;
+        lw.currOrderId = (Number(lw.activeData.counter || 0) % 8) + 1;
+        if (view) {
+            try {
+                view.updateView?.();
+                view.setCurrOrderId?.(lw.currOrderId);
+            } catch (e) {}
+        }
+        return true;
+    }
+
+    _ensureAutoButton(view) {
+        const uw = this._uw();
+        const egret = uw.egret;
+        if (!view || !egret?.Sprite || !egret?.TextField) return null;
+
+        const host = view.groupContent || view;
+        if (!host || typeof host.addChild !== 'function') return null;
+
+        let btn = view.__sfLwAutoBtn;
+        if (!btn || btn.parent !== host) {
+            if (btn && btn.parent) {
+                try { btn.parent.removeChild(btn); } catch (e) {}
+            }
+            btn = new egret.Sprite();
+            btn.name = 'sf_lucky_wheel_auto_btn';
+            btn.touchEnabled = true;
+            btn.touchChildren = false;
+            btn.width = 204;
+            btn.height = 42;
+
+            const bg = new egret.Shape();
+            const tf = new egret.TextField();
+            tf.size = 13;
+            tf.bold = true;
+            tf.textColor = 0xffffff;
+            tf.textAlign = egret.HorizontalAlign.CENTER;
+            tf.verticalAlign = egret.VerticalAlign.MIDDLE;
+            tf.width = 204;
+            tf.height = 42;
+            tf.touchEnabled = false;
+
+            btn.addChild(bg);
+            btn.addChild(tf);
+            btn.__sfBg = bg;
+            btn.__sfTf = tf;
+            btn.__sfLastActive = null;
+
+            if (uw.mouse && typeof uw.mouse.setButtonMode === 'function') {
+                try { uw.mouse.setButtonMode(btn, true); } catch (e) {}
+            }
+
+            btn.addEventListener(egret.TouchEvent.TOUCH_TAP, (ev) => {
+                try {
+                    ev?.stopPropagation?.();
+                    ev?.stopImmediatePropagation?.();
+                } catch (e) {}
+                this._onToggleTap(view);
+            }, view);
+
+            host.addChild(btn);
+            view.__sfLwAutoBtn = btn;
+        }
+
+        let statusTf = view.__sfLwAutoStatus;
+        if (!statusTf || statusTf.parent !== host) {
+            if (statusTf && statusTf.parent) {
+                try { statusTf.parent.removeChild(statusTf); } catch (e) {}
+            }
+            statusTf = new egret.TextField();
+            statusTf.name = 'sf_lucky_wheel_auto_status';
+            statusTf.size = 12;
+            statusTf.bold = true;
+            statusTf.textColor = 0xfef08a;
+            statusTf.stroke = 2;
+            statusTf.strokeColor = 0x1e293b;
+            statusTf.textAlign = egret.HorizontalAlign.CENTER;
+            statusTf.wordWrap = true;
+            statusTf.multiline = true;
+            statusTf.width = 220;
+            statusTf.height = 42;
+            statusTf.touchEnabled = false;
+            host.addChild(statusTf);
+            view.__sfLwAutoStatus = statusTf;
+        }
+
+        btn.x = 722;
+        btn.y = 334;
+        btn.visible = true;
+        btn.touchEnabled = true;
+
+        statusTf.x = 714;
+        statusTf.y = 380;
+        statusTf.visible = Boolean(statusTf.text);
+
+        if (typeof host.setChildIndex === 'function' && host.numChildren > 1) {
+            try {
+                host.setChildIndex(btn, host.numChildren - 1);
+                host.setChildIndex(statusTf, host.numChildren - 1);
+            } catch (e) {}
+        }
+
+        this._updateButtonState(view);
+        return btn;
+    }
+
+    _updateButtonState(view) {
+        const btn = view?.__sfLwAutoBtn;
+        if (!btn || !btn.__sfBg || !btn.__sfTf) return;
+        const active = Boolean(view.__sfAutoOrderActive);
+        if (btn.__sfLastActive === active) return;
+        btn.__sfLastActive = active;
+
+        btn.__sfTf.text = active ? '⏹ إيقاف الإنهاء التلقائي' : '⚡ إنهاء الطلبات تلقائياً';
+        const fill = active ? 0xdc2626 : 0x15803d;
+        const stroke = active ? 0xfca5a5 : 0x86efac;
+        const g = btn.__sfBg.graphics;
+        g.clear();
+        g.lineStyle(2, stroke, 1);
+        g.beginFill(fill, 0.96);
+        g.drawRoundRect(0, 0, 204, 42, 20);
+        g.endFill();
+    }
+
+    _setStatusText(view, text) {
+        const tf = view?.__sfLwAutoStatus;
+        if (!tf) return;
+        const next = text ? String(text) : '';
+        if (tf.text !== next) tf.text = next;
+        tf.visible = Boolean(next);
+    }
+
+    _stopAutoOrders(view, statusText = null) {
+        if (view) {
+            view.__sfAutoOrderActive = false;
+            this._updateButtonState(view);
+            if (statusText !== null) {
+                this._setStatusText(view, statusText);
+            }
+        }
+        this._awaitingOrderFinish = false;
+        this._waitingForStock = false;
+        this._stockCheckQueued = false;
+        if (this._activeView === view) {
+            this._activeView = null;
+        }
+        try {
+            if (view && this._isViewOpen(view)) {
+                const lw = this._uw().GF?.luckyWheelModel;
+                if (lw && Array.isArray(lw.milestoneRewardData) && lw.milestoneRewardData.length > 0) {
+                    view.updataMilestoneReward?.();
+                }
+            }
+        } catch (e) {}
+    }
+
+    _onToggleTap(view) {
+        const uw = this._uw();
+        if (view.__sfAutoOrderActive) {
+            const doneNote = this._completedCount > 0 ? `تم تسليم ${this._completedCount} طلب` : 'تم الإيقاف يدوياً';
+            this._stopAutoOrders(view, doneNote);
+            return;
+        }
+
+        const lw = uw.GF?.luckyWheelModel;
+        if (!lw || !lw.activeData || !Array.isArray(lw.activeData.order) || !lw.isVisible?.()) {
+            this._setStatusText(view, 'الفعالية غير متاحة حالياً');
+            return;
+        }
+
+        this._completedCount = 0;
+        this._awaitingOrderFinish = false;
+        this._waitingForStock = false;
+        this._activeView = view;
+        view.__sfAutoOrderActive = true;
+        this._updateButtonState(view);
+        this._processCurrentOrder(view);
+    }
+
+    _processCurrentOrder(view) {
+        const uw = this._uw();
+        if (!view || !view.__sfAutoOrderActive) return;
+        if (!this._isViewOpen(view)) {
+            this._stopAutoOrders(view);
+            return;
+        }
+
+        const lw = uw.GF?.luckyWheelModel;
+        if (!lw || !lw.activeData || !lw.isVisible?.()) {
+            this._stopAutoOrders(view, 'انتهت الفعالية');
+            return;
+        }
+
+        this._syncNewOrderBuffer(lw, view);
+
+        if (lw.isSendMessage) {
+            this._awaitingOrderFinish = true;
+            this._activeView = view;
+            return;
+        }
+
+        const ord = this._getCurrentOrder(lw);
+        if (!ord || !ord.item) {
+            this._stopAutoOrders(view, 'لا يوجد طلب نشط');
+            return;
+        }
+
+        const { reqs, missing } = this._parseOrderRequirements(uw, lw, ord);
+        if (reqs.length === 0) {
+            this._stopAutoOrders(view, 'بيانات الطلب غير مكتملة');
+            return;
+        }
+
+        if (missing.length === 0) {
+            this._waitingForStock = false;
+            this._awaitingOrderFinish = true;
+            this._activeView = view;
+            this._setStatusText(view, `⚡ تسليم طلب #${lw.currOrderId}...`);
+            lw.callServerFinishOrder(0);
+            return;
+        }
+
+        const schedMod = SF.modules?.getModules?.().find(m => m.id === 'production_scheduler');
+        const scheduledNames = [];
+        const unschedulable = [];
+
+        for (let i = 0; i < missing.length; i++) {
+            const m = missing[i];
+            const res = typeof schedMod?.scheduleProductRequest === 'function'
+                ? schedMod.scheduleProductRequest(m.id, m.need)
+                : { ok: false, reason: 'no_scheduler' };
+            if (res && res.ok) {
+                scheduledNames.push(`${m.name} ×${m.need}`);
+            } else {
+                unschedulable.push(`${m.name} ×${m.need}`);
+            }
+        }
+
+        if (unschedulable.length === 0 && scheduledNames.length > 0) {
+            this._waitingForStock = true;
+            this._activeView = view;
+            this._setStatusText(view, `⏳ جُدول: ${scheduledNames.join('، ')}`);
+            try {
+                uw.TipView?.showMsg?.(`⏳ تم إرسال للإنتاج: ${scheduledNames.join('، ')}`, uw.TipColorType?.Green);
+            } catch (e) {}
+            return;
+        }
+
+        const missingMsg = unschedulable.join('، ');
+        const prefix = this._completedCount > 0 ? `✅ أُنجز ${this._completedCount} • ` : '';
+        const statusMsg = scheduledNames.length > 0
+            ? `${prefix}⏳ جُدول: ${scheduledNames.join('، ')} | ⚠️ ينقص: ${missingMsg}`
+            : `${prefix}⚠️ ينقص: ${missingMsg}`;
+        try {
+            uw.TipView?.showMsg?.(`⚠️ ينقص في الحظيرة: ${missingMsg}`, uw.TipColorType?.Red);
+        } catch (e) {}
+        this._stopAutoOrders(view, statusMsg);
+    }
+
+    _queueStockCheck() {
+        if (!this._waitingForStock || this._stockCheckQueued) return;
+        this._stockCheckQueued = true;
+        queueMicrotask(() => {
+            this._stockCheckQueued = false;
+            if (!this._waitingForStock) return;
+            const uw = this._uw();
+            const view = this._activeView;
+            const lw = uw.GF?.luckyWheelModel;
+            if (!view || !view.__sfAutoOrderActive || !this._isViewOpen(view) || !lw || lw.isSendMessage) return;
+
+            this._syncNewOrderBuffer(lw, view);
+            const ord = this._getCurrentOrder(lw);
+            if (!ord) return;
+            const { missing } = this._parseOrderRequirements(uw, lw, ord);
+            if (missing.length === 0) {
+                this._waitingForStock = false;
+                this._processCurrentOrder(view);
+            }
+        });
+    }
+
+    _bindNetworkAndStockListeners() {
+        const uw = this._uw();
+
+        if (!this._busBound && SF.bus && typeof SF.bus.on === 'function') {
+            this._busBound = true;
+
+            SF.bus.on('rpc:Activity/LuckyWheel', ({ data: res, params, ok }) => {
+                if (params?.action !== 'finishOrder' || !this._awaitingOrderFinish) return;
+                this._awaitingOrderFinish = false;
+
+                queueMicrotask(() => {
+                    const view = this._activeView;
+                    const lw = uw.GF?.luckyWheelModel;
+                    if (!view || !view.__sfAutoOrderActive) return;
+
+                    if (!ok || !res || !res.status) {
+                        this._stopAutoOrders(view, '⚠️ توقف: تعذر تأكيد التسليم من السيرفر');
+                        return;
+                    }
+
+                    this._completedCount++;
+                    if (lw) {
+                        this._syncNewOrderBuffer(lw, view);
+                        lw.isPlayOrderRotate = false;
+                    }
+                    try {
+                        view.updateView?.();
+                        view.gotoNextOrder?.();
+                    } catch (e) {}
+
+                    if (view.__sfAutoOrderActive && this._isViewOpen(view)) {
+                        this._processCurrentOrder(view);
+                    } else {
+                        this._stopAutoOrders(view);
+                    }
+                });
+            });
+
+            SF.bus.on('dealmsg:http', ({ cmd }) => {
+                if (!this._waitingForStock) return;
+                const c = String(cmd || '');
+                if (c.includes('collect') || c.includes('harvest') || c.includes('execute_batch') || c.includes('craft') || c.includes('buy')) {
+                    this._queueStockCheck();
+                }
+            });
+        }
+
+        if (!this._storageNotifBound) {
+            const nc = uw.App?.NotificationCenter;
+            const NC = uw.NotificationConst || {};
+            if (nc && typeof nc.addListener === 'function') {
+                this._storageNotifBound = true;
+                nc.addListener(NC.STORAGE_NUM_CHANGED || 'storageNumChanged', () => {
+                    if (this._waitingForStock) this._queueStockCheck();
+                }, this);
+            }
+        }
+    }
+
+    _tryHookLuckyWheel() {
+        const uw = this._uw();
+        const ViewCls = uw.LuckyWheelView || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LuckyWheelView'));
+        if (!ViewCls?.prototype) return false;
+
+        const self = this;
+        const vp = ViewCls.prototype;
+
+        if (!vp.__sfLuckyWheelAutoHooked) {
+            vp.__sfLuckyWheelAutoHooked = true;
+
+            const origOpen = vp.open;
+            if (typeof origOpen === 'function') {
+                vp.open = function() {
+                    const res = origOpen.apply(this, arguments);
+                    this.__sfAutoOrderActive = false;
+                    self._ensureAutoButton(this);
+                    self._setStatusText(this, '');
+                    return res;
+                };
+            }
+
+            const origUpdateView = vp.updateView;
+            if (typeof origUpdateView === 'function') {
+                vp.updateView = function() {
+                    const res = origUpdateView.apply(this, arguments);
+                    if (this.__sfLwAutoBtn) {
+                        self._updateButtonState(this);
+                    } else {
+                        self._ensureAutoButton(this);
+                    }
+                    return res;
+                };
+            }
+
+            ['onClose', 'close', 'onHelp', 'onRank', 'onPackage', 'onEndLess'].forEach((fnName) => {
+                const origFn = vp[fnName];
+                if (typeof origFn === 'function') {
+                    vp[fnName] = function() {
+                        self._stopAutoOrders(this);
+                        return origFn.apply(this, arguments);
+                    };
+                }
+            });
+        }
+
+        this._bindNetworkAndStockListeners();
+
+        try {
+            const activeView = uw.GF?.luckyWheelController?.luckyWheelView;
+            if (this._isViewOpen(activeView)) {
+                this._ensureAutoButton(activeView);
+            }
+        } catch (e) {}
+
+        this._hooksBound = true;
+        return true;
+    }
+};
+
+SF.modules.register(new SF.LuckyWheelAutoModule());
+
 // --- File: src/features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
@@ -21601,8 +22040,6 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
-
-
 // --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -21651,7 +22088,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
-
 
 // --- File: src/features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -24390,8 +24826,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 })();
 
-
-
 // --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -24799,8 +25233,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
-
 
 // --- File: src/features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
@@ -35462,6 +35894,67 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         appendChunk();
     }
 
+    scheduleProductRequest(productId, targetQty = 1) {
+        const pid = Number(productId) || 0;
+        const qty = Math.max(1, Number(targetQty) || 1);
+        if (pid <= 0) return { ok: false, reason: 'invalid_id' };
+
+        this._syncItems();
+        let chosen = null;
+        let chosenProd = null;
+        let chosenPriority = 99;
+
+        for (const item of this.items) {
+            if (!item || !Array.isArray(item.products)) continue;
+            const prod = item.products.find(p => Number(p.productId) === pid && !p.locked);
+            if (!prod) continue;
+            const sched = this.schedules[item.key];
+            let prio = 3;
+            if (!sched || !sched.running) {
+                prio = 0;
+            } else if (Number(sched.productIndex) === prod.index) {
+                prio = 1;
+            } else {
+                prio = 2;
+            }
+            if (prio < chosenPriority) {
+                chosenPriority = prio;
+                chosen = item;
+                chosenProd = prod;
+                if (prio === 0) break;
+            }
+        }
+
+        if (!chosen || !chosenProd) {
+            return { ok: false, reason: 'no_producer' };
+        }
+
+        const existing = this.schedules[chosen.key];
+        if (existing && existing.running) {
+            if (!Array.isArray(existing.queue)) {
+                existing.queue = this._normalizeQueue(null, existing.productIndex, existing.target, existing.done);
+            }
+            const curTask = existing.queue.find(q => Number(q.productIndex) === chosenProd.index);
+            if (curTask) {
+                if (Number(curTask.target) === 0 || (Number(curTask.target) - Number(curTask.done || 0)) >= qty) {
+                    return { ok: true, alreadyQueued: true, key: chosen.key, itemName: chosen.name, prodName: chosenProd.name };
+                }
+                curTask.target = Number(curTask.done || 0) + qty;
+                if (existing.queue[0] === curTask) existing.target = curTask.target;
+            } else {
+                existing.queue.push({ productIndex: chosenProd.index, target: qty, done: 0 });
+            }
+            this._save();
+            this._syncBadgeForKey(chosen.key);
+            this._updateRowDom(chosen.key);
+            this._enqueueDispatch(chosen.key);
+            return { ok: true, appended: true, key: chosen.key, itemName: chosen.name, prodName: chosenProd.name };
+        }
+
+        this._startEntity(chosen.key, [{ productIndex: chosenProd.index, target: qty, done: 0 }]);
+        return { ok: true, started: true, key: chosen.key, itemName: chosen.name, prodName: chosenProd.name };
+    }
+
     destroy() {
         this._onClearSceneObjects();
     }
@@ -42845,8 +43338,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
 
-
-
 // --- File: src/features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
@@ -42953,8 +43444,6 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
-
-
 
 // --- File: src/features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
@@ -43157,8 +43646,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
-
 
 // --- File: src/features/UnionMissionUnlockModule.js ---
 // --- File: features/UnionMissionUnlockModule.js ---
@@ -44058,7 +44545,4 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
-
-
-
 
