@@ -44450,6 +44450,1554 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
 
+// --- File: src/features/SmartMatch3Module.js ---
+// --- features\SmartMatch3Module.js ---
+// ==========================================
+// 🧠 Smart Match-3 Auto-Player (Lookahead Heuristic Solver)
+// مساعد اللعب الاحترافي للعبة المطابقة (Match3GameView)
+// Zero Background Polling • Event-Driven • GPU-Lightweight
+// ==========================================
+(function() {
+    'use strict';
+
+    const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+
+    const ROWS = 11;
+    const COLS = 9;
+    const SIZE = ROWS * COLS;
+
+    // EItemId constants verified against GameFolder/Classified_Beautified/Main_Classes/Core_Misc/BoxingPropPromptMgr.js
+    const ID_UNUSED = -1;
+    const ID_EMPTY = 0;
+    const ID_COLOR_MIN = 1;
+    const ID_COLOR_MAX = 6;
+    const ID_PLANE = 10;
+    const ID_HROCKET = 11;
+    const ID_VROCKET = 12;
+    const ID_BOMB = 13;
+    const ID_COLORBALL = 14;
+
+    const ID_CARPET = 16;
+    const ID_DROP = 19;
+    const ID_HROLL_CARPET = 23;
+    const ID_VROLL_CARPET = 24;
+    const ID_COIN = 29;
+    const ID_CHAIN = 30;
+    const ID_COLORBOX = 32;
+    const ID_BUTTER = 34;
+    const ID_COLORCUP = 35;
+    const ID_GRASS = 39;
+    const ID_SHUTTER_DOOR = 74;
+
+    const BOOSTER_CREATE_SCORE = {
+        [ID_COLORBALL]: 3400,
+        [ID_BOMB]: 2300,
+        [ID_HROCKET]: 1850,
+        [ID_VROCKET]: 1850,
+        [ID_PLANE]: 1650
+    };
+
+    const state = {
+        hooksInstalled: false,
+        dispatcherBound: false,
+        autoRunning: false,
+        executingMove: false,
+        nextTimer: null,
+        stallTimer: null,
+        barEl: null,
+        autoBtn: null,
+        stepBtn: null,
+        statusEl: null,
+        lastStatusText: '',
+        customPos: null,
+        isDragging: false,
+        lastMoveScoreInfo: ''
+    };
+
+    function clearTimers() {
+        if (state.nextTimer) {
+            clearTimeout(state.nextTimer);
+            state.nextTimer = null;
+        }
+        if (state.stallTimer) {
+            clearTimeout(state.stallTimer);
+            state.stallTimer = null;
+        }
+    }
+
+    function setStatus(text) {
+        if (!state.statusEl || text === state.lastStatusText) return;
+        state.lastStatusText = text;
+        state.statusEl.textContent = text;
+    }
+
+    function syncButtons() {
+        if (!state.autoBtn || !state.stepBtn) return;
+        if (state.autoRunning) {
+            state.autoBtn.textContent = '⏹️ إيقاف فوري';
+            state.autoBtn.classList.add('sf-m3-btn-stop');
+            state.stepBtn.disabled = true;
+        } else {
+            state.autoBtn.textContent = '🧠 لعب تلقائي احترافي';
+            state.autoBtn.classList.remove('sf-m3-btn-stop');
+            state.stepBtn.disabled = false;
+        }
+    }
+
+    function stopAuto(reasonText) {
+        state.autoRunning = false;
+        state.executingMove = false;
+        clearTimers();
+        syncButtons();
+        if (reasonText) setStatus(reasonText);
+    }
+
+    // ==========================================
+    // 1. UI Injection (Zero-Reflow & GPU-Lightweight)
+    // ==========================================
+    function injectStyles() {
+        if (document.getElementById('sf-m3-style')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-m3-style';
+        style.textContent = `
+            #sf-m3-bar {
+                position: fixed;
+                z-index: 2147483640;
+                display: none;
+                flex-direction: column;
+                gap: 4px;
+                padding: 6px 8px;
+                border-radius: 10px;
+                background: rgba(17, 24, 39, 0.94);
+                border: 1px solid rgba(251, 191, 36, 0.55);
+                box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                color: #f8fafc;
+                direction: rtl;
+                user-select: none;
+                box-sizing: border-box;
+                min-width: 248px;
+                max-width: 320px;
+                pointer-events: auto;
+            }
+            .sf-m3-row {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                cursor: move;
+            }
+            .sf-m3-btn {
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                border-radius: 7px;
+                padding: 5px 9px;
+                font-size: 11.5px;
+                font-weight: 700;
+                cursor: pointer;
+                color: #ffffff;
+                white-space: nowrap;
+                line-height: 1.25;
+                transition: opacity 0.12s ease, transform 0.1s ease;
+            }
+            .sf-m3-btn:hover:not(:disabled) {
+                opacity: 0.92;
+            }
+            .sf-m3-btn:active:not(:disabled) {
+                transform: scale(0.97);
+            }
+            .sf-m3-btn:disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+            }
+            .sf-m3-btn-auto {
+                flex: 1 1 auto;
+                background: linear-gradient(135deg, #059669, #047857);
+                border-color: rgba(52, 211, 153, 0.55);
+            }
+            .sf-m3-btn-stop {
+                background: linear-gradient(135deg, #dc2626, #b91c1c) !important;
+                border-color: rgba(248, 113, 113, 0.7) !important;
+            }
+            .sf-m3-btn-step {
+                flex: 0 0 auto;
+                background: linear-gradient(135deg, #d97706, #b45309);
+                border-color: rgba(251, 191, 36, 0.55);
+            }
+            .sf-m3-status {
+                font-size: 11px;
+                color: #cbd5e1;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                padding: 0 2px;
+                line-height: 1.25;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function ensureBar() {
+        if (state.barEl) return state.barEl;
+        injectStyles();
+
+        const bar = document.createElement('div');
+        bar.id = 'sf-m3-bar';
+
+        const row = document.createElement('div');
+        row.className = 'sf-m3-row';
+
+        const autoBtn = document.createElement('button');
+        autoBtn.type = 'button';
+        autoBtn.className = 'sf-m3-btn sf-m3-btn-auto';
+        autoBtn.textContent = '🧠 لعب تلقائي احترافي';
+
+        const stepBtn = document.createElement('button');
+        stepBtn.type = 'button';
+        stepBtn.className = 'sf-m3-btn sf-m3-btn-step';
+        stepBtn.textContent = '💡 أفضل حركة';
+
+        const status = document.createElement('div');
+        status.className = 'sf-m3-status';
+        status.textContent = 'جاهز للتحليل';
+
+        autoBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleAutoPlay();
+        });
+
+        stepBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            runSingleBestMove();
+        });
+
+        row.appendChild(autoBtn);
+        row.appendChild(stepBtn);
+        bar.appendChild(row);
+        bar.appendChild(status);
+
+        bindDrag(bar, row);
+        document.body.appendChild(bar);
+
+        state.barEl = bar;
+        state.autoBtn = autoBtn;
+        state.stepBtn = stepBtn;
+        state.statusEl = status;
+        return bar;
+    }
+
+    function bindDrag(bar, handle) {
+        let startX = 0, startY = 0, origLeft = 0, origTop = 0, moved = false;
+        handle.addEventListener('mousedown', (e) => {
+            if (e.target && e.target.tagName === 'BUTTON') return;
+            state.isDragging = true;
+            moved = false;
+            const rect = bar.getBoundingClientRect();
+            startX = e.clientX;
+            startY = e.clientY;
+            origLeft = rect.left;
+            origTop = rect.top;
+
+            const onMove = (ev) => {
+                const dx = ev.clientX - startX;
+                const dy = ev.clientY - startY;
+                if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+                if (!moved) return;
+                const maxL = Math.max(8, window.innerWidth - bar.offsetWidth - 8);
+                const maxT = Math.max(8, window.innerHeight - bar.offsetHeight - 8);
+                const nl = Math.min(maxL, Math.max(8, origLeft + dx));
+                const nt = Math.min(maxT, Math.max(8, origTop + dy));
+                bar.style.left = nl + 'px';
+                bar.style.top = nt + 'px';
+                state.customPos = { left: nl, top: nt };
+            };
+
+            const onUp = () => {
+                state.isDragging = false;
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+            };
+
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
+    }
+
+    function positionBar() {
+        const bar = state.barEl;
+        if (!bar || bar.style.display === 'none') return;
+
+        if (state.customPos) {
+            const maxL = Math.max(8, window.innerWidth - bar.offsetWidth - 8);
+            const maxT = Math.max(8, window.innerHeight - bar.offsetHeight - 8);
+            bar.style.left = Math.min(maxL, Math.max(8, state.customPos.left)) + 'px';
+            bar.style.top = Math.min(maxT, Math.max(8, state.customPos.top)) + 'px';
+            return;
+        }
+
+        let left = 24;
+        let top = 10;
+        let maxWidth = 308;
+
+        try {
+            const gv = uw.GF?.match3Controller?.gameView;
+            const canvas = document.querySelector('.egret-player canvas') || document.querySelector('canvas');
+            const stageW = uw.App?.StageUtils?.getWidth?.() || 1200;
+            const stageH = uw.App?.StageUtils?.getHeight?.() || 680;
+
+            if (gv && canvas && stageW > 0 && stageH > 0) {
+                const cRect = canvas.getBoundingClientRect();
+                const sx = cRect.width / stageW;
+                const sy = cRect.height / stageH;
+
+                let anchorX = 68;
+                let anchorY = 63;
+                if (gv.levelGroup && typeof gv.levelGroup.localToGlobal === 'function') {
+                    const pt = gv.levelGroup.localToGlobal(0, 0);
+                    anchorX = pt.x + 8;
+                    anchorY = pt.y;
+                } else if (gv.targetList && typeof gv.targetList.localToGlobal === 'function') {
+                    const pt = gv.targetList.localToGlobal(0, 0);
+                    anchorX = pt.x - 36;
+                    anchorY = pt.y - 44;
+                }
+
+                let boardLeftPx = cRect.left + stageW * 0.42 * sx;
+                if (gv.boardGroup && typeof gv.boardGroup.localToGlobal === 'function') {
+                    const bPt = gv.boardGroup.localToGlobal(0, 0);
+                    boardLeftPx = cRect.left + bPt.x * sx;
+                }
+
+                const barH = bar.offsetHeight || 52;
+                left = Math.max(8, Math.round(cRect.left + anchorX * sx));
+                top = Math.max(8, Math.round(cRect.top + anchorY * sy - barH - 6));
+
+                const availableRight = Math.round(boardLeftPx - left - 10);
+                if (availableRight >= 240) {
+                    maxWidth = Math.min(315, availableRight);
+                }
+            }
+        } catch (e) {}
+
+        bar.style.maxWidth = maxWidth + 'px';
+        bar.style.left = Math.min(Math.max(8, left), Math.max(8, window.innerWidth - 260)) + 'px';
+        bar.style.top = Math.min(Math.max(8, top), Math.max(8, window.innerHeight - 68)) + 'px';
+    }
+
+    function updateBarVisibility() {
+        const ctrl = uw.GF?.match3Controller;
+        const gv = ctrl?.gameView;
+        const visible = !!(ctrl && ctrl.inMatch3Scene && gv && gv.gameContent && gv.gameContent.visible);
+
+        if (visible) {
+            const bar = ensureBar();
+            bar.style.display = 'flex';
+            positionBar();
+            syncButtons();
+            if (!state.autoRunning && !state.executingMove) {
+                const steps = getMovesLeft();
+                const lv = uw.LevelMeta?.level || uw.GF?.match3Model?.level || '';
+                setStatus(steps > 0 ? `مستوى ${lv} • ${steps} حركة متبقية` : 'جاهز');
+            }
+        } else {
+            if (state.autoRunning || state.executingMove) {
+                stopAuto();
+            }
+            if (state.barEl) {
+                state.barEl.style.display = 'none';
+            }
+        }
+    }
+
+    // ==========================================
+    // 2. Game State & Safety Checks
+    // ==========================================
+    function getMovesLeft() {
+        try {
+            return Number(uw.ILevelRelation?.GetStep?.('leftStep')) || 0;
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    function isBoardReadyForInput() {
+        try {
+            const ctrl = uw.GF?.match3Controller;
+            const model = uw.GF?.match3Model;
+            const gv = ctrl?.gameView;
+            if (!ctrl || !model || !gv || !ctrl.inMatch3Scene) return false;
+            if (!gv.gameContent || !gv.gameContent.visible || gv.gameIsOver) return false;
+            if (gv.overGroup && gv.overGroup.visible) return false;
+            if (ctrl.gameWinView?.isShow?.() || ctrl.gameOverView?.isShow?.() || ctrl.settleView?.isShow?.() || ctrl.exitView?.isShow?.()) return false;
+            if (ctrl.tutorialView?.isShow?.() || ctrl.propUseView?.isShow?.() || ctrl.hintView?.isShow?.()) return false;
+            if (model.usingPropId > 0) return false;
+            if (uw.MapClick?.glovePlaying || (uw.MapClick?.swapList && uw.MapClick.swapList.length > 0)) return false;
+            if (!uw.MapTouchFilter?.IsTouchEnabled?.()) return false;
+            if (!uw.PlayMgr?.IsStable?.()) return false;
+            if (getMovesLeft() <= 0) return false;
+            if (model.playMode === 1 && uw.LevelTarget?.IsFinishAllTarget?.()) return false;
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    // ==========================================
+    // 3. Lookahead & Heuristic Match-3 Solver
+    // ==========================================
+    function buildActiveTargetMap() {
+        const targets = Object.create(null);
+        const model = uw.GF?.match3Model;
+        const lt = uw.LevelTarget;
+        if (model?.playMode === 2 && model.dailyTarget) {
+            targets[Number(model.dailyTarget)] = 999;
+        } else if (lt?.leftMap) {
+            for (const k in lt.leftMap) {
+                const rem = Number(lt.leftMap[k]) || 0;
+                if (rem > 0) targets[Number(k)] = rem;
+            }
+        }
+        return targets;
+    }
+
+    function mapItemToTargetIds(itemId) {
+        const out = [itemId];
+        const map = uw.GRID_ITEM_2_TARGET_MAP;
+        if (map && map[itemId] !== undefined) {
+            const mapped = map[itemId];
+            if (Array.isArray(mapped)) {
+                for (let i = 0; i < mapped.length; i++) out.push(mapped[i]);
+            } else {
+                out.push(mapped);
+            }
+        }
+        return out;
+    }
+
+    function isTargetItem(id, targets) {
+        if (!id || id <= 0) return false;
+        if (targets[id] > 0) return true;
+        const mapped = mapItemToTargetIds(id);
+        for (let i = 0; i < mapped.length; i++) {
+            if (targets[mapped[i]] > 0) return true;
+        }
+        return false;
+    }
+
+    function captureBoardSnapshot() {
+        const MapData = uw.MapData;
+        const MapTouchFilter = uw.MapTouchFilter;
+        const ELayerId = uw.ELayerId;
+        const ELayerOrder = uw.ELayerOrder || [700, 600, 500, 400, 300, 200];
+        const M3ItemConf = uw.M3ItemConf || {};
+        const DropDownMgr = uw.DropDownMgr;
+
+        const used = new Uint8Array(SIZE);
+        const swappable = new Uint8Array(SIZE);
+        const touchable = new Uint8Array(SIZE);
+        const matchable = new Uint8Array(SIZE);
+        const color = new Int16Array(SIZE);
+        const booster = new Int16Array(SIZE);
+        const flatId = new Int16Array(SIZE);
+        const floorId = new Int16Array(SIZE);
+        const ceilId = new Int16Array(SIZE);
+        const spaceId = new Int16Array(SIZE);
+        const blockFall = new Uint8Array(SIZE);
+        const hasBlocker = new Uint8Array(SIZE);
+        const sideAttackable = new Uint8Array(SIZE);
+        const colorBoxColor = new Int16Array(SIZE);
+        const targetWeight = new Float32Array(SIZE);
+        const isDrop = new Uint8Array(SIZE);
+        const isDropExit = new Uint8Array(SIZE);
+        const dropCols = new Uint8Array(COLS);
+
+        const targets = buildActiveTargetMap();
+        const carpetIsTarget = (targets[ID_CARPET] || 0) > 0;
+        const grassIsTarget = (targets[ID_GRASS] || 0) > 0;
+        const isSuperBall = !!uw.ILevelRelation?.IsSuperBall?.();
+        const movesLeft = getMovesLeft();
+
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+                const idx = y * COLS + x;
+                if (!MapData.IsValid(y, x) || MapData.IsUnused(y, x)) continue;
+
+                used[idx] = 1;
+                touchable[idx] = MapTouchFilter.IsTouchable(y, x) ? 1 : 0;
+                swappable[idx] = MapData.IsSwappable(y, x) ? 1 : 0;
+                matchable[idx] = MapData.IsMatchable(y, x) ? 1 : 0;
+
+                if (DropDownMgr && typeof DropDownMgr.IsDropExit === 'function' && DropDownMgr.IsDropExit(y, x)) {
+                    isDropExit[idx] = 1;
+                }
+
+                const fl = MapData.GetItemId(y, x, ELayerId.Floor);
+                const ce = MapData.GetItemId(y, x, ELayerId.Ceil);
+                const sp = MapData.GetItemId(y, x, ELayerId.Space);
+                const flatItem = MapData.GetItem(y, x, ELayerId.Flat);
+                const fid = flatItem ? (flatItem.id || 0) : 0;
+
+                floorId[idx] = fl > 0 ? fl : 0;
+                ceilId[idx] = ce > 0 ? ce : 0;
+                spaceId[idx] = sp > 0 ? sp : 0;
+                flatId[idx] = fid;
+
+                if (fid >= ID_COLOR_MIN && fid <= ID_COLOR_MAX) {
+                    color[idx] = fid;
+                } else if (fid === ID_COLORCUP && flatItem && flatItem.color) {
+                    color[idx] = Number(flatItem.color) || 0;
+                } else if (fid >= ID_PLANE && fid <= ID_COLORBALL) {
+                    booster[idx] = fid;
+                }
+
+                if (fid === ID_DROP || fid === ID_HROLL_CARPET || fid === ID_VROLL_CARPET || fid === ID_COIN) {
+                    isDrop[idx] = 1;
+                    dropCols[x] = 1;
+                }
+
+                // Inspect all layers on this cell for blockers, side-attackable obstacles, and target weights
+                let cellTargetScore = 0;
+                let cellSideHit = 0;
+                let cellBlockFall = 0;
+                let cellBlocker = 0;
+
+                for (let li = 0; li < ELayerOrder.length; li++) {
+                    const layer = ELayerOrder[li];
+                    const item = MapData.GetItem(y, x, layer);
+                    const id = item ? (item.id || 0) : 0;
+                    if (id <= 0) continue;
+
+                    const conf = M3ItemConf[id];
+                    const iType = conf ? conf.itemType : 0;
+                    const typeDef = (uw.EItemTypeDefine && iType) ? uw.EItemTypeDefine[iType] : null;
+
+                    if (typeDef && typeDef.blockFall) cellBlockFall = 1;
+                    if (layer === ELayerId.Ceil || layer === ELayerId.Space || (layer === ELayerId.Flat && typeDef && typeDef.blockSwap)) {
+                        cellBlocker = 1;
+                    }
+
+                    const isNormalTile = (id >= ID_COLOR_MIN && id <= ID_COLOR_MAX) || (id >= ID_PLANE && id <= ID_COLORBALL);
+                    if (!isNormalTile && conf && conf.attackable) {
+                        cellSideHit = 1;
+                        if (id === ID_COLORBOX && item.color) {
+                            colorBoxColor[idx] = Number(item.color) || 0;
+                        }
+                    }
+
+                    if (isTargetItem(id, targets)) {
+                        const isFloorCarpet = (id === ID_CARPET);
+                        if (!isFloorCarpet) {
+                            // Direct obstacle/color/special target
+                            cellTargetScore += isNormalTile ? 1 : 2.2;
+                        }
+                    }
+                }
+
+                if (grassIsTarget && fl === ID_GRASS) {
+                    cellTargetScore += 2.0;
+                }
+
+                blockFall[idx] = cellBlockFall;
+                hasBlocker[idx] = cellBlocker;
+                sideAttackable[idx] = cellSideHit;
+                targetWeight[idx] = cellTargetScore;
+            }
+        }
+
+        // Compute cells that sit directly beneath a Drop / RollCarpet / Coin
+        const underDropBonus = new Float32Array(SIZE);
+        for (let x = 0; x < COLS; x++) {
+            if (!dropCols[x]) continue;
+            let seenDrop = false;
+            let dist = 0;
+            for (let y = 0; y < ROWS; y++) {
+                const idx = y * COLS + x;
+                if (!used[idx]) continue;
+                if (isDrop[idx]) {
+                    seenDrop = true;
+                    dist = 0;
+                } else if (seenDrop) {
+                    dist++;
+                    underDropBonus[idx] = dist === 1 ? 2.6 : (dist === 2 ? 1.8 : 1.1);
+                }
+            }
+        }
+
+        return {
+            used, swappable, touchable, matchable,
+            color, booster, flatId, floorId, ceilId, spaceId,
+            blockFall, hasBlocker, sideAttackable, colorBoxColor,
+            targetWeight, underDropBonus, isDrop, isDropExit,
+            targets, carpetIsTarget, grassIsTarget, isSuperBall, movesLeft
+        };
+    }
+
+    // Pure-memory MatchChecker equivalent on (colorArr, matchableArr, usedArr)
+    function checkMatchAt(snap, colorArr, y, x) {
+        const idx = y * COLS + x;
+        const c = colorArr[idx];
+        if (c < ID_COLOR_MIN || c > ID_COLOR_MAX || !snap.matchable[idx]) return null;
+
+        const rowCells = [idx];
+        for (let nx = x + 1; nx < COLS; nx++) {
+            const nIdx = y * COLS + nx;
+            if (!snap.used[nIdx] || !snap.matchable[nIdx] || colorArr[nIdx] !== c) break;
+            rowCells.push(nIdx);
+        }
+        for (let nx = x - 1; nx >= 0; nx--) {
+            const nIdx = y * COLS + nx;
+            if (!snap.used[nIdx] || !snap.matchable[nIdx] || colorArr[nIdx] !== c) break;
+            rowCells.push(nIdx);
+        }
+
+        const colCells = [idx];
+        for (let ny = y + 1; ny < ROWS; ny++) {
+            const nIdx = ny * COLS + x;
+            if (!snap.used[nIdx] || !snap.matchable[nIdx] || colorArr[nIdx] !== c) break;
+            colCells.push(nIdx);
+        }
+        for (let ny = y - 1; ny >= 0; ny--) {
+            const nIdx = ny * COLS + x;
+            if (!snap.used[nIdx] || !snap.matchable[nIdx] || colorArr[nIdx] !== c) break;
+            colCells.push(nIdx);
+        }
+
+        const rLen = rowCells.length;
+        const cLen = colCells.length;
+
+        if (rLen >= 5 || cLen >= 5) {
+            const merged = unionCells(rowCells, cLen >= 3 ? colCells : (rLen >= 5 ? colCells : []));
+            return { booster: ID_COLORBALL, cells: rLen >= 5 && cLen < 3 ? rowCells : (cLen >= 5 && rLen < 3 ? colCells : merged) };
+        }
+        if (rLen >= 3 && cLen >= 3) {
+            return { booster: ID_BOMB, cells: unionCells(rowCells, colCells) };
+        }
+        if (rLen === 4) {
+            return { booster: ID_HROCKET, cells: rowCells };
+        }
+        if (cLen === 4) {
+            return { booster: ID_VROCKET, cells: colCells };
+        }
+
+        // Check 2x2 Plane match (identical to MatchChecker.IsPlane)
+        if (rLen >= 2 && cLen >= 2) {
+            const planeCells = check2x2Plane(snap, colorArr, c, y, x, rowCells, colCells);
+            if (planeCells) {
+                return { booster: ID_PLANE, cells: planeCells };
+            }
+        }
+
+        if (rLen === 3) return { booster: 0, cells: rowCells };
+        if (cLen === 3) return { booster: 0, cells: colCells };
+        return null;
+    }
+
+    function check2x2Plane(snap, colorArr, c, y, x, rowCells, colCells) {
+        const dirs = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+        for (let d = 0; d < dirs.length; d++) {
+            const dy = dirs[d][0], dx = dirs[d][1];
+            const y2 = y + dy, x2 = x + dx;
+            if (y2 < 0 || y2 >= ROWS || x2 < 0 || x2 >= COLS) continue;
+            const i1 = y * COLS + x2;
+            const i2 = y2 * COLS + x;
+            const i3 = y2 * COLS + x2;
+            if (
+                snap.used[i1] && snap.matchable[i1] && colorArr[i1] === c &&
+                snap.used[i2] && snap.matchable[i2] && colorArr[i2] === c &&
+                snap.used[i3] && snap.matchable[i3] && colorArr[i3] === c
+            ) {
+                const base = [y * COLS + x, i1, i2, i3];
+                if (rowCells.length >= 3) return unionCells(base, rowCells);
+                if (colCells.length >= 3) return unionCells(base, colCells);
+                return base;
+            }
+        }
+        return null;
+    }
+
+    function unionCells(a, b) {
+        if (!b || b.length === 0) return a.slice();
+        const set = new Set(a);
+        for (let i = 0; i < b.length; i++) set.add(b[i]);
+        return Array.from(set);
+    }
+
+    function getBoosterBlastCoords(snap, bId, y, x) {
+        const out = [];
+        if (bId === ID_HROCKET) {
+            for (let cx = 0; cx < COLS; cx++) {
+                const idx = y * COLS + cx;
+                if (snap.used[idx]) out.push(idx);
+            }
+        } else if (bId === ID_VROCKET) {
+            for (let ry = 0; ry < ROWS; ry++) {
+                const idx = ry * COLS + x;
+                if (snap.used[idx]) out.push(idx);
+            }
+        } else if (bId === ID_BOMB) {
+            for (let ry = Math.max(0, y - 2); ry <= Math.min(ROWS - 1, y + 2); ry++) {
+                for (let cx = Math.max(0, x - 2); cx <= Math.min(COLS - 1, x + 2); cx++) {
+                    const idx = ry * COLS + cx;
+                    if (snap.used[idx]) out.push(idx);
+                }
+            }
+        } else if (bId === ID_PLANE) {
+            const cross = [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]];
+            for (let k = 0; k < cross.length; k++) {
+                const ry = y + cross[k][0], cx = x + cross[k][1];
+                if (ry >= 0 && ry < ROWS && cx >= 0 && cx < COLS) {
+                    const idx = ry * COLS + cx;
+                    if (snap.used[idx]) out.push(idx);
+                }
+            }
+        }
+        return out;
+    }
+
+    function findBestPlaneTargetCell(snap, excludedSet) {
+        let bestIdx = -1;
+        let bestPrio = -1;
+        for (let idx = 0; idx < SIZE; idx++) {
+            if (!snap.used[idx] || (excludedSet && excludedSet.has(idx))) continue;
+            let p = snap.targetWeight[idx] * 10 + snap.underDropBonus[idx] * 8;
+            if (snap.hasBlocker[idx] || snap.sideAttackable[idx]) p += 5;
+            if (snap.carpetIsTarget && snap.floorId[idx] !== ID_CARPET) p += 4;
+            if (p > bestPrio) {
+                bestPrio = p;
+                bestIdx = idx;
+            }
+        }
+        return bestIdx;
+    }
+
+    function getColorCounts(snap, colorArr) {
+        const counts = [0, 0, 0, 0, 0, 0, 0];
+        for (let idx = 0; idx < SIZE; idx++) {
+            const c = colorArr[idx];
+            if (c >= ID_COLOR_MIN && c <= ID_COLOR_MAX && snap.used[idx]) counts[c]++;
+        }
+        return counts;
+    }
+
+    function generateCandidateMoves(snap) {
+        const moves = [];
+        const colorArr = snap.color;
+        const boosterArr = snap.booster;
+
+        // 1. Orthogonal swaps (right and down only to avoid duplicates)
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+                const idx1 = y * COLS + x;
+                if (!snap.used[idx1] || !snap.touchable[idx1] || !snap.swappable[idx1]) continue;
+
+                const neighbors = [];
+                if (x + 1 < COLS) neighbors.push([y, x + 1]);
+                if (y + 1 < ROWS) neighbors.push([y + 1, x]);
+
+                for (let n = 0; n < neighbors.length; n++) {
+                    const y2 = neighbors[n][0], x2 = neighbors[n][1];
+                    const idx2 = y2 * COLS + x2;
+                    if (!snap.used[idx2] || !snap.touchable[idx2] || !snap.swappable[idx2]) continue;
+
+                    const b1 = boosterArr[idx1], b2 = boosterArr[idx2];
+                    const c1 = colorArr[idx1], c2 = colorArr[idx2];
+
+                    // Booster + Booster
+                    if (b1 > 0 && b2 > 0) {
+                        moves.push({ kind: 'swap_bb', y1: y, x1: x, y2, x2, b1, b2 });
+                        continue;
+                    }
+
+                    // ColorBall + Color
+                    if ((b1 === ID_COLORBALL && c2 > 0) || (b2 === ID_COLORBALL && c1 > 0)) {
+                        moves.push({
+                            kind: 'swap_cb',
+                            y1: y, x1: x, y2, x2,
+                            cbIdx: b1 === ID_COLORBALL ? idx1 : idx2,
+                            targetColor: b1 === ID_COLORBALL ? c2 : c1
+                        });
+                        continue;
+                    }
+
+                    // Single Booster (non-ColorBall) + Neighbor (always valid per MapSwap.CheckSwap)
+                    if ((b1 >= ID_PLANE && b1 <= ID_BOMB) || (b2 >= ID_PLANE && b2 <= ID_BOMB)) {
+                        moves.push({ kind: 'swap_booster', y1: y, x1: x, y2, x2, b1, b2 });
+                        continue;
+                    }
+
+                    // Normal match swap (skip identical colors since swapping same color is a no-op)
+                    if (c1 > 0 && c2 > 0 && c1 === c2) continue;
+                    if (!snap.matchable[idx1] && !snap.matchable[idx2]) continue;
+
+                    // Test swap in place on colorArr
+                    colorArr[idx1] = c2;
+                    colorArr[idx2] = c1;
+                    const m1 = snap.matchable[idx1] ? checkMatchAt(snap, colorArr, y, x) : null;
+                    const m2 = snap.matchable[idx2] ? checkMatchAt(snap, colorArr, y2, x2) : null;
+                    colorArr[idx1] = c1;
+                    colorArr[idx2] = c2;
+
+                    if (m1 || m2) {
+                        moves.push({ kind: 'swap_match', y1: y, x1: x, y2, x2, m1, m2 });
+                    }
+                }
+            }
+        }
+
+        // 2. Single clickable booster taps
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+                const idx = y * COLS + x;
+                if (!snap.used[idx] || !snap.touchable[idx] || !snap.swappable[idx]) continue;
+                const b = boosterArr[idx];
+                if (b > 0 && uw.BoosterMgr?.ClickableBooster?.(y, x)) {
+                    moves.push({ kind: 'click_booster', y1: y, x1: x, y2: y, x2: x, b1: b });
+                }
+            }
+        }
+
+        return moves;
+    }
+
+    function scoreAndSimulateMove(snap, move) {
+        const directCleared = new Set();
+        const sideDamageCells = new Map(); // idx -> Set<color>
+        const createdBoosters = [];
+        let comboScore = 0;
+        let carpetTouch = false;
+
+        const idx1 = move.y1 * COLS + move.x1;
+        const idx2 = move.y2 * COLS + move.x2;
+        if (snap.carpetIsTarget && (snap.floorId[idx1] === ID_CARPET || snap.floorId[idx2] === ID_CARPET)) {
+            carpetTouch = true;
+        }
+
+        const blastQueue = [];
+        const blastedSet = new Set();
+        const enqueueBooster = (bId, by, bx) => {
+            const bIdx = by * COLS + bx;
+            if (blastedSet.has(bIdx)) return;
+            blastedSet.add(bIdx);
+            blastQueue.push([bId, by, bx]);
+        };
+
+        if (move.kind === 'swap_bb') {
+            const hi = Math.max(move.b1, move.b2);
+            const lo = Math.min(move.b1, move.b2);
+            directCleared.add(idx1);
+            directCleared.add(idx2);
+            blastedSet.add(idx1);
+            blastedSet.add(idx2);
+
+            if (lo === ID_COLORBALL && hi === ID_COLORBALL) {
+                comboScore += 18000;
+                for (let i = 0; i < SIZE; i++) if (snap.used[i]) directCleared.add(i);
+            } else if (hi === ID_COLORBALL) {
+                comboScore += 13500;
+                const counts = getColorCounts(snap, snap.color);
+                let bestColor = 1, maxCnt = -1;
+                for (let c = ID_COLOR_MIN; c <= ID_COLOR_MAX; c++) {
+                    if (counts[c] > maxCnt) { maxCnt = counts[c]; bestColor = c; }
+                }
+                for (let i = 0; i < SIZE; i++) {
+                    if (snap.used[i] && snap.color[i] === bestColor) {
+                        directCleared.add(i);
+                        enqueueBooster(lo, Math.floor(i / COLS), i % COLS);
+                    }
+                }
+            } else if (lo === ID_BOMB && hi === ID_BOMB) {
+                comboScore += 7200;
+                for (let ry = Math.max(0, move.y2 - 4); ry <= Math.min(ROWS - 1, move.y2 + 4); ry++) {
+                    for (let cx = Math.max(0, move.x2 - 4); cx <= Math.min(COLS - 1, move.x2 + 4); cx++) {
+                        const i = ry * COLS + cx;
+                        if (snap.used[i]) directCleared.add(i);
+                    }
+                }
+            } else if ((lo === ID_HROCKET || lo === ID_VROCKET) && hi === ID_BOMB) {
+                comboScore += 6800;
+                for (let ry = Math.max(0, move.y2 - 1); ry <= Math.min(ROWS - 1, move.y2 + 1); ry++) {
+                    for (let cx = 0; cx < COLS; cx++) if (snap.used[ry * COLS + cx]) directCleared.add(ry * COLS + cx);
+                }
+                for (let cx = Math.max(0, move.x2 - 1); cx <= Math.min(COLS - 1, move.x2 + 1); cx++) {
+                    for (let ry = 0; ry < ROWS; ry++) if (snap.used[ry * COLS + cx]) directCleared.add(ry * COLS + cx);
+                }
+            } else if ((lo === ID_HROCKET || lo === ID_VROCKET) && (hi === ID_HROCKET || hi === ID_VROCKET)) {
+                comboScore += 4200;
+                for (let cx = 0; cx < COLS; cx++) if (snap.used[move.y2 * COLS + cx]) directCleared.add(move.y2 * COLS + cx);
+                for (let ry = 0; ry < ROWS; ry++) if (snap.used[ry * COLS + move.x2]) directCleared.add(ry * COLS + move.x2);
+            } else if (lo === ID_PLANE) {
+                comboScore += hi === ID_PLANE ? 3800 : 5200;
+                const hits = hi === ID_PLANE ? 3 : 1;
+                const usedTargets = new Set(directCleared);
+                for (let h = 0; h < hits; h++) {
+                    const pTarget = findBestPlaneTargetCell(snap, usedTargets);
+                    if (pTarget >= 0) {
+                        usedTargets.add(pTarget);
+                        directCleared.add(pTarget);
+                        if (hi !== ID_PLANE) {
+                            enqueueBooster(hi, Math.floor(pTarget / COLS), pTarget % COLS);
+                        }
+                    }
+                }
+            }
+        } else if (move.kind === 'swap_cb') {
+            comboScore += 5500;
+            directCleared.add(idx1);
+            directCleared.add(idx2);
+            const tColor = move.targetColor;
+            for (let i = 0; i < SIZE; i++) {
+                if (snap.used[i] && snap.color[i] === tColor) {
+                    directCleared.add(i);
+                    addAdjacentSideHit(snap, i, tColor, sideDamageCells);
+                }
+            }
+            if (snap.isSuperBall) {
+                const counts = getColorCounts(snap, snap.color);
+                let secondC = 0, secondMax = -1;
+                for (let c = ID_COLOR_MIN; c <= ID_COLOR_MAX; c++) {
+                    if (c !== tColor && counts[c] > secondMax) { secondMax = counts[c]; secondC = c; }
+                }
+                if (secondC > 0) {
+                    for (let i = 0; i < SIZE; i++) {
+                        if (snap.used[i] && snap.color[i] === secondC) {
+                            directCleared.add(i);
+                            addAdjacentSideHit(snap, i, secondC, sideDamageCells);
+                        }
+                    }
+                }
+            }
+        } else if (move.kind === 'swap_booster') {
+            // Swapping booster with normal tile triggers booster at swapped destination + possible color match!
+            if (move.b1 > 0) {
+                enqueueBooster(move.b1, move.y2, move.x2);
+            }
+            if (move.b2 > 0) {
+                enqueueBooster(move.b2, move.y1, move.x1);
+            }
+            // Check if the color tile swapped into a 3-match at its new position
+            const c1 = snap.color[idx1], c2 = snap.color[idx2];
+            snap.color[idx1] = c2;
+            snap.color[idx2] = c1;
+            const mSide = move.b1 > 0 && c2 > 0 ? checkMatchAt(snap, snap.color, move.y1, move.x1)
+                        : (move.b2 > 0 && c1 > 0 ? checkMatchAt(snap, snap.color, move.y2, move.x2) : null);
+            snap.color[idx1] = c1;
+            snap.color[idx2] = c2;
+            if (mSide) {
+                const mcColor = move.b1 > 0 ? c2 : c1;
+                applyMatchCells(snap, mSide, mcColor, directCleared, sideDamageCells, createdBoosters);
+                if (mSide.booster) comboScore += (BOOSTER_CREATE_SCORE[mSide.booster] || 0);
+            }
+        } else if (move.kind === 'swap_match') {
+            const c1 = snap.color[idx1], c2 = snap.color[idx2];
+            if (move.m1) {
+                applyMatchCells(snap, move.m1, c2, directCleared, sideDamageCells, createdBoosters);
+                if (move.m1.booster) comboScore += (BOOSTER_CREATE_SCORE[move.m1.booster] || 0);
+            }
+            if (move.m2) {
+                applyMatchCells(snap, move.m2, c1, directCleared, sideDamageCells, createdBoosters);
+                if (move.m2.booster) comboScore += (BOOSTER_CREATE_SCORE[move.m2.booster] || 0);
+            }
+        } else if (move.kind === 'click_booster') {
+            if (move.b1 === ID_COLORBALL) {
+                comboScore += 3200;
+                const counts = getColorCounts(snap, snap.color);
+                let bestColor = 1, maxCnt = -1;
+                for (let c = ID_COLOR_MIN; c <= ID_COLOR_MAX; c++) {
+                    if (counts[c] > maxCnt) { maxCnt = counts[c]; bestColor = c; }
+                }
+                directCleared.add(idx1);
+                for (let i = 0; i < SIZE; i++) {
+                    if (snap.used[i] && snap.color[i] === bestColor) {
+                        directCleared.add(i);
+                        addAdjacentSideHit(snap, i, bestColor, sideDamageCells);
+                    }
+                }
+                // Slight penalty vs swapping ColorBall if a ColorBall+Booster swap is possible
+                comboScore -= 600;
+            } else {
+                enqueueBooster(move.b1, move.y1, move.x1);
+                // Prefer saving a booster for a combo unless it hits valuable targets right now
+                comboScore -= 450;
+            }
+        }
+
+        // Propagate booster chain reactions (up to 16 blasts to guarantee O(1) bounded work)
+        let qIdx = 0;
+        while (qIdx < blastQueue.length && qIdx < 16) {
+            const [bId, by, bx] = blastQueue[qIdx++];
+            const coords = getBoosterBlastCoords(snap, bId, by, bx);
+            for (let k = 0; k < coords.length; k++) {
+                const cIdx = coords[k];
+                directCleared.add(cIdx);
+                if (snap.carpetIsTarget && snap.floorId[cIdx] === ID_CARPET) carpetTouch = true;
+                if (snap.booster[cIdx] > 0 && !blastedSet.has(cIdx)) {
+                    const chainB = snap.booster[cIdx];
+                    if (chainB >= ID_PLANE && chainB <= ID_BOMB) {
+                        enqueueBooster(chainB, Math.floor(cIdx / COLS), cIdx % COLS);
+                        comboScore += 900;
+                    }
+                }
+            }
+            if (bId === ID_PLANE) {
+                const pTarget = findBestPlaneTargetCell(snap, directCleared);
+                if (pTarget >= 0) directCleared.add(pTarget);
+            }
+        }
+
+        // Tally direct target hits, obstacle breaks, carpet spreads, and drop-column progress
+        let targetHits = 0;
+        let obstacleHits = 0;
+        let carpetSpread = 0;
+        let dropProgress = 0;
+        let ySum = 0;
+        let clearedCount = 0;
+
+        directCleared.forEach((cIdx) => {
+            if (snap.carpetIsTarget && snap.floorId[cIdx] === ID_CARPET) carpetTouch = true;
+        });
+
+        directCleared.forEach((cIdx) => {
+            clearedCount++;
+            ySum += Math.floor(cIdx / COLS);
+            const tw = snap.targetWeight[cIdx];
+            if (tw > 0) targetHits += tw;
+            if (snap.hasBlocker[cIdx] || snap.sideAttackable[cIdx]) obstacleHits += 1.0;
+            if (snap.underDropBonus[cIdx] > 0) dropProgress += snap.underDropBonus[cIdx];
+            if (carpetTouch && snap.floorId[cIdx] !== ID_CARPET && !snap.hasBlocker[cIdx]) {
+                carpetSpread += 1;
+            }
+        });
+
+        sideDamageCells.forEach((hitColors, sIdx) => {
+            if (directCleared.has(sIdx)) return;
+            const cbColor = snap.colorBoxColor[sIdx];
+            if (cbColor > 0 && !hitColors.has(cbColor)) return;
+            const tw = snap.targetWeight[sIdx];
+            if (tw > 0) targetHits += tw;
+            if (snap.sideAttackable[sIdx]) obstacleHits += 1.0;
+            if (snap.underDropBonus[sIdx] > 0) dropProgress += snap.underDropBonus[sIdx] * 0.8;
+        });
+
+        // 2-Ply Lookahead: apply vertical gravity on cloned board and detect cascades + next-turn combos
+        const lookahead = evaluateNextBoardState(snap, directCleared, createdBoosters);
+
+        // Urgency multiplier when remaining moves are low
+        const urgency = snap.movesLeft <= 5 ? 1.45 : (snap.movesLeft <= 10 ? 1.15 : 1.0);
+        const avgY = clearedCount > 0 ? (ySum / clearedCount) : move.y2;
+
+        // Check if this single move likely completes all remaining targets
+        let totalRemainingTargets = 0;
+        for (const k in snap.targets) totalRemainingTargets += (snap.targets[k] || 0);
+        const estimatedTargetClears = targetHits + carpetSpread;
+        const winFinishBonus = (totalRemainingTargets > 0 && estimatedTargetClears >= totalRemainingTargets && uw.GF?.match3Model?.playMode === 1) ? 50000 : 0;
+
+        const score =
+            winFinishBonus +
+            targetHits * 1900 * urgency +
+            carpetSpread * 1650 * urgency +
+            dropProgress * 1500 * urgency +
+            obstacleHits * 780 +
+            comboScore +
+            lookahead.cascadeScore +
+            lookahead.nextTurnScore +
+            clearedCount * 55 +
+            avgY * 18;
+
+        return {
+            move,
+            score,
+            targetHits,
+            carpetSpread,
+            dropProgress,
+            obstacleHits,
+            createdBooster: createdBoosters[0] || 0,
+            cascadeCount: lookahead.cascadeCount
+        };
+    }
+
+    function applyMatchCells(snap, matchObj, matchColor, directCleared, sideDamageCells, createdBoosters) {
+        for (let i = 0; i < matchObj.cells.length; i++) {
+            const cIdx = matchObj.cells[i];
+            directCleared.add(cIdx);
+            addAdjacentSideHit(snap, cIdx, matchColor, sideDamageCells);
+        }
+        if (matchObj.booster) createdBoosters.push(matchObj.booster);
+    }
+
+    function addAdjacentSideHit(snap, idx, hitColor, sideDamageCells) {
+        const y = Math.floor(idx / COLS);
+        const x = idx % COLS;
+        const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        for (let d = 0; d < 4; d++) {
+            const ny = y + dirs[d][0], nx = x + dirs[d][1];
+            if (ny < 0 || ny >= ROWS || nx < 0 || nx >= COLS) continue;
+            const nIdx = ny * COLS + nx;
+            if (!snap.used[nIdx] || !snap.sideAttackable[nIdx]) continue;
+            let set = sideDamageCells.get(nIdx);
+            if (!set) {
+                set = new Set();
+                sideDamageCells.set(nIdx, set);
+            }
+            if (hitColor > 0) set.add(hitColor);
+        }
+    }
+
+    function evaluateNextBoardState(snap, clearedSet, createdBoosters) {
+        const nextColor = new Int16Array(snap.color);
+        const nextBooster = new Int16Array(snap.booster);
+
+        clearedSet.forEach((cIdx) => {
+            nextColor[cIdx] = 0;
+            nextBooster[cIdx] = 0;
+        });
+
+        // Apply vertical gravity per column across fallable cells
+        for (let x = 0; x < COLS; x++) {
+            let writeY = ROWS - 1;
+            for (let y = ROWS - 1; y >= 0; y--) {
+                const idx = y * COLS + x;
+                if (!snap.used[idx] || snap.blockFall[idx] || snap.hasBlocker[idx]) {
+                    writeY = y - 1;
+                    continue;
+                }
+                const c = nextColor[idx];
+                const b = nextBooster[idx];
+                if (c > 0 || b > 0) {
+                    while (writeY > y && (!snap.used[writeY * COLS + x] || snap.blockFall[writeY * COLS + x] || snap.hasBlocker[writeY * COLS + x])) {
+                        writeY--;
+                    }
+                    if (writeY !== y && writeY > y) {
+                        const wIdx = writeY * COLS + x;
+                        if (nextColor[wIdx] === 0 && nextBooster[wIdx] === 0) {
+                            nextColor[wIdx] = c;
+                            nextBooster[wIdx] = b;
+                            nextColor[idx] = 0;
+                            nextBooster[idx] = 0;
+                        }
+                    }
+                    writeY--;
+                }
+            }
+        }
+
+        // Detect 1st-level automatic cascade matches from known shifted tiles
+        let cascadeCount = 0;
+        let cascadeScore = 0;
+        const cascadeMatched = new Set();
+
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+                const idx = y * COLS + x;
+                const c = nextColor[idx];
+                if (c < ID_COLOR_MIN || c > ID_COLOR_MAX || cascadeMatched.has(idx)) continue;
+
+                // Horizontal run
+                let rx = x + 1;
+                while (rx < COLS && snap.used[y * COLS + rx] && !snap.hasBlocker[y * COLS + rx] && nextColor[y * COLS + rx] === c) rx++;
+                if (rx - x >= 3) {
+                    cascadeCount++;
+                    cascadeScore += (rx - x >= 4 ? 1400 : 480);
+                    for (let k = x; k < rx; k++) {
+                        const kIdx = y * COLS + k;
+                        cascadeMatched.add(kIdx);
+                        if (snap.targetWeight[kIdx] > 0) cascadeScore += snap.targetWeight[kIdx] * 600;
+                    }
+                }
+
+                // Vertical run
+                let ry = y + 1;
+                while (ry < ROWS && snap.used[ry * COLS + x] && !snap.hasBlocker[ry * COLS + x] && nextColor[ry * COLS + x] === c) ry++;
+                if (ry - y >= 3) {
+                    cascadeCount++;
+                    cascadeScore += (ry - y >= 4 ? 1400 : 480);
+                    for (let k = y; k < ry; k++) {
+                        const kIdx = k * COLS + x;
+                        cascadeMatched.add(kIdx);
+                        if (snap.targetWeight[kIdx] > 0) cascadeScore += snap.targetWeight[kIdx] * 600;
+                    }
+                }
+            }
+        }
+
+        // 2-Ply Next-Turn Potential: adjacent booster pairs & upcoming 4/5 match setups
+        let nextTurnScore = 0;
+        let futureValidMoves = 0;
+
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+                const idx = y * COLS + x;
+                if (!snap.used[idx] || snap.hasBlocker[idx]) continue;
+
+                const b = nextBooster[idx];
+                if (b > 0) {
+                    // Check adjacent booster in post-gravity board -> unlocked Booster+Booster combo!
+                    if (x + 1 < COLS && nextBooster[idx + 1] > 0) nextTurnScore += 1800;
+                    if (y + 1 < ROWS && nextBooster[idx + COLS] > 0) nextTurnScore += 1800;
+                }
+
+                // Quick 2nd-ply mobility & special setup scan (right/down swaps on post-gravity board)
+                const c = nextColor[idx];
+                if (c <= 0) continue;
+                if (x + 1 < COLS && nextColor[idx + 1] > 0 && nextColor[idx + 1] !== c) {
+                    const c2 = nextColor[idx + 1];
+                    nextColor[idx] = c2;
+                    nextColor[idx + 1] = c;
+                    const mA = checkQuickLineLen(snap, nextColor, y, x);
+                    const mB = checkQuickLineLen(snap, nextColor, y, x + 1);
+                    nextColor[idx] = c;
+                    nextColor[idx + 1] = c2;
+                    const bestLen = Math.max(mA, mB);
+                    if (bestLen >= 3) {
+                        futureValidMoves++;
+                        if (bestLen >= 5) nextTurnScore += 650;
+                        else if (bestLen === 4) nextTurnScore += 320;
+                    }
+                }
+                if (y + 1 < ROWS && nextColor[idx + COLS] > 0 && nextColor[idx + COLS] !== c) {
+                    const c2 = nextColor[idx + COLS];
+                    nextColor[idx] = c2;
+                    nextColor[idx + COLS] = c;
+                    const mA = checkQuickLineLen(snap, nextColor, y, x);
+                    const mB = checkQuickLineLen(snap, nextColor, y + 1, x);
+                    nextColor[idx] = c;
+                    nextColor[idx + COLS] = c2;
+                    const bestLen = Math.max(mA, mB);
+                    if (bestLen >= 3) {
+                        futureValidMoves++;
+                        if (bestLen >= 5) nextTurnScore += 650;
+                        else if (bestLen === 4) nextTurnScore += 320;
+                    }
+                }
+            }
+        }
+
+        if (futureValidMoves === 0 && createdBoosters.length === 0) {
+            nextTurnScore -= 180;
+        } else {
+            nextTurnScore += Math.min(futureValidMoves, 8) * 35;
+        }
+
+        return { cascadeCount, cascadeScore, nextTurnScore };
+    }
+
+    function checkQuickLineLen(snap, colorArr, y, x) {
+        const idx = y * COLS + x;
+        const c = colorArr[idx];
+        if (c < ID_COLOR_MIN || c > ID_COLOR_MAX) return 0;
+
+        let h = 1;
+        for (let nx = x + 1; nx < COLS && snap.used[y * COLS + nx] && !snap.hasBlocker[y * COLS + nx] && colorArr[y * COLS + nx] === c; nx++) h++;
+        for (let nx = x - 1; nx >= 0 && snap.used[y * COLS + nx] && !snap.hasBlocker[y * COLS + nx] && colorArr[y * COLS + nx] === c; nx--) h++;
+
+        let v = 1;
+        for (let ny = y + 1; ny < ROWS && snap.used[ny * COLS + x] && !snap.hasBlocker[ny * COLS + x] && colorArr[ny * COLS + x] === c; ny++) v++;
+        for (let ny = y - 1; ny >= 0 && snap.used[ny * COLS + x] && !snap.hasBlocker[ny * COLS + x] && colorArr[ny * COLS + x] === c; ny--) v++;
+
+        return Math.max(h, v);
+    }
+
+    function findBestMove() {
+        const snap = captureBoardSnapshot();
+        const moves = generateCandidateMoves(snap);
+        if (!moves.length) return null;
+
+        let best = null;
+        for (let i = 0; i < moves.length; i++) {
+            const evalRes = scoreAndSimulateMove(snap, moves[i]);
+            if (!best || evalRes.score > best.score) {
+                best = evalRes;
+            }
+        }
+        return best;
+    }
+
+    function describeMove(res) {
+        const m = res.move;
+        const parts = [];
+        if (res.targetHits > 0 || res.carpetSpread > 0) parts.push('🎯 هدف');
+        if (res.dropProgress > 0) parts.push('⬇️ إسقاط');
+        if (res.obstacleHits > 0) parts.push('🪵 عائق');
+        if (res.createdBooster === ID_COLORBALL) parts.push('🌈 كرة ألوان');
+        else if (res.createdBooster === ID_BOMB) parts.push('💣 قنبلة');
+        else if (res.createdBooster === ID_HROCKET || res.createdBooster === ID_VROCKET) parts.push('🚀 صاروخ');
+        else if (res.createdBooster === ID_PLANE) parts.push('✈️ طائرة');
+        if (m.kind === 'swap_bb') parts.push('💥 دمج معززات');
+        else if (m.kind === 'swap_cb') parts.push('🌈 تفجير لون');
+        if (res.cascadeCount > 0) parts.push(`⚡+${res.cascadeCount}`);
+        const tag = parts.length ? parts.join(' ') : '♟️ مطابقة';
+        return m.kind === 'click_booster'
+            ? `${tag} (${m.y1 + 1},${m.x1 + 1})`
+            : `${tag} (${m.y1 + 1},${m.x1 + 1})↔(${m.y2 + 1},${m.x2 + 1})`;
+    }
+
+    // ==========================================
+    // 4. Native Move Execution (Zero Polling)
+    // ==========================================
+    function executeMove(res) {
+        if (!res || !res.move) return false;
+        const m = res.move;
+        const dispatcher = uw.applet?.Dispatcher;
+        const MapClick = uw.MapClick;
+        const EGEvent = uw.EGEvent;
+        if (!dispatcher || !MapClick || !EGEvent) return false;
+
+        try {
+            // Ensure no stale firstClickOne selection blocks our move
+            if (MapClick.firstClickOne) {
+                MapClick.setFirstClickOne(null);
+            }
+
+            state.executingMove = true;
+            state.lastMoveScoreInfo = describeMove(res);
+            setStatus(state.lastMoveScoreInfo);
+
+            // Dispatch native MapClick events (identical to player tap/swap)
+            dispatcher.Dispatch(EGEvent.MapClick, m.y1, m.x1);
+            dispatcher.Dispatch(EGEvent.MapClick, m.y2, m.x2);
+
+            // Single-shot safety recovery in case a move didn't trigger PlayUnstable2Stable
+            if (state.autoRunning) {
+                if (state.stallTimer) clearTimeout(state.stallTimer);
+                state.stallTimer = setTimeout(() => {
+                    state.stallTimer = null;
+                    state.executingMove = false;
+                    if (state.autoRunning && isBoardReadyForInput()) {
+                        scheduleNextMove(60);
+                    }
+                }, 3200);
+            } else {
+                state.executingMove = false;
+            }
+            return true;
+        } catch (e) {
+            state.executingMove = false;
+            console.warn('[SmartMatch3] executeMove error:', e);
+            return false;
+        }
+    }
+
+    function scheduleNextMove(delayMs) {
+        if (!state.autoRunning) return;
+        if (state.nextTimer) clearTimeout(state.nextTimer);
+        state.nextTimer = setTimeout(() => {
+            state.nextTimer = null;
+            if (!state.autoRunning) return;
+            if (!isBoardReadyForInput()) return;
+
+            const best = findBestMove();
+            if (!best) {
+                // Board may be waiting for native shuffle or game end
+                setStatus('⏳ بانتظار تحديث اللوحة...');
+                return;
+            }
+            executeMove(best);
+        }, delayMs || 140);
+    }
+
+    function runSingleBestMove() {
+        if (state.autoRunning) return;
+        if (!isBoardReadyForInput()) {
+            setStatus('⏳ انتظر استقرار اللوحة أولاً');
+            return;
+        }
+        const best = findBestMove();
+        if (!best) {
+            setStatus('⚠️ لا توجد حركة متاحة حالياً');
+            return;
+        }
+        executeMove(best);
+    }
+
+    function toggleAutoPlay() {
+        if (state.autoRunning) {
+            stopAuto('⏹️ تم إيقاف اللعب التلقائي');
+            return;
+        }
+        const gv = uw.GF?.match3Controller?.gameView;
+        if (!gv || !gv.gameContent?.visible) {
+            setStatus('⚠️ افتح مرحلة مطابقة أولاً');
+            return;
+        }
+        state.autoRunning = true;
+        state.executingMove = false;
+        syncButtons();
+        setStatus('🧠 جاري تحليل اللوحة...');
+        if (isBoardReadyForInput()) {
+            scheduleNextMove(40);
+        }
+    }
+
+    // ==========================================
+    // 5. Event-Driven Hooks on Match3 Lifecycle
+    // ==========================================
+    function bindDispatcherEvents() {
+        if (state.dispatcherBound) return;
+        const dispatcher = uw.applet?.Dispatcher;
+        const EGEvent = uw.EGEvent;
+        if (!dispatcher || !EGEvent) return;
+
+        state.dispatcherBound = true;
+
+        const onBoardSettled = () => {
+            state.executingMove = false;
+            if (state.stallTimer) {
+                clearTimeout(state.stallTimer);
+                state.stallTimer = null;
+            }
+            if (!state.autoRunning) {
+                if (uw.GF?.match3Controller?.gameView?.gameContent?.visible) {
+                    const steps = getMovesLeft();
+                    if (steps > 0) setStatus(`جاهز • ${steps} حركة متبقية`);
+                }
+                return;
+            }
+            if (isBoardReadyForInput()) {
+                scheduleNextMove(140);
+            }
+        };
+
+        const onLevelEnded = () => {
+            stopAuto('🏁 انتهى المستوى');
+        };
+
+        dispatcher.AddListener(EGEvent.PlayUnstable2Stable, onBoardSettled, state);
+        dispatcher.AddListener(EGEvent.ShuffleComplete, onBoardSettled, state);
+        dispatcher.AddListener(EGEvent.FinishAllTarget, onLevelEnded, state);
+        dispatcher.AddListener(EGEvent.NoSteps, onLevelEnded, state);
+        dispatcher.AddListener(EGEvent.SettleBegin, onLevelEnded, state);
+    }
+
+    function installMatch3Hooks() {
+        try {
+            const gvCls = SF.resolveClass('Match3GameView');
+            const ctrlCls = SF.resolveClass('Match3Controller');
+            const touchCls = SF.resolveClass('MapTouchFilter');
+            const winCls = SF.resolveClass('Match3GameWinView');
+            const overCls = SF.resolveClass('Match3GameOverView');
+            const settleCls = SF.resolveClass('Match3GameSettleView');
+            const tutCls = SF.resolveClass('Match3TutorialView');
+
+            if (!gvCls?.prototype || !touchCls) return false;
+
+            bindDispatcherEvents();
+
+            SF.hookMethod(gvCls.prototype, 'setVisible', '__sf_m3_setVisible', (orig) => function(v) {
+                const res = orig.apply(this, arguments);
+                try { updateBarVisibility(); } catch (e) {}
+                return res;
+            });
+
+            SF.hookMethod(gvCls.prototype, 'onPlay', '__sf_m3_onPlay', (orig) => function() {
+                const res = orig.apply(this, arguments);
+                try {
+                    stopAuto();
+                    updateBarVisibility();
+                } catch (e) {}
+                return res;
+            });
+
+            SF.hookMethod(gvCls.prototype, 'onResize', '__sf_m3_onResize', (orig) => function() {
+                const res = orig.apply(this, arguments);
+                try { positionBar(); } catch (e) {}
+                return res;
+            });
+
+            SF.hookMethod(gvCls.prototype, 'onGameOver', '__sf_m3_onGameOver', (orig) => function() {
+                const res = orig.apply(this, arguments);
+                try { stopAuto('🏁 انتهت اللعبة'); } catch (e) {}
+                return res;
+            });
+
+            SF.hookMethod(gvCls.prototype, 'close', '__sf_m3_close', (orig) => function() {
+                const res = orig.apply(this, arguments);
+                try { updateBarVisibility(); } catch (e) {}
+                return res;
+            });
+
+            if (ctrlCls?.prototype) {
+                SF.hookMethod(ctrlCls.prototype, 'goBackToFarmScene', '__sf_m3_backFarm', (orig) => function() {
+                    try {
+                        stopAuto();
+                        if (state.barEl) state.barEl.style.display = 'none';
+                    } catch (e) {}
+                    return orig.apply(this, arguments);
+                });
+            }
+
+            // Trigger next move when overGroup ("5 moves left" / "Last move") or shuffle re-enables touch
+            SF.hookMethod(touchCls, 'SetTouchEnabled', '__sf_m3_setTouch', (orig) => function(enabled) {
+                const res = orig.apply(this, arguments);
+                try {
+                    if (enabled && state.autoRunning && !state.executingMove && isBoardReadyForInput()) {
+                        scheduleNextMove(150);
+                    }
+                } catch (e) {}
+                return res;
+            });
+
+            if (winCls?.prototype) {
+                SF.hookMethod(winCls.prototype, 'open', '__sf_m3_winOpen', (orig) => function() {
+                    try { stopAuto('🏆 تم الفوز بالمستوى!'); } catch (e) {}
+                    return orig.apply(this, arguments);
+                });
+            }
+            if (overCls?.prototype) {
+                SF.hookMethod(overCls.prototype, 'open', '__sf_m3_overOpen', (orig) => function() {
+                    try { stopAuto('⚠️ نفدت التحركات'); } catch (e) {}
+                    return orig.apply(this, arguments);
+                });
+            }
+            if (settleCls?.prototype) {
+                SF.hookMethod(settleCls.prototype, 'open', '__sf_m3_settleOpen', (orig) => function() {
+                    try { stopAuto('✅ تم إرسال النتيجة'); } catch (e) {}
+                    return orig.apply(this, arguments);
+                });
+            }
+            if (tutCls?.prototype) {
+                SF.hookMethod(tutCls.prototype, 'close', '__sf_m3_tutClose', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    try {
+                        if (state.autoRunning && isBoardReadyForInput()) {
+                            scheduleNextMove(200);
+                        }
+                    } catch (e) {}
+                    return res;
+                });
+            }
+
+            if (!state.hooksInstalled) {
+                state.hooksInstalled = true;
+                window.addEventListener('resize', positionBar, { passive: true });
+                updateBarVisibility();
+            }
+
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    // Expose clean API for diagnostics/testing
+    window.SF = window.SF || {};
+    window.SF.match3Auto = {
+        findBestMove,
+        captureBoardSnapshot,
+        runSingleBestMove,
+        toggleAutoPlay,
+        stopAuto,
+        isBoardReadyForInput,
+        getState: () => ({
+            autoRunning: state.autoRunning,
+            executingMove: state.executingMove,
+            hooksInstalled: state.hooksInstalled
+        })
+    };
+
+    if (typeof SF.whenReady === 'function') {
+        SF.whenReady(installMatch3Hooks, () => {});
+    } else {
+        installMatch3Hooks();
+    }
+})();
+
 // --- File: src/features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
