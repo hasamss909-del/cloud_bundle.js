@@ -25365,6 +25365,1030 @@ SF.modules.register(new SF.MachineBuilderModule());
     setupInterceptor();
 })();
 
+// --- File: src/features/NpcOrdersAutoModule.js ---
+// --- File: features/NpcOrdersAutoModule.js ---
+window.SF = window.SF || {};
+
+/**
+ * وحدة التصنيع والتسليم والاستلام التلقائي الاختياري لنوافذ شخصيات المزرعة التفاعلية
+ * (مثل جنية تربة الكريسماس SoilFairyView، طلبات البلدة DecorateAreaOrderView، وطلبات القطار DecorateMascotOrderView).
+ * - تعمل عند الطلب اليدوي فقط عبر زر مدمج بجانب زر "🔓 لكل الطلبات" في أعلى النافذة.
+ * - تعتمد كلياً على الأحداث (SF.bus / dealmsg:http / STORAGE_NUM_CHANGED) بدون أي Polling في الخلفية.
+ * - تمنع منعاً باتاً صرف أي دنانير (RC) على تسريع الطلبات أو كشف الطلب أو الإنقاذ.
+ */
+SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
+    constructor() {
+        super('npc_orders_auto', 'التصنيع والتسليم والاستلام التلقائي', '⚡');
+        this.skipMenuTab = true;
+
+        this._btn = null;
+        this._lblEl = null;
+        this._badgeEl = null;
+        this._lastBtnRunning = null;
+        this._lastLblText = '';
+        this._lastBadgeText = '';
+
+        this._currentTarget = null; // { view, clsName, inlineKind }
+        this._active = false;
+        this._activeKind = '';
+        this._activeView = null;
+        this._pendingMascotOrderOpen = false;
+
+        this._inFlight = false;
+        this._waitingForStock = false;
+        this._pendingReqs = null;
+        this._doneCount = 0;
+        this._stepQueued = false;
+        this._wakeTimer = null;
+        this._wakeTargetTs = 0;
+
+        this._busBound = false;
+        this._storageNotifBound = false;
+        this._nativeHooksBound = false;
+        this._lastStatusNote = '';
+
+        this._injectStyles();
+        this._bindEvents();
+    }
+
+    _uw() {
+        try { return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window; } catch (e) { return window; }
+    }
+
+    _nowTs() {
+        const uw = this._uw();
+        return Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+    }
+
+    _isViewOpen(view) {
+        return Boolean(view && view.stage && view.visible !== false && (!view.isShow || view.isShow()));
+    }
+
+    _getItemName(itemId) {
+        const uw = this._uw();
+        const id = Number(itemId) || 0;
+        try {
+            return uw.Config?.Store_GetName?.(id) || uw.Config?.Store_GetItemData?.(id)?.name || `#${id}`;
+        } catch (e) {
+            return `#${id}`;
+        }
+    }
+
+    _getStock(itemId) {
+        const lm = this._uw().GF?.loginModel;
+        const id = Number(itemId) || 0;
+        if (!lm || !id) return 0;
+        try {
+            if (typeof lm.getStorageQtyById === 'function') {
+                return Math.max(0, Number(lm.getStorageQtyById(id)) || 0);
+            }
+        } catch (e) {}
+        return 0;
+    }
+
+    _injectStyles() {
+        if (document.getElementById('sf-npc-auto-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-npc-auto-styles';
+        style.textContent = `
+            #sf-npc-auto-btn {
+                position: fixed !important;
+                z-index: 2147483645 !important;
+                display: none;
+                align-items: center !important;
+                gap: 6px !important;
+                direction: rtl !important;
+                font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif !important;
+                font-size: 12px !important;
+                font-weight: 800 !important;
+                color: #ffffff !important;
+                background: linear-gradient(135deg, #15803d 0%, #059669 100%) !important;
+                border: 1.5px solid rgba(253, 224, 71, 0.88) !important;
+                border-radius: 999px !important;
+                padding: 5px 12px !important;
+                cursor: pointer !important;
+                box-shadow: none !important;
+                user-select: none;
+                white-space: nowrap !important;
+                line-height: 1.25 !important;
+                opacity: 1 !important;
+                visibility: visible !important;
+                box-sizing: border-box !important;
+            }
+            #sf-npc-auto-btn.is-running {
+                background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%) !important;
+                border-color: rgba(254, 202, 202, 0.92) !important;
+            }
+            #sf-npc-auto-btn span {
+                display: inline-flex !important;
+                align-items: center !important;
+                font-size: 12px !important;
+                line-height: 1.25 !important;
+                color: #ffffff !important;
+            }
+            #sf-npc-auto-btn .sf-npa-badge {
+                background: rgba(15, 23, 42, 0.55) !important;
+                color: #fef08a !important;
+                font-size: 10.5px !important;
+                font-weight: 800 !important;
+                padding: 1px 6px !important;
+                border-radius: 999px !important;
+                border: 1px solid rgba(255, 255, 255, 0.28) !important;
+            }
+            #sf-npc-auto-btn .sf-npa-badge:empty {
+                display: none !important;
+            }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+    }
+
+    _ensureButton() {
+        if (this._btn && this._btn.isConnected) return this._btn;
+        const btn = document.createElement('button');
+        btn.id = 'sf-npc-auto-btn';
+        btn.type = 'button';
+        btn.innerHTML = '<span class="sf-npa-label">⚡ تصنيع وتسليم واستلام تلقائي</span><span class="sf-npa-badge"></span>';
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._onToggleClick();
+        });
+        document.body.appendChild(btn);
+        this._btn = btn;
+        this._lblEl = btn.querySelector('.sf-npa-label');
+        this._badgeEl = btn.querySelector('.sf-npa-badge');
+        this._lastBtnRunning = null;
+        this._lastLblText = '⚡ تصنيع وتسليم واستلام تلقائي';
+        this._lastBadgeText = '';
+        return btn;
+    }
+
+    _updateBtnUi(badgeText = null) {
+        if (!this._btn) return;
+        const running = Boolean(this._active && this._activeView === this._currentTarget?.view);
+        if (this._lastBtnRunning !== running) {
+            this._lastBtnRunning = running;
+            this._btn.classList.toggle('is-running', running);
+        }
+        const nextLbl = running ? '⏹ إيقاف التلقائي' : '⚡ تصنيع وتسليم واستلام تلقائي';
+        if (this._lblEl && this._lastLblText !== nextLbl) {
+            this._lastLblText = nextLbl;
+            this._lblEl.textContent = nextLbl;
+        }
+        if (badgeText !== null && this._badgeEl) {
+            const nextBadge = String(badgeText || '');
+            if (this._lastBadgeText !== nextBadge) {
+                this._lastBadgeText = nextBadge;
+                this._badgeEl.textContent = nextBadge;
+            }
+        }
+    }
+
+    _hideButton() {
+        if (this._btn && this._btn.style.display !== 'none') {
+            this._btn.style.display = 'none';
+        }
+    }
+
+    _onCtxSync(payload) {
+        if (!payload || !payload.inlineKind || !payload.view) {
+            this._currentTarget = null;
+            this._hideButton();
+            return;
+        }
+
+        if (this._pendingMascotOrderOpen && payload.clsName === 'DecorateMascotOrderView') {
+            this._pendingMascotOrderOpen = false;
+            this._active = true;
+            this._activeKind = 'decoratemascot';
+            this._activeView = payload.view;
+            this._queueStep();
+        }
+
+        this._currentTarget = {
+            view: payload.view,
+            clsName: payload.clsName,
+            inlineKind: payload.inlineKind
+        };
+
+        const btn = this._ensureButton();
+        this._updateBtnUi(this._active ? this._lastStatusNote : '');
+        btn.style.display = 'inline-flex';
+
+        const btnW = btn.offsetWidth || 210;
+        const btnH = btn.offsetHeight || 28;
+        let left = Number(payload.ctxLeft) - btnW - 6;
+        let top = Number(payload.ctxTop) + Math.max(0, (Number(payload.ctxHeight || 28) - btnH) / 2);
+
+        if (Number.isFinite(payload.frameLeft) && left < payload.frameLeft) {
+            left = Math.max(payload.frameLeft, Math.min(payload.frameRight - btnW, Number(payload.ctxLeft) + Number(payload.ctxWidth || 130) - btnW));
+            top = Math.min(payload.frameBottom - btnH, Number(payload.ctxTop) + Number(payload.ctxHeight || 28) + 4);
+        }
+
+        if (Number.isFinite(left) && Number.isFinite(top)) {
+            btn.style.left = `${Math.round(left)}px`;
+            btn.style.top = `${Math.round(top)}px`;
+        }
+    }
+
+    _clearWakeTimer() {
+        if (this._wakeTimer) {
+            clearTimeout(this._wakeTimer);
+            this._wakeTimer = null;
+        }
+        this._wakeTargetTs = 0;
+    }
+
+    _scheduleWakeAt(targetTs) {
+        const ts = Number(targetTs) || 0;
+        const now = this._nowTs();
+        if (!ts || ts <= now) {
+            this._clearWakeTimer();
+            return;
+        }
+        if (this._wakeTimer && this._wakeTargetTs === ts) return;
+        this._clearWakeTimer();
+        this._wakeTargetTs = ts;
+        const delayMs = Math.min(2147483647, Math.max(300, (ts - now) * 1000 + 350));
+        this._wakeTimer = setTimeout(() => {
+            this._wakeTimer = null;
+            this._wakeTargetTs = 0;
+            if (this._active) this._queueStep();
+        }, delayMs);
+    }
+
+    _setStatus(badgeText, toastMsg = null, isError = false) {
+        this._lastStatusNote = String(badgeText || '');
+        this._updateBtnUi(this._lastStatusNote);
+        if (toastMsg) {
+            try {
+                const uw = this._uw();
+                uw.TipView?.showMsg?.(toastMsg, isError ? uw.TipColorType?.Red : uw.TipColorType?.Green);
+            } catch (e) {}
+        }
+    }
+
+    _stopAuto(badgeText = '', toastMsg = null, isError = false) {
+        this._active = false;
+        this._activeKind = '';
+        this._activeView = null;
+        this._pendingMascotOrderOpen = false;
+        this._inFlight = false;
+        this._waitingForStock = false;
+        this._pendingReqs = null;
+        this._stepQueued = false;
+        this._clearWakeTimer();
+        this._setStatus(badgeText, toastMsg, isError);
+    }
+
+    _onToggleClick() {
+        const target = this._currentTarget;
+        if (!target || !this._isViewOpen(target.view)) {
+            this._stopAuto('');
+            return;
+        }
+
+        if (this._active && this._activeView === target.view) {
+            const note = this._doneCount > 0 ? `تم ${this._doneCount}` : '';
+            this._stopAuto(note);
+            return;
+        }
+
+        this._bindNativeHooks();
+        this._doneCount = 0;
+        this._inFlight = false;
+        this._waitingForStock = false;
+        this._pendingReqs = null;
+        this._clearWakeTimer();
+
+        if (target.inlineKind === 'decoratemascot' && target.clsName === 'DecorateMascotView') {
+            this._pendingMascotOrderOpen = true;
+            this._setStatus('جاري الفتح...');
+            try {
+                target.view.onOrderClick?.();
+            } catch (e) {}
+            return;
+        }
+
+        this._active = true;
+        this._activeKind = target.inlineKind;
+        this._activeView = target.view;
+        this._setStatus('تشغيل...');
+        this._runStep();
+    }
+
+    _queueStep() {
+        if (!this._active || this._stepQueued) return;
+        this._stepQueued = true;
+        queueMicrotask(() => {
+            this._stepQueued = false;
+            if (this._active) this._runStep();
+        });
+    }
+
+    _bindEvents() {
+        const uw = this._uw();
+        const bus = uw.SF?.bus || SF.bus;
+
+        if (!this._busBound && bus && typeof bus.on === 'function') {
+            this._busBound = true;
+
+            bus.on('questctx:sync', (payload) => this._onCtxSync(payload));
+            bus.on('questctx:hide', () => this._hideButton());
+            bus.on('questctx:closed', ({ view } = {}) => {
+                if (this._active && (!view || this._activeView === view)) {
+                    this._stopAuto('');
+                }
+            });
+
+            bus.on('rpc:Activity/SoilFairy', ({ data: res, params, ok }) => {
+                const m = uw.GF?.soilFairyModel;
+                if (!ok && m) m.isSendMessage = false;
+                if (!this._active || this._activeKind !== 'soilfairy') return;
+                this._inFlight = false;
+
+                queueMicrotask(() => {
+                    if (!this._active || this._activeKind !== 'soilfairy') return;
+                    if (!ok || !res?.status) {
+                        this._stopAuto('توقف (خطأ)', '⚠️ تعذر تنفيذ الطلب من السيرفر', true);
+                        return;
+                    }
+                    if (params?.action === 'finishOrder') {
+                        this._doneCount++;
+                    } else if (params?.action === 'feed') {
+                        this._doneCount++;
+                        this._handleSoilFairyFeedResponse(this._activeView);
+                    }
+                    this._queueStep();
+                });
+            });
+
+            bus.on('rpc:Activity/DecorationArea', ({ data: res, ok }) => {
+                if (!this._active || this._activeKind !== 'decoratearea') return;
+                this._inFlight = false;
+                queueMicrotask(() => {
+                    if (!this._active || this._activeKind !== 'decoratearea') return;
+                    if (!ok || !res?.status) {
+                        this._stopAuto('توقف (خطأ)', '⚠️ تعذر تأكيد الطلب من السيرفر', true);
+                        return;
+                    }
+                    this._queueStep();
+                });
+            });
+
+            bus.on('rpc:Activity/DecorateMascot', ({ data: res, ok }) => {
+                if (!this._active || this._activeKind !== 'decoratemascot') return;
+                this._inFlight = false;
+                queueMicrotask(() => {
+                    if (!this._active || this._activeKind !== 'decoratemascot') return;
+                    if (!ok || !res?.status) {
+                        this._stopAuto('توقف (خطأ)', '⚠️ تعذر تأكيد طلب القطار من السيرفر', true);
+                        return;
+                    }
+                    this._queueStep();
+                });
+            });
+
+            bus.on('dealmsg:http', ({ cmd }) => {
+                if (!this._active || !this._waitingForStock) return;
+                const c = String(cmd || '').toLowerCase();
+                if (c.includes('collect') || c.includes('harvest') || c.includes('execute_batch')
+                    || c.includes('craft') || c.includes('buy') || c.includes('shop')
+                    || c.includes('plant') || c.includes('feed') || c.includes('finish')
+                    || c.includes('make') || c.includes('beauty') || c.includes('dessert')
+                    || c.includes('aqua') || c.includes('kitchen') || c.includes('refreshment')
+                    || c.includes('candy') || c.includes('doll') || c.includes('circle')) {
+                    this._queueStep();
+                }
+            });
+        }
+
+        const bindNotif = () => {
+            if (this._storageNotifBound) return true;
+            const nc = uw.App?.NotificationCenter;
+            const NC = uw.NotificationConst || {};
+            if (!nc || typeof nc.addListener !== 'function') return false;
+            this._storageNotifBound = true;
+            nc.addListener(NC.STORAGE_NUM_CHANGED || 'storageNumChanged', () => {
+                if (this._active && this._waitingForStock) this._queueStep();
+            }, this);
+            return true;
+        };
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(bindNotif, () => {});
+        } else {
+            bindNotif();
+        }
+    }
+
+    _bindNativeHooks() {
+        if (this._nativeHooksBound) return;
+        const uw = this._uw();
+        const self = this;
+        const resolveCls = (name) => uw[name] || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(name));
+        let allBound = true;
+
+        const SFV1 = resolveCls('SoilFairyView1');
+        if (SFV1?.prototype) {
+            if (!SFV1.prototype.__sfNpcAutoHooked) {
+                SFV1.prototype.__sfNpcAutoHooked = true;
+                for (const fn of ['eatFood1End', 'eatFood2End', 'levelUPEndEnd']) {
+                    const orig = SFV1.prototype[fn];
+                    if (typeof orig === 'function') {
+                        SFV1.prototype[fn] = function() {
+                            const r = orig.apply(this, arguments);
+                            if (self._active && self._activeKind === 'soilfairy') self._queueStep();
+                            return r;
+                        };
+                    }
+                }
+            }
+        } else {
+            allBound = false;
+        }
+
+        const SFLRV = resolveCls('SoilFairyLevelRewardView');
+        if (SFLRV?.prototype) {
+            if (!SFLRV.prototype.__sfNpcAutoHooked) {
+                SFLRV.prototype.__sfNpcAutoHooked = true;
+                const origOpen = SFLRV.prototype.open;
+                if (typeof origOpen === 'function') {
+                    SFLRV.prototype.open = function() {
+                        const r = origOpen.apply(this, arguments);
+                        if (self._active && self._activeKind === 'soilfairy') {
+                            queueMicrotask(() => {
+                                try { this.onClose?.(); } catch (e) {}
+                                self._queueStep();
+                            });
+                        }
+                        return r;
+                    };
+                }
+            }
+        } else {
+            allBound = false;
+        }
+
+        const DABV = resolveCls('DecorateAreaBuffView');
+        if (DABV?.prototype) {
+            if (!DABV.prototype.__sfNpcAutoHooked) {
+                DABV.prototype.__sfNpcAutoHooked = true;
+                const origOpen = DABV.prototype.open;
+                if (typeof origOpen === 'function') {
+                    DABV.prototype.open = function() {
+                        const r = origOpen.apply(this, arguments);
+                        if (self._active && self._activeKind === 'decoratearea') {
+                            queueMicrotask(() => {
+                                try { this.onClose?.(); } catch (e) {}
+                                self._queueStep();
+                            });
+                        }
+                        return r;
+                    };
+                }
+            }
+        } else {
+            allBound = false;
+        }
+
+        const SFItem = resolveCls('SoilFairyView2Item');
+        if (SFItem?.prototype && !SFItem.prototype.__sfNpcAutoTimerHooked) {
+            SFItem.prototype.__sfNpcAutoTimerHooked = true;
+            const origOnTimer = SFItem.prototype.onTimer;
+            if (typeof origOnTimer === 'function') {
+                SFItem.prototype.onTimer = function() {
+                    const prevStart = Number(this.data?.start_time || 0);
+                    const prevLock = Number(this.data?.lock_time || 0);
+                    const r = origOnTimer.apply(this, arguments);
+                    if (self._active && self._activeKind === 'soilfairy' && (prevStart > 0 || prevLock > 0)) {
+                        const now = self._nowTs();
+                        const cin = Number(uw.GF?.soilFairyModel?.config?.food?.[this.data?.id]?.collect_in || 0);
+                        if ((prevStart > 0 && (prevStart + cin) <= now) || (prevStart === 0 && prevLock <= now)) {
+                            self._queueStep();
+                        }
+                    }
+                    return r;
+                };
+            }
+        }
+
+        this._nativeHooksBound = allBound;
+    }
+
+    _aggregateRequirements(rawEntries) {
+        const byId = new Map();
+        for (const raw of rawEntries || []) {
+            if (!raw) continue;
+            if (typeof raw === 'object' && raw.id) {
+                const id = Number(raw.id) || 0;
+                const qty = Math.max(1, Number(raw.qty) || 1);
+                if (id > 0) byId.set(id, (byId.get(id) || 0) + qty);
+                continue;
+            }
+            const parts = String(raw).split(':');
+            const id = Number(parts[0]) || 0;
+            const qty = Math.max(1, Number(parts[1]) || 1);
+            if (id > 0) byId.set(id, (byId.get(id) || 0) + qty);
+        }
+        return Array.from(byId.entries()).map(([id, qty]) => ({
+            id,
+            qty,
+            name: this._getItemName(id)
+        }));
+    }
+
+    _hasAllInBarn(reqs) {
+        if (!Array.isArray(reqs) || reqs.length === 0) return false;
+        for (let i = 0; i < reqs.length; i++) {
+            if (this._getStock(reqs[i].id) < reqs[i].qty) return false;
+        }
+        return true;
+    }
+
+    _countMissingUnits(reqs) {
+        let miss = 0;
+        for (let i = 0; i < reqs.length; i++) {
+            const def = reqs[i].qty - this._getStock(reqs[i].id);
+            if (def > 0) miss += def;
+        }
+        return miss;
+    }
+
+    _prepareViaSmartEngine(reqs, wakeTs, waitingLabel) {
+        const uw = this._uw();
+        const smartPrep = SF.smartOrderPrep || uw.SF?.smartOrderPrep;
+        if (!smartPrep || typeof smartPrep.prepareOrder !== 'function') {
+            this._stopAuto('غير متاح', '⚠️ محرك جدولة الإنتاج غير جاهز', true);
+            return { submittedAfterPrep: false, handled: true };
+        }
+
+        const prep = smartPrep.prepareOrder(reqs);
+        if (prep.readyToDeliver) {
+            return { submittedAfterPrep: true, handled: true };
+        }
+
+        const activeWork = [].concat(
+            prep.craftedNow || [],
+            prep.scheduled || [],
+            prep.planted || [],
+            prep.fedHouses || []
+        );
+
+        if (prep.pendingInProd || activeWork.length > 0) {
+            this._waitingForStock = true;
+            this._pendingReqs = reqs;
+            const summary = activeWork.length > 0
+                ? activeWork.slice(0, 2).join('، ')
+                : reqs.slice(0, 2).map(r => `${r.name} ×${r.qty}`).join('، ');
+            this._setStatus(`⏳ تحضير (${activeWork.length || 'قيد الإنتاج'})`, activeWork.length > 0 ? `⏳ جاري التحضير: ${summary}` : null, false);
+            return { submittedAfterPrep: false, handled: true };
+        }
+
+        if (wakeTs > this._nowTs()) {
+            this._waitingForStock = false;
+            this._pendingReqs = null;
+            this._scheduleWakeAt(wakeTs);
+            this._setStatus(waitingLabel || '⏳ بانتظار المؤقت');
+            return { submittedAfterPrep: false, handled: true };
+        }
+
+        const missingMsg = (prep.missing && prep.missing.length > 0)
+            ? prep.missing.slice(0, 3).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ')
+            : reqs.slice(0, 3).map(r => `${r.name} ×${r.qty}`).join('، ');
+        const prefix = this._doneCount > 0 ? `تم ${this._doneCount} • ` : '';
+        this._stopAuto(`${prefix}ناقص`, `⚠️ ينقص للتحضير: ${missingMsg}`, true);
+        return { submittedAfterPrep: false, handled: true };
+    }
+
+    _runStep() {
+        if (!this._active) return;
+        const view = this._activeView;
+        if (!this._isViewOpen(view)) {
+            this._stopAuto('');
+            return;
+        }
+        if (this._inFlight) return;
+
+        if (this._activeKind === 'soilfairy') {
+            this._stepSoilFairy(view);
+        } else if (this._activeKind === 'decoratearea') {
+            this._stepDecorateArea(view);
+        } else if (this._activeKind === 'decoratemascot') {
+            this._stepDecorateMascot(view);
+        } else {
+            this._stopAuto('');
+        }
+    }
+
+    // =========================================================================
+    // 1. SoilFairyView ("جنية تربة الكريسماس")
+    // =========================================================================
+
+    _handleSoilFairyFeedResponse(view) {
+        const uw = this._uw();
+        const ctrl = uw.GF?.soilFairyController;
+        const m = view?.soilFairyModel || uw.GF?.soilFairyModel;
+        if (!m || !m.sfData) return;
+        const curLv = Number(m.curLevel || 0);
+        const sfLv = Number(m.sfData.exp_level || 0);
+        if (curLv > sfLv && view?.tab?.selectedValue !== 0) {
+            m.sfData.exp_level = curLv;
+            try {
+                ctrl?.soilFairyLevelRewardView?.getItem?.();
+                ctrl?.updateFairy?.();
+            } catch (e) {}
+        }
+    }
+
+    _claimOpenSoilFairyLevelReward() {
+        const uw = this._uw();
+        const lvView = uw.GF?.soilFairyController?.soilFairyLevelRewardView;
+        if (this._isViewOpen(lvView)) {
+            try { lvView.onClose?.(); } catch (e) {}
+            return true;
+        }
+        return false;
+    }
+
+    _stepSoilFairy(view) {
+        const uw = this._uw();
+        const m = view?.soilFairyModel || uw.GF?.soilFairyModel;
+        const lm = uw.GF?.loginModel;
+        if (!m || !m.sfData || !m.sfData.order || !lm) {
+            this._stopAuto('غير متاح', '⚠️ بيانات جنية التربة غير متوفرة', true);
+            return;
+        }
+        if (typeof m.isVisible === 'function' && !m.isVisible()) {
+            this._stopAuto('منتهية', 'انتهت فعالية جنية التربة', true);
+            return;
+        }
+        if (m.isSendMessage) return;
+
+        if (this._claimOpenSoilFairyLevelReward()) return;
+        if (view.tab?.selectedValue === 0 && view.page1?.isPlay) return;
+        if (Number(m.curLevel || 0) > Number(m.sfData.exp_level || 0) && view.tab?.selectedValue !== 0) {
+            this._handleSoilFairyFeedResponse(view);
+        }
+
+        const nowTs = this._nowTs();
+        const orderKeys = Object.keys(m.sfData.order).sort((a, b) => Number(a) - Number(b));
+        const claimable = [];
+        const openOrders = [];
+        let earliestWakeTs = 0;
+        const trackWake = (ts) => {
+            if (ts > nowTs && (!earliestWakeTs || ts < earliestWakeTs)) earliestWakeTs = ts;
+        };
+
+        for (const k of orderKeys) {
+            const ord = m.sfData.order[k];
+            if (!ord) continue;
+            const orderId = Number(ord.id || k);
+            const startTime = Number(ord.start_time || 0);
+            const lockTime = Number(ord.lock_time || 0);
+            const collectIn = Number(m.config?.food?.[orderId]?.collect_in || 0);
+            const endTime = startTime > 0 ? (startTime + collectIn) : 0;
+
+            if (startTime > 0) {
+                if (endTime <= nowTs) claimable.push({ orderId, ord });
+                else trackWake(endTime);
+            } else if (lockTime > nowTs) {
+                trackWake(lockTime);
+            } else {
+                const reqs = this._aggregateRequirements(ord.input);
+                openOrders.push({ orderId, ord, reqs });
+            }
+        }
+
+        // 1. Claim finished food orders (RC = 0)
+        if (claimable.length > 0) {
+            const target = claimable[0];
+            this._inFlight = true;
+            this._waitingForStock = false;
+            this._setStatus('🎁 استلام الطلب...');
+            m.callServerFinishOrder(target.orderId, 0);
+            return;
+        }
+
+        // 2. Feed fairy with produced food if mood > 0 (never auto-rescue with RC/coins)
+        const foodCfg = m.config?.food || {};
+        if (Number(m.curMood || 0) > 0) {
+            for (const fKey of [1, 2]) {
+                const fid = Number(foodCfg[fKey]?.itemId || 0);
+                if (fid > 0 && Number(lm.getGiftsNumById?.(fid) || 0) > 0) {
+                    this._inFlight = true;
+                    this._waitingForStock = false;
+                    this._setStatus('🧚 إطعام الجنية...');
+                    if (view.tab?.selectedValue === 0 && view.page1) {
+                        const cb = fKey === 1 ? view.page1.playEatFood1 : view.page1.playEatFood2;
+                        m.callServerFeed(fKey, cb, view.page1);
+                    } else {
+                        m.callServerFeed(fKey);
+                    }
+                    return;
+                }
+            }
+        }
+
+        // 3. Submit any open orders already fulfilled in Barn
+        let submittedAny = false;
+        const stillOpen = [];
+        for (const item of openOrders) {
+            if (item.reqs.length > 0 && this._hasAllInBarn(item.reqs)) {
+                m.callServerMakeOrder(item.orderId);
+                this._doneCount++;
+                submittedAny = true;
+                const cin = Number(foodCfg[item.orderId]?.collect_in || 0);
+                if (cin > 0) trackWake(this._nowTs() + cin);
+            } else if (item.reqs.length > 0) {
+                stillOpen.push(item);
+            }
+        }
+        if (submittedAny) {
+            try { uw.NetUtils?.flush?.(); } catch (e) {}
+            if (stillOpen.length === 0) {
+                this._waitingForStock = false;
+                this._pendingReqs = null;
+                if (earliestWakeTs > this._nowTs()) {
+                    this._scheduleWakeAt(earliestWakeTs);
+                    this._setStatus(`⏳ تم ${this._doneCount} • انتظار التجهيز`, `✅ تم تسليم ${this._doneCount} طلب`, false);
+                } else {
+                    this._setStatus(`✅ تم ${this._doneCount}`);
+                }
+                return;
+            }
+        }
+
+        // 4. Prepare missing items for remaining open orders
+        if (stillOpen.length > 0) {
+            stillOpen.sort((a, b) => this._countMissingUnits(a.reqs) - this._countMissingUnits(b.reqs));
+            const combined = [];
+            for (const item of stillOpen) combined.push(...item.reqs);
+            const aggReqs = this._aggregateRequirements(combined);
+
+            const prepRes = this._prepareViaSmartEngine(aggReqs, earliestWakeTs, '⏳ يتجدد / قيد التجهيز');
+            if (prepRes.submittedAfterPrep) {
+                this._queueStep();
+                return;
+            }
+            if (earliestWakeTs > this._nowTs()) {
+                this._scheduleWakeAt(earliestWakeTs);
+            }
+            return;
+        }
+
+        // 5. All orders cooking or in cooldown — wait on exact server timer without RC
+        this._waitingForStock = false;
+        this._pendingReqs = null;
+        if (earliestWakeTs > this._nowTs()) {
+            this._scheduleWakeAt(earliestWakeTs);
+            const rem = Math.max(1, earliestWakeTs - this._nowTs());
+            const mm = Math.floor(rem / 60);
+            const ss = rem % 60;
+            const timeTag = mm >= 60 ? `${Math.floor(mm / 60)}س ${mm % 60}د` : `${mm}:${String(ss).padStart(2, '0')}`;
+            this._setStatus(`⏳ ${timeTag}`);
+        } else {
+            const note = this._doneCount > 0 ? `✅ تم ${this._doneCount}` : '✅ مكتمل';
+            this._stopAuto(note);
+        }
+    }
+
+    // =========================================================================
+    // 2. DecorateAreaOrderView ("طلبات البلدة")
+    // =========================================================================
+
+    _grantDecorateAreaBPReward(uw, bpConf, type) {
+        const raw = type === 1 ? bpConf?.reward : bpConf?.vip_reward;
+        if (!raw) return;
+        const lm = uw.GF?.loginModel;
+        const rewardCfg = uw.GF?.taskModel?.RewardCfg || {};
+        for (const chunk of String(raw).split(/[,;]/)) {
+            const parts = chunk.trim().split(':');
+            if (parts.length < 2) continue;
+            const key = parts[0];
+            const qty = Number(parts[1]) || 0;
+            if (!qty) continue;
+            const numId = Number(key);
+            if (numId > 0) {
+                const cfg = uw.Config?.Store_GetItemData?.(numId);
+                if (!cfg?.notToGiftBox) lm?.addGift?.(numId, qty);
+            } else if (rewardCfg[key] !== undefined) {
+                lm?.addTreasure?.(rewardCfg[key], qty);
+            }
+        }
+    }
+
+    _stepDecorateArea(view) {
+        const uw = this._uw();
+        const ctrl = uw.GF?.decorateAreaController;
+        const m = view?.myModel || ctrl?.myModel;
+        if (!ctrl || !m) {
+            this._stopAuto('غير متاح', '⚠️ بيانات طلبات البلدة غير متوفرة', true);
+            return;
+        }
+        if (typeof m.isVisible === 'function' && !m.isVisible()) {
+            this._stopAuto('منتهية', 'انتهت الفعالية', true);
+            return;
+        }
+
+        // 1. Claim any unclaimed progress bar (BP) rewards
+        if (typeof m.hasBPCanClaim === 'function' && m.hasBPCanClaim()) {
+            for (const bpConf of (m.bpConfArr || [])) {
+                if (Number(m.bpScore || 0) < Number(bpConf.score || 0)) continue;
+                for (const type of [1, 2]) {
+                    if (type === 2 && !m.bpData?.buy) continue;
+                    if (!m.bpIsClaimed?.(bpConf.id, type)) {
+                        this._grantDecorateAreaBPReward(uw, bpConf, type);
+                        this._inFlight = true;
+                        this._waitingForStock = false;
+                        this._setStatus('🎁 استلام مكافأة التقدم...');
+                        ctrl.callServerForClaimBP(bpConf, type);
+                        this._doneCount++;
+                        return;
+                    }
+                }
+            }
+        }
+
+        const nowTs = this._nowTs();
+        const orders = m.orderData || [];
+        const openOrders = [];
+        let earliestWakeTs = 0;
+
+        for (let pos = 0; pos < orders.length; pos++) {
+            const ord = orders[pos];
+            if (!ord || !Array.isArray(ord.items)) continue;
+            const cd = Number(ord.cd || 0);
+            if (cd > nowTs) {
+                if (!earliestWakeTs || cd < earliestWakeTs) earliestWakeTs = cd;
+                continue;
+            }
+            if (m.isOrderFinishable?.(ord)) {
+                this._inFlight = true;
+                this._waitingForStock = false;
+                this._setStatus('⚡ تسليم طلب...');
+                if (view.currSlot !== pos) {
+                    view.currSlot = pos;
+                    try { view.updateDetail?.(); } catch (e) {}
+                }
+                if (ctrl.callServerForSendOrder(pos, 0)) {
+                    try { view.claimReward?.(); } catch (e) {}
+                    this._doneCount++;
+                    return;
+                }
+                this._inFlight = false;
+            }
+            openOrders.push({ pos, ord, reqs: this._aggregateRequirements(ord.items) });
+        }
+
+        if (openOrders.length > 0) {
+            openOrders.sort((a, b) => this._countMissingUnits(a.reqs) - this._countMissingUnits(b.reqs));
+            const combined = [];
+            for (const item of openOrders) combined.push(...item.reqs);
+            const aggReqs = this._aggregateRequirements(combined);
+
+            const prepRes = this._prepareViaSmartEngine(aggReqs, earliestWakeTs, '⏳ بانتظار تجدد الطلبات');
+            if (prepRes.submittedAfterPrep) {
+                this._queueStep();
+                return;
+            }
+            if (earliestWakeTs > nowTs) {
+                this._scheduleWakeAt(earliestWakeTs);
+            }
+            return;
+        }
+
+        this._waitingForStock = false;
+        this._pendingReqs = null;
+        if (earliestWakeTs > nowTs) {
+            this._scheduleWakeAt(earliestWakeTs);
+            const rem = Math.max(1, earliestWakeTs - nowTs);
+            const mm = Math.floor(rem / 60);
+            const ss = rem % 60;
+            this._setStatus(`⏳ ${mm}:${String(ss).padStart(2, '0')}`);
+        } else {
+            const note = this._doneCount > 0 ? `✅ تم ${this._doneCount}` : '✅ مكتمل';
+            this._stopAuto(note);
+        }
+    }
+
+    // =========================================================================
+    // 3. DecorateMascotOrderView ("طلبات القطار")
+    // =========================================================================
+
+    _stepDecorateMascot(view) {
+        const uw = this._uw();
+        const ctrl = uw.GF?.decorateMascotController;
+        const m = view?.myModel || ctrl?.myModel;
+        const lm = uw.GF?.loginModel;
+        if (!ctrl || !m || !lm) {
+            this._stopAuto('غير متاح', '⚠️ بيانات طلبات القطار غير متوفرة', true);
+            return;
+        }
+        if (typeof m.isVisible === 'function' && !m.isVisible()) {
+            this._stopAuto('منتهية', 'انتهت الفعالية', true);
+            return;
+        }
+        if (typeof m.isDuringLastChance === 'function' && m.isDuringLastChance()) {
+            this._stopAuto('انتهى الوقت', uw.Language?.GetString?.('Xmas2022Snowman_timeover') || 'انتهى وقت الطلبات', true);
+            return;
+        }
+
+        const nowTs = this._nowTs();
+        const orderData = m.orderData || {};
+        const trainKeys = Object.keys(orderData).sort((a, b) => Number(a) - Number(b));
+        const missingReqs = [];
+        let earliestWakeTs = 0;
+
+        for (const k of trainKeys) {
+            const orderIdx = Number(k);
+            const ord = orderData[k];
+            if (!ord || !Array.isArray(ord.item)) continue;
+            const lockTs = Number(ord.lock || 0);
+            if (lockTs > nowTs) {
+                if (!earliestWakeTs || lockTs < earliestWakeTs) earliestWakeTs = lockTs;
+                continue;
+            }
+            const finished = Array.isArray(ord.finish) ? ord.finish : (ord.finish = []);
+
+            // 1. Claim completed train reward
+            if (finished.length >= ord.item.length) {
+                this._inFlight = true;
+                this._waitingForStock = false;
+                this._setStatus('🎁 استلام مكافأة القطار...');
+                const orderItem = view[`order${orderIdx + 1}`];
+                if (orderItem && typeof orderItem.onClaimReward === 'function') {
+                    orderItem.onClaimReward();
+                } else {
+                    ctrl.callServerForClaimOrderReward(orderIdx);
+                }
+                this._doneCount++;
+                return;
+            }
+
+            // 2. Submit any ready sub-order from Barn (storage only, never RC/voucher)
+            for (let itemIndex = 0; itemIndex < ord.item.length; itemIndex++) {
+                if (finished.indexOf(itemIndex) > -1) continue;
+                const [rawId, rawQty] = String(ord.item[itemIndex]).split(':');
+                const itemId = Number(rawId) || 0;
+                const qty = Math.max(1, Number(rawQty) || 1);
+                if (itemId <= 0) continue;
+
+                if (this._getStock(itemId) >= qty) {
+                    lm.useStorageItem?.(itemId, qty);
+                    finished.push(itemIndex);
+                    const orderItem = view[`order${orderIdx + 1}`];
+                    if (orderItem) {
+                        try {
+                            const sub = orderItem.list?.getChildAt?.(itemIndex);
+                            sub?.updateState?.();
+                            if (finished.length >= ord.item.length) {
+                                orderItem.playSendAwayAnim?.();
+                            }
+                        } catch (e) {}
+                    }
+                    if (view.operGroup) view.operGroup.visible = false;
+                    this._inFlight = true;
+                    this._waitingForStock = false;
+                    this._setStatus('🚂 تعبئة القطار...');
+                    ctrl.callServerForFinishOrder(orderIdx, itemIndex, 'storage');
+                    this._doneCount++;
+                    return;
+                }
+
+                missingReqs.push({ id: itemId, qty });
+            }
+        }
+
+        if (missingReqs.length > 0) {
+            const aggReqs = this._aggregateRequirements(missingReqs);
+            const prepRes = this._prepareViaSmartEngine(aggReqs, earliestWakeTs, '⏳ بانتظار عودة القطار');
+            if (prepRes.submittedAfterPrep) {
+                this._queueStep();
+                return;
+            }
+            if (earliestWakeTs > nowTs) {
+                this._scheduleWakeAt(earliestWakeTs);
+            }
+            return;
+        }
+
+        this._waitingForStock = false;
+        this._pendingReqs = null;
+        if (earliestWakeTs > nowTs) {
+            this._scheduleWakeAt(earliestWakeTs);
+            const rem = Math.max(1, earliestWakeTs - nowTs);
+            const mm = Math.floor(rem / 60);
+            const ss = rem % 60;
+            this._setStatus(`⏳ ${mm}:${String(ss).padStart(2, '0')}`);
+        } else {
+            const note = this._doneCount > 0 ? `✅ تم ${this._doneCount}` : '✅ مكتمل';
+            this._stopAuto(note);
+        }
+    }
+};
+
+SF.modules.register(new SF.NpcOrdersAutoModule());
+
 // --- File: src/features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -40159,6 +41183,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._imgCache = Object.create(null);
         this._machineCache = Object.create(null);
         this._cooldownHooksBound = false;
+        this._autoPrepActive = false;
+        this._inAutoPrep = false;
+        this._autoPrepQueued = false;
+        this._autoPrepStatusText = '';
+        this._autoPrepStatusTone = '';
+        this._prodModRef = null;
         this._inlinePreview = {
             soilfairy: { all: false, hidden: new Set(), slots: new Set() },
             decoratearea: { all: false, hidden: new Set(), slots: new Set() },
@@ -40528,6 +41558,66 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 --sf-tone-btn-hover: #d97706;
                 --sf-tone-btn-border: rgba(253, 224, 71, 0.65);
             }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-tone-5 {
+                --sf-tone-accent: #fb7185;
+                --sf-tone-border: rgba(244, 63, 94, 0.52);
+                --sf-tone-bg: #27131d;
+                --sf-tone-head-bg: linear-gradient(135deg, rgba(190, 18, 60, 0.4), rgba(15, 23, 42, 0.96));
+                --sf-tone-tag-bg: rgba(244, 63, 94, 0.22);
+                --sf-tone-tag-fg: #fecdd3;
+                --sf-tone-card-bg: #1c0d15;
+                --sf-tone-card-border: rgba(251, 113, 133, 0.34);
+                --sf-tone-qty-bg: rgba(190, 18, 60, 0.36);
+                --sf-tone-qty-fg: #ffe4e6;
+                --sf-tone-btn-bg: linear-gradient(135deg, #e11d48, #be123c);
+                --sf-tone-btn-hover: #e11d48;
+                --sf-tone-btn-border: rgba(253, 164, 175, 0.65);
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-tone-6 {
+                --sf-tone-accent: #818cf8;
+                --sf-tone-border: rgba(99, 102, 241, 0.52);
+                --sf-tone-bg: #151934;
+                --sf-tone-head-bg: linear-gradient(135deg, rgba(67, 56, 202, 0.42), rgba(15, 23, 42, 0.96));
+                --sf-tone-tag-bg: rgba(99, 102, 241, 0.22);
+                --sf-tone-tag-fg: #c7d2fe;
+                --sf-tone-card-bg: #0f1227;
+                --sf-tone-card-border: rgba(129, 140, 248, 0.36);
+                --sf-tone-qty-bg: rgba(67, 56, 202, 0.38);
+                --sf-tone-qty-fg: #e0e7ff;
+                --sf-tone-btn-bg: linear-gradient(135deg, #4f46e5, #4338ca);
+                --sf-tone-btn-hover: #4f46e5;
+                --sf-tone-btn-border: rgba(165, 180, 252, 0.65);
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-tone-7 {
+                --sf-tone-accent: #fb923c;
+                --sf-tone-border: rgba(249, 115, 22, 0.52);
+                --sf-tone-bg: #27170e;
+                --sf-tone-head-bg: linear-gradient(135deg, rgba(194, 65, 12, 0.42), rgba(15, 23, 42, 0.96));
+                --sf-tone-tag-bg: rgba(249, 115, 22, 0.22);
+                --sf-tone-tag-fg: #fed7aa;
+                --sf-tone-card-bg: #1c100a;
+                --sf-tone-card-border: rgba(251, 146, 60, 0.36);
+                --sf-tone-qty-bg: rgba(194, 65, 12, 0.38);
+                --sf-tone-qty-fg: #ffedd5;
+                --sf-tone-btn-bg: linear-gradient(135deg, #ea580c, #c2410c);
+                --sf-tone-btn-hover: #ea580c;
+                --sf-tone-btn-border: rgba(253, 186, 116, 0.65);
+            }
+            #sf-quest-drawer .sf-qd-stage.sf-qd-tone-8 {
+                --sf-tone-accent: #2dd4bf;
+                --sf-tone-border: rgba(20, 184, 166, 0.52);
+                --sf-tone-bg: #0f2526;
+                --sf-tone-head-bg: linear-gradient(135deg, rgba(15, 118, 110, 0.42), rgba(15, 23, 42, 0.96));
+                --sf-tone-tag-bg: rgba(20, 184, 166, 0.22);
+                --sf-tone-tag-fg: #99f6e4;
+                --sf-tone-card-bg: #0a1b1c;
+                --sf-tone-card-border: rgba(45, 212, 191, 0.36);
+                --sf-tone-qty-bg: rgba(15, 118, 110, 0.38);
+                --sf-tone-qty-fg: #ccfbf1;
+                --sf-tone-btn-bg: linear-gradient(135deg, #0d9488, #0f766e);
+                --sf-tone-btn-hover: #0d9488;
+                --sf-tone-btn-border: rgba(94, 234, 212, 0.65);
+            }
             #sf-quest-drawer .sf-qd-stage.is-current {
                 border: 2px solid var(--sf-tone-accent) !important;
                 border-inline-start: 4px solid var(--sf-tone-accent) !important;
@@ -40617,12 +41707,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             #sf-quest-drawer .sf-qd-items {
                 display: grid !important;
                 grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                grid-auto-rows: 1fr !important;
                 align-items: stretch !important;
                 flex: 0 0 auto !important;
                 gap: 8px !important;
                 padding: 8px 10px !important;
                 opacity: 1 !important;
                 visibility: visible !important;
+            }
+            #sf-quest-drawer .sf-qd-items.sf-qd-grid-1 {
+                grid-template-columns: minmax(0, 1fr) !important;
             }
             #sf-quest-drawer .sf-qd-items.sf-qd-grid-2 {
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -40709,18 +41803,26 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
             #sf-quest-drawer .sf-qd-card-actions {
                 display: flex !important;
-                align-items: center !important;
+                align-items: stretch !important;
+                gap: 6px !important;
                 width: 100% !important;
                 margin-top: auto !important;
             }
-            #sf-quest-drawer .sf-qd-card .sf-qd-locate-btn,
-            #sf-quest-drawer .sf-qd-card .sf-qd-where-btn {
-                width: 100% !important;
+            #sf-quest-drawer .sf-qd-card-actions > button {
+                flex: 1 1 0 !important;
+                min-width: 0 !important;
+                width: auto !important;
                 min-height: 26px !important;
-                padding: 3px 8px !important;
-                font-size: 11px !important;
+                padding: 3px 6px !important;
+                font-size: 10.5px !important;
                 line-height: 1.2 !important;
                 border-radius: 7px !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+                white-space: nowrap !important;
+            }
+            #sf-quest-drawer .sf-qd-card .sf-qd-locate-btn,
+            #sf-quest-drawer .sf-qd-card .sf-qd-where-btn {
                 background: var(--sf-tone-btn-bg) !important;
                 border: 1px solid var(--sf-tone-btn-border) !important;
                 color: #ffffff !important;
@@ -40728,6 +41830,121 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             #sf-quest-drawer .sf-qd-card .sf-qd-locate-btn:hover,
             #sf-quest-drawer .sf-qd-card .sf-qd-where-btn:hover {
                 background: var(--sf-tone-btn-hover) !important;
+            }
+            #sf-quest-drawer .sf-qd-card.is-ready {
+                border-color: rgba(34, 197, 94, 0.55) !important;
+            }
+            #sf-quest-drawer .sf-qd-card.is-preparing {
+                border-color: rgba(56, 189, 248, 0.72) !important;
+            }
+            #sf-quest-drawer .sf-qd-card.is-missing {
+                border-color: rgba(249, 115, 22, 0.65) !important;
+            }
+            #sf-quest-drawer .sf-qd-card-meta {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 5px !important;
+                flex-wrap: wrap !important;
+            }
+            #sf-quest-drawer .sf-qd-status-badge {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 3px !important;
+                padding: 1px 7px !important;
+                border-radius: 999px !important;
+                font-size: 10.5px !important;
+                line-height: 1.35 !important;
+                font-weight: 800 !important;
+                white-space: nowrap !important;
+            }
+            #sf-quest-drawer .sf-qd-status-badge.is-ready {
+                background: rgba(22, 163, 74, 0.25) !important;
+                color: #86efac !important;
+                border: 1px solid rgba(34, 197, 94, 0.62) !important;
+            }
+            #sf-quest-drawer .sf-qd-status-badge.is-preparing {
+                background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(6, 182, 212, 0.28)) !important;
+                color: #7dd3fc !important;
+                border: 1.5px solid rgba(56, 189, 248, 0.85) !important;
+            }
+            #sf-quest-drawer .sf-qd-status-badge.is-missing {
+                background: rgba(234, 88, 12, 0.28) !important;
+                color: #fdba74 !important;
+                border: 1px solid rgba(249, 115, 22, 0.78) !important;
+                cursor: pointer !important;
+            }
+            #sf-quest-drawer .sf-qd-status-badge.is-idle {
+                background: rgba(51, 65, 85, 0.5) !important;
+                color: #cbd5e1 !important;
+                border: 1px solid rgba(148, 163, 184, 0.35) !important;
+            }
+            #sf-quest-drawer .sf-qd-card-hint {
+                display: block !important;
+                font-size: 10.5px !important;
+                line-height: 1.3 !important;
+                min-height: 14px !important;
+                color: #94a3b8 !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+            }
+            #sf-quest-drawer .sf-qd-card-hint.is-missing {
+                color: #fca5a5 !important;
+                cursor: pointer !important;
+            }
+            #sf-quest-drawer .sf-qd-card-hint.is-preparing {
+                color: #7dd3fc !important;
+            }
+            #sf-quest-drawer .sf-qd-card-hint.is-ready {
+                color: #86efac !important;
+            }
+            #sf-quest-drawer .sf-qd-autoprep-btn {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 5px !important;
+                background: linear-gradient(135deg, #15803d 0%, #0d9488 100%) !important;
+                color: #ffffff !important;
+                border: 1px solid rgba(134, 239, 172, 0.72) !important;
+                border-radius: 8px !important;
+                padding: 5px 11px !important;
+                min-height: 30px !important;
+                font-size: 11.5px !important;
+                line-height: 1.2 !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+                white-space: nowrap !important;
+            }
+            #sf-quest-drawer .sf-qd-autoprep-btn:hover {
+                background: #16a34a !important;
+            }
+            #sf-quest-drawer .sf-qd-autoprep-btn.is-running {
+                background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
+                border-color: rgba(252, 165, 165, 0.85) !important;
+                color: #fff5f5 !important;
+            }
+            #sf-quest-drawer .sf-qd-autoprep-btn.is-running:hover {
+                background: #dc2626 !important;
+            }
+            #sf-quest-drawer .sf-qd-autoprep-bar {
+                margin-top: 7px !important;
+                padding: 5px 10px !important;
+                border-radius: 8px !important;
+                background: rgba(15, 23, 42, 0.9) !important;
+                border: 1px solid rgba(56, 189, 248, 0.4) !important;
+                color: #e0f2fe !important;
+                font-size: 11px !important;
+                line-height: 1.35 !important;
+                font-weight: 700 !important;
+            }
+            #sf-quest-drawer .sf-qd-autoprep-bar.ok {
+                border-color: rgba(34, 197, 94, 0.55) !important;
+                color: #86efac !important;
+            }
+            #sf-quest-drawer .sf-qd-autoprep-bar.warn {
+                border-color: rgba(249, 115, 22, 0.6) !important;
+                color: #fdba74 !important;
             }
             #sf-quest-drawer .sf-qd-row {
                 display: grid !important;
@@ -41026,9 +42243,18 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const bus = uw.SF?.bus || window.SF?.bus;
         if (bus && typeof bus.on === 'function' && !bus.__sfQuestBusBound) {
             bus.__sfQuestBusBound = true;
-            bus.on('network:amf', () => {
+            const onServerEvent = () => {
                 if (!this._hooksBound || !this._notifBound) tryBind();
-            });
+                if (this._drawerOpen || this._autoPrepActive) {
+                    this._scheduleActiveRefresh();
+                }
+                if (this._autoPrepActive) {
+                    this._queueAutoPrepPass();
+                }
+            };
+            bus.on('network:amf', onServerEvent);
+            bus.on('dealmsg:http', onServerEvent);
+            bus.on('rpc:response', onServerEvent);
             bus.on('network:response', () => {
                 if (!this._hooksBound || !this._notifBound) tryBind();
             });
@@ -41579,19 +42805,20 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
     _scheduleActiveRefresh() {
         if (this._refreshQueued) return;
         const btnVisible = Boolean(this._ctxBtn && this._ctxBtn.style.display !== 'none');
-        if (!this._drawerOpen && !btnVisible) return;
+        if (!this._drawerOpen && !btnVisible && !this._autoPrepActive) return;
         this._refreshQueued = true;
         queueMicrotask(() => {
             this._refreshQueued = false;
             this._pruneClosedViews();
             if (!this._currentView) return;
 
-            if (this._drawerOpen) {
+            if (this._drawerOpen || this._autoPrepActive) {
                 const ctx = this._extractQuestContext(this._currentView);
                 if (ctx) {
                     this._currentCtx = ctx;
                     this._updateCtxButtonBadge(ctx);
-                    this._renderDrawer();
+                    if (this._drawerOpen) this._renderDrawer();
+                    if (this._autoPrepActive) this._queueAutoPrepPass();
                 }
             } else if (btnVisible) {
                 // Lightweight badge refresh ONLY (never full 40-stage extraction when drawer is closed)
@@ -41731,6 +42958,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (this._inCloseHandler) return;
         this._inCloseHandler = true;
         try {
+            const bus = this._uw().SF?.bus || window.SF?.bus;
+            bus?.emit?.('questctx:closed', { view });
             const closedCls = this._getViewClassName(view);
             const closedKind = this._getInlineCooldownKind(closedCls, view);
             this._activeViews = this._activeViews.filter(v => v && v !== view && v.stage && v.visible);
@@ -41750,6 +42979,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 }
                 this._currentView = null;
                 this._currentCtx = null;
+                if (this._autoPrepActive) this._stopAutoPrep(true);
                 this._hideCtxButton();
                 if (this._drawerOpen) this.closeDrawer();
             }
@@ -43679,6 +44909,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (this._ctxBtn) {
             this._ctxBtn.style.display = 'none';
         }
+        try {
+            const bus = this._uw().SF?.bus || window.SF?.bus;
+            bus?.emit?.('questctx:hide', {});
+        } catch (e) {}
     }
 
     _positionCtxButton(view) {
@@ -43777,6 +45011,25 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._ctxBtn.style.transform = 'none';
         this._ctxBtn.style.left = `${Math.round(clampedLeft)}px`;
         this._ctxBtn.style.top = `${Math.round(clampedTop)}px`;
+
+        try {
+            const bus = uw.SF?.bus || window.SF?.bus;
+            const clsName = this._getViewClassName(view);
+            const inlineKind = this._getInlineCooldownKind(clsName, view);
+            bus?.emit?.('questctx:sync', {
+                view,
+                clsName,
+                inlineKind,
+                ctxLeft: Math.round(clampedLeft),
+                ctxTop: Math.round(clampedTop),
+                ctxWidth: btnW,
+                ctxHeight: btnH,
+                frameLeft,
+                frameRight,
+                frameTop,
+                frameBottom
+            });
+        } catch (e) {}
     }
 
     // =========================================================================
@@ -43795,6 +45048,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         <div class="sf-qd-subtitle" id="sf-qd-subtitle"></div>
                     </div>
                     <div class="sf-qd-head-actions">
+                        <button type="button" class="sf-qd-autoprep-btn" id="sf-qd-autoprep-btn" title="تحضير الطلبات الحالية والقادمة تلقائياً (اختياري)">⚡ تحضير الطلبات تلقائياً</button>
                         <button type="button" class="sf-qd-close" id="sf-qd-close" title="إغلاق">✕</button>
                     </div>
                 </div>
@@ -43803,6 +45057,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         <button type="button" class="sf-qd-filter-btn active" data-mode="upcoming">🔥 الطلبات الحالية والقادمة</button>
                         <button type="button" class="sf-qd-filter-btn" data-mode="all">📋 كل المراحل</button>
                     </div>
+                    <div class="sf-qd-autoprep-bar" id="sf-qd-autoprep-bar" style="display:none"></div>
                 </div>
                 <div class="sf-qd-body" id="sf-qd-body"></div>
             </div>
@@ -43811,6 +45066,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (e.target === backdrop) this.closeDrawer();
         });
         backdrop.querySelector('#sf-qd-close').addEventListener('click', () => this.closeDrawer());
+        backdrop.querySelector('#sf-qd-autoprep-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._toggleAutoPrep();
+        });
         backdrop.querySelectorAll('.sf-qd-filter-btn').forEach((btn) => {
             btn.addEventListener('click', () => {
                 this._filterMode = btn.dataset.mode === 'all' ? 'all' : 'upcoming';
@@ -43839,6 +45098,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             this._filterMode = 'upcoming';
         }
         this._drawerBackdrop.querySelectorAll('.sf-qd-filter-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === this._filterMode));
+        this._syncAutoPrepUi();
         this._renderDrawer();
     }
 
@@ -43853,11 +45113,636 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this.closeDrawer();
     }
 
-    _resolveStageTone(st, stageSeqIdx, distinctTracks) {
-        if (distinctTracks > 1 && st.trackIndex > 0) {
-            return ((st.trackIndex - 1) % 4) + 1;
+    _getProdScheduler() {
+        if (this._prodModRef && typeof this._prodModRef.scheduleProductRequest === 'function') {
+            return this._prodModRef;
         }
-        return (stageSeqIdx % 4) + 1;
+        const uw = this._uw();
+        const mods = (uw.SF?.modules || window.SF?.modules)?.getModules?.();
+        if (Array.isArray(mods)) {
+            const found = mods.find(m => m && m.id === 'production_scheduler');
+            if (found) {
+                this._prodModRef = found;
+                return found;
+            }
+        }
+        return null;
+    }
+
+    _getLiveProdAndQueueMaps() {
+        const uw = this._uw();
+        const smartPrep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+        const inProdMap = (smartPrep && typeof smartPrep.getInProductionMap === 'function')
+            ? smartPrep.getInProductionMap()
+            : new Map();
+        const queuedMap = new Map();
+
+        const prodMod = this._getProdScheduler();
+        const schedules = prodMod?.schedules;
+        if (schedules && typeof schedules === 'object') {
+            const Config = uw.Config;
+            for (const key of Object.keys(schedules)) {
+                const sched = schedules[key];
+                if (!sched || !sched.running) continue;
+                const itemMeta = prodMod.itemsByKey?.get(key) || null;
+                const queue = Array.isArray(sched.queue) && sched.queue.length > 0
+                    ? sched.queue
+                    : [{ productIndex: sched.productIndex, target: sched.target, done: sched.done }];
+
+                for (let qi = 0; qi < queue.length; qi++) {
+                    const q = queue[qi];
+                    if (!q) continue;
+                    const pIdx = Number(q.productIndex || 0);
+                    let pid = 0;
+                    if (itemMeta && Array.isArray(itemMeta.products)) {
+                        const mp = itemMeta.products.find(p => Number(p.index) === pIdx) || itemMeta.products[pIdx];
+                        if (mp) pid = Number(mp.productId || 0);
+                    }
+                    if (!pid && sched.id && Config?.Store_GetItemData) {
+                        const cfg = Config.Store_GetItemData(Number(sched.id));
+                        const pList = Array.isArray(cfg?.product) ? cfg.product : (cfg?.product ? [cfg.product] : []);
+                        const pEntry = pList[pIdx] ?? pList[0];
+                        pid = Number(typeof pEntry === 'object' ? (pEntry?.id || pEntry?.product) : pEntry) || 0;
+                    }
+                    if (pid <= 0) continue;
+
+                    const target = Number(q.target || 0);
+                    const done = Number(q.done || 0);
+                    const isInf = target === 0;
+                    const rem = isInf ? 0 : Math.max(0, target - done);
+                    if (!isInf && rem <= 0) continue;
+
+                    let rec = queuedMap.get(pid);
+                    if (!rec) {
+                        rec = { qty: 0, infinite: false, missingMatId: 0 };
+                        queuedMap.set(pid, rec);
+                    }
+                    if (isInf) rec.infinite = true;
+                    else rec.qty += rem;
+                    if (qi === 0 && sched.missingItemId && !rec.missingMatId) {
+                        rec.missingMatId = Number(sched.missingItemId) || 0;
+                    }
+                }
+            }
+        }
+
+        return { inProdMap, queuedMap };
+    }
+
+    _inspectProducerAvailability(itemId, itemData, cache) {
+        const idNum = Number(itemId) || 0;
+        if (cache && cache.has(idNum)) return cache.get(idNum);
+
+        const uw = this._uw();
+        const gf = this._gf();
+        const lm = gf?.loginModel;
+        const Config = uw.Config;
+        const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+        const prodMod = this._getProdScheduler();
+        const cfg = itemData || (idNum > 0 ? Config?.Store_GetItemData?.(idNum) : null);
+
+        const commit = (info) => {
+            if (cache && idNum > 0) cache.set(idNum, info);
+            return info;
+        };
+
+        if (idNum <= 0 || !cfg) {
+            return commit({ owned: false, canAutoPrep: false, missingId: 0, missingName: '', reason: 'يتطلب تنفيذاً يدوياً' });
+        }
+
+        // Check if ProductionScheduler already sees a live producer on current farm / shop / house / crop
+        let resolvedSmart = null;
+        try {
+            if (prodMod && typeof prodMod._resolveSmartProducer === 'function') {
+                resolvedSmart = prodMod._resolveSmartProducer(idNum);
+            }
+        } catch (e) {}
+
+        if (resolvedSmart) {
+            if (resolvedSmart.kind === 'plant_crop') {
+                const emptySoils = typeof prodMod._findEmptySoils === 'function'
+                    ? prodMod._findEmptySoils(resolvedSmart.isWater)
+                    : [];
+                const sceneHasSoils = emptySoils.length > 0 || Boolean(this._hasAnySceneSoils(resolvedSmart.isWater));
+                if (!sceneHasSoils) {
+                    return commit({
+                        owned: true,
+                        canAutoPrep: false,
+                        missingId: Number(resolvedSmart.seedCfg?.id || 0),
+                        missingName: resolvedSmart.isWater ? 'حقول المزرعة المائية' : 'الحقول الزراعية',
+                        reason: 'الحقول المطلوبة غير متوفرة في هذا المشهد'
+                    });
+                }
+            }
+            return commit({
+                owned: true,
+                canAutoPrep: true,
+                missingId: 0,
+                missingName: '',
+                sourceName: resolvedSmart.item?.name || resolvedSmart.seedCfg?.name || this._getItemName(idNum),
+                reason: ''
+            });
+        }
+
+        // Check OwnershipAndSourceFinder across all farms, houses, warehouses & giftbox
+        if (finder && typeof finder.resolveProducersForItem === 'function') {
+            try {
+                const res = finder.resolveProducersForItem(idNum, cfg);
+                const producers = Array.isArray(res?.producers) ? res.producers : [];
+                if (producers.length > 0) {
+                    const ownedList = producers.filter(p => p && p.own?.isOwned);
+                    if (ownedList.length === 0) {
+                        const first = producers[0];
+                        return commit({
+                            owned: false,
+                            canAutoPrep: false,
+                            missingId: Number(first.id || 0),
+                            missingName: first.name || this._getItemSourceName(idNum, cfg, null),
+                            reason: 'الآلة/المصدر غير مملوك في المزرعة أو المخازن'
+                        });
+                    }
+
+                    // Owned somewhere, check why it wasn't schedulable right now
+                    const onCurrent = ownedList.find(p => p.onCurrentFarm || p.bestPlacement?.tier === 'current_map' || p.bestPlacement?.tier === 'current_house');
+                    if (onCurrent) {
+                        if (onCurrent.cat?.key === 'tree') {
+                            return commit({
+                                owned: true,
+                                canAutoPrep: false,
+                                isPassiveTree: true,
+                                missingId: Number(onCurrent.id || 0),
+                                missingName: onCurrent.name,
+                                sourceName: onCurrent.name,
+                                reason: 'شجرة على المزرعة (تنتج تلقائياً)'
+                            });
+                        }
+                        if (onCurrent.cat?.key === 'seed') {
+                            const sCfg = onCurrent.cfg || cfg;
+                            const userLv = Number(lm?.AppData?.level ?? gf?.userLevel ?? 999);
+                            const needLv = Number(sCfg?.level || 0);
+                            if (needLv > userLv) {
+                                return commit({
+                                    owned: false,
+                                    canAutoPrep: false,
+                                    missingId: Number(onCurrent.id || 0),
+                                    missingName: onCurrent.name,
+                                    reason: `مقفل حتى المستوى ${needLv}`
+                                });
+                            }
+                            return commit({
+                                owned: true,
+                                canAutoPrep: false,
+                                missingId: Number(onCurrent.id || 0),
+                                missingName: onCurrent.name,
+                                reason: 'يحتاج زراعة يدوية (بذور خاصة/لا توجد تربة متاحة)'
+                            });
+                        }
+                        return commit({
+                            owned: true,
+                            canAutoPrep: false,
+                            missingId: Number(onCurrent.id || 0),
+                            missingName: onCurrent.name,
+                            reason: `${onCurrent.name} غير متاح للتشغيل التلقائي (تحقق من المستوى أو الفتحات)`
+                        });
+                    }
+
+                    const topOwned = ownedList[0];
+                    const tier = topOwned.bestPlacement?.tier || '';
+                    let reason = `${topOwned.name} يحتاج وضع/تفعيل يدوي`;
+                    if (tier === 'current_construction' || tier === 'other_construction') {
+                        reason = `${topOwned.name} قيد البناء (يحتاج إكمال البناء)`;
+                    } else if (tier === 'warehouse' || tier === 'giftbox') {
+                        reason = `${topOwned.name} في المستودع/صندوق الهدايا (يحتاج وضع على المزرعة)`;
+                    } else if (tier === 'other_map' || tier === 'other_house') {
+                        reason = `${topOwned.name} في مزرعة أخرى (انتقل إليها للتحضير)`;
+                    }
+                    return commit({
+                        owned: true,
+                        canAutoPrep: false,
+                        missingId: Number(topOwned.id || 0),
+                        missingName: topOwned.name,
+                        reason
+                    });
+                }
+            } catch (e) {}
+        }
+
+        // Direct seed fallback if OwnershipFinder has no producer list
+        if (cfg.type === 'seeds' || cfg.producer) {
+            const pId = Number(cfg.producer || cfg.id || 0);
+            const pCfg = pId > 0 ? Config?.Store_GetItemData?.(pId) : null;
+            if (pCfg?.type === 'seeds') {
+                const userLv = Number(lm?.AppData?.level ?? gf?.userLevel ?? 999);
+                const needLv = Number(pCfg.level || 0);
+                const isRc = Number(pCfg.rc_price || 0) > 0 || pCfg.buy_with === 'rc';
+                if (needLv > userLv) {
+                    return commit({ owned: false, canAutoPrep: false, missingId: pId, missingName: pCfg.name || this._getItemName(pId), reason: `مقفل حتى المستوى ${needLv}` });
+                }
+                if (isRc) {
+                    return commit({ owned: false, canAutoPrep: false, missingId: pId, missingName: pCfg.name || this._getItemName(pId), reason: 'بذور بعملة RC (شراء يدوي)' });
+                }
+            }
+        }
+
+        return commit({
+            owned: false,
+            canAutoPrep: false,
+            missingId: 0,
+            missingName: this._getItemSourceName(idNum, cfg, null),
+            reason: 'غير متوفر الآلة/المصدر في المزرعة أو المخازن'
+        });
+    }
+
+    _hasAnySceneSoils(isWater) {
+        const uw = this._uw();
+        const dict = uw.GameGridData?.uidDictionary;
+        if (!dict) return false;
+        const soilCls = uw.Soil;
+        const soil2Cls = uw.Soil2;
+        const soil3Cls = uw.Soil3;
+        for (const k of Object.keys(dict)) {
+            const mo = dict[k];
+            if (!mo || mo.isDestroyed) continue;
+            const isSoilObj = (soilCls && mo instanceof soilCls) || (soil2Cls && mo instanceof soil2Cls) || (soil3Cls && mo instanceof soil3Cls) ||
+                /^soil/i.test(String(mo.configData?.type || ''));
+            if (!isSoilObj) continue;
+            const inWater = Boolean(mo.water_ranch || (typeof mo.isInWater === 'function' && mo.isInWater()) || mo.configData?.type === 'wsoil');
+            if (Boolean(isWater) === inWater) return true;
+        }
+        return false;
+    }
+
+    _evaluateItemStatus(it, stageStatus, liveMaps, diagCache) {
+        const reqQty = Math.max(1, Number(it.required) || 1);
+        const isStorageCheck = /^(cost_barn|accept_storage|storage)$/i.test(String(it.action || ''));
+
+        if (it.itemId <= 0) {
+            const doneOk = stageStatus === 'completed' || (stageStatus === 'current' && Number(it.done || 0) >= reqQty);
+            if (doneOk) {
+                return {
+                    state: 'ready',
+                    badgeText: '✅ متوفر',
+                    hintText: `مكتمل: ${Math.min(reqQty, Number(it.done || reqQty))}/${reqQty}`,
+                    tooltip: 'هذا الشرط مكتمل بالفعل',
+                    missingId: 0,
+                    missingName: ''
+                };
+            }
+            const srcLabel = it.sourceName || 'مهمة المزرعة';
+            return {
+                state: 'missing',
+                badgeText: '⚠️ يحتاج تنفيذ يدوي',
+                hintText: `المصدر: ${srcLabel}`,
+                tooltip: `${srcLabel} — يتطلب تنفيذاً يدوياً داخل اللعبة`,
+                missingId: 0,
+                missingName: srcLabel
+            };
+        }
+
+        const barnQty = this._getItemStock(it.itemId, it, it.itemData);
+        const isStageDone = stageStatus === 'completed' || (stageStatus === 'current' && !isStorageCheck && Number(it.done || 0) >= reqQty);
+        if (isStageDone || barnQty >= reqQty) {
+            return {
+                state: 'ready',
+                badgeText: '✅ متوفر',
+                hintText: `في الحظيرة: ${barnQty}/${reqQty}`,
+                tooltip: `متوفر بالكامل في الحظيرة (${barnQty} / ${reqQty})`,
+                missingId: 0,
+                missingName: ''
+            };
+        }
+
+        const snap = liveMaps?.inProdMap?.get(it.itemId);
+        const working = Number(snap?.working || 0);
+        const readyOnFarm = Number(snap?.ready || 0);
+        const inProdTotal = working + readyOnFarm;
+        const qInfo = liveMaps?.queuedMap?.get(it.itemId);
+        const queuedQty = qInfo ? (qInfo.infinite ? reqQty : Number(qInfo.qty || 0)) : 0;
+
+        if (inProdTotal > 0 || queuedQty > 0) {
+            const activeNum = Math.max(inProdTotal, queuedQty);
+            const countTxt = qInfo?.infinite ? 'مستمر' : String(activeNum);
+            let hintText = `قيد الإنتاج: ${countTxt} • الحظيرة: ${barnQty}/${reqQty}`;
+            if (readyOnFarm > 0 && working === 0) {
+                hintText = `جاهز للجمع: ${readyOnFarm} • الحظيرة: ${barnQty}/${reqQty}`;
+            } else if (qInfo?.missingMatId > 0) {
+                const matName = this._getItemName(qInfo.missingMatId, '');
+                hintText = `مجدول (ينتظر: ${matName}) • ${barnQty}/${reqQty}`;
+            }
+            return {
+                state: 'preparing',
+                badgeText: '⏳ جاري التحضير',
+                hintText,
+                tooltip: `جاري التحضير الفعلي (في الحظيرة: ${barnQty}، قيد الإنتاج/جاهز: ${inProdTotal}${queuedQty > 0 ? `، في طابور الجدولة: ${countTxt}` : ''})`,
+                missingId: 0,
+                missingName: ''
+            };
+        }
+
+        const prodInfo = this._inspectProducerAvailability(it.itemId, it.itemData, diagCache);
+        if (!prodInfo.owned || !prodInfo.canAutoPrep) {
+            const missingName = prodInfo.missingName || it.sourceName || 'مصدر غير مملوك';
+            const reason = prodInfo.reason || 'الآلة/المصدر غير مملوك';
+            return {
+                state: 'missing',
+                badgeText: '⚠️ غير متوفر الآلة/المصدر',
+                hintText: `المصدر: ${missingName}`,
+                tooltip: `${reason}: ${missingName} (اضغط للتوضيح)`,
+                missingId: Number(prodInfo.missingId || 0),
+                missingName
+            };
+        }
+
+        const needMore = Math.max(1, reqQty - barnQty);
+        return {
+            state: 'idle',
+            badgeText: '📋 جاهز للتحضير',
+            hintText: `في الحظيرة: ${barnQty}/${reqQty} (ينقص ${needMore})`,
+            tooltip: `المصدر متوفر (${prodInfo.sourceName || it.sourceName}) — اضغط "⚡ تحضير" أو "⚡ تحضير الطلبات تلقائياً"`,
+            missingId: 0,
+            missingName: ''
+        };
+    }
+
+    _patchCardStatusDom(card, it, statusInfo) {
+        if (!card || !statusInfo) return;
+        const nextCardCls = `sf-qd-card is-${statusInfo.state}`;
+        if (card.className !== nextCardCls) card.className = nextCardCls;
+
+        const qtyEl = card.querySelector('.sf-qd-qty-num');
+        const nextQty = String(it.required);
+        if (qtyEl && qtyEl.textContent !== nextQty) qtyEl.textContent = nextQty;
+
+        const badgeEl = card.querySelector('.sf-qd-status-badge');
+        if (badgeEl) {
+            const nextBadgeCls = `sf-qd-status-badge is-${statusInfo.state}`;
+            if (badgeEl.className !== nextBadgeCls) badgeEl.className = nextBadgeCls;
+            if (badgeEl.textContent !== statusInfo.badgeText) badgeEl.textContent = statusInfo.badgeText;
+            if (badgeEl.title !== statusInfo.tooltip) badgeEl.title = statusInfo.tooltip;
+        }
+
+        const hintEl = card.querySelector('.sf-qd-card-hint');
+        if (hintEl) {
+            const nextHintCls = `sf-qd-card-hint is-${statusInfo.state}`;
+            if (hintEl.className !== nextHintCls) hintEl.className = nextHintCls;
+            if (hintEl.textContent !== statusInfo.hintText) hintEl.textContent = statusInfo.hintText;
+            if (hintEl.title !== statusInfo.tooltip) hintEl.title = statusInfo.tooltip;
+        }
+
+        card.dataset.statusState = statusInfo.state;
+        card.dataset.statusTooltip = statusInfo.tooltip || '';
+        card.dataset.missingName = statusInfo.missingName || '';
+        card.dataset.missingId = String(statusInfo.missingId || 0);
+
+        const prepBtn = card.querySelector('.sf-qd-prep-btn');
+        if (prepBtn) {
+            const nextLabel = statusInfo.state === 'ready'
+                ? '✅ متوفر'
+                : (statusInfo.state === 'preparing' ? '⏳ قيد الإنتاج' : '⚡ تحضير');
+            if (prepBtn.textContent !== nextLabel) prepBtn.textContent = nextLabel;
+            prepBtn.disabled = statusInfo.state === 'ready';
+        }
+    }
+
+    _syncAutoPrepUi() {
+        if (!this._drawerBackdrop) return;
+        const btn = this._drawerBackdrop.querySelector('#sf-qd-autoprep-btn');
+        const bar = this._drawerBackdrop.querySelector('#sf-qd-autoprep-bar');
+        if (btn) {
+            const running = Boolean(this._autoPrepActive);
+            btn.classList.toggle('is-running', running);
+            btn.textContent = running ? '⏹️ إيقاف التحضير' : '⚡ تحضير الطلبات تلقائياً';
+            btn.title = running
+                ? 'اضغط لإيقاف التحضير التلقائي فوراً'
+                : 'فحص كل المراحل الحالية والقادمة وجدولة النواقص تلقائياً (اختياري)';
+        }
+        if (bar) {
+            if (this._autoPrepStatusText) {
+                bar.style.display = 'block';
+                const nextCls = `sf-qd-autoprep-bar${this._autoPrepStatusTone ? ' ' + this._autoPrepStatusTone : ''}`;
+                if (bar.className !== nextCls) bar.className = nextCls;
+                if (bar.textContent !== this._autoPrepStatusText) bar.textContent = this._autoPrepStatusText;
+            } else {
+                bar.style.display = 'none';
+            }
+        }
+    }
+
+    _toggleAutoPrep() {
+        if (this._autoPrepActive) {
+            this._stopAutoPrep(false);
+            return;
+        }
+        if (!this._currentCtx && this._currentView) {
+            const fresh = this._extractQuestContext(this._currentView);
+            if (fresh) this._currentCtx = fresh;
+        }
+        if (!this._currentCtx || !Array.isArray(this._currentCtx.stages) || this._currentCtx.stages.length === 0) {
+            this._autoPrepStatusText = '⚠️ لا توجد مراحل طلبات قابلة للتحضير في هذه النافذة.';
+            this._autoPrepStatusTone = 'warn';
+            this._syncAutoPrepUi();
+            return;
+        }
+        this._autoPrepActive = true;
+        this._autoPrepStatusText = '⏳ جاري فحص المراحل الحالية والقادمة وحساب النواقص...';
+        this._autoPrepStatusTone = '';
+        this._syncAutoPrepUi();
+        this._runAutoPrepPass();
+    }
+
+    _stopAutoPrep(silent = false) {
+        this._autoPrepActive = false;
+        this._autoPrepQueued = false;
+        if (!silent) {
+            this._autoPrepStatusText = '⏹️ تم إيقاف التحضير التلقائي بناءً على طلبك.';
+            this._autoPrepStatusTone = 'warn';
+        } else {
+            this._autoPrepStatusText = '';
+            this._autoPrepStatusTone = '';
+        }
+        this._syncAutoPrepUi();
+    }
+
+    _queueAutoPrepPass() {
+        if (!this._autoPrepActive || this._autoPrepQueued) return;
+        this._autoPrepQueued = true;
+        queueMicrotask(() => {
+            this._autoPrepQueued = false;
+            if (this._autoPrepActive) this._runAutoPrepPass();
+        });
+    }
+
+    _runAutoPrepPass() {
+        if (!this._autoPrepActive || this._inAutoPrep) return;
+        const ctx = this._currentCtx;
+        if (!ctx || !Array.isArray(ctx.stages) || ctx.stages.length === 0) {
+            this._stopAutoPrep(true);
+            return;
+        }
+
+        const uw = this._uw();
+        const smartPrep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+        if (!smartPrep || typeof smartPrep.prepareOrder !== 'function') {
+            this._autoPrepActive = false;
+            this._autoPrepStatusText = '⚠️ محرك جدولة الإنتاج غير جاهز حالياً.';
+            this._autoPrepStatusTone = 'warn';
+            this._syncAutoPrepUi();
+            return;
+        }
+
+        this._inAutoPrep = true;
+        try {
+            const activeStages = ctx.stages.filter(s => s && s.status !== 'completed');
+            const currentOnly = activeStages.filter(s => s.status === 'current');
+            const upcomingOnly = activeStages.filter(s => s.status !== 'current');
+            const orderedStages = [...currentOnly, ...upcomingOnly];
+
+            const liveMaps = this._getLiveProdAndQueueMaps();
+            const diagCache = new Map();
+            const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+
+            const virtBarn = new Map();
+            const virtInProd = new Map();
+            const getVirtBarn = (id, itemObj) => {
+                if (!virtBarn.has(id)) virtBarn.set(id, this._getItemStock(id, itemObj, itemObj?.itemData));
+                return virtBarn.get(id);
+            };
+            const getVirtInProd = (id) => {
+                if (!virtInProd.has(id)) {
+                    const snap = liveMaps.inProdMap.get(id);
+                    const q = liveMaps.queuedMap.get(id);
+                    const inP = (snap ? (Number(snap.ready || 0) + Number(snap.working || 0)) : 0);
+                    const qNum = q ? (q.infinite ? 999999 : Number(q.qty || 0)) : 0;
+                    virtInProd.set(id, Math.max(inP, qNum));
+                }
+                return virtInProd.get(id);
+            };
+
+            const producibleAggMap = new Map();
+            const netShortageList = [];
+            const skippedUnowned = [];
+            let allProducibleSatisfiedInBarn = true;
+
+            for (let si = 0; si < orderedStages.length; si++) {
+                const st = orderedStages[si];
+                const items = st.items || [];
+                for (let ii = 0; ii < items.length; ii++) {
+                    const it = items[ii];
+                    if (!it || !it.itemId || it.itemId <= 0) continue;
+                    if (it.action === 'accept_gift') continue;
+                    if (finder && typeof finder.isCollectibleCategory === 'function' && finder.isCollectibleCategory(it.itemId, it.itemData)) {
+                        continue;
+                    }
+
+                    const isStorageCheck = /^(cost_barn|accept_storage|storage)$/i.test(String(it.action || ''));
+                    const reqQty = Math.max(1, Number(it.required) || 1);
+                    const stageNeed = (st.status === 'current' && !isStorageCheck)
+                        ? Math.max(0, reqQty - Number(it.done || 0))
+                        : reqQty;
+                    if (stageNeed <= 0) continue;
+
+                    const prodInfo = this._inspectProducerAvailability(it.itemId, it.itemData, diagCache);
+                    if (!prodInfo.owned || !prodInfo.canAutoPrep) {
+                        if (getVirtBarn(it.itemId, it) < stageNeed) {
+                            skippedUnowned.push(`${it.name} (${prodInfo.missingName || 'غير مملوك'})`);
+                        }
+                        continue;
+                    }
+
+                    const prevAgg = producibleAggMap.get(it.itemId);
+                    if (prevAgg) prevAgg.qty += stageNeed;
+                    else producibleAggMap.set(it.itemId, { id: it.itemId, qty: stageNeed, name: it.name });
+
+                    const bAvail = getVirtBarn(it.itemId, it);
+                    const takeB = Math.min(bAvail, stageNeed);
+                    virtBarn.set(it.itemId, bAvail - takeB);
+                    let rem = stageNeed - takeB;
+                    if (rem > 0) allProducibleSatisfiedInBarn = false;
+                    else continue;
+
+                    const pAvail = getVirtInProd(it.itemId);
+                    const takeP = Math.min(pAvail, rem);
+                    virtInProd.set(it.itemId, pAvail - takeP);
+                    rem -= takeP;
+
+                    if (rem > 0) {
+                        netShortageList.push({ id: it.itemId, qty: rem, name: it.name });
+                    }
+                }
+            }
+
+            const orderedTotals = Array.from(producibleAggMap.values());
+            if (orderedTotals.length === 0) {
+                this._autoPrepActive = false;
+                this._autoPrepStatusText = skippedUnowned.length > 0
+                    ? `⚠️ لا توجد عناصر قابلة للتحضير الآلي (تم تخطي ${skippedUnowned.length} عنصر غير مملوك المصدر)`
+                    : '✅ جميع طلبات المراحل الحالية والقادمة مكتملة.';
+                this._autoPrepStatusTone = skippedUnowned.length > 0 ? 'warn' : 'ok';
+                this._syncAutoPrepUi();
+                if (this._drawerOpen) this._renderDrawer();
+                return;
+            }
+
+            if (allProducibleSatisfiedInBarn) {
+                this._autoPrepActive = false;
+                this._autoPrepStatusText = skippedUnowned.length > 0
+                    ? `✅ جميع العناصر القابلة للإنتاج متوفرة بالحظيرة (تم تخطي ${skippedUnowned.length} غير مملوك)`
+                    : '✅ جميع العناصر المطلوبة للمراحل الحالية والقادمة متوفرة في الحظيرة!';
+                this._autoPrepStatusTone = 'ok';
+                this._syncAutoPrepUi();
+                if (this._drawerOpen) this._renderDrawer();
+                return;
+            }
+
+            let prepRes = null;
+            if (netShortageList.length > 0) {
+                try {
+                    prepRes = smartPrep.prepareOrder(orderedTotals);
+                } catch (e) {
+                    console.warn('[QuestBreakdown] AutoPrep prepareOrder error:', e);
+                }
+            } else {
+                // Everything producible is already covered by Barn + active InProd/Scheduler queue
+                try {
+                    const snap = this._getLiveProdAndQueueMaps();
+                    let readyCount = 0;
+                    for (const t of orderedTotals) {
+                        readyCount += Number(snap.inProdMap.get(t.id)?.ready || 0);
+                    }
+                    if (readyCount > 0) {
+                        prepRes = smartPrep.prepareOrder(orderedTotals);
+                    }
+                } catch (e) {}
+            }
+
+            const workList = prepRes
+                ? [].concat(prepRes.craftedNow || [], prepRes.scheduled || [], prepRes.planted || [], prepRes.fedHouses || [])
+                : [];
+            const missingMats = prepRes?.missing || [];
+            const skipMsg = skippedUnowned.length > 0 ? ` | تخطي ${skippedUnowned.length} غير مملوك` : '';
+
+            if (workList.length > 0) {
+                this._autoPrepStatusText = `⏳ تم جدولة/تحضير: ${workList.slice(0, 3).join('، ')}${workList.length > 3 ? ` (+${workList.length - 3})` : ''}${skipMsg}`;
+                this._autoPrepStatusTone = 'ok';
+                try { uw.TipView?.showMsg?.(`⚡ تحضير تلقائي: ${workList.slice(0, 2).join('، ')}`, uw.TipColorType?.Green); } catch (e) {}
+            } else if (missingMats.length > 0 && netShortageList.length > 0) {
+                const missPreview = missingMats.slice(0, 2).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ');
+                this._autoPrepStatusText = `⏳ التحضير التلقائي نشط — ينقص مكونات: ${missPreview}${skipMsg}`;
+                this._autoPrepStatusTone = 'warn';
+            } else {
+                this._autoPrepStatusText = `⏳ التحضير التلقائي نشط — العناصر قيد الإنتاج/الانتظار${skipMsg}`;
+                this._autoPrepStatusTone = '';
+            }
+
+            this._syncAutoPrepUi();
+            if (this._drawerOpen) this._renderDrawer();
+        } finally {
+            this._inAutoPrep = false;
+        }
+    }
+
+    _resolveStageTone(st, stageSeqIdx, distinctTracks) {
+        return (stageSeqIdx % 8) + 1;
     }
 
     _syncStageHeader(stageDiv, st, toneIdx) {
@@ -43896,7 +45781,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         }
     }
 
-    _reconcileStageItems(itemsHost, itemsToShow, cols, stageStatus) {
+    _reconcileStageItems(itemsHost, itemsToShow, cols, stageStatus, liveMaps, diagCache) {
         const nextGridCls = `sf-qd-items sf-qd-grid-${cols}`;
         if (itemsHost.className !== nextGridCls) itemsHost.className = nextGridCls;
 
@@ -43915,16 +45800,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         if (canPatchInPlace) {
             for (let i = 0; i < itemsToShow.length; i++) {
-                const qtyEl = children[i].querySelector('.sf-qd-qty-num');
-                const nextQty = String(itemsToShow[i].required);
-                if (qtyEl && qtyEl.textContent !== nextQty) qtyEl.textContent = nextQty;
+                const it = itemsToShow[i];
+                const statusInfo = this._evaluateItemStatus(it, stageStatus, liveMaps, diagCache);
+                this._patchCardStatusDom(children[i], it, statusInfo);
             }
             return;
         }
 
         const itemFrag = document.createDocumentFragment();
         for (const it of itemsToShow) {
-            itemFrag.appendChild(this._createItemRow(it, stageStatus));
+            itemFrag.appendChild(this._createItemRow(it, stageStatus, liveMaps, diagCache));
         }
         itemsHost.replaceChildren(itemFrag);
     }
@@ -43938,6 +45823,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const subEl = this._drawerBackdrop.querySelector('#sf-qd-subtitle');
             const bodyEl = this._drawerBackdrop.querySelector('#sf-qd-body');
             const setText = (el, txt) => { if (el && el.textContent !== txt) el.textContent = txt; };
+            this._syncAutoPrepUi();
 
             if (!ctx || (!ctx.stages?.length && !ctx.grandPrizes?.length)) {
                 setText(titleEl, 'طلبات المهمة');
@@ -43987,6 +45873,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const distinctTracks = new Set(
                 ctx.stages.map(s => Number(s.trackIndex || 0)).filter(n => n > 0)
             ).size;
+            const liveMaps = this._getLiveProdAndQueueMaps();
+            const diagCache = new Map();
 
             const existingByKey = new Map();
             for (let i = 0; i < bodyEl.children.length; i++) {
@@ -44011,7 +45899,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 seenKeyCounts.set(baseKey, dupCount + 1);
                 const stageKey = dupCount === 0 ? baseKey : `${baseKey}#${dupCount}`;
 
-                const cols = (itemsToShow.length === 4 || itemsToShow.length <= 2) ? 2 : 3;
+                const cols = itemsToShow.length === 1 ? 1 : ((itemsToShow.length === 2 || itemsToShow.length === 4) ? 2 : 3);
                 const headSig = `${st.status}|${toneIdx}|${st.chainLabel || ''}|${st.label || ''}`;
                 const itemsSig = `${cols}|${itemsToShow.map(it => `${it.itemId}:${it.name}:${it.required}:${it.canLocate ? 1 : 0}`).join('|')}`;
 
@@ -44021,12 +45909,20 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         this._syncStageHeader(stageDiv, st, toneIdx);
                         stageDiv.dataset.headSig = headSig;
                     }
-                    if (stageDiv.dataset.itemsSig !== itemsSig) {
-                        const itemsHost = stageDiv.querySelector('.sf-qd-items');
-                        if (itemsHost) {
-                            this._reconcileStageItems(itemsHost, itemsToShow, cols, st.status);
+                    const itemsHost = stageDiv.querySelector('.sf-qd-items');
+                    if (itemsHost) {
+                        if (stageDiv.dataset.itemsSig !== itemsSig) {
+                            this._reconcileStageItems(itemsHost, itemsToShow, cols, st.status, liveMaps, diagCache);
+                            stageDiv.dataset.itemsSig = itemsSig;
+                        } else {
+                            // Patch live status badges, Barn counts & queue states in-place without rebuilding DOM
+                            const cards = itemsHost.children;
+                            for (let ci = 0; ci < itemsToShow.length && ci < cards.length; ci++) {
+                                const it = itemsToShow[ci];
+                                const statusInfo = this._evaluateItemStatus(it, st.status, liveMaps, diagCache);
+                                this._patchCardStatusDom(cards[ci], it, statusInfo);
+                            }
                         }
-                        stageDiv.dataset.itemsSig = itemsSig;
                     }
                 } else {
                     stageDiv = document.createElement('div');
@@ -44055,7 +45951,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     const itemsHost = stageDiv.querySelector('.sf-qd-items');
                     const itemFrag = document.createDocumentFragment();
                     for (const it of itemsToShow) {
-                        itemFrag.appendChild(this._createItemRow(it, st.status));
+                        itemFrag.appendChild(this._createItemRow(it, st.status, liveMaps, diagCache));
                     }
                     itemsHost.appendChild(itemFrag);
                 }
@@ -44108,7 +46004,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         if (!aggItems.length) return false;
 
-        const cols = (aggItems.length === 4 || aggItems.length <= 2) ? 2 : 3;
+        const cols = aggItems.length === 1 ? 1 : ((aggItems.length === 2 || aggItems.length === 4) ? 2 : 3);
         const stageDiv = document.createElement('div');
         stageDiv.className = 'sf-qd-stage is-current sf-qd-tone-1';
         stageDiv.innerHTML = `
@@ -44119,9 +46015,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             <div class="sf-qd-items sf-qd-grid-${cols}"></div>
         `;
         const itemsHost = stageDiv.querySelector('.sf-qd-items');
+        const liveMaps = this._getLiveProdAndQueueMaps();
+        const diagCache = new Map();
         const itemFrag = document.createDocumentFragment();
         for (const it of aggItems) {
-            itemFrag.appendChild(this._createItemRow(it, 'current'));
+            itemFrag.appendChild(this._createItemRow(it, 'current', liveMaps, diagCache));
         }
         itemsHost.appendChild(itemFrag);
         hostFrag.appendChild(stageDiv);
@@ -44217,10 +46115,17 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         return true;
     }
 
-    _createItemRow(it, stageStatus) {
+    _createItemRow(it, stageStatus, liveMaps = null, diagCache = null) {
+        const maps = liveMaps || this._getLiveProdAndQueueMaps();
+        const statusInfo = this._evaluateItemStatus(it, stageStatus, maps, diagCache || new Map());
+
         const card = document.createElement('div');
-        card.className = 'sf-qd-card';
+        card.className = `sf-qd-card is-${statusInfo.state}`;
         card.dataset.itemKey = `${it.itemId}|${it.name}|${it.canLocate ? 1 : 0}`;
+        card.dataset.statusState = statusInfo.state;
+        card.dataset.statusTooltip = statusInfo.tooltip || '';
+        card.dataset.missingName = statusInfo.missingName || '';
+        card.dataset.missingId = String(statusInfo.missingId || 0);
 
         const finder = this._uw().SF?.ownershipFinder || window.SF?.ownershipFinder;
         const smartPrep = this._uw().SF?.smartOrderPrep || window.SF?.smartOrderPrep;
@@ -44237,13 +46142,32 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 <img class="sf-qd-icon" loading="lazy" decoding="async" alt="${this._esc(it.name)}" />
                 <div class="sf-qd-card-info">
                     <div class="sf-qd-card-name" title="${this._esc(it.name)}">${this._esc(it.name)}</div>
-                    <span class="sf-qd-qty-badge">المطلوب: <b class="sf-qd-qty-num">${it.required}</b></span>
+                    <div class="sf-qd-card-meta">
+                        <span class="sf-qd-qty-badge">المطلوب: <b class="sf-qd-qty-num">${it.required}</b></span>
+                        <span class="sf-qd-status-badge is-${statusInfo.state}" title="${this._esc(statusInfo.tooltip)}">${this._esc(statusInfo.badgeText)}</span>
+                    </div>
+                    <div class="sf-qd-card-hint is-${statusInfo.state}" title="${this._esc(statusInfo.tooltip)}">${this._esc(statusInfo.hintText)}</div>
                 </div>
             </div>
             ${actionHtml ? `<div class="sf-qd-card-actions">${actionHtml}</div>` : ''}
         `;
 
+        this._patchCardStatusDom(card, it, statusInfo);
         this._attachItemIcon(card.querySelector('.sf-qd-icon'), it.itemId, it.name);
+
+        const showMissingDetail = (e) => {
+            if (card.dataset.statusState !== 'missing') return;
+            e.stopPropagation();
+            const uw = this._uw();
+            const tip = card.dataset.statusTooltip || `⚠️ غير متوفر الآلة/المصدر: ${card.dataset.missingName || it.name}`;
+            try { uw.TipView?.showMsg?.(tip, uw.TipColorType?.Red); } catch (err) {}
+            this._autoPrepStatusText = `⚠️ ${tip}`;
+            this._autoPrepStatusTone = 'warn';
+            this._syncAutoPrepUi();
+        };
+        card.querySelector('.sf-qd-status-badge')?.addEventListener('click', showMissingDetail);
+        card.querySelector('.sf-qd-card-hint')?.addEventListener('click', showMissingDetail);
+
         const whereBtn = card.querySelector('.sf-qd-where-btn');
         if (whereBtn) {
             whereBtn.addEventListener('click', (e) => {
@@ -44258,23 +46182,40 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             prepBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const uw = this._uw();
+                const curMaps = this._getLiveProdAndQueueMaps();
+                const curDiag = new Map();
+                const curStatus = this._evaluateItemStatus(it, stageStatus, curMaps, curDiag);
+
+                if (curStatus.state === 'ready') {
+                    this._patchCardStatusDom(card, it, curStatus);
+                    uw.TipView?.showMsg?.(`✅ ${it.name} متوفر في الحظيرة`, uw.TipColorType?.Green);
+                    return;
+                }
+                if (curStatus.state === 'missing') {
+                    this._patchCardStatusDom(card, it, curStatus);
+                    uw.TipView?.showMsg?.(`⚠️ ${curStatus.tooltip}`, uw.TipColorType?.Red);
+                    return;
+                }
+
                 const res = smartPrep.prepareOrder([{ id: it.itemId, qty: Math.max(1, Number(it.required) || 1) }]);
-                if (res.readyToDeliver) {
-                    prepBtn.textContent = '✅ متوفر';
+                const afterMaps = this._getLiveProdAndQueueMaps();
+                const afterStatus = this._evaluateItemStatus(it, stageStatus, afterMaps, new Map());
+                this._patchCardStatusDom(card, it, afterStatus);
+
+                if (res.readyToDeliver || afterStatus.state === 'ready') {
                     uw.TipView?.showMsg?.(`✅ ${it.name} متوفر في الحظيرة`, uw.TipColorType?.Green);
                     return;
                 }
                 const work = [].concat(res.craftedNow || [], res.scheduled || [], res.planted || [], res.fedHouses || []);
-                if (work.length > 0 && (res.missing?.length || 0) === 0) {
-                    prepBtn.textContent = '⏳ جاري التحضير';
+                if (afterStatus.state === 'preparing' && work.length > 0 && (res.missing?.length || 0) === 0) {
                     uw.TipView?.showMsg?.(`⏳ تم تحضير: ${work.slice(0, 2).join('، ')}`, uw.TipColorType?.Green);
-                } else if (res.pendingInProd && (res.missing?.length || 0) === 0) {
-                    prepBtn.textContent = '⏳ قيد الإنتاج';
-                    uw.TipView?.showMsg?.(`⏳ ${it.name} قيد الإنتاج حالياً`, uw.TipColorType?.Green);
+                } else if (afterStatus.state === 'preparing') {
+                    const miss = (res.missing || []).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ');
+                    const msg = miss ? `⏳ جُدول (ينقص مكونات: ${miss})` : `⏳ ${it.name} قيد الإنتاج حالياً`;
+                    uw.TipView?.showMsg?.(msg, uw.TipColorType?.Green);
                 } else {
                     const miss = (res.missing || []).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ');
-                    prepBtn.textContent = '⚠️ ناقص';
-                    uw.TipView?.showMsg?.(`⚠️ ينقص: ${miss || it.name}`, uw.TipColorType?.Red);
+                    uw.TipView?.showMsg?.(`⚠️ تعذر البدء — ينقص: ${miss || afterStatus.missingName || it.name}`, uw.TipColorType?.Red);
                 }
             });
         }
