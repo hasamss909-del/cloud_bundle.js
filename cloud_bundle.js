@@ -34145,11 +34145,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const tgt = Math.max(0, Number(q.target) || 0);
                 const dn = Math.max(0, Number(q.done) || 0);
                 if (tgt > 0 && dn >= tgt) continue;
-                const prio = Math.max(0, Number(q.priority || (q.urgent ? 1 : 0)) || 0);
+                const isReprep = Boolean(q.isReprep);
+                const prio = Math.max(0, Number(q.priority || (q.urgent ? (isReprep ? 1 : 2) : (isReprep ? 1 : 0))) || 0);
                 const entry = { productIndex: pIdx, target: tgt, done: dn };
-                if (prio > 0 || q.urgent) {
-                    entry.urgent = true;
+                if (isReprep) {
+                    entry.isReprep = true;
                     entry.priority = prio || 1;
+                } else if (prio > 0 || q.urgent) {
+                    entry.urgent = true;
+                    entry.priority = prio || 2;
                 }
                 out.push(entry);
             }
@@ -34802,16 +34806,20 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         for (let a = 0; a < applied; a++) {
             const collectedPid = (Array.isArray(pidQueue) && pidQueue.length > 0) ? Number(pidQueue.shift() || 0) : 0;
             const headPid = this._getQueueTaskProductId(item, sched.productIndex);
-            if (collectedPid > 0 && headPid > 0 && collectedPid !== headPid && Array.isArray(sched.queue) && sched.queue.length > 1) {
-                const matchIdx = sched.queue.findIndex((q, qi) => qi > 0 && this._getQueueTaskProductId(item, q.productIndex) === collectedPid);
-                if (matchIdx > 0) {
-                    const mTask = sched.queue[matchIdx];
-                    mTask.done = Number(mTask.done || 0) + 1;
-                    if (Number(mTask.target) > 0 && mTask.done >= Number(mTask.target)) {
-                        sched.queue.splice(matchIdx, 1);
+            if (collectedPid > 0 && headPid > 0 && collectedPid !== headPid) {
+                if (Array.isArray(sched.queue) && sched.queue.length > 1) {
+                    const matchIdx = sched.queue.findIndex((q, qi) => qi > 0 && this._getQueueTaskProductId(item, q.productIndex) === collectedPid);
+                    if (matchIdx > 0) {
+                        const mTask = sched.queue[matchIdx];
+                        mTask.done = Number(mTask.done || 0) + 1;
+                        if (Number(mTask.target) > 0 && mTask.done >= Number(mTask.target)) {
+                            sched.queue.splice(matchIdx, 1);
+                        }
+                        continue;
                     }
-                    continue;
                 }
+                // Collected leftover foreign product from a previous cycle before preemption/start; do not credit current task
+                continue;
             }
             sched.done += 1;
             if (Array.isArray(sched.queue) && sched.queue[0]) {
@@ -36538,6 +36546,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             productIndex: head.productIndex,
             target: head.target,
             done: head.done,
+            isReprep: Boolean(head.isReprep),
             queue,
             running: true,
             error: null,
@@ -37218,6 +37227,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 sched.productIndex = Math.max(0, Number(nextTask.productIndex) || 0);
                 sched.target = Math.max(0, Number(nextTask.target) || 0);
                 sched.done = Math.max(0, Number(nextTask.done) || 0);
+                sched.isReprep = Boolean(nextTask.isReprep);
                 sched.error = null;
                 sched.missingItemId = null;
                 sched.running = true;
@@ -37235,6 +37245,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
 
         sched.running = false;
+        sched.isReprep = false;
         sched.queue = [];
         sched.error = null;
         sched.missingItemId = null;
@@ -37803,11 +37814,20 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
     _parseOrderRequirements(rawInput) {
         const uw = this._uw();
         const merged = new Map();
-        const pushEntry = (idRaw, qtyRaw) => {
+        const pushEntry = (idRaw, qtyRaw, prioRaw = null, isReprepRaw = false) => {
             const id = Number(idRaw) || 0;
             const qty = Math.max(1, Number(qtyRaw) || 1);
             if (id <= 0) return;
-            merged.set(id, (merged.get(id) || 0) + qty);
+            const isReprep = Boolean(isReprepRaw);
+            const prio = prioRaw != null ? Number(prioRaw) : (isReprep ? 1 : 2);
+            const mKey = `${id}:${isReprep ? 'reprep' : 'basic'}`;
+            const prev = merged.get(mKey);
+            if (prev) {
+                prev.qty += qty;
+                if (prio > prev.priority) prev.priority = prio;
+            } else {
+                merged.set(mKey, { id, qty, priority: prio, isReprep });
+            }
         };
 
         if (typeof rawInput === 'string') {
@@ -37829,14 +37849,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const id = Number(it.id ?? it.itemId ?? it.item_id) || 0;
                     const qty = Math.max(1, Number(it.qty ?? it.num ?? it.count ?? it.amount ?? 1));
                     if (id > 0) {
-                        const prev = merged.get(id);
-                        const prio = it.priority != null ? Number(it.priority) : null;
-                        if (prev) {
-                            prev.qty += qty;
-                            if (prio != null && prio > prev.priority) prev.priority = prio;
-                        } else {
-                            merged.set(id, { id, qty, priority: prio != null ? prio : 2 });
-                        }
+                        pushEntry(id, qty, it.priority != null ? Number(it.priority) : null, Boolean(it.isReprep));
                     }
                     continue;
                 }
@@ -37848,13 +37861,20 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
 
         const out = [];
-        for (const [id, val] of merged.entries()) {
-            const isObj = typeof val === 'object';
-            const qty = isObj ? val.qty : val;
-            const priority = isObj ? val.priority : 2;
-            const cfg = uw.Config?.Store_GetItemData?.(id) || null;
-            out.push({ id, qty, priority, name: this._getItemName(id, cfg?.name) });
+        for (const val of merged.values()) {
+            const cfg = uw.Config?.Store_GetItemData?.(val.id) || null;
+            out.push({
+                id: val.id,
+                qty: val.qty,
+                priority: val.priority,
+                isReprep: Boolean(val.isReprep),
+                name: this._getItemName(val.id, cfg?.name)
+            });
         }
+        out.sort((a, b) => {
+            if (Boolean(a.isReprep) !== Boolean(b.isReprep)) return a.isReprep ? 1 : -1;
+            return (Number(b.priority) || 0) - (Number(a.priority) || 0);
+        });
         return out;
     }
 
@@ -38785,7 +38805,96 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         return soils;
     }
 
-    _buildSmartOrderPlan(requirements, forceFresh = false) {
+    _getProducerResourceKeys(producer, itemId = 0) {
+        if (!producer) return [];
+        const keys = [];
+        if (producer.kind === 'scheduler') {
+            const cfgId = Number(producer.item?.id || 0);
+            if (cfgId > 0) keys.push(`machineCfg:${cfgId}`);
+            if (producer.item?.key) keys.push(`machineKey:${producer.item.key}`);
+        } else if (producer.kind === 'instant_craft' || producer.kind === 'timed_craft' || producer.kind === 'station_timed' || producer.kind === 'doll_timed') {
+            if (producer.def?.key) keys.push(`shop:${producer.def.key}`);
+        } else if (producer.kind === 'plant_crop') {
+            keys.push(`crop:${producer.isWater ? 'water' : 'land'}`);
+        } else if (producer.kind === 'house_feed') {
+            const wid = producer.hcfg?.type === 'machines'
+                ? (producer.entry?.wid ?? producer.house?.wid ?? 0)
+                : (producer.house?.wid ?? producer.entry?.wid ?? 0);
+            keys.push(`house:${wid}:${producer.entry?.qid ?? -1}`);
+        } else if (producer.kind === 'passive_collect') {
+            const pId = Number(producer.item?.id || itemId || 0);
+            if (pId > 0) keys.push(`passive:${pId}`);
+        }
+        return keys;
+    }
+
+    _collectBasicProducerLocks(basicReqs = []) {
+        const locks = new Map();
+        if (!Array.isArray(basicReqs) || basicReqs.length === 0) return locks;
+
+        const virtBarn = new Map();
+        const getVirtBarn = (id) => {
+            const numId = Number(id) || 0;
+            if (!virtBarn.has(numId)) virtBarn.set(numId, this._getStock(numId));
+            return virtBarn.get(numId);
+        };
+        const addLock = (rKey, blockerId, blockerName) => {
+            if (!rKey) return;
+            let list = locks.get(rKey);
+            if (!list) {
+                list = [];
+                locks.set(rKey, list);
+            }
+            if (!list.some(x => x.id === blockerId)) {
+                list.push({ id: blockerId, name: blockerName });
+            }
+        };
+
+        const lockNode = (nodeId, needQty, visited, rootId, rootName, takeBarn = true) => {
+            const idNum = Number(nodeId) || 0;
+            let rem = Math.max(0, Number(needQty) || 0);
+            if (idNum <= 0 || rem <= 0 || visited.has(idNum)) return;
+
+            if (takeBarn) {
+                const bAvail = getVirtBarn(idNum);
+                if (bAvail > 0) {
+                    const take = Math.min(bAvail, rem);
+                    virtBarn.set(idNum, bAvail - take);
+                    rem -= take;
+                }
+                if (rem <= 0) return;
+            }
+
+            const prod = this._resolveSmartProducer(idNum, true);
+            if (!prod) return;
+            const pKeys = this._getProducerResourceKeys(prod, idNum);
+            for (let k = 0; k < pKeys.length; k++) {
+                addLock(pKeys[k], rootId, rootName);
+            }
+
+            const nextVisited = new Set(visited);
+            nextVisited.add(idNum);
+            const mats = prod.mats || [];
+            for (let m = 0; m < mats.length; m++) {
+                const mat = mats[m];
+                if (!mat || !mat.id) continue;
+                lockNode(mat.id, rem * Math.max(1, Number(mat.qty) || 1), nextVisited, rootId, rootName, true);
+            }
+        };
+
+        for (let i = 0; i < basicReqs.length; i++) {
+            const req = basicReqs[i];
+            if (!req || req.isReprep) continue;
+            const rId = Number(req.id ?? req.itemId ?? 0);
+            const rQty = Math.max(1, Number(req.qty ?? req.required ?? 1));
+            if (rId <= 0) continue;
+            const rName = req.name || this._getItemName(rId);
+            lockNode(rId, rQty, new Set(), rId, rName, true);
+        }
+        return locks;
+    }
+
+    _buildSmartOrderPlan(requirements, forceFresh = false, opts = null) {
         const uw = this._uw();
         this._syncItems(false);
         const inProdMap = this._getInProductionSnapshot(forceFresh);
@@ -38818,7 +38927,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         };
 
-        const planNode = (id, reqQty, visited, reqPriority = 2) => {
+        const planNode = (id, reqQty, visited, reqPriority = 2, isReprep = false) => {
             queueReadyCheck(id);
             let rem = Math.max(0, Number(reqQty) || 0);
             if (rem <= 0) return;
@@ -38856,18 +38965,27 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const mats = producer.mats || [];
             for (let i = 0; i < mats.length; i++) {
                 const m = mats[i];
-                planNode(m.id, rem * Math.max(1, Number(m.qty) || 1), nextVisited, reqPriority);
+                planNode(m.id, rem * Math.max(1, Number(m.qty) || 1), nextVisited, reqPriority, isReprep);
             }
 
-            steps.push({ ...producer, qty: rem, priority: reqPriority });
+            steps.push({ ...producer, qty: rem, priority: reqPriority, isReprep });
         };
 
+        const basicReqsForLocks = [];
         for (let i = 0; i < requirements.length; i++) {
             const req = requirements[i];
-            planNode(req.id, req.qty, new Set(), Number(req.priority ?? 2) || 0);
+            if (!req.isReprep) basicReqsForLocks.push(req);
+            planNode(req.id, req.qty, new Set(), Number(req.priority ?? (req.isReprep ? 1 : 2)) || 0, Boolean(req.isReprep));
         }
+        if (Array.isArray(opts?.basicConstraints)) {
+            for (let i = 0; i < opts.basicConstraints.length; i++) {
+                const bc = opts.basicConstraints[i];
+                if (bc && bc.id > 0) basicReqsForLocks.push({ id: bc.id, qty: bc.qty, name: bc.name, isReprep: false });
+            }
+        }
+        const basicLocks = this._collectBasicProducerLocks(basicReqsForLocks);
 
-        return { inProdMap, readyToCollect, steps, missing };
+        return { inProdMap, readyToCollect, steps, missing, basicLocks };
     }
 
     _scheduleSmartOrderWakeup(reqs, plan) {
@@ -39012,17 +39130,22 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._inProdSnapCache = null;
         try {
         // Phase 1: Collect any ready outputs across the target tree first
-        let plan = this._buildSmartOrderPlan(reqs, true);
+        let plan = this._buildSmartOrderPlan(reqs, true, opts);
         const collected = plan.readyToCollect.length > 0 ? this._collectReadyEntries(plan.readyToCollect) : 0;
         if (collected > 0) {
             this._inProdSnapCache = null;
-            plan = this._buildSmartOrderPlan(reqs, true);
+            plan = this._buildSmartOrderPlan(reqs, true, opts);
         }
 
-        // Check immediate barn sufficiency
-        let allInBarn = true;
+        // Check immediate barn sufficiency (aggregate across basic + reprep per item ID)
+        const totalReqById = new Map();
         for (let i = 0; i < reqs.length; i++) {
-            if (this._getStock(reqs[i].id) < reqs[i].qty) {
+            const r = reqs[i];
+            totalReqById.set(r.id, (totalReqById.get(r.id) || 0) + r.qty);
+        }
+        let allInBarn = true;
+        for (const [rId, rTotal] of totalReqById.entries()) {
+            if (this._getStock(rId) < rTotal) {
                 allInBarn = false;
                 break;
             }
@@ -39033,12 +39156,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             return { ok: true, readyToDeliver: true, pendingInProd: false, scheduled: [], craftedNow: [], planted: [], fedHouses: [], collected, missing: [] };
         }
 
-        // Phase 2: Execute plan steps bottom-up (leaves first!)
+        // Phase 2: Execute plan steps bottom-up (leaves first, Basic Priority 1 strictly before Re-prep Priority 2)
         const scheduled = [];
         const craftedNow = [];
         const planted = [];
         const fedHouses = [];
         const blocked = [];
+        const deferredReprep = [];
         let passiveActive = false;
         const execMissing = [...plan.missing];
         const pushExecMissing = (matId, needQty) => {
@@ -39056,10 +39180,34 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const step = plan.steps[i];
             const lbl = `${step.prodName} ×${step.qty}`;
 
+            // Strict Rule: forbid Re-prep on any machine/producer that still has incomplete basic quest requests in Barn
+            if (step.isReprep && plan.basicLocks && plan.basicLocks.size > 0) {
+                const resKeys = this._getProducerResourceKeys(step, step.itemId);
+                let lockHit = null;
+                for (let rk = 0; rk < resKeys.length; rk++) {
+                    const hit = plan.basicLocks.get(resKeys[rk]);
+                    if (hit && hit.length > 0) {
+                        lockHit = hit;
+                        break;
+                    }
+                }
+                if (lockHit) {
+                    deferredReprep.push({ id: step.itemId, name: step.prodName, blockedBy: lockHit });
+                    continue;
+                }
+            }
+
             if (step.kind === 'scheduler') {
-                const res = this.scheduleProductRequest(step.itemId, step.qty, { priority: step.priority ?? 2, instant: isInstant });
+                const res = this.scheduleProductRequest(step.itemId, step.qty, {
+                    priority: step.priority ?? (step.isReprep ? 1 : 2),
+                    isReprep: Boolean(step.isReprep),
+                    instant: isInstant,
+                    basicLocks: plan.basicLocks
+                });
                 if (res && res.ok) {
                     scheduled.push(lbl);
+                } else if (res && res.reason === 'blocked_by_basic') {
+                    deferredReprep.push({ id: step.itemId, name: step.prodName, blockedBy: res.blockedBy || [] });
                 } else {
                     execMissing.push({ id: step.itemId, qty: step.qty, name: step.prodName });
                 }
@@ -39281,18 +39429,18 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         // Re-check final barn sufficiency after instant crafts & ready collections
         let readyToDeliver = true;
-        for (let i = 0; i < reqs.length; i++) {
-            if (this._getStock(reqs[i].id) < reqs[i].qty) {
+        for (const [rId, rTotal] of totalReqById.entries()) {
+            if (this._getStock(rId) < rTotal) {
                 readyToDeliver = false;
                 break;
             }
         }
 
-        let pendingInProd = !readyToDeliver && (scheduled.length > 0 || planted.length > 0 || fedHouses.length > 0 || passiveActive);
+        let pendingInProd = !readyToDeliver && (scheduled.length > 0 || planted.length > 0 || fedHouses.length > 0 || passiveActive || deferredReprep.length > 0);
         if (!readyToDeliver && !pendingInProd) {
             const afterProd = this._getInProductionSnapshot();
-            for (let i = 0; i < reqs.length; i++) {
-                const snap = afterProd.get(reqs[i].id);
+            for (const rId of totalReqById.keys()) {
+                const snap = afterProd.get(rId);
                 if (snap && (snap.ready + snap.working) > 0) {
                     pendingInProd = true;
                     break;
@@ -39316,13 +39464,61 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             fedHouses,
             collected,
             missing: execMissing,
-            blocked
+            blocked,
+            deferredReprep
         };
         } finally {
             this._inProdSnapCache = null;
             this._executingSmartPlan = false;
             uw.__sfDeferAutoFlush = prevDeferAutoFlush;
         }
+    }
+
+    cancelReprepTasks(itemId = 0) {
+        const targetPid = Number(itemId) || 0;
+        let changed = false;
+        const keys = Object.keys(this.schedules || {});
+        for (let ki = 0; ki < keys.length; ki++) {
+            const key = keys[ki];
+            const sched = this.schedules[key];
+            const item = this.itemsByKey.get(key);
+            if (!sched || !sched.running || !item) continue;
+            if (!Array.isArray(sched.queue) || sched.queue.length === 0) continue;
+
+            const isMatch = (q) => {
+                if (!q || !q.isReprep) return false;
+                if (targetPid <= 0) return true;
+                return this._getQueueTaskProductId(item, q.productIndex) === targetPid;
+            };
+
+            for (let qi = sched.queue.length - 1; qi >= 1; qi--) {
+                if (isMatch(sched.queue[qi])) {
+                    sched.queue.splice(qi, 1);
+                    changed = true;
+                }
+            }
+
+            if (isMatch(sched.queue[0])) {
+                const mo = this._getExactMO(key);
+                const isBusy = Boolean(mo && (mo.is_working || (typeof mo.hasEnoughRawMaterials === 'function' && mo.hasEnoughRawMaterials())));
+                if (!isBusy) {
+                    this._completeSchedule(key, item, sched);
+                    changed = true;
+                } else {
+                    const cap = Number(sched.done || 0) + 1;
+                    if (sched.target === 0 || sched.target > cap) {
+                        sched.target = cap;
+                        sched.queue[0].target = cap;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if (changed) {
+            this._save();
+            this._syncAllBadges();
+        }
+        return changed;
     }
 
     _createSmartOrderPrepApi() {
@@ -39337,9 +39533,22 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const working = snap ? snap.working : 0;
                 return { barn, ready, working, inProd: ready + working };
             },
-            buildPlan: (raw) => this._buildSmartOrderPlan(this._parseOrderRequirements(raw)),
+            buildPlan: (raw, opts = null) => this._buildSmartOrderPlan(this._parseOrderRequirements(raw), false, opts),
             prepareOrder: (raw, opts) => this._executeSmartOrderPlan(raw, opts),
             advance: (raw, opts) => this._executeSmartOrderPlan(raw, opts),
+            inspectBasicLocks: (basicItems = []) => {
+                this._syncItems(false);
+                return this._collectBasicProducerLocks(basicItems);
+            },
+            getProducerKeysForItem: (itemId) => {
+                this._syncItems(false);
+                const prod = this._resolveSmartProducer(itemId, true);
+                return {
+                    producer: prod,
+                    keys: this._getProducerResourceKeys(prod, itemId)
+                };
+            },
+            cancelReprep: (itemId = 0) => this.cancelReprepTasks(itemId),
             watchOrder: (raw) => {
                 const reqs = this._parseOrderRequirements(raw);
                 if (reqs.length === 0) return;
@@ -39360,27 +39569,43 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const pid = Number(productId) || 0;
         const qty = Math.max(1, Number(targetQty) || 1);
         if (pid <= 0) return { ok: false, reason: 'invalid_id' };
-        const prioLevel = Math.max(0, Number(opts?.priority ?? 2) || 0);
+        const isReprep = Boolean(opts?.isReprep);
+        const prioLevel = isReprep ? 1 : Math.max(2, Number(opts?.priority ?? 3) || 3);
         const isInstant = Boolean(opts?.instant);
+        const basicLocks = opts?.basicLocks instanceof Map ? opts.basicLocks : null;
 
         this._syncItems();
         let chosen = null;
         let chosenProd = null;
         let chosenPriority = 99;
+        let blockedByLock = null;
 
         for (const item of this.items) {
             if (!item || !Array.isArray(item.products)) continue;
             const prod = item.products.find(p => Number(p.productId) === pid && !p.locked);
             if (!prod) continue;
+            if (isReprep && basicLocks) {
+                const lockHit = basicLocks.get(`machineCfg:${Number(item.id || 0)}`) || basicLocks.get(`machineKey:${item.key}`);
+                if (lockHit && lockHit.length > 0) {
+                    blockedByLock = lockHit;
+                    continue;
+                }
+            }
             const sched = this.schedules[item.key];
-            const headPrio = Number(sched?.queue?.[0]?.priority || (sched?.queue?.[0]?.urgent ? 1 : 0));
+            const headTask = sched?.queue?.[0];
+            const headIsReprep = Boolean(headTask?.isReprep ?? sched?.isReprep);
+            const headPrio = headIsReprep ? 1 : Number(headTask?.priority || (headTask?.urgent ? 2 : 0));
+            const mo = this._getExactMO(item.key);
+            const moBusyOnMap = Boolean(mo && (mo.is_working || (typeof mo.getProducts === 'function' && Number(mo.getProducts()) > 0)));
             let prio = 4;
             if (!sched || !sched.running) {
-                prio = 0;
-            } else if (Number(sched.productIndex) === prod.index) {
+                prio = moBusyOnMap ? 0.5 : 0;
+            } else if (Number(sched.productIndex) === prod.index && Boolean(headIsReprep) === isReprep) {
                 prio = 1;
-            } else if (headPrio < prioLevel) {
+            } else if (!isReprep && headPrio < prioLevel) {
                 prio = 2;
+            } else if (Number(sched.productIndex) === prod.index) {
+                prio = 2.5;
             } else {
                 prio = 3;
             }
@@ -39393,6 +39618,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
 
         if (!chosen || !chosenProd) {
+            if (blockedByLock) {
+                return { ok: false, reason: 'blocked_by_basic', blockedBy: blockedByLock };
+            }
             return { ok: false, reason: 'no_producer' };
         }
 
@@ -39402,12 +39630,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 existing.queue = this._normalizeQueue(null, existing.productIndex, existing.target, existing.done);
             }
 
-            const existingIdx = existing.queue.findIndex(q => Number(q.productIndex) === chosenProd.index);
+            const existingIdx = existing.queue.findIndex(q =>
+                Number(q.productIndex) === chosenProd.index && Boolean(q.isReprep) === isReprep
+            );
             let preempted = false;
 
             if (existingIdx === 0) {
                 const head = existing.queue[0];
-                if (prioLevel > 0) {
+                head.isReprep = isReprep;
+                if (isReprep) {
+                    head.priority = 1;
+                } else {
                     head.urgent = true;
                     head.priority = Math.max(Number(head.priority || 0), prioLevel);
                 }
@@ -39432,27 +39665,49 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     if (Number(targetTask.target) > 0 && (Number(targetTask.target) - Number(targetTask.done || 0)) < qty) {
                         targetTask.target = Number(targetTask.done || 0) + qty;
                     }
-                    if (prioLevel > 0) {
+                    targetTask.isReprep = isReprep;
+                    if (isReprep) {
+                        targetTask.priority = 1;
+                    } else {
                         targetTask.urgent = true;
                         targetTask.priority = Math.max(Number(targetTask.priority || 0), prioLevel);
                     }
                 } else {
                     targetTask = { productIndex: chosenProd.index, target: qty, done: 0 };
-                    if (prioLevel > 0) {
+                    if (isReprep) {
+                        targetTask.isReprep = true;
+                        targetTask.priority = 1;
+                    } else {
                         targetTask.urgent = true;
                         targetTask.priority = prioLevel;
                     }
                 }
 
+                // Machine-Aware Priority Ordering:
+                // - Re-prep tasks (isReprep=true, prio=1) NEVER preempt index 0 and sit strictly AFTER all basic tasks
+                // - Basic tasks (isReprep=false, prio>=2) preempt Re-prep (prio=1) and manual (prio=0) immediately at index 0
                 let insertAt = existing.queue.length;
-                if (prioLevel > 0) {
+                if (isReprep) {
+                    insertAt = 1;
+                    while (insertAt < existing.queue.length) {
+                        if (existingIdx >= 0 && insertAt === existingIdx) {
+                            insertAt++;
+                            continue;
+                        }
+                        const qTask = existing.queue[insertAt];
+                        const qPrio = qTask?.isReprep ? 1 : Number(qTask?.priority || (qTask?.urgent ? 2 : 0));
+                        if (qPrio < prioLevel) break;
+                        insertAt++;
+                    }
+                } else {
                     insertAt = 0;
                     while (insertAt < existing.queue.length) {
                         if (existingIdx >= 0 && insertAt === existingIdx) {
                             insertAt++;
                             continue;
                         }
-                        const qPrio = Number(existing.queue[insertAt]?.priority || (existing.queue[insertAt]?.urgent ? 1 : 0));
+                        const qTask = existing.queue[insertAt];
+                        const qPrio = qTask?.isReprep ? 1 : Number(qTask?.priority || (qTask?.urgent ? 2 : 0));
                         if (qPrio < prioLevel) break;
                         insertAt++;
                     }
@@ -39474,6 +39729,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     existing.productIndex = Math.max(0, Number(head.productIndex) || 0);
                     existing.target = Math.max(0, Number(head.target) || 0);
                     existing.done = Math.max(0, Number(head.done) || 0);
+                    existing.isReprep = Boolean(head.isReprep);
                     existing.error = null;
                     existing.missingItemId = null;
                     const prevTimer = this._itemTimers.get(chosen.key);
@@ -39498,7 +39754,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
 
         const firstTask = { productIndex: chosenProd.index, target: qty, done: 0 };
-        if (prioLevel > 0) {
+        if (isReprep) {
+            firstTask.isReprep = true;
+            firstTask.priority = 1;
+        } else {
             firstTask.urgent = true;
             firstTask.priority = prioLevel;
         }
@@ -39517,7 +39776,6 @@ SF.smartOrderPrep = _sfProdMod._createSmartOrderPrepApi();
 if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
-
 
 
 // --- File: src/features/ProExtraToolsModule.js ---
@@ -42669,7 +42927,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         // Drawer state
         this._drawerOpen = false;
-        this._filterMode = 'upcoming'; // 'upcoming' | 'all' | 'missing' | 'summary'
+        this._filterMode = 'upcoming'; // 'upcoming' | 'all' | 'preparing' | 'reprep'
         this._imgCache = Object.create(null);
         this._machineCache = Object.create(null);
         this._cooldownHooksBound = false;
@@ -42684,6 +42942,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._autoPrepCtx = null;
         this._prodModRef = null;
         this._reprepSelectedIds = this._loadReprepSelectedIds();
+        this._reprepExcludedIds = new Set();
         this._inlinePreview = {
             soilfairy: { all: false, hidden: new Set(), slots: new Set() },
             decoratearea: { all: false, hidden: new Set(), slots: new Set() },
@@ -42900,7 +43159,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
             #sf-quest-drawer .sf-qd-filters {
                 display: grid !important;
-                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
                 align-items: center !important;
                 gap: 8px !important;
                 width: 100% !important;
@@ -43074,8 +43333,38 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             #sf-quest-drawer .sf-qd-prep-state.is-sub {
                 color: #fde68a !important;
             }
+            #sf-quest-drawer .sf-qd-prep-state.is-wait {
+                color: #fcd34d !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-state.is-missing {
+                color: #fca5a5 !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-state.is-working {
+                color: #67e8f9 !important;
+            }
             #sf-quest-drawer .sf-qd-prep-state.is-ready {
                 color: #6ee7b7 !important;
+            }
+            #sf-quest-drawer .sf-qd-reprep-toggle-btn {
+                flex: 0 0 auto !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 4px !important;
+                padding: 4px 10px !important;
+                border-radius: 7px !important;
+                background: #3f1d24 !important;
+                border: 1px solid rgba(248, 113, 113, 0.45) !important;
+                color: #fecaca !important;
+                font-size: 11px !important;
+                font-weight: 800 !important;
+                line-height: 1.2 !important;
+                cursor: pointer !important;
+                white-space: nowrap !important;
+            }
+            #sf-quest-drawer .sf-qd-reprep-toggle-btn:hover {
+                background: #52242d !important;
+                border-color: rgba(248, 113, 113, 0.68) !important;
             }
             #sf-quest-drawer .sf-qd-prep-nums {
                 display: grid !important;
@@ -43767,9 +44056,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 align-items: center !important;
                 justify-content: center !important;
                 gap: 5px !important;
-                background: #2b2026 !important;
-                color: #fda4af !important;
-                border: 1px solid rgba(248, 113, 113, 0.38) !important;
+                background: #271e24 !important;
+                color: #fca5a5 !important;
+                border: 1px solid rgba(248, 113, 113, 0.45) !important;
                 border-radius: 8px !important;
                 padding: 5px 12px !important;
                 min-height: 30px !important;
@@ -43780,17 +44069,17 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 white-space: nowrap !important;
             }
             #sf-quest-drawer .sf-qd-autoreprep-btn:hover {
-                background: #382831 !important;
-                border-color: rgba(248, 113, 113, 0.56) !important;
+                background: #36252e !important;
+                border-color: rgba(248, 113, 113, 0.68) !important;
                 color: #fecaca !important;
             }
             #sf-quest-drawer .sf-qd-autoreprep-btn.is-active {
-                background: linear-gradient(135deg, #047857 0%, #0891b2 100%) !important;
+                background: linear-gradient(135deg, #059669 0%, #0891b2 100%) !important;
                 border: 1.5px solid #34d399 !important;
-                color: #ecfeff !important;
+                color: #ffffff !important;
             }
             #sf-quest-drawer .sf-qd-autoreprep-btn.is-active:hover {
-                background: linear-gradient(135deg, #059669 0%, #06b6d4 100%) !important;
+                background: linear-gradient(135deg, #10b981 0%, #06b6d4 100%) !important;
                 border-color: #6ee7b7 !important;
                 color: #ffffff !important;
             }
@@ -44061,7 +44350,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
             @media (max-width: 640px) {
                 #sf-quest-drawer .sf-qd-filters {
-                    grid-template-columns: minmax(0, 1fr) !important;
+                    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
                 }
                 #sf-quest-drawer .sf-qd-prep-nums {
                     grid-template-columns: minmax(0, 1fr) !important;
@@ -47815,7 +48104,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     </div>
                     <div class="sf-qd-head-actions">
                         <button type="button" class="sf-qd-autoprep-btn" id="sf-qd-autoprep-btn" title="تحضير الطلبات الحالية والقادمة تلقائياً (اختياري)">⚡ تحضير الطلبات تلقائياً</button>
-                        <button type="button" class="sf-qd-autoreprep-btn is-off" id="sf-qd-autoreprep-btn" title="مطفي: اضغط لتشغيل إعادة التحضير الفورية (+1 مسبق)">🔄 إعادة التحضير: مطفي</button>
+                        <button type="button" class="sf-qd-autoreprep-btn is-off" id="sf-qd-autoreprep-btn" title="مطفي: اضغط لتشغيل إعادة التحضير الفورية بمقدار كمية الطلب">🔄 إعادة التحضير: مطفي</button>
                         <button type="button" class="sf-qd-close" id="sf-qd-close" title="إغلاق">✕</button>
                     </div>
                 </div>
@@ -47824,6 +48113,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         <button type="button" class="sf-qd-filter-btn active" data-mode="upcoming">🔥 الطلبات الحالية والقادمة</button>
                         <button type="button" class="sf-qd-filter-btn" data-mode="all">📋 كل المراحل</button>
                         <button type="button" class="sf-qd-filter-btn" data-mode="preparing" id="sf-qd-preparing-tab">⏳ الطلبات الجاري تحضيرها (<span id="sf-qd-active-count">0</span>)</button>
+                        <button type="button" class="sf-qd-filter-btn" data-mode="reprep" id="sf-qd-reprep-tab">🔄 إعادة التحضير (<span id="sf-qd-reprep-count">0</span>)</button>
                     </div>
                     <div class="sf-qd-autoprep-bar" id="sf-qd-autoprep-bar" style="display:none"></div>
                 </div>
@@ -47845,7 +48135,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         backdrop.querySelectorAll('.sf-qd-filter-btn').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const m = btn.dataset.mode;
-                this._filterMode = (m === 'all' || m === 'preparing') ? m : 'upcoming';
+                this._filterMode = (m === 'all' || m === 'preparing' || m === 'reprep') ? m : 'upcoming';
                 backdrop.querySelectorAll('.sf-qd-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
                 this._renderDrawer();
             });
@@ -47867,7 +48157,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 this._updateCtxButtonBadge(fresh);
             }
         }
-        if (this._filterMode !== 'upcoming' && this._filterMode !== 'all' && this._filterMode !== 'preparing') {
+        if (this._filterMode !== 'upcoming' && this._filterMode !== 'all' && this._filterMode !== 'preparing' && this._filterMode !== 'reprep') {
             this._filterMode = 'upcoming';
         }
         this._drawerBackdrop.querySelectorAll('.sf-qd-filter-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === this._filterMode));
@@ -48284,10 +48574,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (isStageDone || barnQty >= reqQty) {
             let readyHint = '';
             let readyTip = `جاهز في الحظيرة (${barnQty} / ${reqQty})`;
-            if (!isStageDone && this._isItemReprepTarget(it.itemId, stageStatus)) {
-                if (barnQty >= reqQty + 1) {
-                    readyHint = '✅ متوفر +1 مسبقاً في الحظيرة';
-                    readyTip = `جاهز للطلب + مخزن +1 مسبقاً (${barnQty}/${reqQty + 1})`;
+            if (this._isItemReprepTarget(it.itemId, stageStatus)) {
+                const targetWithReserve = isStageDone ? reqQty : (reqQty + reqQty);
+                if (barnQty >= targetWithReserve) {
+                    readyHint = `✅ متوفر مع المخزون الاحتياطي (+${reqQty})`;
+                    readyTip = `جاهز للطلب + احتياطي مسبق في الحظيرة (${barnQty}/${targetWithReserve})`;
                 } else {
                     const rSnap = liveMaps?.inProdMap?.get(it.itemId);
                     const rQ = liveMaps?.queuedMap?.get(it.itemId);
@@ -48295,8 +48586,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     const rQNum = (rQ && !rQ.missingMatId && !rQ.error) ? (rQ.infinite ? 1 : Number(rQ.qty || 0)) : 0;
                     const rAct = Math.max(rInP, rQNum);
                     if (rAct > 0) {
-                        readyHint = `🔄 جاري تحضير +1 مسبق (${rQ?.infinite && rInP <= 0 ? 'مستمر' : rAct})`;
-                        readyTip = `جاهز للطلب (${barnQty}/${reqQty}) • جاري إعادة التحضير المسبق (+1)`;
+                        readyHint = `🔄 جاري تحضير احتياطي +${reqQty} (${rQ?.infinite && rInP <= 0 ? 'مستمر' : rAct})`;
+                        readyTip = `جاهز للطلب (${barnQty}/${reqQty}) • جاري إعادة التحضير الاحتياطي (+${reqQty})`;
+                    } else {
+                        readyHint = `🔄 بانتظار تحضير احتياطي (+${reqQty})`;
+                        readyTip = `مفعل لإعادة التحضير الاحتياطي (+${reqQty}) — المستهدف: ${barnQty}/${targetWithReserve}`;
                     }
                 }
             }
@@ -48771,6 +49065,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (idNum <= 0) return false;
         if (this._reprepSelectedIds && this._reprepSelectedIds.has(idNum)) return true;
         if (this._autoReprepActive && (!this._reprepSelectedIds || this._reprepSelectedIds.size === 0)) {
+            if (this._reprepExcludedIds && this._reprepExcludedIds.has(idNum)) return false;
             return stageStatus === 'current' || stageStatus === '';
         }
         return false;
@@ -48829,12 +49124,20 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const idNum = Number(itemId) || 0;
         if (idNum <= 0) return;
         if (!this._reprepSelectedIds) this._reprepSelectedIds = new Set();
+        if (!this._reprepExcludedIds) this._reprepExcludedIds = new Set();
+        const uw = this._uw();
+        const smartPrep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
         if (checked) {
+            this._reprepExcludedIds.delete(idNum);
             this._reprepSelectedIds.add(idNum);
             if (this._currentView) this._autoPrepViewRef = this._currentView;
             if (this._currentCtx) this._autoPrepCtx = this._currentCtx;
         } else {
+            if (this._autoReprepActive && (!this._reprepSelectedIds || this._reprepSelectedIds.size === 0)) {
+                this._reprepExcludedIds.add(idNum);
+            }
             this._reprepSelectedIds.delete(idNum);
+            try { smartPrep?.cancelReprep?.(idNum); } catch (e) {}
         }
         this._saveReprepSelectedIds();
         this._syncReprepCheckboxes(idNum);
@@ -48876,7 +49179,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const nextText = reOn ? '🔄 إعادة التحضير: تشغيل' : '🔄 إعادة التحضير: مطفي';
             if (reBtn.textContent !== nextText) reBtn.textContent = nextText;
             reBtn.title = reOn
-                ? `تشغيل: إعادة التحضير الفورية (+1 مسبق) نشطة${selCount > 0 ? ` (${selCount} عنصر محدد)` : ''}`
+                ? `تشغيل: إعادة التحضير الفورية بمقدار كمية الطلب نشطة${selCount > 0 ? ` (${selCount} عنصر محدد)` : ''}`
                 : `مطفي: اضغط لتشغيل إعادة التحضير الفورية${selCount > 0 ? ` (${selCount} عنصر محدد في القائمة)` : ''}`;
         }
         if (bar) {
@@ -48916,6 +49219,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
     }
 
     _toggleAutoReprep() {
+        const uw = this._uw();
+        const smartPrep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
         if (this._autoReprepActive) {
             this._autoReprepActive = false;
             if (!this._autoPrepActive) {
@@ -48927,9 +49232,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     }
                     this._autoPrepViewRef = null;
                     this._autoPrepCtx = null;
-                    try { (this._uw().SF?.smartOrderPrep || window.SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
+                    try { smartPrep?.cancelReprep?.(0); } catch (e) {}
+                    try { smartPrep?.clearOrderWatch?.(); } catch (e) {}
+                    this._autoPrepStatusText = '⏹️ تم إيقاف إعادة التحضير التلقائي بناءً على طلبك.';
+                } else {
+                    this._autoPrepStatusText = `⏹️ تم إيقاف إعادة التحضير العام (تبقى ${this._reprepSelectedIds.size} عناصر محددة نشطة).`;
                 }
-                this._autoPrepStatusText = '⏹️ تم إيقاف إعادة التحضير التلقائي بناءً على طلبك.';
                 this._autoPrepStatusTone = 'warn';
             }
             this._syncAutoPrepUi();
@@ -48937,6 +49245,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             return;
         }
 
+        if (this._reprepExcludedIds) this._reprepExcludedIds.clear();
         if (this._currentView) {
             const fresh = this._extractQuestContext(this._currentView);
             if (fresh) this._currentCtx = fresh;
@@ -48946,14 +49255,15 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         this._autoReprepActive = true;
         if (this._autoPrepCtx && Array.isArray(this._autoPrepCtx.stages) && this._autoPrepCtx.stages.length > 0) {
-            this._autoPrepStatusText = '🔄 إعادة التحضير قيد التشغيل — تم إطلاق التحضير الفوري (+1 مسبق)...';
+            this._autoPrepStatusText = '🔄 إعادة التحضير: تشغيل — جاري الإرسال اللحظي للأولوية الذكية...';
             this._autoPrepStatusTone = 'ok';
             this._syncAutoPrepUi();
             this._runAutoPrepPass({ instant: true });
         } else {
-            this._autoPrepStatusText = '🔄 إعادة التحضير قيد التشغيل — سيتم التحضير فور توفر طلبات من السيرفر.';
+            this._autoPrepStatusText = '🔄 إعادة التحضير: تشغيل — سيتم التحضير فور توفر طلبات من السيرفر.';
             this._autoPrepStatusTone = 'ok';
             this._syncAutoPrepUi();
+            if (this._drawerOpen) this._renderDrawer();
         }
     }
 
@@ -48987,9 +49297,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
     _queueAutoPrepPass() {
         const hasSelected = Boolean(this._reprepSelectedIds && this._reprepSelectedIds.size > 0);
         if ((!this._autoPrepActive && !this._autoReprepActive && !hasSelected) || this._autoPrepQueued || this._inAutoPrep) return;
-        const uw = this._uw();
-        const ps = uw.SF?.productionScheduler || window.SF?.productionScheduler;
-        if (ps?._executingSmartPlan) return;
+        const ps = this._getProdScheduler();
+        if (ps?._executingSmartPlan) {
+            this._pendingInstantAutoPrep = true;
+            return;
+        }
         this._autoPrepQueued = true;
         this._autoPrepTimer = setTimeout(() => {
             this._autoPrepQueued = false;
@@ -49067,6 +49379,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             };
 
             const producibleAggMap = new Map();
+            const basicAggMap = new Map();
             const netShortageList = [];
             const skippedUnowned = [];
             let allProducibleSatisfiedInBarn = true;
@@ -49078,11 +49391,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 for (let ii = 0; ii < items.length; ii++) {
                     const it = items[ii];
                     if (!it) continue;
-                    if (!fullMode && !this._reprepSelectedIds.has(Number(it.itemId))) continue;
                     const reqQty = Math.max(1, Number(it.required) || 1);
                     const isStorageCheck = /^(cost_barn|accept_storage|storage)$/i.test(String(it.action || ''));
                     if (!it.itemId || it.itemId <= 0) {
-                        if (st.status !== 'completed' && Number(it.done || 0) < reqQty) {
+                        if (fullMode && st.status !== 'completed' && Number(it.done || 0) < reqQty) {
                             incompleteManualCount++;
                         }
                         continue;
@@ -49090,10 +49402,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     const stageNeed = (st.status === 'current' && !isStorageCheck)
                         ? Math.max(0, reqQty - Number(it.done || 0))
                         : reqQty;
-                    if (stageNeed <= 0) continue;
+                    const isReprepItem = this._isItemReprepTarget(it.itemId, st.status);
+                    if (stageNeed <= 0 && !isReprepItem) continue;
 
                     if (it.action === 'accept_gift') {
-                        if (getVirtBarn(it.itemId, it) < stageNeed) incompleteManualCount++;
+                        if (fullMode && getVirtBarn(it.itemId, it) < stageNeed) incompleteManualCount++;
                         continue;
                     }
                     const isCraftItem = Boolean(
@@ -49109,30 +49422,44 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         )
                     );
                     if (!isCraftItem && finder && typeof finder.isCollectibleCategory === 'function' && finder.isCollectibleCategory(it.itemId, it.itemData)) {
-                        if (getVirtBarn(it.itemId, it) < stageNeed) incompleteManualCount++;
+                        if (fullMode && getVirtBarn(it.itemId, it) < stageNeed) incompleteManualCount++;
                         continue;
                     }
 
                     const prodInfo = this._inspectProducerAvailability(it.itemId, it.itemData, diagCache);
                     if (!prodInfo.owned || !prodInfo.canAutoPrep) {
-                        if (getVirtBarn(it.itemId, it) < stageNeed) {
+                        if ((fullMode || isReprepItem) && getVirtBarn(it.itemId, it) < (stageNeed || reqQty)) {
                             skippedUnowned.push(`${it.name} (${prodInfo.missingName || 'غير مملوك'})`);
                         }
                         continue;
                     }
 
-                    const reqPrio = st.status === 'current' ? 2 : 1;
-                    const isReprepItem = this._isItemReprepTarget(it.itemId, st.status);
+                    // Always track ALL basic quest needs across active stages for strict machine-priority locking
+                    if (stageNeed > 0) {
+                        const prevBasic = basicAggMap.get(it.itemId);
+                        if (prevBasic) {
+                            prevBasic.qty += stageNeed;
+                        } else {
+                            basicAggMap.set(it.itemId, { id: it.itemId, qty: stageNeed, name: it.name, sampleItem: it });
+                        }
+                    }
+
+                    if (!fullMode && !isReprepItem) continue;
+
+                    const reqPrio = st.status === 'current' ? 3 : 2;
                     const prevAgg = producibleAggMap.get(it.itemId);
                     if (prevAgg) {
-                        prevAgg.qty += stageNeed;
+                        if (fullMode) prevAgg.basicNeed += stageNeed;
+                        else if (stageNeed > 0) prevAgg.reservedBasic += stageNeed;
+                        if (reqQty > prevAgg.origReqQty) prevAgg.origReqQty = reqQty;
                         if (isReprepItem) prevAgg.isReprep = true;
                         if (reqPrio > prevAgg.priority) prevAgg.priority = reqPrio;
                     } else {
                         producibleAggMap.set(it.itemId, {
                             id: it.itemId,
-                            qty: stageNeed,
-                            baseQty: stageNeed,
+                            basicNeed: fullMode ? stageNeed : 0,
+                            reservedBasic: fullMode ? 0 : stageNeed,
+                            origReqQty: reqQty,
                             isReprep: isReprepItem,
                             priority: reqPrio,
                             name: it.name,
@@ -49142,26 +49469,85 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 }
             }
 
+            // Compute basic constraints (incomplete basic items in Barn across active stages)
+            const basicConstraints = [];
+            const basicConstraintBarn = new Map();
+            for (const bRec of basicAggMap.values()) {
+                const avail = basicConstraintBarn.has(bRec.id)
+                    ? basicConstraintBarn.get(bRec.id)
+                    : this._getItemStock(bRec.id, bRec.sampleItem, bRec.sampleItem?.itemData);
+                const take = Math.min(avail, bRec.qty);
+                basicConstraintBarn.set(bRec.id, avail - take);
+                const bShort = bRec.qty - take;
+                if (bShort > 0) {
+                    basicConstraints.push({ id: bRec.id, qty: bShort, name: bRec.name });
+                }
+            }
+
             const orderedTotals = Array.from(producibleAggMap.values());
+            const prepRequirements = [];
+
+            // Pass 1 (Priority 1): Basic quest items strictly first
             for (let oi = 0; oi < orderedTotals.length; oi++) {
                 const ot = orderedTotals[oi];
-                ot.baseQty = ot.qty;
-                if (ot.isReprep) ot.qty += 1;
+                ot.qty = ot.basicNeed + (ot.isReprep ? ot.origReqQty : 0);
+                ot.effectiveTarget = (fullMode ? ot.basicNeed : ot.reservedBasic) + (ot.isReprep ? ot.origReqQty : 0);
 
+                if (ot.basicNeed > 0) {
+                    const bAvail = getVirtBarn(ot.id, ot.sampleItem);
+                    const takeB = Math.min(bAvail, ot.basicNeed);
+                    virtBarn.set(ot.id, bAvail - takeB);
+                    let remBasic = ot.basicNeed - takeB;
+                    if (remBasic > 0) {
+                        allProducibleSatisfiedInBarn = false;
+                        prepRequirements.push({
+                            id: ot.id,
+                            qty: remBasic,
+                            priority: ot.priority,
+                            isReprep: false,
+                            name: ot.name
+                        });
+                        const pAvail = getVirtInProd(ot.id);
+                        const takeP = Math.min(pAvail, remBasic);
+                        virtInProd.set(ot.id, pAvail - takeP);
+                        remBasic -= takeP;
+                        if (remBasic > 0) {
+                            netShortageList.push({ id: ot.id, qty: remBasic, name: ot.name });
+                        }
+                    }
+                } else if (!fullMode && ot.reservedBasic > 0) {
+                    // Reserve Barn stock needed by basic quest requirement before computing re-prep surplus
+                    const bAvail = getVirtBarn(ot.id, ot.sampleItem);
+                    const takeB = Math.min(bAvail, ot.reservedBasic);
+                    virtBarn.set(ot.id, bAvail - takeB);
+                }
+            }
+
+            // Pass 2 (Priority 2): Re-prep reserve items (equal to original request qty)
+            for (let oi = 0; oi < orderedTotals.length; oi++) {
+                const ot = orderedTotals[oi];
+                if (!ot.isReprep) continue;
+                const reserveNeed = Math.max(1, Number(ot.origReqQty) || 1);
                 const bAvail = getVirtBarn(ot.id, ot.sampleItem);
-                const takeB = Math.min(bAvail, ot.qty);
+                const takeB = Math.min(bAvail, reserveNeed);
                 virtBarn.set(ot.id, bAvail - takeB);
-                let rem = ot.qty - takeB;
-                if (rem > 0) allProducibleSatisfiedInBarn = false;
-                else continue;
-
-                const pAvail = getVirtInProd(ot.id);
-                const takeP = Math.min(pAvail, rem);
-                virtInProd.set(ot.id, pAvail - takeP);
-                rem -= takeP;
-
-                if (rem > 0) {
-                    netShortageList.push({ id: ot.id, qty: rem, name: ot.name });
+                let remReprep = reserveNeed - takeB;
+                if (remReprep > 0) {
+                    allProducibleSatisfiedInBarn = false;
+                    prepRequirements.push({
+                        id: ot.id,
+                        qty: remReprep,
+                        priority: 1,
+                        isReprep: true,
+                        name: ot.name
+                    });
+                    const pAvail = getVirtInProd(ot.id);
+                    const takeP = Math.min(pAvail, remReprep);
+                    virtInProd.set(ot.id, pAvail - takeP);
+                    remReprep -= takeP;
+                    if (remReprep > 0) {
+                        netShortageList.push({ id: ot.id, qty: remReprep, name: ot.name });
+                    }
                 }
             }
             if (orderedTotals.length === 0) {
@@ -49195,7 +49581,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         this._autoPrepStatusTone = 'ok';
                     }
                 } else {
-                    this._autoPrepStatusText = `✅ العناصر المحددة لإعادة التحضير (${this._reprepSelectedIds.size}) متوفرة حالياً في الحظيرة.`;
+                    this._autoPrepStatusText = `✅ العناصر المحددة لإعادة التحضير (${this._reprepSelectedIds.size}) مكتملة مع المخزون الاحتياطي في الحظيرة.`;
                     this._autoPrepStatusTone = 'ok';
                 }
                 this._syncAutoPrepUi();
@@ -49208,9 +49594,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 Number(liveMaps.inProdMap.get(t.id)?.ready || 0) > 0 ||
                 Number(liveMaps.queuedMap.get(t.id)?.missingMatId || 0) > 0
             );
-            if (netShortageList.length > 0 || hasBlockedOrReady || isInstant) {
+            if ((prepRequirements.length > 0 && (netShortageList.length > 0 || isInstant)) || hasBlockedOrReady) {
                 try {
-                    prepRes = smartPrep.prepareOrder(orderedTotals, { instant: isInstant });
+                    prepRes = smartPrep.prepareOrder(prepRequirements, { instant: isInstant, basicConstraints });
                 } catch (e) {
                     console.warn('[QuestBreakdown] AutoPrep prepareOrder error:', e);
                 }
@@ -49223,7 +49609,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             for (let oi = 0; oi < orderedTotals.length; oi++) {
                 const ot = orderedTotals[oi];
                 const actualBarn = this._getItemStock(ot.id, null, null);
-                if (actualBarn >= ot.qty) {
+                if (actualBarn >= ot.effectiveTarget) {
                     readyBarnCount++;
                     continue;
                 }
@@ -49233,7 +49619,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 if (qf && !qf.missingMatId && !qf.error && (qf.infinite || Number(qf.qty || 0) > 0)) queuedCount++;
             }
             if (!prepRes && activeWorkingCount > 0 && typeof smartPrep.watchOrder === 'function') {
-                try { smartPrep.watchOrder(orderedTotals); } catch (e) {}
+                try { smartPrep.watchOrder(prepRequirements); } catch (e) {}
             }
 
             const collectedNote = prepRes?.collected > 0 ? [`جمع ${prepRes.collected} جاهز`] : [];
@@ -49242,6 +49628,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 : [];
             const missingMats = prepRes?.missing || [];
             const blockedItems = prepRes?.blocked || [];
+            const deferredReprep = prepRes?.deferredReprep || [];
             const skipMsg = skippedUnowned.length > 0 ? ` | تعذر: ${skippedUnowned.length}` : '';
 
             if (workList.length > 0) {
@@ -49256,6 +49643,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 const blkPreview = blockedItems.slice(0, 2).map(b => `${b.name} (${b.reason})`).join('، ');
                 this._autoPrepStatusText = `⚠️ متوقف: ${blkPreview}${activeWorkingCount > 0 ? ` • قيد الإنتاج: ${activeWorkingCount}` : ''}${skipMsg}`;
                 this._autoPrepStatusTone = 'warn';
+            } else if (deferredReprep.length > 0 && activeWorkingCount === 0 && queuedCount === 0) {
+                const waitPreview = deferredReprep.slice(0, 2).map(d => d.name).join('، ');
+                const blockerName = deferredReprep[0]?.blockedBy?.[0]?.name || 'طلبات أساسية';
+                this._autoPrepStatusText = `⏳ إعادة التحضير (${waitPreview}) بانتظار اكتمال الطلب الأساسي (${blockerName}) على نفس الآلة`;
+                this._autoPrepStatusTone = '';
             } else if (activeWorkingCount > 0 || queuedCount > 0) {
                 this._autoPrepStatusText = `⏳ جاري التحضير الفعلي: ${activeWorkingCount} قيد الإنتاج • ${queuedCount} في الطابور • جاهز بالحظيرة: ${readyBarnCount}/${orderedTotals.length}${skipMsg}`;
                 this._autoPrepStatusTone = 'ok';
@@ -49448,11 +49840,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 const stageNeed = (st.status === 'current' && !isStorageCheck)
                     ? Math.max(0, reqQty - Number(it.done || 0))
                     : reqQty;
-                if (stageNeed <= 0) continue;
                 const isReprepItem = this._isItemReprepTarget(it.itemId, st.status);
+                if (stageNeed <= 0 && !isReprepItem) continue;
                 const prev = aggById.get(it.itemId);
                 if (prev) {
                     prev.totalNeed += stageNeed;
+                    if (reqQty > prev.origReqQty) prev.origReqQty = reqQty;
                     if (isReprepItem) prev.isReprep = true;
                     if (fullStageLabel && !prev.stageLabels.includes(fullStageLabel)) {
                         prev.stageLabels.push(fullStageLabel);
@@ -49462,6 +49855,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         item: it,
                         stageStatus: st.status,
                         totalNeed: stageNeed,
+                        origReqQty: reqQty,
                         isReprep: isReprepItem,
                         stageLabels: fullStageLabel ? [fullStageLabel] : []
                     });
@@ -49474,14 +49868,15 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const it = rec.item;
             const barnQty = this._getItemStock(it.itemId, it, it.itemData);
             const isReprep = Boolean(rec.isReprep);
-            const effectiveTarget = isReprep ? (rec.totalNeed + 1) : rec.totalNeed;
+            const reprepReserve = isReprep ? Math.max(1, Number(rec.origReqQty || it.required || 1)) : 0;
+            const effectiveTarget = rec.totalNeed + reprepReserve;
             if (barnQty >= effectiveTarget) continue;
 
             const isPurePreReprep = isReprep && barnQty >= rec.totalNeed;
-            const prepTypeKind = isReprep ? 'reprep' : 'basic';
+            const prepTypeKind = isPurePreReprep ? 'reprep' : (isReprep ? 'reprep' : 'basic');
             const prepTypeText = isPurePreReprep
-                ? '🔄 إعادة تحضير مسبق +1'
-                : (isReprep ? '🔄 تحضير أساسي + مسبق (+1)' : '⚡ تحضير أساسي للطلب');
+                ? '🔄 إعادة تحضير احتياطي'
+                : (isReprep ? '⚡ تحضير أساسي للمهمة + 🔄 احتياطي' : '⚡ تحضير أساسي للمهمة');
 
             const stageLabel = rec.stageLabels.length > 1
                 ? `${rec.stageLabels[0]} (+${rec.stageLabels.length - 1})`
@@ -49510,7 +49905,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     stateDetail = `✅ جاهز للجمع (${ready}) — في انتظار الجمع للحظيرة`;
                 } else if (working > 0) {
                     stateKind = 'final';
-                    stateDetail = `⚙️ يتم تصنيع العنصر النهائي الآن (×${working}${ready > 0 ? ` • جاهز: ${ready}` : ''})`;
+                    stateDetail = `⚙️ يصنع العنصر النهائي الآن (×${working}${ready > 0 ? ` • جاهز: ${ready}` : ''})`;
                 } else {
                     const activeSub = this._findActiveSubForItem(it.itemId, remToComplete, liveMaps, diagCache);
                     if (activeSub) {
@@ -49518,7 +49913,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         const subQ = liveMaps?.queuedMap?.get(activeSub.matId);
                         const subSrc = this._resolveActiveSourceLabel(activeSub.matId, null, subSnap, subQ);
                         stateKind = 'sub';
-                        stateDetail = `🧪 تحضير مكون وسيط: ${activeSub.matName} (×${activeSub.countTxt})`;
+                        stateDetail = `🧪 يصنع مكوناً وسيطاً: ${activeSub.matName} (×${activeSub.countTxt})`;
                         srcLabel = `${srcLabel} ← ${subSrc}`;
                         if (subSnap && (Number(subSnap.working || 0) + Number(subSnap.ready || 0)) > 0) {
                             progSnap = subSnap;
@@ -49574,7 +49969,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         stageTitle,
                         sourceLabel: finalSrc && subSrc && finalSrc !== subSrc ? `${finalSrc} ← ${subSrc}` : (subSrc || finalSrc),
                         stateKind: 'sub',
-                        stateDetail: `🧪 تحضير مكون وسيط: ${subName || ('#' + subMatId)} (×${subQty || '1'})`,
+                        stateDetail: `🧪 يصنع مكوناً وسيطاً: ${subName || ('#' + subMatId)} (×${subQty || '1'})`,
                         prepTypeKind,
                         prepTypeText,
                         prepNum: `${subQty || '1'} (مكون)`,
@@ -49589,11 +49984,365 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         return activeList;
     }
 
-    _updateActiveTabCount(count) {
+    _updateActiveTabCount(count, reprepCount = null) {
         if (!this._drawerBackdrop) return;
         const countEl = this._drawerBackdrop.querySelector('#sf-qd-active-count');
         const nextVal = String(Math.max(0, Number(count) || 0));
         if (countEl && countEl.textContent !== nextVal) countEl.textContent = nextVal;
+        if (reprepCount !== null) {
+            const reprepEl = this._drawerBackdrop.querySelector('#sf-qd-reprep-count');
+            const nextRe = String(Math.max(0, Number(reprepCount) || 0));
+            if (reprepEl && reprepEl.textContent !== nextRe) reprepEl.textContent = nextRe;
+        }
+    }
+
+    _collectReprepList(ctx, liveMaps, diagCache) {
+        const uw = this._uw();
+        const smartPrep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+        const prodMod = this._getProdScheduler();
+        const stages = Array.isArray(ctx?.stages) ? ctx.stages : [];
+        const activeStages = stages.filter(s => s && s.status !== 'completed');
+
+        const reprepMap = new Map();
+        const basicAgg = new Map();
+
+        for (let si = 0; si < stages.length; si++) {
+            const st = stages[si];
+            const cLbl = String(st?.chainLabel || '').trim();
+            const sLbl = String(st?.label || '').trim();
+            const fullStageLabel = (cLbl && sLbl && !sLbl.includes(cLbl))
+                ? `${cLbl} - ${sLbl}`
+                : (sLbl || cLbl || (st?.status === 'current' ? 'المرحلة الحالية' : 'مرحلة قادمة'));
+            const items = st?.items || [];
+            for (let ii = 0; ii < items.length; ii++) {
+                const it = items[ii];
+                if (!it || !it.itemId || it.itemId <= 0) continue;
+                const reqQty = Math.max(1, Number(it.required) || 1);
+                const isStorageCheck = /^(cost_barn|accept_storage|storage)$/i.test(String(it.action || ''));
+                const stageNeed = st.status === 'completed'
+                    ? 0
+                    : ((st.status === 'current' && !isStorageCheck)
+                        ? Math.max(0, reqQty - Number(it.done || 0))
+                        : reqQty);
+
+                if (st.status !== 'completed' && stageNeed > 0) {
+                    const bPrev = basicAgg.get(it.itemId);
+                    if (bPrev) bPrev.qty += stageNeed;
+                    else basicAgg.set(it.itemId, { id: it.itemId, qty: stageNeed, name: it.name, sampleItem: it });
+                }
+
+                if (!this._isItemReprepTarget(it.itemId, st.status)) continue;
+                const prev = reprepMap.get(it.itemId);
+                if (prev) {
+                    prev.basicNeed += stageNeed;
+                    if (reqQty > prev.origReqQty) prev.origReqQty = reqQty;
+                    if (fullStageLabel && !prev.stageLabels.includes(fullStageLabel)) {
+                        prev.stageLabels.push(fullStageLabel);
+                    }
+                } else {
+                    reprepMap.set(it.itemId, {
+                        item: it,
+                        itemId: it.itemId,
+                        name: it.name,
+                        basicNeed: stageNeed,
+                        origReqQty: reqQty,
+                        stageLabels: fullStageLabel ? [fullStageLabel] : []
+                    });
+                }
+            }
+        }
+
+        // Include any explicitly selected items outside current quest stages
+        if (this._reprepSelectedIds && this._reprepSelectedIds.size > 0) {
+            for (const selId of this._reprepSelectedIds) {
+                const idNum = Number(selId) || 0;
+                if (idNum <= 0 || reprepMap.has(idNum)) continue;
+                const cfg = uw.Config?.Store_GetItemData?.(idNum) || null;
+                const name = this._getItemName(idNum, cfg?.name || `#${idNum}`);
+                reprepMap.set(idNum, {
+                    item: { itemId: idNum, name, required: 1, itemData: cfg },
+                    itemId: idNum,
+                    name,
+                    basicNeed: 0,
+                    origReqQty: 1,
+                    stageLabels: ['محدد مسبقاً (خارج مراحل النافذة الحالية)']
+                });
+            }
+        }
+
+        if (reprepMap.size === 0) return [];
+
+        const basicIncomplete = [];
+        for (const bRec of basicAgg.values()) {
+            const avail = this._getItemStock(bRec.id, bRec.sampleItem, bRec.sampleItem?.itemData);
+            if (avail < bRec.qty) {
+                basicIncomplete.push({ id: bRec.id, qty: bRec.qty - avail, name: bRec.name });
+            }
+        }
+        let basicLocks = null;
+        try {
+            if (typeof smartPrep?.inspectBasicLocks === 'function' && basicIncomplete.length > 0) {
+                basicLocks = smartPrep.inspectBasicLocks(basicIncomplete);
+            }
+        } catch (e) {}
+
+        const out = [];
+        for (const rec of reprepMap.values()) {
+            const it = rec.item;
+            const barnQty = this._getItemStock(rec.itemId, it, it.itemData);
+            const reserveTarget = Math.max(1, Number(rec.origReqQty) || 1);
+            const effectiveTarget = rec.basicNeed + reserveTarget;
+            const stageLabel = rec.stageLabels.length > 1
+                ? `${rec.stageLabels[0]} (+${rec.stageLabels.length - 1})`
+                : (rec.stageLabels[0] || 'المرحلة الحالية');
+            const stageTitle = rec.stageLabels.join(' • ') || stageLabel;
+
+            const snap = liveMaps?.inProdMap?.get(rec.itemId);
+            const working = Number(snap?.working || 0);
+            const ready = Number(snap?.ready || 0);
+            const inProdTotal = working + ready;
+            const qInfo = liveMaps?.queuedMap?.get(rec.itemId);
+            const isQueuedOk = Boolean(qInfo && !qInfo.missingMatId && !qInfo.error && (qInfo.infinite || Number(qInfo.qty || 0) > 0));
+            const srcLabel = this._resolveActiveSourceLabel(rec.itemId, it.itemData, snap, qInfo);
+
+            let lockHit = null;
+            let prodKeysMeta = null;
+            try { prodKeysMeta = smartPrep?.getProducerKeysForItem?.(rec.itemId) || null; } catch (e) {}
+            if (basicLocks && prodKeysMeta?.keys?.length) {
+                for (let ki = 0; ki < prodKeysMeta.keys.length; ki++) {
+                    const hit = basicLocks.get(prodKeysMeta.keys[ki]);
+                    if (hit && hit.length > 0) {
+                        lockHit = hit;
+                        break;
+                    }
+                }
+            }
+
+            let busyOtherName = '';
+            if (!inProdTotal && !isQueuedOk && prodKeysMeta?.producer?.kind === 'scheduler' && prodKeysMeta.producer.item?.key && prodMod) {
+                const mKey = prodKeysMeta.producer.item.key;
+                const sched = prodMod.schedules?.[mKey];
+                if (sched && sched.running) {
+                    const headPid = prodMod._getQueueTaskProductId?.(prodKeysMeta.producer.item, sched.productIndex) || 0;
+                    if (headPid > 0 && headPid !== rec.itemId) {
+                        busyOtherName = this._getItemName(headPid);
+                    }
+                }
+                if (!busyOtherName) {
+                    const mo = prodMod._getExactMO?.(mKey);
+                    if (mo && mo.is_working && typeof mo.getProductId === 'function') {
+                        const moPid = Number(mo.getProductId() || 0);
+                        if (moPid > 0 && moPid !== rec.itemId) busyOtherName = this._getItemName(moPid);
+                    }
+                }
+            }
+
+            let stateKind = 'wait';
+            let stateDetail = '';
+
+            if (barnQty >= effectiveTarget) {
+                stateKind = 'ready';
+                stateDetail = '✅ اكتمل التحضير الاحتياطي في الحظيرة';
+            } else {
+                const otherBlockers = Array.isArray(lockHit) ? lockHit.filter(b => b.id !== rec.itemId) : [];
+                if (otherBlockers.length > 0) {
+                    const bNames = otherBlockers.slice(0, 2).map(b => b.name).join('، ');
+                    stateKind = 'wait';
+                    stateDetail = `⏳ في الانتظار - الآلة مشغولة بطلب أساسي: ${bNames}`;
+                } else if (working > 0 || ready > 0 || isQueuedOk) {
+                    if (rec.basicNeed > 0 && barnQty < rec.basicNeed) {
+                        stateKind = 'wait';
+                        stateDetail = `⏳ جاري إكمال الطلب الأساسي أولاً (${barnQty}/${rec.basicNeed}) قبل الاحتياطي`;
+                    } else {
+                        const prog = this._computePrepProgressMeta(snap, barnQty, effectiveTarget, isQueuedOk);
+                        stateKind = 'working';
+                        stateDetail = `⚡ جاري إعادة التحضير الآن${prog?.text ? ` (${prog.text})` : ''}`;
+                    }
+                } else {
+                    const remNeed = Math.max(1, effectiveTarget - barnQty);
+                    const activeSub = this._findActiveSubForItem(rec.itemId, remNeed, liveMaps, diagCache);
+                    if (activeSub) {
+                        stateKind = 'working';
+                        stateDetail = `🧪 جاري تحضير مكون وسيط: ${activeSub.matName} (×${activeSub.countTxt})`;
+                    } else if (busyOtherName) {
+                        stateKind = 'wait';
+                        stateDetail = `⏳ في الانتظار - الآلة مشغولة بطلب: ${busyOtherName}`;
+                    } else if (qInfo?.missingMatId > 0) {
+                        stateKind = 'missing';
+                        stateDetail = `⚠️ متوقف - ينقص: ${this._getItemName(qInfo.missingMatId)}`;
+                    } else if (qInfo?.error) {
+                        stateKind = 'missing';
+                        stateDetail = `⚠️ متوقف - ${qInfo.error}`;
+                    } else {
+                        const prodInfo = this._inspectProducerAvailability(rec.itemId, it.itemData, diagCache);
+                        if (!prodInfo.owned || !prodInfo.canAutoPrep) {
+                            stateKind = 'missing';
+                            stateDetail = `⚠️ متوقف - ${prodInfo.reason || prodInfo.missingName || 'المصدر غير متاح'}`;
+                        } else {
+                            let missTxt = '';
+                            try {
+                                const plan = smartPrep?.buildPlan?.([{ id: rec.itemId, qty: remNeed }]);
+                                if (plan?.missing?.length > 0) {
+                                    const m0 = plan.missing[0];
+                                    missTxt = `${m0.name || ('#' + m0.id)} ×${m0.qty}`;
+                                }
+                            } catch (e) {}
+                            if (missTxt) {
+                                stateKind = 'missing';
+                                stateDetail = `⚠️ متوقف - ينقص مكونات: ${missTxt}`;
+                            } else {
+                                stateKind = 'wait';
+                                stateDetail = '⏳ في الانتظار - جاهز للتشغيل الفوري على الآلة';
+                            }
+                        }
+                    }
+                }
+            }
+
+            out.push({
+                itemId: rec.itemId,
+                name: rec.name,
+                stageLabel: `📌 ${stageLabel}`,
+                stageTitle,
+                sourceLabel: srcLabel,
+                stateKind,
+                stateDetail,
+                barnText: String(barnQty),
+                reqText: String(rec.basicNeed > 0 ? rec.basicNeed : reserveTarget),
+                reserveText: `+${reserveTarget} (المستهدف: ${barnQty}/${effectiveTarget})`
+            });
+        }
+
+        // Order: actively working -> waiting -> missing -> completed
+        const rank = { working: 0, wait: 1, missing: 2, ready: 3 };
+        out.sort((a, b) => (rank[a.stateKind] ?? 9) - (rank[b.stateKind] ?? 9));
+        return out;
+    }
+
+    _renderReprepTabView(bodyEl, reprepList) {
+        if (!bodyEl) return;
+        delete bodyEl.dataset.preparingView;
+        if (!reprepList || reprepList.length === 0) {
+            delete bodyEl.dataset.reprepView;
+            if (bodyEl.dataset.emptyState !== 'no_reprep') {
+                bodyEl.dataset.emptyState = 'no_reprep';
+                bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد عناصر مفعّلة لإعادة التحضير حالياً. فعّل زر "🔄 إعادة التحضير" أو حدد مربع "🔄 إعادة تحضير" على أي عنصر.</div>';
+            }
+            return;
+        }
+
+        delete bodyEl.dataset.emptyState;
+        let stageBox = bodyEl.dataset.reprepView === '1'
+            ? bodyEl.querySelector('.sf-qd-stage[data-reprep-box="1"]')
+            : null;
+
+        if (!stageBox) {
+            stageBox = document.createElement('div');
+            stageBox.className = 'sf-qd-stage is-current sf-qd-tone-8';
+            stageBox.dataset.reprepBox = '1';
+            stageBox.innerHTML = `
+                <div class="sf-qd-stage-head">
+                    <div class="sf-qd-stage-title"><span class="sf-qd-stage-label">🔄 قائمة عناصر إعادة التحضير الاحتياطي</span></div>
+                    <span class="sf-qd-stage-status upcoming" id="sf-qd-reprep-box-count"></span>
+                </div>
+                <div class="sf-qd-active-row" id="sf-qd-reprep-row"></div>
+            `;
+            bodyEl.dataset.reprepView = '1';
+            bodyEl.replaceChildren(stageBox);
+        }
+
+        const boxCountEl = stageBox.querySelector('#sf-qd-reprep-box-count');
+        const nextBoxTxt = `${reprepList.length} عنصر مفعّل`;
+        if (boxCountEl && boxCountEl.textContent !== nextBoxTxt) boxCountEl.textContent = nextBoxTxt;
+
+        const rowHost = stageBox.querySelector('#sf-qd-reprep-row');
+        const existingChips = rowHost.children;
+        let sameOrder = existingChips.length === reprepList.length;
+        if (sameOrder) {
+            for (let i = 0; i < reprepList.length; i++) {
+                if (Number(existingChips[i].dataset?.itemId || 0) !== reprepList[i].itemId) {
+                    sameOrder = false;
+                    break;
+                }
+            }
+        }
+
+        const patchReprepCard = (chip, entry) => {
+            const nextCardCls = `sf-qd-active-chip is-reprep${entry.stateKind === 'ready' ? ' is-ready' : ''}`;
+            if (chip.className !== nextCardCls) chip.className = nextCardCls;
+
+            const stageEl = chip.querySelector('.sf-qd-prep-stage');
+            if (stageEl) {
+                if (stageEl.textContent !== entry.stageLabel) stageEl.textContent = entry.stageLabel;
+                if (stageEl.title !== entry.stageTitle) stageEl.title = entry.stageTitle;
+            }
+            const srcEl = chip.querySelector('.sf-qd-active-src');
+            if (srcEl) {
+                if (srcEl.textContent !== entry.sourceLabel) srcEl.textContent = entry.sourceLabel;
+                if (srcEl.title !== entry.sourceLabel) srcEl.title = entry.sourceLabel;
+            }
+            const stateEl = chip.querySelector('.sf-qd-prep-state');
+            if (stateEl) {
+                const nextStateCls = `sf-qd-prep-state is-${entry.stateKind}`;
+                if (stateEl.className !== nextStateCls) stateEl.className = nextStateCls;
+                if (stateEl.textContent !== entry.stateDetail) stateEl.textContent = entry.stateDetail;
+            }
+            const barnEl = chip.querySelector('.sf-qd-reprep-barn-val');
+            if (barnEl && barnEl.textContent !== entry.barnText) barnEl.textContent = entry.barnText;
+            const reqEl = chip.querySelector('.sf-qd-reprep-req-val');
+            if (reqEl && reqEl.textContent !== entry.reqText) reqEl.textContent = entry.reqText;
+            const resEl = chip.querySelector('.sf-qd-reprep-res-val');
+            if (resEl && resEl.textContent !== entry.reserveText) resEl.textContent = entry.reserveText;
+        };
+
+        if (sameOrder) {
+            for (let i = 0; i < reprepList.length; i++) {
+                patchReprepCard(existingChips[i], reprepList[i]);
+            }
+            return;
+        }
+
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < reprepList.length; i++) {
+            const entry = reprepList[i];
+            const chip = document.createElement('div');
+            chip.className = 'sf-qd-active-chip is-reprep';
+            chip.dataset.itemId = String(entry.itemId);
+            chip.innerHTML = `
+                <div class="sf-qd-prep-head">
+                    <div class="sf-qd-active-main">
+                        <img class="sf-qd-active-icon" loading="lazy" decoding="async" alt="${this._esc(entry.name)}" />
+                        <div class="sf-qd-active-info">
+                            <div class="sf-qd-prep-name-row">
+                                <span class="sf-qd-active-name" title="${this._esc(entry.name)}">${this._esc(entry.name)}</span>
+                                <button type="button" class="sf-qd-reprep-toggle-btn" title="إلغاء/تعطيل إعادة التحضير لهذا العنصر">⏹️ تعطيل</button>
+                            </div>
+                            <div class="sf-qd-prep-stage" title="${this._esc(entry.stageTitle)}">${this._esc(entry.stageLabel)}</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="sf-qd-prep-machine-row">
+                    <span class="sf-qd-active-src" title="${this._esc(entry.sourceLabel)}">${this._esc(entry.sourceLabel)}</span>
+                    <span class="sf-qd-prep-state is-${entry.stateKind}">${this._esc(entry.stateDetail)}</span>
+                </div>
+                <div class="sf-qd-prep-nums">
+                    <span class="sf-qd-prep-pill is-barn"><span>في الحظيرة:</span> <b class="sf-qd-reprep-barn-val">${this._esc(entry.barnText)}</b></span>
+                    <span class="sf-qd-prep-pill is-prod"><span>المطلوب للطلب:</span> <b class="sf-qd-reprep-req-val">${this._esc(entry.reqText)}</b></span>
+                    <span class="sf-qd-prep-pill is-rem"><span>الاحتياطي:</span> <b class="sf-qd-reprep-res-val">${this._esc(entry.reserveText)}</b></span>
+                </div>
+            `;
+            patchReprepCard(chip, entry);
+            this._attachItemIcon(chip.querySelector('.sf-qd-active-icon'), entry.itemId, entry.name);
+            const disBtn = chip.querySelector('.sf-qd-reprep-toggle-btn');
+            if (disBtn) {
+                disBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this._onToggleItemReprep(entry.itemId, false);
+                });
+            }
+            frag.appendChild(chip);
+        }
+        rowHost.replaceChildren(frag);
     }
 
     _renderPreparingTabView(bodyEl, activeList) {
@@ -49624,6 +50373,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 <div class="sf-qd-active-row" id="sf-qd-active-row"></div>
             `;
             bodyEl.dataset.preparingView = '1';
+            delete bodyEl.dataset.reprepView;
             bodyEl.replaceChildren(stageBox);
         }
 
@@ -49719,7 +50469,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 </div>
                 <div class="sf-qd-prep-nums">
                     <span class="sf-qd-prep-pill is-barn"><span>المتوفر في الحظيرة:</span> <b class="sf-qd-active-barn-num">${this._esc(entry.barnNum)}</b></span>
-                    <span class="sf-qd-prep-pill is-prod"><span>قيد الإنتاج حالياً:</span> <b class="sf-qd-active-prep-num">${this._esc(entry.prepNum)}</b></span>
+                    <span class="sf-qd-prep-pill is-prod"><span>قيد الإنتاج الآن:</span> <b class="sf-qd-active-prep-num">${this._esc(entry.prepNum)}</b></span>
                     <span class="sf-qd-prep-pill is-rem"><span>المتبقي للاكتمال:</span> <b class="sf-qd-active-rem-num">${this._esc(entry.remNum)}</b></span>
                 </div>
                 <div class="sf-qd-prep-progress-wrap">
@@ -49750,9 +50500,18 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (!ctx || (!ctx.stages?.length && !ctx.grandPrizes?.length)) {
                 setText(titleEl, 'طلبات المهمة');
                 setText(subEl, '');
-                this._updateActiveTabCount(0);
+                try { this._getProdScheduler()?._syncItems?.(false); } catch (e) {}
+                const liveMaps = this._getLiveProdAndQueueMaps();
+                const diagCache = new Map();
+                const reprepList = this._collectReprepList(ctx, liveMaps, diagCache);
+                this._updateActiveTabCount(0, reprepList.length);
                 delete bodyEl.dataset.spinSig;
                 delete bodyEl.dataset.preparingView;
+                if (this._filterMode === 'reprep') {
+                    this._renderReprepTabView(bodyEl, reprepList);
+                    return;
+                }
+                delete bodyEl.dataset.reprepView;
                 if (bodyEl.dataset.emptyState !== 'no_data') {
                     bodyEl.dataset.emptyState = 'no_data';
                     bodyEl.innerHTML = '<div class="sf-qd-empty">لا توجد مراحل أو طلبات متاحة لهذه النافذة حالياً.</div>';
@@ -49765,8 +50524,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const activeStages = ctx.stages.filter(s => s.status !== 'completed');
             if (ctx.isSpinWin && (!ctx.stages || ctx.stages.length === 0)) {
                 setText(subEl, ctx.subtitle || `${ctx.grandPrizes?.length || 0} جائزة`);
-                this._updateActiveTabCount(0);
+                const reprepCount = this._reprepSelectedIds ? this._reprepSelectedIds.size : 0;
+                this._updateActiveTabCount(0, reprepCount);
                 delete bodyEl.dataset.preparingView;
+                delete bodyEl.dataset.reprepView;
                 const spinRewards = this._collectContextRewards(ctx);
                 const spinSig = `${ctx.viewClass || ''}|${ctx.title}|${spinRewards.map(r => `${r.itemId}:${r.qty}:${r.stageLabel}`).join(',')}`;
                 if (bodyEl.dataset.spinSig === spinSig && bodyEl.children.length > 0) return;
@@ -49792,13 +50553,19 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const liveMaps = this._getLiveProdAndQueueMaps();
             const diagCache = new Map();
             const activeList = this._collectActiveInProgressList(activeStages, liveMaps, diagCache);
-            this._updateActiveTabCount(activeList.length);
+            const reprepList = this._collectReprepList(ctx, liveMaps, diagCache);
+            this._updateActiveTabCount(activeList.length, reprepList.length);
 
             if (this._filterMode === 'preparing') {
                 this._renderPreparingTabView(bodyEl, activeList);
                 return;
             }
+            if (this._filterMode === 'reprep') {
+                this._renderReprepTabView(bodyEl, reprepList);
+                return;
+            }
             delete bodyEl.dataset.preparingView;
+            delete bodyEl.dataset.reprepView;
 
             let stagesToRender = ctx.stages;
             if (this._filterMode !== 'all') {
@@ -50226,7 +50993,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 };
 
 SF.modules.register(new SF.QuestRequestsBreakdownModule());
-
 
 
 // --- File: src/features/SessionExtractorModule.js ---
