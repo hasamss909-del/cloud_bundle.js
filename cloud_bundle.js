@@ -6361,7 +6361,10 @@ if (window.SF && window.SF.modules) {
         } catch(e) {}
 
         if (p.snsid && !String(p.snsid).startsWith('comm_') && !String(p.snsid).startsWith('self')) {
-            return `https://graph.facebook.com/${p.snsid}/picture?type=square`;
+            try {
+                const gamePic = uw.GameUser?.getDefaultPic?.(p.snsid) || uw.GF?.loginModel?.getFacebookPhoto?.(p.snsid);
+                if (typeof gamePic === 'string' && /^https?:\/\//i.test(gamePic)) return gamePic;
+            } catch (e) {}
         }
 
         return getFarmerAvatarSvg(p.name, p.lv);
@@ -6389,18 +6392,19 @@ if (window.SF && window.SF.modules) {
             const snsid = String(user?.snsid || f.snsid || uid);
             const lv = Number(user?.level || f.level || f.lv || 100);
 
-            // جلب الصورة الحقيقية للبروفايل
+            // جلب الصورة الحقيقية للبروفايل عبر دوال اللعبة مع بديل آمن بدون طلبات فاشلة متكررة
             let avatar = '';
             if (user?.headurl && typeof user.headurl === 'string' && user.headurl.startsWith('http')) {
                 avatar = user.headurl;
             } else if (f.headurl && typeof f.headurl === 'string' && f.headurl.startsWith('http')) {
                 avatar = f.headurl;
-            } else if (snsid && /^[0-9]+$/.test(snsid)) {
-                avatar = `https://graph.facebook.com/${snsid}/picture?type=normal`;
-            } else if (uid && /^[0-9]+$/.test(uid)) {
-                avatar = `https://graph.facebook.com/${uid}/picture?type=normal`;
             } else {
-                avatar = `https://graph.facebook.com/${snsid}/picture?type=square`;
+                const picKey = /^[0-9]+$/.test(snsid) ? snsid : (/^[0-9]+$/.test(uid) ? uid : snsid);
+                try {
+                    const gamePic = picKey ? (uw.GameUser?.getDefaultPic?.(picKey) || uw.GF?.loginModel?.getFacebookPhoto?.(picKey)) : '';
+                    if (typeof gamePic === 'string' && /^https?:\/\//i.test(gamePic)) avatar = gamePic;
+                } catch (e) {}
+                if (!avatar) avatar = getFarmerAvatarSvg(name, lv);
             }
 
             friendsList.push({
@@ -6858,8 +6862,9 @@ if (window.SF && window.SF.modules) {
         visibleDeals.slice(0, 40).forEach(deal => {
             const p = deal.post;
             const match = deal.match || matchPostWithInventory(p, inv);
-            const avatarUrl = _escHtml(p.avatar || `https://graph.facebook.com/${encodeURIComponent(String(p.snsid || ''))}/picture?type=normal`);
+            const avatarUrl = _escHtml(p.avatar || getAccountAvatar(p));
             const safeName = _escHtml(p.name || 'الصديق');
+            const fallbackImgAttr = _escHtml(String(p.name || '').replace(/['"\\<>]/g, ''));
             const isFriend = myFriendIds.has(String(p.snsid || ''));
             const inviteSent = !isFriend && typeof uw.__amIsInviteSent === 'function' && uw.__amIsInviteSent(p.snsid);
             const postKey = registerPartnerPost(p, match, isFriend);
@@ -6879,7 +6884,7 @@ if (window.SF && window.SF.modules) {
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; border-bottom:1px solid #f1f5f9; padding-bottom:8px; flex-wrap:wrap; gap:6px;">
                         <div style="display:flex; align-items:center; gap:10px;">
                             <div style="position:relative; width:40px; height:40px; flex-shrink:0;">
-                                <img src="${avatarUrl}" style="width:40px; height:40px; border-radius:50%; border:2px solid #d97706; object-fit:cover; background:#fef3c7; display:block;" onerror="this.onerror=null;this.src='https://graph.facebook.com/${encodeURIComponent(String(p.snsid || ''))}/picture?type=square';" />
+                                <img src="${avatarUrl}" style="width:40px; height:40px; border-radius:50%; border:2px solid #d97706; object-fit:cover; background:#fef3c7; display:block;" onerror="this.onerror=null;this.src=(window.__amGetFarmerAvatarSvg ? window.__amGetFarmerAvatarSvg('${fallbackImgAttr}', ${Number(p.lv || 100)}) : '');" />
                                 <span style="position:absolute; bottom:-3px; right:-3px; background:#7c2d12; color:#ffffff; border-radius:10px; font-size:9px; padding:1px 4px; font-weight:bold; border:1.5px solid #ffffff; line-height:11px;">${Number(p.lv || 100)}</span>
                             </div>
                             <div>
@@ -11274,12 +11279,13 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
         this._setBusy(true);
         const total = 10 - startLv + 1;
         let done = 0;
+        const defendCmd = uw.HttpConst?.Defend_Farm || 'Activity/DefendFarm';
         for (let lv = startLv; lv <= 10 && !this.stopRequested; lv++) {
-            await uw.NetUtils.request('Activity/DefendFarm.save_data', { action: 'unlockLevel', level: lv });
-            await uw.NetUtils.request('Activity/DefendFarm.save_data', { action: 'gameStart', level: lv });
+            await uw.NetUtils.request(defendCmd, { action: 'unlockLevel', level: lv });
+            await uw.NetUtils.request(defendCmd, { action: 'gameStart', level: lv });
             await this._sleep(500);
-            await uw.NetUtils.request('Activity/DefendFarm.save_data', { action: 'gameOver' });
-            await uw.NetUtils.request('Activity/DefendFarm.save_data', { action: 'loadTaskData' });
+            await uw.NetUtils.request(defendCmd, { action: 'gameOver' });
+            await uw.NetUtils.request(defendCmd, { action: 'loadTaskData' });
             done++;
             this._setProgress(true, done, total, `الدفاع عن المزرعة (مستوى ${lv})`);
             await this._sleep(150);
@@ -12146,11 +12152,11 @@ SF.modules.register(new SF.EventsListModule());
         if (profile?.pic) addUrl(profile.pic);
 
         if (cUid !== '10001' && cUid !== '10002') {
-            const keys = [snsid, cUid, profile?.serverUid, rawUid].filter(Boolean);
-            for (let i = 0; i < keys.length; i++) {
+            const primaryKey = [snsid, cUid, profile?.serverUid, rawUid].find(Boolean);
+            if (primaryKey) {
                 try {
-                    addUrl(uw.GF?.loginModel?.getFacebookPhoto?.(keys[i]));
-                    addUrl(uw.GameUser?.getDefaultPic?.(keys[i]));
+                    const picUrl = uw.GameUser?.getDefaultPic?.(primaryKey) || uw.GF?.loginModel?.getFacebookPhoto?.(primaryKey);
+                    if (picUrl) addUrl(picUrl);
                 } catch (e) {}
             }
         }
@@ -19248,7 +19254,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
                         <input type="checkbox" class="inm-user-chk" data-uid="${n.uid}" ${isSelected ? 'checked' : ''} style="cursor: pointer; accent-color: #e74c3c;">
                     </td>
                     <td style="padding: 6px; text-align: center;">
-                        <img src="${n.pic || 'resource/assets/default_avatar.png'}" onerror="this.src='resource/assets/default_avatar.png'" style="width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); object-fit: cover;">
+                        <img src="${n.pic || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='16' fill='%23334155'/%3E%3Ccircle cx='16' cy='12' r='5' fill='%23cbd5e1'/%3E%3Cpath d='M7 27c1-5 17-5 18 0' fill='%23cbd5e1'/%3E%3C/svg%3E"}" onerror="this.onerror=null;this.src=&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='16' fill='%23334155'/%3E%3Ccircle cx='16' cy='12' r='5' fill='%23cbd5e1'/%3E%3Cpath d='M7 27c1-5 17-5 18 0' fill='%23cbd5e1'/%3E%3C/svg%3E&quot;" style="width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); object-fit: cover;">
                     </td>
                     <td style="padding: 8px; font-weight: bold;">
                         ${n.name}
@@ -19455,7 +19461,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
                         <input type="checkbox" class="inm-suggest-chk" data-uid="${item.uid}" ${isSelected ? 'checked' : ''} style="cursor: pointer; accent-color: #2ecc71;">
                     </td>
                     <td style="padding: 6px; text-align: center;">
-                        <img src="${item.pic || 'resource/assets/default_avatar.png'}" onerror="this.src='resource/assets/default_avatar.png'" style="width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); object-fit: cover;">
+                        <img src="${item.pic || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='16' fill='%23334155'/%3E%3Ccircle cx='16' cy='12' r='5' fill='%23cbd5e1'/%3E%3Cpath d='M7 27c1-5 17-5 18 0' fill='%23cbd5e1'/%3E%3C/svg%3E"}" onerror="this.onerror=null;this.src=&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='16' fill='%23334155'/%3E%3Ccircle cx='16' cy='12' r='5' fill='%23cbd5e1'/%3E%3Cpath d='M7 27c1-5 17-5 18 0' fill='%23cbd5e1'/%3E%3C/svg%3E&quot;" style="width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); object-fit: cover;">
                     </td>
                     <td style="padding: 8px; font-weight: bold; color: #ecf0f1;">
                         ${item.name}
@@ -19838,7 +19844,7 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
                 this.logMsg(`إرسال الدفعة ${i + 1} / ${amount}...`);
                 
                 if (uw.NetUtils && uw.NetUtils.enqueue) {
-                    uw.NetUtils.enqueue("spend_rp", payload);
+                    uw.NetUtils.enqueue(uw.HttpConst?.SPEND_RP || "spend_rp.save_data", payload);
                     if ((i + 1) % 10 === 0 && typeof uw.NetUtils.flush === 'function') {
                         uw.NetUtils.flush();
                     }
@@ -35264,12 +35270,14 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             bus.__sfProT24Bound = true;
             const triggerIfOn = () => {
                 const on = typeof window.SF?.isAutoMailboxEnabled === 'function' ? window.SF.isAutoMailboxEnabled() : true;
+                const gf = this._gf;
                 if (!on || this._mailboxBusy) return;
+                if (!gf?.loginModel?.atMyHom || gf?.loginModel?.isChangeSceneing) return;
+                if (uw.NetUtils?.sendable === false || !uw.NetUtils?.netManager?.batchUrl) return;
                 if (Date.now() - this._lastMailboxAutoTs < 45000) return;
                 this._runMailboxPass({ interactive: false });
             };
 
-            bus.on('dealmsg:cmd:retrieve_data.retrieve', triggerIfOn);
             bus.on('dealmsg:cmd:accept_gift.save_data', triggerIfOn);
             bus.on('dealmsg:cmd:get_neighbors_wish.get_neighbors_wish', triggerIfOn);
             bus.on('dealmsg:cmd:load_farm.load_farm', (payload) => {
@@ -36326,7 +36334,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                         uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
                     }
                 }
-                const overRes = await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
+                const overRes = await uw.NetUtils.request('Activity/HappyElimination', { action: 'gameOver' });
                 if (overRes?.status) hem.score = (hem.score || 0) + (overRes.data?.addScore || 0);
                 done++;
                 prog.update(done, spins);
@@ -36386,7 +36394,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         let treesRaw = [];
         try {
             const selfUid = uw.App?.Platform?.snsID?.() || uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid;
-            const res = await uw.NetUtils.loadAmfUrl('load_farm.save_data', {
+            const res = await uw.NetUtils.loadAmfUrl(uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm', {
                 id: selfUid,
                 sceneid: 4
             });
@@ -37062,7 +37070,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         for (let i = 0; i < machines.length; i++) {
             if (limit > 0 && i >= limit) break;
             const m = machines[i];
-            uw.NetUtils.enqueue(uw.HttpConst?.SAVE_MATERIAL || 'save_material.save_data', {
+            uw.NetUtils.enqueue(uw.HttpConst?.SAVE_MATERIAL || 'save_selected_material.save_data', {
                 id: m.id, x: m.x, y: m.y, flip: m.flipped || 0, material: prodIdx
             });
             changed++;
@@ -37222,10 +37230,11 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                             let placed = false;
                             for (let y = 0; y <= mapXY; y++) {
                                 if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
-                                await uw.NetUtils.request('add_object.save_data', {
+                                await uw.NetUtils.request(uw.HttpConst?.ADD_MAP_OBJECT || 'add_object.save_data', {
                                     unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: toMove
                                 });
-                                await uw.NetUtils.request('move_to_fertilizer_house.save_data', { id: f.id, x, y, flip: 0, flipped: 0 });
+                                uw.NetUtils.enqueue(uw.HttpConst?.MOVE_TO_FERTILIZER_HOUSE || 'move_to_fertilizer_house.save_data', { id: f.id, x, y, flip: 0, flipped: 0 });
+                                await this._flushNet();
                                 gf.loginModel?.useGift?.(f.id, toMove);
                                 placed = true; break;
                             }
@@ -37626,7 +37635,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
             // 3. System Email letters (HttpConst.GAME_EMAIL)
             const sysModel = gf.systemEmailController?.model || gf.systemEmailController?.systemEmailModel;
-            if (sysModel && sysModel.AppData && !prog?.isCancelled?.()) {
+            if (sysModel && sysModel.AppData && gf.systemEmailController?.entranc && !prog?.isCancelled?.()) {
                 try {
                     const hasMailArr = Array.isArray(sysModel.mailArr);
                     const totalMailsArr = Array.isArray(sysModel.totalMails)
@@ -37652,6 +37661,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                         sysModel.callServerForClaim?.();
                         sysClaimed++;
                     }
+                    if (sysClaimed > 0) await this._flushNet();
                 } catch (_) { /* SystemEmailModel not ready yet */ }
             }
 
@@ -57677,12 +57687,49 @@ if (window.SF && window.SF.modules) {
             return lmDone && lcDone;
         };
 
+        // كتم رفض Promise الخاص بمجموعة changeSceneLoadList الفارغة ('ignore this error' في EgretExpandUtils.hackLoadResGroup)
+        const patchResIgnoreError = () => {
+            if (!uw.__sf_unhandled_ignore_bound) {
+                uw.__sf_unhandled_ignore_bound = true;
+                window.addEventListener('unhandledrejection', (ev) => {
+                    const r = ev?.reason;
+                    if (r === 'ignore this error' || r?.error === 'ignore this error') {
+                        ev.preventDefault();
+                    }
+                });
+            }
+            const resObj = uw.RES;
+            if (!resObj) return false;
+            const wrapLoad = (target, key) => {
+                if (!target || typeof target[key] !== 'function' || target[key].__sf_ignoreResErr) return;
+                const origFn = target[key];
+                const wrapped = function() {
+                    const p = origFn.apply(this, arguments);
+                    if (p && typeof p.catch === 'function') {
+                        return p.catch((err) => {
+                            if (err === 'ignore this error' || err?.error === 'ignore this error') return;
+                            return Promise.reject(err);
+                        });
+                    }
+                    return p;
+                };
+                wrapped.__sf_ignoreResErr = true;
+                target[key] = wrapped;
+            };
+            wrapLoad(resObj.Resource?.prototype, 'loadGroup');
+            wrapLoad(resObj, 'loadGroup');
+            return Boolean(resObj.loadGroup?.__sf_ignoreResErr || resObj.Resource?.prototype?.loadGroup?.__sf_ignoreResErr);
+        };
+
         if (typeof window.SF?.whenReady === 'function') {
+            patchResIgnoreError();
+            window.SF.whenReady(patchResIgnoreError, () => {});
             window.SF.whenReady(patchGiftBoxModel, () => {});
             window.SF.whenReady(patchDragonBones, () => {});
             window.SF.whenReady(patchNpcHomeSkyAdventure, () => {});
             window.SF.whenReady(patchFarmSceneChange, () => {});
         } else {
+            patchResIgnoreError();
             patchGiftBoxModel();
             patchDragonBones();
             patchNpcHomeSkyAdventure();
@@ -57708,7 +57755,6 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
-
 
 
 
