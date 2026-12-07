@@ -10,7 +10,6 @@ window.SF = SF;
 _sf_target_win.SF = SF;
 
 
-
 // --- File: src/core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -156,9 +155,6 @@ SF.whenReady = function(checkFn, cb) {
 };
 
 
-
-
-
 // --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -190,9 +186,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
-
-
 
 
 // --- File: src/core/ModuleManager.js ---
@@ -234,9 +227,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
-
-
 
 
 // --- File: src/core/StorageManager.js ---
@@ -311,6 +301,7 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
 
 // --- File: src/network/NetworkInterceptor.js ---
 // --- File: network/NetworkInterceptor.js ---
@@ -621,9 +612,6 @@ SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
 
-
-
-
 // --- File: src/network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -662,9 +650,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
-
-
 
 
 // --- File: src/ui/Styles.js ---
@@ -1292,9 +1277,6 @@ SF.Styles = `
 `;
 
 
-
-
-
 // --- File: src/ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
@@ -1487,7 +1469,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
 
 
 // --- File: src/ui/UIManager.js ---
@@ -2149,10 +2130,6 @@ SF.UIManager = class UIManager {
 };
 
 
-
-
-
-
 // --- File: src/config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2197,7 +2174,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
 
 
 // --- File: src/features/AlbumTrackerModule.js ---
@@ -3500,6 +3476,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 // --- File: src/features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4222,6 +4199,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
+
 
 // --- File: src/features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
@@ -5372,10 +5350,6 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 SF.modules.register(new SF.AutoFarmModule());
 
 
-
-
-
-
 // --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6060,7 +6034,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
 
 
 // --- File: src/features/AutoProAlbumDealsModule.js ---
@@ -8516,8 +8489,6 @@ if (window.SF && window.SF.modules) {
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
 
-
-
 // --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -8942,6 +8913,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
+
 // --- File: src/features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -8963,9 +8935,6 @@ if (window.SF && window.SF.modules) {
         console.error("[SupremeFarm] SkyAdventure Engine Error:", err107);
     }
 })();
-
-
-
 
 
 // --- File: src/features/BattlePassModule.js ---
@@ -9240,7 +9209,6 @@ SF.BattlePassModule = class BattlePassModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.BattlePassModule());
 }
-
 
 
 // --- File: src/features/CropinatorModule.js ---
@@ -9672,7 +9640,6 @@ if (window.SF && window.SF.modules) {
 }
 
 
-
 // --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -9797,9 +9764,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
-
-
 
 
 // --- File: src/features/DhikrNotificationsModule.js ---
@@ -10069,6 +10033,7 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
 
 // --- File: src/features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
@@ -11379,6 +11344,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // --- File: src/features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -16368,6 +16334,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
 // --- File: src/features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
@@ -16758,6 +16725,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
 
 // --- File: src/features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
@@ -18584,6 +18552,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
 // --- File: src/features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -19358,6 +19327,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
 // --- File: src/features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
@@ -19652,7 +19622,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
 
 
 // --- File: src/features/LevelUpToolsModule.js ---
@@ -20832,6 +20801,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
+
 // --- File: src/features/LuckyWheelAutoModule.js ---
 // --- File: features/LuckyWheelAutoModule.js ---
 window.SF = window.SF || {};
@@ -21454,6 +21424,7 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.LuckyWheelAutoModule());
+
 
 // --- File: src/features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
@@ -22456,7 +22427,6 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 SF.modules.register(new SF.MachineBuilderModule());
 
 
-
 // --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -23187,6 +23157,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
+
 // --- File: src/features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
@@ -23719,7 +23690,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
-
 
 
 // --- File: src/features/MiningAssistantModule.js ---
@@ -25246,6 +25216,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+
 // --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -25653,7 +25624,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
 
 
 // --- File: src/features/NpcOrdersAutoModule.js ---
@@ -26676,6 +26646,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.NpcOrdersAutoModule());
+
 
 // --- File: src/features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
@@ -32709,6 +32680,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
+
 // --- File: src/features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
@@ -35810,6 +35782,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
+
 
 // --- File: src/features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
@@ -41828,6 +41801,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
+
 // --- File: src/features/QuestRequestsBreakdownModule.js ---
 // --- File: features/QuestRequestsBreakdownModule.js ---
 window.SF = window.SF || {};
@@ -41874,6 +41848,23 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             soilfairy: { all: false, hidden: new Set(), slots: new Set() },
             decoratearea: { all: false, hidden: new Set(), slots: new Set() },
             decoratemascot: { all: false, hidden: new Set(), slots: new Set() }
+        };
+
+        // Isolated Quick Search state & DOM references (never shared with other modules)
+        this._winListenersBound = false;
+        this._qsearchDomBound = false;
+        this._qsearchBackdrop = null;
+        this._qsearchBody = null;
+        this._questSearchState = {
+            isOpen: false,
+            itemId: 0,
+            itemName: '',
+            sourceType: '',
+            targetFarm: null,
+            actionKind: '',
+            parentItemId: 0,
+            actions: [],
+            token: 0
         };
 
         // DOM references
@@ -41956,7 +41947,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             #sf-quest-drawer-backdrop {
                 position: fixed !important;
                 inset: 0 !important;
-                z-index: 2147483647 !important;
+                z-index: 2147483646 !important;
                 background: transparent !important;
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
@@ -42568,13 +42559,24 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 background: var(--sf-tone-btn-hover) !important;
             }
             #sf-quest-drawer .sf-qd-card.is-ready {
-                border-color: rgba(34, 197, 94, 0.55) !important;
+                background: linear-gradient(145deg, #064030 0%, #07261e 100%) !important;
+                border: 1.5px solid #10b981 !important;
+                border-inline-start: 4px solid #34d399 !important;
             }
             #sf-quest-drawer .sf-qd-card.is-preparing {
-                border-color: rgba(56, 189, 248, 0.72) !important;
+                background: linear-gradient(145deg, #08334e 0%, #0a1f36 100%) !important;
+                border: 1.5px solid #0ea5e9 !important;
+                border-inline-start: 4px solid #38bdf8 !important;
             }
             #sf-quest-drawer .sf-qd-card.is-missing {
-                border-color: rgba(249, 115, 22, 0.65) !important;
+                background: linear-gradient(145deg, #471419 0%, #2b150c 100%) !important;
+                border: 1.5px solid #f97316 !important;
+                border-inline-start: 4px solid #ef4444 !important;
+            }
+            #sf-quest-drawer .sf-qd-card.is-idle {
+                background: #0f172a !important;
+                border: 1px solid rgba(148, 163, 184, 0.34) !important;
+                border-inline-start: 4px solid rgba(148, 163, 184, 0.45) !important;
             }
             #sf-quest-drawer .sf-qd-card-meta {
                 display: flex !important;
@@ -42587,31 +42589,34 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 display: inline-flex !important;
                 align-items: center !important;
                 gap: 3px !important;
-                padding: 1px 7px !important;
-                border-radius: 999px !important;
+                padding: 2px 8px !important;
+                border-radius: 8px !important;
                 font-size: 10.5px !important;
                 line-height: 1.35 !important;
                 font-weight: 800 !important;
-                white-space: nowrap !important;
+                max-width: 100% !important;
+                white-space: normal !important;
+                word-break: break-word !important;
+                text-align: start !important;
             }
             #sf-quest-drawer .sf-qd-status-badge.is-ready {
-                background: rgba(22, 163, 74, 0.25) !important;
-                color: #86efac !important;
-                border: 1px solid rgba(34, 197, 94, 0.62) !important;
+                background: rgba(16, 185, 129, 0.28) !important;
+                color: #a7f3d0 !important;
+                border: 1.5px solid #34d399 !important;
             }
             #sf-quest-drawer .sf-qd-status-badge.is-preparing {
-                background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(6, 182, 212, 0.28)) !important;
-                color: #7dd3fc !important;
-                border: 1.5px solid rgba(56, 189, 248, 0.85) !important;
+                background: rgba(14, 165, 233, 0.28) !important;
+                color: #bae6fd !important;
+                border: 1.5px solid #38bdf8 !important;
             }
             #sf-quest-drawer .sf-qd-status-badge.is-missing {
-                background: rgba(234, 88, 12, 0.28) !important;
-                color: #fdba74 !important;
-                border: 1px solid rgba(249, 115, 22, 0.78) !important;
+                background: rgba(220, 38, 38, 0.3) !important;
+                color: #fecaca !important;
+                border: 1.5px solid #fb923c !important;
                 cursor: pointer !important;
             }
             #sf-quest-drawer .sf-qd-status-badge.is-idle {
-                background: rgba(51, 65, 85, 0.5) !important;
+                background: rgba(51, 65, 85, 0.55) !important;
                 color: #cbd5e1 !important;
                 border: 1px solid rgba(148, 163, 184, 0.35) !important;
             }
@@ -42988,6 +42993,176 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     grid-template-columns: minmax(0, 1fr) !important;
                 }
             }
+
+            /* Isolated Quest Quick Search Modal (Zero backdrop-filter, GPU-lightweight) */
+            #sf-quest-qsearch-backdrop {
+                position: fixed !important;
+                inset: 0 !important;
+                z-index: 2147483647 !important;
+                background: rgba(2, 6, 23, 0.72) !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+                display: none;
+                align-items: center !important;
+                justify-content: center !important;
+                padding: 14px !important;
+                direction: rtl !important;
+                font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif !important;
+                color: #f1f5f9 !important;
+                box-sizing: border-box !important;
+            }
+            #sf-quest-qsearch-backdrop * {
+                box-sizing: border-box !important;
+            }
+            #sf-quest-qsearch-modal {
+                width: min(520px, 94vw) !important;
+                max-height: 78vh !important;
+                background: #0f172a !important;
+                border: 1.5px solid #38bdf8 !important;
+                border-radius: 13px !important;
+                box-shadow: none !important;
+                display: flex !important;
+                flex-direction: column !important;
+                overflow: hidden !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-head {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 8px !important;
+                padding: 10px 14px !important;
+                background: linear-gradient(135deg, #0c4a6e 0%, #0f172a 100%) !important;
+                border-bottom: 1px solid rgba(56, 189, 248, 0.35) !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-title {
+                font-size: 13.5px !important;
+                font-weight: 800 !important;
+                color: #e0f2fe !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-close {
+                background: rgba(239, 68, 68, 0.24) !important;
+                color: #fecaca !important;
+                border: 1px solid rgba(248, 113, 113, 0.5) !important;
+                border-radius: 7px !important;
+                width: 28px !important;
+                height: 28px !important;
+                font-size: 14px !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-close:hover {
+                background: #dc2626 !important;
+                color: #ffffff !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-body {
+                padding: 12px 14px !important;
+                overflow-y: auto !important;
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 10px !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-hero {
+                display: flex !important;
+                align-items: center !important;
+                gap: 10px !important;
+                padding-bottom: 9px !important;
+                border-bottom: 1px solid rgba(148, 163, 184, 0.22) !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-icon {
+                width: 44px !important;
+                height: 44px !important;
+                min-width: 44px !important;
+                border-radius: 9px !important;
+                background: #1e293b !important;
+                border: 1px solid #38bdf8 !important;
+                object-fit: contain !important;
+                padding: 2px !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-name {
+                font-size: 14px !important;
+                font-weight: 800 !important;
+                color: #f8fafc !important;
+                line-height: 1.3 !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-tags {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                align-items: center !important;
+                gap: 5px !important;
+                margin-top: 4px !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-tag {
+                display: inline-flex !important;
+                align-items: center !important;
+                padding: 2px 7px !important;
+                border-radius: 999px !important;
+                font-size: 10.5px !important;
+                font-weight: 800 !important;
+                background: rgba(30, 41, 59, 0.9) !important;
+                border: 1px solid rgba(148, 163, 184, 0.4) !important;
+                color: #cbd5e1 !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-tag.ok {
+                background: rgba(16, 185, 129, 0.22) !important;
+                border-color: #34d399 !important;
+                color: #a7f3d0 !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-tag.err {
+                background: rgba(220, 38, 38, 0.24) !important;
+                border-color: #f87171 !important;
+                color: #fecaca !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-tag.info {
+                background: rgba(14, 165, 233, 0.22) !important;
+                border-color: #38bdf8 !important;
+                color: #bae6fd !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-list {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 6px !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-row {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 8px !important;
+                padding: 7px 10px !important;
+                border-radius: 8px !important;
+                background: #1e293b !important;
+                border: 1px solid rgba(148, 163, 184, 0.26) !important;
+                font-size: 11.5px !important;
+                color: #e2e8f0 !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-row.is-active {
+                border-color: rgba(56, 189, 248, 0.55) !important;
+                background: #13253b !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-btn {
+                flex: 0 0 auto !important;
+                padding: 4px 10px !important;
+                border-radius: 7px !important;
+                border: 1px solid rgba(125, 211, 252, 0.7) !important;
+                background: #0284c7 !important;
+                color: #ffffff !important;
+                font-size: 11px !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+                white-space: nowrap !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-btn:hover {
+                background: #0369a1 !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-btn.is-jump {
+                background: #0d9488 !important;
+                border-color: rgba(94, 234, 212, 0.7) !important;
+            }
+            #sf-quest-qsearch-modal .sf-qqs-btn.is-jump:hover {
+                background: #0f766e !important;
+            }
         `;
         (document.head || document.documentElement).appendChild(style);
     }
@@ -43009,18 +43184,27 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             try { window.addEventListener('load', tryBind, { once: true }); } catch (e) {}
         }
 
-        try {
-            window.addEventListener('resize', () => {
-                if (this._currentView && this._ctxBtn && this._ctxBtn.style.display !== 'none') {
-                    this._positionCtxButton(this._currentView);
-                }
-            });
-            window.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && this._drawerOpen) {
-                    this.closeDrawer();
-                }
-            });
-        } catch (e) {}
+        if (!this._winListenersBound) {
+            this._winListenersBound = true;
+            try {
+                window.addEventListener('resize', () => {
+                    if (this._currentView && this._ctxBtn && this._ctxBtn.style.display !== 'none') {
+                        this._positionCtxButton(this._currentView);
+                    }
+                });
+                window.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        if (this._questSearchState?.isOpen) {
+                            this._closeQuickSearchModal();
+                            return;
+                        }
+                        if (this._drawerOpen) {
+                            this.closeDrawer();
+                        }
+                    }
+                });
+            } catch (e) {}
+        }
 
         const uw = this._uw();
         const bus = uw.SF?.bus || window.SF?.bus;
@@ -45591,120 +45775,615 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._hideCtxButton();
     }
 
-    _handleSmartAlertLocate(targetId, targetName = '', actionKind = '', parentItemId = 0) {
+    // =========================================================================
+    // Isolated Quest Quick Search & Navigation (Zero Shared Search State)
+    // =========================================================================
+
+    _suspendOtherSearchPopups() {
+        if (this._questSearchState?.isOpen) {
+            this._closeQuickSearchModal();
+        }
         const uw = this._uw();
         const gf = this._gf();
-        const tid = Number(targetId) || Number(parentItemId) || 0;
-        if (!tid) return;
+        try {
+            const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+            if (finder && finder._modalBackdrop && finder._modalBackdrop.style.display !== 'none' && typeof finder.closeFinder === 'function') {
+                finder.closeFinder();
+            }
+        } catch (e) {}
+        try { gf?.infoController?.onCLoseFrom?.(); } catch (e) {}
+        try { gf?.infoController?.onClose?.(); } catch (e) {}
+    }
 
-        const cfg = uw.Config?.Store_GetItemData?.(tid) || null;
-        const label = targetName || cfg?.name || this._getItemName(tid, `#${tid}`);
+    _resolveTargetFarmMeta(placement, fallbackKind = 'unknown', fallbackLabel = '') {
+        const uw = this._uw();
+        const gf = this._gf();
+        const curScene = Number(gf?.loginModel?.AppData?.scene_select ?? -1);
+        if (!placement) {
+            return { kind: fallbackKind, sceneId: curScene, label: fallbackLabel || 'غير محدد' };
+        }
+        const tier = String(placement.tier || fallbackKind || 'unknown');
+        const sceneId = Number(placement.sceneId ?? curScene);
+        let label = fallbackLabel;
+        if (!label) {
+            if (tier === 'current_map' || tier === 'current_house' || tier === 'current_construction') {
+                label = 'المزرعة الحالية';
+            } else if (tier === 'treehouse') {
+                label = 'مستودع الأشجار';
+            } else if (tier === 'giftbox') {
+                label = 'صندوق الهدايا';
+            } else if (tier === 'warehouse') {
+                label = 'المستودع';
+            } else if (tier === 'other_map' || tier === 'other_house' || tier === 'other_construction') {
+                const ranchName = Number.isFinite(sceneId) && sceneId >= 0 ? (uw.Config?.getRanchName?.(sceneId) || '') : '';
+                label = ranchName ? `مزرعة: ${ranchName}` : 'مزرعة أخرى';
+            } else {
+                const ranchName = Number.isFinite(sceneId) && sceneId >= 0 ? (uw.Config?.getRanchName?.(sceneId) || '') : '';
+                label = ranchName || 'المزرعة الحالية';
+            }
+        }
+        return { kind: tier, sceneId, label };
+    }
+
+    _buildQuestSearchParams(rawItemId, rawName = '', itemData = null, opts = null) {
+        const uw = this._uw();
+        const idNum = Number(rawItemId) || 0;
+        const cfg = itemData || (idNum > 0 ? uw.Config?.Store_GetItemData?.(idNum) : null);
         const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
-        const smartPrep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+        const cat = (finder && typeof finder.classifyItem === 'function')
+            ? finder.classifyItem(idNum, cfg)
+            : { key: String(cfg?.type || 'other').toLowerCase(), label: 'عنصر' };
 
-        // 1. If it's a raw/intermediate item that can be crafted/planted/scheduled right now in 1 click
-        if (actionKind === 'prep_now' && smartPrep && typeof smartPrep.prepareOrder === 'function') {
+        let targetFarm = opts?.targetFarm || null;
+        if (!targetFarm && idNum > 0 && finder && typeof finder._getBestPlacement === 'function') {
             try {
-                const plan = smartPrep.buildPlan?.([{ id: tid, qty: 1 }]);
-                if (plan && (!plan.missing || plan.missing.length === 0) && Array.isArray(plan.steps) && plan.steps.length > 0) {
-                    const res = smartPrep.prepareOrder([{ id: tid, qty: 1 }]);
-                    const work = [].concat(res?.craftedNow || [], res?.scheduled || [], res?.planted || [], res?.fedHouses || []);
-                    if (work.length > 0) {
-                        try { uw.TipView?.showMsg?.(`⚡ بدأ تحضير: ${work[0]}`, uw.TipColorType?.Green); } catch (e) {}
-                        this._scheduleActiveRefresh();
-                        return;
+                const pl = finder._getBestPlacement(idNum, true);
+                if (pl) {
+                    targetFarm = this._resolveTargetFarmMeta(pl);
+                } else if (typeof finder.resolveProducersForItem === 'function') {
+                    const res = finder.resolveProducersForItem(idNum, cfg);
+                    const top = res?.producers?.[0];
+                    if (top?.bestPlacement) {
+                        targetFarm = this._resolveTargetFarmMeta(top.bestPlacement);
+                    } else if (top?.isCraftBuilding && res?.isCraftable) {
+                        targetFarm = this._resolveTargetFarmMeta(null, 'craft', top.name || 'مبنى التصنيع');
+                    } else if (top?.inShop || uw.GameUtils?.isShopSaleItem?.(idNum)) {
+                        targetFarm = this._resolveTargetFarmMeta(null, 'shop', 'المتجر');
                     }
                 }
             } catch (e) {}
         }
-
-        // 2. If it's a craft shop that is simply busy/openable (e.g. BeautyShop/WorkShop/Kitchen/etc.)
-        if (actionKind === 'open_craft' && uw.CraftUtils?.craftHandler && Number(parentItemId || tid) > 0) {
-            this.closeModal();
-            this._closeNativeQuestDialogs();
-            try {
-                uw.CraftUtils.craftHandler(Number(parentItemId || tid));
-                return;
-            } catch (e) {}
+        if (!targetFarm) {
+            targetFarm = this._resolveTargetFarmMeta(null, 'unknown', 'المزرعة / المتجر');
         }
 
-        // 3. Close quest modals & resolve exact Farm Camera / Warehouse / GiftBox / Shop / Craft source
-        this.closeModal();
-        this._closeNativeQuestDialogs();
+        return {
+            itemId: idNum,
+            itemName: rawName || cfg?.name || (idNum > 0 ? this._getItemName(idNum, `#${idNum}`) : ''),
+            itemData: cfg,
+            sourceType: String(opts?.sourceType || cat?.key || 'other'),
+            sourceTypeLabel: String(opts?.sourceTypeLabel || cat?.label || 'عنصر'),
+            targetFarm,
+            actionKind: String(opts?.actionKind || 'locate'),
+            parentItemId: Number(opts?.parentItemId || 0)
+        };
+    }
+
+    _navigateQuestPlacement(pl, displayLabel = '') {
+        if (!pl) return false;
+        const uw = this._uw();
+        const gf = this._gf();
+        const appData = gf?.loginModel?.AppData;
 
         try {
-            if (cfg?.map_object && finder) {
-                const pl = typeof finder._getBestPlacement === 'function' ? finder._getBestPlacement(tid, true) : null;
-                if (pl) {
-                    if (pl.tier === 'other_map' && pl.navParam && uw.App?.ControllerManager && uw.ControllerConst?.Task !== undefined && uw.TaskConst?.GO_TO_FIND !== undefined) {
-                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.Task, uw.TaskConst.GO_TO_FIND, pl.navParam);
-                        return;
+            if (pl.tier === 'other_map' && pl.navParam && uw.App?.ControllerManager && uw.ControllerConst?.Task !== undefined && uw.TaskConst?.GO_TO_FIND !== undefined) {
+                uw.App.ControllerManager.applyFunc(uw.ControllerConst.Task, uw.TaskConst.GO_TO_FIND, pl.navParam);
+                if (displayLabel) try { uw.TipView?.showMsg?.(`📍 انتقال إلى: ${displayLabel}`, uw.TipColorType?.Green); } catch (e) {}
+                return true;
+            }
+            if (pl.tier === 'current_map' && pl.mo) {
+                const mo = pl.mo;
+                try { gf?.gameController?.gameUIView?.closeAll?.(); } catch (e) {}
+                try {
+                    const treeCls = uw.Tree;
+                    if (mo.greenhouse && (!treeCls || mo instanceof treeCls)) {
+                        mo.greenhouse.showGreenhouseGrid?.();
+                        mo.setHide?.(false);
+                    } else {
+                        gf?.gameController?.hideGreenhouseGrid?.();
                     }
-                    if (typeof finder._navigateToPlacement === 'function' && finder._navigateToPlacement(pl, label)) {
-                        return;
-                    }
+                } catch (e) {}
+                const gv = gf?.gameController?.gameView || uw.App?.ViewManager?.getView?.(uw.ViewConst?.Game);
+                if (gv && gv.content && typeof gv.cameraMoveToMapObject3 === 'function') {
+                    gv.cameraMoveToMapObject3(mo);
+                    if (displayLabel) try { uw.TipView?.showMsg?.(`📍 تم التوجيه إلى: ${displayLabel}`, uw.TipColorType?.Green); } catch (e) {}
+                    return true;
+                }
+                if (uw.App?.ControllerManager && uw.ControllerConst?.Game !== undefined && uw.GameConst?.FIND_MAPOBJECT_BY_SEARCH !== undefined) {
+                    uw.App.ControllerManager.applyFunc(uw.ControllerConst.Game, uw.GameConst.FIND_MAPOBJECT_BY_SEARCH, mo);
+                    if (displayLabel) try { uw.TipView?.showMsg?.(`📍 تم التوجيه إلى: ${displayLabel}`, uw.TipColorType?.Green); } catch (e) {}
+                    return true;
+                }
+            }
+            if (pl.czMo) {
+                try { gf?.gameController?.gameUIView?.closeAll?.(); } catch (e) {}
+                if (uw.App?.ControllerManager && uw.ControllerConst?.Game !== undefined && uw.GameConst?.FIND_MAPOBJECT_BY_SEARCH !== undefined) {
+                    uw.App.ControllerManager.applyFunc(uw.ControllerConst.Game, uw.GameConst.FIND_MAPOBJECT_BY_SEARCH, pl.czMo);
+                    if (displayLabel) try { uw.TipView?.showMsg?.(`📍 انتقال إلى المنطقة التجارية: ${displayLabel}`, uw.TipColorType?.Green); } catch (e) {}
+                    return true;
+                }
+                if (typeof gf?.gameController?.onFindMapobjectBySearch === 'function') {
+                    gf.gameController.onFindMapobjectBySearch(pl.czMo);
+                    if (displayLabel) try { uw.TipView?.showMsg?.(`📍 انتقال إلى المنطقة التجارية: ${displayLabel}`, uw.TipColorType?.Green); } catch (e) {}
+                    return true;
+                }
+            }
+            if (pl.tier === 'treehouse') {
+                const treeHouseMo = uw.GameGridData?.getMOInAllScene?.(uw.SpecialMoId?.TreeStoreHouse || 200988);
+                if (treeHouseMo && uw.ControllerConst?.StoreHouse !== undefined && uw.StoreHouseConst?.Open !== undefined) {
+                    uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.StoreHouse, uw.StoreHouseConst.Open, treeHouseMo, appData?.treehouse_scene, displayLabel || undefined);
+                    return true;
+                }
+            }
+            if (pl.tier === 'giftbox') {
+                if (uw.ControllerConst?.GiftBox !== undefined && uw.GiftBoxConst?.OPEN !== undefined) {
+                    uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.GiftBox, uw.GiftBoxConst.OPEN, { id: pl.id });
+                    return true;
+                }
+            }
+            const first = pl.navParam;
+            if (first) {
+                if (first.hasOwnProperty?.('houseData') || first.houseData) {
+                    uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Task, uw.TaskConst.GO_WHERE, first);
+                    if (displayLabel) try { uw.TipView?.showMsg?.(`📍 انتقال إلى: ${displayLabel}`, uw.TipColorType?.Green); } catch (e) {}
+                    return true;
+                }
+                if (first.data) {
+                    uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Game, uw.GameConst.JUMP_TO_MAPOBJECT, {
+                        id: first.data.id || pl.id,
+                        grid_x: first.data.x,
+                        grid_y: first.data.y
+                    });
+                    if (displayLabel) try { uw.TipView?.showMsg?.(`📍 تم التوجيه إلى: ${displayLabel}`, uw.TipColorType?.Green); } catch (e) {}
+                    return true;
                 }
             }
         } catch (e) {}
-
-        // 4. Unified locateItemSource (focuses farm camera, opens warehouse/giftbox, opens craft window, or opens Shop/InfoFrom)
-        this._locateOrCraftItem(tid, label, cfg);
+        return false;
     }
 
-    _locateOrCraftItem(itemId, itemName, itemData) {
-        if (this._inLocateItem) return;
+    _navigateQuestEntity(targetId, displayLabel = '') {
+        const uw = this._uw();
+        const idNum = Number(targetId) || 0;
+        if (!idNum) return false;
+        const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+        if (finder && typeof finder._getBestPlacement === 'function') {
+            const best = finder._getBestPlacement(idNum, true);
+            if (best && this._navigateQuestPlacement(best, displayLabel)) {
+                return true;
+            }
+        }
+        try {
+            let objInfo = uw.NewObjectInfoManager?.getAllObjectInfo?.(idNum, true);
+            if (objInfo && !objInfo.current?.length && !objInfo.others?.length && !objInfo.giftId && typeof uw.NewObjectInfoManager?.getAllObjectInfoWithSame === 'function') {
+                objInfo = uw.NewObjectInfoManager.getAllObjectInfoWithSame(idNum);
+            }
+            if (objInfo && ((objInfo.current && objInfo.current.length > 0) || (objInfo.others && objInfo.others.length > 0))) {
+                const first = objInfo.current?.[0] || uw.NewTaskInfoManager?.getFirstData?.(objInfo) || objInfo.others?.[0];
+                if (first) {
+                    if (first.hasOwnProperty?.('houseData') || first.houseData) {
+                        uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Task, uw.TaskConst.GO_WHERE, first);
+                        return true;
+                    }
+                    if (first.data) {
+                        uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Game, uw.GameConst.JUMP_TO_MAPOBJECT, {
+                            id: first.data.id || idNum,
+                            grid_x: first.data.x,
+                            grid_y: first.data.y
+                        });
+                        return true;
+                    }
+                }
+            }
+            if (objInfo?.giftId > 0 && uw.ControllerConst?.GiftBox !== undefined && uw.GiftBoxConst?.OPEN !== undefined) {
+                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.GiftBox, uw.GiftBoxConst.OPEN, { id: objInfo.giftId });
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    _ensureQuickSearchDom() {
+        if (this._qsearchBackdrop && this._qsearchBackdrop.isConnected) return;
+        const bd = document.createElement('div');
+        bd.id = 'sf-quest-qsearch-backdrop';
+        bd.innerHTML = `
+            <div id="sf-quest-qsearch-modal" role="dialog" aria-modal="true">
+                <div class="sf-qqs-head">
+                    <div class="sf-qqs-title">🔍 بحث المهمة السريع</div>
+                    <button type="button" class="sf-qqs-close" id="sf-qqs-close" title="إغلاق">✕</button>
+                </div>
+                <div class="sf-qqs-body" id="sf-qqs-body"></div>
+            </div>
+        `;
+        if (!this._qsearchDomBound) {
+            this._qsearchDomBound = true;
+            bd.addEventListener('click', (e) => {
+                if (e.target === bd || e.target.closest('#sf-qqs-close')) {
+                    e.stopPropagation();
+                    this._closeQuickSearchModal();
+                    return;
+                }
+                const actBtn = e.target.closest('[data-qqs-act]');
+                if (actBtn) {
+                    e.stopPropagation();
+                    const idx = Number(actBtn.dataset.qqsAct);
+                    const act = this._questSearchState?.actions?.[idx];
+                    if (act) this._executeIsolatedSearchAction(act);
+                }
+            });
+        }
+        document.body.appendChild(bd);
+        this._qsearchBackdrop = bd;
+        this._qsearchBody = bd.querySelector('#sf-qqs-body');
+    }
+
+    _closeQuickSearchModal() {
+        if (this._questSearchState) {
+            this._questSearchState.isOpen = false;
+            this._questSearchState.actions = [];
+        }
+        if (this._qsearchBackdrop) {
+            this._qsearchBackdrop.style.display = 'none';
+        }
+    }
+
+    _executeIsolatedSearchAction(act) {
+        if (!act || !act.kind) return;
+        const uw = this._uw();
+        const gf = this._gf();
+        this._closeQuickSearchModal();
+        this.closeModal();
+        if (this._currentView || (this._activeViews && this._activeViews.length > 0)) {
+            this._closeNativeQuestDialogs();
+        }
+        try {
+            if (act.kind === 'entity' || act.kind === 'locate') {
+                if (!this._navigateQuestEntity(act.itemId, act.name || '')) {
+                    if (typeof gf?.infoController?.onShowFrom === 'function') {
+                        gf.infoController.onShowFrom(Number(act.itemId));
+                    }
+                }
+                return;
+            }
+            if (act.kind === 'craft') {
+                uw.CraftUtils?.craftHandler?.(Number(act.itemId));
+                return;
+            }
+            if (act.kind === 'shop') {
+                if (uw.App?.ControllerManager && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
+                    uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: Number(act.itemId) });
+                }
+                return;
+            }
+            if (act.kind === 'ship_order') {
+                if (uw.App?.ControllerManager && uw.ControllerConst?.ShipOrder !== undefined && uw.ShipOrderConst?.OPEN_SHOP !== undefined) {
+                    uw.App.ControllerManager.applyFunc(uw.ControllerConst.ShipOrder, uw.ShipOrderConst.OPEN_SHOP, { id: Number(act.itemId) });
+                }
+                return;
+            }
+            const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+            if (finder && typeof finder._executeSourceAction === 'function') {
+                finder._executeSourceAction(act);
+            }
+        } catch (e) {}
+    }
+
+    _openQuestQuickSearchModal(searchParams) {
+        if (!searchParams || !searchParams.itemId) return;
+        this._ensureQuickSearchDom();
+        const uw = this._uw();
+        const Config = uw.Config;
+        const idNum = Number(searchParams.itemId);
+        const cfg = searchParams.itemData || Config?.Store_GetItemData?.(idNum) || null;
+        const name = searchParams.itemName || Config?.Store_GetName?.(idNum) || cfg?.name || `#${idNum}`;
+        const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+
+        this._questSearchState.isOpen = true;
+        this._questSearchState.itemId = idNum;
+        this._questSearchState.itemName = name;
+        this._questSearchState.sourceType = searchParams.sourceType || '';
+        this._questSearchState.targetFarm = searchParams.targetFarm || null;
+        this._questSearchState.actionKind = searchParams.actionKind || '';
+        this._questSearchState.parentItemId = Number(searchParams.parentItemId || 0);
+        this._questSearchState.token = (this._questSearchState.token || 0) + 1;
+
+        const own = finder?.getOwnershipInfo?.(idNum) || null;
+        const resolved = finder?.resolveProducersForItem?.(idNum, cfg) || null;
+        const recipe = finder?._getCraftingRecipeInfo?.(idNum) || null;
+        const sources = finder?.getSourcesForItem?.(idNum) || [];
+
+        const actions = [];
+        const rowsHtml = [];
+
+        if (own?.isOwned) {
+            const idx = actions.push({ kind: 'entity', itemId: idNum, name, item: cfg, targetFarm: searchParams.targetFarm }) - 1;
+            const desc = own.breakdown?.length ? own.breakdown.join(' | ') : 'مملوك في الحساب';
+            rowsHtml.push(`
+                <div class="sf-qqs-row is-active">
+                    <span>📍 <b>موجود لديك:</b> ${this._esc(desc)}</span>
+                    <button type="button" class="sf-qqs-btn is-jump" data-qqs-act="${idx}">📍 انتقل للعنصر</button>
+                </div>
+            `);
+        }
+
+        if (resolved?.isProduct && Array.isArray(resolved.producers) && resolved.producers.length > 0) {
+            for (const p of resolved.producers.slice(0, 4)) {
+                const pOwn = p.own || finder?.getOwnershipInfo?.(p.id);
+                const pIcon = p.cat?.key === 'tree' ? '🌳' : (p.cat?.key === 'seed' ? '🌾' : (p.cat?.key === 'animal' ? '🐾' : '🏭'));
+                let btnHtml = '';
+                if (pOwn?.isOwned) {
+                    const idx = actions.push({ kind: 'locate', itemId: p.id, name: p.name, item: p.cfg }) - 1;
+                    btnHtml = `<button type="button" class="sf-qqs-btn is-jump" data-qqs-act="${idx}">📍 انتقل للمصدر</button>`;
+                } else if (uw.GameUtils?.isShopSaleItem?.(p.id)) {
+                    const idx = actions.push({ kind: 'shop', itemId: p.id }) - 1;
+                    btnHtml = `<button type="button" class="sf-qqs-btn" data-qqs-act="${idx}">🛒 افتح المتجر</button>`;
+                } else if (p.inVoucherShop) {
+                    const idx = actions.push({ kind: 'ship_order', itemId: p.id }) - 1;
+                    btnHtml = `<button type="button" class="sf-qqs-btn" data-qqs-act="${idx}">🎟️ متجر القسائم</button>`;
+                }
+                const ownTxt = pOwn && finder?.formatOwnershipBadgeText ? finder.formatOwnershipBadgeText(pOwn) : (pOwn?.isOwned ? 'مملوك' : 'غير مملوك');
+                rowsHtml.push(`
+                    <div class="sf-qqs-row ${pOwn?.isOwned ? 'is-active' : ''}">
+                        <span>${pIcon} ${this._esc(p.name)} <small style="color:#94a3b8;">(${this._esc(ownTxt)})</small></span>
+                        ${btnHtml}
+                    </div>
+                `);
+            }
+        }
+
+        if (recipe && Array.isArray(recipe.materials) && recipe.materials.length > 0) {
+            const matsText = recipe.materials.slice(0, 4).map(m => {
+                const have = finder?.getOwnedCount ? finder.getOwnedCount(m.id) : this._getItemStock(m.id);
+                return `<span style="color:${have >= m.qty ? '#86efac' : '#fca5a5'};">${this._esc(m.name)} (${have}/${m.qty})</span>`;
+            }).join(' + ');
+            const craftBtn = uw.CraftUtils?.craftHandler
+                ? `<button type="button" class="sf-qqs-btn is-jump" data-qqs-act="${actions.push({ kind: 'craft', itemId: idNum }) - 1}">🏭 افتح التصنيع</button>`
+                : '';
+            rowsHtml.push(`
+                <div class="sf-qqs-row is-active">
+                    <div style="min-width:0;">
+                        <div>🏭 التصنيع في: <b>${this._esc(recipe.building)}</b></div>
+                        <div style="font-size:10.5px;margin-top:2px;">${matsText}</div>
+                    </div>
+                    ${craftBtn}
+                </div>
+            `);
+        }
+
+        if (uw.GameUtils?.isShopSaleItem?.(idNum) && !own?.isOwned) {
+            const idx = actions.push({ kind: 'shop', itemId: idNum }) - 1;
+            rowsHtml.push(`
+                <div class="sf-qqs-row is-active">
+                    <span>🛒 متاح للشراء المباشر من المتجر</span>
+                    <button type="button" class="sf-qqs-btn" data-qqs-act="${idx}">🛒 افتح المتجر</button>
+                </div>
+            `);
+        }
+
+        const activeSources = sources.filter(s => s && s.active);
+        const archivedSources = sources.filter(s => s && !s.active);
+        const displaySources = activeSources.length > 0
+            ? [...activeSources.slice(0, 6), ...archivedSources.slice(0, 2)]
+            : archivedSources.slice(0, 4);
+
+        for (const src of displaySources) {
+            const btnMeta = (src.active && finder?._getSourceActionButtonMeta) ? finder._getSourceActionButtonMeta(src.action) : null;
+            const btnHtml = btnMeta
+                ? `<button type="button" class="sf-qqs-btn ${btnMeta.cls === 'is-jump' ? 'is-jump' : ''}" data-qqs-act="${actions.push(src.action) - 1}">${this._esc(btnMeta.label)}</button>`
+                : '';
+            rowsHtml.push(`
+                <div class="sf-qqs-row ${src.active ? 'is-active' : ''}">
+                    <div style="min-width:0;">
+                        <div>${src.active ? '🟢' : '🟠'} ${this._esc(src.title)}</div>
+                        ${src.cost ? `<div style="font-size:10.5px;color:#fde68a;">${this._esc(src.cost)}</div>` : ''}
+                    </div>
+                    ${btnHtml}
+                </div>
+            `);
+        }
+
+        if (rowsHtml.length === 0) {
+            rowsHtml.push(`<div class="sf-qqs-row"><span>غير متاح حالياً في المصادر النشطة بالمزرعة أو المتاجر.</span><span>#${idNum}</span></div>`);
+        }
+
+        this._questSearchState.actions = actions;
+
+        const ownBadge = own
+            ? `<span class="sf-qqs-tag ${own.isOwned ? 'ok' : 'err'}">${this._esc(finder.formatOwnershipBadgeText(own))}</span>`
+            : '';
+        const farmLabel = searchParams.targetFarm?.label ? `📍 ${searchParams.targetFarm.label}` : '';
+
+        this._qsearchBody.innerHTML = `
+            <div class="sf-qqs-hero">
+                <img class="sf-qqs-icon" alt="${this._esc(name)}" />
+                <div style="min-width:0;flex:1 1 auto;">
+                    <div class="sf-qqs-name">${this._esc(name)}</div>
+                    <div class="sf-qqs-tags">
+                        ${ownBadge}
+                        <span class="sf-qqs-tag info">${this._esc(searchParams.sourceTypeLabel || searchParams.sourceType || 'عنصر')}</span>
+                        ${farmLabel ? `<span class="sf-qqs-tag info">${this._esc(farmLabel)}</span>` : ''}
+                        <span class="sf-qqs-tag">#${idNum}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="sf-qqs-list">${rowsHtml.join('')}</div>
+        `;
+        this._attachItemIcon(this._qsearchBody.querySelector('.sf-qqs-icon'), idNum, name);
+        this._qsearchBackdrop.style.display = 'flex';
+    }
+
+    _executeQuestQuickSearch(searchParams) {
+        if (this._inLocateItem || !searchParams) return;
+        const idNum = Number(searchParams.itemId) || 0;
+        if (!idNum) return;
+
         this._inLocateItem = true;
         try {
-            // Immediately close Quest All-Requests modal and underlying quest/event dialog(s)
-            this.closeModal();
-            if (this._currentView || (this._activeViews && this._activeViews.length > 0)) {
-                this._closeNativeQuestDialogs();
-            }
+            // 1. Safely suspend any prior search popup without touching continuous _autoPrepActive
+            this._suspendOtherSearchPopups();
+
+            // 2. Store explicit search parameters inside isolated state only
+            this._questSearchState.itemId = idNum;
+            this._questSearchState.itemName = searchParams.itemName || '';
+            this._questSearchState.sourceType = searchParams.sourceType || '';
+            this._questSearchState.targetFarm = searchParams.targetFarm || null;
+            this._questSearchState.actionKind = searchParams.actionKind || 'locate';
+            this._questSearchState.parentItemId = Number(searchParams.parentItemId || 0);
+            this._questSearchState.token = (this._questSearchState.token || 0) + 1;
 
             const uw = this._uw();
             const gf = this._gf();
-            const idNum = Number(itemId);
-            if (!idNum) return;
-
-            const cfg = itemData || uw.Config?.Store_GetItemData?.(idNum);
-
-            // Precision source resolver: distinguishes produced items vs producing Trees/Codes/Machines + Gift Box free codes
+            const cfg = searchParams.itemData || uw.Config?.Store_GetItemData?.(idNum) || null;
+            const label = searchParams.itemName || cfg?.name || this._getItemName(idNum, `#${idNum}`);
             const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
-            if (finder && typeof finder.locateItemSource === 'function') {
-                if (finder.locateItemSource(idNum, itemName, cfg)) {
+            const smartPrep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+            const actionKind = searchParams.actionKind || 'locate';
+
+            if (actionKind === 'prep_now' && smartPrep && typeof smartPrep.prepareOrder === 'function') {
+                try {
+                    const plan = smartPrep.buildPlan?.([{ id: idNum, qty: 1 }]);
+                    if (plan && (!plan.missing || plan.missing.length === 0) && Array.isArray(plan.steps) && plan.steps.length > 0) {
+                        const res = smartPrep.prepareOrder([{ id: idNum, qty: 1 }]);
+                        const work = [].concat(res?.craftedNow || [], res?.scheduled || [], res?.planted || [], res?.fedHouses || []);
+                        if (work.length > 0) {
+                            try { uw.TipView?.showMsg?.(`⚡ بدأ تحضير: ${work[0]}`, uw.TipColorType?.Green); } catch (e) {}
+                            this._scheduleActiveRefresh();
+                            return;
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            if (actionKind === 'open_craft' && uw.CraftUtils?.craftHandler && Number(searchParams.parentItemId || idNum) > 0) {
+                this.closeModal();
+                this._closeNativeQuestDialogs();
+                try {
+                    uw.CraftUtils.craftHandler(Number(searchParams.parentItemId || idNum));
+                    return;
+                } catch (e) {}
+            }
+
+            if (actionKind === 'where') {
+                this._openQuestQuickSearchModal(searchParams);
+                return;
+            }
+
+            const closeQuestUiForNav = () => {
+                this.closeModal();
+                if (this._currentView || (this._activeViews && this._activeViews.length > 0)) {
+                    this._closeNativeQuestDialogs();
+                }
+            };
+
+            // Direct placed object navigation if explicitly map_object
+            if (cfg?.map_object && finder && typeof finder._getBestPlacement === 'function') {
+                const pl = finder._getBestPlacement(idNum, true);
+                if (pl) {
+                    closeQuestUiForNav();
+                    if (this._navigateQuestPlacement(pl, label)) return;
+                }
+            }
+
+            const ST = uw.Config_Store$Type || {};
+            if (cfg?.type === (ST.Seeds || 'seeds')) {
+                const seedPl = finder?._getBestPlacement?.(idNum, true);
+                if (seedPl) {
+                    closeQuestUiForNav();
+                    if (this._navigateQuestPlacement(seedPl, label)) return;
+                }
+                if (uw.App?.ControllerManager && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined && uw.GameUtils?.isShopSaleItem?.(idNum)) {
+                    closeQuestUiForNav();
+                    uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: idNum });
                     return;
                 }
             }
 
-            // Primary fallback: invoke Marketing Orders locator or native InfoController
-            if (typeof uw.friendTruckHelper?.searchItem === 'function') {
-                uw.friendTruckHelper.searchItem(idNum, itemName);
-                return;
-            }
-            if (typeof uw.SF?.searchOrCraftItem === 'function') {
-                uw.SF.searchOrCraftItem(idNum, itemName);
-                return;
-            }
-
-            // Standalone fallback mirroring FriendTruckHelperModule.searchOrCopyItem
-            try {
-                if (navigator.clipboard?.writeText && itemName) {
-                    navigator.clipboard.writeText(itemName);
+            if (finder && typeof finder.resolveProducersForItem === 'function') {
+                const resolved = finder.resolveProducersForItem(idNum, cfg);
+                if (resolved?.isProduct && Array.isArray(resolved.producers) && resolved.producers.length > 0) {
+                    const topProd = resolved.producers[0];
+                    if (topProd && topProd.onCurrentFarm && topProd.bestPlacement) {
+                        if (topProd.isCraftBuilding && resolved.isCraftable && uw.CraftUtils?.craftHandler) {
+                            closeQuestUiForNav();
+                            uw.CraftUtils.craftHandler(idNum);
+                            return;
+                        }
+                        closeQuestUiForNav();
+                        if (this._navigateQuestPlacement(topProd.bestPlacement, `${topProd.name} (${resolved.name})`)) return;
+                    }
+                    if (resolved.isCraftable && uw.CraftUtils?.craftHandler) {
+                        const craftProd = resolved.producers.find(p => p.isCraftBuilding && p.own?.isOwned);
+                        if (craftProd) {
+                            closeQuestUiForNav();
+                            uw.CraftUtils.craftHandler(idNum);
+                            return;
+                        }
+                    }
+                    for (const prod of resolved.producers) {
+                        if (prod.cat?.key === 'seed') {
+                            const planted = finder._getBestPlacement?.(prod.id, false);
+                            if (planted && planted.tier !== 'giftbox') {
+                                closeQuestUiForNav();
+                                if (this._navigateQuestPlacement(planted, `${prod.name} (${resolved.name})`)) return;
+                            }
+                            const seedGift = Number(gf?.loginModel?.getGiftsNumById?.(prod.id) || 0);
+                            if (seedGift > 0 && uw.ControllerConst?.GiftBox !== undefined && uw.GiftBoxConst?.OPEN !== undefined) {
+                                closeQuestUiForNav();
+                                uw.App.ControllerManager.applyFunc(uw.ControllerConst.GiftBox, uw.GiftBoxConst.OPEN, { id: prod.id });
+                                return;
+                            }
+                        }
+                        if (prod.bestPlacement) {
+                            closeQuestUiForNav();
+                            if (this._navigateQuestPlacement(prod.bestPlacement, `${prod.name} (${resolved.name})`)) return;
+                        }
+                    }
                 }
-            } catch (e) {}
-
-            if (typeof gf?.infoController?.onShowFrom === 'function') {
-                gf.infoController.onShowFrom(idNum);
-            } else if (typeof gf?.infoController?.onShowInfo === 'function') {
-                gf.infoController.onShowInfo(idNum);
-            } else if (typeof gf?.farmController?.zoom === 'function') {
-                gf.farmController.zoom(idNum);
             }
+
+            // Direct placeable entity fallback
+            if (finder?._getBestPlacement?.(idNum, true)) {
+                closeQuestUiForNav();
+                if (this._navigateQuestEntity(idNum, label)) return;
+            }
+
+            // Isolated fallback modal (NEVER calls finder.openFinder / friendTruckHelper / SF.searchOrCraftItem)
+            this._openQuestQuickSearchModal(searchParams);
         } catch (e) {
-            console.warn('[QuestBreakdown] locateOrCraftItem error:', e);
+            console.warn('[QuestBreakdown] executeQuestQuickSearch error:', e);
         } finally {
             this._inLocateItem = false;
         }
+    }
+
+    _handleSmartAlertLocate(targetId, targetName = '', actionKind = '', parentItemId = 0, explicitOpts = null) {
+        const tid = Number(targetId) || Number(parentItemId) || 0;
+        if (!tid) return;
+        const params = this._buildQuestSearchParams(tid, targetName, null, Object.assign({
+            actionKind: actionKind || 'missing_alert',
+            parentItemId: Number(parentItemId || 0)
+        }, explicitOpts || {}));
+        this._executeQuestQuickSearch(params);
+    }
+
+    _locateOrCraftItem(itemId, itemName, itemData, explicitOpts = null) {
+        const idNum = Number(itemId) || 0;
+        if (!idNum) return;
+        const params = this._buildQuestSearchParams(idNum, itemName, itemData, Object.assign({
+            actionKind: 'locate'
+        }, explicitOpts || {}));
+        this._executeQuestQuickSearch(params);
     }
 
     // =========================================================================
@@ -46080,6 +46759,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
     closeDrawer() {
         this._drawerOpen = false;
+        this._closeQuickSearchModal();
         if (this._drawerBackdrop) {
             this._drawerBackdrop.style.display = 'none';
         }
@@ -46351,9 +47031,54 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         return false;
     }
 
+    _inspectIngredientProduction(itemId, liveMaps, plan) {
+        if (!liveMaps) return null;
+        const seen = new Set();
+        const checkId = (cid) => {
+            const idNum = Number(cid) || 0;
+            if (!idNum || idNum === Number(itemId) || seen.has(idNum)) return null;
+            seen.add(idNum);
+            const snap = liveMaps.inProdMap?.get(idNum);
+            const working = Number(snap?.working || 0);
+            const ready = Number(snap?.ready || 0);
+            const inProd = working + ready;
+            const qInfo = liveMaps.queuedMap?.get(idNum);
+            const isBlockedQueue = Boolean(qInfo && (qInfo.missingMatId > 0 || qInfo.error));
+            const queuedQty = (qInfo && !isBlockedQueue) ? (qInfo.infinite ? 1 : Number(qInfo.qty || 0)) : 0;
+            if (inProd > 0 || queuedQty > 0) {
+                const activeNum = Math.max(inProd, queuedQty);
+                return {
+                    matId: idNum,
+                    matName: this._getItemName(idNum, `#${idNum}`),
+                    countTxt: (qInfo?.infinite && inProd <= 0) ? 'مستمر' : String(activeNum)
+                };
+            }
+            return null;
+        };
+
+        if (plan && Array.isArray(plan.steps)) {
+            for (let si = 0; si < plan.steps.length; si++) {
+                const st = plan.steps[si];
+                if (!st) continue;
+                const hitStep = checkId(st.itemId);
+                if (hitStep) return hitStep;
+                const mats = Array.isArray(st.mats) ? st.mats : [];
+                for (let mi = 0; mi < mats.length; mi++) {
+                    const hitMat = checkId(mats[mi]?.id);
+                    if (hitMat) return hitMat;
+                }
+            }
+        }
+        return null;
+    }
+
     _evaluateItemStatus(it, stageStatus, liveMaps, diagCache) {
         const reqQty = Math.max(1, Number(it.required) || 1);
         const isStorageCheck = /^(cost_barn|accept_storage|storage)$/i.test(String(it.action || ''));
+        const formatMissingBadge = (lbl) => {
+            const clean = String(lbl || '').replace(/^\s*(?:⚠️\s*)?(?:متوقف:?\s*)?(?:ناقص\s*)?/, '').trim();
+            return clean ? `⚠️ متوقف: ناقص ${clean}` : '⚠️ متوقف: ناقص مكونات';
+        };
 
         if (it.itemId <= 0) {
             const doneOk = stageStatus === 'completed' || (stageStatus === 'current' && Number(it.done || 0) >= reqQty);
@@ -46361,7 +47086,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 const doneVal = Math.min(reqQty, Number(it.done || reqQty));
                 return {
                     state: 'ready',
-                    badgeText: '✅ متوفر',
+                    badgeText: '✅ مكتمل',
                     barnLabel: 'مكتمل:',
                     barnText: `${doneVal}/${reqQty}`,
                     hintText: `مكتمل: ${doneVal}/${reqQty}`,
@@ -46378,7 +47103,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const srcLabel = it.sourceName || 'مهمة المزرعة';
             return {
                 state: 'missing',
-                badgeText: '⚠️ يحتاج تنفيذ يدوي',
+                badgeText: `⚠️ متوقف: ناقص ${srcLabel}`,
                 barnLabel: '',
                 barnText: '',
                 hintText: `المصدر: ${srcLabel}`,
@@ -46399,11 +47124,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (isStageDone || barnQty >= reqQty) {
             return {
                 state: 'ready',
-                badgeText: '✅ متوفر',
+                badgeText: '✅ جاهز في الحظيرة',
                 barnLabel: 'في الحظيرة:',
                 barnText,
                 hintText: `متوفر بالكامل في الحظيرة (${barnQty}/${reqQty})`,
-                tooltip: `متوفر بالكامل في الحظيرة (${barnQty} / ${reqQty})`,
+                tooltip: `جاهز في الحظيرة (${barnQty} / ${reqQty})`,
                 missingId: 0,
                 missingName: '',
                 alertText: '',
@@ -46429,10 +47154,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 const subReason = (!subProd.owned || !subProd.canAutoPrep) && subProd.reason ? ` (${subProd.reason})` : '';
                 const alertTargetId = (!subProd.owned || !subProd.canAutoPrep) && subProd.missingId ? Number(subProd.missingId) : matId;
                 const alertTargetName = (!subProd.owned || !subProd.canAutoPrep) && subProd.missingName ? subProd.missingName : matName;
-                const alertText = `⛔ متوقف على: ${matName}${subReason}`;
+                const alertText = `⚠️ متوقف: ناقص ${alertTargetName}${subReason}`;
                 return {
                     state: 'missing',
-                    badgeText: '⛔ متوقف — نقص مادة',
+                    badgeText: formatMissingBadge(alertTargetName),
                     barnLabel: 'في الحظيرة:',
                     barnText,
                     hintText: `ينقص: ${matName}`,
@@ -46450,14 +47175,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 const targetId = Number(qInfo.machineId || it.itemId);
                 return {
                     state: 'missing',
-                    badgeText: '⛔ متوقف',
+                    badgeText: formatMissingBadge(qInfo.error),
                     barnLabel: 'في الحظيرة:',
                     barnText,
                     hintText: qInfo.error,
                     tooltip: qInfo.error,
                     missingId: targetId,
                     missingName: it.name,
-                    alertText: `⛔ ${qInfo.error}`,
+                    alertText: `⚠️ ${qInfo.error}`,
                     alertTargetId: targetId,
                     alertTargetName: it.name,
                     alertActionKind: 'locate_entity',
@@ -46465,14 +47190,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 };
             }
             const activeNum = Math.max(inProdTotal, queuedQty);
-            const countTxt = qInfo?.infinite ? 'مستمر' : String(activeNum);
+            const countTxt = (qInfo?.infinite && inProdTotal <= 0) ? 'مستمر' : String(activeNum);
             let hintText = `قيد الإنتاج: ${countTxt}`;
             if (readyOnFarm > 0 && working === 0) {
                 hintText = `جاهز للجمع: ${readyOnFarm}`;
             }
             return {
                 state: 'preparing',
-                badgeText: '⏳ جاري التحضير',
+                badgeText: `⏳ جاري التحضير (قيد الإنتاج: ${countTxt})`,
                 barnLabel: 'في الحظيرة:',
                 barnText,
                 hintText,
@@ -46492,10 +47217,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const missingName = prodInfo.missingName || it.sourceName || 'مصدر غير مملوك';
             const reason = prodInfo.reason || 'الآلة/المصدر غير مملوك';
             const targetId = Number(prodInfo.missingId || it.itemId);
-            const alertText = reason.includes(missingName) ? `⛔ ${reason}` : `⛔ ${reason}: ${missingName}`;
+            const alertText = reason.includes(missingName) ? `⚠️ ${reason}` : `⚠️ ${reason}: ${missingName}`;
             return {
                 state: 'missing',
-                badgeText: '⚠️ غير متوفر الآلة/المصدر',
+                badgeText: formatMissingBadge(missingName),
                 barnLabel: 'في الحظيرة:',
                 barnText,
                 hintText: `المصدر: ${missingName}`,
@@ -46522,10 +47247,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     const bmReason = bmProd?.reason || 'مادة/مصدر غير متوفر';
                     const targetId = Number(bmProd?.missingId || bm.id);
                     const targetName = bmProd?.missingName || bmName;
-                    const alertText = `⛔ متوقف على ${bmName} ×${bm.qty} (${bmReason})`;
+                    const alertText = `⚠️ متوقف: ناقص ${bmName} ×${bm.qty} (${bmReason})`;
                     return {
                         state: 'missing',
-                        badgeText: '⛔ متوقف — نقص مادة',
+                        badgeText: formatMissingBadge(targetName),
                         barnLabel: 'في الحظيرة:',
                         barnText,
                         hintText: `ينقص: ${bmName} ×${bm.qty}`,
@@ -46553,10 +47278,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                                 const subProd = this._inspectProducerAvailability(mq.missingMatId, null, diagCache);
                                 const targetId = Number(subProd?.missingId || mq.missingMatId);
                                 const targetName = subProd?.missingName || subName;
-                                const alertText = `⛔ متوقف على: ${subName}${subProd?.reason ? ` (${subProd.reason})` : ''}`;
+                                const alertText = `⚠️ متوقف: ناقص ${targetName}${subProd?.reason ? ` (${subProd.reason})` : ''}`;
                                 return {
                                     state: 'missing',
-                                    badgeText: '⛔ متوقف — نقص مادة',
+                                    badgeText: formatMissingBadge(targetName),
                                     barnLabel: 'في الحظيرة:',
                                     barnText,
                                     hintText: `ينقص: ${subName}`,
@@ -46571,6 +47296,30 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                                 };
                             }
                         }
+                    }
+
+                    // Check if any ingredient/component in the dependency tree is actively in production or queued
+                    const activeSub = this._inspectIngredientProduction(it.itemId, liveMaps, plan);
+                    if (activeSub) {
+                        return {
+                            state: 'preparing',
+                            badgeText: `⏳ جاري التحضير (قيد الإنتاج: ${activeSub.countTxt})`,
+                            barnLabel: 'في الحظيرة:',
+                            barnText,
+                            hintText: `قيد تحضير المكون: ${activeSub.matName} (${activeSub.countTxt})`,
+                            tooltip: `جاري تحضير المكون (${activeSub.matName} — قيد الإنتاج: ${activeSub.countTxt})`,
+                            missingId: 0,
+                            missingName: '',
+                            alertText: '',
+                            alertTargetId: 0,
+                            alertTargetName: '',
+                            alertActionKind: '',
+                            alertBtnTitle: ''
+                        };
+                    }
+
+                    for (let si = 0; si < plan.steps.length; si++) {
+                        const st = plan.steps[si];
                         if (st.kind === 'timed_craft' && st.def) {
                             const ctrl = st.def.ctrl?.();
                             const model = ctrl?.[st.def.modelKey];
@@ -47310,9 +48059,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (whereBtn) {
                 whereBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    if (finder && typeof finder.openFinder === 'function') {
-                        finder.openFinder(rw.itemId);
-                    }
+                    const params = this._buildQuestSearchParams(rw.itemId, rw.name, null, {
+                        actionKind: 'where',
+                        sourceType: catLabel ? undefined : 'collectible'
+                    });
+                    this._executeQuestQuickSearch(params);
                 });
             }
             itemsHost.appendChild(row);
@@ -47400,9 +48151,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (whereBtn) {
             whereBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (finder && typeof finder.openFinder === 'function') {
-                    finder.openFinder(it.itemId);
-                }
+                const params = this._buildQuestSearchParams(it.itemId, it.name, it.itemData, {
+                    actionKind: 'where'
+                });
+                this._executeQuestQuickSearch(params);
             });
         }
         const prepBtn = card.querySelector('.sf-qd-prep-btn');
@@ -47451,9 +48203,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (locBtn) {
             locBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                this.closeModal();
-                this._closeNativeQuestDialogs();
-                this._locateOrCraftItem(it.itemId, it.name, it.itemData);
+                const params = this._buildQuestSearchParams(it.itemId, it.name, it.itemData, {
+                    actionKind: 'locate'
+                });
+                this._executeQuestQuickSearch(params);
             });
         }
         return card;
@@ -47461,6 +48214,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 };
 
 SF.modules.register(new SF.QuestRequestsBreakdownModule());
+
 
 // --- File: src/features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
@@ -47618,7 +48372,6 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
-
 
 
 // --- File: src/features/SmartMatch3Module.js ---
@@ -49169,6 +49922,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
 // --- File: src/features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
@@ -49275,7 +50029,6 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
-
 
 
 // --- File: src/features/StoreRevealModule.js ---
@@ -49479,7 +50232,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
 
 
 // --- File: src/features/UnionMissionUnlockModule.js ---
@@ -49804,6 +50556,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
+
 
 // --- File: src/features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
@@ -50154,6 +50907,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
+
 // --- File: src/99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -50384,7 +51138,5 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
-
-
 
 
