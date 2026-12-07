@@ -13,6 +13,7 @@ _sf_target_win.SF = SF;
 
 
 
+
 // --- File: src/core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -172,6 +173,7 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
+
 // --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -203,6 +205,7 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
 
 
 
@@ -247,6 +250,7 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
 
 
 
@@ -324,6 +328,7 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
 
 
 
@@ -654,6 +659,7 @@ SF.netMonitor.install();
 
 
 
+
 // --- File: src/network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -692,6 +698,7 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
 
 
 
@@ -1321,6 +1328,7 @@ SF.Styles = `
 
 
 
+
 // --- File: src/ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
@@ -1513,6 +1521,7 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
 
 
 
@@ -2179,6 +2188,7 @@ SF.UIManager = class UIManager {
 
 
 
+
 // --- File: src/config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2223,6 +2233,7 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
 
 
 
@@ -3526,6 +3537,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 // --- File: src/features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4248,6 +4260,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
+
 
 // --- File: src/features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
@@ -5399,6 +5412,7 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
+
 // --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6083,6 +6097,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
 
 
 
@@ -8541,6 +8556,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -8965,6 +8981,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
+
 // --- File: src/features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -8986,6 +9003,7 @@ if (window.SF && window.SF.modules) {
         console.error("[SupremeFarm] SkyAdventure Engine Error:", err107);
     }
 })();
+
 
 
 
@@ -9263,6 +9281,7 @@ SF.BattlePassModule = class BattlePassModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.BattlePassModule());
 }
+
 
 
 
@@ -9696,6 +9715,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -9817,6 +9837,7 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
 
 
 
@@ -10083,6 +10104,7 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
 
 // --- File: src/features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
@@ -11393,6 +11415,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // --- File: src/features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -16365,6 +16388,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
 // --- File: src/features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
@@ -16755,6 +16779,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
 
 // --- File: src/features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
@@ -18764,6 +18789,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
 // --- File: src/features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -18778,6 +18804,7 @@ SF.modules.register(new SF.GroupedHousesModule());
     console.log('%c[SupremeFarm] 🏝️ تم دمج بوت الدمج الآلي لخريطة أيسلندا (Travel Island Merge Bot) من سكريبت ميجا بنجاح!', 'color:#0284c7;font-weight:bold;font-size:13px;');
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
+
 
 
 // --- File: src/features/InactiveNeighborsManagerModule.js ---
@@ -19538,6 +19565,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
 // --- File: src/features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
@@ -19832,6 +19860,7 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
 
 
 
@@ -21012,111 +21041,1435 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
-// --- File: src/features/LuckyWheelAutoModule.js ---
-// --- File: features/LuckyWheelAutoModule.js ---
+
+// --- File: src/features/LuckyWheelCrafterModule.js ---
+// --- File: features/LuckyWheelCrafterModule.js ---
 window.SF = window.SF || {};
 
-SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
+/**
+ * وحدة تصنيع مهمة عجلة الحظ (Lucky Wheel Task Crafter) — مبنية من الصفر
+ * - مصدر حالة مركزي واحد (Single Source of State) يضمن تطابق الواجهة والتنفيذ الفعلي لحظياً.
+ * - ربط مباشر بنموذج اللعبة (GF.luckyWheelModel / GF.loginModel) وحزم السيرفر (rpc:Activity/LuckyWheel / dealmsg:http) دون أي Polling.
+ * - واجهة معزولة بالكامل ببادئة CSS خاصة (.sf-lwc-*) بدون backdrop-filter وبدون إعادة بناء DOM عند التحديث.
+ */
+SF.LuckyWheelCrafterModule = class LuckyWheelCrafterModule extends SF.ModuleBase {
     constructor() {
-        super('lucky_wheel_auto', 'عجلة الحظ التلقائي', '🎡');
+        super('lucky_wheel_crafter', 'تصنيع مهمة عجلة الحظ', '🎡');
         this.skipMenuTab = true;
+
         this._hooksBound = false;
+        this._notifBound = false;
         this._busBound = false;
-        this._storageNotifBound = false;
-        this._awaitingOrderFinish = false;
+        this._winBound = false;
+        this._refreshQueued = false;
+        this._resizeRaf = 0;
+        this._cachedCanvas = null;
+
+        this._imgCache = Object.create(null);
+        this._activeViews = [];
         this._awaitingLoadData = false;
-        this._waitingForStock = false;
-        this._stockCheckQueued = false;
-        this._pendingReqs = null;
-        this._lastMissingSig = '';
-        this._activeView = null;
-        try { (SF.smartOrderPrep || this._uw().SF?.smartOrderPrep)?.clearOrderWatch?.('lucky_wheel'); } catch (e) {}
-        this._autoOrderActive = false;
-        this._lastStatusText = '';
-        this._lastSrvErrMsg = '';
-        this._lastMissingSig = '';
-        this._completedCount = 0;
+        this._awaitingFinishOrder = false;
+
+        this._PREPREP_KEY = 'sf_lwc_preprep_next_v1';
+
+        // Single Source of State
+        this._state = {
+            eventAvailable: false,
+            viewOpen: false,
+            activeView: null,
+            activeViewClass: '',
+            panelOpen: false,
+            autoEnabled: false,
+            preprepNext: this._loadPreprepPref(),
+            phase: 'idle', // idle | syncing | preparing | waiting_stock | delivering | paused_missing | unavailable | error
+            statusText: 'جاهز للتشغيل',
+            statusTone: 'neutral', // neutral | running | ready | warn | error
+            round: 1,
+            wheelSize: 8,
+            counter: 0,
+            score: 0,
+            milestoneMaxScore: 32,
+            currOrderId: 1,
+            isHasNewOrder: false,
+            hasBufferedNextRound: false,
+            isSendMessage: false,
+            endTime: 0,
+            completedCount: 0,
+            lastError: '',
+            lastMissingSig: '',
+            slots: [],
+            activeOrder: null,
+            milestones: [],
+            missingSummary: []
+        };
+
+        // Cached DOM Element References (built once, updated in-place via textContent/className)
+        this._dom = null;
+
+        try {
+            const sp = SF.smartOrderPrep || this._uw().SF?.smartOrderPrep;
+            sp?.clearOrderWatch?.('lucky_wheel');
+            sp?.clearActiveDemand?.('lucky_wheel');
+        } catch (e) {}
+
+        this._injectStyles();
         this._bindLifecycle();
     }
 
     _uw() {
-        return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        try { return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window; } catch (e) { return window; }
     }
 
-    _bindLifecycle() {
-        const uw = this._uw();
-        const tryBind = () => this._tryHookLuckyWheel();
+    _gf() {
+        try { return this._uw().GF || null; } catch (e) { return null; }
+    }
 
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(tryBind, () => {});
-        } else {
-            tryBind();
+    _loadPreprepPref() {
+        try {
+            const raw = localStorage.getItem(this._PREPREP_KEY);
+            return raw === null ? true : raw === '1';
+        } catch (e) {
+            return true;
+        }
+    }
+
+    _savePreprepPref(val) {
+        try { localStorage.setItem(this._PREPREP_KEY, val ? '1' : '0'); } catch (e) {}
+    }
+
+    _isViewAlive(view) {
+        return Boolean(view && !view.isDisposed && view.stage && view.visible !== false && (!view.isShow || view.isShow()));
+    }
+
+    _getViewClassName(view) {
+        if (!view) return '';
+        try {
+            return view.__class__ || view.__proto__?.__class__ || view.constructor?.name || '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    _isLuckyWheelViewClass(clsName) {
+        return clsName === 'LuckyWheelView' || clsName === 'LuckyWheelOrderView';
+    }
+
+    _getItemName(itemId) {
+        const idNum = Number(itemId) || 0;
+        if (idNum <= 0) return '#0';
+        try {
+            const uw = this._uw();
+            return uw.Config?.Store_GetName?.(idNum) || uw.Config?.Store_GetItemData?.(idNum)?.name || `#${idNum}`;
+        } catch (e) {
+            return `#${idNum}`;
+        }
+    }
+
+    _getSmartPrep() {
+        return SF.smartOrderPrep || this._uw().SF?.smartOrderPrep || null;
+    }
+
+    _getProdScheduler() {
+        const uw = this._uw();
+        const mods = SF.modules?.getModules?.() || uw.SF?.modules?.getModules?.() || [];
+        return mods.find(m => m && m.id === 'production_scheduler') || null;
+    }
+
+    // =========================================================================
+    // Scoped & GPU-Safe Styles (.sf-lwc-* only, zero backdrop-filter/blur)
+    // =========================================================================
+
+    _injectStyles() {
+        if (document.getElementById('sf-lwc-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-lwc-styles';
+        style.textContent = `
+            #sf-lwc-pill {
+                position: fixed !important;
+                z-index: 2147483645 !important;
+                display: none;
+                align-items: center !important;
+                gap: 6px !important;
+                padding: 4px 6px 4px 10px !important;
+                border-radius: 999px !important;
+                background: #12151e !important;
+                border: 1.5px solid #d97706 !important;
+                color: #fef3c7 !important;
+                font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif !important;
+                font-size: 12px !important;
+                font-weight: 800 !important;
+                direction: rtl !important;
+                box-shadow: none !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+                user-select: none !important;
+                white-space: nowrap !important;
+                box-sizing: border-box !important;
+            }
+            #sf-lwc-pill.is-auto {
+                border-color: #10b981 !important;
+                background: #0f1c18 !important;
+            }
+            #sf-lwc-pill.is-error {
+                border-color: #ef4444 !important;
+            }
+            .sf-lwc-pill-open {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 6px !important;
+                background: transparent !important;
+                border: none !important;
+                color: #fef3c7 !important;
+                font-family: inherit !important;
+                font-size: 12px !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+                padding: 2px 4px !important;
+                line-height: 1.2 !important;
+            }
+            .sf-lwc-pill-badge {
+                display: inline-flex !important;
+                align-items: center !important;
+                padding: 2px 7px !important;
+                border-radius: 999px !important;
+                font-size: 10.5px !important;
+                font-weight: 800 !important;
+                background: #1e2433 !important;
+                border: 1px solid #3b465e !important;
+                color: #fde68a !important;
+            }
+            .sf-lwc-pill-badge.is-ready {
+                background: #064e3b !important;
+                border-color: #34d399 !important;
+                color: #a7f3d0 !important;
+            }
+            .sf-lwc-pill-badge.is-running {
+                background: #78350f !important;
+                border-color: #fbbf24 !important;
+                color: #fef3c7 !important;
+            }
+            .sf-lwc-pill-badge.is-warn,
+            .sf-lwc-pill-badge.is-error {
+                background: #7f1d1d !important;
+                border-color: #f87171 !important;
+                color: #fecaca !important;
+            }
+            .sf-lwc-pill-toggle {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                border-radius: 999px !important;
+                padding: 4px 10px !important;
+                font-family: inherit !important;
+                font-size: 11px !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+                border: 1px solid #f59e0b !important;
+                background: #b45309 !important;
+                color: #fffbeb !important;
+                line-height: 1.2 !important;
+            }
+            .sf-lwc-pill-toggle:hover {
+                background: #d97706 !important;
+            }
+            .sf-lwc-pill-toggle.is-on {
+                background: #dc2626 !important;
+                border-color: #fca5a5 !important;
+                color: #ffffff !important;
+            }
+            .sf-lwc-pill-toggle.is-on:hover {
+                background: #b91c1c !important;
+            }
+
+            #sf-lwc-backdrop {
+                position: fixed !important;
+                inset: 0 !important;
+                z-index: 2147483646 !important;
+                display: none;
+                align-items: center !important;
+                justify-content: center !important;
+                padding: 14px !important;
+                background: rgba(7, 9, 14, 0.72) !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+                direction: rtl !important;
+                font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif !important;
+                box-sizing: border-box !important;
+            }
+            #sf-lwc-backdrop * {
+                box-sizing: border-box !important;
+            }
+            #sf-lwc-deck {
+                width: min(860px, 95vw) !important;
+                max-height: 88vh !important;
+                display: flex !important;
+                flex-direction: column !important;
+                background: #0e1118 !important;
+                border: 1.5px solid #3a3222 !important;
+                border-radius: 16px !important;
+                color: #f1f5f9 !important;
+                overflow: hidden !important;
+                box-shadow: none !important;
+            }
+
+            .sf-lwc-head {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 10px !important;
+                padding: 12px 16px !important;
+                background: #161a24 !important;
+                border-bottom: 1px solid #2b3242 !important;
+            }
+            .sf-lwc-title-group {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 2px !important;
+                min-width: 0 !important;
+            }
+            .sf-lwc-title {
+                font-size: 15px !important;
+                font-weight: 800 !important;
+                color: #fbbf24 !important;
+                line-height: 1.3 !important;
+            }
+            .sf-lwc-subtitle {
+                font-size: 11.5px !important;
+                font-weight: 700 !important;
+                color: #94a3b8 !important;
+                line-height: 1.3 !important;
+            }
+            .sf-lwc-head-actions {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                align-items: center !important;
+                gap: 7px !important;
+            }
+            .sf-lwc-btn {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 5px !important;
+                padding: 6px 12px !important;
+                border-radius: 9px !important;
+                border: 1px solid #334155 !important;
+                background: #1e2534 !important;
+                color: #e2e8f0 !important;
+                font-family: inherit !important;
+                font-size: 11.5px !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+                line-height: 1.25 !important;
+                white-space: nowrap !important;
+            }
+            .sf-lwc-btn:hover:not(:disabled) {
+                background: #293347 !important;
+                border-color: #64748b !important;
+            }
+            .sf-lwc-btn:disabled {
+                opacity: 0.48 !important;
+                cursor: not-allowed !important;
+            }
+            .sf-lwc-btn-primary {
+                background: #b45309 !important;
+                border-color: #f59e0b !important;
+                color: #fffbeb !important;
+            }
+            .sf-lwc-btn-primary:hover:not(:disabled) {
+                background: #d97706 !important;
+            }
+            .sf-lwc-btn-primary.is-on {
+                background: #dc2626 !important;
+                border-color: #fca5a5 !important;
+                color: #ffffff !important;
+            }
+            .sf-lwc-btn-primary.is-on:hover:not(:disabled) {
+                background: #b91c1c !important;
+            }
+            .sf-lwc-btn-success {
+                background: #047857 !important;
+                border-color: #34d399 !important;
+                color: #ecfdf5 !important;
+            }
+            .sf-lwc-btn-success:hover:not(:disabled) {
+                background: #059669 !important;
+            }
+            .sf-lwc-btn-check.is-on {
+                background: #164e63 !important;
+                border-color: #22d3ee !important;
+                color: #cffafe !important;
+            }
+            .sf-lwc-close {
+                width: 30px !important;
+                height: 30px !important;
+                padding: 0 !important;
+                border-radius: 8px !important;
+                border: 1px solid #7f1d1d !important;
+                background: #3f161b !important;
+                color: #fecaca !important;
+                font-size: 14px !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+            }
+            .sf-lwc-close:hover {
+                background: #dc2626 !important;
+                color: #ffffff !important;
+            }
+
+            .sf-lwc-telemetry {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 8px !important;
+                padding: 10px 16px !important;
+                background: #121620 !important;
+                border-bottom: 1px solid #252c3b !important;
+            }
+            .sf-lwc-status-banner {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 10px !important;
+                padding: 8px 12px !important;
+                border-radius: 10px !important;
+                border: 1px solid #2d3748 !important;
+                background: #1a202e !important;
+                font-size: 12px !important;
+                font-weight: 800 !important;
+                color: #e2e8f0 !important;
+            }
+            .sf-lwc-status-banner.is-running {
+                border-color: #d97706 !important;
+                background: #231a0d !important;
+                color: #fde68a !important;
+            }
+            .sf-lwc-status-banner.is-ready {
+                border-color: #10b981 !important;
+                background: #0d231b !important;
+                color: #a7f3d0 !important;
+            }
+            .sf-lwc-status-banner.is-warn,
+            .sf-lwc-status-banner.is-error {
+                border-color: #ef4444 !important;
+                background: #271316 !important;
+                color: #fecaca !important;
+            }
+            .sf-lwc-session-counter {
+                font-size: 11px !important;
+                font-weight: 800 !important;
+                color: #93c5fd !important;
+                white-space: nowrap !important;
+            }
+
+            .sf-lwc-ms-strip {
+                display: flex !important;
+                align-items: center !important;
+                gap: 10px !important;
+                flex-wrap: wrap !important;
+            }
+            .sf-lwc-ms-track {
+                flex: 1 1 220px !important;
+                height: 8px !important;
+                border-radius: 999px !important;
+                background: #1f2636 !important;
+                border: 1px solid #303a4f !important;
+                overflow: hidden !important;
+            }
+            .sf-lwc-ms-fill {
+                height: 100% !important;
+                width: 0%;
+                background: #f59e0b !important;
+            }
+            .sf-lwc-ms-chips {
+                display: flex !important;
+                align-items: center !important;
+                gap: 6px !important;
+                flex-wrap: wrap !important;
+            }
+            .sf-lwc-ms-chip {
+                font-size: 10.5px !important;
+                font-weight: 800 !important;
+                padding: 2px 8px !important;
+                border-radius: 999px !important;
+                background: #1b2230 !important;
+                border: 1px solid #334155 !important;
+                color: #94a3b8 !important;
+            }
+            .sf-lwc-ms-chip.is-hit {
+                background: #064e3b !important;
+                border-color: #10b981 !important;
+                color: #a7f3d0 !important;
+            }
+
+            .sf-lwc-body {
+                padding: 12px 16px 16px !important;
+                overflow-y: auto !important;
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 12px !important;
+            }
+            .sf-lwc-body::-webkit-scrollbar { width: 6px; }
+            .sf-lwc-body::-webkit-scrollbar-thumb { background: #3b465e; border-radius: 999px; }
+
+            .sf-lwc-spotlight {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 8px !important;
+                padding: 11px 13px !important;
+                border-radius: 12px !important;
+                background: #171c28 !important;
+                border: 1.5px solid #d97706 !important;
+            }
+            .sf-lwc-spot-head {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                flex-wrap: wrap !important;
+                gap: 8px !important;
+            }
+            .sf-lwc-spot-title {
+                font-size: 13px !important;
+                font-weight: 800 !important;
+                color: #fde68a !important;
+            }
+            .sf-lwc-spot-actions {
+                display: flex !important;
+                align-items: center !important;
+                gap: 6px !important;
+                flex-wrap: wrap !important;
+            }
+            .sf-lwc-spot-reqs {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 8px !important;
+            }
+
+            .sf-lwc-grid {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 9px !important;
+            }
+            @media (max-width: 680px) {
+                .sf-lwc-grid,
+                .sf-lwc-spot-reqs {
+                    grid-template-columns: 1fr !important;
+                }
+            }
+
+            .sf-lwc-slot {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 7px !important;
+                padding: 9px 11px !important;
+                border-radius: 11px !important;
+                background: #141823 !important;
+                border: 1px solid #283042 !important;
+            }
+            .sf-lwc-slot.is-current {
+                background: #1b1d26 !important;
+                border: 1.5px solid #f59e0b !important;
+            }
+            .sf-lwc-slot.is-completed {
+                background: #101715 !important;
+                border-color: #1f3d33 !important;
+                opacity: 0.72 !important;
+            }
+            .sf-lwc-slot-head {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 6px !important;
+            }
+            .sf-lwc-slot-num {
+                font-size: 12px !important;
+                font-weight: 800 !important;
+                color: #f8fafc !important;
+            }
+            .sf-lwc-slot-rwd {
+                font-size: 10.5px !important;
+                font-weight: 700 !important;
+                color: #94a3b8 !important;
+                white-space: nowrap !important;
+            }
+            .sf-lwc-slot-state {
+                font-size: 10px !important;
+                font-weight: 800 !important;
+                padding: 2px 7px !important;
+                border-radius: 999px !important;
+                border: 1px solid #334155 !important;
+                background: #1e2534 !important;
+                color: #cbd5e1 !important;
+            }
+            .sf-lwc-slot-state.is-current {
+                background: #78350f !important;
+                border-color: #fbbf24 !important;
+                color: #fef3c7 !important;
+            }
+            .sf-lwc-slot-state.is-completed {
+                background: #064e3b !important;
+                border-color: #34d399 !important;
+                color: #a7f3d0 !important;
+            }
+            .sf-lwc-slot-items {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 5px !important;
+            }
+
+            .sf-lwc-req {
+                display: flex !important;
+                align-items: center !important;
+                gap: 8px !important;
+                padding: 6px 8px !important;
+                border-radius: 8px !important;
+                background: #1b2130 !important;
+                border: 1px solid #2d374b !important;
+            }
+            .sf-lwc-req.is-ok {
+                border-color: #166534 !important;
+                background: #112119 !important;
+            }
+            .sf-lwc-req.is-prod {
+                border-color: #0284c7 !important;
+                background: #102030 !important;
+            }
+            .sf-lwc-req.is-miss {
+                border-color: #991b1b !important;
+                background: #231417 !important;
+            }
+            .sf-lwc-req-icon {
+                width: 30px !important;
+                height: 30px !important;
+                min-width: 30px !important;
+                border-radius: 6px !important;
+                background: #0f131c !important;
+                border: 1px solid #334155 !important;
+                object-fit: contain !important;
+            }
+            .sf-lwc-req-info {
+                flex: 1 1 auto !important;
+                min-width: 0 !important;
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 2px !important;
+            }
+            .sf-lwc-req-name {
+                font-size: 11.5px !important;
+                font-weight: 800 !important;
+                color: #f1f5f9 !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+                white-space: nowrap !important;
+            }
+            .sf-lwc-req-meta {
+                display: flex !important;
+                align-items: center !important;
+                gap: 6px !important;
+                flex-wrap: wrap !important;
+                font-size: 10.5px !important;
+                font-weight: 700 !important;
+                color: #94a3b8 !important;
+            }
+            .sf-lwc-req-stock {
+                font-weight: 800 !important;
+                color: #fde68a !important;
+            }
+            .sf-lwc-req.is-ok .sf-lwc-req-stock {
+                color: #6ee7b7 !important;
+            }
+            .sf-lwc-req.is-miss .sf-lwc-req-stock {
+                color: #fca5a5 !important;
+            }
+            .sf-lwc-req-locate {
+                flex: 0 0 auto !important;
+                padding: 3px 7px !important;
+                border-radius: 6px !important;
+                border: 1px solid #475569 !important;
+                background: #242d3f !important;
+                color: #e2e8f0 !important;
+                font-family: inherit !important;
+                font-size: 11px !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+            }
+            .sf-lwc-req-locate:hover {
+                background: #334155 !important;
+                border-color: #94a3b8 !important;
+            }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+    }
+
+    // =========================================================================
+    // Build Fixed Scoped DOM Skeleton Once (Zero DOM Reconstruction on Update)
+    // =========================================================================
+
+    _createReqRowNodes() {
+        const row = document.createElement('div');
+        row.className = 'sf-lwc-req';
+
+        const icon = document.createElement('img');
+        icon.className = 'sf-lwc-req-icon';
+        icon.alt = '';
+
+        const info = document.createElement('div');
+        info.className = 'sf-lwc-req-info';
+
+        const name = document.createElement('div');
+        name.className = 'sf-lwc-req-name';
+
+        const meta = document.createElement('div');
+        meta.className = 'sf-lwc-req-meta';
+
+        const stock = document.createElement('span');
+        stock.className = 'sf-lwc-req-stock';
+
+        const status = document.createElement('span');
+        status.className = 'sf-lwc-req-status';
+
+        meta.appendChild(stock);
+        meta.appendChild(status);
+        info.appendChild(name);
+        info.appendChild(meta);
+
+        const locateBtn = document.createElement('button');
+        locateBtn.type = 'button';
+        locateBtn.className = 'sf-lwc-req-locate';
+        locateBtn.textContent = '🔍';
+        locateBtn.title = 'عرض مصدر العنصر / مكان التصنيع';
+        locateBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const itemId = Number(row.dataset.itemId || 0);
+            const itemName = row.dataset.itemName || '';
+            if (itemId > 0) this._locateItem(itemId, itemName);
+        });
+
+        row.appendChild(icon);
+        row.appendChild(info);
+        row.appendChild(locateBtn);
+
+        return { row, icon, name, stock, status, locateBtn };
+    }
+
+    _ensureDom() {
+        if (this._dom && this._dom.pill?.isConnected && this._dom.backdrop?.isConnected) return this._dom;
+
+        // 1. Floating Pill (anchored to LuckyWheelView / LuckyWheelOrderView)
+        const pill = document.createElement('div');
+        pill.id = 'sf-lwc-pill';
+
+        const pillOpenBtn = document.createElement('button');
+        pillOpenBtn.type = 'button';
+        pillOpenBtn.className = 'sf-lwc-pill-open';
+
+        const pillTitle = document.createElement('span');
+        pillTitle.textContent = '🎡 تصنيع عجلة الحظ';
+        const pillBadge = document.createElement('span');
+        pillBadge.className = 'sf-lwc-pill-badge';
+        pillBadge.textContent = 'جاهز';
+
+        pillOpenBtn.appendChild(pillTitle);
+        pillOpenBtn.appendChild(pillBadge);
+        pillOpenBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.togglePanel();
+        });
+
+        const pillToggleBtn = document.createElement('button');
+        pillToggleBtn.type = 'button';
+        pillToggleBtn.className = 'sf-lwc-pill-toggle';
+        pillToggleBtn.textContent = '⚡ تشغيل';
+        pillToggleBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._toggleAuto();
+        });
+
+        pill.appendChild(pillOpenBtn);
+        pill.appendChild(pillToggleBtn);
+        document.body.appendChild(pill);
+
+        // 2. Main Command Deck Backdrop & Modal
+        const backdrop = document.createElement('div');
+        backdrop.id = 'sf-lwc-backdrop';
+        backdrop.addEventListener('click', (e) => {
+            if (e.target === backdrop) this.closePanel();
+        });
+
+        const deck = document.createElement('div');
+        deck.id = 'sf-lwc-deck';
+        deck.setAttribute('role', 'dialog');
+        deck.setAttribute('aria-modal', 'true');
+
+        // Header
+        const head = document.createElement('div');
+        head.className = 'sf-lwc-head';
+
+        const titleGroup = document.createElement('div');
+        titleGroup.className = 'sf-lwc-title-group';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'sf-lwc-title';
+        titleEl.textContent = '🎡 تصنيع مهمة عجلة الحظ';
+        const subtitleEl = document.createElement('div');
+        subtitleEl.className = 'sf-lwc-subtitle';
+        subtitleEl.textContent = 'جولة 1 • النقاط 0/32';
+        titleGroup.appendChild(titleEl);
+        titleGroup.appendChild(subtitleEl);
+
+        const headActions = document.createElement('div');
+        headActions.className = 'sf-lwc-head-actions';
+
+        const autoBtn = document.createElement('button');
+        autoBtn.type = 'button';
+        autoBtn.className = 'sf-lwc-btn sf-lwc-btn-primary';
+        autoBtn.textContent = '⚡ تشغيل التصنيع والتسليم';
+        autoBtn.addEventListener('click', () => this._toggleAuto());
+
+        const preprepBtn = document.createElement('button');
+        preprepBtn.type = 'button';
+        preprepBtn.className = 'sf-lwc-btn sf-lwc-btn-check';
+        preprepBtn.textContent = '🧩 تحضير القادمة: تشغيل';
+        preprepBtn.addEventListener('click', () => this._togglePreprepPref());
+
+        const refreshBtn = document.createElement('button');
+        refreshBtn.type = 'button';
+        refreshBtn.className = 'sf-lwc-btn';
+        refreshBtn.textContent = '🔄 مزامنة';
+        refreshBtn.addEventListener('click', () => this._manualSyncFromServer());
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'sf-lwc-close';
+        closeBtn.textContent = '✕';
+        closeBtn.title = 'إغلاق';
+        closeBtn.addEventListener('click', () => this.closePanel());
+
+        headActions.appendChild(autoBtn);
+        headActions.appendChild(preprepBtn);
+        headActions.appendChild(refreshBtn);
+        headActions.appendChild(closeBtn);
+        head.appendChild(titleGroup);
+        head.appendChild(headActions);
+
+        // Telemetry Strip (Status + Milestones)
+        const telemetry = document.createElement('div');
+        telemetry.className = 'sf-lwc-telemetry';
+
+        const statusBanner = document.createElement('div');
+        statusBanner.className = 'sf-lwc-status-banner';
+        const statusTextEl = document.createElement('span');
+        statusTextEl.textContent = 'جاهز للتشغيل';
+        const sessionCounterEl = document.createElement('span');
+        sessionCounterEl.className = 'sf-lwc-session-counter';
+        sessionCounterEl.textContent = 'المُسلَّم بالجلسة: 0';
+        statusBanner.appendChild(statusTextEl);
+        statusBanner.appendChild(sessionCounterEl);
+
+        const msStrip = document.createElement('div');
+        msStrip.className = 'sf-lwc-ms-strip';
+        const msTrack = document.createElement('div');
+        msTrack.className = 'sf-lwc-ms-track';
+        const msFill = document.createElement('div');
+        msFill.className = 'sf-lwc-ms-fill';
+        msTrack.appendChild(msFill);
+
+        const msChipsHost = document.createElement('div');
+        msChipsHost.className = 'sf-lwc-ms-chips';
+        const msPool = [];
+        for (let i = 0; i < 6; i++) {
+            const chip = document.createElement('span');
+            chip.className = 'sf-lwc-ms-chip';
+            chip.style.display = 'none';
+            msChipsHost.appendChild(chip);
+            msPool.push(chip);
+        }
+        msStrip.appendChild(msTrack);
+        msStrip.appendChild(msChipsHost);
+
+        telemetry.appendChild(statusBanner);
+        telemetry.appendChild(msStrip);
+
+        // Scrollable Body
+        const body = document.createElement('div');
+        body.className = 'sf-lwc-body';
+
+        // Active Order Spotlight
+        const spotlight = document.createElement('div');
+        spotlight.className = 'sf-lwc-spotlight';
+        const spotHead = document.createElement('div');
+        spotHead.className = 'sf-lwc-spot-head';
+        const spotTitle = document.createElement('div');
+        spotTitle.className = 'sf-lwc-spot-title';
+        spotTitle.textContent = 'الطلب النشط الآن';
+
+        const spotActions = document.createElement('div');
+        spotActions.className = 'sf-lwc-spot-actions';
+
+        const craftOnceBtn = document.createElement('button');
+        craftOnceBtn.type = 'button';
+        craftOnceBtn.className = 'sf-lwc-btn sf-lwc-btn-primary';
+        craftOnceBtn.textContent = '🏭 تصنيع الطلب الحالي';
+        craftOnceBtn.addEventListener('click', () => this._craftCurrentOnce());
+
+        const deliverBtn = document.createElement('button');
+        deliverBtn.type = 'button';
+        deliverBtn.className = 'sf-lwc-btn sf-lwc-btn-success';
+        deliverBtn.textContent = '✅ تسليم الطلب';
+        deliverBtn.addEventListener('click', () => this._deliverCurrentManually());
+
+        spotActions.appendChild(craftOnceBtn);
+        spotActions.appendChild(deliverBtn);
+        spotHead.appendChild(spotTitle);
+        spotHead.appendChild(spotActions);
+
+        const spotReqsHost = document.createElement('div');
+        spotReqsHost.className = 'sf-lwc-spot-reqs';
+        const spotReqPool = [this._createReqRowNodes(), this._createReqRowNodes()];
+        spotReqsHost.appendChild(spotReqPool[0].row);
+        spotReqsHost.appendChild(spotReqPool[1].row);
+
+        spotlight.appendChild(spotHead);
+        spotlight.appendChild(spotReqsHost);
+
+        // 8-Slot Wheel Grid (Built once via DocumentFragment)
+        const grid = document.createElement('div');
+        grid.className = 'sf-lwc-grid';
+        const gridFrag = document.createDocumentFragment();
+        const slotPool = [];
+
+        for (let i = 0; i < 8; i++) {
+            const card = document.createElement('div');
+            card.className = 'sf-lwc-slot';
+
+            const sHead = document.createElement('div');
+            sHead.className = 'sf-lwc-slot-head';
+            const numEl = document.createElement('span');
+            numEl.className = 'sf-lwc-slot-num';
+            const rwdEl = document.createElement('span');
+            rwdEl.className = 'sf-lwc-slot-rwd';
+            const stateEl = document.createElement('span');
+            stateEl.className = 'sf-lwc-slot-state';
+            sHead.appendChild(numEl);
+            sHead.appendChild(rwdEl);
+            sHead.appendChild(stateEl);
+
+            const itemsHost = document.createElement('div');
+            itemsHost.className = 'sf-lwc-slot-items';
+            const reqRows = [this._createReqRowNodes(), this._createReqRowNodes()];
+            itemsHost.appendChild(reqRows[0].row);
+            itemsHost.appendChild(reqRows[1].row);
+
+            card.appendChild(sHead);
+            card.appendChild(itemsHost);
+            gridFrag.appendChild(card);
+
+            slotPool.push({ card, numEl, rwdEl, stateEl, reqRows });
+        }
+        grid.appendChild(gridFrag);
+
+        body.appendChild(spotlight);
+        body.appendChild(grid);
+
+        deck.appendChild(head);
+        deck.appendChild(telemetry);
+        deck.appendChild(body);
+        backdrop.appendChild(deck);
+        document.body.appendChild(backdrop);
+
+        this._dom = {
+            pill,
+            pillTitle,
+            pillBadge,
+            pillToggleBtn,
+            backdrop,
+            deck,
+            titleEl,
+            subtitleEl,
+            autoBtn,
+            preprepBtn,
+            refreshBtn,
+            statusBanner,
+            statusTextEl,
+            sessionCounterEl,
+            msFill,
+            msPool,
+            spotlight,
+            spotTitle,
+            craftOnceBtn,
+            deliverBtn,
+            spotReqPool,
+            grid,
+            slotPool
+        };
+        return this._dom;
+    }
+
+    _setText(el, nextText) {
+        if (!el) return;
+        const val = String(nextText ?? '');
+        if (el.textContent !== val) el.textContent = val;
+    }
+
+    _setClass(el, nextClass) {
+        if (!el) return;
+        if (el.className !== nextClass) el.className = nextClass;
+    }
+
+    _attachItemIcon(imgEl, itemId, fallbackName) {
+        if (!imgEl) return;
+        const idNum = Number(itemId) || 0;
+        if (imgEl.dataset.itemId === String(idNum) && imgEl.getAttribute('src')) return;
+        imgEl.dataset.itemId = String(idNum);
+
+        if (idNum <= 0) {
+            imgEl.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231e2534'/></svg>";
+            return;
+        }
+        if (this._imgCache[idNum]) {
+            imgEl.src = this._imgCache[idNum];
+            return;
         }
 
+        const uw = this._uw();
+        let resKey = '';
         try {
-            const nc = uw.App?.NotificationCenter;
-            const NC = uw.NotificationConst || {};
-            if (nc && typeof nc.addListener === 'function' && !nc.__sfLuckyWheelAutoNotif) {
-                nc.__sfLuckyWheelAutoNotif = true;
-                nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
-                    if (!this._hooksBound) this._tryHookLuckyWheel();
-                }, uw);
+            if (typeof uw.Url?.Store_GetUrl_75 === 'function') {
+                resKey = uw.Url.Store_GetUrl_75(idNum) || '';
             }
         } catch (e) {}
-    }
 
-    _isViewOpen(view) {
-        return Boolean(view && view.stage && view.visible !== false && (!view.isShow || view.isShow()));
-    }
-
-    _getItemName(uw, itemId) {
+        let urlPart = idNum;
         try {
-            return uw.Config?.Store_GetName?.(Number(itemId)) || uw.Config?.Store_GetItemData?.(Number(itemId))?.name || `#${itemId}`;
-        } catch (e) {
-            return `#${itemId}`;
+            const itemData = uw.Config?.Store_GetItemData?.(idNum);
+            if (itemData?.url) {
+                urlPart = itemData.uses ? `${itemData.url}_${itemData.uses}` : itemData.url;
+            }
+        } catch (e) {}
+
+        const host = String(uw.flashVars?.host || '').replace(/\/?$/, '/');
+        const altUrls = [];
+        if (host) {
+            altUrls.push(`${host}resource/assets/Module/images_75/${urlPart}.webp`);
+            altUrls.push(`${host}resource/assets/Module/images_75/${urlPart}.png`);
+        }
+        altUrls.push(
+            `https://farm-cdn-cf-two.centurygame.com/static/v3/resource/assets/Module/images_75/${urlPart}.webp`,
+            `https://ffh5.akamaized.net/static/v3/resource/assets/Module/images_75/${urlPart}.webp`,
+            `https://fso-en.img.centurygames.com/static/v3/resource/assets/Module/images_75/${urlPart}.webp`
+        );
+
+        let fallbackIndex = 0;
+        imgEl.onerror = function() {
+            while (fallbackIndex < altUrls.length && altUrls[fallbackIndex] === this.src) {
+                fallbackIndex++;
+            }
+            if (fallbackIndex < altUrls.length) {
+                this.src = altUrls[fallbackIndex++];
+            } else {
+                this.onerror = null;
+                const letter = (fallbackName && fallbackName.trim().charAt(0)) || '📦';
+                this.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231e2534' stroke='%23475569' stroke-width='1'/><text x='50%' y='54%' dominant-baseline='middle' text-anchor='middle' font-size='15' fill='%23fde047' font-family='sans-serif'>" + encodeURIComponent(letter) + "</text></svg>";
+            }
+        };
+        imgEl.src = altUrls[0];
+
+        if (resKey && uw.RES?.getResAsync) {
+            try {
+                uw.RES.getResAsync(resKey, (tex) => {
+                    if (tex && typeof tex.toDataURL === 'function') {
+                        const b64 = tex.toDataURL('image/png');
+                        this._imgCache[idNum] = b64;
+                        if (imgEl && imgEl.isConnected && imgEl.dataset.itemId === String(idNum)) {
+                            imgEl.src = b64;
+                        }
+                    }
+                });
+            } catch (e) {}
         }
     }
 
-    _parseOrderRequirements(uw, lw, ord) {
-        const lm = uw.GF?.loginModel;
-        const reqs = [];
-        const missing = [];
-        if (!ord || !ord.item || !lm) return { reqs, missing };
-
-        const chunks = String(ord.item).split(',');
-        for (let i = 0; i < chunks.length; i++) {
-            const part = chunks[i].trim();
-            if (!part) continue;
-            const [rawId, rawQty] = part.split(':');
-            const id = Number(rawId) || 0;
-            const qty = Math.max(1, Number(rawQty) || 1);
-            if (id <= 0) continue;
-
-            const have = Number(lm.getStorageQtyById?.(id) || 0);
-            const need = Math.max(0, qty - have);
-            const name = this._getItemName(uw, id);
-            const entry = { id, qty, have, need, name };
-            reqs.push(entry);
-            if (need > 0) missing.push(entry);
+    _patchReqRow(rowNodes, req) {
+        if (!req) {
+            if (rowNodes.row.style.display !== 'none') rowNodes.row.style.display = 'none';
+            return;
         }
-        return { reqs, missing };
+        if (rowNodes.row.style.display !== 'flex') rowNodes.row.style.display = 'flex';
+        rowNodes.row.dataset.itemId = String(req.id);
+        rowNodes.row.dataset.itemName = req.name;
+
+        const cls = req.have >= req.qty
+            ? 'sf-lwc-req is-ok'
+            : ((req.ready + req.working) > 0 ? 'sf-lwc-req is-prod' : 'sf-lwc-req is-miss');
+        this._setClass(rowNodes.row, cls);
+        this._attachItemIcon(rowNodes.icon, req.id, req.name);
+        this._setText(rowNodes.name, req.name);
+        this._setText(rowNodes.stock, `${req.have}/${req.qty}`);
+        this._setText(rowNodes.status, req.statusText ? `• ${req.statusText}` : '');
     }
 
-    _getCurrentOrder(lw) {
+    _renderFromState() {
+        const d = this._dom;
+        if (!d) return;
+        const st = this._state;
+
+        // 1. Floating Pill visibility & content
+        const showPill = Boolean(st.viewOpen || st.autoEnabled);
+        if (d.pill.style.display !== (showPill ? 'inline-flex' : 'none')) {
+            d.pill.style.display = showPill ? 'inline-flex' : 'none';
+        }
+        if (showPill) {
+            const pillCls = st.statusTone === 'error'
+                ? 'is-error'
+                : (st.autoEnabled ? 'is-auto' : '');
+            this._setClass(d.pill, pillCls);
+            this._setText(d.pillTitle, st.viewOpen ? '🎡 مهمة عجلة الحظ' : `🎡 جولة ${st.round} • #${st.currOrderId}`);
+
+            let badgeTxt = `طلب ${st.currOrderId}/${st.wheelSize}`;
+            let badgeTone = '';
+            if (!st.eventAvailable) {
+                badgeTxt = 'غير متاح';
+                badgeTone = 'is-warn';
+            } else if (st.autoEnabled) {
+                badgeTone = st.statusTone === 'ready' ? 'is-ready'
+                    : (st.statusTone === 'error' || st.statusTone === 'warn' ? 'is-warn' : 'is-running');
+                badgeTxt = st.phase === 'delivering' ? `تسليم #${st.currOrderId}`
+                    : (st.phase === 'preparing' || st.phase === 'waiting_stock' ? `تحضير #${st.currOrderId}`
+                        : (st.phase === 'paused_missing' ? `نقص #${st.currOrderId}` : `نشط #${st.currOrderId}`));
+            } else if (st.activeOrder?.allReadyInBarn) {
+                badgeTxt = `جاهز #${st.currOrderId}`;
+                badgeTone = 'is-ready';
+            }
+            this._setClass(d.pillBadge, `sf-lwc-pill-badge${badgeTone ? ' ' + badgeTone : ''}`);
+            this._setText(d.pillBadge, badgeTxt);
+
+            this._setClass(d.pillToggleBtn, `sf-lwc-pill-toggle${st.autoEnabled ? ' is-on' : ''}`);
+            this._setText(d.pillToggleBtn, st.autoEnabled ? '⏹ إيقاف' : '⚡ تشغيل');
+            this._positionPill();
+        }
+
+        // 2. Panel Modal visibility & content (only update panel internals if open)
+        const wantOpen = Boolean(st.panelOpen);
+        if (d.backdrop.style.display !== (wantOpen ? 'flex' : 'none')) {
+            d.backdrop.style.display = wantOpen ? 'flex' : 'none';
+        }
+        if (!wantOpen) return;
+
+        this._setText(d.subtitleEl, st.eventAvailable
+            ? `الجولة ${st.round} • الطلب النشط ${st.currOrderId}/${st.wheelSize} • النقاط ${st.score}/${st.milestoneMaxScore}`
+            : 'فعالية عجلة الحظ غير متاحة حالياً');
+
+        this._setClass(d.autoBtn, `sf-lwc-btn sf-lwc-btn-primary${st.autoEnabled ? ' is-on' : ''}`);
+        this._setText(d.autoBtn, st.autoEnabled ? '⏹ إيقاف التصنيع والتسليم' : '⚡ تشغيل التصنيع والتسليم');
+        d.autoBtn.disabled = !st.eventAvailable && !st.autoEnabled;
+
+        this._setClass(d.preprepBtn, `sf-lwc-btn sf-lwc-btn-check${st.preprepNext ? ' is-on' : ''}`);
+        this._setText(d.preprepBtn, st.preprepNext ? '🧩 تحضير القادمة: تشغيل' : '🧩 تحضير القادمة: مطفي');
+
+        d.refreshBtn.disabled = !st.eventAvailable || st.isSendMessage;
+
+        const bannerToneCls = st.statusTone === 'running' ? ' is-running'
+            : (st.statusTone === 'ready' ? ' is-ready'
+                : (st.statusTone === 'warn' ? ' is-warn'
+                    : (st.statusTone === 'error' ? ' is-error' : '')));
+        this._setClass(d.statusBanner, `sf-lwc-status-banner${bannerToneCls}`);
+        this._setText(d.statusTextEl, st.statusText);
+        this._setText(d.sessionCounterEl, `المُسلَّم بالجلسة: ${st.completedCount}`);
+
+        // Milestones strip
+        const pct = st.milestoneMaxScore > 0
+            ? Math.min(100, Math.max(0, Math.round((st.score / st.milestoneMaxScore) * 100)))
+            : 0;
+        if (d.msFill.style.width !== `${pct}%`) d.msFill.style.width = `${pct}%`;
+
+        for (let i = 0; i < d.msPool.length; i++) {
+            const chip = d.msPool[i];
+            const ms = st.milestones[i];
+            if (!ms) {
+                if (chip.style.display !== 'none') chip.style.display = 'none';
+                continue;
+            }
+            if (chip.style.display !== 'inline-flex') chip.style.display = 'inline-flex';
+            this._setClass(chip, `sf-lwc-ms-chip${ms.reached ? ' is-hit' : ''}`);
+            this._setText(chip, `${ms.reached ? '✓ ' : ''}${ms.count} نقطة`);
+        }
+
+        // Spotlight (Active Order)
+        const act = st.activeOrder;
+        if (act) {
+            if (d.spotlight.style.display !== 'flex') d.spotlight.style.display = 'flex';
+            this._setText(d.spotTitle, `🔥 الطلب الحالي #${act.orderId}/${st.wheelSize} (جولة ${st.round})`);
+            d.craftOnceBtn.disabled = st.isSendMessage || st.isHasNewOrder || act.allReadyInBarn;
+            d.deliverBtn.disabled = !act.allReadyInBarn || st.isSendMessage || st.isHasNewOrder;
+            for (let r = 0; r < 2; r++) {
+                this._patchReqRow(d.spotReqPool[r], act.reqs[r] || null);
+            }
+        } else {
+            if (d.spotlight.style.display !== 'none') d.spotlight.style.display = 'none';
+        }
+
+        // 8-Slot Wheel Grid
+        for (let i = 0; i < d.slotPool.length; i++) {
+            const slotDom = d.slotPool[i];
+            const slot = st.slots[i];
+            if (!slot) {
+                if (slotDom.card.style.display !== 'none') slotDom.card.style.display = 'none';
+                continue;
+            }
+            if (slotDom.card.style.display !== 'flex') slotDom.card.style.display = 'flex';
+            const slotStateCls = slot.slotStatus === 'current'
+                ? 'is-current'
+                : (slot.slotStatus === 'completed' ? 'is-completed' : '');
+            this._setClass(slotDom.card, `sf-lwc-slot${slotStateCls ? ' ' + slotStateCls : ''}`);
+            this._setText(slotDom.numEl, `طلب #${slot.orderId}`);
+            this._setText(slotDom.rwdEl, `🪙 ${slot.coins} • ⭐ ${slot.exp}`);
+            this._setClass(slotDom.stateEl, `sf-lwc-slot-state${slotStateCls ? ' ' + slotStateCls : ''}`);
+            this._setText(slotDom.stateEl, slot.slotStatus === 'current' ? 'نشط الآن' : (slot.slotStatus === 'completed' ? 'مكتمل ✓' : 'قادم'));
+
+            for (let r = 0; r < 2; r++) {
+                this._patchReqRow(slotDom.reqRows[r], slot.reqs[r] || null);
+            }
+        }
+    }
+
+    _positionPill() {
+        const d = this._dom;
+        if (!d || !d.pill || d.pill.style.display === 'none') return;
+        const uw = this._uw();
+        const view = this._state.activeView;
+
+        let canvas = this._cachedCanvas;
+        if (!canvas || !canvas.isConnected) {
+            canvas = document.querySelector('.egret-player canvas') || document.querySelector('canvas');
+            this._cachedCanvas = canvas || null;
+        }
+        const stage = view?.stage || uw.egret?.MainContext?.instance?.stage;
+        if (!canvas || !stage || !stage.stageWidth || !stage.stageHeight) {
+            d.pill.style.top = '12px';
+            d.pill.style.left = '14px';
+            d.pill.style.transform = 'none';
+            return;
+        }
+
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = rect.width / stage.stageWidth;
+        const scaleY = rect.height / stage.stageHeight;
+
+        let left = rect.left + 14;
+        let top = rect.top + 12;
+
+        if (this._state.viewOpen && view && typeof view.localToGlobal === 'function' && uw.egret?.Point) {
+            try {
+                const pt = uw.egret.Point.create(0, 0);
+                const frameObj = [view.groupContent, view.contentGroup].find(f => f && f.stage && f.visible !== false);
+                if (frameObj && typeof frameObj.localToGlobal === 'function') {
+                    frameObj.localToGlobal(0, 0, pt);
+                    const fLeft = rect.left + (pt.x - (frameObj.anchorOffsetX || 0) * (frameObj.scaleX || 1)) * scaleX;
+                    const fTop = rect.top + (pt.y - (frameObj.anchorOffsetY || 0) * (frameObj.scaleY || 1)) * scaleY;
+                    const fWidth = (frameObj.width || 900) * (frameObj.scaleX || 1) * scaleX;
+                    const pillW = d.pill.offsetWidth || 220;
+                    left = Math.max(rect.left + 8, Math.min(rect.right - pillW - 8, fLeft + (fWidth - pillW) / 2));
+                    top = Math.max(rect.top + 8, fTop + 10);
+                }
+                uw.egret.Point.release(pt);
+            } catch (e) {}
+        } else {
+            // Compact floating position when running in background while window is closed
+            const pillW = d.pill.offsetWidth || 220;
+            left = Math.max(10, Math.min(window.innerWidth - pillW - 10, rect.right - pillW - 16));
+            top = Math.max(10, rect.top + 54);
+        }
+
+        d.pill.style.transform = 'none';
+        d.pill.style.left = `${Math.round(left)}px`;
+        d.pill.style.top = `${Math.round(top)}px`;
+    }
+
+    // =========================================================================
+    // Single Source of State Derivation from GF.luckyWheelModel + SF.smartOrderPrep
+    // =========================================================================
+
+    _syncStateFromGame(statusOverride = null) {
+        const uw = this._uw();
+        const gf = this._gf();
+        const lw = gf?.luckyWheelModel;
+        const lm = gf?.loginModel;
+        const sp = this._getSmartPrep();
+
+        // Prune dead view refs
+        this._activeViews = this._activeViews.filter(v => this._isViewAlive(v));
+        const topView = this._activeViews.length > 0 ? this._activeViews[this._activeViews.length - 1] : null;
+        this._state.activeView = topView;
+        this._state.activeViewClass = this._getViewClassName(topView);
+        this._state.viewOpen = Boolean(topView);
+
         const orders = lw?.activeData?.order;
-        if (!Array.isArray(orders) || orders.length === 0) return null;
-        const expectedId = (Number(lw.activeData?.counter || 0) % orders.length) + 1;
-        return orders.find(o => Number(o?.id) === expectedId) || orders[expectedId - 1] || null;
+        const available = Boolean(lw && lw.isVisible?.() && lw.activeData && Array.isArray(orders) && orders.length > 0);
+        this._state.eventAvailable = available;
+
+        if (!available) {
+            this._state.slots = [];
+            this._state.activeOrder = null;
+            this._state.milestones = [];
+            this._state.missingSummary = [];
+            this._state.isSendMessage = false;
+            this._state.isHasNewOrder = false;
+            if (!statusOverride) {
+                this._state.phase = 'unavailable';
+                this._state.statusText = 'فعالية عجلة الحظ غير متاحة حالياً';
+                this._state.statusTone = 'warn';
+            }
+            if (statusOverride) Object.assign(this._state, statusOverride);
+            this._ensureDom();
+            this._renderFromState();
+            return;
+        }
+
+        const wheelSize = orders.length || 8;
+        const counter = Number(lw.activeData.counter || 0);
+        const score = Number(lw.activeData.score || 0);
+        const round = Math.floor(counter / wheelSize) + 1;
+        const expectedOrderId = (counter % wheelSize) + 1;
+        const currOrderId = Number(lw.currOrderId || expectedOrderId);
+        const isHasNewOrder = Boolean(lw.isHasNewOrder);
+        const hasBufferedNext = Boolean(Array.isArray(lw.newOrderData) && lw.newOrderData.length > 0);
+
+        this._state.round = round;
+        this._state.wheelSize = wheelSize;
+        this._state.counter = counter;
+        this._state.score = score;
+        this._state.milestoneMaxScore = Number(lw.milestoneMaxScore || 32);
+        this._state.currOrderId = expectedOrderId;
+        this._state.isHasNewOrder = isHasNewOrder;
+        this._state.hasBufferedNextRound = hasBufferedNext;
+        this._state.isSendMessage = Boolean(lw.isSendMessage);
+        this._state.endTime = Number(lw.endTimeTo || 0);
+
+        // Live in-production snapshot once for the whole wheel (O(1) lookup per item)
+        const inProdMap = typeof sp?.getInProductionSnapshot === 'function'
+            ? sp.getInProductionSnapshot(false)
+            : null;
+
+        const slots = [];
+        let activeOrder = null;
+
+        for (let i = 0; i < orders.length; i++) {
+            const ord = orders[i];
+            if (!ord) continue;
+            const orderId = Number(ord.id || (i + 1));
+            const slotStatus = isHasNewOrder || orderId < expectedOrderId
+                ? 'completed'
+                : (orderId === expectedOrderId ? 'current' : 'upcoming');
+
+            const reqs = [];
+            let allReadyInBarn = true;
+            const rawChunks = String(ord.item || '').split(',');
+
+            for (let c = 0; c < rawChunks.length; c++) {
+                const part = rawChunks[c].trim();
+                if (!part) continue;
+                const [rawId, rawQty] = part.split(':');
+                const id = Number(rawId) || 0;
+                const qty = Math.max(1, Number(rawQty) || 1);
+                if (id <= 0) continue;
+
+                const have = Number(lm?.getStorageQtyById?.(id) || 0);
+                const need = Math.max(0, qty - have);
+                if (need > 0) allReadyInBarn = false;
+
+                const snap = inProdMap ? inProdMap.get(id) : null;
+                const ready = Number(snap?.ready || 0);
+                const working = Number(snap?.working || 0);
+
+                let statusText = '';
+                if (have >= qty) {
+                    statusText = 'متوفر بالحظيرة';
+                } else if (ready > 0) {
+                    statusText = `جاهز للجمع (${ready})`;
+                } else if (working > 0) {
+                    statusText = `قيد التصنيع (${working})`;
+                } else {
+                    statusText = `ينقص ${need}`;
+                }
+
+                reqs.push({
+                    id,
+                    qty,
+                    name: this._getItemName(id),
+                    have,
+                    need,
+                    ready,
+                    working,
+                    statusText
+                });
+            }
+
+            const slotObj = {
+                slotIndex: i,
+                orderId,
+                slotStatus,
+                coins: Number(ord.coins || 0),
+                exp: Number(ord.exp || 0),
+                reqs,
+                allReadyInBarn: reqs.length > 0 && allReadyInBarn
+            };
+            slots.push(slotObj);
+            if (slotStatus === 'current') activeOrder = slotObj;
+        }
+
+        if (!activeOrder && slots.length > 0 && !isHasNewOrder) {
+            activeOrder = slots[expectedOrderId - 1] || slots[0];
+        }
+
+        const milestones = (Array.isArray(lw.milestoneData) ? lw.milestoneData : []).map(ms => ({
+            id: Number(ms.id || 0),
+            count: Number(ms.count || 0),
+            reached: score >= Number(ms.count || 0)
+        }));
+
+        this._state.slots = slots;
+        this._state.activeOrder = activeOrder;
+        this._state.milestones = milestones;
+
+        if (statusOverride) {
+            Object.assign(this._state, statusOverride);
+        } else if (!this._state.autoEnabled) {
+            if (isHasNewOrder) {
+                this._state.phase = 'syncing';
+                this._state.statusText = 'اكتملت الجولة — بانتظار تحديث الجولة الجديدة';
+                this._state.statusTone = 'ready';
+            } else if (activeOrder?.allReadyInBarn) {
+                this._state.phase = 'idle';
+                this._state.statusText = `✅ الطلب #${activeOrder.orderId} جاهز للتسليم الآن`;
+                this._state.statusTone = 'ready';
+            } else if (activeOrder) {
+                const missingReqs = activeOrder.reqs.filter(r => r.need > 0);
+                this._state.phase = 'idle';
+                this._state.statusText = missingReqs.length > 0
+                    ? `جاهز للتشغيل — ينقص للطلب #${activeOrder.orderId}: ${missingReqs.map(r => `${r.name} ×${r.need}`).join('، ')}`
+                    : 'جاهز للتشغيل';
+                this._state.statusTone = 'neutral';
+            }
+        }
+
+        this._ensureDom();
+        this._renderFromState();
     }
 
-    _syncNewOrderBuffer(lw, view) {
+    // =========================================================================
+    // Native Round Buffer Sync & Order Delivery (GF.luckyWheelModel)
+    // =========================================================================
+
+    _syncNewOrderBuffer(lw) {
         if (!lw) return false;
         const uw = this._uw();
+        const view = this._state.activeView;
+
         try {
             if (uw.egret?.Tween?.removeTweens && view) {
                 if (view.gpSpinDown) uw.egret.Tween.removeTweens(view.gpSpinDown);
                 if (view.gpSpinMiddle) uw.egret.Tween.removeTweens(view.gpSpinMiddle);
-                if (view.btnSpin) uw.egret.Tween.removeTweens(view.btnSpin);
             }
         } catch (e) {}
 
@@ -21130,10 +22483,10 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 lw.isHasNewOrder = false;
                 lw.isPlayOrderRotate = false;
                 lw.currOrderId = expectedId;
-                if (view) {
+                if (view && this._isViewAlive(view) && this._getViewClassName(view) === 'LuckyWheelView') {
                     try {
                         view.updateView?.();
-                        view.setCurrOrderId?.(lw.currOrderId);
+                        view.setCurrOrderId?.(expectedId);
                     } catch (e) {}
                 }
                 return true;
@@ -21143,254 +22496,163 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 lw.callServerLoadData();
                 return 'loading';
             }
+            return 'loading';
         }
 
         lw.isPlayOrderRotate = false;
         if (Number(lw.currOrderId) !== expectedId) {
             lw.currOrderId = expectedId;
-            if (view) {
+            if (view && this._isViewAlive(view) && this._getViewClassName(view) === 'LuckyWheelView') {
                 try { view.setCurrOrderId?.(expectedId); } catch (e) {}
             }
         }
         return false;
     }
 
-    _ensureAutoButton(view) {
-        const uw = this._uw();
-        const egret = uw.egret;
-        if (!view || !egret?.Sprite || !egret?.TextField) return null;
+    _deliverOrder(lw) {
+        if (!lw || lw.isSendMessage || this._awaitingFinishOrder) return false;
+        const len = Array.isArray(lw.activeData?.order) ? lw.activeData.order.length : 8;
+        const expectedId = (Number(lw.activeData?.counter || 0) % len) + 1;
+        lw.currOrderId = expectedId;
 
-        const host = view.groupContent || view;
-        if (!host || typeof host.addChild !== 'function') return null;
-
-        let btn = view.__sfLwAutoBtn;
-        if (!btn || btn.parent !== host) {
-            if (btn && btn.parent) {
-                try { btn.parent.removeChild(btn); } catch (e) {}
-            }
-            btn = new egret.Sprite();
-            btn.name = 'sf_lucky_wheel_auto_btn';
-            btn.touchEnabled = true;
-            btn.touchChildren = false;
-            btn.width = 204;
-            btn.height = 42;
-
-            const bg = new egret.Shape();
-            const tf = new egret.TextField();
-            tf.size = 13;
-            tf.bold = true;
-            tf.textColor = 0xffffff;
-            tf.textAlign = egret.HorizontalAlign.CENTER;
-            tf.verticalAlign = egret.VerticalAlign.MIDDLE;
-            tf.width = 204;
-            tf.height = 42;
-            tf.touchEnabled = false;
-
-            btn.addChild(bg);
-            btn.addChild(tf);
-            btn.__sfBg = bg;
-            btn.__sfTf = tf;
-            btn.__sfLastActive = null;
-
-            if (uw.mouse && typeof uw.mouse.setButtonMode === 'function') {
-                try { uw.mouse.setButtonMode(btn, true); } catch (e) {}
-            }
-
-            btn.addEventListener(egret.TouchEvent.TOUCH_TAP, (ev) => {
-                try {
-                    ev?.stopPropagation?.();
-                    ev?.stopImmediatePropagation?.();
-                } catch (e) {}
-                this._onToggleTap(view);
-            }, view);
-
-            host.addChild(btn);
-            view.__sfLwAutoBtn = btn;
-        }
-
-        let statusTf = view.__sfLwAutoStatus;
-        if (!statusTf || statusTf.parent !== host) {
-            if (statusTf && statusTf.parent) {
-                try { statusTf.parent.removeChild(statusTf); } catch (e) {}
-            }
-            statusTf = new egret.TextField();
-            statusTf.name = 'sf_lucky_wheel_auto_status';
-            statusTf.size = 12;
-            statusTf.bold = true;
-            statusTf.textColor = 0xfef08a;
-            statusTf.stroke = 2;
-            statusTf.strokeColor = 0x1e293b;
-            statusTf.textAlign = egret.HorizontalAlign.CENTER;
-            statusTf.wordWrap = true;
-            statusTf.multiline = true;
-            statusTf.width = 220;
-            statusTf.height = 42;
-            statusTf.touchEnabled = false;
-            host.addChild(statusTf);
-            view.__sfLwAutoStatus = statusTf;
-        }
-
-        btn.x = 722;
-        btn.y = 334;
-        btn.visible = true;
-        btn.touchEnabled = true;
-
-        statusTf.x = 714;
-        statusTf.y = 380;
-        statusTf.visible = Boolean(statusTf.text);
-
-        if (typeof host.setChildIndex === 'function' && host.numChildren > 1) {
-            try {
-                host.setChildIndex(btn, host.numChildren - 1);
-                host.setChildIndex(statusTf, host.numChildren - 1);
-            } catch (e) {}
-        }
-
-        this._updateButtonState(view);
-        return btn;
-    }
-
-    _updateButtonState(view) {
-        const btn = view?.__sfLwAutoBtn;
-        if (!btn || !btn.__sfBg || !btn.__sfTf) return;
-        const active = Boolean(this._autoOrderActive);
-        view.__sfAutoOrderActive = active;
-        if (btn.__sfLastActive === active) return;
-        btn.__sfLastActive = active;
-
-        btn.__sfTf.text = active ? '⏹ إيقاف الإنهاء التلقائي' : '⚡ إنهاء الطلبات تلقائياً';
-        const fill = active ? 0xdc2626 : 0x15803d;
-        const stroke = active ? 0xfca5a5 : 0x86efac;
-        const g = btn.__sfBg.graphics;
-        g.clear();
-        g.lineStyle(2, stroke, 1);
-        g.beginFill(fill, 0.96);
-        g.drawRoundRect(0, 0, 204, 42, 20);
-        g.endFill();
-    }
-
-    _setStatusText(view, text) {
-        const next = text ? String(text) : '';
-        this._lastStatusText = next;
-        const tf = view?.__sfLwAutoStatus;
-        if (!tf) return;
-        if (tf.text !== next) tf.text = next;
-        tf.visible = Boolean(next);
-    }
-
-    _stopAutoOrders(view, statusText = null) {
-        this._autoOrderActive = false;
-        const v = view || this._activeView;
-        if (v) {
-            v.__sfAutoOrderActive = false;
-            this._updateButtonState(v);
-            if (statusText !== null) {
-                this._setStatusText(v, statusText);
-            }
-        } else if (statusText !== null) {
-            this._lastStatusText = String(statusText || '');
-        }
-        this._awaitingOrderFinish = false;
-        this._awaitingLoadData = false;
-        this._waitingForStock = false;
-        this._stockCheckQueued = false;
-        this._pendingReqs = null;
-        this._lastMissingSig = '';
-        this._activeView = null;
+        const sp = this._getSmartPrep();
         try {
-            const sp = SF.smartOrderPrep || this._uw().SF?.smartOrderPrep;
             sp?.clearOrderWatch?.('lucky_wheel');
             sp?.clearActiveDemand?.('lucky_wheel');
         } catch (e) {}
+
+        this._awaitingFinishOrder = true;
+        this._syncStateFromGame({
+            phase: 'delivering',
+            statusText: `⚡ جاري تسليم الطلب #${expectedId} للسيرفر...`,
+            statusTone: 'running'
+        });
+
         try {
-            if (v && this._isViewOpen(v)) {
-                const lw = this._uw().GF?.luckyWheelModel;
-                if (lw && Array.isArray(lw.milestoneRewardData) && lw.milestoneRewardData.length > 0) {
-                    v.updataMilestoneReward?.();
+            lw.callServerFinishOrder(0);
+            return true;
+        } catch (e) {
+            this._awaitingFinishOrder = false;
+            if (lw) lw.isSendMessage = false;
+            this._stopAuto('error', `⚠️ خطأ أثناء تسليم الطلب: ${e?.message || e}`);
+            return false;
+        }
+    }
+
+    // =========================================================================
+    // Core Execution Engine (Event-Driven, Zero Polling)
+    // =========================================================================
+
+    _buildCombinedDemandList(lw, currOrderId) {
+        const orders = lw?.activeData?.order;
+        if (!Array.isArray(orders) || orders.length === 0) return { currReqs: [], combinedReqs: [] };
+
+        const currOrd = orders.find(o => Number(o?.id) === currOrderId) || orders[currOrderId - 1];
+        const currReqs = [];
+        const combinedMap = new Map();
+
+        const addOrderChunks = (ord, priority) => {
+            if (!ord?.item) return;
+            const parts = String(ord.item).split(',');
+            for (let i = 0; i < parts.length; i++) {
+                const part = parts[i].trim();
+                if (!part) continue;
+                const [rawId, rawQty] = part.split(':');
+                const id = Number(rawId) || 0;
+                const qty = Math.max(1, Number(rawQty) || 1);
+                if (id <= 0) continue;
+                const name = this._getItemName(id);
+                if (priority === 3) {
+                    currReqs.push({ id, qty, name, priority: 3 });
+                }
+                const prev = combinedMap.get(id);
+                if (prev) {
+                    prev.qty += qty;
+                    if (priority > prev.priority) prev.priority = priority;
+                } else {
+                    combinedMap.set(id, { id, qty, name, priority });
                 }
             }
-        } catch (e) {}
-    }
+        };
 
-    _onToggleTap(view) {
-        const uw = this._uw();
-        if (this._autoOrderActive || view?.__sfAutoOrderActive) {
-            const doneNote = this._completedCount > 0 ? `تم تسليم ${this._completedCount} طلب` : 'تم الإيقاف يدوياً';
-            this._stopAutoOrders(view, doneNote);
-            return;
+        addOrderChunks(currOrd, 3);
+        if (this._state.preprepNext) {
+            for (let i = 0; i < orders.length; i++) {
+                const ord = orders[i];
+                const oid = Number(ord?.id || (i + 1));
+                if (oid > currOrderId) addOrderChunks(ord, 2);
+            }
         }
 
-        const lw = uw.GF?.luckyWheelModel;
+        return { currReqs, combinedReqs: Array.from(combinedMap.values()) };
+    }
+
+    _runExecutionStep(opts = null) {
+        const uw = this._uw();
+        const lw = this._gf()?.luckyWheelModel;
+        const lm = this._gf()?.loginModel;
+
+        if (!this._state.autoEnabled) return;
+
         if (!lw || !lw.activeData || !Array.isArray(lw.activeData.order) || !lw.isVisible?.()) {
-            this._setStatusText(view, 'الفعالية غير متاحة حالياً');
+            this._stopAuto('unavailable', 'انتهت فعالية عجلة الحظ أو غير متاحة');
             return;
         }
 
-        this._completedCount = 0;
-        this._awaitingOrderFinish = false;
-        this._awaitingLoadData = false;
-        this._waitingForStock = false;
-        this._pendingReqs = null;
-        this._lastSrvErrMsg = '';
-        this._lastMissingSig = '';
-        this._autoOrderActive = true;
-        this._activeView = view;
-        if (view) view.__sfAutoOrderActive = true;
-        this._updateButtonState(view);
-        this._processCurrentOrder(view);
-    }
-
-    _processCurrentOrder(view) {
-        const uw = this._uw();
-        if (!this._autoOrderActive) return;
-        const openView = this._isViewOpen(view) ? view : (this._isViewOpen(this._activeView) ? this._activeView : null);
-
-        const lw = uw.GF?.luckyWheelModel;
-        if (!lw || !lw.activeData || !lw.isVisible?.()) {
-            this._stopAutoOrders(openView, 'انتهت الفعالية');
+        const syncRes = this._syncNewOrderBuffer(lw);
+        if (syncRes === 'loading') {
+            this._syncStateFromGame({
+                phase: 'syncing',
+                statusText: '⏳ جاري جلب طلبات الجولة الجديدة من السيرفر...',
+                statusTone: 'running'
+            });
             return;
         }
 
-        const syncState = this._syncNewOrderBuffer(lw, openView);
-        if (syncState === 'loading') {
-            this._setStatusText(openView, '⏳ تحديث بيانات الطلب...');
+        if (lw.isSendMessage || this._awaitingFinishOrder) {
+            this._awaitingFinishOrder = true;
+            this._syncStateFromGame({
+                phase: 'delivering',
+                statusText: '⏳ بانتظار تأكيد السيرفر للطلب...',
+                statusTone: 'running'
+            });
             return;
         }
 
-        if (lw.isSendMessage) {
-            this._awaitingOrderFinish = true;
+        const len = lw.activeData.order.length || 8;
+        const expectedId = (Number(lw.activeData.counter || 0) % len) + 1;
+        const { currReqs, combinedReqs } = this._buildCombinedDemandList(lw, expectedId);
+
+        if (currReqs.length === 0) {
+            this._stopAuto('error', 'بيانات الطلب الحالي غير مكتملة');
             return;
         }
 
-        const ord = this._getCurrentOrder(lw);
-        if (!ord || !ord.item) {
-            this._stopAutoOrders(openView, 'لا يوجد طلب نشط');
+        // Check immediate Barn readiness for the CURRENT order first
+        const currReadyInBarn = currReqs.every(r => Number(lm?.getStorageQtyById?.(r.id) || 0) >= r.qty);
+        if (currReadyInBarn) {
+            // Optional pre-prep of upcoming orders happens on next pass or idle machines; deliver immediately first
+            this._deliverOrder(lw);
             return;
         }
 
-        const smartPrep = SF.smartOrderPrep || uw.SF?.smartOrderPrep;
-        if (smartPrep && typeof smartPrep.prepareOrder === 'function') {
-            const reqs = smartPrep.parseRequirements(ord.item);
-            if (!Array.isArray(reqs) || reqs.length === 0) {
-                this._stopAutoOrders(openView, 'بيانات الطلب غير مكتملة');
+        const sp = this._getSmartPrep();
+        if (sp && typeof sp.prepareOrder === 'function') {
+            try { sp.setActiveDemand?.('lucky_wheel', combinedReqs, 3); } catch (e) {}
+            const prep = sp.prepareOrder(combinedReqs, {
+                ownerKey: 'lucky_wheel',
+                watchKey: 'lucky_wheel',
+                instant: Boolean(opts?.instant)
+            });
+
+            // Re-check current order readiness after ready-collections & instant crafts
+            const currReadyAfter = currReqs.every(r => Number(lm?.getStorageQtyById?.(r.id) || 0) >= r.qty);
+            if (currReadyAfter) {
+                this._deliverOrder(lw);
                 return;
             }
 
-            try { smartPrep.setActiveDemand?.('lucky_wheel', reqs, 3); } catch (e) {}
-            const prep = smartPrep.prepareOrder(reqs, { ownerKey: 'lucky_wheel', watchKey: 'lucky_wheel' });
-            if (prep.readyToDeliver) {
-                this._waitingForStock = false;
-                this._pendingReqs = null;
-                this._lastMissingSig = '';
-                this._awaitingOrderFinish = true;
-                try {
-                    smartPrep.clearOrderWatch?.('lucky_wheel');
-                    smartPrep.clearActiveDemand?.('lucky_wheel');
-                } catch (e) {}
-                this._setStatusText(openView, `⚡ تسليم طلب #${lw.currOrderId}...`);
-                lw.callServerFinishOrder(0);
-                return;
-            }
+            try { sp.watchOrder?.(combinedReqs, 'lucky_wheel', { ownerKey: 'lucky_wheel' }); } catch (e) {}
 
             const activeWork = [].concat(
                 prep.craftedNow || [],
@@ -21399,217 +22661,483 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 prep.fedHouses || []
             );
 
-            if ((prep.missing?.length || 0) === 0 && (prep.pendingInProd || activeWork.length > 0)) {
-                this._waitingForStock = true;
-                this._pendingReqs = reqs;
-                this._lastMissingSig = '';
-                try { smartPrep.watchOrder?.(reqs, 'lucky_wheel', { ownerKey: 'lucky_wheel' }); } catch (e) {}
-                const workSummary = activeWork.length > 0 ? activeWork.slice(0, 2).join('، ') : reqs.map(r => `${r.name} ×${r.qty}`).join('، ');
-                this._setStatusText(openView, `⏳ تحضير: ${workSummary}`);
-                try {
-                    uw.TipView?.showMsg?.(`⏳ جاري التحضير الذكي: ${workSummary}`, uw.TipColorType?.Green);
-                } catch (e) {}
+            // Check which items of CURRENT order are still missing vs in production
+            const currMissing = [];
+            for (let i = 0; i < currReqs.length; i++) {
+                const r = currReqs[i];
+                const have = Number(lm?.getStorageQtyById?.(r.id) || 0);
+                if (have < r.qty) currMissing.push({ id: r.id, name: r.name, need: r.qty - have, have });
+            }
+
+            // Inspect current order specifically via buildPlan so upcoming-order shortages don't falsely mark current order as blocked
+            const currPlan = typeof sp.buildPlan === 'function' ? sp.buildPlan(currReqs) : null;
+            const currPlanMissing = Array.isArray(currPlan?.missing) ? currPlan.missing : [];
+            const currInProd = currReqs.some(r => {
+                const avail = sp.getItemAvailability?.(r.id);
+                return avail && (avail.ready + avail.working) > 0;
+            }) || Boolean(currPlan?.steps?.length);
+
+            const missingSig = currPlanMissing.map(m => `${m.id}:${m.qty}`).join(',');
+            const prefix = this._state.completedCount > 0 ? `✅ أُنجز ${this._state.completedCount} • ` : '';
+
+            if (currPlanMissing.length === 0 && (currInProd || prep.pendingInProd || activeWork.length > 0)) {
+                this._state.lastMissingSig = '';
+                const workSummary = activeWork.length > 0
+                    ? activeWork.slice(0, 2).join('، ')
+                    : currMissing.map(m => `${m.name} ×${m.need}`).join('، ');
+                this._syncStateFromGame({
+                    phase: 'waiting_stock',
+                    statusText: `${prefix}⏳ جاري التحضير للطلب #${expectedId}: ${workSummary}`,
+                    statusTone: 'running',
+                    missingSummary: []
+                });
                 return;
             }
 
-            const missingList = (prep.missing && prep.missing.length > 0)
-                ? prep.missing.map(m => `${m.name || ('#' + m.id)} ×${m.qty}`)
-                : reqs.map(r => `${r.name} ×${r.qty}`);
-            const missingMsg = missingList.join('، ');
-            this._lastMissingSig = (prep.missing || []).map(m => `${m.id}:${m.qty}`).join(',');
-            const prefix = this._completedCount > 0 ? `✅ أُنجز ${this._completedCount} • ` : '';
-            const statusMsg = activeWork.length > 0
-                ? `${prefix}⏳ جُدول: ${activeWork.slice(0, 2).join('، ')} | ⚠️ ينقص: ${missingMsg}`
-                : `${prefix}⚠️ ينقص: ${missingMsg}`;
-            this._waitingForStock = true;
-            this._pendingReqs = reqs;
-            try { smartPrep.watchOrder?.(reqs, 'lucky_wheel', { ownerKey: 'lucky_wheel' }); } catch (e) {}
-            this._setStatusText(openView, statusMsg);
-            try {
-                uw.TipView?.showMsg?.(`⚠️ ينقص للتحضير: ${missingMsg}`, uw.TipColorType?.Red);
-            } catch (e) {}
-            return;
-        }
+            const shownMiss = currPlanMissing.length > 0
+                ? currPlanMissing.map(m => `${m.name || ('#' + m.id)} ×${m.qty}`)
+                : currMissing.map(m => `${m.name} ×${m.need}`);
+            const missMsg = shownMiss.join('، ');
+            const statusText = activeWork.length > 0
+                ? `${prefix}⏳ جُدول: ${activeWork.slice(0, 2).join('، ')} | ⚠️ ينقص للطلب #${expectedId}: ${missMsg}`
+                : `${prefix}⚠️ ينقص للطلب #${expectedId}: ${missMsg}`;
 
-        const { reqs, missing } = this._parseOrderRequirements(uw, lw, ord);
-        if (reqs.length === 0) {
-            this._stopAutoOrders(openView, 'بيانات الطلب غير مكتملة');
-            return;
-        }
+            this._syncStateFromGame({
+                phase: 'paused_missing',
+                statusText,
+                statusTone: 'warn',
+                missingSummary: currPlanMissing
+            });
 
-        if (missing.length === 0) {
-            this._waitingForStock = false;
-            this._awaitingOrderFinish = true;
-            this._setStatusText(openView, `⚡ تسليم طلب #${lw.currOrderId}...`);
-            lw.callServerFinishOrder(0);
-            return;
-        }
-
-        const schedMod = SF.modules?.getModules?.().find(m => m.id === 'production_scheduler');
-        const scheduledNames = [];
-        const unschedulable = [];
-
-        for (let i = 0; i < missing.length; i++) {
-            const m = missing[i];
-            const res = typeof schedMod?.scheduleProductRequest === 'function'
-                ? schedMod.scheduleProductRequest(m.id, m.need)
-                : { ok: false, reason: 'no_scheduler' };
-            if (res && res.ok) {
-                scheduledNames.push(`${m.name} ×${m.need}`);
-            } else {
-                unschedulable.push(`${m.name} ×${m.need}`);
+            if (missingSig && missingSig !== this._state.lastMissingSig) {
+                this._state.lastMissingSig = missingSig;
+                try { uw.TipView?.showMsg?.(`⚠️ ينقص لعجلة الحظ: ${missMsg}`, uw.TipColorType?.Red); } catch (e) {}
             }
-        }
-
-        if (unschedulable.length === 0 && scheduledNames.length > 0) {
-            this._waitingForStock = true;
-            this._pendingReqs = reqs;
-            this._setStatusText(openView, `⏳ جُدول: ${scheduledNames.join('، ')}`);
-            try {
-                uw.TipView?.showMsg?.(`⏳ تم إرسال للإنتاج: ${scheduledNames.join('، ')}`, uw.TipColorType?.Green);
-            } catch (e) {}
             return;
         }
 
-        const missingMsg = unschedulable.join('، ');
-        const prefix = this._completedCount > 0 ? `✅ أُنجز ${this._completedCount} • ` : '';
-        const statusMsg = scheduledNames.length > 0
-            ? `${prefix}⏳ جُدول: ${scheduledNames.join('، ')} | ⚠️ ينقص: ${missingMsg}`
-            : `${prefix}⚠️ ينقص: ${missingMsg}`;
-        this._waitingForStock = true;
-        this._pendingReqs = reqs;
-        this._setStatusText(openView, statusMsg);
+        // Fallback to direct scheduler if smartOrderPrep is unavailable
+        const prodMod = this._getProdScheduler();
+        const scheduled = [];
+        const unsched = [];
+        for (let i = 0; i < currReqs.length; i++) {
+            const r = currReqs[i];
+            const have = Number(lm?.getStorageQtyById?.(r.id) || 0);
+            const need = Math.max(0, r.qty - have);
+            if (need <= 0) continue;
+            const res = typeof prodMod?.scheduleProductRequest === 'function'
+                ? prodMod.scheduleProductRequest(r.id, need, { ownerKey: 'lucky_wheel', priority: 3 })
+                : { ok: false };
+            if (res?.ok) scheduled.push(`${r.name} ×${need}`);
+            else unsched.push(`${r.name} ×${need}`);
+        }
+
+        const prefix = this._state.completedCount > 0 ? `✅ أُنجز ${this._state.completedCount} • ` : '';
+        if (unsched.length === 0 && scheduled.length > 0) {
+            this._syncStateFromGame({
+                phase: 'waiting_stock',
+                statusText: `${prefix}⏳ جُدول: ${scheduled.join('، ')}`,
+                statusTone: 'running'
+            });
+        } else {
+            this._syncStateFromGame({
+                phase: 'paused_missing',
+                statusText: `${prefix}⚠️ ينقص: ${unsched.join('، ')}`,
+                statusTone: 'warn'
+            });
+        }
+    }
+
+    // =========================================================================
+    // User Actions
+    // =========================================================================
+
+    openPanel() {
+        this._state.panelOpen = true;
+        this._syncStateFromGame();
+    }
+
+    closePanel() {
+        this._state.panelOpen = false;
+        this._syncStateFromGame();
+    }
+
+    togglePanel() {
+        if (this._state.panelOpen) this.closePanel();
+        else this.openPanel();
+    }
+
+    _togglePreprepPref() {
+        const next = !this._state.preprepNext;
+        this._state.preprepNext = next;
+        this._savePreprepPref(next);
+        this._syncStateFromGame();
+        if (this._state.autoEnabled) {
+            this._runExecutionStep({ instant: true });
+        }
+    }
+
+    _toggleAuto() {
+        if (this._state.autoEnabled) {
+            const doneNote = this._state.completedCount > 0
+                ? `⏹ تم الإيقاف (تم تسليم ${this._state.completedCount} طلب)`
+                : '⏹ تم الإيقاف يدوياً';
+            this._stopAuto('idle', doneNote);
+            return;
+        }
+
+        const lw = this._gf()?.luckyWheelModel;
+        if (!lw || !lw.activeData || !Array.isArray(lw.activeData.order) || !lw.isVisible?.()) {
+            this._syncStateFromGame({
+                phase: 'unavailable',
+                statusText: '⚠️ فعالية عجلة الحظ غير متاحة حالياً',
+                statusTone: 'warn'
+            });
+            return;
+        }
+
+        this._awaitingFinishOrder = false;
+        this._awaitingLoadData = false;
+        this._state.autoEnabled = true;
+        this._state.completedCount = 0;
+        this._state.lastError = '';
+        this._state.lastMissingSig = '';
+        this._state.phase = 'preparing';
+        this._state.statusText = '⚡ جاري بدء التصنيع التلقائي...';
+        this._state.statusTone = 'running';
+
+        this._syncStateFromGame({
+            phase: 'preparing',
+            statusText: '⚡ جاري بدء التصنيع التلقائي...',
+            statusTone: 'running'
+        });
+        this._runExecutionStep({ instant: true });
+    }
+
+    _stopAuto(phase = 'idle', statusText = 'تم الإيقاف') {
+        this._state.autoEnabled = false;
+        this._awaitingFinishOrder = false;
+        this._awaitingLoadData = false;
+        this._state.lastMissingSig = '';
+
         try {
-            uw.TipView?.showMsg?.(`⚠️ ينقص في الحظيرة: ${missingMsg}`, uw.TipColorType?.Red);
+            const sp = this._getSmartPrep();
+            sp?.clearOrderWatch?.('lucky_wheel');
+            sp?.clearActiveDemand?.('lucky_wheel');
+        } catch (e) {}
+
+        const tone = phase === 'error' ? 'error' : (phase === 'unavailable' ? 'warn' : 'neutral');
+        this._syncStateFromGame({ phase, statusText, statusTone: tone });
+
+        try {
+            const view = this._state.activeView;
+            const lw = this._gf()?.luckyWheelModel;
+            if (view && this._isViewAlive(view) && lw && Array.isArray(lw.milestoneRewardData) && lw.milestoneRewardData.length > 0) {
+                view.updataMilestoneReward?.();
+            }
         } catch (e) {}
     }
 
-    _queueStockCheck() {
-        if (!this._waitingForStock || this._stockCheckQueued) return;
-        this._stockCheckQueued = true;
-        queueMicrotask(() => {
-            this._stockCheckQueued = false;
-            if (!this._waitingForStock || !this._autoOrderActive) return;
-            const uw = this._uw();
-            const openView = this._isViewOpen(this._activeView) ? this._activeView : null;
-            const lw = uw.GF?.luckyWheelModel;
-            if (!lw || lw.isSendMessage) return;
+    _craftCurrentOnce() {
+        const lw = this._gf()?.luckyWheelModel;
+        const lm = this._gf()?.loginModel;
+        if (!lw || !lw.activeData || !Array.isArray(lw.activeData.order)) return;
 
-            const syncState = this._syncNewOrderBuffer(lw, openView);
-            if (syncState === 'loading') return;
-            const ord = this._getCurrentOrder(lw);
-            if (!ord) return;
+        const len = lw.activeData.order.length || 8;
+        const expectedId = (Number(lw.activeData.counter || 0) % len) + 1;
+        const { currReqs } = this._buildCombinedDemandList(lw, expectedId);
+        if (currReqs.length === 0) return;
 
-            const smartPrep = SF.smartOrderPrep || uw.SF?.smartOrderPrep;
-            if (smartPrep && typeof smartPrep.advance === 'function') {
-                const targetReqs = this._pendingReqs || ord.item;
-                try { smartPrep.setActiveDemand?.('lucky_wheel', targetReqs, 3); } catch (e) {}
-                const prep = smartPrep.advance(targetReqs, { ownerKey: 'lucky_wheel', watchKey: 'lucky_wheel' });
-                if (prep.readyToDeliver) {
-                    this._waitingForStock = false;
-                    this._pendingReqs = null;
-                    this._lastMissingSig = '';
-                    try {
-                        smartPrep.clearOrderWatch?.('lucky_wheel');
-                        smartPrep.clearActiveDemand?.('lucky_wheel');
-                    } catch (e) {}
-                    this._processCurrentOrder(openView);
-                    return;
-                }
-                try { smartPrep.watchOrder?.(targetReqs, 'lucky_wheel', { ownerKey: 'lucky_wheel' }); } catch (e) {}
-                const stepped = [].concat(prep.craftedNow || [], prep.scheduled || [], prep.planted || [], prep.fedHouses || []);
-                const missingArr = Array.isArray(prep.missing) ? prep.missing : [];
-                const missingSig = missingArr.map(m => `${m.id}:${m.qty}`).join(',');
-                if (missingArr.length > 0) {
-                    const missingMsg = missingArr.map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ');
-                    const prefix = this._completedCount > 0 ? `✅ أُنجز ${this._completedCount} • ` : '';
-                    const statusMsg = stepped.length > 0
-                        ? `${prefix}⏳ جُدول: ${stepped.slice(0, 2).join('، ')} | ⚠️ ينقص: ${missingMsg}`
-                        : `${prefix}⚠️ ينقص: ${missingMsg}`;
-                    this._setStatusText(openView, statusMsg);
-                    if (missingSig !== this._lastMissingSig) {
-                        this._lastMissingSig = missingSig;
-                        try { uw.TipView?.showMsg?.(`⚠️ ينقص للتحضير: ${missingMsg}`, uw.TipColorType?.Red); } catch (e) {}
-                    }
-                } else {
-                    this._lastMissingSig = '';
-                    if (stepped.length > 0) {
-                        this._setStatusText(openView, `⏳ تحضير: ${stepped.slice(0, 2).join('، ')}`);
-                    } else if (prep.pendingInProd && this._lastStatusText?.includes('⚠️ ينقص:')) {
-                        const reqSummary = Array.isArray(this._pendingReqs) ? this._pendingReqs.map(r => `${r.name} ×${r.qty}`).join('، ') : '';
-                        if (reqSummary) this._setStatusText(openView, `⏳ تحضير: ${reqSummary}`);
-                    }
-                }
-                return;
+        const sp = this._getSmartPrep();
+        if (sp && typeof sp.prepareOrder === 'function') {
+            const prep = sp.prepareOrder(currReqs, { ownerKey: 'lucky_wheel_once', watchKey: 'lucky_wheel_once', instant: true });
+            const work = [].concat(prep.craftedNow || [], prep.scheduled || [], prep.planted || [], prep.fedHouses || []);
+            if (prep.readyToDeliver || currReqs.every(r => Number(lm?.getStorageQtyById?.(r.id) || 0) >= r.qty)) {
+                this._syncStateFromGame({ phase: 'idle', statusText: `✅ الطلب #${expectedId} جاهز للتسليم`, statusTone: 'ready' });
+            } else if (work.length > 0) {
+                this._syncStateFromGame({ phase: 'idle', statusText: `🏭 تم تشغيل تصنيع: ${work.slice(0, 2).join('، ')}`, statusTone: 'running' });
+            } else if (prep.missing?.length > 0) {
+                const missTxt = prep.missing.map(m => `${m.name} ×${m.qty}`).join('، ');
+                this._syncStateFromGame({ phase: 'idle', statusText: `⚠️ ينقص للطلب #${expectedId}: ${missTxt}`, statusTone: 'warn' });
             }
+        }
+    }
 
-            const { missing } = this._parseOrderRequirements(uw, lw, ord);
-            if (missing.length === 0) {
-                this._waitingForStock = false;
-                this._processCurrentOrder(openView);
+    _deliverCurrentManually() {
+        const lw = this._gf()?.luckyWheelModel;
+        const lm = this._gf()?.loginModel;
+        if (!lw || !lw.activeData || !Array.isArray(lw.activeData.order) || lw.isSendMessage || lw.isHasNewOrder) return;
+        const len = lw.activeData.order.length || 8;
+        const expectedId = (Number(lw.activeData.counter || 0) % len) + 1;
+        const { currReqs } = this._buildCombinedDemandList(lw, expectedId);
+        if (currReqs.length === 0) return;
+        const ready = currReqs.every(r => Number(lm?.getStorageQtyById?.(r.id) || 0) >= r.qty);
+        if (!ready) {
+            this._syncStateFromGame({ phase: 'idle', statusText: `⚠️ المواد غير مكتملة لتسليم الطلب #${expectedId}`, statusTone: 'warn' });
+            return;
+        }
+        this._deliverOrder(lw);
+    }
+
+    _manualSyncFromServer() {
+        const lw = this._gf()?.luckyWheelModel;
+        if (!lw || lw.isSendMessage || typeof lw.callServerLoadData !== 'function') return;
+        this._awaitingLoadData = true;
+        this._syncStateFromGame({ phase: 'syncing', statusText: '🔄 جاري مزامنة بيانات العجلة...', statusTone: 'running' });
+        lw.callServerLoadData();
+    }
+
+    _locateItem(itemId, itemName) {
+        const uw = this._uw();
+        const finder = SF.ownershipFinder || uw.SF?.ownershipFinder;
+        if (finder && typeof finder.locateItemSource === 'function') {
+            const cfg = uw.Config?.Store_GetItemData?.(Number(itemId)) || null;
+            this.closePanel();
+            finder.locateItemSource(Number(itemId), itemName, cfg);
+        }
+    }
+
+    // =========================================================================
+    // Event-Driven Game Hooks & Listeners (Zero Polling)
+    // =========================================================================
+
+    _scheduleRefreshAndAdvance() {
+        if (this._refreshQueued) return;
+        if (!this._state.panelOpen && !this._state.viewOpen && !this._state.autoEnabled) return;
+        this._refreshQueued = true;
+        queueMicrotask(() => {
+            this._refreshQueued = false;
+            if (this._state.autoEnabled) {
+                this._runExecutionStep();
+            } else if (this._state.panelOpen || this._state.viewOpen) {
+                this._syncStateFromGame();
             }
         });
     }
 
-    _bindNetworkAndStockListeners() {
+    _onViewOpened(view) {
+        if (!view) return;
+        const clsName = this._getViewClassName(view);
+        if (!this._isLuckyWheelViewClass(clsName)) return;
+        if (!this._activeViews.includes(view)) this._activeViews.push(view);
+        this._syncStateFromGame();
+    }
+
+    _onViewUpdated(view) {
+        if (!view) return;
+        const clsName = this._getViewClassName(view);
+        if (!this._isLuckyWheelViewClass(clsName)) return;
+        if (this._isViewAlive(view) && !this._activeViews.includes(view)) {
+            this._activeViews.push(view);
+        }
+        if (this._state.panelOpen || this._state.viewOpen) {
+            this._syncStateFromGame();
+        }
+    }
+
+    _onViewClosed(view) {
+        if (!view) return;
+        const idx = this._activeViews.indexOf(view);
+        if (idx >= 0) this._activeViews.splice(idx, 1);
+        this._syncStateFromGame();
+    }
+
+    _hookLuckyWheelViews() {
+        const uw = this._uw();
+        const self = this;
+
+        const hookView = (clsName, flag) => {
+            const Cls = uw[clsName] || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(clsName));
+            if (!Cls?.prototype) return false;
+            const vp = Cls.prototype;
+            if (vp[flag]) return true;
+            vp[flag] = true;
+
+            if (typeof vp.open === 'function') {
+                const origOpen = vp.open;
+                vp.open = function() {
+                    const res = origOpen.apply(this, arguments);
+                    const inst = this;
+                    queueMicrotask(() => self._onViewOpened(inst));
+                    return res;
+                };
+            }
+            if (typeof vp.updateView === 'function') {
+                const origUpd = vp.updateView;
+                vp.updateView = function() {
+                    const res = origUpd.apply(this, arguments);
+                    const inst = this;
+                    queueMicrotask(() => self._onViewUpdated(inst));
+                    return res;
+                };
+            }
+            if (typeof vp.close === 'function') {
+                const origClose = vp.close;
+                vp.close = function() {
+                    try { self._onViewClosed(this); } catch (e) {}
+                    return origClose.apply(this, arguments);
+                };
+            }
+
+            // Guard playAllOrderEndEffect so auto-swapped newOrderData never gets overwritten by null after 4.7s
+            if (clsName === 'LuckyWheelView' && typeof vp.playAllOrderEndEffect === 'function') {
+                const origPlayAll = vp.playAllOrderEndEffect;
+                vp.playAllOrderEndEffect = function() {
+                    const lw = this.luckyWheelModel || self._gf()?.luckyWheelModel;
+                    if (self._state.autoEnabled && lw && Array.isArray(lw.newOrderData) && lw.newOrderData.length > 0) {
+                        lw.activeData.order = lw.newOrderData;
+                        lw.newOrderData = null;
+                        lw.isHasNewOrder = false;
+                        lw.isPlayOrderRotate = false;
+                        lw.currOrderId = (Number(lw.activeData?.counter || 0) % (lw.activeData.order.length || 8)) + 1;
+                        try {
+                            this.updateView?.();
+                            this.setCurrOrderId?.(lw.currOrderId);
+                        } catch (e) {}
+                        return;
+                    }
+                    if (!lw?.newOrderData) return;
+                    return origPlayAll.apply(this, arguments);
+                };
+            }
+            return true;
+        };
+
+        const mainOk = hookView('LuckyWheelView', '__sfLwcViewHooked');
+        const orderOk = hookView('LuckyWheelOrderView', '__sfLwcOrderHooked');
+
+        // Check if already open at hook time
+        try {
+            const ctrl = this._gf()?.luckyWheelController;
+            if (this._isViewAlive(ctrl?.luckyWheelView)) this._onViewOpened(ctrl.luckyWheelView);
+            if (this._isViewAlive(ctrl?.luckyWheelOrderView)) this._onViewOpened(ctrl.luckyWheelOrderView);
+        } catch (e) {}
+
+        this._hooksBound = Boolean(mainOk && orderOk);
+        return this._hooksBound;
+    }
+
+    _bindEventListeners() {
         const uw = this._uw();
 
-        if (!this._busBound && SF.bus && typeof SF.bus.on === 'function') {
+        if (!this._notifBound) {
+            const nc = uw.App?.NotificationCenter;
+            const NC = uw.NotificationConst || {};
+            if (nc && typeof nc.addListener === 'function') {
+                this._notifBound = true;
+
+                nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', (view) => {
+                    if (!this._hooksBound) this._hookLuckyWheelViews();
+                    if (view && this._isLuckyWheelViewClass(this._getViewClassName(view))) {
+                        queueMicrotask(() => this._onViewOpened(view));
+                    }
+                }, this);
+
+                nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', () => {
+                    queueMicrotask(() => this._syncStateFromGame());
+                }, this);
+
+                nc.addListener(NC.STORAGE_NUM_CHANGED || 'storageNumChanged', () => {
+                    this._scheduleRefreshAndAdvance();
+                }, this);
+
+                nc.addListener(NC.GAME_UI_VIEW_INIT || 'gameUIViewInit', () => {
+                    if (!this._hooksBound) this._hookLuckyWheelViews();
+                }, this);
+
+                nc.addListener(NC.ENTER_GAME_SCENE || 'enterGameScene', () => {
+                    if (this._state.autoEnabled || this._state.panelOpen) {
+                        this._scheduleRefreshAndAdvance();
+                    }
+                }, this);
+            }
+        }
+
+        const bus = uw.SF?.bus || SF.bus;
+        if (!this._busBound && bus && typeof bus.on === 'function') {
             this._busBound = true;
 
-            SF.bus.on('rpc:Activity/LuckyWheel', ({ data: res, params, ok }) => {
-                const lw = uw.GF?.luckyWheelModel;
+            bus.on('rpc:Activity/LuckyWheel', ({ data: res, params, ok }) => {
+                const lw = this._gf()?.luckyWheelModel;
                 if (!ok && lw) lw.isSendMessage = false;
 
-                if (params?.action === 'loadData' && this._awaitingLoadData) {
+                if (params?.action === 'loadData') {
+                    const wasAwaiting = this._awaitingLoadData;
                     this._awaitingLoadData = false;
                     queueMicrotask(() => {
-                        if (!this._autoOrderActive) return;
-                        const view = this._isViewOpen(this._activeView) ? this._activeView : null;
                         if (lw) lw.isHasNewOrder = false;
                         if (ok && res?.status) {
-                            this._processCurrentOrder(view);
-                        } else {
-                            this._stopAutoOrders(view, '⚠️ تعذر تحديث بيانات العجلة');
+                            if (this._state.autoEnabled) {
+                                this._runExecutionStep();
+                            } else {
+                                this._syncStateFromGame({
+                                    phase: 'idle',
+                                    statusText: wasAwaiting ? '✅ تم تحديث بيانات عجلة الحظ' : this._state.statusText,
+                                    statusTone: wasAwaiting ? 'ready' : this._state.statusTone
+                                });
+                            }
+                        } else if (this._state.autoEnabled) {
+                            this._stopAuto('error', '⚠️ تعذر تحديث بيانات العجلة من السيرفر');
+                        } else if (wasAwaiting) {
+                            this._syncStateFromGame({
+                                phase: 'error',
+                                statusText: '⚠️ تعذر تحديث بيانات العجلة من السيرفر',
+                                statusTone: 'error'
+                            });
                         }
                     });
                     return;
                 }
 
-                if (params?.action !== 'finishOrder' || !this._awaitingOrderFinish) return;
-                this._awaitingOrderFinish = false;
+                if (params?.action === 'finishOrder') {
+                    const wasAwaiting = this._awaitingFinishOrder;
+                    this._awaitingFinishOrder = false;
+                    queueMicrotask(() => {
+                        if (!ok || !res?.status) {
+                            if (this._state.autoEnabled) {
+                                this._stopAuto('error', '⚠️ توقف: تعذر تأكيد تسليم الطلب من السيرفر');
+                            } else if (wasAwaiting) {
+                                this._syncStateFromGame({
+                                    phase: 'error',
+                                    statusText: '⚠️ تعذر تأكيد تسليم الطلب من السيرفر',
+                                    statusTone: 'error'
+                                });
+                            }
+                            return;
+                        }
 
-                queueMicrotask(() => {
-                    if (!this._autoOrderActive) return;
-                    const view = this._isViewOpen(this._activeView) ? this._activeView : null;
+                        if (this._state.autoEnabled) {
+                            this._state.completedCount++;
+                            this._state.lastMissingSig = '';
+                        }
 
-                    if (!ok || !res || !res.status) {
-                        this._stopAutoOrders(view, '⚠️ توقف: تعذر تأكيد التسليم من السيرفر');
-                        return;
-                    }
-
-                    this._completedCount++;
-                    this._lastMissingSig = '';
-                    try {
-                        const sp = SF.smartOrderPrep || uw.SF?.smartOrderPrep;
-                        sp?.clearOrderWatch?.('lucky_wheel');
-                        sp?.clearActiveDemand?.('lucky_wheel');
-                    } catch (e) {}
-                    if (lw) {
-                        lw.isPlayOrderRotate = false;
-                    }
-                    const syncRes = this._syncNewOrderBuffer(lw, view);
-                    if (view && syncRes !== 'loading') {
+                        const sp = this._getSmartPrep();
                         try {
-                            if (syncRes !== true) view.updateView?.();
-                            view.gotoNextOrder?.();
+                            sp?.clearOrderWatch?.('lucky_wheel');
+                            sp?.clearActiveDemand?.('lucky_wheel');
                         } catch (e) {}
-                    }
 
-                    if (this._autoOrderActive) {
-                        this._processCurrentOrder(view);
-                    }
-                });
+                        if (lw) lw.isPlayOrderRotate = false;
+                        const syncRes = this._syncNewOrderBuffer(lw);
+                        const view = this._state.activeView;
+                        if (view && this._isViewAlive(view) && this._getViewClassName(view) === 'LuckyWheelView' && syncRes !== 'loading') {
+                            try {
+                                if (syncRes !== true) view.updateView?.();
+                                view.gotoNextOrder?.();
+                            } catch (e) {}
+                        }
+
+                        if (this._state.autoEnabled) {
+                            this._runExecutionStep({ instant: true });
+                        } else {
+                            this._syncStateFromGame({
+                                phase: 'idle',
+                                statusText: '✅ تم تسليم الطلب بنجاح',
+                                statusTone: 'ready'
+                            });
+                        }
+                    });
+                }
             });
 
             const extractDealMsgError = (data) => {
@@ -21626,30 +23154,33 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 return '';
             };
 
-            const reportServerReject = (errMsg) => {
+            const reportReject = (errMsg) => {
                 const msg = String(errMsg || '').trim();
-                if (!msg || (!this._autoOrderActive && !this._waitingForStock)) return;
-                const openView = this._isViewOpen(this._activeView) ? this._activeView : null;
+                if (!msg || !this._state.autoEnabled) return;
                 const label = /house item state|update house|state failed/i.test(msg)
                     ? `⚠️ رفض السيرفر (حالة المنزل): ${msg}`
                     : (msg.includes('not products')
                         ? `⚠️ تزامن الإنتاج: ${msg}`
                         : `⚠️ خطأ السيرفر: ${msg}`);
-                this._setStatusText(openView, label);
-                if (this._lastSrvErrMsg !== msg) {
-                    this._lastSrvErrMsg = msg;
+                const prev = this._state.lastError;
+                this._state.lastError = msg;
+                this._syncStateFromGame({
+                    phase: 'error',
+                    statusText: label,
+                    statusTone: 'error'
+                });
+                if (prev !== msg) {
                     try { uw.TipView?.showMsg?.(label, uw.TipColorType?.Red); } catch (e) {}
                 }
             };
 
-            SF.bus.on('dealmsg:http', ({ cmd, data }) => {
-                if (!this._waitingForStock && !this._autoOrderActive) return;
+            bus.on('dealmsg:http', ({ cmd, data }) => {
+                if (!this._state.autoEnabled && !this._state.panelOpen && !this._state.viewOpen) return;
                 const srvErr = extractDealMsgError(data);
                 if (srvErr) {
-                    reportServerReject(srvErr);
+                    reportReject(srvErr);
                     if (!srvErr.includes('not products')) return;
                 }
-                if (!this._waitingForStock) return;
                 const c = String(cmd || '').toLowerCase();
                 if (c.includes('collect') || c.includes('harvest') || c.includes('execute_batch')
                     || c.includes('craft') || c.includes('buy') || c.includes('shop')
@@ -21657,88 +23188,66 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                     || c.includes('make') || c.includes('beauty') || c.includes('dessert')
                     || c.includes('aqua') || c.includes('kitchen') || c.includes('refreshment')
                     || c.includes('candy') || c.includes('doll') || c.includes('circle')) {
-                    this._queueStockCheck();
+                    this._scheduleRefreshAndAdvance();
                 }
             });
 
-            SF.bus.on('dealmsg:HTTP_FAIL', () => {
-                if (!this._autoOrderActive && !this._waitingForStock) return;
-                reportServerReject('فشل الاتصال بالسيرفر (HTTP_FAIL)');
+            bus.on('dealmsg:HTTP_FAIL', () => {
+                if (this._state.autoEnabled) {
+                    reportReject('فشل الاتصال بالسيرفر (HTTP_FAIL)');
+                }
             });
 
-            SF.bus.on('smartprep:house_error', ({ error }) => {
-                if (error) reportServerReject(error);
+            bus.on('smartprep:house_error', ({ error }) => {
+                if (error && this._state.autoEnabled) reportReject(error);
             });
 
-            SF.bus.on('smartprep:matured', () => {
-                if (this._waitingForStock) this._queueStockCheck();
+            bus.on('smartprep:matured', () => {
+                this._scheduleRefreshAndAdvance();
+            });
+
+            bus.on('prodscheduler:updated', () => {
+                if (this._state.panelOpen) this._syncStateFromGame();
             });
         }
 
-        if (!this._storageNotifBound) {
-            const nc = uw.App?.NotificationCenter;
-            const NC = uw.NotificationConst || {};
-            if (nc && typeof nc.addListener === 'function') {
-                this._storageNotifBound = true;
-                nc.addListener(NC.STORAGE_NUM_CHANGED || 'storageNumChanged', () => {
-                    if (this._waitingForStock) this._queueStockCheck();
-                }, this);
-            }
+        if (!this._winBound) {
+            this._winBound = true;
+            window.addEventListener('resize', () => {
+                if (this._resizeRaf) return;
+                const sched = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+                this._resizeRaf = sched(() => {
+                    this._resizeRaf = 0;
+                    if (this._dom?.pill && this._dom.pill.style.display !== 'none') {
+                        this._positionPill();
+                    }
+                });
+            });
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && this._state.panelOpen) {
+                    this.closePanel();
+                }
+            });
         }
     }
 
-    _tryHookLuckyWheel() {
-        const uw = this._uw();
-        const ViewCls = uw.LuckyWheelView || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LuckyWheelView'));
-        if (!ViewCls?.prototype) return false;
+    _bindLifecycle() {
+        const tryBind = () => {
+            this._hookLuckyWheelViews();
+            this._bindEventListeners();
+            return this._hooksBound && this._notifBound;
+        };
 
-        const self = this;
-        const vp = ViewCls.prototype;
-
-        if (!vp.__sfLuckyWheelAutoHooked) {
-            vp.__sfLuckyWheelAutoHooked = true;
-
-            const origOpen = vp.open;
-            if (typeof origOpen === 'function') {
-                vp.open = function() {
-                    const res = origOpen.apply(this, arguments);
-                    self._activeView = this;
-                    this.__sfAutoOrderActive = Boolean(self._autoOrderActive);
-                    self._ensureAutoButton(this);
-                    self._setStatusText(this, self._autoOrderActive ? self._lastStatusText : '');
-                    return res;
-                };
-            }
-
-            const origUpdateView = vp.updateView;
-            if (typeof origUpdateView === 'function') {
-                vp.updateView = function() {
-                    const res = origUpdateView.apply(this, arguments);
-                    if (this.__sfLwAutoBtn) {
-                        self._updateButtonState(this);
-                    } else {
-                        self._ensureAutoButton(this);
-                    }
-                    return res;
-                };
-            }
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(tryBind, () => {});
+        } else {
+            tryBind();
         }
-
-        this._bindNetworkAndStockListeners();
-
-        try {
-            const activeView = uw.GF?.luckyWheelController?.luckyWheelView;
-            if (this._isViewOpen(activeView)) {
-                this._ensureAutoButton(activeView);
-            }
-        } catch (e) {}
-
-        this._hooksBound = true;
-        return true;
     }
 };
 
-SF.modules.register(new SF.LuckyWheelAutoModule());
+SF.modules.register(new SF.LuckyWheelCrafterModule());
+
 
 // --- File: src/features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
@@ -22742,6 +24251,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
 // --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -22790,6 +24300,7 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
 
 
 // --- File: src/features/MarketOrdersTruckModule.js ---
@@ -23474,540 +24985,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
-
-// --- File: src/features/MiniSlot2AutoModule.js ---
-// --- File: features/MiniSlot2AutoModule.js ---
-// ==========================================
-// 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
-// شريط تحكم ذكي للعب التلقائي بعدد محدد
-// ==========================================
-(function() {
-    'use strict';
-
-    let topBarUI = null;
-    let isPlaying = false;
-    let spinTimeout = null;
-    let currentFreeSpins = 0;
-    let currentTokens = 0;
-    let todaySpinTimes = 0;
-    let targetSpins = 0;
-    let completedSpins = 0;
-    let totalRewards = {};
-    let spinLock = false; // قفل لمنع إرسال أكثر من spin في نفس الوقت
-
-    const CMD = '/Activity/MiniSlot2.save_data';
-    const TOKEN_ID = 225463; // عملة سلوت الخاصة بـ MiniSlot2
-
-    let isUIHidden = false; // لمنع إعادة الفتح التلقائي بعد الإغلاق
-
-    // ==========================================
-    // 1. نظام كشف الفعالية (Auto-Detect)
-    // ==========================================
-    function setupInterceptor() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        if (SF.bus && typeof SF.bus.on === 'function' && !setupInterceptor.__sfBusBound) {
-            setupInterceptor.__sfBusBound = true;
-            SF.bus.on('rpc:response', ({ cmd, data: res, params: data, ok }) => {
-                if (!ok || !cmd || !String(cmd).includes('MiniSlot2')) return;
-                let resData = res && res.data ? res.data : res;
-                if (resData) {
-                    if (cmd === CMD) {
-                        onMiniSlot2Response(gw, resData, data);
-                    } else {
-                        setTimeout(() => refreshFreeSpins(gw), 500);
-                    }
-                }
-            });
-        }
-
-        const tryInit = () => {
-            if (!gw.GF?.loginModel?.AppData) return false;
-            readInitialData(gw);
-            console.log('[MiniSlot2Auto] ✅ تم تفعيل مستمع SF.bus للشبكة.');
-            return true;
-        };
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(tryInit, () => {});
-        } else {
-            tryInit();
-        }
-    }
-
-    // ==========================================
-    // 2. قراءة البيانات الحية (Live Data Reading)
-    // ==========================================
-    function readInitialData(gw) {
-        try {
-            refreshFreeSpins(gw);
-            if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.AppData) {
-                let appData = gw.GF.loginModel.AppData;
-                if (appData.miniSlot2Data) {
-                    todaySpinTimes = appData.miniSlot2Data.todaySpinTimes || 0;
-                }
-            }
-        } catch (e) {
-            console.warn('[MiniSlot2Auto] خطأ في قراءة البيانات:', e);
-        }
-    }
-
-    function refreshFreeSpins(gw) {
-        try {
-            currentFreeSpins = 0;
-            currentTokens = 0;
-            
-            if (gw.GF && gw.GF.loginModel) {
-                if (gw.GF.loginModel.AppData) {
-                    currentFreeSpins = gw.GF.loginModel.AppData.free_spins || 0;
-                }
-                
-                // البحث عن معرف العملة الديناميكي من الإعدادات بدلاً من الاعتماد على رقم ثابت
-                let activeTokenID = TOKEN_ID;
-                try {
-                    let cfg = gw.Config.GetData('MiniSlot2') || gw.Config.GetData('minislot2');
-                    if (cfg && cfg.item_id) {
-                        activeTokenID = Number(cfg.item_id);
-                    }
-                } catch(e) {}
-
-                // الطريقة الأصلية والمضمونة للعبة
-                if (typeof gw.GF.loginModel.get_gifts_num_by_id === 'function') {
-                    currentTokens = gw.GF.loginModel.get_gifts_num_by_id(activeTokenID) || 0;
-                }
-                
-                // قراءة احتياطية مباشرة من الذاكرة إذا فشلت الطريقة الأولى
-                if (currentTokens === 0 && gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.gifts) {
-                    let gifts = gw.GF.loginModel.AppData.gifts;
-                    if (gifts && gifts[String(activeTokenID)] !== undefined) {
-                        currentTokens = Number(gifts[String(activeTokenID)]);
-                    }
-                }
-            }
-        } catch (e) {
-            console.error("[MiniSlot2Auto] خطأ في قراءة الرصيد:", e);
-        }
-        
-        // مهم جداً: تحديث الواجهة فوراً بعد قراءة الرقم الجديد
-        updateUIData();
-    }
-
-    function onMiniSlot2Response(gw, data, requestData) {
-        // تحديث من رد السيرفر مباشرة
-        if (data.load) {
-            todaySpinTimes = data.load.todaySpinTimes || 0;
-        }
-        if (data.spin) {
-            todaySpinTimes = data.spin.todaySpinTimes || todaySpinTimes;
-            
-            // استخراج وصف الجائزة
-            let rewards = data.spin.rewards || [];
-            let rewardDesc = rewards.map(r => {
-                let name = r.id;
-                try {
-                    let item = gw.Config.Store_GetItemData(Number(r.id));
-                    if (item && item.name) name = item.name;
-                } catch(e) {}
-                return name + ' x' + r.qty;
-            }).join(', ');
-            
-            // تحديث سجل اللعب الفعلي
-            if (isPlaying) {
-                completedSpins++; // زيادة العداد فقط عند التأكد من نجاح الدورة من السيرفر
-                logMessage('🎁 (' + completedSpins + '/' + targetSpins + ') النتيجة: ' + (rewardDesc || 'لا شيء'), true);
-                
-                if (completedSpins >= targetSpins) {
-                    logMessage('✅ اكتملت الدفعة (' + completedSpins + ') بنجاح!', true);
-                    stopAutoSpin();
-                }
-            }
-        }
-
-        // تحديث الذاكرة بعد تأخير قصير جداً لضمان تحديث الـ Bag
-        setTimeout(() => {
-            refreshFreeSpins(gw);
-            updateUIData();
-        }, 300);
-    }
-
-    // ==========================================
-    // 3. تصميم الشريط العلوي الاحترافي
-    // ==========================================
-    function showTopBarUI() {
-        if (topBarUI) {
-            updateUIData();
-            topBarUI.style.display = 'flex';
-            return;
-        }
-
-        topBarUI = document.createElement('div');
-        topBarUI.id = 'sf-minislot2-topbar';
-
-        topBarUI.innerHTML = `
-            <style>
-                #sf-minislot2-topbar {
-                    position: absolute;
-                    top: 43%; /* تم التنزيل قليلاً ليكون فوق الشريط الأسود مباشرة */
-                    left: 50%;
-                    transform: translate(-50%, -50%);
-                    background: rgba(0, 0, 0, 0.85);
-                    border: 1px solid #737373;
-                    border-radius: 8px;
-                    padding: 3px 8px;
-                    display: flex;
-                    flex-direction: row;
-                    align-items: center;
-                    justify-content: space-between;
-                    color: #fff;
-                    font-family: 'Segoe UI', Tahoma, sans-serif;
-                    z-index: 9999999;
-                    direction: rtl;
-                    gap: 8px;
-                    width: 220px; /* أصغر جداً */
-                    height: 30px; /* أنحف */
-                    box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 2px 10px rgba(0,0,0,0.5);
-                }
-                .sf-ms-item {
-                    display: flex; align-items: center; gap: 3px;
-                }
-                .sf-ms-label { font-size: 10px; color: #d4b896; }
-                .sf-ms-value { font-size: 12px; font-weight: bold; color: #fbbf24; }
-                .sf-ms-input {
-                    background: rgba(255,255,255,0.1); border: 1px solid #f59e0b;
-                    color: #fff; padding: 1px 3px; border-radius: 3px;
-                    width: 30px; text-align: center; font-weight: bold; font-size: 11px;
-                }
-                .sf-ms-btn-play {
-                    background: linear-gradient(180deg, #10b981, #059669);
-                    color: white; border: 1px solid #047857; border-radius: 6px;
-                    padding: 2px 8px; font-weight: bold; cursor: pointer;
-                    font-size: 10px; transition: 0.2s;
-                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-                }
-                .sf-ms-btn-play.stop { background: linear-gradient(180deg, #ef4444, #b91c1c); border-color: #991b1b; }
-                .sf-ms-btn-play:hover { transform: scale(1.05); }
-                .sf-ms-close {
-                    background: rgba(239, 68, 68, 0.8); color: white; border: 1px solid #fff;
-                    border-radius: 50%; width: 20px; height: 20px; line-height: 18px;
-                    font-size: 10px; cursor: pointer; text-align: center;
-                    position: absolute; left: -8px; top: -8px;
-                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-                }
-                #sf-ms-reward-box {
-                    position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%);
-                    font-size: 13px; color: #a7f3d0; background: rgba(16, 185, 129, 0.85);
-                    padding: 5px 15px; border-radius: 8px; white-space: nowrap;
-                    display: none; border: 1px solid #10b981; font-weight: bold;
-                }
-                #sf-ms-log {
-                    position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%);
-                    font-size: 11px; color: #fca5a5; background: rgba(0,0,0,0.8);
-                    padding: 3px 8px; border-radius: 4px; display: none; white-space: nowrap;
-                }
-                #sf-ms-log.show { display: block; }
-            </style>
-
-            <div class="sf-ms-close" id="sf-ms-hide-btn">✖</div>
-
-            <div class="sf-ms-item">
-                <span class="sf-ms-label">🎰 رصيد:</span>
-                <span class="sf-ms-value" id="sf-ms-free-val">0</span>
-            </div>
-
-            <div class="sf-ms-item">
-                <span class="sf-ms-label">🔢 ألعب:</span>
-                <input type="number" id="sf-ms-count-input" class="sf-ms-input" value="1" min="1" max="999">
-            </div>
-
-            <button id="sf-ms-play-btn" class="sf-ms-btn-play">▶️ تشغيل</button>
-
-            <div id="sf-ms-log"></div>
-        `;
-
-        document.body.appendChild(topBarUI);
-
-        // ربط الأحداث
-        document.getElementById('sf-ms-hide-btn').onclick = () => {
-            topBarUI.style.display = 'none';
-            isUIHidden = true; // نمنع ظهورها مجدداً حتى يتم إعادة تحميل الصفحة
-            stopAutoSpin();
-            logMessage('تم إخفاء الواجهة وإيقاف اللعب.', true);
-        };
-
-        document.getElementById('sf-ms-play-btn').onclick = () => {
-            if (isPlaying) {
-                stopAutoSpin();
-            } else {
-                startAutoSpin();
-            }
-        };
-
-        updateUIData();
-    }
-
-    function updateUIData() {
-        if (!topBarUI) return;
-        let freeEl = document.getElementById('sf-ms-free-val');
-        let progressEl = document.getElementById('sf-ms-progress');
-
-        // عرض رصيد العملات الحقيقي ليتطابق مع اللعبة 100%
-        if (freeEl) freeEl.innerText = currentTokens;
-        
-        if (progressEl && isPlaying) {
-            progressEl.innerText = `(${completedSpins}/${targetSpins})`;
-        } else if (progressEl) {
-            progressEl.innerText = '';
-        }
-    }
-
-    function logMessage(msg, keep) {
-        if (keep === undefined) keep = false;
-        console.log('[MiniSlot2Auto] ' + msg);
-        let logEl = document.getElementById('sf-ms-log');
-        if (logEl) {
-            logEl.innerText = msg;
-            logEl.classList.add('show');
-            if (!keep) {
-                setTimeout(() => logEl.classList.remove('show'), 4000);
-            }
-        }
-    }
-
-    // ==========================================
-    // 4. محرك اللعب التلقائي (Auto-Spin Engine)
-    // ==========================================
-    function startAutoSpin() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        refreshFreeSpins(gw);
-
-        let countInput = document.getElementById('sf-ms-count-input');
-        targetSpins = parseInt(countInput.value) || 1;
-
-        if (targetSpins <= 0) {
-            logMessage('⚠️ أدخل عدد دورات صحيح!');
-            return;
-        }
-
-        if ((currentFreeSpins + currentTokens) <= 0) {
-            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!');
-            return;
-        }
-
-        isPlaying = true;
-        completedSpins = 0;
-        totalRewards = {};
-        
-        // إخفاء صندوق الجائزة السابق
-        let rewardBox = document.getElementById('sf-ms-reward-box');
-        if (rewardBox) rewardBox.style.display = 'none';
-
-        let playBtn = document.getElementById('sf-ms-play-btn');
-        playBtn.innerText = '⏸️ إيقاف';
-        playBtn.classList.add('stop');
-        countInput.disabled = true;
-
-        logMessage('▶️ جاري اللعب التلقائي... (0/' + targetSpins + ')', true);
-        updateUIData();
-        executeSpinCycle();
-    }
-
-    function stopAutoSpin() {
-        isPlaying = false;
-        if (spinTimeout) {
-            clearTimeout(spinTimeout);
-            spinTimeout = null;
-        }
-        spinLock = false;
-
-        let playBtn = document.getElementById('sf-ms-play-btn');
-        let countInput = document.getElementById('sf-ms-count-input');
-        if (playBtn) {
-            playBtn.innerText = '▶️ تشغيل';
-            playBtn.classList.remove('stop');
-        }
-        if (countInput) countInput.disabled = false;
-
-        // ملخص النتائج
-        if (completedSpins > 0) {
-            let summary = '⏸️ انتهى! ' + completedSpins + ' دورة';
-            let rewardList = Object.keys(totalRewards);
-            if (rewardList.length > 0) {
-                let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-                let names = rewardList.map(id => {
-                    let name = id;
-                    try {
-                        let item = gw.Config.Store_GetItemData(Number(id));
-                        if (item && item.name) name = item.name;
-                    } catch(e) { /* fallback to id */ }
-                    return name + ' x' + totalRewards[id];
-                });
-                summary += ' | 🎁 ' + names.join(', ');
-            }
-            logMessage(summary, true);
-        } else {
-            logMessage('⏸️ تم الإيقاف.');
-        }
-
-        updateUIData();
-    }
-
-    async function executeSpinCycle() {
-        if (!isPlaying) return;
-        if (spinLock) return;
-
-        let inputEl = document.getElementById('sf-ms-count-input');
-        let targetSpins = inputEl ? Number(inputEl.value) : 1;
-        if (isNaN(targetSpins) || targetSpins <= 0) targetSpins = 99999;
-
-        if (completedSpins >= targetSpins) {
-            logMessage('✅ اكتملت جميع الدورات! (' + completedSpins + ')', true);
-            stopAutoSpin();
-            return;
-        }
-
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        refreshFreeSpins(gw);
-
-        if ((currentFreeSpins + currentTokens) <= 0) {
-            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!', true);
-            stopAutoSpin();
-            return;
-        }
-
-        spinLock = true;
-
-        try {
-            // البحث عن اللوحة والزر
-            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
-            let slotPanel = null;
-            for (let i = 0; i < popups.length; i++) {
-                let skin = popups[i].skinName || '';
-                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
-                    slotPanel = popups[i];
-                    break;
-                }
-            }
-
-            if (slotPanel && slotPanel.btnSpin) {
-                // التحقق من حالة الزر الطبيعية (لا يمكننا تخطي الأنميشن لأن السيرفر يحظر السرعة العالية)
-                let isLocked = (slotPanel.btnSpin.touchEnabled === false) || (slotPanel.btnSpin.enabled === false) || slotPanel.isSpinning;
-                
-                if (isLocked) {
-                    spinLock = false;
-                    spinTimeout = setTimeout(executeSpinCycle, 500); // انتظر حتى يفك السيرفر واللعبة القفل طبيعياً
-                    return;
-                }
-
-                // محاكاة النقر البشري الطبيعي
-                slotPanel.btnSpin.dispatchEventWith("touchTap");
-                
-                // ننتظر 1.5 ثانية. إذا كانت الضغطة حقيقية، سيتم قفل الزر تلقائياً.
-                // وإذا كانت مجرد إغلاق لنافذة جائزة، سيبقى مفتوحاً وسنضغط مجدداً بسرعة!
-                spinLock = false;
-                spinTimeout = setTimeout(executeSpinCycle, 1500);
-
-            } else {
-                spinLock = false;
-                logMessage('⚠️ تعذر العثور على زر التشغيل الأصلي!', true);
-                stopAutoSpin();
-            }
-
-        } catch (e) {
-            spinLock = false;
-            console.error("[MiniSlot2Auto]", e);
-            logMessage('⚠️ حدث خطأ غير متوقع.', true);
-            stopAutoSpin();
-        }
-    }
-
-    // ==========================================
-    // 5. نظام رصد النوافذ الدقيق (Native Panel Detection)
-    // ==========================================
-    function setupPanelDetector() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-
-        function checkSlotPanelState() {
-            if (!gw.LayerManager || !gw.LayerManager.UI_Popup) return;
-            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
-            let isSlotOpen = false;
-
-            for (let i = 0; i < popups.length; i++) {
-                let skin = popups[i].skinName || '';
-                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
-                    isSlotOpen = true;
-                    break;
-                }
-            }
-
-            if (isSlotOpen) {
-                if (!isUIHidden && (!topBarUI || topBarUI.style.display === 'none')) {
-                    refreshFreeSpins(gw);
-                    showTopBarUI();
-                }
-            } else {
-                if (topBarUI && topBarUI.style.display !== 'none') {
-                    topBarUI.style.display = 'none';
-                    isUIHidden = false;
-                    if (typeof stopAutoSpin === 'function') stopAutoSpin();
-                }
-            }
-        }
-
-        function bindEventHooks() {
-            let hooked = false;
-            try {
-                const nc = gw.App && gw.App.NotificationCenter;
-                const NC = gw.NotificationConst || {};
-                if (nc && typeof nc.addListener === 'function' && !nc.__sfMiniSlotHooked) {
-                    nc.__sfMiniSlotHooked = true;
-                    const schedule = () => setTimeout(checkSlotPanelState, 120);
-                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', schedule, null);
-                    nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, null);
-                    hooked = true;
-                }
-                const BaseView = gw.BaseGameEuiView || (gw.egret?.getDefinitionByName && gw.egret.getDefinitionByName('BaseGameEuiView'));
-                if (BaseView && BaseView.prototype && !BaseView.prototype.__sfMiniSlotHooked) {
-                    BaseView.prototype.__sfMiniSlotHooked = true;
-                    const origOpen = BaseView.prototype.open;
-                    const origClose = BaseView.prototype.close;
-                    if (typeof origOpen === 'function') {
-                        BaseView.prototype.open = function() {
-                            const res = origOpen.apply(this, arguments);
-                            setTimeout(checkSlotPanelState, 120);
-                            return res;
-                        };
-                    }
-                    if (typeof origClose === 'function') {
-                        BaseView.prototype.close = function() {
-                            const res = origClose.apply(this, arguments);
-                            setTimeout(checkSlotPanelState, 80);
-                            return res;
-                        };
-                    }
-                    hooked = true;
-                }
-            } catch(e) {}
-            return hooked;
-        }
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(bindEventHooks, () => checkSlotPanelState());
-        } else if (bindEventHooks()) {
-            checkSlotPanelState();
-        }
-
-        console.log('[MiniSlot2Auto] ✅ تم تفعيل رصد النوافذ الداخلي بدقة بدون استطلاع مستمر.');
-    }
-
-    // ==========================================
-    // 6. التشغيل الأساسي
-    // ==========================================
-    setupInterceptor();
-    setupPanelDetector();
-
-    console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
-
-})();
 
 
 
@@ -25535,6 +26512,543 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+
+// --- File: src/features/MiniSlot2AutoModule.js ---
+// --- File: features/MiniSlot2AutoModule.js ---
+// ==========================================
+// 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
+// شريط تحكم ذكي للعب التلقائي بعدد محدد
+// ==========================================
+(function() {
+    'use strict';
+
+    let topBarUI = null;
+    let isPlaying = false;
+    let spinTimeout = null;
+    let currentFreeSpins = 0;
+    let currentTokens = 0;
+    let todaySpinTimes = 0;
+    let targetSpins = 0;
+    let completedSpins = 0;
+    let totalRewards = {};
+    let spinLock = false; // قفل لمنع إرسال أكثر من spin في نفس الوقت
+
+    const CMD = '/Activity/MiniSlot2.save_data';
+    const TOKEN_ID = 225463; // عملة سلوت الخاصة بـ MiniSlot2
+
+    let isUIHidden = false; // لمنع إعادة الفتح التلقائي بعد الإغلاق
+
+    // ==========================================
+    // 1. نظام كشف الفعالية (Auto-Detect)
+    // ==========================================
+    function setupInterceptor() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        if (SF.bus && typeof SF.bus.on === 'function' && !setupInterceptor.__sfBusBound) {
+            setupInterceptor.__sfBusBound = true;
+            SF.bus.on('rpc:response', ({ cmd, data: res, params: data, ok }) => {
+                if (!ok || !cmd || !String(cmd).includes('MiniSlot2')) return;
+                let resData = res && res.data ? res.data : res;
+                if (resData) {
+                    if (cmd === CMD) {
+                        onMiniSlot2Response(gw, resData, data);
+                    } else {
+                        setTimeout(() => refreshFreeSpins(gw), 500);
+                    }
+                }
+            });
+        }
+
+        const tryInit = () => {
+            if (!gw.GF?.loginModel?.AppData) return false;
+            readInitialData(gw);
+            console.log('[MiniSlot2Auto] ✅ تم تفعيل مستمع SF.bus للشبكة.');
+            return true;
+        };
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(tryInit, () => {});
+        } else {
+            tryInit();
+        }
+    }
+
+    // ==========================================
+    // 2. قراءة البيانات الحية (Live Data Reading)
+    // ==========================================
+    function readInitialData(gw) {
+        try {
+            refreshFreeSpins(gw);
+            if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.AppData) {
+                let appData = gw.GF.loginModel.AppData;
+                if (appData.miniSlot2Data) {
+                    todaySpinTimes = appData.miniSlot2Data.todaySpinTimes || 0;
+                }
+            }
+        } catch (e) {
+            console.warn('[MiniSlot2Auto] خطأ في قراءة البيانات:', e);
+        }
+    }
+
+    function refreshFreeSpins(gw) {
+        try {
+            currentFreeSpins = 0;
+            currentTokens = 0;
+            
+            if (gw.GF && gw.GF.loginModel) {
+                if (gw.GF.loginModel.AppData) {
+                    currentFreeSpins = gw.GF.loginModel.AppData.free_spins || 0;
+                }
+                
+                // البحث عن معرف العملة الديناميكي من الإعدادات بدلاً من الاعتماد على رقم ثابت
+                let activeTokenID = TOKEN_ID;
+                try {
+                    let cfg = gw.Config.GetData('MiniSlot2') || gw.Config.GetData('minislot2');
+                    if (cfg && cfg.item_id) {
+                        activeTokenID = Number(cfg.item_id);
+                    }
+                } catch(e) {}
+
+                // الطريقة الأصلية والمضمونة للعبة
+                if (typeof gw.GF.loginModel.get_gifts_num_by_id === 'function') {
+                    currentTokens = gw.GF.loginModel.get_gifts_num_by_id(activeTokenID) || 0;
+                }
+                
+                // قراءة احتياطية مباشرة من الذاكرة إذا فشلت الطريقة الأولى
+                if (currentTokens === 0 && gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.gifts) {
+                    let gifts = gw.GF.loginModel.AppData.gifts;
+                    if (gifts && gifts[String(activeTokenID)] !== undefined) {
+                        currentTokens = Number(gifts[String(activeTokenID)]);
+                    }
+                }
+            }
+        } catch (e) {
+            console.error("[MiniSlot2Auto] خطأ في قراءة الرصيد:", e);
+        }
+        
+        // مهم جداً: تحديث الواجهة فوراً بعد قراءة الرقم الجديد
+        updateUIData();
+    }
+
+    function onMiniSlot2Response(gw, data, requestData) {
+        // تحديث من رد السيرفر مباشرة
+        if (data.load) {
+            todaySpinTimes = data.load.todaySpinTimes || 0;
+        }
+        if (data.spin) {
+            todaySpinTimes = data.spin.todaySpinTimes || todaySpinTimes;
+            
+            // استخراج وصف الجائزة
+            let rewards = data.spin.rewards || [];
+            let rewardDesc = rewards.map(r => {
+                let name = r.id;
+                try {
+                    let item = gw.Config.Store_GetItemData(Number(r.id));
+                    if (item && item.name) name = item.name;
+                } catch(e) {}
+                return name + ' x' + r.qty;
+            }).join(', ');
+            
+            // تحديث سجل اللعب الفعلي
+            if (isPlaying) {
+                completedSpins++; // زيادة العداد فقط عند التأكد من نجاح الدورة من السيرفر
+                logMessage('🎁 (' + completedSpins + '/' + targetSpins + ') النتيجة: ' + (rewardDesc || 'لا شيء'), true);
+                
+                if (completedSpins >= targetSpins) {
+                    logMessage('✅ اكتملت الدفعة (' + completedSpins + ') بنجاح!', true);
+                    stopAutoSpin();
+                }
+            }
+        }
+
+        // تحديث الذاكرة بعد تأخير قصير جداً لضمان تحديث الـ Bag
+        setTimeout(() => {
+            refreshFreeSpins(gw);
+            updateUIData();
+        }, 300);
+    }
+
+    // ==========================================
+    // 3. تصميم الشريط العلوي الاحترافي
+    // ==========================================
+    function showTopBarUI() {
+        if (topBarUI) {
+            updateUIData();
+            topBarUI.style.display = 'flex';
+            return;
+        }
+
+        topBarUI = document.createElement('div');
+        topBarUI.id = 'sf-minislot2-topbar';
+
+        topBarUI.innerHTML = `
+            <style>
+                #sf-minislot2-topbar {
+                    position: absolute;
+                    top: 43%; /* تم التنزيل قليلاً ليكون فوق الشريط الأسود مباشرة */
+                    left: 50%;
+                    transform: translate(-50%, -50%);
+                    background: rgba(0, 0, 0, 0.85);
+                    border: 1px solid #737373;
+                    border-radius: 8px;
+                    padding: 3px 8px;
+                    display: flex;
+                    flex-direction: row;
+                    align-items: center;
+                    justify-content: space-between;
+                    color: #fff;
+                    font-family: 'Segoe UI', Tahoma, sans-serif;
+                    z-index: 9999999;
+                    direction: rtl;
+                    gap: 8px;
+                    width: 220px; /* أصغر جداً */
+                    height: 30px; /* أنحف */
+                    box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 2px 10px rgba(0,0,0,0.5);
+                }
+                .sf-ms-item {
+                    display: flex; align-items: center; gap: 3px;
+                }
+                .sf-ms-label { font-size: 10px; color: #d4b896; }
+                .sf-ms-value { font-size: 12px; font-weight: bold; color: #fbbf24; }
+                .sf-ms-input {
+                    background: rgba(255,255,255,0.1); border: 1px solid #f59e0b;
+                    color: #fff; padding: 1px 3px; border-radius: 3px;
+                    width: 30px; text-align: center; font-weight: bold; font-size: 11px;
+                }
+                .sf-ms-btn-play {
+                    background: linear-gradient(180deg, #10b981, #059669);
+                    color: white; border: 1px solid #047857; border-radius: 6px;
+                    padding: 2px 8px; font-weight: bold; cursor: pointer;
+                    font-size: 10px; transition: 0.2s;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+                }
+                .sf-ms-btn-play.stop { background: linear-gradient(180deg, #ef4444, #b91c1c); border-color: #991b1b; }
+                .sf-ms-btn-play:hover { transform: scale(1.05); }
+                .sf-ms-close {
+                    background: rgba(239, 68, 68, 0.8); color: white; border: 1px solid #fff;
+                    border-radius: 50%; width: 20px; height: 20px; line-height: 18px;
+                    font-size: 10px; cursor: pointer; text-align: center;
+                    position: absolute; left: -8px; top: -8px;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+                }
+                #sf-ms-reward-box {
+                    position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%);
+                    font-size: 13px; color: #a7f3d0; background: rgba(16, 185, 129, 0.85);
+                    padding: 5px 15px; border-radius: 8px; white-space: nowrap;
+                    display: none; border: 1px solid #10b981; font-weight: bold;
+                }
+                #sf-ms-log {
+                    position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%);
+                    font-size: 11px; color: #fca5a5; background: rgba(0,0,0,0.8);
+                    padding: 3px 8px; border-radius: 4px; display: none; white-space: nowrap;
+                }
+                #sf-ms-log.show { display: block; }
+            </style>
+
+            <div class="sf-ms-close" id="sf-ms-hide-btn">✖</div>
+
+            <div class="sf-ms-item">
+                <span class="sf-ms-label">🎰 رصيد:</span>
+                <span class="sf-ms-value" id="sf-ms-free-val">0</span>
+            </div>
+
+            <div class="sf-ms-item">
+                <span class="sf-ms-label">🔢 ألعب:</span>
+                <input type="number" id="sf-ms-count-input" class="sf-ms-input" value="1" min="1" max="999">
+            </div>
+
+            <button id="sf-ms-play-btn" class="sf-ms-btn-play">▶️ تشغيل</button>
+
+            <div id="sf-ms-log"></div>
+        `;
+
+        document.body.appendChild(topBarUI);
+
+        // ربط الأحداث
+        document.getElementById('sf-ms-hide-btn').onclick = () => {
+            topBarUI.style.display = 'none';
+            isUIHidden = true; // نمنع ظهورها مجدداً حتى يتم إعادة تحميل الصفحة
+            stopAutoSpin();
+            logMessage('تم إخفاء الواجهة وإيقاف اللعب.', true);
+        };
+
+        document.getElementById('sf-ms-play-btn').onclick = () => {
+            if (isPlaying) {
+                stopAutoSpin();
+            } else {
+                startAutoSpin();
+            }
+        };
+
+        updateUIData();
+    }
+
+    function updateUIData() {
+        if (!topBarUI) return;
+        let freeEl = document.getElementById('sf-ms-free-val');
+        let progressEl = document.getElementById('sf-ms-progress');
+
+        // عرض رصيد العملات الحقيقي ليتطابق مع اللعبة 100%
+        if (freeEl) freeEl.innerText = currentTokens;
+        
+        if (progressEl && isPlaying) {
+            progressEl.innerText = `(${completedSpins}/${targetSpins})`;
+        } else if (progressEl) {
+            progressEl.innerText = '';
+        }
+    }
+
+    function logMessage(msg, keep) {
+        if (keep === undefined) keep = false;
+        console.log('[MiniSlot2Auto] ' + msg);
+        let logEl = document.getElementById('sf-ms-log');
+        if (logEl) {
+            logEl.innerText = msg;
+            logEl.classList.add('show');
+            if (!keep) {
+                setTimeout(() => logEl.classList.remove('show'), 4000);
+            }
+        }
+    }
+
+    // ==========================================
+    // 4. محرك اللعب التلقائي (Auto-Spin Engine)
+    // ==========================================
+    function startAutoSpin() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        refreshFreeSpins(gw);
+
+        let countInput = document.getElementById('sf-ms-count-input');
+        targetSpins = parseInt(countInput.value) || 1;
+
+        if (targetSpins <= 0) {
+            logMessage('⚠️ أدخل عدد دورات صحيح!');
+            return;
+        }
+
+        if ((currentFreeSpins + currentTokens) <= 0) {
+            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!');
+            return;
+        }
+
+        isPlaying = true;
+        completedSpins = 0;
+        totalRewards = {};
+        
+        // إخفاء صندوق الجائزة السابق
+        let rewardBox = document.getElementById('sf-ms-reward-box');
+        if (rewardBox) rewardBox.style.display = 'none';
+
+        let playBtn = document.getElementById('sf-ms-play-btn');
+        playBtn.innerText = '⏸️ إيقاف';
+        playBtn.classList.add('stop');
+        countInput.disabled = true;
+
+        logMessage('▶️ جاري اللعب التلقائي... (0/' + targetSpins + ')', true);
+        updateUIData();
+        executeSpinCycle();
+    }
+
+    function stopAutoSpin() {
+        isPlaying = false;
+        if (spinTimeout) {
+            clearTimeout(spinTimeout);
+            spinTimeout = null;
+        }
+        spinLock = false;
+
+        let playBtn = document.getElementById('sf-ms-play-btn');
+        let countInput = document.getElementById('sf-ms-count-input');
+        if (playBtn) {
+            playBtn.innerText = '▶️ تشغيل';
+            playBtn.classList.remove('stop');
+        }
+        if (countInput) countInput.disabled = false;
+
+        // ملخص النتائج
+        if (completedSpins > 0) {
+            let summary = '⏸️ انتهى! ' + completedSpins + ' دورة';
+            let rewardList = Object.keys(totalRewards);
+            if (rewardList.length > 0) {
+                let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+                let names = rewardList.map(id => {
+                    let name = id;
+                    try {
+                        let item = gw.Config.Store_GetItemData(Number(id));
+                        if (item && item.name) name = item.name;
+                    } catch(e) { /* fallback to id */ }
+                    return name + ' x' + totalRewards[id];
+                });
+                summary += ' | 🎁 ' + names.join(', ');
+            }
+            logMessage(summary, true);
+        } else {
+            logMessage('⏸️ تم الإيقاف.');
+        }
+
+        updateUIData();
+    }
+
+    async function executeSpinCycle() {
+        if (!isPlaying) return;
+        if (spinLock) return;
+
+        let inputEl = document.getElementById('sf-ms-count-input');
+        let targetSpins = inputEl ? Number(inputEl.value) : 1;
+        if (isNaN(targetSpins) || targetSpins <= 0) targetSpins = 99999;
+
+        if (completedSpins >= targetSpins) {
+            logMessage('✅ اكتملت جميع الدورات! (' + completedSpins + ')', true);
+            stopAutoSpin();
+            return;
+        }
+
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        refreshFreeSpins(gw);
+
+        if ((currentFreeSpins + currentTokens) <= 0) {
+            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!', true);
+            stopAutoSpin();
+            return;
+        }
+
+        spinLock = true;
+
+        try {
+            // البحث عن اللوحة والزر
+            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
+            let slotPanel = null;
+            for (let i = 0; i < popups.length; i++) {
+                let skin = popups[i].skinName || '';
+                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
+                    slotPanel = popups[i];
+                    break;
+                }
+            }
+
+            if (slotPanel && slotPanel.btnSpin) {
+                // التحقق من حالة الزر الطبيعية (لا يمكننا تخطي الأنميشن لأن السيرفر يحظر السرعة العالية)
+                let isLocked = (slotPanel.btnSpin.touchEnabled === false) || (slotPanel.btnSpin.enabled === false) || slotPanel.isSpinning;
+                
+                if (isLocked) {
+                    spinLock = false;
+                    spinTimeout = setTimeout(executeSpinCycle, 500); // انتظر حتى يفك السيرفر واللعبة القفل طبيعياً
+                    return;
+                }
+
+                // محاكاة النقر البشري الطبيعي
+                slotPanel.btnSpin.dispatchEventWith("touchTap");
+                
+                // ننتظر 1.5 ثانية. إذا كانت الضغطة حقيقية، سيتم قفل الزر تلقائياً.
+                // وإذا كانت مجرد إغلاق لنافذة جائزة، سيبقى مفتوحاً وسنضغط مجدداً بسرعة!
+                spinLock = false;
+                spinTimeout = setTimeout(executeSpinCycle, 1500);
+
+            } else {
+                spinLock = false;
+                logMessage('⚠️ تعذر العثور على زر التشغيل الأصلي!', true);
+                stopAutoSpin();
+            }
+
+        } catch (e) {
+            spinLock = false;
+            console.error("[MiniSlot2Auto]", e);
+            logMessage('⚠️ حدث خطأ غير متوقع.', true);
+            stopAutoSpin();
+        }
+    }
+
+    // ==========================================
+    // 5. نظام رصد النوافذ الدقيق (Native Panel Detection)
+    // ==========================================
+    function setupPanelDetector() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
+        function checkSlotPanelState() {
+            if (!gw.LayerManager || !gw.LayerManager.UI_Popup) return;
+            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
+            let isSlotOpen = false;
+
+            for (let i = 0; i < popups.length; i++) {
+                let skin = popups[i].skinName || '';
+                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
+                    isSlotOpen = true;
+                    break;
+                }
+            }
+
+            if (isSlotOpen) {
+                if (!isUIHidden && (!topBarUI || topBarUI.style.display === 'none')) {
+                    refreshFreeSpins(gw);
+                    showTopBarUI();
+                }
+            } else {
+                if (topBarUI && topBarUI.style.display !== 'none') {
+                    topBarUI.style.display = 'none';
+                    isUIHidden = false;
+                    if (typeof stopAutoSpin === 'function') stopAutoSpin();
+                }
+            }
+        }
+
+        function bindEventHooks() {
+            let hooked = false;
+            try {
+                const nc = gw.App && gw.App.NotificationCenter;
+                const NC = gw.NotificationConst || {};
+                if (nc && typeof nc.addListener === 'function' && !nc.__sfMiniSlotHooked) {
+                    nc.__sfMiniSlotHooked = true;
+                    const schedule = () => setTimeout(checkSlotPanelState, 120);
+                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', schedule, null);
+                    nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, null);
+                    hooked = true;
+                }
+                const BaseView = gw.BaseGameEuiView || (gw.egret?.getDefinitionByName && gw.egret.getDefinitionByName('BaseGameEuiView'));
+                if (BaseView && BaseView.prototype && !BaseView.prototype.__sfMiniSlotHooked) {
+                    BaseView.prototype.__sfMiniSlotHooked = true;
+                    const origOpen = BaseView.prototype.open;
+                    const origClose = BaseView.prototype.close;
+                    if (typeof origOpen === 'function') {
+                        BaseView.prototype.open = function() {
+                            const res = origOpen.apply(this, arguments);
+                            setTimeout(checkSlotPanelState, 120);
+                            return res;
+                        };
+                    }
+                    if (typeof origClose === 'function') {
+                        BaseView.prototype.close = function() {
+                            const res = origClose.apply(this, arguments);
+                            setTimeout(checkSlotPanelState, 80);
+                            return res;
+                        };
+                    }
+                    hooked = true;
+                }
+            } catch(e) {}
+            return hooked;
+        }
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(bindEventHooks, () => checkSlotPanelState());
+        } else if (bindEventHooks()) {
+            checkSlotPanelState();
+        }
+
+        console.log('[MiniSlot2Auto] ✅ تم تفعيل رصد النوافذ الداخلي بدقة بدون استطلاع مستمر.');
+    }
+
+    // ==========================================
+    // 6. التشغيل الأساسي
+    // ==========================================
+    setupInterceptor();
+    setupPanelDetector();
+
+    console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
+
+})();
+
+
+
+
 // --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -25942,6 +27456,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
 
 
 
@@ -27219,6 +28734,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.NpcOrdersAutoModule());
+
 
 // --- File: src/features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
@@ -33266,3118 +34782,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-// --- File: src/features/ProExtraToolsModule.js ---
-// --- File: features/ProExtraToolsModule.js ---
-window.SF = window.SF || {};
-
-SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
-    constructor() {
-        super('pro_extra_tools', 'أدوات برو المتقدمة', '🧰');
-        this.skipMenuTab = true;
-        this._uniqueSeq = Date.now() % 100000000;
-        this._progressCancel = false;
-        this._scanningFriendUid = null;
-        this._mailboxBusy = false;
-        this._lastMailboxAutoTs = 0;
-        this._ensureModalStyles();
-        this._exposeNeighborHelpApi();
-        this._bindNeighborEquipAutoHook();
-        this._exposeMailboxApi();
-        this._bindMailboxAutoHook();
-        this._exposeEvej3And4Api();
-        this._bindAirshipOffersHook();
-        this._bindConstructionAskHook();
-        this._exposeTentSkipTimerApi();
-        this._bindTentSkipTimerHook();
-    }
-
-    _exposeNeighborHelpApi() {
-        const uw = this._uw;
-        window.SF = window.SF || {};
-        window.SF.isAutoHelpNeighborEquipEnabled = () => {
-            try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; }
-        };
-        window.SF.setAutoHelpNeighborEquipEnabled = (enabled) => {
-            try { localStorage.setItem('sf_auto_help_neighbors_enabled', enabled ? '1' : '0'); } catch (e) {}
-            return !!enabled;
-        };
-        try {
-            uw.SF = uw.SF || window.SF;
-            uw.SF.isAutoHelpNeighborEquipEnabled = window.SF.isAutoHelpNeighborEquipEnabled;
-            uw.SF.setAutoHelpNeighborEquipEnabled = window.SF.setAutoHelpNeighborEquipEnabled;
-        } catch (e) {}
-    }
-
-    /** Subscribes directly to App.MessageCenter dealMsg (LOAD_FARM) for zero-polling auto-help on neighbor visits (pro_t_10 / JID 10). */
-    _bindNeighborEquipAutoHook() {
-        const bus = window.SF?.bus || this._uw.SF?.bus;
-        if (!bus || typeof bus.on !== 'function' || bus.__sfProT10Bound) return;
-        bus.__sfProT10Bound = true;
-
-        bus.on('dealmsg:cmd:load_farm.load_farm', async (payload) => {
-            try {
-                const on = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
-                    ? window.SF.isAutoHelpNeighborEquipEnabled()
-                    : true;
-                if (!on || this._autoHelpBusy) return;
-
-                const reqParams = payload?.params || {};
-                const resp = payload?.data;
-                const data = resp?.data || resp;
-                if (!data?.farm?.map) return;
-
-                const uw = this._uw;
-                const gf = this._gf;
-                const myUid = String(uw.App?.Platform?.snsID?.() || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid || '');
-                const targetUid = String(reqParams.id || data?.user?.uid || data?.user?.snsid || '');
-                if (!targetUid || targetUid === myUid) return;
-                if (!reqParams.tofriendfarm && gf?.friendsController?.model?.atMyHome) return;
-                if (this._scanningFriendUid && String(this._scanningFriendUid) === targetUid) return;
-
-                this._autoHelpBusy = true;
-                try {
-                    const friendUser = gf?.friendsController?.model?.getUser?.(targetUid) || gf?.friendsController?.model?.friendHomeUser;
-                    if (friendUser?.isNpc || targetUid === '10001' || targetUid === '10002') return;
-                    const sceneId = Number(reqParams.sceneid ?? data.farm?.scene_select ?? 0);
-                    const res = await this._sendFriendMaterialsForFarmData(targetUid, friendUser?.name || 'الجار', data, sceneId);
-                    if (res.sent > 0) {
-                        try {
-                            const fData = gf?.friendsController?.model?.friendsFarmData;
-                            if (fData?.fertilizer?.friend && typeof fData.fertilizer.friend.free_material_quota_used === 'number') {
-                                fData.fertilizer.friend.free_material_quota_used += res.sent;
-                            }
-                        } catch (e) {}
-                        this._toast(`🛠️ تم مساعدة ${friendUser?.name || targetUid} بـ ${res.sent} قطعة معدات تلقائياً`, 'success', 3200);
-                    }
-                } finally {
-                    this._autoHelpBusy = false;
-                }
-            } catch (e) {}
-        });
-    }
-
-    _exposeMailboxApi() {
-        const uw = this._uw;
-        window.SF = window.SF || {};
-        window.SF.isAutoMailboxEnabled = () => {
-            try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; }
-        };
-        window.SF.setAutoMailboxEnabled = (enabled) => {
-            try { localStorage.setItem('sf_auto_mailbox_enabled', enabled ? '1' : '0'); } catch (e) {}
-            return !!enabled;
-        };
-        try {
-            uw.SF = uw.SF || window.SF;
-            uw.SF.isAutoMailboxEnabled = window.SF.isAutoMailboxEnabled;
-            uw.SF.setAutoMailboxEnabled = window.SF.setAutoMailboxEnabled;
-        } catch (e) {}
-    }
-
-    /** Binds pro_t_24 directly to dealMsg mailbox/login packets & ENTER_GAME_SCENE (zero background polling). */
-    _bindMailboxAutoHook() {
-        const uw = this._uw;
-        const bus = window.SF?.bus || uw.SF?.bus;
-        if (bus && typeof bus.on === 'function' && !bus.__sfProT24Bound) {
-            bus.__sfProT24Bound = true;
-            const triggerIfOn = () => {
-                const on = typeof window.SF?.isAutoMailboxEnabled === 'function' ? window.SF.isAutoMailboxEnabled() : true;
-                if (!on || this._mailboxBusy) return;
-                if (Date.now() - this._lastMailboxAutoTs < 45000) return;
-                this._runMailboxPass({ interactive: false });
-            };
-
-            bus.on('dealmsg:cmd:retrieve_data.retrieve', triggerIfOn);
-            bus.on('dealmsg:cmd:accept_gift.save_data', triggerIfOn);
-            bus.on('dealmsg:cmd:get_neighbors_wish.get_neighbors_wish', triggerIfOn);
-            bus.on('dealmsg:cmd:load_farm.load_farm', (payload) => {
-                if (payload?.params?.tofriendfarm) return;
-                triggerIfOn();
-            });
-        }
-
-        const bindSceneNotif = () => {
-            const nc = uw.App?.NotificationCenter;
-            const enterEvt = uw.NotificationConst?.ENTER_GAME_SCENE;
-            if (!nc || !enterEvt || nc.__sfProT24NotifBound) return false;
-            nc.__sfProT24NotifBound = true;
-            nc.addListener(enterEvt, () => {
-                const on = typeof window.SF?.isAutoMailboxEnabled === 'function' ? window.SF.isAutoMailboxEnabled() : true;
-                if (!on || this._mailboxBusy) return;
-                if (Date.now() - this._lastMailboxAutoTs < 45000) return;
-                this._runMailboxPass({ interactive: false });
-            }, this);
-            return true;
-        };
-        if (typeof window.SF?.whenReady === 'function') {
-            window.SF.whenReady(bindSceneNotif, () => {});
-        } else {
-            bindSceneNotif();
-        }
-    }
-
-    get _uw() {
-        return (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
-    }
-
-    get _gf() {
-        try { return this._uw.GF || null; } catch (e) { return null; }
-    }
-
-    get _appData() {
-        try { return this._gf?.loginModel?.AppData || null; } catch (e) { return null; }
-    }
-
-    _nextUid() {
-        return ++this._uniqueSeq;
-    }
-
-    _sleep(ms) {
-        return new Promise(r => setTimeout(r, ms));
-    }
-
-    _esc(str) {
-        return String(str == null ? '' : str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
-
-    _getItemData(id) {
-        try {
-            return this._uw.Config?.Store_GetItemData?.(Number(id)) || null;
-        } catch (e) { return null; }
-    }
-
-    _getItemIcon(id) {
-        try {
-            const cfg = this._getItemData(id);
-            if (!cfg?.url) return '';
-            const resUrl = String(this._gf?.resUrl || '');
-            const host = /akamaized|cloudfront/i.test(resUrl) ? 'ffh5.akamaized.net' : 'farm-cdn-cf-two.centurygame.com';
-            return `https://${host}/static/v3/resource/assets/Module/images_75/${cfg.url}.webp`;
-        } catch (e) { return ''; }
-    }
-
-    _getGiftsNum(id) {
-        try {
-            const lm = this._gf?.loginModel;
-            if (!lm) return 0;
-            if (typeof lm.getGiftsNumById === 'function') return Number(lm.getGiftsNumById(Number(id)) || 0);
-            if (typeof lm.get_gifts_num_by_id === 'function') return Number(lm.get_gifts_num_by_id(Number(id)) || 0);
-            return Number(lm.AppData?.gifts?.[id] || 0);
-        } catch (e) { return 0; }
-    }
-
-    _getMapLimits() {
-        try {
-            const ad = this._appData;
-            const topMap = Number(ad?.top_map_size || 0);
-            const mapXY = Math.max(Number(ad?.size_x || 0), Number(ad?.size_y || 0), 38);
-            return { topMap, mapXY };
-        } catch (e) {
-            return { topMap: 0, mapXY: 38 };
-        }
-    }
-
-    _canPlaceOnMap(x, y, sx, sy) {
-        try {
-            const ad = this._appData;
-            if (!ad) return false;
-            const top = ad.top_map_size ? -Number(ad.top_map_size) : 0;
-            if (x < top || x + sx > Number(ad.size_x || 0) || y < top || y + sy > Number(ad.size_y || 0)) return false;
-            const map = Array.isArray(ad.map) ? ad.map : [];
-            for (const obj of map) {
-                const cfg = this._getItemData(obj?.id);
-                if (!cfg) continue;
-                const ox = parseInt(obj.x, 10), oy = parseInt(obj.y, 10);
-                const ow = Number(cfg.size_x || 1), oh = Number(cfg.size_y || 1);
-                if (x < ox + ow && x + sx > ox && y < oy + oh && y + sy > oy) return false;
-            }
-            return true;
-        } catch (e) { return false; }
-    }
-
-    async _flushNet() {
-        try {
-            const nu = this._uw.NetUtils;
-            const nm = nu?.netManager;
-            if (!nm) return true;
-            if (nm.curBatch?.cmdLen === 0 && (!nm._batchList || nm._batchList.length === 0)) return true;
-            const batch = nm.curBatch;
-            if (typeof nu.flush === 'function') nu.flush(() => {});
-            for (let i = 0; i < 100; i++) {
-                if (batch?.state === 3) return true;
-                if (batch?.state === 4) return false;
-                await this._sleep(50);
-            }
-        } catch (e) {}
-        return false;
-    }
-
-    async _reloadFarm(sceneId = null) {
-        try {
-            const gf = this._gf;
-            const curScene = gf?.loginModel?.AppData?.scene_select;
-            const targetScene = sceneId == null ? curScene : sceneId;
-            const selfUid = this._uw.App?.Platform?.snsID?.() || this._uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || this._uw.flashVars?.uid;
-            await this._flushNet();
-            if (selfUid && gf?.loginController?.loginProxy?.send && this._uw.HttpConst?.LOAD_FARM) {
-                if (gf.loginModel && gf.loginModel.atMyHom === false) {
-                    gf.loginModel.farmOtherData = null;
-                    if (gf.friendsController?.model) gf.friendsController.model.friendHomeUser = null;
-                }
-                await gf.loginController.loginProxy.send(this._uw.HttpConst.LOAD_FARM, {
-                    id: selfUid,
-                    sceneid: targetScene
-                });
-            }
-            await this._sleep(350);
-        } catch (e) {}
-    }
-
-    _toast(msg, type = 'info', duration = 3500) {
-        try {
-            let box = document.getElementById('sf-pet-toast-box');
-            if (!box && document.body) {
-                box = document.createElement('div');
-                box.id = 'sf-pet-toast-box';
-                box.style.cssText = 'position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;flex-direction:column;gap:6px;pointer-events:none;direction:rtl;font-family:Segoe UI,Tahoma,sans-serif;';
-                document.body.appendChild(box);
-            }
-            if (!box) return;
-            const colors = {
-                success: 'rgba(22, 101, 52, 0.94)',
-                warning: 'rgba(154, 52, 18, 0.94)',
-                error: 'rgba(153, 27, 27, 0.94)',
-                info: 'rgba(15, 23, 42, 0.94)'
-            };
-            const pill = document.createElement('div');
-            pill.textContent = String(msg || '');
-            pill.style.cssText = `background:${colors[type] || colors.info};color:#f8fafc;padding:9px 18px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid rgba(56,189,248,0.4);box-shadow:0 8px 24px rgba(2,6,23,0.6);white-space:pre-wrap;text-align:center;transition:opacity 0.25s;`;
-            box.appendChild(pill);
-            setTimeout(() => {
-                pill.style.opacity = '0';
-                setTimeout(() => pill.remove(), 260);
-            }, Math.max(1200, duration));
-        } catch (e) {}
-    }
-
-    _ensureModalStyles() {
-        if (document.getElementById('sf-pet-styles')) return;
-        const style = document.createElement('style');
-        style.id = 'sf-pet-styles';
-        style.textContent = `
-            .sf-pet-overlay {
-                position: fixed; inset: 0; z-index: 2147483647;
-                background: rgba(15, 20, 28, 0.94);
-                display: flex; align-items: center; justify-content: center;
-                padding: 14px; direction: rtl;
-                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            }
-            .sf-pet-modal {
-                width: min(470px, 95vw); max-height: 84vh;
-                display: flex; flex-direction: column; overflow: hidden;
-                background: rgba(15, 20, 28, 0.98);
-                border: 1px solid rgba(56, 189, 248, 0.35);
-                border-radius: 14px; color: #f1f5f9;
-                box-shadow: 0 24px 60px rgba(2, 6, 23, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-                animation: sf-menuIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-            }
-            .sf-pet-head {
-                display: flex; align-items: center; justify-content: space-between; gap: 10px;
-                padding: 12px 15px;
-                background: linear-gradient(180deg, rgba(14, 165, 233, 0.16), rgba(15, 23, 42, 0.35));
-                border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-            }
-            .sf-pet-title { font-size: 14.5px; font-weight: 700; color: #7dd3fc; }
-            .sf-pet-close {
-                background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.5);
-                color: #fca5a5; border-radius: 8px; padding: 3px 10px;
-                cursor: pointer; font-weight: 700; font-size: 12px; font-family: inherit;
-            }
-            .sf-pet-close:hover { background: #ef4444; color: #fff; }
-            .sf-pet-body {
-                padding: 14px 15px; overflow-y: auto;
-                display: flex; flex-direction: column; gap: 10px;
-                font-size: 13px; line-height: 1.55;
-            }
-            .sf-pet-body::-webkit-scrollbar { width: 6px; }
-            .sf-pet-body::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
-            .sf-pet-msg {
-                white-space: pre-wrap; color: #e2e8f0;
-                background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(148, 163, 184, 0.16);
-                padding: 10px 12px; border-radius: 10px; font-size: 12.5px;
-            }
-            .sf-pet-list { display: flex; flex-direction: column; gap: 6px; }
-            .sf-pet-item {
-                display: flex; align-items: center; gap: 10px; width: 100%;
-                background: rgba(30, 41, 59, 0.72); border: 1px solid rgba(148, 163, 184, 0.18);
-                color: #e2e8f0; padding: 9px 11px; border-radius: 10px;
-                cursor: pointer; text-align: right; font-family: inherit; font-size: 12.5px; font-weight: 600;
-                transition: background 0.16s, border-color 0.16s, transform 0.12s;
-            }
-            .sf-pet-item:hover {
-                background: rgba(51, 65, 85, 0.9); border-color: rgba(56, 189, 248, 0.55);
-                color: #fff; transform: translateY(-1px);
-            }
-            .sf-pet-item img { width: 26px; height: 26px; object-fit: contain; border-radius: 6px; flex-shrink: 0; }
-            .sf-pet-item-txt { flex: 1; white-space: pre-wrap; }
-            .sf-pet-note {
-                text-align: center; font-size: 12px; font-weight: 700; color: #fde047;
-                padding: 5px 8px; border-radius: 8px; background: rgba(234, 179, 8, 0.12);
-                border: 1px solid rgba(234, 179, 8, 0.25);
-            }
-            .sf-pet-input {
-                width: 100%; box-sizing: border-box; padding: 9px 12px;
-                background: rgba(15, 23, 42, 0.9); color: #f8fafc;
-                border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 9px;
-                font-family: inherit; font-size: 13px; outline: none;
-            }
-            .sf-pet-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
-            .sf-pet-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-            .sf-pet-chip {
-                background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.25);
-                color: #7dd3fc; padding: 5px 10px; border-radius: 999px;
-                cursor: pointer; font-size: 11.5px; font-weight: 700; font-family: inherit;
-            }
-            .sf-pet-chip:hover { background: rgba(14, 165, 233, 0.25); border-color: #38bdf8; color: #fff; }
-            .sf-pet-foot {
-                display: flex; justify-content: flex-end; gap: 8px;
-                padding: 10px 15px; border-top: 1px solid rgba(148, 163, 184, 0.16);
-                background: rgba(15, 23, 42, 0.6);
-            }
-            .sf-pet-btn {
-                padding: 7px 16px; border-radius: 9px; cursor: pointer;
-                font-family: inherit; font-size: 12.5px; font-weight: 700;
-                border: 1px solid rgba(148, 163, 184, 0.3);
-                background: rgba(30, 41, 59, 0.9); color: #e2e8f0;
-            }
-            .sf-pet-btn:hover { background: rgba(51, 65, 85, 0.95); }
-            .sf-pet-btn-primary {
-                background: linear-gradient(135deg, #0284c7, #2563eb);
-                border-color: rgba(125, 211, 252, 0.55); color: #fff;
-            }
-            .sf-pet-btn-danger {
-                background: linear-gradient(135deg, #dc2626, #991b1b);
-                border-color: rgba(252, 165, 165, 0.45); color: #fff;
-            }
-            .sf-pet-bar-bg { width: 100%; height: 10px; border-radius: 999px; background: rgba(30, 41, 59, 0.9); overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.2); }
-            .sf-pet-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #22c55e); transition: width 0.15s; }
-        `;
-        document.head.appendChild(style);
-    }
-
-    _showListModal(title, items) {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body"><div class="sf-pet-list"></div></div>
-                </div>
-            `;
-            const listEl = overlay.querySelector('.sf-pet-list');
-            const finish = (val) => { overlay.remove(); resolve(val); };
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
-            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
-
-            (items || []).forEach((it) => {
-                if (!it) return;
-                if (it.add === 'txt') {
-                    const txt = String(it.data || '').trim();
-                    if (!txt) return;
-                    const note = document.createElement('div');
-                    note.className = 'sf-pet-note';
-                    note.textContent = txt;
-                    listEl.appendChild(note);
-                    return;
-                }
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'sf-pet-item';
-                if (it.ico && /^https?:\/\//.test(it.ico)) {
-                    const img = document.createElement('img');
-                    img.src = it.ico;
-                    img.onerror = () => { img.style.display = 'none'; };
-                    btn.appendChild(img);
-                } else if (it.ico) {
-                    const spIco = document.createElement('span');
-                    spIco.textContent = it.ico;
-                    btn.appendChild(spIco);
-                }
-                const spTxt = document.createElement('span');
-                spTxt.className = 'sf-pet-item-txt';
-                spTxt.textContent = String(it.data || '');
-                btn.appendChild(spTxt);
-                btn.onclick = () => finish(it.add);
-                listEl.appendChild(btn);
-            });
-            document.body.appendChild(overlay);
-        });
-    }
-
-    _showInputModal(title, message, presets = [], defaultVal = '') {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body">
-                        ${message ? `<div class="sf-pet-msg">${this._esc(message)}</div>` : ''}
-                        <div class="sf-pet-chips"></div>
-                        <input type="text" class="sf-pet-input" value="${this._esc(defaultVal)}" placeholder="أدخل القيمة هنا..." />
-                    </div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">تأكيد ✔</button>
-                    </div>
-                </div>
-            `;
-            const inp = overlay.querySelector('.sf-pet-input');
-            const chips = overlay.querySelector('.sf-pet-chips');
-            const finish = (val) => { overlay.remove(); resolve(val); };
-            (presets || []).forEach(p => {
-                if (p === '' || p === ' ' || p == null) return;
-                const c = document.createElement('button');
-                c.type = 'button';
-                c.className = 'sf-pet-chip';
-                c.textContent = String(p);
-                c.onclick = () => { inp.value = String(p); inp.focus(); };
-                chips.appendChild(c);
-            });
-            if (!chips.children.length) chips.remove();
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
-            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
-            overlay.querySelector('[data-act="ok"]').onclick = () => finish(inp.value.trim());
-            inp.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') finish(inp.value.trim());
-                if (e.key === 'Escape') finish(null);
-            });
-            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
-            document.body.appendChild(overlay);
-            setTimeout(() => inp.focus(), 30);
-        });
-    }
-
-    _showConfirmModal(title, message) {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">متابعة ✔</button>
-                    </div>
-                </div>
-            `;
-            const finish = (val) => { overlay.remove(); resolve(val); };
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(false);
-            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(false);
-            overlay.querySelector('[data-act="ok"]').onclick = () => finish(true);
-            overlay.onclick = (e) => { if (e.target === overlay) finish(false); };
-            document.body.appendChild(overlay);
-        });
-    }
-
-    _showAlertModal(title, message) {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">حسناً</button>
-                    </div>
-                </div>
-            `;
-            const finish = () => { overlay.remove(); resolve(true); };
-            overlay.querySelector('.sf-pet-close').onclick = finish;
-            overlay.querySelector('[data-act="ok"]').onclick = finish;
-            overlay.onclick = (e) => { if (e.target === overlay) finish(); };
-            document.body.appendChild(overlay);
-        });
-    }
-
-    _createProgress(title, label, iconUrl = '') {
-        this._ensureModalStyles();
-        this._progressCancel = false;
-        const overlay = document.createElement('div');
-        overlay.className = 'sf-pet-overlay';
-        overlay.innerHTML = `
-            <div class="sf-pet-modal">
-                <div class="sf-pet-head">
-                    <div class="sf-pet-title">${this._esc(title)}</div>
-                </div>
-                <div class="sf-pet-body">
-                    <div style="display:flex;align-items:center;gap:10px;">
-                        ${iconUrl ? `<img src="${this._esc(iconUrl)}" style="width:32px;height:32px;object-fit:contain;border-radius:6px;" onerror="this.style.display='none'">` : ''}
-                        <div class="sf-pet-prog-lbl" style="font-weight:700;color:#e2e8f0;flex:1;">${this._esc(label)}</div>
-                    </div>
-                    <div class="sf-pet-bar-bg"><div class="sf-pet-bar-fill"></div></div>
-                    <div class="sf-pet-prog-num" style="text-align:center;font-size:12px;color:#7dd3fc;font-weight:700;">0 / 0</div>
-                </div>
-                <div class="sf-pet-foot">
-                    <button type="button" class="sf-pet-btn sf-pet-btn-danger" data-act="stop">إيقاف ⏹️</button>
-                </div>
-            </div>
-        `;
-        const fill = overlay.querySelector('.sf-pet-bar-fill');
-        const numEl = overlay.querySelector('.sf-pet-prog-num');
-        const lblEl = overlay.querySelector('.sf-pet-prog-lbl');
-        overlay.querySelector('[data-act="stop"]').onclick = () => { this._progressCancel = true; };
-        document.body.appendChild(overlay);
-        return {
-            update: (cur, total, text) => {
-                const pct = total > 0 ? Math.min(100, Math.round((cur / total) * 100)) : 0;
-                fill.style.width = `${pct}%`;
-                numEl.textContent = `${cur} / ${total} (${pct}%)`;
-                if (text) lblEl.textContent = text;
-            },
-            isCancelled: () => this._progressCancel,
-            close: () => overlay.remove()
-        };
-    }
-
-    async _pickMapOrStoreItem(title, mode) {
-        const ad = this._appData;
-        const items = [];
-        const seen = new Set();
-        try {
-            if (mode === 'new_cash') {
-                const store = this._uw.Config?.Store || {};
-                for (const k in store) {
-                    const it = store[k];
-                    if (it && (Number(it.new_cash1) > 0 || Number(it.new_cash2) > 0 || Number(it.new_cash3) > 0)) {
-                        items.push({ id: Number(it.id), name: it.name || `#${it.id}`, extra: `🟡${it.new_cash1||0} 🟣${it.new_cash2||0} 🟢${it.new_cash3||0}` });
-                    }
-                }
-            } else if (mode === 'storg') {
-                const sh = this._uw.GameGridData?.getMOInAllScene?.(30005);
-                const shItems = sh?.storehouse_items || {};
-                for (const k in shItems) {
-                    const arr = shItems[k];
-                    const cnt = Array.isArray(arr) ? arr.length : Number(arr || 0);
-                    if (cnt > 0) {
-                        const cfg = this._getItemData(k);
-                        items.push({ id: Number(k), name: cfg?.name || `#${k}`, extra: `الكمية: ${cnt}` });
-                    }
-                }
-            } else if (mode === 'mps_see' || mode === 'mps_tre' || mode === 'mps_wsee' || mode === 'mps_wtree') {
-                const map = Array.isArray(ad?.map) ? ad.map : [];
-                const isWater = mode === 'mps_wsee' || mode === 'mps_wtree';
-                const isTree = mode === 'mps_tre' || mode === 'mps_wtree';
-                const matchWaterCfg = (cfg) => isWater
-                    ? Boolean(cfg.water_exp || cfg.water_ranch)
-                    : (!cfg.water_exp && !cfg.water_ranch);
-
-                if (isTree) {
-                    for (const obj of map) {
-                        const cfg = this._getItemData(obj?.id);
-                        if (!cfg || cfg.type !== 'trees' || !matchWaterCfg(cfg)) continue;
-                        items.push({
-                            id: Number(obj.id),
-                            x: Number(obj.x),
-                            y: Number(obj.y),
-                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
-                            scr: ad?.scene_select || 0,
-                            name: cfg.name || `#${obj.id}`,
-                            extra: `X:${obj.x} Y:${obj.y}`,
-                            raw: obj
-                        });
-                    }
-                } else {
-                    const targetSoilId = isWater ? 203527 : 1;
-                    const defaultSoil = map.find(o => Number(o?.id) === targetSoilId)
-                        || map.find(o => {
-                            const c = this._getItemData(o?.id);
-                            return c && /soil/i.test(c.type || '') && (isWater ? Boolean(c.water_ranch) : !c.water_ranch);
-                        });
-                    const soilCfg = defaultSoil ? this._getItemData(defaultSoil.id) : null;
-
-                    for (const obj of map) {
-                        const cfg = this._getItemData(obj?.id);
-                        if (!cfg || cfg.type !== 'seeds' || !matchWaterCfg(cfg)) continue;
-                        seen.add(Number(obj.id));
-                        items.push({
-                            id: Number(obj.id),
-                            x: Number(obj.x),
-                            y: Number(obj.y),
-                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
-                            scr: ad?.scene_select || 0,
-                            name: cfg.name || `#${obj.id}`,
-                            extra: `X:${obj.x} Y:${obj.y}`,
-                            raw: obj
-                        });
-                    }
-
-                    const store = this._uw.Config?.Store || {};
-                    for (const k in store) {
-                        const cfg = store[k];
-                        if (!cfg || cfg.type !== 'seeds' || !cfg.product || cfg.not_in_store) continue;
-                        if (!matchWaterCfg(cfg) || seen.has(Number(cfg.id))) continue;
-                        seen.add(Number(cfg.id));
-                        items.push({
-                            id: Number(cfg.id),
-                            x: defaultSoil ? Number(defaultSoil.x) : undefined,
-                            y: defaultSoil ? Number(defaultSoil.y) : undefined,
-                            superSoil: Boolean(defaultSoil?.superSoil || soilCfg?.superSoil),
-                            scr: ad?.scene_select || 0,
-                            name: cfg.name || `#${cfg.id}`,
-                            extra: defaultSoil ? `X:${defaultSoil.x} Y:${defaultSoil.y}` : `ID:${cfg.id}`
-                        });
-                    }
-                }
-            } else {
-                const map = Array.isArray(ad?.map) ? ad.map : [];
-                for (const obj of map) {
-                    const cfg = this._getItemData(obj?.id);
-                    if (!cfg) continue;
-                    if (mode === 'mps_gear' && (!Array.isArray(cfg.product) || !cfg.product.length)) continue;
-                    if (seen.has(Number(obj.id))) continue;
-                    seen.add(Number(obj.id));
-                    items.push({ id: Number(obj.id), name: cfg.name || `#${obj.id}`, extra: `ID: ${obj.id}`, raw: obj });
-                }
-            }
-        } catch (e) {}
-
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body">
-                        <input type="text" class="sf-pet-input sf-pet-search" placeholder="ابحث بالاسم أو أدخل الـ ID مباشرة..." />
-                        <div class="sf-pet-list" style="max-height:46vh;overflow-y:auto;"></div>
-                    </div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="use-id">استخدام الـ ID المدخل ✔</button>
-                    </div>
-                </div>
-            `;
-            const searchInp = overlay.querySelector('.sf-pet-search');
-            const listEl = overlay.querySelector('.sf-pet-list');
-            const finish = (val) => { overlay.remove(); resolve(val); };
-
-            const renderRows = (q = '') => {
-                listEl.innerHTML = '';
-                const ql = q.trim().toLowerCase();
-                const filtered = items.filter(it => !ql || String(it.id).includes(ql) || String(it.name).toLowerCase().includes(ql)).slice(0, 80);
-                if (!filtered.length) {
-                    const empty = document.createElement('div');
-                    empty.className = 'sf-pet-note';
-                    empty.textContent = 'لا توجد نتائج مطابقة — يمكنك إدخال الـ ID مباشرة والضغط على "استخدام الـ ID المدخل"';
-                    listEl.appendChild(empty);
-                    return;
-                }
-                filtered.forEach(it => {
-                    const btn = document.createElement('button');
-                    btn.type = 'button';
-                    btn.className = 'sf-pet-item';
-                    const ico = this._getItemIcon(it.id);
-                    if (ico) {
-                        const img = document.createElement('img');
-                        img.src = ico;
-                        img.onerror = () => { img.style.display = 'none'; };
-                        btn.appendChild(img);
-                    }
-                    const sp = document.createElement('span');
-                    sp.className = 'sf-pet-item-txt';
-                    sp.textContent = `${it.name} (${it.extra})`;
-                    btn.appendChild(sp);
-                    btn.onclick = () => finish(it);
-                    listEl.appendChild(btn);
-                });
-            };
-            renderRows();
-            searchInp.addEventListener('input', () => renderRows(searchInp.value));
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
-            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
-            overlay.querySelector('[data-act="use-id"]').onclick = () => {
-                const n = parseInt(searchInp.value.trim(), 10);
-                if (!n || n <= 0) return finish(null);
-                finish({ id: n });
-            };
-            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
-            document.body.appendChild(overlay);
-            setTimeout(() => searchInp.focus(), 30);
-        });
-    }
-
-    getToolsList() {
-        const autoProdOn = typeof window.SF?.isAutoProductSearchEnabled === 'function'
-            ? window.SF.isAutoProductSearchEnabled()
-            : (() => { try { return localStorage.getItem('sf_auto_product_search_enabled') !== '0'; } catch (e) { return true; } })();
-        const copyInfoOn = typeof window.SF?.isAutoCopyProductInfoEnabled === 'function'
-            ? window.SF.isAutoCopyProductInfoEnabled()
-            : (() => { try { return localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0'; } catch (e) { return true; } })();
-        const helpNeighOn = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
-            ? window.SF.isAutoHelpNeighborEquipEnabled()
-            : (() => { try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; } })();
-        const mailboxOn = typeof window.SF?.isAutoMailboxEnabled === 'function'
-            ? window.SF.isAutoMailboxEnabled()
-            : (() => { try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; } })();
-        const airshipOffersOn = typeof window.SF?.isAirshipOffersAlertEnabled === 'function'
-            ? window.SF.isAirshipOffersAlertEnabled()
-            : (() => { try { return localStorage.getItem('sf_airship_offers_alert_enabled') !== '0'; } catch (e) { return true; } })();
-        const quickAskOn = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
-            ? window.SF.isQuickMaterialAskEnabled()
-            : (() => { try { return localStorage.getItem('sf_quick_material_ask_enabled') !== '0'; } catch (e) { return true; } })();
-        const tentSkipOn = typeof window.SF?.isTentSkipTimerEnabled === 'function'
-            ? window.SF.isTentSkipTimerEnabled()
-            : (() => { try { return localStorage.getItem('sf_tent_skip_timer_enabled') !== '0'; } catch (e) { return true; } })();
-        return [
-            { id: 'spin_bulk', icon: '⚡', label: 'تدوير (للكميات)' },
-            { id: 'donor_trees', icon: '🦖', label: 'تبديل أشجار مانحة بحفريات/ذهب' },
-            { id: 'build_storage', icon: '🍷', label: 'تركيب (بيوت-تربة-مرشات) + المستودع' },
-            { id: 'add_remove_id', icon: '🌳', label: 'حذف و إضافة (ID-أشجار-آلات-مباني-تربة)' },
-            { id: 'coupon_shop', icon: '🛒', label: 'شراء من متجر القسائم (للكميات)' },
-            { id: 'limited_gifts', icon: '🎁', label: 'هدايا الروابط (محدود)' },
-            { id: 'repeat_fert', icon: '🛩️', label: 'تكرار تسميد وسقاية' },
-            { id: 'machine_prod', icon: '🎰', label: 'تغيير منتجات الالات' },
-            { id: 'exclusive_cal', icon: '🏆', label: 'فتح التقويم الحصري' },
-            { id: 'gas_to_pts', icon: '⛽', label: 'تبديل بنقاط تشغيل (بنزين الي نقاط)' },
-            { id: 'transfer_fert', icon: '🎀', label: 'نقل سماد إلى المخزن أو الأرض' },
-            { id: 'weekly_refuel', icon: '🎁', label: 'التفويل الأسبوعي (×700)' },
-            { id: 'mailbox_auto_run', icon: '📫', label: 'إرسال واستقبال صندوق البريد الآن' },
-            { id: 'pro_auto_mailbox', icon: mailboxOn ? '🟢' : '⚪', label: 'إرسال واستقبال تلقائي للبريد (JID 24)' },
-            { id: 'help_neighbors_equip_now', icon: '🛠️', label: 'مساعدة الجيران في إكمال المعدات (تنفيذ الآن)' },
-            { id: 'pro_auto_help_neighbors', icon: helpNeighOn ? '🟢' : '⚪', label: 'مساعدة الجيران تلقائياً عند الزيارة (JID 10)' },
-            { id: 'pro_airship_offers', icon: airshipOffersOn ? '🟢' : '⚪', label: '📌 تنبيه لعروض المنطاد (JID j3)' },
-            { id: 'pro_quick_material_ask', icon: quickAskOn ? '🟢' : '⚪', label: '📭 زر طلب معدات من الجيران (JID j4)' },
-            { id: 'pro_tent_skip_timer', icon: tentSkipOn ? '🟢' : '⚪', label: '⏱️ إلغاء وقت انتظار الخيمة بدون دينار (JID 15)' },
-            { id: 'pro_auto_product_search', icon: autoProdOn ? '🟢' : '⚪', label: 'البحث الآلي عن المنتجات في المباني والمخازن' },
-            { id: 'pro_copy_product_info', icon: copyInfoOn ? '🟢' : '⚪', label: 'نسخ اسم المنتجات + بيانات المصدر ⓘ' }
-        ];
-    }
-
-    async runTool(toolId) {
-        try {
-            switch (toolId) {
-                case 'spin_bulk': return await this._toolSpinBulk();
-                case 'donor_trees': return await this._toolDonorTrees();
-                case 'build_storage': return await this._toolBuildStorage();
-                case 'add_remove_id': return await this._toolAddRemoveById();
-                case 'coupon_shop': return await this._toolCouponShop();
-                case 'limited_gifts': return await this._toolLimitedGifts();
-                case 'repeat_fert': return await this._toolRepeatFertilize();
-                case 'machine_prod': return await this._toolMachineProducts();
-                case 'exclusive_cal': return await this._toolExclusiveCalendar();
-                case 'gas_to_pts': return await this._toolGasToTimePoints();
-                case 'transfer_fert': return await this._toolTransferFertilizer();
-                case 'weekly_refuel': return await this._toolWeeklyRefuel();
-                case 'mailbox_auto_run': return await this._toolAutoMailboxNow();
-                case 'pro_auto_mailbox': {
-                    const cur = typeof window.SF?.isAutoMailboxEnabled === 'function'
-                        ? window.SF.isAutoMailboxEnabled()
-                        : (() => { try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; } })();
-                    const next = !cur;
-                    if (typeof window.SF?.setAutoMailboxEnabled === 'function') {
-                        window.SF.setAutoMailboxEnabled(next);
-                    } else {
-                        try { localStorage.setItem('sf_auto_mailbox_enabled', next ? '1' : '0'); } catch (e) {}
-                    }
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '✅ تم تفعيل الإرسال والاستقبال التلقائي للبريد (JID 24)' : '⚪ تم إيقاف التفريغ التلقائي للبريد (JID 24)', next ? 'success' : 'info');
-                    if (next) await this._runMailboxPass({ interactive: false });
-                    return;
-                }
-                case 'help_neighbors_equip_now': return await this._toolAutoHelpNeighborsEquip();
-                case 'pro_auto_help_neighbors': {
-                    const cur = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
-                        ? window.SF.isAutoHelpNeighborEquipEnabled()
-                        : (() => { try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; } })();
-                    const next = !cur;
-                    if (typeof window.SF?.setAutoHelpNeighborEquipEnabled === 'function') {
-                        window.SF.setAutoHelpNeighborEquipEnabled(next);
-                    } else {
-                        try { localStorage.setItem('sf_auto_help_neighbors_enabled', next ? '1' : '0'); } catch (e) {}
-                    }
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '✅ تم تفعيل مساعدة الجيران تلقائياً عند الزيارة (JID 10)' : '⚪ تم إيقاف مساعدة الجيران التلقائية عند الزيارة (JID 10)', next ? 'success' : 'info');
-                    return;
-                }
-                case 'pro_airship_offers': {
-                    const next = this._toggleBoolSetting('isAirshipOffersAlertEnabled', 'setAirshipOffersAlertEnabled', 'sf_airship_offers_alert_enabled');
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '📌 تم تفعيل تنبيه عروض المنطاد (JID j3)' : '⚪ تم إيقاف تنبيه عروض المنطاد (JID j3)', next ? 'success' : 'info');
-                    if (!next) this._removeAirshipOffersBar();
-                    else this._evaluateAirshipOffers('toggle');
-                    return;
-                }
-                case 'pro_quick_material_ask': {
-                    const next = this._toggleBoolSetting('isQuickMaterialAskEnabled', 'setQuickMaterialAskEnabled', 'sf_quick_material_ask_enabled');
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '📭 تم تفعيل زر طلب المعدات السريع (JID j4)' : '⚪ تم إيقاف زر طلب المعدات السريع (JID j4)', next ? 'success' : 'info');
-                    if (!next) this._removeConstructionAskBar();
-                    return;
-                }
-                case 'pro_tent_skip_timer': {
-                    const next = this._toggleBoolSetting('isTentSkipTimerEnabled', 'setTentSkipTimerEnabled', 'sf_tent_skip_timer_enabled');
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '⏱️ تم تفعيل إلغاء وقت انتظار الخيمة بدون دينار (JID 15)' : '⚪ تم إيقاف إلغاء وقت انتظار الخيمة (JID 15)', next ? 'success' : 'info');
-                    return;
-                }
-                case 'pro_auto_product_search': {
-                    const cur = typeof window.SF?.isAutoProductSearchEnabled === 'function'
-                        ? window.SF.isAutoProductSearchEnabled()
-                        : (() => { try { return localStorage.getItem('sf_auto_product_search_enabled') !== '0'; } catch (e) { return true; } })();
-                    const next = !cur;
-                    if (typeof window.SF?.setAutoProductSearchEnabled === 'function') {
-                        window.SF.setAutoProductSearchEnabled(next);
-                    } else {
-                        try { localStorage.setItem('sf_auto_product_search_enabled', next ? '1' : '0'); } catch (e) {}
-                    }
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '✅ تم تفعيل البحث الآلي عن المنتجات (JID 37)' : '⚪ تم إيقاف البحث الآلي عن المنتجات (JID 37)', next ? 'success' : 'info');
-                    return;
-                }
-                case 'pro_copy_product_info': {
-                    const cur = typeof window.SF?.isAutoCopyProductInfoEnabled === 'function'
-                        ? window.SF.isAutoCopyProductInfoEnabled()
-                        : (() => { try { return localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0'; } catch (e) { return true; } })();
-                    const next = !cur;
-                    if (typeof window.SF?.setAutoCopyProductInfoEnabled === 'function') {
-                        window.SF.setAutoCopyProductInfoEnabled(next);
-                    } else {
-                        try { localStorage.setItem('sf_auto_copy_product_info_enabled', next ? '1' : '0'); } catch (e) {}
-                    }
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '✅ تم تفعيل نسخ اسم المنتجات وبيانات المصدر ⓘ (JID 38)' : '⚪ تم إيقاف نسخ اسم المنتجات وبيانات المصدر ⓘ (JID 38)', next ? 'success' : 'info');
-                    return;
-                }
-                default: this._toast('أداة غير معروفة', 'warning');
-            }
-        } catch (err) {
-            console.error('[ProExtraToolsModule] Error in tool', toolId, err);
-            this._toast('حدث خطأ أثناء تنفيذ الأداة', 'error');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 1. ⚡ تدوير (للكميات)
-    // -------------------------------------------------------------------------
-    async _toolSpinBulk() {
-        const choice = await this._showListModal('⚡ تدوير (للكميات)', [
-            { add: 'txt', data: 'يستخدم للكميات ⚠️' },
-            { add: 1, ico: this._getItemIcon(225463), data: 'دور واربح' },
-            { add: 2, ico: this._getItemIcon(211365), data: 'حدث النرد' },
-            { add: 3, ico: this._getItemIcon(232302), data: 'حدث النرد (مفاتيح)' },
-            { add: 4, ico: this._getItemIcon(244401), data: 'عملات الدوب' },
-            { add: 5, ico: this._getItemIcon(237131), data: 'تدوير حدث هيدرا (استدعاءات)' },
-            { add: 6, ico: this._getItemIcon(208588), data: 'حدث التلوين' },
-            { add: 9, ico: this._getItemIcon(251131), data: 'حدث عملة بستان التخفيضات' }
-        ]);
-        if (choice == null) return;
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!gf || !uw.NetUtils) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        if (choice === 1) {
-            const tokenId = gf.miniSlot2Model?.voucherItemId || 225463;
-            const avail = this._getGiftsNum(tokenId);
-            const raw = await this._showInputModal('دور واربح', `لديك ${avail} عملة\nأضف العدد المطلوب:`, [30, 10, 5, 3, 1, avail]);
-            if (raw == null) return;
-            const count = parseInt(raw, 10);
-            if (isNaN(count) || count <= 0) return this._toast('❌ يرجى إدخال رقم صحيح!', 'warning');
-            if (!(await this._showConfirmModal('تأكيد', `متابعة تدوير ${count} مرة؟`))) return;
-            const prog = this._createProgress('دور واربح', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0;
-            while (done < count && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request(uw.HttpConst?.ACTIVITY_MINISLOT2, { action: 'spin', useGift: true, rc: 0 });
-                if (!res?.data?.spin) { this._toast('❌ انتهت العملات أو حدث خطأ!', 'warning'); break; }
-                if (res.data.load && gf.miniSlot2Model) gf.miniSlot2Model.data = res.data.load;
-                const rew = res.data.spin.rewards?.[0];
-                if (rew) {
-                    if (rew.id === 'rc') gf.loginModel?.addTreasure?.(uw.TreasureType?.RC, rew.qty);
-                    else gf.loginModel?.addGift?.(rew.id, rew.qty);
-                }
-                gf.loginModel?.useGift?.(tokenId);
-                const view = gf.miniSlot2Controller?.miniSlot2View;
-                if (view?.isShow?.()) {
-                    view.updateTokenInfo?.(); view.updateGotRcInfo?.(); view.updateGlobalInfo?.();
-                    view.updateRewardItems?.(); view.checkHasStepReward?.();
-                }
-                done++;
-                prog.update(done, count);
-                await this._sleep(250);
-            }
-            prog.close();
-            this._toast(`✅ تم تدوير ${done} مرة`, 'success');
-        } else if (choice === 2) {
-            const ldm = gf.luckyDrawModel;
-            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
-            const tokenId = ldm.tokenId || 224989;
-            const avail = this._getGiftsNum(tokenId);
-            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك نقاط النرد الكافية');
-            const raw = await this._showInputModal('حدث النرد', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
-            if (raw == null) return;
-            const count = Math.min(avail, parseInt(raw, 10) || 0);
-            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
-            const prog = this._createProgress('حدث النرد', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0;
-            while (done < count && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request('Activity/Monopoly', { action: 'play' });
-                const rew = res?.data?.reward;
-                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
-                if (res?.data && ldm.activeData) {
-                    ldm.activeData.pos = res.data.pos;
-                    ldm.activeData.score = (ldm.activeData.score || 0) + 1;
-                }
-                gf.loginModel?.useGift?.(tokenId, 1);
-                done++;
-                prog.update(done, count);
-                await this._sleep(200);
-            }
-            prog.close();
-            gf.luckyDrawController?.onOpen?.();
-        } else if (choice === 3) {
-            const ldm = gf.luckyDrawModel;
-            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
-            const tokenId = ldm.spinVoucherId || 232302;
-            const avail = this._getGiftsNum(tokenId);
-            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك مفاتيح النرد الكافية');
-            const raw = await this._showInputModal('حدث النرد (مفاتيح)', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
-            if (raw == null) return;
-            const count = Math.min(avail, parseInt(raw, 10) || 0);
-            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
-            const prog = this._createProgress('حدث النرد (مفاتيح)', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0;
-            while (done < count && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request('Activity/Turntable', { action: 'play' });
-                const rew = res?.data?.reward;
-                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
-                if (res?.data && ldm.spinServerData) {
-                    ldm.spinServerData.data = res.data.data;
-                    ldm.spinServerData.finish = res.data.finish;
-                    ldm.analysisSpinData?.();
-                }
-                gf.loginModel?.useGift?.(tokenId, 1);
-                done++;
-                prog.update(done, count);
-                await this._sleep(200);
-            }
-            prog.close();
-            this._toast(`✅ تم تجميع ${done} جولة`, 'success');
-            gf.luckyDrawController?.onOpen?.();
-        } else if (choice === 4) {
-            const dropData = this._appData?.universalDrop?.dropData;
-            const currCfg = uw.UniversalDropManager?.prototype?.currConfig;
-            if (!dropData || !currCfg) return this._showAlertModal('تنبيه', '⚠️ حدث الدوب غير متاح حالياً');
-            const voucherId = currCfg.voucher_id;
-            const avail = this._getGiftsNum(voucherId);
-            const rem = gf.rouletteEventModel;
-            const dtc = gf.deliciousToppingsController;
-            const evName = rem?.iconTips || dtc?.deliciousToppingsModel?.iconTips || 'عملات الدوب';
-            const sub = await this._showListModal(`عملات الدوب (${evName})`, [
-                { add: 1, ico: '1 ▪', data: 'تجميع عملات - عدد محدد' },
-                { add: 3, ico: '3 ▪', data: `تدوير عملات الحدث ♻️ = ${avail}` }
-            ]);
-            if (sub === 1) {
-                const raw = await this._showInputModal('تجميع عملات الدوب', 'في اليوم 100 ~ 150 عملة\nعدد العملات المطلوب:', [150, 100, 50]);
-                const qty = parseInt(raw, 10) || 0;
-                if (qty <= 0) return;
-                const prog = this._createProgress('تجميع عملات الدوب', evName, this._getItemIcon(voucherId));
-                const types = ['seeds', 'trees', 'neighbor_trees', 'neighbor_seeds'];
-                let done = 0;
-                while (done < qty && !prog.isCancelled()) {
-                    for (const t of types) {
-                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: true, type: t, action: 'getDrop' });
-                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: false, type: t, action: 'getDrop' });
-                    }
-                    if (done > 0 && done % 20 === 0) {
-                        await uw.NetUtils.request('/Activity/UniversalDrop.save_data', { isDouble: false, type: 'seeds', action: 'getDrop' });
-                    }
-                    done++;
-                    prog.update(done, qty);
-                    await this._sleep(50);
-                }
-                prog.close();
-                this._toast('✅ تم إرسال طلبات تجميع عملات الدوب', 'success');
-            } else if (sub === 3) {
-                if (!rem?.endTimeTo) return this._showAlertModal('تنبيه', '⚠️ التدوير متاح في حدث الدوب فقط');
-                const raw = await this._showInputModal('تدوير عملات الدوب', `تملك: ${avail} عملة\nأضف العدد المطلوب:`, [avail, 100, 30, 10]);
-                const qty = parseInt(raw, 10) || 0;
-                if (qty < 1 || qty > avail) return this._showAlertModal('خطأ', 'العدد غير صالح');
-                const prog = this._createProgress('تدوير عملات الدوب', evName, this._getItemIcon(voucherId));
-                let done = 0;
-                while (done < qty && !prog.isCancelled()) {
-                    const res = await uw.NetUtils.request('Activity/RouletteEvent', { action: 'play' });
-                    const d = res?.data;
-                    if (!d) break;
-                    if (d.hit) {
-                        const [k, v] = d.hit.split(':');
-                        const add = Number(v) * (d.multi || 1);
-                        const ad = rem.activeData || rem.actData;
-                        if (ad) {
-                            if (k === 'step') ad.steps = (ad.steps || 0) + add;
-                            else ad.cards = (ad.cards || 0) + add;
-                        }
-                    }
-                    const rewards = [d.cardReward, ...(d.stepReward ? d.stepReward.split(';') : [])].filter(Boolean);
-                    for (const r of rewards) {
-                        const [rid, rqty] = r.split(':');
-                        gf.loginModel?.addGift?.(Number(rid), Number(rqty));
-                    }
-                    gf.loginModel?.useGift?.(voucherId, 1);
-                    try { if (gf.rouletteEventController?.panel?.isShow?.()) gf.rouletteEventController.panel.updateView?.(); } catch (e) {}
-                    done++;
-                    prog.update(done, qty);
-                    await this._sleep(150);
-                }
-                prog.close();
-                this._toast('✅ تم تدوير عملات الدوب', 'success');
-            }
-        } else if (choice === 5) {
-            const hbm = gf.hitBirdModel;
-            const hbc = gf.hitBirdController;
-            if (!hbm?.isVisible?.()) return this._toast('⚠️ حدث هيدرا غير متاح حالياً!', 'warning');
-            const ammo = this._getGiftsNum(hbm.zhaDanId);
-            const refs = this._getGiftsNum(hbm.refreshId);
-            const raw = await this._showInputModal('تدوير حدث هيدرا', `القذائف: ${ammo} | أدوات الاستدعاء: ${refs}\nأضف عدد مرات الاستدعاء:`, [30, 20, 10, 5, 1, refs]);
-            const count = parseInt(raw, 10) || 0;
-            if (count <= 0) return;
-            await hbc?.openHitBirdView?.();
-            await this._sleep(800);
-            const view = hbc?.hitBirdView;
-            if (!view?.isShow?.()) return this._toast('⚠️ يجب فتح واجهة الحدث أولاً!', 'warning');
-            const prog = this._createProgress('حدث هيدرا', 'جاري الاستدعاء...', this._getItemIcon(hbm.zhaDanId));
-            let refDone = 0, giftsTotal = 0;
-            while (!prog.isCancelled()) {
-                const list = hbm.getBarrelList?.() || [];
-                let hitAny = false;
-                for (let pos = 0; pos < list.length; pos++) {
-                    const b = list[pos];
-                    if (b && b.items && !b.hit) {
-                        if (this._getGiftsNum(hbm.zhaDanId) <= 0) { hitAny = false; break; }
-                        hitAny = true;
-                        view.currentBallIsZhadan = true;
-                        const res = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'shoot', pos });
-                        if (res?.status) {
-                            b.hit = 1;
-                            hbm.useGift?.(hbm.zhaDanId, 1);
-                            for (const it of b.items) {
-                                const q = Number(it.qty) || 1;
-                                giftsTotal += q;
-                                hbm.addGiftBoxCount?.(it.id, q);
-                            }
-                            view.updateView?.();
-                            await this._sleep(200);
-                        } else if (res?.msg === 'not enough req') {
-                            hitAny = false; break;
-                        }
-                    }
-                }
-                if (!hitAny) {
-                    if (this._getGiftsNum(hbm.zhaDanId) <= 0 || refDone >= count) break;
-                    const useCrab = hbm.isInUseCrab ? hbm.isInUseCrab() : false;
-                    if (!useCrab && this._getGiftsNum(hbm.refreshId) <= 0) break;
-                    const r = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'refresh', useCrab });
-                    if (r?.status && r?.data?.barrel) {
-                        if (!useCrab) hbm.useGift?.(hbm.refreshId, 1);
-                        hbm.data.barrel = r.data.barrel;
-                        hbm.barrelList = r.data.barrel;
-                        view.updateView?.();
-                        refDone++;
-                        prog.update(refDone, count);
-                    } else break;
-                }
-                await this._sleep(200);
-            }
-            prog.close();
-            this._toast(`🎯 تم إكمال ${refDone} استدعاء | 🎁 كسب ${giftsTotal} هدية`, 'success');
-        } else if (choice === 6) {
-            const hem = gf.happyEliminationModel;
-            const hec = gf.happyEliminationController;
-            if (!hem || hem.endTimeTo === 0 || hem.endTimeTo <= (uw.ServerTime?.timestamp || 0)) {
-                return this._toast('⚠️ حدث التلوين غير متاح حالياً!', 'warning');
-            }
-            await hec?.openMainView?.();
-            await this._sleep(300);
-            const tokenId = hem.eventConf?.tokenId || 0;
-            const cost = hem.fruitGameCost || 1;
-            const avail = this._getGiftsNum(tokenId);
-            const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
-            const raw = await this._showInputModal('حدث التلوين', `النقاط: ${hem.score || 0}\nالحد الأقصى للتدوير: ${maxSpins}\nأضف عدد التدويرات:`, [50, 30, 10, 5, 1, maxSpins]);
-            const spins = Math.min(maxSpins, parseInt(raw, 10) || 0);
-            if (spins <= 0) return;
-            const prog = this._createProgress('حدث التلوين', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0;
-            for (let i = 0; i < spins && !prog.isCancelled(); i++) {
-                let isFree = false;
-                if (hem.free_times > 0) { isFree = true; hem.free_times -= 1; }
-                else { gf.loginModel?.useGift?.(tokenId, cost); }
-                const startRes = await uw.NetUtils.request('Activity/HappyElimination', { action: 'gameStart', luckyNum: hem.luckyNum || 1, free: isFree });
-                if (startRes?.status) {
-                    for (let offset = 1; offset <= 100; offset++) {
-                        uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
-                    }
-                }
-                const overRes = await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
-                if (overRes?.status) hem.score = (hem.score || 0) + (overRes.data?.addScore || 0);
-                done++;
-                prog.update(done, spins);
-                await this._sleep(250);
-            }
-            prog.close();
-            this._toast(`🍁 تم إنهاء ${done} تدويرات | النقاط: ${hem.score || 0}`, 'success');
-        } else if (choice === 9) {
-            const lpm = gf.luckyPlantModel;
-            const lpc = gf.luckyPlantController;
-            if (!lpm || lpm.endTimeTo === 0) return this._showAlertModal('تنبيه', '🚫 حدث بستان التخفيضات غير متاح');
-            const tokenId = lpm.tokenId || 251131;
-            const tokenQty = lpm.tokenQty || 10;
-            const maxSpins = Math.floor(this._getGiftsNum(tokenId) / tokenQty);
-            if (maxSpins <= 0) return this._showAlertModal('تنبيه', `🚫 لا تملك ما يكفي من العملات (الجولة = ${tokenQty})`);
-            const raw = await this._showInputModal('بستان التخفيضات', `المتوفر: ${maxSpins} لفة\nأضف عدد اللفات:`, [50, 30, 10, 5, maxSpins]);
-            const spins = Math.min(maxSpins, parseInt(raw, 10) || 0);
-            if (spins <= 0) return;
-            const prog = this._createProgress('بستان التخفيضات', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0, pts = 0;
-            while (done < spins && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request('Activity/LuckyPlant', { action: 'spin', multi: 0 });
-                done++;
-                prog.update(done, spins);
-                if (res && res.status !== false && res.data) {
-                    const addPts = +(res.data.add || 0);
-                    pts += addPts;
-                    lpm.tureScore = (lpm.tureScore || 0) + addPts;
-                    if (lpm.activeData) lpm.activeData.score = (lpm.activeData.score || 0) + addPts;
-                    gf.loginModel?.useGift?.(tokenId, tokenQty);
-                    const parts = String(res.data.result || '').split(',').filter(Boolean);
-                    for (const p of parts) {
-                        const sd = lpm.spinData?.[Number(p) - 1];
-                        if (sd?.reward && String(sd.reward).includes(':')) {
-                            const [rid, rq] = String(sd.reward).split(':');
-                            gf.loginModel?.addGift?.(+rid, +rq);
-                        }
-                    }
-                }
-                await this._sleep(250);
-            }
-            prog.close();
-            lpm.spinRewardData = null;
-            if (lpc?.luckyPlantView?.spinView) lpc.luckyPlantView.spinView.isPlaying = false;
-            lpc?.updateTokenNum?.(); lpc?.updateSpinScore?.(); lpc?.udpateBP?.();
-            this._toast(`🪙 تم تجميع ${pts} نقطة`, 'success');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 2. 🦖 تبديل أشجار مانحة بحفريات/ذهب
-    // -------------------------------------------------------------------------
-    async _toolDonorTrees() {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-        let treesRaw = [];
-        try {
-            const selfUid = uw.App?.Platform?.snsID?.() || uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid;
-            const res = await uw.NetUtils.loadAmfUrl('load_farm.save_data', {
-                id: selfUid,
-                sceneid: 4
-            });
-            treesRaw = res?.data?.channel5?.treehouse_rich || [];
-        } catch (e) {
-            return this._showAlertModal('تنبيه', '❗ لا تملك بلاد الأمل أو أنك لا تملك مستودع');
-        }
-        if (!Array.isArray(treesRaw) || !treesRaw.length) {
-            return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
-        }
-        const donorSet = treesRaw.filter(t => t?.current_phase == 1);
-        const nobleSet = treesRaw.filter(t => t?.current_phase == 2);
-
-        const mode = await this._showListModal('🦖 تبديل أشجار مانحة', [
-            { add: 'txt', data: `شجر مانح (${donorSet.length}) :: شجر نبيل (${nobleSet.length})` },
-            { add: 1, ico: this._getItemIcon(209062), data: 'تبديل بذهب 81,000' },
-            { add: 2, ico: this._getItemIcon(371736), data: 'تبديل بحفريات 1,200' }
-        ]);
-        if (!mode) return;
-
-        const list = mode === 2 ? nobleSet : donorSet;
-        if (!list.length) return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
-
-        const menu = [{ add: -1, ico: '💸', data: `بيع الكل (${list.length})` }];
-        list.forEach((t, idx) => {
-            const cfg = this._getItemData(t.item_id);
-            menu.push({ add: idx, ico: this._getItemIcon(t.item_id), data: `${idx + 1} ▪ ${cfg?.name || '#' + t.item_id}` });
-        });
-        const pick = await this._showListModal('اختر الشجرة للبيع', menu);
-        if (pick == null) return;
-
-        const targetId = pick === -1 ? 0 : list[pick]?.item_id;
-        for (const t of list) {
-            if (targetId === 0 || t.item_id === targetId) {
-                const sellId = mode === 1 ? 235919 : 200747;
-                if (mode === 1) gf.loginModel?.addTreasure?.(uw.TreasureType?.Coins, 81000);
-                else gf.loginModel?.addTreasure?.(uw.TreasureType?.AncientCoins, 1200);
-                await uw.NetUtils.enqueue('sell_storage_item.save_data', {
-                    id: sellId,
-                    qty: 1,
-                    guid: t.guid,
-                    from_treehouse: true,
-                    cur_sceneid: 4
-                });
-            }
-        }
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast('✅ تم تبديل الأشجار بنجاح', 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 3. 🍷 تركيب (بيوت-تربة-مرشات) + المستودع
-    // -------------------------------------------------------------------------
-    async _toolBuildStorage() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const scene = ad.scene_select;
-        const { topMap, mapXY } = this._getMapLimits();
-        const startMin = scene == 2 ? -topMap : 0;
-
-        const action = await this._showListModal('🍷 تركيب (بيوت-تربة-مرشات) + المستودع', [
-            { add: 11, ico: this._getItemIcon(1422), data: 'مرشات - من الهدايا / من المتجر (5000 ذهب)' },
-            { add: 12, ico: this._getItemIcon(203976), data: 'قصب - من الهدايا (المزرعة المائية)' },
-            { add: 6, ico: this._getItemIcon(30005), data: '+ تخزين في المستودع' },
-            { add: 13, ico: this._getItemIcon(30005), data: '- استخراج من المستودع' },
-            { add: 7, ico: this._getItemIcon(1), data: 'إضافة تربة عادية' },
-            { add: 8, ico: this._getItemIcon(39999), data: 'إضافة تربة مائية' },
-            { add: 9, ico: this._getItemIcon(1), data: 'حذف كل التربة العادية' },
-            { add: 10, ico: this._getItemIcon(39999), data: 'حذف كل التربة المائية' },
-            { add: 1, ico: this._getItemIcon(93), data: 'من المتجر مباشر (بيت زجاجي عادي 25%)' },
-            { add: 2, ico: this._getItemIcon(209736), data: 'من المتجر مباشر (بيت زجاجي مائي 25%)' },
-            { add: 3, ico: this._getItemIcon(93), data: 'من المستودع (بيت زجاجي عادي 25%)' },
-            { add: 4, ico: this._getItemIcon(209736), data: 'من المستودع (بيت زجاجي مائي 25%)' },
-            { add: 5, ico: this._getItemIcon(206590), data: 'من المستودع (بيت زجاجي كبير 40%)' }
-        ]);
-        if (action == null) return;
-
-        let count = 0;
-        if (action === 1 || action === 2 || action === 3 || action === 4 || action === 5) {
-            const cfgMap = {
-                1: { msg: '⚠️ سعر البيت الزجاجي = 15,000 ذهب (عادي 25%)\nيفضل حذف التربة لتجنب الفراغات', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'add_object.save_data', store: false },
-                2: { msg: '⚠️ سعر البيت الزجاجي المائي = 50,000 ذهب (مائي 25%)', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'add_object.save_data', store: false },
-                3: { msg: '⚠️ سحب بيت زجاجي عادي (25%) من المستودع', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'use_storehouse_item.save_data', store: true },
-                4: { msg: '⚠️ سحب بيت زجاجي مائي (25%) من المستودع', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'use_storehouse_item.save_data', store: true },
-                5: { msg: '⚠️ سحب بيت زجاجي كبير (40%) من المستودع', id: 206590, sx: 26, sy: 30, s: startMin, cmd: 'use_storehouse_item.save_data', store: true }
-            }[action];
-            if (!(await this._showConfirmModal('تأكيد التركيب', cfgMap.msg))) return;
-            for (let x = cfgMap.s; x <= mapXY; x += cfgMap.sx) {
-                for (let y = cfgMap.s; y <= mapXY; y += cfgMap.sy) {
-                    const payload = cfgMap.store
-                        ? { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, plants: '[]' }
-                        : { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, is_storage: 0 };
-                    await uw.NetUtils.enqueue(cfgMap.cmd, payload);
-                    count++;
-                }
-            }
-        } else if (action === 7 || action === 8) {
-            const isWater = action === 8;
-            if (!(await this._showConfirmModal('تأكيد', isWater ? '⚠️ سعر تربة مائية 15 ذهب' : '⚠️ سعر تربة عادية 15 ذهب'))) return;
-            const s = isWater ? 0 : startMin;
-            const id = isWater ? 203527 : 1;
-            for (let x = s; x <= mapXY; x += 4) {
-                for (let y = s; y <= mapXY; y += 4) {
-                    await uw.NetUtils.enqueue('plow_soils.save_data', { soils: [{ id, x, y, daily_limit: false }] });
-                    count++;
-                }
-            }
-        } else if (action === 9 || action === 10) {
-            const id = action === 10 ? 203527 : 1;
-            if (!(await this._showConfirmModal('تأكيد الحذف', '⚠️ سيتم حذف كل التربة المحددة!'))) return;
-            for (let x = startMin; x <= mapXY; x += 4) {
-                for (let y = startMin; y <= mapXY; y += 4) {
-                    await uw.NetUtils.enqueue('remove_object.save_data', { unique_id: this._nextUid(), id, x, y, flip: 0 });
-                    count++;
-                }
-            }
-        } else if (action === 6) {
-            const picked = await this._pickMapOrStoreItem('أدخل ID للتخزين في المستودع', 'mps_stor');
-            const itemId = Number(picked?.id || 0);
-            if (!itemId) return;
-            const cfg = this._getItemData(itemId);
-            const mapObjs = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
-            if (!(await this._showConfirmModal('تأكيد التخزين', `تخزين ${cfg?.name || itemId} (${mapObjs.length} متاح) في المستودع؟`))) return;
-            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${mapObjs.length} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, mapObjs.length]);
-            const qty = parseInt(qtyRaw, 10) || 0;
-            for (const o of mapObjs) {
-                if (count >= qty) break;
-                await uw.NetUtils.enqueue(uw.HttpConst?.MOVE_TO_STOREHOUSE || 'move_to_storehouse.save_data', {
-                    id: o.id, x: o.x, y: o.y, flip: o.flip || 0, flipped: o.flipped || 0
-                });
-                count++;
-            }
-        } else if (action === 13) {
-            const picked = await this._pickMapOrStoreItem('أدخل ID للاستخراج من المستودع', 'storg');
-            const itemId = Number(picked?.id || 0);
-            if (!itemId) return;
-            const cfg = this._getItemData(itemId);
-            const sh = uw.GameGridData?.getMOInAllScene?.(30005);
-            const rawAvail = sh?.storehouse_items?.[itemId];
-            const avail = Array.isArray(rawAvail) ? rawAvail.length : Number(rawAvail || 0);
-            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${avail} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, avail]);
-            const qty = Math.min(avail, parseInt(qtyRaw, 10) || 0);
-            if (qty <= 0) return;
-
-            let minCoord = 0;
-            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg?.type)) {
-                const area = await this._showListModal('اختر المنطقة', [
-                    { add: 1, ico: '1 ▪', data: 'منطقة الآلات' },
-                    { add: 2, ico: '2 ▪', data: 'منطقة التربة' }
-                ]);
-                if (area == null) return;
-                minCoord = area === 1 ? -topMap : 0;
-            }
-            const dir = await this._showListModal('اتجاه التركيب', [
-                { add: 1, ico: '1 ▪', data: 'رأسي' },
-                { add: 2, ico: '2 ▪', data: 'أفقي' }
-            ]);
-            if (dir == null) return;
-            if (!(await this._showConfirmModal('تأكيد', `استخراج ${qty} من ${cfg?.name || itemId}؟`))) return;
-
-            const sx = Number(cfg?.size_x || 1), sy = Number(cfg?.size_y || 1);
-            const placed = [];
-            for (let a = minCoord; a <= mapXY && count < qty; a++) {
-                for (let b = minCoord; b <= mapXY && count < qty; b++) {
-                    const x = dir === 2 ? b : a;
-                    const y = dir === 2 ? a : b;
-                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
-                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
-                    await uw.NetUtils.enqueue(uw.HttpConst?.USE_STOREHOUSE_ITEM || 'use_storehouse_item.save_data', {
-                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0
-                    });
-                    placed.push({ x, y, w: sx, h: sy });
-                    count++;
-                }
-            }
-        } else if (action === 11) {
-            let g142 = this._getGiftsNum(142), g1422 = this._getGiftsNum(1422);
-            const soils = (Array.isArray(ad.map) ? ad.map : []).filter(o => {
-                const c = this._getItemData(o?.id);
-                return c && /soil/i.test(c.type || '') && !o.water_pipe;
-            });
-            const src = await this._showListModal('تركيب مرشات', [
-                { add: 'txt', data: `الهدايا: ${g142 + g1422} | تربة بدون مرشات: ${soils.length}` },
-                { add: 1, ico: '1 ▪', data: 'من صندوق الهدايا' },
-                { add: 2, ico: '2 ▪', data: `من المتجر (5000 ذهب للواحدة)` }
-            ]);
-            if (!src) return;
-            for (const s of soils) {
-                if (src === 1) {
-                    let wp = 0;
-                    if (g142 > 0) { g142--; wp = 142; }
-                    else if (g1422 > 0) { g1422--; wp = 1422; }
-                    else break;
-                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: wp, is_gift: 1 });
-                } else {
-                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 1422, is_gift: 0 });
-                }
-                count++;
-            }
-        } else if (action === 12) {
-            if (scene !== 2) return this._showAlertModal('تنبيه', '⚠️ متاح في المزرعة المائية فقط!');
-            let g203976 = this._getGiftsNum(203976);
-            const wSoils = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === 203527 && !o.water_pipe);
-            if (!(await this._showConfirmModal('تركيب قصب', `لديك: ${g203976} قصب | تربة مائية شاغرة: ${wSoils.length}`))) return;
-            for (const s of wSoils) {
-                if (g203976 <= 0) break;
-                g203976--;
-                await uw.NetUtils.enqueue('install_third_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 203976, is_gift: 1, well_sceneid: 2 });
-                count++;
-            }
-        }
-
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast(`✅ تم تنفيذ العملية (${count})`, 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 4. 🌳 حذف و إضافة (ID-أشجار-آلات-مباني-تربة)
-    // -------------------------------------------------------------------------
-    async _toolAddRemoveById() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const mode = await this._showListModal('🌳 حذف و إضافة بالـ ID', [
-            { add: 'txt', data: 'يستخدم بحذر (خصم ذهب أو حذف عناصر) ⚠️' },
-            { add: 1, ico: '1 ▪', data: 'أضف: ID شراء من المتجر (سريع)' },
-            { add: 2, ico: '2 ▪', data: 'حذف: ID حذف من الخريطة (سريع)' },
-            { add: 3, ico: '3 ▪', data: 'أضف: ID شراء من المتجر (بطيء)' },
-            { add: 4, ico: '4 ▪', data: 'حذف: ID حذف من الخريطة (بطيء)' }
-        ]);
-        if (!mode) return;
-
-        const isDelete = mode === 2 || mode === 4;
-        const picked = await this._pickMapOrStoreItem('أدخل المعرف (ID)', isDelete ? 'mps_map' : 'map');
-        const itemId = Number(picked?.id || 0);
-        if (!itemId) return;
-
-        const cfg = this._getItemData(itemId);
-        if (!cfg || !cfg.map_object) return this._showAlertModal('خطأ', 'خطأ: المعرف غير صالح أو لا يمكن وضعه على الخريطة ⚠️');
-
-        const qtyRaw = await this._showInputModal('الكمية', 'أدخل العدد المطلوب:', [200, 100, 50, 30, 20, 10, 5]);
-        const qty = parseInt(qtyRaw, 10) || 0;
-        if (qty <= 0) return;
-
-        const { topMap, mapXY } = this._getMapLimits();
-        const sx = Number(cfg.size_x || 1), sy = Number(cfg.size_y || 1);
-
-        if (!isDelete) {
-            let area = 1;
-            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg.type)) {
-                area = await this._showListModal(`${cfg.name} (${sx}×${sy})`, [
-                    { add: 'txt', data: `السعر للقطعة: ${cfg.price || 0} ذهب` },
-                    { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
-                    { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
-                    { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' }
-                ]);
-                if (!area) return;
-            }
-            const dir = await this._showListModal('اتجاه الإضافة', [
-                { add: 1, ico: '1 ▪', data: 'رأسي' },
-                { add: 2, ico: '2 ▪', data: 'أفقي' }
-            ]);
-            if (!dir) return;
-
-            const totalCost = (cfg.price || 0) * qty;
-            if (!(await this._showConfirmModal('تأكيد الشراء', `⚠️ سيتم خصم ${totalCost} ذهب لشراء ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
-
-            const prog = this._createProgress('شراء و إضافة', cfg.name, this._getItemIcon(itemId));
-            const minC = area <= 2 ? -topMap : 0;
-            const placed = [];
-            let done = 0;
-            const needsWid = Boolean(cfg.wid || (cfg.kind && /workshop|beehouse|circleofanimals|machinehouse|harvestableitemhouse|treehaven/i.test(cfg.kind)));
-
-            for (let a = minC; a <= mapXY && done < qty && !prog.isCancelled(); a++) {
-                for (let b = minC; b <= mapXY && done < qty && !prog.isCancelled(); b++) {
-                    const x = dir === 2 ? b : a;
-                    const y = dir === 2 ? a : b;
-                    if (area === 2 && x >= 0 && y >= 0) continue;
-                    if (area === 3 && (x < 0 || y < 0)) continue;
-                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
-                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
-
-                    const payload = {
-                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0,
-                        is_storage: 0, is_gift: 0, is_circle: 0,
-                        daily_limit: Number(ad.buyTimes || 0) >= Number(ad.buyLimit || 0) + 1,
-                        cur_sceneid: ad.scene_select || 1
-                    };
-                    if (needsWid) {
-                        payload.wid = uw.WidUtil?.ins?.getNewWid?.() || cfg.wid || Math.floor(1000 + Math.random() * 8999);
-                    }
-                    if (mode === 3) await uw.NetUtils.request('add_object.save_data', payload);
-                    else await uw.NetUtils.enqueue('add_object.save_data', payload);
-
-                    placed.push({ x, y, w: sx, h: sy });
-                    done++;
-                    gf.loginModel?.shopBuy?.(cfg, 1);
-                    prog.update(done, qty);
-                    await this._sleep(1);
-                }
-            }
-            prog.close();
-        } else {
-            const sellGain = (cfg.sell_price || cfg.sell_for || 0) * qty;
-            const area = await this._showListModal(`حذف ${cfg.name}`, [
-                { add: 'txt', data: `سعر البيع المتوقع: ${sellGain} ذهب` },
-                { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
-                { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
-                { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' },
-                { add: 4, ico: '4 ▪', data: 'خارج الحدود' }
-            ]);
-            if (!area) return;
-            if (!(await this._showConfirmModal('تأكيد الحذف', `⚠️ سيتم إضافة ${sellGain} ذهب عند حذف ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
-
-            const targets = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
-            const prog = this._createProgress('حذف و إزالة', cfg.name, this._getItemIcon(itemId));
-            let done = 0;
-            for (const o of targets) {
-                if (done >= qty || prog.isCancelled()) break;
-                const x = parseInt(o.x, 10), y = parseInt(o.y, 10);
-                if (area === 2 && x >= 0 && y >= 0) continue;
-                if (area === 3 && (x < 0 || y < 0)) continue;
-                if (area === 4 && !(x > mapXY - sx || y > mapXY - sy || x < -topMap || y < -topMap)) continue;
-                const payload = { unique_id: this._nextUid(), id: itemId, x, y, flip: 0 };
-                if (mode === 4) await uw.NetUtils.request('remove_object.save_data', payload);
-                else await uw.NetUtils.enqueue('remove_object.save_data', payload);
-                done++;
-                prog.update(done, qty);
-                await this._sleep(1);
-            }
-            prog.close();
-        }
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast('✅ تمت العملية بنجاح', 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 5. 🛒 شراء من متجر القسائم (للكميات)
-    // -------------------------------------------------------------------------
-    async _toolCouponShop() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const picked = await this._pickMapOrStoreItem('🛒 شراء من متجر القسائم', 'new_cash');
-        const itemId = Number(picked?.id || 0);
-        if (!itemId) return;
-        const cfg = this._getItemData(itemId);
-        if (!cfg) return this._showAlertModal('خطأ', 'العنصر غير موجود!');
-
-        const p1 = Number(cfg.new_cash1 || 0), p2 = Number(cfg.new_cash2 || 0), p3 = Number(cfg.new_cash3 || 0);
-        const h1 = Number(ad.new_cash1 || 0), h2 = Number(ad.new_cash2 || 0), h3 = Number(ad.new_cash3 || 0);
-
-        const raw = await this._showInputModal('الكمية المطلوبة',
-            `تمتلك: 🟡 ${h1} | 🟣 ${h2} | 🟢 ${h3}\nالاسم: ${cfg.name}\nالسعر: 🟡 ${p1} | 🟣 ${p2} | 🟢 ${p3}`,
-            [50, 20, 10, 5, 1]
-        );
-        if (raw == null) return;
-        const qty = Number(raw);
-        if (!qty || qty <= 0) return this._showAlertModal('خطأ', '⚠️ أدخل كمية صحيحة!');
-
-        if (h1 < p1 * qty || h2 < p2 * qty || h3 < p3 * qty) {
-            return this._showAlertModal('رصيد غير كافٍ', `⚠️ لا تملك قسائم كافية:\nالمطلوب: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`);
-        }
-        if (!(await this._showConfirmModal('تأكيد الشراء', `شراء ${cfg.name} × ${qty}\nالتكلفة: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`))) return;
-
-        const prog = this._createProgress('شراء من متجر القسائم', cfg.name, this._getItemIcon(itemId));
-        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
-            await uw.NetUtils.enqueue(uw.HttpConst?.SHIP_ORDER_SHOP_BUY || 'ship_order_shop_buy.save_data', { id: itemId });
-            await gf.loginModel?.addGift?.(itemId, 1);
-            prog.update(i, qty);
-            await this._sleep(150);
-        }
-        prog.close();
-        this._showAlertModal('تم الشراء', '✅ تم الشراء وإضافة العناصر إلى صندوق الهدايا');
-    }
-
-    // -------------------------------------------------------------------------
-    // 6. 🎁 هدايا الروابط (محدود)
-    // -------------------------------------------------------------------------
-    async _toolLimitedGifts() {
-        const gifts = [
-            { add: 1, id: 9409, name: 'شجرة الشوكولاتة', url: 'https://www.facebook.com/Darryl.adventure/posts/132174229135216' },
-            { add: 2, id: 205004, name: 'شجرة قلب القرفة', ref: 'FP_8hjuw' },
-            { add: 3, id: 20058, name: 'جمل عربي', ref: 'mena2us' },
-            { add: 4, id: 201537, name: 'مثلجات مقلية', ref: 'FP_6dav' },
-            { add: 5, id: 205930, name: 'مادة مغذية للنبات', ref: 'FP_5adv' },
-            { add: 6, id: 203891, name: 'خشب أحمر', ref: 'FP_wrtgqh' },
-            { add: 7, id: 202805, name: 'بيت قزوم', ref: 'ak3iO0' },
-            { add: 8, id: 200487, name: 'مزهرية حجرية', ref: 'FP_kieikdqf1' },
-            { add: 9, id: 202387, name: 'ملابس سباحة', ref: 'FP_wu4f' },
-            { add: 10, id: 40066, name: 'بركة سباحة', ref: 'FP_ab23f' }
-        ];
-        const menu = [{ add: 'txt', data: 'يستخدم لمرة واحدة ⚠️' }];
-        gifts.forEach(g => menu.push({ add: g.add, ico: this._getItemIcon(g.id), data: g.name }));
-        const pick = await this._showListModal('🎁 هدايا الروابط (محدود)', menu);
-        if (!pick) return;
-        const g = gifts.find(x => x.add === pick);
-        if (!g) return;
-        const targetUrl = g.url || `https://farm.centurygames.com/play?gv=us&ref=${g.ref}`;
-        if (typeof GM_openInTab === 'function') GM_openInTab(targetUrl, { active: true });
-        else window.open(targetUrl, '_blank');
-    }
-
-    // -------------------------------------------------------------------------
-    // 7. 🛩️ تكرار تسميد وسقاية
-    // -------------------------------------------------------------------------
-    async _toolRepeatFertilize() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-        const fertHouse = ad.fertilizer_house;
-        if (!Array.isArray(fertHouse)) return this._showAlertModal('تنبيه', '⚠️ آلة السماد غير موجودة في المزرعة!');
-
-        const classify = (cfg) => ({
-            isseed: cfg.kind === 'fertilizer' || cfg.kind === 'plantfertilizer' || cfg.kind === 'reward_fertilizer',
-            istree: cfg.action === 'kettle' || cfg.kind === 'water' || cfg.kind === 'doublefertilizer',
-            iswater: Boolean(cfg.show_water_tag && cfg.water_ranch),
-            isuper: cfg.percent === 1,
-            isdubl: cfg.percent === 0
-        });
-
-        const list = [];
-        fertHouse.forEach(f => {
-            const id = Number(f?.id);
-            const cfg = this._getItemData(id);
-            if (!cfg) return;
-            const cls = classify(cfg);
-            if (!cls.isseed && !cls.istree) return;
-            const pct = cfg.percent || 'x2';
-            const label = pct === 'x2' ? `${cfg.name} (x2)` : `${cfg.name} (${Number(pct) * 100}%)`;
-            const num = Math.max(0, Number(cfg.uses || 0) - (parseInt(f.times_used, 10) || 0));
-            list.push({ id, name: label, gnum: this._getGiftsNum(id), num, percent: pct, action: cfg.action, ...cls });
-        });
-        if (!list.length) return this._showAlertModal('تنبيه', 'لا يوجد سماد في آلة المزرعة');
-
-        const menu = [{ add: 'txt', data: 'اختر السماد (الآلة / الهدايا)' }];
-        list.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${idx} ▪ ${f.name}\nالآلة: ${f.num} / الهدايا: ${f.gnum}` }));
-        const pickIdx = await this._showListModal('🛩️ تكرار تسميد وسقاية', menu);
-        if (pickIdx == null) return;
-        const mainFert = list[pickIdx];
-        if (!mainFert) return;
-
-        const src = await this._showListModal('مصدر السماد', [
-            { add: 2, ico: this._getItemIcon(203138), data: `آلة المزرعة (${mainFert.num})` },
-            { add: 1, ico: this._getItemIcon(29999), data: `صندوق الهدايا (${mainFert.gnum})` }
-        ]);
-        if (!src) return;
-        if (src === 1 && mainFert.gnum <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في صندوق الهدايا!');
-        if (src === 1 && mainFert.gnum > 9999) return this._showAlertModal('تنبيه', '⚠️ رصيد الهدايا يتجاوز 9999! شغّل أداة نقل السماد أولاً.');
-        if (src === 2 && mainFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في آلة السماد!');
-
-        let helperFert = mainFert, isSuper = mainFert.isuper;
-        let helperEntry = null;
-        if (mainFert.isdubl) {
-            const superOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && f.isuper);
-            const normOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && !f.isuper && !f.isdubl);
-            const hPick = await this._showListModal('حدد السماد المساعد (للمضاعفة)', [
-                { add: 1, ico: this._getItemIcon(superOpt?.id || 10003), data: `سماد خارق ← ${superOpt?.num || 0}` },
-                { add: 2, ico: this._getItemIcon(normOpt?.id || 10000), data: `سماد عادي ← ${normOpt?.num || 0}` }
-            ]);
-            if (!hPick) return;
-            helperFert = hPick === 1 ? superOpt : normOpt;
-            isSuper = hPick === 1;
-            if (!helperFert || helperFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد المساعد غير متوفر في آلة السماد!');
-            helperEntry = fertHouse.find(x => Number(x.id) === helperFert.id) || null;
-        }
-
-        const cellMode = mainFert.isseed
-            ? (mainFert.iswater ? 'mps_wsee' : 'mps_see')
-            : (mainFert.iswater ? 'mps_wtree' : 'mps_tre');
-        const cell = await this._pickMapOrStoreItem('حدد الخلية المستهدفة من المزرعة', cellMode);
-        if (!cell?.id) return;
-
-        const cellCfg = this._getItemData(cell.id);
-        if (!cellCfg) return this._showAlertModal('تنبيه', '⚠️ رقم العنصر غير معروف!');
-        if (cellCfg.water_ranch && !mainFert.iswater) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المزرعة المائية!');
-        if (cellCfg.type === 'trees' && !mainFert.istree) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد الأشجار!');
-        if (cellCfg.type === 'seeds' && !mainFert.isseed) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المحاصيل!');
-        if (cellCfg.type !== 'trees' && cellCfg.type !== 'seeds') {
-            return this._showAlertModal('تنبيه', '⚠️ العنصر المحدد ليس بذرة أو شجرة صالحة!');
-        }
-
-        if (cell.x == null || cell.y == null) {
-            const map = Array.isArray(ad.map) ? ad.map : [];
-            if (cellCfg.type === 'seeds') {
-                const isWaterCell = Boolean(cellCfg.water_exp || cellCfg.water_ranch);
-                const soilId = isWaterCell ? 203527 : 1;
-                const soilObj = map.find(o => Number(o?.id) === soilId)
-                    || map.find(o => {
-                        const c = this._getItemData(o?.id);
-                        return c && /soil/i.test(c.type || '') && (isWaterCell ? Boolean(c.water_ranch) : !c.water_ranch);
-                    });
-                if (!soilObj) return this._showAlertModal('تنبيه', '⚠️ لا توجد تربة فارغة متاحة في المزرعة!');
-                const soilCfg = this._getItemData(soilObj.id);
-                cell.x = Number(soilObj.x);
-                cell.y = Number(soilObj.y);
-                cell.superSoil = Boolean(soilObj.superSoil || soilCfg?.superSoil);
-            } else {
-                const treeObj = map.find(o => Number(o?.id) === Number(cell.id));
-                if (!treeObj) return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على هذه الشجرة في المزرعة!');
-                cell.x = Number(treeObj.x);
-                cell.y = Number(treeObj.y);
-                cell.superSoil = Boolean(treeObj.superSoil || cellCfg.superSoil);
-            }
-        }
-
-        const soilMult = cell.superSoil ? 5 : 1;
-        const dblMult = mainFert.isdubl ? 2 : 1;
-        const mainCost = mainFert.isdubl ? soilMult : soilMult * (isSuper ? 1 : 4);
-        const helperCost = mainFert.isdubl ? soilMult * (isSuper ? 1 : 4) : 0;
-        const initialMainNum = Number(mainFert.num);
-
-        const repRaw = await this._showInputModal('عدد التكرار',
-            `السماد: ${mainFert.name}\nالخلية: ${cellCfg.name} (X:${cell.x}, Y:${cell.y})\nحجم الخلية: ${soilMult * dblMult}`,
-            [100, 70, 50, 30, 20, 10]
-        );
-        const loops = parseInt(repRaw, 10) || 0;
-        if (loops <= 0) return;
-
-        const coins = Number(ad.coins || 0);
-        const seedTotalCost = mainFert.isseed ? (cellCfg.price || 0) * soilMult * loops : 0;
-        if (mainFert.isseed && seedTotalCost > coins) {
-            return this._showAlertModal('رصيد غير كافٍ', `⚠️ رصيدك (${coins}) غير كافٍ لتكلفة البذور (${seedTotalCost})`);
-        }
-        if (!(await this._showConfirmModal('تأكيد التشغيل', `بدء ${loops} دورة على ${cellCfg.name}؟\nالإنتاج المتوقع: ${soilMult * dblMult * loops}`))) return;
-
-        const prog = this._createProgress('تكرار تسميد وسقاية', `${mainFert.name} × ${cellCfg.name}`, this._getItemIcon(cell.id));
-        const ghInfo = { greenhouse_id: 100249, greenhouse_x: cell.x, greenhouse_y: cell.y };
-        let houseEntry = fertHouse.find(x => Number(x.id) === mainFert.id);
-        const mainCfg = this._getItemData(mainFert.id);
-        let houseAvail = houseEntry ? Number(mainCfg?.uses || 0) - (parseInt(houseEntry.times_used, 10) || 0) : 0;
-        let doneLoops = 0;
-
-        for (let i = 1; i <= loops && !prog.isCancelled(); i++) {
-            prog.update(i, loops);
-            if (src === 1 && mainFert.gnum + houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الهدايا!', 'warning'); break; }
-            if (src === 2 && houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الآلة!', 'warning'); break; }
-            if (mainFert.isdubl && helperFert.num < helperCost) { this._toast('⚠️ نفد السماد المساعد!', 'warning'); break; }
-
-            if (src === 1 && houseAvail < mainCost) {
-                const moveQty = Math.min(9999 - houseAvail, mainFert.gnum);
-                if (moveQty >= mainCost) {
-                    await gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(mainFert.id, moveQty);
-                    gf.loginModel?.useGift?.(mainFert.id, moveQty);
-                    try {
-                        uw.App?.Controller?.applyFunc?.(uw.AppConst?.GiftBox, uw.ViewConst?.UPDATE_GIFT_BOX_VIEW, gf.loginModel?.giftBoxModel);
-                        gf.fertilizerMergeController?.fertilizerMergeModel?.setDataByAddInfo?.(mainFert.id, moveQty);
-                    } catch (e) {}
-                    mainFert.gnum -= moveQty;
-                    mainFert.num += moveQty;
-                    houseAvail += moveQty;
-                    houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
-                    if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) - moveQty);
-                }
-            }
-
-            if (mainFert.isseed) {
-                const stepCost = (cellCfg.price || 0) * soilMult;
-                if (stepCost > Number(ad.coins || 0)) {
-                    this._toast('⚠️ نفدت العملات الذهبية!', 'warning');
-                    break;
-                }
-                gf.loginModel?.shopBuy?.(cellCfg, soilMult);
-                uw.NetUtils.enqueue('add_plant.save_data', {
-                    unique_id: this._nextUid(),
-                    plant_id: cell.id,
-                    soil_x: cell.x,
-                    soil_y: cell.y,
-                    isOnSuperSoil: false,
-                    qty: soilMult,
-                    ...ghInfo
-                });
-            }
-
-            const proxy = gf.loginController?.loginProxy;
-            if (mainFert.isdubl && mainFert.isseed) proxy?.fertilizerDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            if (mainFert.isseed) {
-                const reps = isSuper ? 1 : 4;
-                for (let r = 0; r < reps; r++) proxy?.fertilizer?.({ id: helperFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            }
-            if (mainFert.isdubl && mainFert.istree) proxy?.waterTreeDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            if (mainFert.istree) {
-                const reps = isSuper ? 1 : 4;
-                for (let r = 0; r < reps; r++) proxy?.waterTree?.({ id: helperFert.id, uses_left: initialMainNum }, { map_unique_id: cell.id, id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            }
-
-            houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
-            if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) + mainCost);
-            mainFert.num -= mainCost;
-            houseAvail -= mainCost;
-            if (mainFert.isdubl && helperFert) {
-                helperFert.num -= helperCost;
-                helperEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === helperFert.id) || helperEntry;
-                if (helperEntry) helperEntry.times_used = String((parseInt(helperEntry.times_used, 10) || 0) + helperCost);
-            }
-
-            const outQty = soilMult * dblMult;
-            if (!mainFert.iswater) gf.loginModel?.addStorage?.(cellCfg.product, outQty);
-            else gf.loginModel?.addStorageOrDryMachine?.(cellCfg.product, outQty, uw.dry?.TipsType?.BarnNewGoods);
-            gf.loginModel?.addTreasure?.(uw.TreasureType?.Exp, outQty);
-
-            const collectPayload = mainFert.isseed
-                ? { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, isOnSuperSoil: Boolean(cell.superSoil), automatic: false, flip: 0, ...ghInfo }
-                : { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, tree_product: cellCfg.product, automatic: false, flip: 0, startTime_log: Date.now(), ...ghInfo };
-            uw.NetUtils.enqueue('collect_product.save_data', collectPayload);
-
-            doneLoops = i;
-            await this._sleep(10);
-
-            if (houseEntry && String(houseEntry.times_used) === '9999') {
-                this._toast('⚠️ وصل السماد للحد الأقصى (9999)!', 'warning');
-                break;
-            }
-            if (mainFert.isdubl && helperEntry && String(helperEntry.times_used) === '9999') {
-                this._toast('⚠️ وصل السماد المساعد للحد الأقصى (9999)!', 'warning');
-                break;
-            }
-        }
-        const wasCancelled = prog.isCancelled();
-        prog.close();
-        await this._flushNet();
-        const totalOut = doneLoops * soilMult * dblMult;
-        if (wasCancelled) {
-            this._toast(`⏹️ تم الإيقاف — تم تنفيذ ${doneLoops}/${loops} دورة (+${totalOut} ${cellCfg.name})`, 'warning');
-        } else {
-            this._toast(`✅ انتهت عملية التسميد والسقاية (${doneLoops} دورة / +${totalOut} ${cellCfg.name})`, 'success');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 8. 🎰 تغيير منتجات الالات
-    // -------------------------------------------------------------------------
-    async _toolMachineProducts() {
-        const uw = this._uw;
-        const ad = this._appData;
-        if (!uw.NetUtils || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const picked = await this._pickMapOrStoreItem('🎰 حدد آلة لتغيير المنتج', 'mps_gear');
-        const machineId = Number(picked?.id || 0);
-        if (!machineId) return;
-
-        const cfg = this._getItemData(machineId);
-        const prods = Array.isArray(cfg?.product) ? cfg.product : [];
-        if (!prods.length) return this._showAlertModal('تنبيه', '⚠️ هذه الآلة لا تحتوي على منتجات!');
-
-        const menu = [{ add: 'txt', data: `اختر منتج لآلة ${cfg.name}` }];
-        prods.forEach((pid, idx) => {
-            const pCfg = this._getItemData(pid);
-            menu.push({ add: pid, ico: this._getItemIcon(pid), data: `${idx + 1} ▪ ${pCfg?.name || '#' + pid}` });
-        });
-        const prodId = await this._showListModal('اختر المنتج الجديد', menu);
-        if (prodId == null) return;
-        const prodIdx = prods.indexOf(prodId);
-        if (prodIdx === -1) return;
-
-        const machines = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === machineId);
-        const rawQty = await this._showInputModal('عدد الآلات', `الآلات المتاحة: ${machines.length}\nأدخل العدد المطلوب (أو 999 للكل):`, [999, machines.length]);
-        if (rawQty == null) return;
-        const limit = parseInt(rawQty, 10) || 0;
-
-        let changed = 0;
-        for (let i = 0; i < machines.length; i++) {
-            if (limit > 0 && i >= limit) break;
-            const m = machines[i];
-            uw.NetUtils.enqueue(uw.HttpConst?.SAVE_MATERIAL || 'save_material.save_data', {
-                id: m.id, x: m.x, y: m.y, flip: m.flipped || 0, material: prodIdx
-            });
-            changed++;
-        }
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast(`✅ تم تغيير منتج ${changed} آلة`, 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 9. 🏆 فتح التقويم الحصري
-    // -------------------------------------------------------------------------
-    async _toolExclusiveCalendar() {
-        const gf = this._gf;
-        const uw = this._uw;
-        try {
-            if (!gf?.webOfficialEntranceController || !uw.WebOfficialEntranceConst?.OPEN_SIGN) {
-                return this._showAlertModal('تنبيه', '⚠️ متاحة على نسخة الويب فقط 🛑');
-            }
-            await gf.webOfficialEntranceController.applyFunc(uw.WebOfficialEntranceConst.OPEN_SIGN);
-        } catch (e) {
-            this._showAlertModal('تنبيه', '⚠️ تعذر فتح التقويم الحصري حالياً');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 10. ⛽ تبديل بنقاط تشغيل (بنزين الي نقاط)
-    // -------------------------------------------------------------------------
-    async _toolGasToTimePoints() {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const pick = await this._showListModal('⛽ تبديل بنزين إلى نقاط تشغيل', [
-            { add: 'txt', data: 'حدد الباقة المطلوبة' },
-            { add: 1, ico: this._getItemIcon(100254), data: '⚙️ 60 نقطة تشغيل ✕ ⛽ 1 بنزين' },
-            { add: 2, ico: this._getItemIcon(203233), data: '⚙️ 330 نقطة تشغيل ✕ ⛽ 5 بنزين' },
-            { add: 3, ico: this._getItemIcon(200508), data: '⚙️ 700 نقطة تشغيل ✕ ⛽ 10 بنزين' }
-        ]);
-        if (!pick) return;
-
-        const map = {
-            1: { id: 300051, pts: 60, gas: 1 },
-            2: { id: 300052, pts: 330, gas: 5 },
-            3: { id: 300053, pts: 700, gas: 10 }
-        }[pick];
-        if (!map) return;
-
-        const raw = await this._showInputModal('العدد المطلوب', `النقاط: ${map.pts} | خصم بنزين: ${map.gas}\nأضف العدد المطلوب:`, [20, 10, 5, 3, 1]);
-        const qty = parseInt(raw, 10) || 0;
-        if (qty <= 0) return;
-
-        if (!(await this._showConfirmModal('تأكيد التبديل', `⛽ خصم ${map.gas * qty} بنزين\nمقابل ${map.pts * qty} نقطة تشغيل ⚙️\nمتابعة؟`))) return;
-
-        const cfg = this._getItemData(map.id) || { gas: map.gas, time_points: map.pts };
-        const prog = this._createProgress('تبديل بنزين إلى نقاط', `${map.pts} نقطة × ${qty}`, this._getItemIcon(100254));
-        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
-            if (gf.loginModel?.treasureIsMeet?.(uw.TreasureType?.Gasoline, cfg.gas)) {
-                gf.loginModel.costTreasure?.(uw.TreasureType?.Gasoline, cfg.gas);
-                gf.loginModel.addTreasure?.(uw.TreasureType?.TimePoints, cfg.time_points);
-                uw.NetUtils.enqueue(uw.HttpConst?.ITEM_EXCHANGE_ITEM || 'item_exchange_item.save_data', { id: map.id });
-            } else {
-                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst?.Cropinator, uw.CropinatorConst?.OPEN_GASOLINE_INSUFFICIENT);
-                this._toast('⚠️ نفد رصيد البنزين!', 'warning');
-                break;
-            }
-            prog.update(i, qty);
-            await this._sleep(350);
-        }
-        prog.close();
-        this._toast('✅ تم تبديل النقاط بنجاح', 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 11. 🎀 نقل سماد إلى المخزن أو الأرض
-    // -------------------------------------------------------------------------
-    async _toolTransferFertilizer() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-        if (ad.scene_select === 2) return this._showAlertModal('تنبيه', '⚠️ غير متاح في المزرعة المائية!');
-
-        const fertHouse = Array.isArray(ad.fertilizer_house) ? ad.fertilizer_house : [];
-        const gifts = ad.gifts || {};
-        const ids = new Set();
-        for (const gid in gifts) {
-            const c = this._getItemData(gid);
-            if (c && c.type === 'special_events' && c.map_object === true && c.percent !== null) ids.add(Number(gid));
-        }
-        fertHouse.forEach(f => ids.add(Number(f.id)));
-
-        const ferts = [];
-        ids.forEach(id => {
-            const c = this._getItemData(id);
-            if (!c) return;
-            const gnum = this._getGiftsNum(id);
-            const entry = fertHouse.find(x => Number(x.id) === id);
-            let num = 0;
-            if (entry) {
-                let tu = parseInt(entry.times_used, 10);
-                if (isNaN(tu) || tu < 0 || tu > 9999) tu = Number(c.uses || 0);
-                num = Math.max(0, 9999 - tu);
-            }
-            ferts.push({ id, name: c.name, gnum, num, uses: Number(c.uses || 25) });
-        });
-        if (!ferts.length) return this._showAlertModal('تنبيه', '⚠️ لا يوجد سماد في الآلة أو الهدايا!');
-
-        const menu = [
-            { add: 'txt', data: 'العدد: الهدايا / آلة المزرعة' },
-            { add: 'all', ico: '📦', data: 'نقل الكل' }
-        ];
-        ferts.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${f.name}\nهدايا: ${f.gnum} | آلة: ${f.num}` }));
-        const pick = await this._showListModal('🎀 نقل سماد إلى المخزن أو الأرض', menu);
-        if (pick == null) return;
-
-        const dest = await this._showListModal('وجهة النقل', [
-            { add: 1, ico: this._getItemIcon(203138), data: 'نقل إلى آلة المزرعة' },
-            { add: 2, ico: this._getItemIcon(30000), data: 'نقل ونشر على الأرض مباشرة' }
-        ]);
-        if (!dest) return;
-
-        const targets = (pick === 'all' ? ferts.filter(f => f.gnum > 0) : [ferts[pick]]).filter(Boolean);
-        if (!targets.length || targets.every(t => t.gnum <= 0)) return this._showAlertModal('تنبيه', '⚠️ صندوق الهدايا فارغ!');
-
-        const qtyRaw = pick === 'all' ? 9999 : await this._showInputModal('الكمية', 'الكمية المراد نقلها:', [9999, 1000, 500, 100, 50]);
-        const qtyReq = parseInt(qtyRaw, 10) || 0;
-        if (qtyReq <= 0) return;
-
-        let dir = 1;
-        if (dest === 2) {
-            dir = await this._showListModal('اتجاه النشر على الأرض', [
-                { add: 1, ico: '1 ▪', data: 'أفقي ====' },
-                { add: 2, ico: '2 ▪', data: 'رأسي ||||' }
-            ]);
-            if (!dir) return;
-        }
-        if (!(await this._showConfirmModal('تأكيد', dest === 1 ? 'تأكيد نقل السماد إلى آلة المزرعة؟' : 'تأكيد نشر السماد على الأرض؟'))) return;
-
-        const { mapXY } = this._getMapLimits();
-        const prog = this._createProgress('نقل السماد', dest === 1 ? 'نقل للآلة...' : 'نشر على الأرض...', this._getItemIcon(targets[0].id));
-        let idx = 0;
-
-        for (const f of targets) {
-            if (prog.isCancelled()) break;
-            idx++;
-            prog.update(idx, targets.length, f.name);
-            const perUnit = f.uses === 9999 ? 1 : f.uses;
-
-            if (dest === 1) {
-                const availSpace = Math.max(0, 9999 - f.num);
-                const maxUnits = Math.floor(availSpace / perUnit);
-                const toMove = Math.min(qtyReq, f.gnum, maxUnits);
-                if (toMove > 0) {
-                    if (f.uses === 9999 && f.gnum > 9999) {
-                        for (let x = 0; x <= mapXY; x++) {
-                            let placed = false;
-                            for (let y = 0; y <= mapXY; y++) {
-                                if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
-                                await uw.NetUtils.request('add_object.save_data', {
-                                    unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: toMove
-                                });
-                                await uw.NetUtils.request('move_to_fertilizer_house.save_data', { id: f.id, x, y, flip: 0, flipped: 0 });
-                                gf.loginModel?.useGift?.(f.id, toMove);
-                                placed = true; break;
-                            }
-                            if (placed) break;
-                        }
-                    } else {
-                        gf.loginModel?.useGift?.(f.id, toMove);
-                        gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(f.id, toMove);
-                    }
-                    const addUses = toMove * perUnit;
-                    if (gf.fertilizerMergeController?.fertilizerMergeModel) {
-                        gf.fertilizerMergeController.fertilizerMergeModel.setDataByAddInfo?.(f.id, addUses);
-                    }
-                    await this._sleep(350);
-                }
-            } else {
-                const toPlace = Math.min(qtyReq, f.gnum);
-                let rem = toPlace;
-                for (let a = 0; a <= mapXY && rem > 0; a++) {
-                    for (let b = 0; b <= mapXY && rem > 0; b++) {
-                        const x = dir === 1 ? b : a;
-                        const y = dir === 1 ? a : b;
-                        if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
-                        const q = f.uses === 9999 ? rem : 1;
-                        await uw.NetUtils.request('add_object.save_data', {
-                            unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: q
-                        });
-                        gf.loginModel?.useGift?.(f.id, q);
-                        rem -= q;
-                    }
-                }
-            }
-        }
-        prog.close();
-        this._toast(dest === 1 ? '✅ تم نقل السماد للآلة' : '✅ تم نشر السماد على الأرض', 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 12. 🎁 التفويل الأسبوعي (×700)
-    // -------------------------------------------------------------------------
-    /** Executes a user-triggered weekly feed gift claim batch and syncs native giftbox state. */
-    async _claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog) {
-        const mode = 2;
-        const batchSize = 50;
-        const results = [];
-
-        const buildUrl = (idx) => {
-            const time = Date.now() - 600000 + idx * 20;
-            const uid = mode === 1 ? 25 : Number('100000' + String(time).slice(-4) + idx);
-            const key = md5Hex(`${uid}_${type}${time}`);
-            return `https://farm.centurygames.com/getCoins/?s=${time}&key=${key}&uid=${uid}&type=${type}&gv=${encodeURIComponent(server)}&ref=feed`;
-        };
-
-        const sendOne = async (url) => {
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 8000);
-            try {
-                const res = await fetch(url, { signal: ctrl.signal, credentials: 'include' });
-                clearTimeout(timer);
-                if (res.redirected) return -1;
-                if (res.status === 200) {
-                    const text = await res.text();
-                    if (text.includes('better') || (isWeb && text.includes('images_75'))) return 200;
-                    if (text.includes('accepted')) return 404;
-                }
-            } catch (e) {
-                clearTimeout(timer);
-            }
-            return 0;
-        };
-
-        const probeCount = Math.min(5, qty);
-        if (probeCount > 0) {
-            prog.update(0, qty, 'بحث 🔎 : تفويل أسبوعي');
-            const probe = await Promise.all(Array.from({ length: probeCount }, (_, i) => sendOne(buildUrl(i))));
-            results.push(...probe);
-            prog.update(probeCount, qty, 'بحث 🔎 : تفويل أسبوعي');
-            if (!probe.includes(200)) return results;
-        }
-
-        for (let offset = probeCount; offset < qty && !prog.isCancelled();) {
-            const step = (offset === probeCount && batchSize > probeCount) ? (batchSize - probeCount) : batchSize;
-            const end = Math.min(offset + step, qty);
-            const batch = await Promise.all(
-                Array.from({ length: end - offset }, (_, i) => sendOne(buildUrl(offset + i)))
-            );
-            results.push(...batch);
-            prog.update(end, qty, `تجميع 🧺 | ${end}`);
-            const okCnt = batch.filter(s => s === 200).length;
-            const limCnt = batch.filter(s => s === 404).length;
-            const redirCnt = batch.filter(s => s === -1).length;
-            if (okCnt === 0 && (limCnt > 0 || redirCnt >= 5)) break;
-            offset = end;
-        }
-        return results;
-    }
-
-    /** UI flow for Weekly Refuel (التفويل الأسبوعي): selects gift type, quantity, and claims via server feed endpoint. */
-    async _toolWeeklyRefuel() {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!gf || !gf.loginModel) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const isWeb = Boolean(uw.flashVars?.isWeb || uw.App?.Platform?.isWeb?.());
-        if (!isWeb) return this._showAlertModal('تنبيه', '⚠️ متاحة على نسخة الويب فقط 🛑');
-
-        const md5Hex = uw.md5?.hex;
-        if (typeof md5Hex !== 'function') return this._showAlertModal('تنبيه', '⚠️ مكتبة التشفير غير جاهزة بعد!');
-
-        const type = await this._showListModal('🎁 التفويل الأسبوعي (×700)', [
-            { add: 'txt', data: 'عدد الهدايا المتاح 700 كل أسبوع\n⚠️ تحذير: لن تستلم أي طلبات من الجيران خلال الأسبوع' },
-            { add: 'normalfertilizer', ico: this._getItemIcon(10000), data: 'سماد عادي' },
-            { add: 'normalcan', ico: this._getItemIcon(10004), data: 'دلو عادي' },
-            { add: 'freegifts', ico: this._getItemIcon(29999) || '🎁', data: 'محاصيل / أشجار' }
-        ]);
-        if (!type) return;
-
-        const qtyRaw = await this._showInputModal('🎁 التفويل الأسبوعي', 'أضف العدد المطلوب (الحد الأقصى 710):', [100, 200, 300, 400, 710], '710');
-        const qty = parseInt(qtyRaw, 10) || 0;
-        if (qty <= 0 || qty > 710) return;
-
-        const vm = uw.App?.VersionManager;
-        const server = gf.loginModel?._serverData?.gameVersion
-            || (vm?.GameVersionNoPrefix && vm.GameVersionNoPrefix !== 'test' ? vm.GameVersionNoPrefix : '')
-            || String(uw.flashVars?.GameVersion || 'farm-us').replace(/^farm-/, '')
-            || 'us';
-
-        const iconMap = { normalfertilizer: 10000, normalcan: 10004, freegifts: 29999 };
-        const prog = this._createProgress('🎁 التفويل الأسبوعي', 'جاري التحضير...', this._getItemIcon(iconMap[type]));
-        let results = [];
-        try {
-            results = await this._claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog);
-        } finally {
-            prog.close();
-        }
-
-        const successCount = results.filter(s => s === 200).length;
-        if (successCount > 0) {
-            const rewardItemMap = { normalfertilizer: 10000, normalcan: 10004 };
-            const itemId = rewardItemMap[type];
-            if (itemId) {
-                try { gf.loginModel.addGift?.(itemId, successCount); } catch (e) {}
-                try {
-                    gf.taskController?.openShowItemView?.({
-                        data: { items: [{ id: itemId, qty: successCount }], pack_name: 'التفويل الأسبوعي' },
-                        type: 'onlyShow'
-                    });
-                } catch (e) {}
-            } else {
-                await this._showAlertModal('التفويل الأسبوعي', `✅ تم استلام ${successCount} هدية (محاصيل / أشجار) بنجاح!`);
-            }
-            this._toast(`✅ تم استلام ${successCount} هدية بنجاح`, 'success');
-        } else if (results.includes(404)) {
-            await this._showAlertModal('التفويل الأسبوعي', '⚠️ لقد وصلت إلى الحد الأسبوعي من الروابط! عد الأسبوع القادم.');
-        } else {
-            this._toast('⚠️ لم يتم استلام أي هدايا (تحقق من الحد الأسبوعي)', 'warning');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 13. 🛠️ مساعدة الجيران في إكمال المعدات تلقائياً (pro_t_10 / JID 10)
-    // -------------------------------------------------------------------------
-
-    /** Computes missing giftable materials for an under-construction map object. */
-    _extractMissingGiftableMaterials(mapObj) {
-        const uw = this._uw;
-        if (!mapObj || !mapObj.under_construction) return [];
-        const cfg = this._getItemData(mapObj.id);
-        const rawMats = mapObj.currentMaterials || cfg?.materials || [];
-        if (!Array.isArray(rawMats) || !rawMats.length) return [];
-
-        const obtained = mapObj.obtained_materials || {};
-        const neighborGot = mapObj.neighbor_materials?.materials || {};
-        const missingList = [];
-
-        for (const mat of rawMats) {
-            const matId = Number(mat?.id || 0);
-            const reqQty = Number(mat?.qty || 0);
-            if (!matId || reqQty <= 0) continue;
-            const matCfg = uw.Config?.Store_GetItemData?.(matId);
-            if (!matCfg?.giftable) continue;
-            const have = Number(obtained[String(matId)] || 0) + Number(neighborGot[String(matId)] || 0);
-            const diff = reqQty - have;
-            if (diff > 0) missingList.push({ id: matId, qty: diff });
-        }
-        return missingList;
-    }
-
-    /** Sends missing giftable construction parts to a neighbor farm via HttpConst.FRIEND_SEND_MATERIAL. */
-    async _sendFriendMaterialsForFarmData(friendUid, friendName, farmData, sceneId = 0) {
-        const uw = this._uw;
-        const gf = this._gf;
-        const reqFn = uw.NetUtils?.netManager?.request
-            ? (cmd, p) => uw.NetUtils.netManager.request(cmd, p)
-            : (cmd, p) => uw.NetUtils.request(cmd, p);
-        const sendCmd = uw.HttpConst?.FRIEND_SEND_MATERIAL || 'Friend/SendMaterial';
-        const maxQuota = Number(uw.FriendsModel?.FREE_MATERIAL_QUOTA || 5);
-        const usedQuota = Number(farmData?.fertilizer?.friend?.free_material_quota_used ?? 0);
-        let quota = Math.max(maxQuota - usedQuota, 0);
-        if (quota <= 0) return { sent: 0, quotaExhausted: true };
-
-        const mapObjs = Object.values(farmData?.farm?.map || {});
-        if (!mapObjs.length) return { sent: 0, quotaExhausted: false };
-
-        const selfName = String(gf?.loginModel?.selfName || gf?.friendsController?.model?.self?.name || friendName || 'Neighbor');
-        let sent = 0;
-
-        for (const obj of mapObjs) {
-            if (quota <= 0) break;
-            const missing = this._extractMissingGiftableMaterials(obj);
-            if (!missing.length) continue;
-
-            const x = Number(obj.map_x ?? obj.grid_x ?? obj.x ?? 0);
-            const y = Number(obj.map_y ?? obj.grid_y ?? obj.y ?? 0);
-            const machineId = Number(obj.id);
-
-            for (const mat of missing) {
-                if (quota <= 0) break;
-                const count = Math.min(mat.qty, quota, 5);
-                for (let k = 0; k < count; k++) {
-                    if (quota <= 0) break;
-                    const resp = await reqFn(sendCmd, {
-                        machineId,
-                        x,
-                        y,
-                        cur_sceneid: sceneId,
-                        friend_id: String(friendUid),
-                        friendName: selfName,
-                        materialId: mat.id
-                    });
-                    const err = resp?.objects_to_update?.[0]?.error || resp?.error || (Array.isArray(resp) ? resp[0]?.error : null);
-                    if (err === 'quota used all') {
-                        return { sent, quotaExhausted: true };
-                    }
-                    if (err === 'machine moved') {
-                        break;
-                    }
-                    const matState = resp?.material || (Array.isArray(resp) ? resp[0]?.material : null);
-                    if (matState === 'no need') {
-                        break;
-                    }
-                    if (resp?.success || resp?.[0]?.success || resp?.objects_to_update?.[0]?.mid || !err) {
-                        sent++;
-                        quota--;
-                    }
-                }
-            }
-        }
-        return { sent, quotaExhausted: quota <= 0 };
-    }
-
-    /** Collects native neighbor list cleanly from GF.friendsController.model without background polling. */
-    _collectNativeNeighbors() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const fm = gf?.friendsModel || gf?.friendsController?.model;
-        if (!fm) return [];
-
-        const myUid = String(uw.App?.Platform?.snsID?.() || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid || '');
-        const sources = [
-            fm.allNeighbors,
-            fm._allUserList,
-            fm._userDict ? Object.values(fm._userDict) : null,
-            fm.backendFriendsData?.neighbors,
-            fm._backendFriendsData?.neighbors
-        ];
-        const map = new Map();
-        const favDict = fm.favorDict || {};
-
-        for (const list of sources) {
-            if (!Array.isArray(list)) continue;
-            for (const u of list) {
-                if (!u) continue;
-                const uid = String(u.uid || u.snsid || u.id || '');
-                if (!uid || uid === myUid || u.isNpc || uid === '10001' || uid === '10002' || map.has(uid)) continue;
-                map.set(uid, {
-                    uid,
-                    name: String(u.name || `جار #${uid}`),
-                    isFav: Boolean(favDict[uid])
-                });
-            }
-        }
-        return Array.from(map.values()).sort((a, b) => Number(b.isFav) - Number(a.isFav));
-    }
-
-    /** User-triggered batch flow: scans selected neighbors' farms via LOAD_FARM and sends missing giftable parts. */
-    async _toolAutoHelpNeighborsEquip() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const nm = uw.NetUtils?.netManager;
-        if (!gf || !nm?.loadUrl) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const neighbors = this._collectNativeNeighbors();
-        if (!neighbors.length) return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على جيران في القائمة!');
-
-        const limitChoice = await this._showListModal('🛠️ إكمال معدات الجيران تلقائياً', [
-            { add: 'txt', data: `تم العثور على ${neighbors.length} جار (المفضلة أولاً)\nيتم إرسال حتى 5 قطع مجانية لكل جار لديه مبانٍ تحت الإنشاء:` },
-            { add: Math.min(25, neighbors.length), ico: '⚡', data: `فحص أول ${Math.min(25, neighbors.length)} جار` },
-            { add: Math.min(100, neighbors.length), ico: '🏘️', data: `فحص أول ${Math.min(100, neighbors.length)} جار` },
-            { add: neighbors.length, ico: '🌍', data: `فحص جميع الجيران (${neighbors.length})` }
-        ]);
-        const targetCount = Number(limitChoice || 0);
-        if (targetCount <= 0) return;
-
-        const targets = neighbors.slice(0, targetCount);
-        const loadCmd = uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm';
-        const prog = this._createProgress('🛠️ مساعدة الجيران في المعدات', 'بدء الفحص...');
-        let totalSent = 0;
-        let helpedNeighbors = 0;
-
-        try {
-            for (let i = 0; i < targets.length && !prog.isCancelled(); i++) {
-                const n = targets[i];
-                prog.update(i + 1, targets.length, `${n.name} (أُرسل: ${totalSent})`);
-                this._scanningFriendUid = n.uid;
-                try {
-                    const resp = await nm.loadUrl(loadCmd, { id: n.uid, sceneid: 0, tofriendfarm: true });
-                    const data = resp?.data || resp;
-                    if (data?.farm?.map) {
-                        const r = await this._sendFriendMaterialsForFarmData(n.uid, n.name, data, 0);
-                        if (r.sent > 0) {
-                            totalSent += r.sent;
-                            helpedNeighbors++;
-                        }
-                    }
-                } catch (e) {}
-            }
-        } finally {
-            this._scanningFriendUid = null;
-            prog.close();
-        }
-
-        await this._showAlertModal(
-            '🛠️ مساعدة الجيران في المعدات',
-            totalSent > 0
-                ? `✅ تم إرسال ${totalSent} قطعة معدات بنجاح إلى ${helpedNeighbors} جار!`
-                : 'ℹ️ لم يتم العثور على مبانٍ تحت الإنشاء تحتاج قطعاً مجانية حالياً.'
-        );
-    }
-
-    // -------------------------------------------------------------------------
-    // 14. 📫 إرسال واستقبال تلقائي لصندوق البريد (pro_t_24 / JID 24)
-    // -------------------------------------------------------------------------
-
-    /** Executes one event-driven mailbox collect/send pass across InBox, Web Batch APIs, and System Email. */
-    async _runMailboxPass({ interactive = false, prog = null } = {}) {
-        if (this._mailboxBusy) return { collected: 0, sysClaimed: 0, ranAny: false };
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!gf || !gf.loginModel) return { collected: 0, sysClaimed: 0, ranAny: false };
-
-        this._mailboxBusy = true;
-        this._lastMailboxAutoTs = Date.now();
-        let beforeGifts = 0;
-        let sysClaimed = 0;
-        let ranAny = false;
-        const msgCntEl = document.getElementById('message_cnt');
-
-        try {
-            beforeGifts = Number(gf.giftBoxModel?.getGiftTotalNum?.() || 0);
-            if (msgCntEl) msgCntEl.textContent = '#';
-
-            // 1. HTML5 InBoxModel path (when client defines GF.inBoxModel)
-            if (gf.inBoxModel) {
-                ranAny = true;
-                for (let page = 0; page < 4 && !prog?.isCancelled?.(); page++) {
-                    prog?.update?.(page + 1, 6, 'جلب طلبات وهدايا صندوق البريد...');
-                    await Promise.allSettled([
-                        Promise.resolve(gf.inBoxModel.callServerSeeMoreAssists?.()),
-                        Promise.resolve(gf.inBoxModel.callServerSeeMoreWishes?.()),
-                        Promise.resolve(gf.inBoxModel.callServerSeeMoreGifts?.())
-                    ]);
-                    await this._sleep(300);
-                }
-                if (!prog?.isCancelled?.()) {
-                    prog?.update?.(5, 6, 'قبول وإرسال هدايا الجيران...');
-                    try { gf.inBoxModel.callServerAllAccept?.(); } catch (e) {}
-                    try { gf.inBoxModel.callServerSendDailyGift?.(); } catch (e) {}
-                    await this._sleep(400);
-                }
-            }
-
-            // 2. CenturyGames Web Portal Batch APIs (when hosted in web portal frame)
-            if (uw.VillageGiftsBatch) {
-                ranAny = true;
-                const webBatches = [
-                    ['قبول وإرسال هدايا القرية...', () => uw.VillageGiftsBatch?.acceptAndSendAll?.(true)],
-                    ['إرسال أمنيات الجيران...', () => uw.VillageWishesBatch?.sendAll?.(true)],
-                    ['إرسال دعوات المجتمع...', () => uw.CommunityInvitesBatch?.sendAll?.(true)],
-                    ['إرسال مساعدات القرية...', () => uw.VillageAssistsBatch?.sendAll?.(true)]
-                ];
-                for (let i = 0; i < webBatches.length && !prog?.isCancelled?.(); i++) {
-                    prog?.update?.(i + 1, webBatches.length, webBatches[i][0]);
-                    try { webBatches[i][1](); } catch (e) {}
-                    await this._sleep(interactive ? 450 : 250);
-                }
-            }
-
-            // 3. System Email letters (HttpConst.GAME_EMAIL)
-            const sysModel = gf.systemEmailController?.model || gf.systemEmailController?.systemEmailModel;
-            if (sysModel && sysModel.AppData && !prog?.isCancelled?.()) {
-                try {
-                    const hasMailArr = Array.isArray(sysModel.mailArr);
-                    const totalMailsArr = Array.isArray(sysModel.totalMails)
-                        ? sysModel.totalMails
-                        : (Array.isArray(sysModel.AppData?.gameMail) ? sysModel.AppData.gameMail : null);
-                    if (!hasMailArr && totalMailsArr && totalMailsArr.length > 0 && typeof sysModel.init === 'function') {
-                        sysModel.init();
-                    }
-                    let guard = 0;
-                    while (guard++ < 50 && Array.isArray(sysModel.mailArr)) {
-                        if (typeof sysModel.getMailCount === 'function' && sysModel.getMailCount() === 0) {
-                            const curTotal = Array.isArray(sysModel.totalMails) ? sysModel.totalMails : null;
-                            if (curTotal && curTotal.length > 0 && typeof sysModel.fetchPartMail === 'function') {
-                                sysModel.fetchPartMail();
-                            } else {
-                                break;
-                            }
-                        }
-                        if (!Array.isArray(sysModel.mailArr) || sysModel.mailArr.length === 0) break;
-                        const curMail = typeof sysModel.getCurrentData === 'function' ? sysModel.getCurrentData() : null;
-                        if (!curMail) break;
-                        ranAny = true;
-                        sysModel.callServerForClaim?.();
-                        sysClaimed++;
-                    }
-                } catch (_) { /* SystemEmailModel not ready yet */ }
-            }
-
-            const afterGifts = Number(gf.giftBoxModel?.getGiftTotalNum?.() || beforeGifts);
-            const collected = Math.max(afterGifts - beforeGifts, 0);
-            if (msgCntEl) msgCntEl.textContent = '✔';
-            if (collected > 0 || sysClaimed > 0) {
-                const parts = [];
-                if (collected > 0) parts.push(`${collected} هدية`);
-                if (sysClaimed > 0) parts.push(`${sysClaimed} رسالة نظام`);
-                this._toast(`📫 تم تفريغ صندوق البريد (${parts.join(' • ')})`, 'success', 3400);
-            } else if (interactive) {
-                this._toast(ranAny ? '📫 تم فحص وتحديث صندوق البريد بنجاح' : 'ℹ️ لا توجد واجهة بريد معلّقة حالياً', 'info');
-            }
-            return { collected, sysClaimed, ranAny };
-        } finally {
-            this._mailboxBusy = false;
-        }
-    }
-
-    /** User-triggered single pass for mailbox collect & daily gift send (pro_t_24 / JID 24). */
-    async _toolAutoMailboxNow() {
-        const gf = this._gf;
-        if (!gf || !gf.loginModel) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const prog = this._createProgress('📫 صندوق البريد', 'جاري تفريغ وإرسال الهدايا...');
-        let res = { collected: 0, sysClaimed: 0, ranAny: false };
-        try {
-            res = await this._runMailboxPass({ interactive: true, prog });
-        } finally {
-            prog.close();
-        }
-        if (res.collected > 0 || res.sysClaimed > 0) {
-            await this._showAlertModal(
-                '📫 صندوق البريد',
-                `✅ تم بنجاح:\n• الهدايا المضافة لصندوق الهدايا: ${res.collected}\n• رسائل النظام المستلمة: ${res.sysClaimed}`
-            );
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 15. 📌 تنبيه لعروض المنطاد (evej_3 / j3) & 📭 طلب معدات من الجيران (evej_4 / j4)
-    // -------------------------------------------------------------------------
-
-    _bindToggleApi(getFnName, setFnName, storageKey) {
-        const uw = this._uw;
-        window.SF = window.SF || {};
-        window.SF[getFnName] = () => {
-            try { return localStorage.getItem(storageKey) !== '0'; } catch (e) { return true; }
-        };
-        window.SF[setFnName] = (enabled) => {
-            try { localStorage.setItem(storageKey, enabled ? '1' : '0'); } catch (e) {}
-            return !!enabled;
-        };
-        try {
-            uw.SF = uw.SF || window.SF;
-            uw.SF[getFnName] = window.SF[getFnName];
-            uw.SF[setFnName] = window.SF[setFnName];
-        } catch (e) {}
-    }
-
-    _toggleBoolSetting(getFnName, setFnName, storageKey) {
-        const cur = typeof window.SF?.[getFnName] === 'function'
-            ? window.SF[getFnName]()
-            : (() => { try { return localStorage.getItem(storageKey) !== '0'; } catch (e) { return true; } })();
-        const next = !cur;
-        if (typeof window.SF?.[setFnName] === 'function') window.SF[setFnName](next);
-        else { try { localStorage.setItem(storageKey, next ? '1' : '0'); } catch (e) {} }
-        return next;
-    }
-
-    _exposeEvej3And4Api() {
-        this._bindToggleApi('isAirshipOffersAlertEnabled', 'setAirshipOffersAlertEnabled', 'sf_airship_offers_alert_enabled');
-        this._bindToggleApi('isQuickMaterialAskEnabled', 'setQuickMaterialAskEnabled', 'sf_quick_material_ask_enabled');
-    }
-
-    _ensureQuickBarStyles() {
-        if (document.getElementById('sf-evej-quick-styles')) return;
-        const style = document.createElement('style');
-        style.id = 'sf-evej-quick-styles';
-        style.textContent = `
-            .sf-evej-bar {
-                position: fixed; left: 50%; transform: translateX(-50%);
-                z-index: 2147483646; display: flex; flex-wrap: wrap; align-items: center;
-                justify-content: center; gap: 6px; max-width: min(92vw, 680px);
-                padding: 7px 11px; border-radius: 12px; direction: rtl;
-                background: #0f172a; border: 1px solid #38bdf8;
-                color: #f8fafc; font-family: Segoe UI, Tahoma, sans-serif; font-size: 12px;
-            }
-            #sf-airship-offers-bar { top: 48px; border-color: #f59e0b; }
-            #sf-construction-ask-bar { bottom: 68px; border-color: #22c55e; }
-            .sf-evej-head {
-                display: inline-flex; align-items: center; gap: 6px;
-                font-weight: 700; color: #fde047; padding-inline: 4px;
-            }
-            .sf-evej-btn {
-                display: inline-flex; align-items: center; gap: 5px;
-                background: #1e293b; color: #f8fafc; border: 1px solid #475569;
-                border-radius: 8px; padding: 4px 9px; font-size: 12px; font-weight: 700;
-                cursor: pointer; font-family: inherit;
-            }
-            .sf-evej-btn:hover { background: #334155; border-color: #38bdf8; }
-            .sf-evej-btn-primary { background: #15803d; border-color: #4ade80; }
-            .sf-evej-btn-primary:hover { background: #16a34a; }
-            .sf-evej-btn img { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; }
-            .sf-evej-close {
-                background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444;
-                border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700;
-                cursor: pointer; font-family: inherit;
-            }
-        `;
-        document.head.appendChild(style);
-    }
-
-    /** Subscribes evej_3 directly to SkyAdventure dealMsg packets & SkyAdventureView lifecycle (zero polling). */
-    _bindAirshipOffersHook() {
-        const uw = this._uw;
-        const bus = window.SF?.bus || uw.SF?.bus;
-        if (bus && typeof bus.on === 'function' && !bus.__sfEvej3Bound) {
-            bus.__sfEvej3Bound = true;
-            bus.on('dealmsg', (snap) => {
-                try {
-                    if (!snap || !snap.type) return;
-                    const t = String(snap.type);
-                    let isSkyPacket = t.startsWith('SkyAdventure/');
-                    if (!isSkyPacket && t === 'HTTP_SUCCESS' && Array.isArray(snap.param)) {
-                        const [cmd, data, reqParams] = snap.param;
-                        const cmdStr = String(cmd || '');
-                        if (cmdStr.startsWith('SkyAdventure/')) {
-                            isSkyPacket = true;
-                        } else if (cmdStr === 'execute_batch.save_data') {
-                            const q = reqParams?.queue;
-                            const objs = data?.objects_to_update;
-                            isSkyPacket = (Array.isArray(q) && q.some(x => String(x?.method || '').startsWith('SkyAdventure/')))
-                                || (Array.isArray(objs) && objs.some(o => String(o?.needResponse?.channel || '').startsWith('SkyAdventure/')));
-                        }
-                    }
-                    if (isSkyPacket) {
-                        queueMicrotask(() => this._evaluateAirshipOffers('dealmsg'));
-                    }
-                } catch (e) {}
-            });
-        }
-
-        const self = this;
-        const hookSkyView = () => {
-            try {
-                const cls = uw.SkyAdventureView || uw.egret?.getDefinitionByName?.('SkyAdventureView');
-                if (!cls?.prototype) return false;
-                if (!cls.prototype.__sfEvej3Hooked) {
-                    cls.prototype.__sfEvej3Hooked = true;
-                    const origOpen = cls.prototype.open;
-                    if (typeof origOpen === 'function') {
-                        cls.prototype.open = function() {
-                            const res = origOpen.apply(this, arguments);
-                            queueMicrotask(() => self._evaluateAirshipOffers('view'));
-                            return res;
-                        };
-                    }
-                    const origClose = cls.prototype.close;
-                    if (typeof origClose === 'function') {
-                        cls.prototype.close = function() {
-                            self._removeAirshipOffersBar();
-                            return origClose.apply(this, arguments);
-                        };
-                    }
-                }
-                return true;
-            } catch (e) { return false; }
-        };
-        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookSkyView, () => {});
-        else hookSkyView();
-    }
-
-    _getAirshipConstructionOffers() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const saData = gf?.skyAdventureModel?.data;
-        if (!saData || !Array.isArray(saData.shop)) return { token: 0, offers: [], saData: null };
-
-        const token = Number(saData.token || 0);
-        const shopCfgMap = uw.Config?.SkyAdventure?.shop || {};
-        const offers = [];
-
-        for (let i = 0; i < saData.shop.length; i++) {
-            const entry = saData.shop[i];
-            const id = Number(entry?.id || 0);
-            const stock = Number(entry?.stock ?? 0);
-            if (!id || stock < 1) continue;
-            const itemCfg = this._getItemData(id);
-            const shopCfg = shopCfgMap[id];
-            if (!itemCfg || itemCfg.type !== 'materials' || itemCfg.action !== 'construction') continue;
-            if (!shopCfg || shopCfg.token == null) continue;
-            const cost = Number(shopCfg.token);
-            if (token >= cost) {
-                offers.push({
-                    id,
-                    idx: i,
-                    name: String(itemCfg.name || `#${id}`),
-                    tokenCost: cost,
-                    stock,
-                    icon: this._getItemIcon(id)
-                });
-            }
-        }
-        return { token, offers, saData };
-    }
-
-    _removeAirshipOffersBar() {
-        const el = document.getElementById('sf-airship-offers-bar');
-        if (el) el.remove();
-    }
-
-    _evaluateAirshipOffers(source = 'dealmsg') {
-        const on = typeof window.SF?.isAirshipOffersAlertEnabled === 'function'
-            ? window.SF.isAirshipOffersAlertEnabled()
-            : true;
-        if (!on) {
-            this._removeAirshipOffersBar();
-            return;
-        }
-        const { token, offers, saData } = this._getAirshipConstructionOffers();
-        if (!saData || !offers.length) {
-            this._removeAirshipOffersBar();
-            return;
-        }
-        const viewOpen = Boolean(this._gf?.skyAdventureController?.skyAdventureView?.isShow?.());
-        const sig = `${saData.stage || 0}|${saData.level || 0}|${token}|${offers.map(o => `${o.id}:${o.stock}`).join(',')}`;
-        if (source === 'dealmsg' && !viewOpen && this._lastAirshipOfferSig === sig) return;
-        this._lastAirshipOfferSig = sig;
-        this._renderAirshipOffersBar(offers, token);
-    }
-
-    _renderAirshipOffersBar(offers, token) {
-        if (!document.body) return;
-        this._ensureQuickBarStyles();
-        let bar = document.getElementById('sf-airship-offers-bar');
-        if (!bar) {
-            bar = document.createElement('div');
-            bar.id = 'sf-airship-offers-bar';
-            bar.className = 'sf-evej-bar';
-            document.body.appendChild(bar);
-        }
-
-        const frag = document.createDocumentFragment();
-        const head = document.createElement('span');
-        head.className = 'sf-evej-head';
-        head.textContent = `📌 عروض المنطاد (${offers.length}) • 🪙 ${token}`;
-        frag.appendChild(head);
-
-        const maxShow = Math.min(offers.length, 20);
-        for (let i = 0; i < maxShow; i++) {
-            const offer = offers[i];
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'sf-evej-btn';
-            btn.title = `${offer.name} (${offer.tokenCost} نقطة | المتاح: ${offer.stock})`;
-            if (offer.icon) {
-                const img = document.createElement('img');
-                img.src = offer.icon;
-                img.onerror = () => { img.style.display = 'none'; };
-                btn.appendChild(img);
-            }
-            const lbl = document.createElement('span');
-            lbl.textContent = `${offer.name} (${offer.tokenCost} نقطة)`;
-            btn.appendChild(lbl);
-            btn.onclick = () => this._buyAirshipOffer(offer);
-            frag.appendChild(btn);
-        }
-
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.className = 'sf-evej-close';
-        closeBtn.textContent = '✖';
-        closeBtn.onclick = () => this._removeAirshipOffersBar();
-        frag.appendChild(closeBtn);
-
-        bar.replaceChildren(frag);
-    }
-
-    async _buyAirshipOffer(offer) {
-        const uw = this._uw;
-        const gf = this._gf;
-        const saData = gf?.skyAdventureModel?.data;
-        if (!saData || !uw.NetUtils) return;
-
-        const shopEntry = saData.shop?.[offer.idx];
-        if (!shopEntry || Number(shopEntry.stock ?? 0) < 1) {
-            this._toast(`⚠️ العرض (${offer.name}) تم شراؤه بالفعل`, 'warning');
-            this._evaluateAirshipOffers('buy');
-            return;
-        }
-        const curToken = Number(saData.token || 0);
-        if (curToken < offer.tokenCost) {
-            this._toast('⚠️ رصيد نقاط المنطاد غير كافٍ!', 'warning');
-            return;
-        }
-
-        const ok = await this._showConfirmModal(
-            '📌 شراء عرض المنطاد',
-            `لديك: ${curToken} نقطة جوية\nشراء: ${offer.name}\nالتكلفة: ${offer.tokenCost} نقطة\n\nهل تريد تأكيد الشراء؟`
-        );
-        if (!ok) return;
-
-        const cmd = uw.HttpConst?.SKY_ADVENTURE_SHOP_BUY || 'SkyAdventure/ShopBuy.save_data';
-        const res = await uw.NetUtils.request(cmd, { id: offer.id, action: 'Null' });
-        if (res === false || res?.error) {
-            this._toast('❌ تعذر إتمام شراء عرض المنطاد', 'error');
-            return;
-        }
-
-        saData.token = Math.max(0, Number(saData.token || 0) - offer.tokenCost);
-        shopEntry.stock = Math.max(0, Number(shopEntry.stock || 0) - 1);
-        try { gf.loginModel?.addGift?.(offer.id, 1); } catch (e) {}
-        try {
-            const saView = gf.skyAdventureController?.skyAdventureView;
-            if (saView?.isShow?.()) saView.updateAttView?.();
-        } catch (e) {}
-
-        this._toast(`✅ تم شراء ${offer.name} وإضافته لصندوق الهدايا`, 'success');
-        this._evaluateAirshipOffers('buy');
-    }
-
-    /** Hooks ConstructionView directly for zero-polling quick neighbor material requests (evej_4 / j4). */
-    _bindConstructionAskHook() {
-        const uw = this._uw;
-        const self = this;
-        const hookConstruction = () => {
-            try {
-                const cls = uw.ConstructionView || uw.egret?.getDefinitionByName?.('ConstructionView');
-                if (!cls?.prototype) return false;
-                if (!cls.prototype.__sfEvej4Hooked) {
-                    cls.prototype.__sfEvej4Hooked = true;
-                    const origGetMats = cls.prototype.getCurMaterials;
-                    if (typeof origGetMats === 'function') {
-                        cls.prototype.getCurMaterials = function() {
-                            const res = origGetMats.apply(this, arguments);
-                            try {
-                                const on = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
-                                    ? window.SF.isQuickMaterialAskEnabled()
-                                    : true;
-                                if (on && this?.targetMo && !this.onlyAskData) {
-                                    const viewRef = this;
-                                    queueMicrotask(() => self._onConstructionMaterialsOpen(viewRef));
-                                } else {
-                                    self._removeConstructionAskBar();
-                                }
-                            } catch (e) {}
-                            return res;
-                        };
-                    }
-                    const origOnClose = cls.prototype.onClose;
-                    if (typeof origOnClose === 'function') {
-                        cls.prototype.onClose = function() {
-                            self._removeConstructionAskBar();
-                            return origOnClose.apply(this, arguments);
-                        };
-                    }
-                }
-                return true;
-            } catch (e) { return false; }
-        };
-        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookConstruction, () => {});
-        else hookConstruction();
-    }
-
-    _extractConstructionMissingGiftables(targetMo, isUpgrade = false) {
-        const uw = this._uw;
-        if (!targetMo) return [];
-        const serverData = targetMo.data?.server_data || targetMo.serverData || {};
-        const cfg = targetMo.configData || this._getItemData(targetMo.id);
-        let rawMats = [];
-        if (isUpgrade && typeof targetMo.can_upgrade === 'function' && targetMo.can_upgrade()) {
-            rawMats = cfg?.upgrade_levels?.[Number(targetMo.upgrade_level || 0) + 1] || [];
-        } else {
-            rawMats = serverData.currentMaterials || cfg?.materials || [];
-        }
-        if (!Array.isArray(rawMats) || !rawMats.length) return [];
-
-        const obtained = targetMo.obtained_materials || serverData.obtained_materials || {};
-        const neighborGot = targetMo.neighbor_materials?.materials || serverData.neighbor_materials?.materials || {};
-        const missing = [];
-
-        for (const mat of rawMats) {
-            const id = Number(mat?.id || 0);
-            const qty = Number(mat?.qty || 0);
-            if (!id || qty <= 0) continue;
-            const mCfg = uw.Config?.Store_GetItemData?.(id);
-            if (!mCfg?.giftable) continue;
-            const have = Number(obtained[String(id)] || 0) + Number(neighborGot[String(id)] || 0);
-            const need = qty - have;
-            if (need > 0) {
-                missing.push({
-                    id,
-                    name: String(mCfg.name || `#${id}`),
-                    qty: need,
-                    icon: this._getItemIcon(id)
-                });
-            }
-        }
-        return missing;
-    }
-
-    _removeConstructionAskBar() {
-        const el = document.getElementById('sf-construction-ask-bar');
-        if (el) el.remove();
-    }
-
-    _onConstructionMaterialsOpen(view) {
-        const on = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
-            ? window.SF.isQuickMaterialAskEnabled()
-            : true;
-        if (!on || !view?.targetMo || view.onlyAskData) {
-            this._removeConstructionAskBar();
-            return;
-        }
-        const missing = this._extractConstructionMissingGiftables(view.targetMo, Boolean(view.isUpgrade));
-        if (!missing.length) {
-            this._removeConstructionAskBar();
-            return;
-        }
-        if (!document.body) return;
-        this._ensureQuickBarStyles();
-
-        let bar = document.getElementById('sf-construction-ask-bar');
-        if (!bar) {
-            bar = document.createElement('div');
-            bar.id = 'sf-construction-ask-bar';
-            bar.className = 'sf-evej-bar';
-            document.body.appendChild(bar);
-        }
-
-        const totalQty = missing.reduce((acc, m) => acc + m.qty, 0);
-        const moName = String(view.targetMo.configData?.name || view.targetMo.name || 'المبنى');
-        const frag = document.createDocumentFragment();
-
-        const askBtn = document.createElement('button');
-        askBtn.type = 'button';
-        askBtn.className = 'sf-evej-btn sf-evej-btn-primary';
-        const iconUrl = this._getItemIcon(view.targetMo.id);
-        if (iconUrl) {
-            const img = document.createElement('img');
-            img.src = iconUrl;
-            img.onerror = () => { img.style.display = 'none'; };
-            askBtn.appendChild(img);
-        }
-        const txt = document.createElement('span');
-        txt.textContent = `📭 طلب معدات من الجيران: ${moName} (${missing.length} نوع / ${totalQty} قطعة)`;
-        askBtn.appendChild(txt);
-        askBtn.onclick = () => this._sendQuickMaterialAsk(view.targetMo, missing);
-        frag.appendChild(askBtn);
-
-        if (this._uw.App?.VersionManager?.is_facebook && typeof this._gf?.friendsController?.openAskDialog === 'function') {
-            const fbBtn = document.createElement('button');
-            fbBtn.type = 'button';
-            fbBtn.className = 'sf-evej-btn';
-            fbBtn.textContent = `📣 إرسال لائحة الأصدقاء (${missing[0].name})`;
-            fbBtn.onclick = () => {
-                try { this._gf.friendsController.openAskDialog({ giftid: missing[0].id }); } catch (e) {}
-            };
-            frag.appendChild(fbBtn);
-        }
-
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.className = 'sf-evej-close';
-        closeBtn.textContent = '✖';
-        closeBtn.onclick = () => this._removeConstructionAskBar();
-        frag.appendChild(closeBtn);
-
-        bar.replaceChildren(frag);
-    }
-
-    async _sendQuickMaterialAsk(targetMo, missing) {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!uw.NetUtils || !gf?.loginModel) {
-            this._toast('⚠️ اللعبة غير جاهزة بعد!', 'warning');
-            return;
-        }
-        if (!Array.isArray(missing) || !missing.length) {
-            this._toast('ℹ️ لا توجد معدات قابلة للطلب ناقصة', 'info');
-            return;
-        }
-
-        // Wish list accepts up to 3 giftable IDs via HttpConst.SET_WISH (set_gift_wish.save_data)
-        const selected = missing.slice(0, 3);
-        const wishIds = selected.map(m => Number(m.id));
-        const cmd = uw.HttpConst?.SET_WISH || 'set_gift_wish.save_data';
-
-        uw.NetUtils.enqueue(cmd, { gifts: wishIds.join(',') });
-        const ok = await this._flushNet();
-        try {
-            if (gf.loginModel.AppData) gf.loginModel.AppData.gift_wish_data = wishIds.slice();
-            if (gf.wishGiftController) gf.wishGiftController.chooseItems = wishIds.slice();
-        } catch (e) {}
-
-        const names = selected.map(m => `${m.name} (×${m.qty})`).join(' • ');
-        if (ok) {
-            this._toast(`✅ تم إرسال طلب المعدات للجيران: ${names}`, 'success', 3800);
-        } else {
-            this._toast(`⚠️ تعذر تأكيد إرسال الطلب عبر الشبكة (${names})`, 'warning', 3800);
-        }
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // PRO_T_15 (JID 15): Tent / AnimalRegCenter Zero-RC Timer Skip
-    // ═══════════════════════════════════════════════════════════════
-
-    /** Expose tent timer skip settings on window.SF. */
-    _exposeTentSkipTimerApi() {
-        const SF = window.SF = window.SF || {};
-        SF.isTentSkipTimerEnabled = () => {
-            try { return localStorage.getItem('sf_tent_skip_timer_enabled') !== '0'; } catch (e) { return true; }
-        };
-        SF.setTentSkipTimerEnabled = (on) => {
-            try { localStorage.setItem('sf_tent_skip_timer_enabled', on ? '1' : '0'); } catch (e) {}
-        };
-    }
-
-    /** Hook AnimalRegCenterController & /AnimalRegisterCenter/Collect to skip wait time with 0 RC. */
-    _bindTentSkipTimerHook() {
-        const self = this;
-        const applyHook = () => {
-            const Ctor = window.AnimalRegCenterController;
-            const proto = Ctor && Ctor.prototype;
-            if (!proto || proto.__sfTentSkipHooked) return;
-            const origCollect = proto.collectLocation;
-            const origSpeed = proto.trySpeedCollectionLocation;
-            if (typeof origCollect !== 'function' || typeof origSpeed !== 'function') return;
-
-            proto.__sfTentSkipHooked = true;
-
-            proto.collectLocation = async function (location, rc = 0) {
-                if (window.SF?.isTentSkipTimerEnabled && !window.SF.isTentSkipTimerEnabled()) {
-                    return origCollect.call(this, location, rc);
-                }
-                const model = this.model;
-                const locKey = 'loc_' + location;
-                const prevMake = model?.data?.makeList?.[locKey] ? { ...model.data.makeList[locKey] } : null;
-                const key = model.collectLocation(location);
-                const req = { location, rc: rc ? -Math.abs(rc) : 0 };
-                let resp = null;
-                try {
-                    resp = await window.NetUtils.request('/AnimalRegisterCenter/Collect', req);
-                } catch (err) {
-                    if (prevMake && model?.data?.makeList) model.data.makeList[locKey] = prevMake;
-                    self._toast('⚠️ تعذر الاتصال بالخيمة، حاول بعد قليل', 'warning', 3200);
-                    return;
-                }
-                if (resp && resp.status !== 0) {
-                    model.updateFinishedRank(key, resp.rank);
-                    await new Promise((resolve) => this.openRewardPanel({ key, rank: resp.rank, onClose: resolve }));
-                    self._toast('🎁 تم إنهاء وقت الخيمة بدون دينار بنجاح', 'success', 3200);
-                } else {
-                    if (prevMake && model?.data?.makeList) model.data.makeList[locKey] = prevMake;
-                    self._toast('⚠️ غير متاح الآن، حاول بعد قليل', 'warning', 3200);
-                }
-            };
-
-            proto.trySpeedCollectionLocation = async function (location) {
-                if (window.SF?.isTentSkipTimerEnabled && !window.SF.isTentSkipTimerEnabled()) {
-                    return origSpeed.call(this, location);
-                }
-                const model = this.model;
-                const info = model?.getLocationInfoByIndex?.(location);
-                if (!info || !info.key) return;
-                const cfg = model?.config?.data?.[info.key];
-                const collectIn = cfg ? Number(cfg.collectIn || 0) : 0;
-                const timeLeft = typeof window.ServerTime?.getTimeLeft === 'function'
-                    ? window.ServerTime.getTimeLeft(info.time + collectIn)
-                    : 0;
-                if (timeLeft < 0) return;
-
-                const confirmed = await new Promise((resolve) => {
-                    if (typeof window.ConfirmView?.Show === 'function') {
-                        window.ConfirmView.Show('جمع الآن بدون خصم 🟢', () => resolve(true), this, () => resolve(false));
-                    } else {
-                        resolve(true);
-                    }
-                });
-                if (!confirmed) return;
-
-                const loginModel = window.GF?.loginModel;
-                if (!loginModel || loginModel.isMeetUseRC(-1)) {
-                    try { loginModel?.costTreasure?.(window.TreasureType?.RC, 0); } catch (e) {}
-                    await this.collectLocation(location, 1);
-                }
-            };
-        };
-
-        if (window.SF?.whenReady) {
-            window.SF.whenReady(() => !!window.AnimalRegCenterController?.prototype?.collectLocation, applyHook);
-        } else {
-            applyHook();
-        }
-        if (window.SF?.bus?.on && !this._tentBusBound) {
-            this._tentBusBound = true;
-            window.SF.bus.on('dealmsg:http', (msg) => {
-                if (msg?.cmd === '/AnimalRegisterCenter/LoadData' || msg?.cmd === '/AnimalRegisterCenter/Collect') {
-                    applyHook();
-                }
-            });
-        }
-    }
-};
-
-SF.proExtraTools = new SF.ProExtraToolsModule();
-SF.modules.register(SF.proExtraTools);
 
 // --- File: src/features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
@@ -44050,6 +42454,3121 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
+
+// --- File: src/features/ProExtraToolsModule.js ---
+// --- File: features/ProExtraToolsModule.js ---
+window.SF = window.SF || {};
+
+SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
+    constructor() {
+        super('pro_extra_tools', 'أدوات برو المتقدمة', '🧰');
+        this.skipMenuTab = true;
+        this._uniqueSeq = Date.now() % 100000000;
+        this._progressCancel = false;
+        this._scanningFriendUid = null;
+        this._mailboxBusy = false;
+        this._lastMailboxAutoTs = 0;
+        this._ensureModalStyles();
+        this._exposeNeighborHelpApi();
+        this._bindNeighborEquipAutoHook();
+        this._exposeMailboxApi();
+        this._bindMailboxAutoHook();
+        this._exposeEvej3And4Api();
+        this._bindAirshipOffersHook();
+        this._bindConstructionAskHook();
+        this._exposeTentSkipTimerApi();
+        this._bindTentSkipTimerHook();
+    }
+
+    _exposeNeighborHelpApi() {
+        const uw = this._uw;
+        window.SF = window.SF || {};
+        window.SF.isAutoHelpNeighborEquipEnabled = () => {
+            try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; }
+        };
+        window.SF.setAutoHelpNeighborEquipEnabled = (enabled) => {
+            try { localStorage.setItem('sf_auto_help_neighbors_enabled', enabled ? '1' : '0'); } catch (e) {}
+            return !!enabled;
+        };
+        try {
+            uw.SF = uw.SF || window.SF;
+            uw.SF.isAutoHelpNeighborEquipEnabled = window.SF.isAutoHelpNeighborEquipEnabled;
+            uw.SF.setAutoHelpNeighborEquipEnabled = window.SF.setAutoHelpNeighborEquipEnabled;
+        } catch (e) {}
+    }
+
+    /** Subscribes directly to App.MessageCenter dealMsg (LOAD_FARM) for zero-polling auto-help on neighbor visits (pro_t_10 / JID 10). */
+    _bindNeighborEquipAutoHook() {
+        const bus = window.SF?.bus || this._uw.SF?.bus;
+        if (!bus || typeof bus.on !== 'function' || bus.__sfProT10Bound) return;
+        bus.__sfProT10Bound = true;
+
+        bus.on('dealmsg:cmd:load_farm.load_farm', async (payload) => {
+            try {
+                const on = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
+                    ? window.SF.isAutoHelpNeighborEquipEnabled()
+                    : true;
+                if (!on || this._autoHelpBusy) return;
+
+                const reqParams = payload?.params || {};
+                const resp = payload?.data;
+                const data = resp?.data || resp;
+                if (!data?.farm?.map) return;
+
+                const uw = this._uw;
+                const gf = this._gf;
+                const myUid = String(uw.App?.Platform?.snsID?.() || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid || '');
+                const targetUid = String(reqParams.id || data?.user?.uid || data?.user?.snsid || '');
+                if (!targetUid || targetUid === myUid) return;
+                if (!reqParams.tofriendfarm && gf?.friendsController?.model?.atMyHome) return;
+                if (this._scanningFriendUid && String(this._scanningFriendUid) === targetUid) return;
+
+                this._autoHelpBusy = true;
+                try {
+                    const friendUser = gf?.friendsController?.model?.getUser?.(targetUid) || gf?.friendsController?.model?.friendHomeUser;
+                    if (friendUser?.isNpc || targetUid === '10001' || targetUid === '10002') return;
+                    const sceneId = Number(reqParams.sceneid ?? data.farm?.scene_select ?? 0);
+                    const res = await this._sendFriendMaterialsForFarmData(targetUid, friendUser?.name || 'الجار', data, sceneId);
+                    if (res.sent > 0) {
+                        try {
+                            const fData = gf?.friendsController?.model?.friendsFarmData;
+                            if (fData?.fertilizer?.friend && typeof fData.fertilizer.friend.free_material_quota_used === 'number') {
+                                fData.fertilizer.friend.free_material_quota_used += res.sent;
+                            }
+                        } catch (e) {}
+                        this._toast(`🛠️ تم مساعدة ${friendUser?.name || targetUid} بـ ${res.sent} قطعة معدات تلقائياً`, 'success', 3200);
+                    }
+                } finally {
+                    this._autoHelpBusy = false;
+                }
+            } catch (e) {}
+        });
+    }
+
+    _exposeMailboxApi() {
+        const uw = this._uw;
+        window.SF = window.SF || {};
+        window.SF.isAutoMailboxEnabled = () => {
+            try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; }
+        };
+        window.SF.setAutoMailboxEnabled = (enabled) => {
+            try { localStorage.setItem('sf_auto_mailbox_enabled', enabled ? '1' : '0'); } catch (e) {}
+            return !!enabled;
+        };
+        try {
+            uw.SF = uw.SF || window.SF;
+            uw.SF.isAutoMailboxEnabled = window.SF.isAutoMailboxEnabled;
+            uw.SF.setAutoMailboxEnabled = window.SF.setAutoMailboxEnabled;
+        } catch (e) {}
+    }
+
+    /** Binds pro_t_24 directly to dealMsg mailbox/login packets & ENTER_GAME_SCENE (zero background polling). */
+    _bindMailboxAutoHook() {
+        const uw = this._uw;
+        const bus = window.SF?.bus || uw.SF?.bus;
+        if (bus && typeof bus.on === 'function' && !bus.__sfProT24Bound) {
+            bus.__sfProT24Bound = true;
+            const triggerIfOn = () => {
+                const on = typeof window.SF?.isAutoMailboxEnabled === 'function' ? window.SF.isAutoMailboxEnabled() : true;
+                if (!on || this._mailboxBusy) return;
+                if (Date.now() - this._lastMailboxAutoTs < 45000) return;
+                this._runMailboxPass({ interactive: false });
+            };
+
+            bus.on('dealmsg:cmd:retrieve_data.retrieve', triggerIfOn);
+            bus.on('dealmsg:cmd:accept_gift.save_data', triggerIfOn);
+            bus.on('dealmsg:cmd:get_neighbors_wish.get_neighbors_wish', triggerIfOn);
+            bus.on('dealmsg:cmd:load_farm.load_farm', (payload) => {
+                if (payload?.params?.tofriendfarm) return;
+                triggerIfOn();
+            });
+        }
+
+        const bindSceneNotif = () => {
+            const nc = uw.App?.NotificationCenter;
+            const enterEvt = uw.NotificationConst?.ENTER_GAME_SCENE;
+            if (!nc || !enterEvt || nc.__sfProT24NotifBound) return false;
+            nc.__sfProT24NotifBound = true;
+            nc.addListener(enterEvt, () => {
+                const on = typeof window.SF?.isAutoMailboxEnabled === 'function' ? window.SF.isAutoMailboxEnabled() : true;
+                if (!on || this._mailboxBusy) return;
+                if (Date.now() - this._lastMailboxAutoTs < 45000) return;
+                this._runMailboxPass({ interactive: false });
+            }, this);
+            return true;
+        };
+        if (typeof window.SF?.whenReady === 'function') {
+            window.SF.whenReady(bindSceneNotif, () => {});
+        } else {
+            bindSceneNotif();
+        }
+    }
+
+    get _uw() {
+        return (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
+    }
+
+    get _gf() {
+        try { return this._uw.GF || null; } catch (e) { return null; }
+    }
+
+    get _appData() {
+        try { return this._gf?.loginModel?.AppData || null; } catch (e) { return null; }
+    }
+
+    _nextUid() {
+        return ++this._uniqueSeq;
+    }
+
+    _sleep(ms) {
+        return new Promise(r => setTimeout(r, ms));
+    }
+
+    _esc(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    _getItemData(id) {
+        try {
+            return this._uw.Config?.Store_GetItemData?.(Number(id)) || null;
+        } catch (e) { return null; }
+    }
+
+    _getItemIcon(id) {
+        try {
+            const cfg = this._getItemData(id);
+            if (!cfg?.url) return '';
+            const resUrl = String(this._gf?.resUrl || '');
+            const host = /akamaized|cloudfront/i.test(resUrl) ? 'ffh5.akamaized.net' : 'farm-cdn-cf-two.centurygame.com';
+            return `https://${host}/static/v3/resource/assets/Module/images_75/${cfg.url}.webp`;
+        } catch (e) { return ''; }
+    }
+
+    _getGiftsNum(id) {
+        try {
+            const lm = this._gf?.loginModel;
+            if (!lm) return 0;
+            if (typeof lm.getGiftsNumById === 'function') return Number(lm.getGiftsNumById(Number(id)) || 0);
+            if (typeof lm.get_gifts_num_by_id === 'function') return Number(lm.get_gifts_num_by_id(Number(id)) || 0);
+            return Number(lm.AppData?.gifts?.[id] || 0);
+        } catch (e) { return 0; }
+    }
+
+    _getMapLimits() {
+        try {
+            const ad = this._appData;
+            const topMap = Number(ad?.top_map_size || 0);
+            const mapXY = Math.max(Number(ad?.size_x || 0), Number(ad?.size_y || 0), 38);
+            return { topMap, mapXY };
+        } catch (e) {
+            return { topMap: 0, mapXY: 38 };
+        }
+    }
+
+    _canPlaceOnMap(x, y, sx, sy) {
+        try {
+            const ad = this._appData;
+            if (!ad) return false;
+            const top = ad.top_map_size ? -Number(ad.top_map_size) : 0;
+            if (x < top || x + sx > Number(ad.size_x || 0) || y < top || y + sy > Number(ad.size_y || 0)) return false;
+            const map = Array.isArray(ad.map) ? ad.map : [];
+            for (const obj of map) {
+                const cfg = this._getItemData(obj?.id);
+                if (!cfg) continue;
+                const ox = parseInt(obj.x, 10), oy = parseInt(obj.y, 10);
+                const ow = Number(cfg.size_x || 1), oh = Number(cfg.size_y || 1);
+                if (x < ox + ow && x + sx > ox && y < oy + oh && y + sy > oy) return false;
+            }
+            return true;
+        } catch (e) { return false; }
+    }
+
+    async _flushNet() {
+        try {
+            const nu = this._uw.NetUtils;
+            const nm = nu?.netManager;
+            if (!nm) return true;
+            if (nm.curBatch?.cmdLen === 0 && (!nm._batchList || nm._batchList.length === 0)) return true;
+            const batch = nm.curBatch;
+            if (typeof nu.flush === 'function') nu.flush(() => {});
+            for (let i = 0; i < 100; i++) {
+                if (batch?.state === 3) return true;
+                if (batch?.state === 4) return false;
+                await this._sleep(50);
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    async _reloadFarm(sceneId = null) {
+        try {
+            const gf = this._gf;
+            const curScene = gf?.loginModel?.AppData?.scene_select;
+            const targetScene = sceneId == null ? curScene : sceneId;
+            const selfUid = this._uw.App?.Platform?.snsID?.() || this._uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || this._uw.flashVars?.uid;
+            await this._flushNet();
+            if (selfUid && gf?.loginController?.loginProxy?.send && this._uw.HttpConst?.LOAD_FARM) {
+                if (gf.loginModel && gf.loginModel.atMyHom === false) {
+                    gf.loginModel.farmOtherData = null;
+                    if (gf.friendsController?.model) gf.friendsController.model.friendHomeUser = null;
+                }
+                await gf.loginController.loginProxy.send(this._uw.HttpConst.LOAD_FARM, {
+                    id: selfUid,
+                    sceneid: targetScene
+                });
+            }
+            await this._sleep(350);
+        } catch (e) {}
+    }
+
+    _toast(msg, type = 'info', duration = 3500) {
+        try {
+            let box = document.getElementById('sf-pet-toast-box');
+            if (!box && document.body) {
+                box = document.createElement('div');
+                box.id = 'sf-pet-toast-box';
+                box.style.cssText = 'position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;flex-direction:column;gap:6px;pointer-events:none;direction:rtl;font-family:Segoe UI,Tahoma,sans-serif;';
+                document.body.appendChild(box);
+            }
+            if (!box) return;
+            const colors = {
+                success: 'rgba(22, 101, 52, 0.94)',
+                warning: 'rgba(154, 52, 18, 0.94)',
+                error: 'rgba(153, 27, 27, 0.94)',
+                info: 'rgba(15, 23, 42, 0.94)'
+            };
+            const pill = document.createElement('div');
+            pill.textContent = String(msg || '');
+            pill.style.cssText = `background:${colors[type] || colors.info};color:#f8fafc;padding:9px 18px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid rgba(56,189,248,0.4);box-shadow:0 8px 24px rgba(2,6,23,0.6);white-space:pre-wrap;text-align:center;transition:opacity 0.25s;`;
+            box.appendChild(pill);
+            setTimeout(() => {
+                pill.style.opacity = '0';
+                setTimeout(() => pill.remove(), 260);
+            }, Math.max(1200, duration));
+        } catch (e) {}
+    }
+
+    _ensureModalStyles() {
+        if (document.getElementById('sf-pet-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-pet-styles';
+        style.textContent = `
+            .sf-pet-overlay {
+                position: fixed; inset: 0; z-index: 2147483647;
+                background: rgba(15, 20, 28, 0.94);
+                display: flex; align-items: center; justify-content: center;
+                padding: 14px; direction: rtl;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            }
+            .sf-pet-modal {
+                width: min(470px, 95vw); max-height: 84vh;
+                display: flex; flex-direction: column; overflow: hidden;
+                background: rgba(15, 20, 28, 0.98);
+                border: 1px solid rgba(56, 189, 248, 0.35);
+                border-radius: 14px; color: #f1f5f9;
+                box-shadow: 0 24px 60px rgba(2, 6, 23, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+                animation: sf-menuIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+            .sf-pet-head {
+                display: flex; align-items: center; justify-content: space-between; gap: 10px;
+                padding: 12px 15px;
+                background: linear-gradient(180deg, rgba(14, 165, 233, 0.16), rgba(15, 23, 42, 0.35));
+                border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+            }
+            .sf-pet-title { font-size: 14.5px; font-weight: 700; color: #7dd3fc; }
+            .sf-pet-close {
+                background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.5);
+                color: #fca5a5; border-radius: 8px; padding: 3px 10px;
+                cursor: pointer; font-weight: 700; font-size: 12px; font-family: inherit;
+            }
+            .sf-pet-close:hover { background: #ef4444; color: #fff; }
+            .sf-pet-body {
+                padding: 14px 15px; overflow-y: auto;
+                display: flex; flex-direction: column; gap: 10px;
+                font-size: 13px; line-height: 1.55;
+            }
+            .sf-pet-body::-webkit-scrollbar { width: 6px; }
+            .sf-pet-body::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
+            .sf-pet-msg {
+                white-space: pre-wrap; color: #e2e8f0;
+                background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(148, 163, 184, 0.16);
+                padding: 10px 12px; border-radius: 10px; font-size: 12.5px;
+            }
+            .sf-pet-list { display: flex; flex-direction: column; gap: 6px; }
+            .sf-pet-item {
+                display: flex; align-items: center; gap: 10px; width: 100%;
+                background: rgba(30, 41, 59, 0.72); border: 1px solid rgba(148, 163, 184, 0.18);
+                color: #e2e8f0; padding: 9px 11px; border-radius: 10px;
+                cursor: pointer; text-align: right; font-family: inherit; font-size: 12.5px; font-weight: 600;
+                transition: background 0.16s, border-color 0.16s, transform 0.12s;
+            }
+            .sf-pet-item:hover {
+                background: rgba(51, 65, 85, 0.9); border-color: rgba(56, 189, 248, 0.55);
+                color: #fff; transform: translateY(-1px);
+            }
+            .sf-pet-item img { width: 26px; height: 26px; object-fit: contain; border-radius: 6px; flex-shrink: 0; }
+            .sf-pet-item-txt { flex: 1; white-space: pre-wrap; }
+            .sf-pet-note {
+                text-align: center; font-size: 12px; font-weight: 700; color: #fde047;
+                padding: 5px 8px; border-radius: 8px; background: rgba(234, 179, 8, 0.12);
+                border: 1px solid rgba(234, 179, 8, 0.25);
+            }
+            .sf-pet-input {
+                width: 100%; box-sizing: border-box; padding: 9px 12px;
+                background: rgba(15, 23, 42, 0.9); color: #f8fafc;
+                border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 9px;
+                font-family: inherit; font-size: 13px; outline: none;
+            }
+            .sf-pet-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
+            .sf-pet-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+            .sf-pet-chip {
+                background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.25);
+                color: #7dd3fc; padding: 5px 10px; border-radius: 999px;
+                cursor: pointer; font-size: 11.5px; font-weight: 700; font-family: inherit;
+            }
+            .sf-pet-chip:hover { background: rgba(14, 165, 233, 0.25); border-color: #38bdf8; color: #fff; }
+            .sf-pet-foot {
+                display: flex; justify-content: flex-end; gap: 8px;
+                padding: 10px 15px; border-top: 1px solid rgba(148, 163, 184, 0.16);
+                background: rgba(15, 23, 42, 0.6);
+            }
+            .sf-pet-btn {
+                padding: 7px 16px; border-radius: 9px; cursor: pointer;
+                font-family: inherit; font-size: 12.5px; font-weight: 700;
+                border: 1px solid rgba(148, 163, 184, 0.3);
+                background: rgba(30, 41, 59, 0.9); color: #e2e8f0;
+            }
+            .sf-pet-btn:hover { background: rgba(51, 65, 85, 0.95); }
+            .sf-pet-btn-primary {
+                background: linear-gradient(135deg, #0284c7, #2563eb);
+                border-color: rgba(125, 211, 252, 0.55); color: #fff;
+            }
+            .sf-pet-btn-danger {
+                background: linear-gradient(135deg, #dc2626, #991b1b);
+                border-color: rgba(252, 165, 165, 0.45); color: #fff;
+            }
+            .sf-pet-bar-bg { width: 100%; height: 10px; border-radius: 999px; background: rgba(30, 41, 59, 0.9); overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.2); }
+            .sf-pet-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #22c55e); transition: width 0.15s; }
+        `;
+        document.head.appendChild(style);
+    }
+
+    _showListModal(title, items) {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body"><div class="sf-pet-list"></div></div>
+                </div>
+            `;
+            const listEl = overlay.querySelector('.sf-pet-list');
+            const finish = (val) => { overlay.remove(); resolve(val); };
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
+            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
+
+            (items || []).forEach((it) => {
+                if (!it) return;
+                if (it.add === 'txt') {
+                    const txt = String(it.data || '').trim();
+                    if (!txt) return;
+                    const note = document.createElement('div');
+                    note.className = 'sf-pet-note';
+                    note.textContent = txt;
+                    listEl.appendChild(note);
+                    return;
+                }
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'sf-pet-item';
+                if (it.ico && /^https?:\/\//.test(it.ico)) {
+                    const img = document.createElement('img');
+                    img.src = it.ico;
+                    img.onerror = () => { img.style.display = 'none'; };
+                    btn.appendChild(img);
+                } else if (it.ico) {
+                    const spIco = document.createElement('span');
+                    spIco.textContent = it.ico;
+                    btn.appendChild(spIco);
+                }
+                const spTxt = document.createElement('span');
+                spTxt.className = 'sf-pet-item-txt';
+                spTxt.textContent = String(it.data || '');
+                btn.appendChild(spTxt);
+                btn.onclick = () => finish(it.add);
+                listEl.appendChild(btn);
+            });
+            document.body.appendChild(overlay);
+        });
+    }
+
+    _showInputModal(title, message, presets = [], defaultVal = '') {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body">
+                        ${message ? `<div class="sf-pet-msg">${this._esc(message)}</div>` : ''}
+                        <div class="sf-pet-chips"></div>
+                        <input type="text" class="sf-pet-input" value="${this._esc(defaultVal)}" placeholder="أدخل القيمة هنا..." />
+                    </div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">تأكيد ✔</button>
+                    </div>
+                </div>
+            `;
+            const inp = overlay.querySelector('.sf-pet-input');
+            const chips = overlay.querySelector('.sf-pet-chips');
+            const finish = (val) => { overlay.remove(); resolve(val); };
+            (presets || []).forEach(p => {
+                if (p === '' || p === ' ' || p == null) return;
+                const c = document.createElement('button');
+                c.type = 'button';
+                c.className = 'sf-pet-chip';
+                c.textContent = String(p);
+                c.onclick = () => { inp.value = String(p); inp.focus(); };
+                chips.appendChild(c);
+            });
+            if (!chips.children.length) chips.remove();
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
+            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
+            overlay.querySelector('[data-act="ok"]').onclick = () => finish(inp.value.trim());
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') finish(inp.value.trim());
+                if (e.key === 'Escape') finish(null);
+            });
+            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
+            document.body.appendChild(overlay);
+            setTimeout(() => inp.focus(), 30);
+        });
+    }
+
+    _showConfirmModal(title, message) {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">متابعة ✔</button>
+                    </div>
+                </div>
+            `;
+            const finish = (val) => { overlay.remove(); resolve(val); };
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(false);
+            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(false);
+            overlay.querySelector('[data-act="ok"]').onclick = () => finish(true);
+            overlay.onclick = (e) => { if (e.target === overlay) finish(false); };
+            document.body.appendChild(overlay);
+        });
+    }
+
+    _showAlertModal(title, message) {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">حسناً</button>
+                    </div>
+                </div>
+            `;
+            const finish = () => { overlay.remove(); resolve(true); };
+            overlay.querySelector('.sf-pet-close').onclick = finish;
+            overlay.querySelector('[data-act="ok"]').onclick = finish;
+            overlay.onclick = (e) => { if (e.target === overlay) finish(); };
+            document.body.appendChild(overlay);
+        });
+    }
+
+    _createProgress(title, label, iconUrl = '') {
+        this._ensureModalStyles();
+        this._progressCancel = false;
+        const overlay = document.createElement('div');
+        overlay.className = 'sf-pet-overlay';
+        overlay.innerHTML = `
+            <div class="sf-pet-modal">
+                <div class="sf-pet-head">
+                    <div class="sf-pet-title">${this._esc(title)}</div>
+                </div>
+                <div class="sf-pet-body">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        ${iconUrl ? `<img src="${this._esc(iconUrl)}" style="width:32px;height:32px;object-fit:contain;border-radius:6px;" onerror="this.style.display='none'">` : ''}
+                        <div class="sf-pet-prog-lbl" style="font-weight:700;color:#e2e8f0;flex:1;">${this._esc(label)}</div>
+                    </div>
+                    <div class="sf-pet-bar-bg"><div class="sf-pet-bar-fill"></div></div>
+                    <div class="sf-pet-prog-num" style="text-align:center;font-size:12px;color:#7dd3fc;font-weight:700;">0 / 0</div>
+                </div>
+                <div class="sf-pet-foot">
+                    <button type="button" class="sf-pet-btn sf-pet-btn-danger" data-act="stop">إيقاف ⏹️</button>
+                </div>
+            </div>
+        `;
+        const fill = overlay.querySelector('.sf-pet-bar-fill');
+        const numEl = overlay.querySelector('.sf-pet-prog-num');
+        const lblEl = overlay.querySelector('.sf-pet-prog-lbl');
+        overlay.querySelector('[data-act="stop"]').onclick = () => { this._progressCancel = true; };
+        document.body.appendChild(overlay);
+        return {
+            update: (cur, total, text) => {
+                const pct = total > 0 ? Math.min(100, Math.round((cur / total) * 100)) : 0;
+                fill.style.width = `${pct}%`;
+                numEl.textContent = `${cur} / ${total} (${pct}%)`;
+                if (text) lblEl.textContent = text;
+            },
+            isCancelled: () => this._progressCancel,
+            close: () => overlay.remove()
+        };
+    }
+
+    async _pickMapOrStoreItem(title, mode) {
+        const ad = this._appData;
+        const items = [];
+        const seen = new Set();
+        try {
+            if (mode === 'new_cash') {
+                const store = this._uw.Config?.Store || {};
+                for (const k in store) {
+                    const it = store[k];
+                    if (it && (Number(it.new_cash1) > 0 || Number(it.new_cash2) > 0 || Number(it.new_cash3) > 0)) {
+                        items.push({ id: Number(it.id), name: it.name || `#${it.id}`, extra: `🟡${it.new_cash1||0} 🟣${it.new_cash2||0} 🟢${it.new_cash3||0}` });
+                    }
+                }
+            } else if (mode === 'storg') {
+                const sh = this._uw.GameGridData?.getMOInAllScene?.(30005);
+                const shItems = sh?.storehouse_items || {};
+                for (const k in shItems) {
+                    const arr = shItems[k];
+                    const cnt = Array.isArray(arr) ? arr.length : Number(arr || 0);
+                    if (cnt > 0) {
+                        const cfg = this._getItemData(k);
+                        items.push({ id: Number(k), name: cfg?.name || `#${k}`, extra: `الكمية: ${cnt}` });
+                    }
+                }
+            } else if (mode === 'mps_see' || mode === 'mps_tre' || mode === 'mps_wsee' || mode === 'mps_wtree') {
+                const map = Array.isArray(ad?.map) ? ad.map : [];
+                const isWater = mode === 'mps_wsee' || mode === 'mps_wtree';
+                const isTree = mode === 'mps_tre' || mode === 'mps_wtree';
+                const matchWaterCfg = (cfg) => isWater
+                    ? Boolean(cfg.water_exp || cfg.water_ranch)
+                    : (!cfg.water_exp && !cfg.water_ranch);
+
+                if (isTree) {
+                    for (const obj of map) {
+                        const cfg = this._getItemData(obj?.id);
+                        if (!cfg || cfg.type !== 'trees' || !matchWaterCfg(cfg)) continue;
+                        items.push({
+                            id: Number(obj.id),
+                            x: Number(obj.x),
+                            y: Number(obj.y),
+                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
+                            scr: ad?.scene_select || 0,
+                            name: cfg.name || `#${obj.id}`,
+                            extra: `X:${obj.x} Y:${obj.y}`,
+                            raw: obj
+                        });
+                    }
+                } else {
+                    const targetSoilId = isWater ? 203527 : 1;
+                    const defaultSoil = map.find(o => Number(o?.id) === targetSoilId)
+                        || map.find(o => {
+                            const c = this._getItemData(o?.id);
+                            return c && /soil/i.test(c.type || '') && (isWater ? Boolean(c.water_ranch) : !c.water_ranch);
+                        });
+                    const soilCfg = defaultSoil ? this._getItemData(defaultSoil.id) : null;
+
+                    for (const obj of map) {
+                        const cfg = this._getItemData(obj?.id);
+                        if (!cfg || cfg.type !== 'seeds' || !matchWaterCfg(cfg)) continue;
+                        seen.add(Number(obj.id));
+                        items.push({
+                            id: Number(obj.id),
+                            x: Number(obj.x),
+                            y: Number(obj.y),
+                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
+                            scr: ad?.scene_select || 0,
+                            name: cfg.name || `#${obj.id}`,
+                            extra: `X:${obj.x} Y:${obj.y}`,
+                            raw: obj
+                        });
+                    }
+
+                    const store = this._uw.Config?.Store || {};
+                    for (const k in store) {
+                        const cfg = store[k];
+                        if (!cfg || cfg.type !== 'seeds' || !cfg.product || cfg.not_in_store) continue;
+                        if (!matchWaterCfg(cfg) || seen.has(Number(cfg.id))) continue;
+                        seen.add(Number(cfg.id));
+                        items.push({
+                            id: Number(cfg.id),
+                            x: defaultSoil ? Number(defaultSoil.x) : undefined,
+                            y: defaultSoil ? Number(defaultSoil.y) : undefined,
+                            superSoil: Boolean(defaultSoil?.superSoil || soilCfg?.superSoil),
+                            scr: ad?.scene_select || 0,
+                            name: cfg.name || `#${cfg.id}`,
+                            extra: defaultSoil ? `X:${defaultSoil.x} Y:${defaultSoil.y}` : `ID:${cfg.id}`
+                        });
+                    }
+                }
+            } else {
+                const map = Array.isArray(ad?.map) ? ad.map : [];
+                for (const obj of map) {
+                    const cfg = this._getItemData(obj?.id);
+                    if (!cfg) continue;
+                    if (mode === 'mps_gear' && (!Array.isArray(cfg.product) || !cfg.product.length)) continue;
+                    if (seen.has(Number(obj.id))) continue;
+                    seen.add(Number(obj.id));
+                    items.push({ id: Number(obj.id), name: cfg.name || `#${obj.id}`, extra: `ID: ${obj.id}`, raw: obj });
+                }
+            }
+        } catch (e) {}
+
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body">
+                        <input type="text" class="sf-pet-input sf-pet-search" placeholder="ابحث بالاسم أو أدخل الـ ID مباشرة..." />
+                        <div class="sf-pet-list" style="max-height:46vh;overflow-y:auto;"></div>
+                    </div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="use-id">استخدام الـ ID المدخل ✔</button>
+                    </div>
+                </div>
+            `;
+            const searchInp = overlay.querySelector('.sf-pet-search');
+            const listEl = overlay.querySelector('.sf-pet-list');
+            const finish = (val) => { overlay.remove(); resolve(val); };
+
+            const renderRows = (q = '') => {
+                listEl.innerHTML = '';
+                const ql = q.trim().toLowerCase();
+                const filtered = items.filter(it => !ql || String(it.id).includes(ql) || String(it.name).toLowerCase().includes(ql)).slice(0, 80);
+                if (!filtered.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'sf-pet-note';
+                    empty.textContent = 'لا توجد نتائج مطابقة — يمكنك إدخال الـ ID مباشرة والضغط على "استخدام الـ ID المدخل"';
+                    listEl.appendChild(empty);
+                    return;
+                }
+                filtered.forEach(it => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'sf-pet-item';
+                    const ico = this._getItemIcon(it.id);
+                    if (ico) {
+                        const img = document.createElement('img');
+                        img.src = ico;
+                        img.onerror = () => { img.style.display = 'none'; };
+                        btn.appendChild(img);
+                    }
+                    const sp = document.createElement('span');
+                    sp.className = 'sf-pet-item-txt';
+                    sp.textContent = `${it.name} (${it.extra})`;
+                    btn.appendChild(sp);
+                    btn.onclick = () => finish(it);
+                    listEl.appendChild(btn);
+                });
+            };
+            renderRows();
+            searchInp.addEventListener('input', () => renderRows(searchInp.value));
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
+            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
+            overlay.querySelector('[data-act="use-id"]').onclick = () => {
+                const n = parseInt(searchInp.value.trim(), 10);
+                if (!n || n <= 0) return finish(null);
+                finish({ id: n });
+            };
+            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
+            document.body.appendChild(overlay);
+            setTimeout(() => searchInp.focus(), 30);
+        });
+    }
+
+    getToolsList() {
+        const autoProdOn = typeof window.SF?.isAutoProductSearchEnabled === 'function'
+            ? window.SF.isAutoProductSearchEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_product_search_enabled') !== '0'; } catch (e) { return true; } })();
+        const copyInfoOn = typeof window.SF?.isAutoCopyProductInfoEnabled === 'function'
+            ? window.SF.isAutoCopyProductInfoEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0'; } catch (e) { return true; } })();
+        const helpNeighOn = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
+            ? window.SF.isAutoHelpNeighborEquipEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; } })();
+        const mailboxOn = typeof window.SF?.isAutoMailboxEnabled === 'function'
+            ? window.SF.isAutoMailboxEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; } })();
+        const airshipOffersOn = typeof window.SF?.isAirshipOffersAlertEnabled === 'function'
+            ? window.SF.isAirshipOffersAlertEnabled()
+            : (() => { try { return localStorage.getItem('sf_airship_offers_alert_enabled') !== '0'; } catch (e) { return true; } })();
+        const quickAskOn = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
+            ? window.SF.isQuickMaterialAskEnabled()
+            : (() => { try { return localStorage.getItem('sf_quick_material_ask_enabled') !== '0'; } catch (e) { return true; } })();
+        const tentSkipOn = typeof window.SF?.isTentSkipTimerEnabled === 'function'
+            ? window.SF.isTentSkipTimerEnabled()
+            : (() => { try { return localStorage.getItem('sf_tent_skip_timer_enabled') !== '0'; } catch (e) { return true; } })();
+        return [
+            { id: 'spin_bulk', icon: '⚡', label: 'تدوير (للكميات)' },
+            { id: 'donor_trees', icon: '🦖', label: 'تبديل أشجار مانحة بحفريات/ذهب' },
+            { id: 'build_storage', icon: '🍷', label: 'تركيب (بيوت-تربة-مرشات) + المستودع' },
+            { id: 'add_remove_id', icon: '🌳', label: 'حذف و إضافة (ID-أشجار-آلات-مباني-تربة)' },
+            { id: 'coupon_shop', icon: '🛒', label: 'شراء من متجر القسائم (للكميات)' },
+            { id: 'limited_gifts', icon: '🎁', label: 'هدايا الروابط (محدود)' },
+            { id: 'repeat_fert', icon: '🛩️', label: 'تكرار تسميد وسقاية' },
+            { id: 'machine_prod', icon: '🎰', label: 'تغيير منتجات الالات' },
+            { id: 'exclusive_cal', icon: '🏆', label: 'فتح التقويم الحصري' },
+            { id: 'gas_to_pts', icon: '⛽', label: 'تبديل بنقاط تشغيل (بنزين الي نقاط)' },
+            { id: 'transfer_fert', icon: '🎀', label: 'نقل سماد إلى المخزن أو الأرض' },
+            { id: 'weekly_refuel', icon: '🎁', label: 'التفويل الأسبوعي (×700)' },
+            { id: 'mailbox_auto_run', icon: '📫', label: 'إرسال واستقبال صندوق البريد الآن' },
+            { id: 'pro_auto_mailbox', icon: mailboxOn ? '🟢' : '⚪', label: 'إرسال واستقبال تلقائي للبريد (JID 24)' },
+            { id: 'help_neighbors_equip_now', icon: '🛠️', label: 'مساعدة الجيران في إكمال المعدات (تنفيذ الآن)' },
+            { id: 'pro_auto_help_neighbors', icon: helpNeighOn ? '🟢' : '⚪', label: 'مساعدة الجيران تلقائياً عند الزيارة (JID 10)' },
+            { id: 'pro_airship_offers', icon: airshipOffersOn ? '🟢' : '⚪', label: '📌 تنبيه لعروض المنطاد (JID j3)' },
+            { id: 'pro_quick_material_ask', icon: quickAskOn ? '🟢' : '⚪', label: '📭 زر طلب معدات من الجيران (JID j4)' },
+            { id: 'pro_tent_skip_timer', icon: tentSkipOn ? '🟢' : '⚪', label: '⏱️ إلغاء وقت انتظار الخيمة بدون دينار (JID 15)' },
+            { id: 'pro_auto_product_search', icon: autoProdOn ? '🟢' : '⚪', label: 'البحث الآلي عن المنتجات في المباني والمخازن' },
+            { id: 'pro_copy_product_info', icon: copyInfoOn ? '🟢' : '⚪', label: 'نسخ اسم المنتجات + بيانات المصدر ⓘ' }
+        ];
+    }
+
+    async runTool(toolId) {
+        try {
+            switch (toolId) {
+                case 'spin_bulk': return await this._toolSpinBulk();
+                case 'donor_trees': return await this._toolDonorTrees();
+                case 'build_storage': return await this._toolBuildStorage();
+                case 'add_remove_id': return await this._toolAddRemoveById();
+                case 'coupon_shop': return await this._toolCouponShop();
+                case 'limited_gifts': return await this._toolLimitedGifts();
+                case 'repeat_fert': return await this._toolRepeatFertilize();
+                case 'machine_prod': return await this._toolMachineProducts();
+                case 'exclusive_cal': return await this._toolExclusiveCalendar();
+                case 'gas_to_pts': return await this._toolGasToTimePoints();
+                case 'transfer_fert': return await this._toolTransferFertilizer();
+                case 'weekly_refuel': return await this._toolWeeklyRefuel();
+                case 'mailbox_auto_run': return await this._toolAutoMailboxNow();
+                case 'pro_auto_mailbox': {
+                    const cur = typeof window.SF?.isAutoMailboxEnabled === 'function'
+                        ? window.SF.isAutoMailboxEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoMailboxEnabled === 'function') {
+                        window.SF.setAutoMailboxEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_mailbox_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل الإرسال والاستقبال التلقائي للبريد (JID 24)' : '⚪ تم إيقاف التفريغ التلقائي للبريد (JID 24)', next ? 'success' : 'info');
+                    if (next) await this._runMailboxPass({ interactive: false });
+                    return;
+                }
+                case 'help_neighbors_equip_now': return await this._toolAutoHelpNeighborsEquip();
+                case 'pro_auto_help_neighbors': {
+                    const cur = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
+                        ? window.SF.isAutoHelpNeighborEquipEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoHelpNeighborEquipEnabled === 'function') {
+                        window.SF.setAutoHelpNeighborEquipEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_help_neighbors_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل مساعدة الجيران تلقائياً عند الزيارة (JID 10)' : '⚪ تم إيقاف مساعدة الجيران التلقائية عند الزيارة (JID 10)', next ? 'success' : 'info');
+                    return;
+                }
+                case 'pro_airship_offers': {
+                    const next = this._toggleBoolSetting('isAirshipOffersAlertEnabled', 'setAirshipOffersAlertEnabled', 'sf_airship_offers_alert_enabled');
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '📌 تم تفعيل تنبيه عروض المنطاد (JID j3)' : '⚪ تم إيقاف تنبيه عروض المنطاد (JID j3)', next ? 'success' : 'info');
+                    if (!next) this._removeAirshipOffersBar();
+                    else this._evaluateAirshipOffers('toggle');
+                    return;
+                }
+                case 'pro_quick_material_ask': {
+                    const next = this._toggleBoolSetting('isQuickMaterialAskEnabled', 'setQuickMaterialAskEnabled', 'sf_quick_material_ask_enabled');
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '📭 تم تفعيل زر طلب المعدات السريع (JID j4)' : '⚪ تم إيقاف زر طلب المعدات السريع (JID j4)', next ? 'success' : 'info');
+                    if (!next) this._removeConstructionAskBar();
+                    return;
+                }
+                case 'pro_tent_skip_timer': {
+                    const next = this._toggleBoolSetting('isTentSkipTimerEnabled', 'setTentSkipTimerEnabled', 'sf_tent_skip_timer_enabled');
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '⏱️ تم تفعيل إلغاء وقت انتظار الخيمة بدون دينار (JID 15)' : '⚪ تم إيقاف إلغاء وقت انتظار الخيمة (JID 15)', next ? 'success' : 'info');
+                    return;
+                }
+                case 'pro_auto_product_search': {
+                    const cur = typeof window.SF?.isAutoProductSearchEnabled === 'function'
+                        ? window.SF.isAutoProductSearchEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_product_search_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoProductSearchEnabled === 'function') {
+                        window.SF.setAutoProductSearchEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_product_search_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل البحث الآلي عن المنتجات (JID 37)' : '⚪ تم إيقاف البحث الآلي عن المنتجات (JID 37)', next ? 'success' : 'info');
+                    return;
+                }
+                case 'pro_copy_product_info': {
+                    const cur = typeof window.SF?.isAutoCopyProductInfoEnabled === 'function'
+                        ? window.SF.isAutoCopyProductInfoEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoCopyProductInfoEnabled === 'function') {
+                        window.SF.setAutoCopyProductInfoEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_copy_product_info_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل نسخ اسم المنتجات وبيانات المصدر ⓘ (JID 38)' : '⚪ تم إيقاف نسخ اسم المنتجات وبيانات المصدر ⓘ (JID 38)', next ? 'success' : 'info');
+                    return;
+                }
+                default: this._toast('أداة غير معروفة', 'warning');
+            }
+        } catch (err) {
+            console.error('[ProExtraToolsModule] Error in tool', toolId, err);
+            this._toast('حدث خطأ أثناء تنفيذ الأداة', 'error');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. ⚡ تدوير (للكميات)
+    // -------------------------------------------------------------------------
+    async _toolSpinBulk() {
+        const choice = await this._showListModal('⚡ تدوير (للكميات)', [
+            { add: 'txt', data: 'يستخدم للكميات ⚠️' },
+            { add: 1, ico: this._getItemIcon(225463), data: 'دور واربح' },
+            { add: 2, ico: this._getItemIcon(211365), data: 'حدث النرد' },
+            { add: 3, ico: this._getItemIcon(232302), data: 'حدث النرد (مفاتيح)' },
+            { add: 4, ico: this._getItemIcon(244401), data: 'عملات الدوب' },
+            { add: 5, ico: this._getItemIcon(237131), data: 'تدوير حدث هيدرا (استدعاءات)' },
+            { add: 6, ico: this._getItemIcon(208588), data: 'حدث التلوين' },
+            { add: 9, ico: this._getItemIcon(251131), data: 'حدث عملة بستان التخفيضات' }
+        ]);
+        if (choice == null) return;
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!gf || !uw.NetUtils) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        if (choice === 1) {
+            const tokenId = gf.miniSlot2Model?.voucherItemId || 225463;
+            const avail = this._getGiftsNum(tokenId);
+            const raw = await this._showInputModal('دور واربح', `لديك ${avail} عملة\nأضف العدد المطلوب:`, [30, 10, 5, 3, 1, avail]);
+            if (raw == null) return;
+            const count = parseInt(raw, 10);
+            if (isNaN(count) || count <= 0) return this._toast('❌ يرجى إدخال رقم صحيح!', 'warning');
+            if (!(await this._showConfirmModal('تأكيد', `متابعة تدوير ${count} مرة؟`))) return;
+            const prog = this._createProgress('دور واربح', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0;
+            while (done < count && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request(uw.HttpConst?.ACTIVITY_MINISLOT2, { action: 'spin', useGift: true, rc: 0 });
+                if (!res?.data?.spin) { this._toast('❌ انتهت العملات أو حدث خطأ!', 'warning'); break; }
+                if (res.data.load && gf.miniSlot2Model) gf.miniSlot2Model.data = res.data.load;
+                const rew = res.data.spin.rewards?.[0];
+                if (rew) {
+                    if (rew.id === 'rc') gf.loginModel?.addTreasure?.(uw.TreasureType?.RC, rew.qty);
+                    else gf.loginModel?.addGift?.(rew.id, rew.qty);
+                }
+                gf.loginModel?.useGift?.(tokenId);
+                const view = gf.miniSlot2Controller?.miniSlot2View;
+                if (view?.isShow?.()) {
+                    view.updateTokenInfo?.(); view.updateGotRcInfo?.(); view.updateGlobalInfo?.();
+                    view.updateRewardItems?.(); view.checkHasStepReward?.();
+                }
+                done++;
+                prog.update(done, count);
+                await this._sleep(250);
+            }
+            prog.close();
+            this._toast(`✅ تم تدوير ${done} مرة`, 'success');
+        } else if (choice === 2) {
+            const ldm = gf.luckyDrawModel;
+            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
+            const tokenId = ldm.tokenId || 224989;
+            const avail = this._getGiftsNum(tokenId);
+            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك نقاط النرد الكافية');
+            const raw = await this._showInputModal('حدث النرد', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
+            if (raw == null) return;
+            const count = Math.min(avail, parseInt(raw, 10) || 0);
+            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
+            const prog = this._createProgress('حدث النرد', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0;
+            while (done < count && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request('Activity/Monopoly', { action: 'play' });
+                const rew = res?.data?.reward;
+                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
+                if (res?.data && ldm.activeData) {
+                    ldm.activeData.pos = res.data.pos;
+                    ldm.activeData.score = (ldm.activeData.score || 0) + 1;
+                }
+                gf.loginModel?.useGift?.(tokenId, 1);
+                done++;
+                prog.update(done, count);
+                await this._sleep(200);
+            }
+            prog.close();
+            gf.luckyDrawController?.onOpen?.();
+        } else if (choice === 3) {
+            const ldm = gf.luckyDrawModel;
+            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
+            const tokenId = ldm.spinVoucherId || 232302;
+            const avail = this._getGiftsNum(tokenId);
+            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك مفاتيح النرد الكافية');
+            const raw = await this._showInputModal('حدث النرد (مفاتيح)', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
+            if (raw == null) return;
+            const count = Math.min(avail, parseInt(raw, 10) || 0);
+            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
+            const prog = this._createProgress('حدث النرد (مفاتيح)', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0;
+            while (done < count && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request('Activity/Turntable', { action: 'play' });
+                const rew = res?.data?.reward;
+                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
+                if (res?.data && ldm.spinServerData) {
+                    ldm.spinServerData.data = res.data.data;
+                    ldm.spinServerData.finish = res.data.finish;
+                    ldm.analysisSpinData?.();
+                }
+                gf.loginModel?.useGift?.(tokenId, 1);
+                done++;
+                prog.update(done, count);
+                await this._sleep(200);
+            }
+            prog.close();
+            this._toast(`✅ تم تجميع ${done} جولة`, 'success');
+            gf.luckyDrawController?.onOpen?.();
+        } else if (choice === 4) {
+            const dropData = this._appData?.universalDrop?.dropData;
+            const currCfg = uw.UniversalDropManager?.prototype?.currConfig;
+            if (!dropData || !currCfg) return this._showAlertModal('تنبيه', '⚠️ حدث الدوب غير متاح حالياً');
+            const voucherId = currCfg.voucher_id;
+            const avail = this._getGiftsNum(voucherId);
+            const rem = gf.rouletteEventModel;
+            const dtc = gf.deliciousToppingsController;
+            const evName = rem?.iconTips || dtc?.deliciousToppingsModel?.iconTips || 'عملات الدوب';
+            const sub = await this._showListModal(`عملات الدوب (${evName})`, [
+                { add: 1, ico: '1 ▪', data: 'تجميع عملات - عدد محدد' },
+                { add: 3, ico: '3 ▪', data: `تدوير عملات الحدث ♻️ = ${avail}` }
+            ]);
+            if (sub === 1) {
+                const raw = await this._showInputModal('تجميع عملات الدوب', 'في اليوم 100 ~ 150 عملة\nعدد العملات المطلوب:', [150, 100, 50]);
+                const qty = parseInt(raw, 10) || 0;
+                if (qty <= 0) return;
+                const prog = this._createProgress('تجميع عملات الدوب', evName, this._getItemIcon(voucherId));
+                const types = ['seeds', 'trees', 'neighbor_trees', 'neighbor_seeds'];
+                let done = 0;
+                while (done < qty && !prog.isCancelled()) {
+                    for (const t of types) {
+                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: true, type: t, action: 'getDrop' });
+                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: false, type: t, action: 'getDrop' });
+                    }
+                    if (done > 0 && done % 20 === 0) {
+                        await uw.NetUtils.request('/Activity/UniversalDrop.save_data', { isDouble: false, type: 'seeds', action: 'getDrop' });
+                    }
+                    done++;
+                    prog.update(done, qty);
+                    await this._sleep(50);
+                }
+                prog.close();
+                this._toast('✅ تم إرسال طلبات تجميع عملات الدوب', 'success');
+            } else if (sub === 3) {
+                if (!rem?.endTimeTo) return this._showAlertModal('تنبيه', '⚠️ التدوير متاح في حدث الدوب فقط');
+                const raw = await this._showInputModal('تدوير عملات الدوب', `تملك: ${avail} عملة\nأضف العدد المطلوب:`, [avail, 100, 30, 10]);
+                const qty = parseInt(raw, 10) || 0;
+                if (qty < 1 || qty > avail) return this._showAlertModal('خطأ', 'العدد غير صالح');
+                const prog = this._createProgress('تدوير عملات الدوب', evName, this._getItemIcon(voucherId));
+                let done = 0;
+                while (done < qty && !prog.isCancelled()) {
+                    const res = await uw.NetUtils.request('Activity/RouletteEvent', { action: 'play' });
+                    const d = res?.data;
+                    if (!d) break;
+                    if (d.hit) {
+                        const [k, v] = d.hit.split(':');
+                        const add = Number(v) * (d.multi || 1);
+                        const ad = rem.activeData || rem.actData;
+                        if (ad) {
+                            if (k === 'step') ad.steps = (ad.steps || 0) + add;
+                            else ad.cards = (ad.cards || 0) + add;
+                        }
+                    }
+                    const rewards = [d.cardReward, ...(d.stepReward ? d.stepReward.split(';') : [])].filter(Boolean);
+                    for (const r of rewards) {
+                        const [rid, rqty] = r.split(':');
+                        gf.loginModel?.addGift?.(Number(rid), Number(rqty));
+                    }
+                    gf.loginModel?.useGift?.(voucherId, 1);
+                    try { if (gf.rouletteEventController?.panel?.isShow?.()) gf.rouletteEventController.panel.updateView?.(); } catch (e) {}
+                    done++;
+                    prog.update(done, qty);
+                    await this._sleep(150);
+                }
+                prog.close();
+                this._toast('✅ تم تدوير عملات الدوب', 'success');
+            }
+        } else if (choice === 5) {
+            const hbm = gf.hitBirdModel;
+            const hbc = gf.hitBirdController;
+            if (!hbm?.isVisible?.()) return this._toast('⚠️ حدث هيدرا غير متاح حالياً!', 'warning');
+            const ammo = this._getGiftsNum(hbm.zhaDanId);
+            const refs = this._getGiftsNum(hbm.refreshId);
+            const raw = await this._showInputModal('تدوير حدث هيدرا', `القذائف: ${ammo} | أدوات الاستدعاء: ${refs}\nأضف عدد مرات الاستدعاء:`, [30, 20, 10, 5, 1, refs]);
+            const count = parseInt(raw, 10) || 0;
+            if (count <= 0) return;
+            await hbc?.openHitBirdView?.();
+            await this._sleep(800);
+            const view = hbc?.hitBirdView;
+            if (!view?.isShow?.()) return this._toast('⚠️ يجب فتح واجهة الحدث أولاً!', 'warning');
+            const prog = this._createProgress('حدث هيدرا', 'جاري الاستدعاء...', this._getItemIcon(hbm.zhaDanId));
+            let refDone = 0, giftsTotal = 0;
+            while (!prog.isCancelled()) {
+                const list = hbm.getBarrelList?.() || [];
+                let hitAny = false;
+                for (let pos = 0; pos < list.length; pos++) {
+                    const b = list[pos];
+                    if (b && b.items && !b.hit) {
+                        if (this._getGiftsNum(hbm.zhaDanId) <= 0) { hitAny = false; break; }
+                        hitAny = true;
+                        view.currentBallIsZhadan = true;
+                        const res = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'shoot', pos });
+                        if (res?.status) {
+                            b.hit = 1;
+                            hbm.useGift?.(hbm.zhaDanId, 1);
+                            for (const it of b.items) {
+                                const q = Number(it.qty) || 1;
+                                giftsTotal += q;
+                                hbm.addGiftBoxCount?.(it.id, q);
+                            }
+                            view.updateView?.();
+                            await this._sleep(200);
+                        } else if (res?.msg === 'not enough req') {
+                            hitAny = false; break;
+                        }
+                    }
+                }
+                if (!hitAny) {
+                    if (this._getGiftsNum(hbm.zhaDanId) <= 0 || refDone >= count) break;
+                    const useCrab = hbm.isInUseCrab ? hbm.isInUseCrab() : false;
+                    if (!useCrab && this._getGiftsNum(hbm.refreshId) <= 0) break;
+                    const r = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'refresh', useCrab });
+                    if (r?.status && r?.data?.barrel) {
+                        if (!useCrab) hbm.useGift?.(hbm.refreshId, 1);
+                        hbm.data.barrel = r.data.barrel;
+                        hbm.barrelList = r.data.barrel;
+                        view.updateView?.();
+                        refDone++;
+                        prog.update(refDone, count);
+                    } else break;
+                }
+                await this._sleep(200);
+            }
+            prog.close();
+            this._toast(`🎯 تم إكمال ${refDone} استدعاء | 🎁 كسب ${giftsTotal} هدية`, 'success');
+        } else if (choice === 6) {
+            const hem = gf.happyEliminationModel;
+            const hec = gf.happyEliminationController;
+            if (!hem || hem.endTimeTo === 0 || hem.endTimeTo <= (uw.ServerTime?.timestamp || 0)) {
+                return this._toast('⚠️ حدث التلوين غير متاح حالياً!', 'warning');
+            }
+            await hec?.openMainView?.();
+            await this._sleep(300);
+            const tokenId = hem.eventConf?.tokenId || 0;
+            const cost = hem.fruitGameCost || 1;
+            const avail = this._getGiftsNum(tokenId);
+            const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
+            const raw = await this._showInputModal('حدث التلوين', `النقاط: ${hem.score || 0}\nالحد الأقصى للتدوير: ${maxSpins}\nأضف عدد التدويرات:`, [50, 30, 10, 5, 1, maxSpins]);
+            const spins = Math.min(maxSpins, parseInt(raw, 10) || 0);
+            if (spins <= 0) return;
+            const prog = this._createProgress('حدث التلوين', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0;
+            for (let i = 0; i < spins && !prog.isCancelled(); i++) {
+                let isFree = false;
+                if (hem.free_times > 0) { isFree = true; hem.free_times -= 1; }
+                else { gf.loginModel?.useGift?.(tokenId, cost); }
+                const startRes = await uw.NetUtils.request('Activity/HappyElimination', { action: 'gameStart', luckyNum: hem.luckyNum || 1, free: isFree });
+                if (startRes?.status) {
+                    for (let offset = 1; offset <= 100; offset++) {
+                        uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
+                    }
+                }
+                const overRes = await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
+                if (overRes?.status) hem.score = (hem.score || 0) + (overRes.data?.addScore || 0);
+                done++;
+                prog.update(done, spins);
+                await this._sleep(250);
+            }
+            prog.close();
+            this._toast(`🍁 تم إنهاء ${done} تدويرات | النقاط: ${hem.score || 0}`, 'success');
+        } else if (choice === 9) {
+            const lpm = gf.luckyPlantModel;
+            const lpc = gf.luckyPlantController;
+            if (!lpm || lpm.endTimeTo === 0) return this._showAlertModal('تنبيه', '🚫 حدث بستان التخفيضات غير متاح');
+            const tokenId = lpm.tokenId || 251131;
+            const tokenQty = lpm.tokenQty || 10;
+            const maxSpins = Math.floor(this._getGiftsNum(tokenId) / tokenQty);
+            if (maxSpins <= 0) return this._showAlertModal('تنبيه', `🚫 لا تملك ما يكفي من العملات (الجولة = ${tokenQty})`);
+            const raw = await this._showInputModal('بستان التخفيضات', `المتوفر: ${maxSpins} لفة\nأضف عدد اللفات:`, [50, 30, 10, 5, maxSpins]);
+            const spins = Math.min(maxSpins, parseInt(raw, 10) || 0);
+            if (spins <= 0) return;
+            const prog = this._createProgress('بستان التخفيضات', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0, pts = 0;
+            while (done < spins && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request('Activity/LuckyPlant', { action: 'spin', multi: 0 });
+                done++;
+                prog.update(done, spins);
+                if (res && res.status !== false && res.data) {
+                    const addPts = +(res.data.add || 0);
+                    pts += addPts;
+                    lpm.tureScore = (lpm.tureScore || 0) + addPts;
+                    if (lpm.activeData) lpm.activeData.score = (lpm.activeData.score || 0) + addPts;
+                    gf.loginModel?.useGift?.(tokenId, tokenQty);
+                    const parts = String(res.data.result || '').split(',').filter(Boolean);
+                    for (const p of parts) {
+                        const sd = lpm.spinData?.[Number(p) - 1];
+                        if (sd?.reward && String(sd.reward).includes(':')) {
+                            const [rid, rq] = String(sd.reward).split(':');
+                            gf.loginModel?.addGift?.(+rid, +rq);
+                        }
+                    }
+                }
+                await this._sleep(250);
+            }
+            prog.close();
+            lpm.spinRewardData = null;
+            if (lpc?.luckyPlantView?.spinView) lpc.luckyPlantView.spinView.isPlaying = false;
+            lpc?.updateTokenNum?.(); lpc?.updateSpinScore?.(); lpc?.udpateBP?.();
+            this._toast(`🪙 تم تجميع ${pts} نقطة`, 'success');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. 🦖 تبديل أشجار مانحة بحفريات/ذهب
+    // -------------------------------------------------------------------------
+    async _toolDonorTrees() {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+        let treesRaw = [];
+        try {
+            const selfUid = uw.App?.Platform?.snsID?.() || uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid;
+            const res = await uw.NetUtils.loadAmfUrl('load_farm.save_data', {
+                id: selfUid,
+                sceneid: 4
+            });
+            treesRaw = res?.data?.channel5?.treehouse_rich || [];
+        } catch (e) {
+            return this._showAlertModal('تنبيه', '❗ لا تملك بلاد الأمل أو أنك لا تملك مستودع');
+        }
+        if (!Array.isArray(treesRaw) || !treesRaw.length) {
+            return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
+        }
+        const donorSet = treesRaw.filter(t => t?.current_phase == 1);
+        const nobleSet = treesRaw.filter(t => t?.current_phase == 2);
+
+        const mode = await this._showListModal('🦖 تبديل أشجار مانحة', [
+            { add: 'txt', data: `شجر مانح (${donorSet.length}) :: شجر نبيل (${nobleSet.length})` },
+            { add: 1, ico: this._getItemIcon(209062), data: 'تبديل بذهب 81,000' },
+            { add: 2, ico: this._getItemIcon(371736), data: 'تبديل بحفريات 1,200' }
+        ]);
+        if (!mode) return;
+
+        const list = mode === 2 ? nobleSet : donorSet;
+        if (!list.length) return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
+
+        const menu = [{ add: -1, ico: '💸', data: `بيع الكل (${list.length})` }];
+        list.forEach((t, idx) => {
+            const cfg = this._getItemData(t.item_id);
+            menu.push({ add: idx, ico: this._getItemIcon(t.item_id), data: `${idx + 1} ▪ ${cfg?.name || '#' + t.item_id}` });
+        });
+        const pick = await this._showListModal('اختر الشجرة للبيع', menu);
+        if (pick == null) return;
+
+        const targetId = pick === -1 ? 0 : list[pick]?.item_id;
+        for (const t of list) {
+            if (targetId === 0 || t.item_id === targetId) {
+                const sellId = mode === 1 ? 235919 : 200747;
+                if (mode === 1) gf.loginModel?.addTreasure?.(uw.TreasureType?.Coins, 81000);
+                else gf.loginModel?.addTreasure?.(uw.TreasureType?.AncientCoins, 1200);
+                await uw.NetUtils.enqueue('sell_storage_item.save_data', {
+                    id: sellId,
+                    qty: 1,
+                    guid: t.guid,
+                    from_treehouse: true,
+                    cur_sceneid: 4
+                });
+            }
+        }
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast('✅ تم تبديل الأشجار بنجاح', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. 🍷 تركيب (بيوت-تربة-مرشات) + المستودع
+    // -------------------------------------------------------------------------
+    async _toolBuildStorage() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const scene = ad.scene_select;
+        const { topMap, mapXY } = this._getMapLimits();
+        const startMin = scene == 2 ? -topMap : 0;
+
+        const action = await this._showListModal('🍷 تركيب (بيوت-تربة-مرشات) + المستودع', [
+            { add: 11, ico: this._getItemIcon(1422), data: 'مرشات - من الهدايا / من المتجر (5000 ذهب)' },
+            { add: 12, ico: this._getItemIcon(203976), data: 'قصب - من الهدايا (المزرعة المائية)' },
+            { add: 6, ico: this._getItemIcon(30005), data: '+ تخزين في المستودع' },
+            { add: 13, ico: this._getItemIcon(30005), data: '- استخراج من المستودع' },
+            { add: 7, ico: this._getItemIcon(1), data: 'إضافة تربة عادية' },
+            { add: 8, ico: this._getItemIcon(39999), data: 'إضافة تربة مائية' },
+            { add: 9, ico: this._getItemIcon(1), data: 'حذف كل التربة العادية' },
+            { add: 10, ico: this._getItemIcon(39999), data: 'حذف كل التربة المائية' },
+            { add: 1, ico: this._getItemIcon(93), data: 'من المتجر مباشر (بيت زجاجي عادي 25%)' },
+            { add: 2, ico: this._getItemIcon(209736), data: 'من المتجر مباشر (بيت زجاجي مائي 25%)' },
+            { add: 3, ico: this._getItemIcon(93), data: 'من المستودع (بيت زجاجي عادي 25%)' },
+            { add: 4, ico: this._getItemIcon(209736), data: 'من المستودع (بيت زجاجي مائي 25%)' },
+            { add: 5, ico: this._getItemIcon(206590), data: 'من المستودع (بيت زجاجي كبير 40%)' }
+        ]);
+        if (action == null) return;
+
+        let count = 0;
+        if (action === 1 || action === 2 || action === 3 || action === 4 || action === 5) {
+            const cfgMap = {
+                1: { msg: '⚠️ سعر البيت الزجاجي = 15,000 ذهب (عادي 25%)\nيفضل حذف التربة لتجنب الفراغات', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'add_object.save_data', store: false },
+                2: { msg: '⚠️ سعر البيت الزجاجي المائي = 50,000 ذهب (مائي 25%)', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'add_object.save_data', store: false },
+                3: { msg: '⚠️ سحب بيت زجاجي عادي (25%) من المستودع', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'use_storehouse_item.save_data', store: true },
+                4: { msg: '⚠️ سحب بيت زجاجي مائي (25%) من المستودع', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'use_storehouse_item.save_data', store: true },
+                5: { msg: '⚠️ سحب بيت زجاجي كبير (40%) من المستودع', id: 206590, sx: 26, sy: 30, s: startMin, cmd: 'use_storehouse_item.save_data', store: true }
+            }[action];
+            if (!(await this._showConfirmModal('تأكيد التركيب', cfgMap.msg))) return;
+            for (let x = cfgMap.s; x <= mapXY; x += cfgMap.sx) {
+                for (let y = cfgMap.s; y <= mapXY; y += cfgMap.sy) {
+                    const payload = cfgMap.store
+                        ? { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, plants: '[]' }
+                        : { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, is_storage: 0 };
+                    await uw.NetUtils.enqueue(cfgMap.cmd, payload);
+                    count++;
+                }
+            }
+        } else if (action === 7 || action === 8) {
+            const isWater = action === 8;
+            if (!(await this._showConfirmModal('تأكيد', isWater ? '⚠️ سعر تربة مائية 15 ذهب' : '⚠️ سعر تربة عادية 15 ذهب'))) return;
+            const s = isWater ? 0 : startMin;
+            const id = isWater ? 203527 : 1;
+            for (let x = s; x <= mapXY; x += 4) {
+                for (let y = s; y <= mapXY; y += 4) {
+                    await uw.NetUtils.enqueue('plow_soils.save_data', { soils: [{ id, x, y, daily_limit: false }] });
+                    count++;
+                }
+            }
+        } else if (action === 9 || action === 10) {
+            const id = action === 10 ? 203527 : 1;
+            if (!(await this._showConfirmModal('تأكيد الحذف', '⚠️ سيتم حذف كل التربة المحددة!'))) return;
+            for (let x = startMin; x <= mapXY; x += 4) {
+                for (let y = startMin; y <= mapXY; y += 4) {
+                    await uw.NetUtils.enqueue('remove_object.save_data', { unique_id: this._nextUid(), id, x, y, flip: 0 });
+                    count++;
+                }
+            }
+        } else if (action === 6) {
+            const picked = await this._pickMapOrStoreItem('أدخل ID للتخزين في المستودع', 'mps_stor');
+            const itemId = Number(picked?.id || 0);
+            if (!itemId) return;
+            const cfg = this._getItemData(itemId);
+            const mapObjs = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
+            if (!(await this._showConfirmModal('تأكيد التخزين', `تخزين ${cfg?.name || itemId} (${mapObjs.length} متاح) في المستودع؟`))) return;
+            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${mapObjs.length} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, mapObjs.length]);
+            const qty = parseInt(qtyRaw, 10) || 0;
+            for (const o of mapObjs) {
+                if (count >= qty) break;
+                await uw.NetUtils.enqueue(uw.HttpConst?.MOVE_TO_STOREHOUSE || 'move_to_storehouse.save_data', {
+                    id: o.id, x: o.x, y: o.y, flip: o.flip || 0, flipped: o.flipped || 0
+                });
+                count++;
+            }
+        } else if (action === 13) {
+            const picked = await this._pickMapOrStoreItem('أدخل ID للاستخراج من المستودع', 'storg');
+            const itemId = Number(picked?.id || 0);
+            if (!itemId) return;
+            const cfg = this._getItemData(itemId);
+            const sh = uw.GameGridData?.getMOInAllScene?.(30005);
+            const rawAvail = sh?.storehouse_items?.[itemId];
+            const avail = Array.isArray(rawAvail) ? rawAvail.length : Number(rawAvail || 0);
+            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${avail} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, avail]);
+            const qty = Math.min(avail, parseInt(qtyRaw, 10) || 0);
+            if (qty <= 0) return;
+
+            let minCoord = 0;
+            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg?.type)) {
+                const area = await this._showListModal('اختر المنطقة', [
+                    { add: 1, ico: '1 ▪', data: 'منطقة الآلات' },
+                    { add: 2, ico: '2 ▪', data: 'منطقة التربة' }
+                ]);
+                if (area == null) return;
+                minCoord = area === 1 ? -topMap : 0;
+            }
+            const dir = await this._showListModal('اتجاه التركيب', [
+                { add: 1, ico: '1 ▪', data: 'رأسي' },
+                { add: 2, ico: '2 ▪', data: 'أفقي' }
+            ]);
+            if (dir == null) return;
+            if (!(await this._showConfirmModal('تأكيد', `استخراج ${qty} من ${cfg?.name || itemId}؟`))) return;
+
+            const sx = Number(cfg?.size_x || 1), sy = Number(cfg?.size_y || 1);
+            const placed = [];
+            for (let a = minCoord; a <= mapXY && count < qty; a++) {
+                for (let b = minCoord; b <= mapXY && count < qty; b++) {
+                    const x = dir === 2 ? b : a;
+                    const y = dir === 2 ? a : b;
+                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
+                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
+                    await uw.NetUtils.enqueue(uw.HttpConst?.USE_STOREHOUSE_ITEM || 'use_storehouse_item.save_data', {
+                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0
+                    });
+                    placed.push({ x, y, w: sx, h: sy });
+                    count++;
+                }
+            }
+        } else if (action === 11) {
+            let g142 = this._getGiftsNum(142), g1422 = this._getGiftsNum(1422);
+            const soils = (Array.isArray(ad.map) ? ad.map : []).filter(o => {
+                const c = this._getItemData(o?.id);
+                return c && /soil/i.test(c.type || '') && !o.water_pipe;
+            });
+            const src = await this._showListModal('تركيب مرشات', [
+                { add: 'txt', data: `الهدايا: ${g142 + g1422} | تربة بدون مرشات: ${soils.length}` },
+                { add: 1, ico: '1 ▪', data: 'من صندوق الهدايا' },
+                { add: 2, ico: '2 ▪', data: `من المتجر (5000 ذهب للواحدة)` }
+            ]);
+            if (!src) return;
+            for (const s of soils) {
+                if (src === 1) {
+                    let wp = 0;
+                    if (g142 > 0) { g142--; wp = 142; }
+                    else if (g1422 > 0) { g1422--; wp = 1422; }
+                    else break;
+                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: wp, is_gift: 1 });
+                } else {
+                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 1422, is_gift: 0 });
+                }
+                count++;
+            }
+        } else if (action === 12) {
+            if (scene !== 2) return this._showAlertModal('تنبيه', '⚠️ متاح في المزرعة المائية فقط!');
+            let g203976 = this._getGiftsNum(203976);
+            const wSoils = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === 203527 && !o.water_pipe);
+            if (!(await this._showConfirmModal('تركيب قصب', `لديك: ${g203976} قصب | تربة مائية شاغرة: ${wSoils.length}`))) return;
+            for (const s of wSoils) {
+                if (g203976 <= 0) break;
+                g203976--;
+                await uw.NetUtils.enqueue('install_third_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 203976, is_gift: 1, well_sceneid: 2 });
+                count++;
+            }
+        }
+
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast(`✅ تم تنفيذ العملية (${count})`, 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. 🌳 حذف و إضافة (ID-أشجار-آلات-مباني-تربة)
+    // -------------------------------------------------------------------------
+    async _toolAddRemoveById() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const mode = await this._showListModal('🌳 حذف و إضافة بالـ ID', [
+            { add: 'txt', data: 'يستخدم بحذر (خصم ذهب أو حذف عناصر) ⚠️' },
+            { add: 1, ico: '1 ▪', data: 'أضف: ID شراء من المتجر (سريع)' },
+            { add: 2, ico: '2 ▪', data: 'حذف: ID حذف من الخريطة (سريع)' },
+            { add: 3, ico: '3 ▪', data: 'أضف: ID شراء من المتجر (بطيء)' },
+            { add: 4, ico: '4 ▪', data: 'حذف: ID حذف من الخريطة (بطيء)' }
+        ]);
+        if (!mode) return;
+
+        const isDelete = mode === 2 || mode === 4;
+        const picked = await this._pickMapOrStoreItem('أدخل المعرف (ID)', isDelete ? 'mps_map' : 'map');
+        const itemId = Number(picked?.id || 0);
+        if (!itemId) return;
+
+        const cfg = this._getItemData(itemId);
+        if (!cfg || !cfg.map_object) return this._showAlertModal('خطأ', 'خطأ: المعرف غير صالح أو لا يمكن وضعه على الخريطة ⚠️');
+
+        const qtyRaw = await this._showInputModal('الكمية', 'أدخل العدد المطلوب:', [200, 100, 50, 30, 20, 10, 5]);
+        const qty = parseInt(qtyRaw, 10) || 0;
+        if (qty <= 0) return;
+
+        const { topMap, mapXY } = this._getMapLimits();
+        const sx = Number(cfg.size_x || 1), sy = Number(cfg.size_y || 1);
+
+        if (!isDelete) {
+            let area = 1;
+            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg.type)) {
+                area = await this._showListModal(`${cfg.name} (${sx}×${sy})`, [
+                    { add: 'txt', data: `السعر للقطعة: ${cfg.price || 0} ذهب` },
+                    { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
+                    { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
+                    { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' }
+                ]);
+                if (!area) return;
+            }
+            const dir = await this._showListModal('اتجاه الإضافة', [
+                { add: 1, ico: '1 ▪', data: 'رأسي' },
+                { add: 2, ico: '2 ▪', data: 'أفقي' }
+            ]);
+            if (!dir) return;
+
+            const totalCost = (cfg.price || 0) * qty;
+            if (!(await this._showConfirmModal('تأكيد الشراء', `⚠️ سيتم خصم ${totalCost} ذهب لشراء ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
+
+            const prog = this._createProgress('شراء و إضافة', cfg.name, this._getItemIcon(itemId));
+            const minC = area <= 2 ? -topMap : 0;
+            const placed = [];
+            let done = 0;
+            const needsWid = Boolean(cfg.wid || (cfg.kind && /workshop|beehouse|circleofanimals|machinehouse|harvestableitemhouse|treehaven/i.test(cfg.kind)));
+
+            for (let a = minC; a <= mapXY && done < qty && !prog.isCancelled(); a++) {
+                for (let b = minC; b <= mapXY && done < qty && !prog.isCancelled(); b++) {
+                    const x = dir === 2 ? b : a;
+                    const y = dir === 2 ? a : b;
+                    if (area === 2 && x >= 0 && y >= 0) continue;
+                    if (area === 3 && (x < 0 || y < 0)) continue;
+                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
+                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
+
+                    const payload = {
+                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0,
+                        is_storage: 0, is_gift: 0, is_circle: 0,
+                        daily_limit: Number(ad.buyTimes || 0) >= Number(ad.buyLimit || 0) + 1,
+                        cur_sceneid: ad.scene_select || 1
+                    };
+                    if (needsWid) {
+                        payload.wid = uw.WidUtil?.ins?.getNewWid?.() || cfg.wid || Math.floor(1000 + Math.random() * 8999);
+                    }
+                    if (mode === 3) await uw.NetUtils.request('add_object.save_data', payload);
+                    else await uw.NetUtils.enqueue('add_object.save_data', payload);
+
+                    placed.push({ x, y, w: sx, h: sy });
+                    done++;
+                    gf.loginModel?.shopBuy?.(cfg, 1);
+                    prog.update(done, qty);
+                    await this._sleep(1);
+                }
+            }
+            prog.close();
+        } else {
+            const sellGain = (cfg.sell_price || cfg.sell_for || 0) * qty;
+            const area = await this._showListModal(`حذف ${cfg.name}`, [
+                { add: 'txt', data: `سعر البيع المتوقع: ${sellGain} ذهب` },
+                { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
+                { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
+                { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' },
+                { add: 4, ico: '4 ▪', data: 'خارج الحدود' }
+            ]);
+            if (!area) return;
+            if (!(await this._showConfirmModal('تأكيد الحذف', `⚠️ سيتم إضافة ${sellGain} ذهب عند حذف ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
+
+            const targets = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
+            const prog = this._createProgress('حذف و إزالة', cfg.name, this._getItemIcon(itemId));
+            let done = 0;
+            for (const o of targets) {
+                if (done >= qty || prog.isCancelled()) break;
+                const x = parseInt(o.x, 10), y = parseInt(o.y, 10);
+                if (area === 2 && x >= 0 && y >= 0) continue;
+                if (area === 3 && (x < 0 || y < 0)) continue;
+                if (area === 4 && !(x > mapXY - sx || y > mapXY - sy || x < -topMap || y < -topMap)) continue;
+                const payload = { unique_id: this._nextUid(), id: itemId, x, y, flip: 0 };
+                if (mode === 4) await uw.NetUtils.request('remove_object.save_data', payload);
+                else await uw.NetUtils.enqueue('remove_object.save_data', payload);
+                done++;
+                prog.update(done, qty);
+                await this._sleep(1);
+            }
+            prog.close();
+        }
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast('✅ تمت العملية بنجاح', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. 🛒 شراء من متجر القسائم (للكميات)
+    // -------------------------------------------------------------------------
+    async _toolCouponShop() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const picked = await this._pickMapOrStoreItem('🛒 شراء من متجر القسائم', 'new_cash');
+        const itemId = Number(picked?.id || 0);
+        if (!itemId) return;
+        const cfg = this._getItemData(itemId);
+        if (!cfg) return this._showAlertModal('خطأ', 'العنصر غير موجود!');
+
+        const p1 = Number(cfg.new_cash1 || 0), p2 = Number(cfg.new_cash2 || 0), p3 = Number(cfg.new_cash3 || 0);
+        const h1 = Number(ad.new_cash1 || 0), h2 = Number(ad.new_cash2 || 0), h3 = Number(ad.new_cash3 || 0);
+
+        const raw = await this._showInputModal('الكمية المطلوبة',
+            `تمتلك: 🟡 ${h1} | 🟣 ${h2} | 🟢 ${h3}\nالاسم: ${cfg.name}\nالسعر: 🟡 ${p1} | 🟣 ${p2} | 🟢 ${p3}`,
+            [50, 20, 10, 5, 1]
+        );
+        if (raw == null) return;
+        const qty = Number(raw);
+        if (!qty || qty <= 0) return this._showAlertModal('خطأ', '⚠️ أدخل كمية صحيحة!');
+
+        if (h1 < p1 * qty || h2 < p2 * qty || h3 < p3 * qty) {
+            return this._showAlertModal('رصيد غير كافٍ', `⚠️ لا تملك قسائم كافية:\nالمطلوب: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`);
+        }
+        if (!(await this._showConfirmModal('تأكيد الشراء', `شراء ${cfg.name} × ${qty}\nالتكلفة: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`))) return;
+
+        const prog = this._createProgress('شراء من متجر القسائم', cfg.name, this._getItemIcon(itemId));
+        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
+            await uw.NetUtils.enqueue(uw.HttpConst?.SHIP_ORDER_SHOP_BUY || 'ship_order_shop_buy.save_data', { id: itemId });
+            await gf.loginModel?.addGift?.(itemId, 1);
+            prog.update(i, qty);
+            await this._sleep(150);
+        }
+        prog.close();
+        this._showAlertModal('تم الشراء', '✅ تم الشراء وإضافة العناصر إلى صندوق الهدايا');
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. 🎁 هدايا الروابط (محدود)
+    // -------------------------------------------------------------------------
+    async _toolLimitedGifts() {
+        const gifts = [
+            { add: 1, id: 9409, name: 'شجرة الشوكولاتة', url: 'https://www.facebook.com/Darryl.adventure/posts/132174229135216' },
+            { add: 2, id: 205004, name: 'شجرة قلب القرفة', ref: 'FP_8hjuw' },
+            { add: 3, id: 20058, name: 'جمل عربي', ref: 'mena2us' },
+            { add: 4, id: 201537, name: 'مثلجات مقلية', ref: 'FP_6dav' },
+            { add: 5, id: 205930, name: 'مادة مغذية للنبات', ref: 'FP_5adv' },
+            { add: 6, id: 203891, name: 'خشب أحمر', ref: 'FP_wrtgqh' },
+            { add: 7, id: 202805, name: 'بيت قزوم', ref: 'ak3iO0' },
+            { add: 8, id: 200487, name: 'مزهرية حجرية', ref: 'FP_kieikdqf1' },
+            { add: 9, id: 202387, name: 'ملابس سباحة', ref: 'FP_wu4f' },
+            { add: 10, id: 40066, name: 'بركة سباحة', ref: 'FP_ab23f' }
+        ];
+        const menu = [{ add: 'txt', data: 'يستخدم لمرة واحدة ⚠️' }];
+        gifts.forEach(g => menu.push({ add: g.add, ico: this._getItemIcon(g.id), data: g.name }));
+        const pick = await this._showListModal('🎁 هدايا الروابط (محدود)', menu);
+        if (!pick) return;
+        const g = gifts.find(x => x.add === pick);
+        if (!g) return;
+        const targetUrl = g.url || `https://farm.centurygames.com/play?gv=us&ref=${g.ref}`;
+        if (typeof GM_openInTab === 'function') GM_openInTab(targetUrl, { active: true });
+        else window.open(targetUrl, '_blank');
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. 🛩️ تكرار تسميد وسقاية
+    // -------------------------------------------------------------------------
+    async _toolRepeatFertilize() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+        const fertHouse = ad.fertilizer_house;
+        if (!Array.isArray(fertHouse)) return this._showAlertModal('تنبيه', '⚠️ آلة السماد غير موجودة في المزرعة!');
+
+        const classify = (cfg) => ({
+            isseed: cfg.kind === 'fertilizer' || cfg.kind === 'plantfertilizer' || cfg.kind === 'reward_fertilizer',
+            istree: cfg.action === 'kettle' || cfg.kind === 'water' || cfg.kind === 'doublefertilizer',
+            iswater: Boolean(cfg.show_water_tag && cfg.water_ranch),
+            isuper: cfg.percent === 1,
+            isdubl: cfg.percent === 0
+        });
+
+        const list = [];
+        fertHouse.forEach(f => {
+            const id = Number(f?.id);
+            const cfg = this._getItemData(id);
+            if (!cfg) return;
+            const cls = classify(cfg);
+            if (!cls.isseed && !cls.istree) return;
+            const pct = cfg.percent || 'x2';
+            const label = pct === 'x2' ? `${cfg.name} (x2)` : `${cfg.name} (${Number(pct) * 100}%)`;
+            const num = Math.max(0, Number(cfg.uses || 0) - (parseInt(f.times_used, 10) || 0));
+            list.push({ id, name: label, gnum: this._getGiftsNum(id), num, percent: pct, action: cfg.action, ...cls });
+        });
+        if (!list.length) return this._showAlertModal('تنبيه', 'لا يوجد سماد في آلة المزرعة');
+
+        const menu = [{ add: 'txt', data: 'اختر السماد (الآلة / الهدايا)' }];
+        list.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${idx} ▪ ${f.name}\nالآلة: ${f.num} / الهدايا: ${f.gnum}` }));
+        const pickIdx = await this._showListModal('🛩️ تكرار تسميد وسقاية', menu);
+        if (pickIdx == null) return;
+        const mainFert = list[pickIdx];
+        if (!mainFert) return;
+
+        const src = await this._showListModal('مصدر السماد', [
+            { add: 2, ico: this._getItemIcon(203138), data: `آلة المزرعة (${mainFert.num})` },
+            { add: 1, ico: this._getItemIcon(29999), data: `صندوق الهدايا (${mainFert.gnum})` }
+        ]);
+        if (!src) return;
+        if (src === 1 && mainFert.gnum <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في صندوق الهدايا!');
+        if (src === 1 && mainFert.gnum > 9999) return this._showAlertModal('تنبيه', '⚠️ رصيد الهدايا يتجاوز 9999! شغّل أداة نقل السماد أولاً.');
+        if (src === 2 && mainFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في آلة السماد!');
+
+        let helperFert = mainFert, isSuper = mainFert.isuper;
+        let helperEntry = null;
+        if (mainFert.isdubl) {
+            const superOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && f.isuper);
+            const normOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && !f.isuper && !f.isdubl);
+            const hPick = await this._showListModal('حدد السماد المساعد (للمضاعفة)', [
+                { add: 1, ico: this._getItemIcon(superOpt?.id || 10003), data: `سماد خارق ← ${superOpt?.num || 0}` },
+                { add: 2, ico: this._getItemIcon(normOpt?.id || 10000), data: `سماد عادي ← ${normOpt?.num || 0}` }
+            ]);
+            if (!hPick) return;
+            helperFert = hPick === 1 ? superOpt : normOpt;
+            isSuper = hPick === 1;
+            if (!helperFert || helperFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد المساعد غير متوفر في آلة السماد!');
+            helperEntry = fertHouse.find(x => Number(x.id) === helperFert.id) || null;
+        }
+
+        const cellMode = mainFert.isseed
+            ? (mainFert.iswater ? 'mps_wsee' : 'mps_see')
+            : (mainFert.iswater ? 'mps_wtree' : 'mps_tre');
+        const cell = await this._pickMapOrStoreItem('حدد الخلية المستهدفة من المزرعة', cellMode);
+        if (!cell?.id) return;
+
+        const cellCfg = this._getItemData(cell.id);
+        if (!cellCfg) return this._showAlertModal('تنبيه', '⚠️ رقم العنصر غير معروف!');
+        if (cellCfg.water_ranch && !mainFert.iswater) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المزرعة المائية!');
+        if (cellCfg.type === 'trees' && !mainFert.istree) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد الأشجار!');
+        if (cellCfg.type === 'seeds' && !mainFert.isseed) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المحاصيل!');
+        if (cellCfg.type !== 'trees' && cellCfg.type !== 'seeds') {
+            return this._showAlertModal('تنبيه', '⚠️ العنصر المحدد ليس بذرة أو شجرة صالحة!');
+        }
+
+        if (cell.x == null || cell.y == null) {
+            const map = Array.isArray(ad.map) ? ad.map : [];
+            if (cellCfg.type === 'seeds') {
+                const isWaterCell = Boolean(cellCfg.water_exp || cellCfg.water_ranch);
+                const soilId = isWaterCell ? 203527 : 1;
+                const soilObj = map.find(o => Number(o?.id) === soilId)
+                    || map.find(o => {
+                        const c = this._getItemData(o?.id);
+                        return c && /soil/i.test(c.type || '') && (isWaterCell ? Boolean(c.water_ranch) : !c.water_ranch);
+                    });
+                if (!soilObj) return this._showAlertModal('تنبيه', '⚠️ لا توجد تربة فارغة متاحة في المزرعة!');
+                const soilCfg = this._getItemData(soilObj.id);
+                cell.x = Number(soilObj.x);
+                cell.y = Number(soilObj.y);
+                cell.superSoil = Boolean(soilObj.superSoil || soilCfg?.superSoil);
+            } else {
+                const treeObj = map.find(o => Number(o?.id) === Number(cell.id));
+                if (!treeObj) return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على هذه الشجرة في المزرعة!');
+                cell.x = Number(treeObj.x);
+                cell.y = Number(treeObj.y);
+                cell.superSoil = Boolean(treeObj.superSoil || cellCfg.superSoil);
+            }
+        }
+
+        const soilMult = cell.superSoil ? 5 : 1;
+        const dblMult = mainFert.isdubl ? 2 : 1;
+        const mainCost = mainFert.isdubl ? soilMult : soilMult * (isSuper ? 1 : 4);
+        const helperCost = mainFert.isdubl ? soilMult * (isSuper ? 1 : 4) : 0;
+        const initialMainNum = Number(mainFert.num);
+
+        const repRaw = await this._showInputModal('عدد التكرار',
+            `السماد: ${mainFert.name}\nالخلية: ${cellCfg.name} (X:${cell.x}, Y:${cell.y})\nحجم الخلية: ${soilMult * dblMult}`,
+            [100, 70, 50, 30, 20, 10]
+        );
+        const loops = parseInt(repRaw, 10) || 0;
+        if (loops <= 0) return;
+
+        const coins = Number(ad.coins || 0);
+        const seedTotalCost = mainFert.isseed ? (cellCfg.price || 0) * soilMult * loops : 0;
+        if (mainFert.isseed && seedTotalCost > coins) {
+            return this._showAlertModal('رصيد غير كافٍ', `⚠️ رصيدك (${coins}) غير كافٍ لتكلفة البذور (${seedTotalCost})`);
+        }
+        if (!(await this._showConfirmModal('تأكيد التشغيل', `بدء ${loops} دورة على ${cellCfg.name}؟\nالإنتاج المتوقع: ${soilMult * dblMult * loops}`))) return;
+
+        const prog = this._createProgress('تكرار تسميد وسقاية', `${mainFert.name} × ${cellCfg.name}`, this._getItemIcon(cell.id));
+        const ghInfo = { greenhouse_id: 100249, greenhouse_x: cell.x, greenhouse_y: cell.y };
+        let houseEntry = fertHouse.find(x => Number(x.id) === mainFert.id);
+        const mainCfg = this._getItemData(mainFert.id);
+        let houseAvail = houseEntry ? Number(mainCfg?.uses || 0) - (parseInt(houseEntry.times_used, 10) || 0) : 0;
+        let doneLoops = 0;
+
+        for (let i = 1; i <= loops && !prog.isCancelled(); i++) {
+            prog.update(i, loops);
+            if (src === 1 && mainFert.gnum + houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الهدايا!', 'warning'); break; }
+            if (src === 2 && houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الآلة!', 'warning'); break; }
+            if (mainFert.isdubl && helperFert.num < helperCost) { this._toast('⚠️ نفد السماد المساعد!', 'warning'); break; }
+
+            if (src === 1 && houseAvail < mainCost) {
+                const moveQty = Math.min(9999 - houseAvail, mainFert.gnum);
+                if (moveQty >= mainCost) {
+                    await gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(mainFert.id, moveQty);
+                    gf.loginModel?.useGift?.(mainFert.id, moveQty);
+                    try {
+                        uw.App?.Controller?.applyFunc?.(uw.AppConst?.GiftBox, uw.ViewConst?.UPDATE_GIFT_BOX_VIEW, gf.loginModel?.giftBoxModel);
+                        gf.fertilizerMergeController?.fertilizerMergeModel?.setDataByAddInfo?.(mainFert.id, moveQty);
+                    } catch (e) {}
+                    mainFert.gnum -= moveQty;
+                    mainFert.num += moveQty;
+                    houseAvail += moveQty;
+                    houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
+                    if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) - moveQty);
+                }
+            }
+
+            if (mainFert.isseed) {
+                const stepCost = (cellCfg.price || 0) * soilMult;
+                if (stepCost > Number(ad.coins || 0)) {
+                    this._toast('⚠️ نفدت العملات الذهبية!', 'warning');
+                    break;
+                }
+                gf.loginModel?.shopBuy?.(cellCfg, soilMult);
+                uw.NetUtils.enqueue('add_plant.save_data', {
+                    unique_id: this._nextUid(),
+                    plant_id: cell.id,
+                    soil_x: cell.x,
+                    soil_y: cell.y,
+                    isOnSuperSoil: false,
+                    qty: soilMult,
+                    ...ghInfo
+                });
+            }
+
+            const proxy = gf.loginController?.loginProxy;
+            if (mainFert.isdubl && mainFert.isseed) proxy?.fertilizerDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            if (mainFert.isseed) {
+                const reps = isSuper ? 1 : 4;
+                for (let r = 0; r < reps; r++) proxy?.fertilizer?.({ id: helperFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            }
+            if (mainFert.isdubl && mainFert.istree) proxy?.waterTreeDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            if (mainFert.istree) {
+                const reps = isSuper ? 1 : 4;
+                for (let r = 0; r < reps; r++) proxy?.waterTree?.({ id: helperFert.id, uses_left: initialMainNum }, { map_unique_id: cell.id, id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            }
+
+            houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
+            if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) + mainCost);
+            mainFert.num -= mainCost;
+            houseAvail -= mainCost;
+            if (mainFert.isdubl && helperFert) {
+                helperFert.num -= helperCost;
+                helperEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === helperFert.id) || helperEntry;
+                if (helperEntry) helperEntry.times_used = String((parseInt(helperEntry.times_used, 10) || 0) + helperCost);
+            }
+
+            const outQty = soilMult * dblMult;
+            if (!mainFert.iswater) gf.loginModel?.addStorage?.(cellCfg.product, outQty);
+            else gf.loginModel?.addStorageOrDryMachine?.(cellCfg.product, outQty, uw.dry?.TipsType?.BarnNewGoods);
+            gf.loginModel?.addTreasure?.(uw.TreasureType?.Exp, outQty);
+
+            const collectPayload = mainFert.isseed
+                ? { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, isOnSuperSoil: Boolean(cell.superSoil), automatic: false, flip: 0, ...ghInfo }
+                : { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, tree_product: cellCfg.product, automatic: false, flip: 0, startTime_log: Date.now(), ...ghInfo };
+            uw.NetUtils.enqueue('collect_product.save_data', collectPayload);
+
+            doneLoops = i;
+            await this._sleep(10);
+
+            if (houseEntry && String(houseEntry.times_used) === '9999') {
+                this._toast('⚠️ وصل السماد للحد الأقصى (9999)!', 'warning');
+                break;
+            }
+            if (mainFert.isdubl && helperEntry && String(helperEntry.times_used) === '9999') {
+                this._toast('⚠️ وصل السماد المساعد للحد الأقصى (9999)!', 'warning');
+                break;
+            }
+        }
+        const wasCancelled = prog.isCancelled();
+        prog.close();
+        await this._flushNet();
+        const totalOut = doneLoops * soilMult * dblMult;
+        if (wasCancelled) {
+            this._toast(`⏹️ تم الإيقاف — تم تنفيذ ${doneLoops}/${loops} دورة (+${totalOut} ${cellCfg.name})`, 'warning');
+        } else {
+            this._toast(`✅ انتهت عملية التسميد والسقاية (${doneLoops} دورة / +${totalOut} ${cellCfg.name})`, 'success');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. 🎰 تغيير منتجات الالات
+    // -------------------------------------------------------------------------
+    async _toolMachineProducts() {
+        const uw = this._uw;
+        const ad = this._appData;
+        if (!uw.NetUtils || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const picked = await this._pickMapOrStoreItem('🎰 حدد آلة لتغيير المنتج', 'mps_gear');
+        const machineId = Number(picked?.id || 0);
+        if (!machineId) return;
+
+        const cfg = this._getItemData(machineId);
+        const prods = Array.isArray(cfg?.product) ? cfg.product : [];
+        if (!prods.length) return this._showAlertModal('تنبيه', '⚠️ هذه الآلة لا تحتوي على منتجات!');
+
+        const menu = [{ add: 'txt', data: `اختر منتج لآلة ${cfg.name}` }];
+        prods.forEach((pid, idx) => {
+            const pCfg = this._getItemData(pid);
+            menu.push({ add: pid, ico: this._getItemIcon(pid), data: `${idx + 1} ▪ ${pCfg?.name || '#' + pid}` });
+        });
+        const prodId = await this._showListModal('اختر المنتج الجديد', menu);
+        if (prodId == null) return;
+        const prodIdx = prods.indexOf(prodId);
+        if (prodIdx === -1) return;
+
+        const machines = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === machineId);
+        const rawQty = await this._showInputModal('عدد الآلات', `الآلات المتاحة: ${machines.length}\nأدخل العدد المطلوب (أو 999 للكل):`, [999, machines.length]);
+        if (rawQty == null) return;
+        const limit = parseInt(rawQty, 10) || 0;
+
+        let changed = 0;
+        for (let i = 0; i < machines.length; i++) {
+            if (limit > 0 && i >= limit) break;
+            const m = machines[i];
+            uw.NetUtils.enqueue(uw.HttpConst?.SAVE_MATERIAL || 'save_material.save_data', {
+                id: m.id, x: m.x, y: m.y, flip: m.flipped || 0, material: prodIdx
+            });
+            changed++;
+        }
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast(`✅ تم تغيير منتج ${changed} آلة`, 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. 🏆 فتح التقويم الحصري
+    // -------------------------------------------------------------------------
+    async _toolExclusiveCalendar() {
+        const gf = this._gf;
+        const uw = this._uw;
+        try {
+            if (!gf?.webOfficialEntranceController || !uw.WebOfficialEntranceConst?.OPEN_SIGN) {
+                return this._showAlertModal('تنبيه', '⚠️ متاحة على نسخة الويب فقط 🛑');
+            }
+            await gf.webOfficialEntranceController.applyFunc(uw.WebOfficialEntranceConst.OPEN_SIGN);
+        } catch (e) {
+            this._showAlertModal('تنبيه', '⚠️ تعذر فتح التقويم الحصري حالياً');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. ⛽ تبديل بنقاط تشغيل (بنزين الي نقاط)
+    // -------------------------------------------------------------------------
+    async _toolGasToTimePoints() {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const pick = await this._showListModal('⛽ تبديل بنزين إلى نقاط تشغيل', [
+            { add: 'txt', data: 'حدد الباقة المطلوبة' },
+            { add: 1, ico: this._getItemIcon(100254), data: '⚙️ 60 نقطة تشغيل ✕ ⛽ 1 بنزين' },
+            { add: 2, ico: this._getItemIcon(203233), data: '⚙️ 330 نقطة تشغيل ✕ ⛽ 5 بنزين' },
+            { add: 3, ico: this._getItemIcon(200508), data: '⚙️ 700 نقطة تشغيل ✕ ⛽ 10 بنزين' }
+        ]);
+        if (!pick) return;
+
+        const map = {
+            1: { id: 300051, pts: 60, gas: 1 },
+            2: { id: 300052, pts: 330, gas: 5 },
+            3: { id: 300053, pts: 700, gas: 10 }
+        }[pick];
+        if (!map) return;
+
+        const raw = await this._showInputModal('العدد المطلوب', `النقاط: ${map.pts} | خصم بنزين: ${map.gas}\nأضف العدد المطلوب:`, [20, 10, 5, 3, 1]);
+        const qty = parseInt(raw, 10) || 0;
+        if (qty <= 0) return;
+
+        if (!(await this._showConfirmModal('تأكيد التبديل', `⛽ خصم ${map.gas * qty} بنزين\nمقابل ${map.pts * qty} نقطة تشغيل ⚙️\nمتابعة؟`))) return;
+
+        const cfg = this._getItemData(map.id) || { gas: map.gas, time_points: map.pts };
+        const prog = this._createProgress('تبديل بنزين إلى نقاط', `${map.pts} نقطة × ${qty}`, this._getItemIcon(100254));
+        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
+            if (gf.loginModel?.treasureIsMeet?.(uw.TreasureType?.Gasoline, cfg.gas)) {
+                gf.loginModel.costTreasure?.(uw.TreasureType?.Gasoline, cfg.gas);
+                gf.loginModel.addTreasure?.(uw.TreasureType?.TimePoints, cfg.time_points);
+                uw.NetUtils.enqueue(uw.HttpConst?.ITEM_EXCHANGE_ITEM || 'item_exchange_item.save_data', { id: map.id });
+            } else {
+                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst?.Cropinator, uw.CropinatorConst?.OPEN_GASOLINE_INSUFFICIENT);
+                this._toast('⚠️ نفد رصيد البنزين!', 'warning');
+                break;
+            }
+            prog.update(i, qty);
+            await this._sleep(350);
+        }
+        prog.close();
+        this._toast('✅ تم تبديل النقاط بنجاح', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. 🎀 نقل سماد إلى المخزن أو الأرض
+    // -------------------------------------------------------------------------
+    async _toolTransferFertilizer() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+        if (ad.scene_select === 2) return this._showAlertModal('تنبيه', '⚠️ غير متاح في المزرعة المائية!');
+
+        const fertHouse = Array.isArray(ad.fertilizer_house) ? ad.fertilizer_house : [];
+        const gifts = ad.gifts || {};
+        const ids = new Set();
+        for (const gid in gifts) {
+            const c = this._getItemData(gid);
+            if (c && c.type === 'special_events' && c.map_object === true && c.percent !== null) ids.add(Number(gid));
+        }
+        fertHouse.forEach(f => ids.add(Number(f.id)));
+
+        const ferts = [];
+        ids.forEach(id => {
+            const c = this._getItemData(id);
+            if (!c) return;
+            const gnum = this._getGiftsNum(id);
+            const entry = fertHouse.find(x => Number(x.id) === id);
+            let num = 0;
+            if (entry) {
+                let tu = parseInt(entry.times_used, 10);
+                if (isNaN(tu) || tu < 0 || tu > 9999) tu = Number(c.uses || 0);
+                num = Math.max(0, 9999 - tu);
+            }
+            ferts.push({ id, name: c.name, gnum, num, uses: Number(c.uses || 25) });
+        });
+        if (!ferts.length) return this._showAlertModal('تنبيه', '⚠️ لا يوجد سماد في الآلة أو الهدايا!');
+
+        const menu = [
+            { add: 'txt', data: 'العدد: الهدايا / آلة المزرعة' },
+            { add: 'all', ico: '📦', data: 'نقل الكل' }
+        ];
+        ferts.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${f.name}\nهدايا: ${f.gnum} | آلة: ${f.num}` }));
+        const pick = await this._showListModal('🎀 نقل سماد إلى المخزن أو الأرض', menu);
+        if (pick == null) return;
+
+        const dest = await this._showListModal('وجهة النقل', [
+            { add: 1, ico: this._getItemIcon(203138), data: 'نقل إلى آلة المزرعة' },
+            { add: 2, ico: this._getItemIcon(30000), data: 'نقل ونشر على الأرض مباشرة' }
+        ]);
+        if (!dest) return;
+
+        const targets = (pick === 'all' ? ferts.filter(f => f.gnum > 0) : [ferts[pick]]).filter(Boolean);
+        if (!targets.length || targets.every(t => t.gnum <= 0)) return this._showAlertModal('تنبيه', '⚠️ صندوق الهدايا فارغ!');
+
+        const qtyRaw = pick === 'all' ? 9999 : await this._showInputModal('الكمية', 'الكمية المراد نقلها:', [9999, 1000, 500, 100, 50]);
+        const qtyReq = parseInt(qtyRaw, 10) || 0;
+        if (qtyReq <= 0) return;
+
+        let dir = 1;
+        if (dest === 2) {
+            dir = await this._showListModal('اتجاه النشر على الأرض', [
+                { add: 1, ico: '1 ▪', data: 'أفقي ====' },
+                { add: 2, ico: '2 ▪', data: 'رأسي ||||' }
+            ]);
+            if (!dir) return;
+        }
+        if (!(await this._showConfirmModal('تأكيد', dest === 1 ? 'تأكيد نقل السماد إلى آلة المزرعة؟' : 'تأكيد نشر السماد على الأرض؟'))) return;
+
+        const { mapXY } = this._getMapLimits();
+        const prog = this._createProgress('نقل السماد', dest === 1 ? 'نقل للآلة...' : 'نشر على الأرض...', this._getItemIcon(targets[0].id));
+        let idx = 0;
+
+        for (const f of targets) {
+            if (prog.isCancelled()) break;
+            idx++;
+            prog.update(idx, targets.length, f.name);
+            const perUnit = f.uses === 9999 ? 1 : f.uses;
+
+            if (dest === 1) {
+                const availSpace = Math.max(0, 9999 - f.num);
+                const maxUnits = Math.floor(availSpace / perUnit);
+                const toMove = Math.min(qtyReq, f.gnum, maxUnits);
+                if (toMove > 0) {
+                    if (f.uses === 9999 && f.gnum > 9999) {
+                        for (let x = 0; x <= mapXY; x++) {
+                            let placed = false;
+                            for (let y = 0; y <= mapXY; y++) {
+                                if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
+                                await uw.NetUtils.request('add_object.save_data', {
+                                    unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: toMove
+                                });
+                                await uw.NetUtils.request('move_to_fertilizer_house.save_data', { id: f.id, x, y, flip: 0, flipped: 0 });
+                                gf.loginModel?.useGift?.(f.id, toMove);
+                                placed = true; break;
+                            }
+                            if (placed) break;
+                        }
+                    } else {
+                        gf.loginModel?.useGift?.(f.id, toMove);
+                        gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(f.id, toMove);
+                    }
+                    const addUses = toMove * perUnit;
+                    if (gf.fertilizerMergeController?.fertilizerMergeModel) {
+                        gf.fertilizerMergeController.fertilizerMergeModel.setDataByAddInfo?.(f.id, addUses);
+                    }
+                    await this._sleep(350);
+                }
+            } else {
+                const toPlace = Math.min(qtyReq, f.gnum);
+                let rem = toPlace;
+                for (let a = 0; a <= mapXY && rem > 0; a++) {
+                    for (let b = 0; b <= mapXY && rem > 0; b++) {
+                        const x = dir === 1 ? b : a;
+                        const y = dir === 1 ? a : b;
+                        if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
+                        const q = f.uses === 9999 ? rem : 1;
+                        await uw.NetUtils.request('add_object.save_data', {
+                            unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: q
+                        });
+                        gf.loginModel?.useGift?.(f.id, q);
+                        rem -= q;
+                    }
+                }
+            }
+        }
+        prog.close();
+        this._toast(dest === 1 ? '✅ تم نقل السماد للآلة' : '✅ تم نشر السماد على الأرض', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. 🎁 التفويل الأسبوعي (×700)
+    // -------------------------------------------------------------------------
+    /** Executes a user-triggered weekly feed gift claim batch and syncs native giftbox state. */
+    async _claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog) {
+        const mode = 2;
+        const batchSize = 50;
+        const results = [];
+
+        const buildUrl = (idx) => {
+            const time = Date.now() - 600000 + idx * 20;
+            const uid = mode === 1 ? 25 : Number('100000' + String(time).slice(-4) + idx);
+            const key = md5Hex(`${uid}_${type}${time}`);
+            return `https://farm.centurygames.com/getCoins/?s=${time}&key=${key}&uid=${uid}&type=${type}&gv=${encodeURIComponent(server)}&ref=feed`;
+        };
+
+        const sendOne = async (url) => {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 8000);
+            try {
+                const res = await fetch(url, { signal: ctrl.signal, credentials: 'include' });
+                clearTimeout(timer);
+                if (res.redirected) return -1;
+                if (res.status === 200) {
+                    const text = await res.text();
+                    if (text.includes('better') || (isWeb && text.includes('images_75'))) return 200;
+                    if (text.includes('accepted')) return 404;
+                }
+            } catch (e) {
+                clearTimeout(timer);
+            }
+            return 0;
+        };
+
+        const probeCount = Math.min(5, qty);
+        if (probeCount > 0) {
+            prog.update(0, qty, 'بحث 🔎 : تفويل أسبوعي');
+            const probe = await Promise.all(Array.from({ length: probeCount }, (_, i) => sendOne(buildUrl(i))));
+            results.push(...probe);
+            prog.update(probeCount, qty, 'بحث 🔎 : تفويل أسبوعي');
+            if (!probe.includes(200)) return results;
+        }
+
+        for (let offset = probeCount; offset < qty && !prog.isCancelled();) {
+            const step = (offset === probeCount && batchSize > probeCount) ? (batchSize - probeCount) : batchSize;
+            const end = Math.min(offset + step, qty);
+            const batch = await Promise.all(
+                Array.from({ length: end - offset }, (_, i) => sendOne(buildUrl(offset + i)))
+            );
+            results.push(...batch);
+            prog.update(end, qty, `تجميع 🧺 | ${end}`);
+            const okCnt = batch.filter(s => s === 200).length;
+            const limCnt = batch.filter(s => s === 404).length;
+            const redirCnt = batch.filter(s => s === -1).length;
+            if (okCnt === 0 && (limCnt > 0 || redirCnt >= 5)) break;
+            offset = end;
+        }
+        return results;
+    }
+
+    /** UI flow for Weekly Refuel (التفويل الأسبوعي): selects gift type, quantity, and claims via server feed endpoint. */
+    async _toolWeeklyRefuel() {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!gf || !gf.loginModel) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const isWeb = Boolean(uw.flashVars?.isWeb || uw.App?.Platform?.isWeb?.());
+        if (!isWeb) return this._showAlertModal('تنبيه', '⚠️ متاحة على نسخة الويب فقط 🛑');
+
+        const md5Hex = uw.md5?.hex;
+        if (typeof md5Hex !== 'function') return this._showAlertModal('تنبيه', '⚠️ مكتبة التشفير غير جاهزة بعد!');
+
+        const type = await this._showListModal('🎁 التفويل الأسبوعي (×700)', [
+            { add: 'txt', data: 'عدد الهدايا المتاح 700 كل أسبوع\n⚠️ تحذير: لن تستلم أي طلبات من الجيران خلال الأسبوع' },
+            { add: 'normalfertilizer', ico: this._getItemIcon(10000), data: 'سماد عادي' },
+            { add: 'normalcan', ico: this._getItemIcon(10004), data: 'دلو عادي' },
+            { add: 'freegifts', ico: this._getItemIcon(29999) || '🎁', data: 'محاصيل / أشجار' }
+        ]);
+        if (!type) return;
+
+        const qtyRaw = await this._showInputModal('🎁 التفويل الأسبوعي', 'أضف العدد المطلوب (الحد الأقصى 710):', [100, 200, 300, 400, 710], '710');
+        const qty = parseInt(qtyRaw, 10) || 0;
+        if (qty <= 0 || qty > 710) return;
+
+        const vm = uw.App?.VersionManager;
+        const server = gf.loginModel?._serverData?.gameVersion
+            || (vm?.GameVersionNoPrefix && vm.GameVersionNoPrefix !== 'test' ? vm.GameVersionNoPrefix : '')
+            || String(uw.flashVars?.GameVersion || 'farm-us').replace(/^farm-/, '')
+            || 'us';
+
+        const iconMap = { normalfertilizer: 10000, normalcan: 10004, freegifts: 29999 };
+        const prog = this._createProgress('🎁 التفويل الأسبوعي', 'جاري التحضير...', this._getItemIcon(iconMap[type]));
+        let results = [];
+        try {
+            results = await this._claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog);
+        } finally {
+            prog.close();
+        }
+
+        const successCount = results.filter(s => s === 200).length;
+        if (successCount > 0) {
+            const rewardItemMap = { normalfertilizer: 10000, normalcan: 10004 };
+            const itemId = rewardItemMap[type];
+            if (itemId) {
+                try { gf.loginModel.addGift?.(itemId, successCount); } catch (e) {}
+                try {
+                    gf.taskController?.openShowItemView?.({
+                        data: { items: [{ id: itemId, qty: successCount }], pack_name: 'التفويل الأسبوعي' },
+                        type: 'onlyShow'
+                    });
+                } catch (e) {}
+            } else {
+                await this._showAlertModal('التفويل الأسبوعي', `✅ تم استلام ${successCount} هدية (محاصيل / أشجار) بنجاح!`);
+            }
+            this._toast(`✅ تم استلام ${successCount} هدية بنجاح`, 'success');
+        } else if (results.includes(404)) {
+            await this._showAlertModal('التفويل الأسبوعي', '⚠️ لقد وصلت إلى الحد الأسبوعي من الروابط! عد الأسبوع القادم.');
+        } else {
+            this._toast('⚠️ لم يتم استلام أي هدايا (تحقق من الحد الأسبوعي)', 'warning');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 13. 🛠️ مساعدة الجيران في إكمال المعدات تلقائياً (pro_t_10 / JID 10)
+    // -------------------------------------------------------------------------
+
+    /** Computes missing giftable materials for an under-construction map object. */
+    _extractMissingGiftableMaterials(mapObj) {
+        const uw = this._uw;
+        if (!mapObj || !mapObj.under_construction) return [];
+        const cfg = this._getItemData(mapObj.id);
+        const rawMats = mapObj.currentMaterials || cfg?.materials || [];
+        if (!Array.isArray(rawMats) || !rawMats.length) return [];
+
+        const obtained = mapObj.obtained_materials || {};
+        const neighborGot = mapObj.neighbor_materials?.materials || {};
+        const missingList = [];
+
+        for (const mat of rawMats) {
+            const matId = Number(mat?.id || 0);
+            const reqQty = Number(mat?.qty || 0);
+            if (!matId || reqQty <= 0) continue;
+            const matCfg = uw.Config?.Store_GetItemData?.(matId);
+            if (!matCfg?.giftable) continue;
+            const have = Number(obtained[String(matId)] || 0) + Number(neighborGot[String(matId)] || 0);
+            const diff = reqQty - have;
+            if (diff > 0) missingList.push({ id: matId, qty: diff });
+        }
+        return missingList;
+    }
+
+    /** Sends missing giftable construction parts to a neighbor farm via HttpConst.FRIEND_SEND_MATERIAL. */
+    async _sendFriendMaterialsForFarmData(friendUid, friendName, farmData, sceneId = 0) {
+        const uw = this._uw;
+        const gf = this._gf;
+        const reqFn = uw.NetUtils?.netManager?.request
+            ? (cmd, p) => uw.NetUtils.netManager.request(cmd, p)
+            : (cmd, p) => uw.NetUtils.request(cmd, p);
+        const sendCmd = uw.HttpConst?.FRIEND_SEND_MATERIAL || 'Friend/SendMaterial';
+        const maxQuota = Number(uw.FriendsModel?.FREE_MATERIAL_QUOTA || 5);
+        const usedQuota = Number(farmData?.fertilizer?.friend?.free_material_quota_used ?? 0);
+        let quota = Math.max(maxQuota - usedQuota, 0);
+        if (quota <= 0) return { sent: 0, quotaExhausted: true };
+
+        const mapObjs = Object.values(farmData?.farm?.map || {});
+        if (!mapObjs.length) return { sent: 0, quotaExhausted: false };
+
+        const selfName = String(gf?.loginModel?.selfName || gf?.friendsController?.model?.self?.name || friendName || 'Neighbor');
+        let sent = 0;
+
+        for (const obj of mapObjs) {
+            if (quota <= 0) break;
+            const missing = this._extractMissingGiftableMaterials(obj);
+            if (!missing.length) continue;
+
+            const x = Number(obj.map_x ?? obj.grid_x ?? obj.x ?? 0);
+            const y = Number(obj.map_y ?? obj.grid_y ?? obj.y ?? 0);
+            const machineId = Number(obj.id);
+
+            for (const mat of missing) {
+                if (quota <= 0) break;
+                const count = Math.min(mat.qty, quota, 5);
+                for (let k = 0; k < count; k++) {
+                    if (quota <= 0) break;
+                    const resp = await reqFn(sendCmd, {
+                        machineId,
+                        x,
+                        y,
+                        cur_sceneid: sceneId,
+                        friend_id: String(friendUid),
+                        friendName: selfName,
+                        materialId: mat.id
+                    });
+                    const err = resp?.objects_to_update?.[0]?.error || resp?.error || (Array.isArray(resp) ? resp[0]?.error : null);
+                    if (err === 'quota used all') {
+                        return { sent, quotaExhausted: true };
+                    }
+                    if (err === 'machine moved') {
+                        break;
+                    }
+                    const matState = resp?.material || (Array.isArray(resp) ? resp[0]?.material : null);
+                    if (matState === 'no need') {
+                        break;
+                    }
+                    if (resp?.success || resp?.[0]?.success || resp?.objects_to_update?.[0]?.mid || !err) {
+                        sent++;
+                        quota--;
+                    }
+                }
+            }
+        }
+        return { sent, quotaExhausted: quota <= 0 };
+    }
+
+    /** Collects native neighbor list cleanly from GF.friendsController.model without background polling. */
+    _collectNativeNeighbors() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const fm = gf?.friendsModel || gf?.friendsController?.model;
+        if (!fm) return [];
+
+        const myUid = String(uw.App?.Platform?.snsID?.() || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid || '');
+        const sources = [
+            fm.allNeighbors,
+            fm._allUserList,
+            fm._userDict ? Object.values(fm._userDict) : null,
+            fm.backendFriendsData?.neighbors,
+            fm._backendFriendsData?.neighbors
+        ];
+        const map = new Map();
+        const favDict = fm.favorDict || {};
+
+        for (const list of sources) {
+            if (!Array.isArray(list)) continue;
+            for (const u of list) {
+                if (!u) continue;
+                const uid = String(u.uid || u.snsid || u.id || '');
+                if (!uid || uid === myUid || u.isNpc || uid === '10001' || uid === '10002' || map.has(uid)) continue;
+                map.set(uid, {
+                    uid,
+                    name: String(u.name || `جار #${uid}`),
+                    isFav: Boolean(favDict[uid])
+                });
+            }
+        }
+        return Array.from(map.values()).sort((a, b) => Number(b.isFav) - Number(a.isFav));
+    }
+
+    /** User-triggered batch flow: scans selected neighbors' farms via LOAD_FARM and sends missing giftable parts. */
+    async _toolAutoHelpNeighborsEquip() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const nm = uw.NetUtils?.netManager;
+        if (!gf || !nm?.loadUrl) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const neighbors = this._collectNativeNeighbors();
+        if (!neighbors.length) return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على جيران في القائمة!');
+
+        const limitChoice = await this._showListModal('🛠️ إكمال معدات الجيران تلقائياً', [
+            { add: 'txt', data: `تم العثور على ${neighbors.length} جار (المفضلة أولاً)\nيتم إرسال حتى 5 قطع مجانية لكل جار لديه مبانٍ تحت الإنشاء:` },
+            { add: Math.min(25, neighbors.length), ico: '⚡', data: `فحص أول ${Math.min(25, neighbors.length)} جار` },
+            { add: Math.min(100, neighbors.length), ico: '🏘️', data: `فحص أول ${Math.min(100, neighbors.length)} جار` },
+            { add: neighbors.length, ico: '🌍', data: `فحص جميع الجيران (${neighbors.length})` }
+        ]);
+        const targetCount = Number(limitChoice || 0);
+        if (targetCount <= 0) return;
+
+        const targets = neighbors.slice(0, targetCount);
+        const loadCmd = uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm';
+        const prog = this._createProgress('🛠️ مساعدة الجيران في المعدات', 'بدء الفحص...');
+        let totalSent = 0;
+        let helpedNeighbors = 0;
+
+        try {
+            for (let i = 0; i < targets.length && !prog.isCancelled(); i++) {
+                const n = targets[i];
+                prog.update(i + 1, targets.length, `${n.name} (أُرسل: ${totalSent})`);
+                this._scanningFriendUid = n.uid;
+                try {
+                    const resp = await nm.loadUrl(loadCmd, { id: n.uid, sceneid: 0, tofriendfarm: true });
+                    const data = resp?.data || resp;
+                    if (data?.farm?.map) {
+                        const r = await this._sendFriendMaterialsForFarmData(n.uid, n.name, data, 0);
+                        if (r.sent > 0) {
+                            totalSent += r.sent;
+                            helpedNeighbors++;
+                        }
+                    }
+                } catch (e) {}
+            }
+        } finally {
+            this._scanningFriendUid = null;
+            prog.close();
+        }
+
+        await this._showAlertModal(
+            '🛠️ مساعدة الجيران في المعدات',
+            totalSent > 0
+                ? `✅ تم إرسال ${totalSent} قطعة معدات بنجاح إلى ${helpedNeighbors} جار!`
+                : 'ℹ️ لم يتم العثور على مبانٍ تحت الإنشاء تحتاج قطعاً مجانية حالياً.'
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // 14. 📫 إرسال واستقبال تلقائي لصندوق البريد (pro_t_24 / JID 24)
+    // -------------------------------------------------------------------------
+
+    /** Executes one event-driven mailbox collect/send pass across InBox, Web Batch APIs, and System Email. */
+    async _runMailboxPass({ interactive = false, prog = null } = {}) {
+        if (this._mailboxBusy) return { collected: 0, sysClaimed: 0, ranAny: false };
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!gf || !gf.loginModel) return { collected: 0, sysClaimed: 0, ranAny: false };
+
+        this._mailboxBusy = true;
+        this._lastMailboxAutoTs = Date.now();
+        let beforeGifts = 0;
+        let sysClaimed = 0;
+        let ranAny = false;
+        const msgCntEl = document.getElementById('message_cnt');
+
+        try {
+            beforeGifts = Number(gf.giftBoxModel?.getGiftTotalNum?.() || 0);
+            if (msgCntEl) msgCntEl.textContent = '#';
+
+            // 1. HTML5 InBoxModel path (when client defines GF.inBoxModel)
+            if (gf.inBoxModel) {
+                ranAny = true;
+                for (let page = 0; page < 4 && !prog?.isCancelled?.(); page++) {
+                    prog?.update?.(page + 1, 6, 'جلب طلبات وهدايا صندوق البريد...');
+                    await Promise.allSettled([
+                        Promise.resolve(gf.inBoxModel.callServerSeeMoreAssists?.()),
+                        Promise.resolve(gf.inBoxModel.callServerSeeMoreWishes?.()),
+                        Promise.resolve(gf.inBoxModel.callServerSeeMoreGifts?.())
+                    ]);
+                    await this._sleep(300);
+                }
+                if (!prog?.isCancelled?.()) {
+                    prog?.update?.(5, 6, 'قبول وإرسال هدايا الجيران...');
+                    try { gf.inBoxModel.callServerAllAccept?.(); } catch (e) {}
+                    try { gf.inBoxModel.callServerSendDailyGift?.(); } catch (e) {}
+                    await this._sleep(400);
+                }
+            }
+
+            // 2. CenturyGames Web Portal Batch APIs (when hosted in web portal frame)
+            if (uw.VillageGiftsBatch) {
+                ranAny = true;
+                const webBatches = [
+                    ['قبول وإرسال هدايا القرية...', () => uw.VillageGiftsBatch?.acceptAndSendAll?.(true)],
+                    ['إرسال أمنيات الجيران...', () => uw.VillageWishesBatch?.sendAll?.(true)],
+                    ['إرسال دعوات المجتمع...', () => uw.CommunityInvitesBatch?.sendAll?.(true)],
+                    ['إرسال مساعدات القرية...', () => uw.VillageAssistsBatch?.sendAll?.(true)]
+                ];
+                for (let i = 0; i < webBatches.length && !prog?.isCancelled?.(); i++) {
+                    prog?.update?.(i + 1, webBatches.length, webBatches[i][0]);
+                    try { webBatches[i][1](); } catch (e) {}
+                    await this._sleep(interactive ? 450 : 250);
+                }
+            }
+
+            // 3. System Email letters (HttpConst.GAME_EMAIL)
+            const sysModel = gf.systemEmailController?.model || gf.systemEmailController?.systemEmailModel;
+            if (sysModel && sysModel.AppData && !prog?.isCancelled?.()) {
+                try {
+                    const hasMailArr = Array.isArray(sysModel.mailArr);
+                    const totalMailsArr = Array.isArray(sysModel.totalMails)
+                        ? sysModel.totalMails
+                        : (Array.isArray(sysModel.AppData?.gameMail) ? sysModel.AppData.gameMail : null);
+                    if (!hasMailArr && totalMailsArr && totalMailsArr.length > 0 && typeof sysModel.init === 'function') {
+                        sysModel.init();
+                    }
+                    let guard = 0;
+                    while (guard++ < 50 && Array.isArray(sysModel.mailArr)) {
+                        if (typeof sysModel.getMailCount === 'function' && sysModel.getMailCount() === 0) {
+                            const curTotal = Array.isArray(sysModel.totalMails) ? sysModel.totalMails : null;
+                            if (curTotal && curTotal.length > 0 && typeof sysModel.fetchPartMail === 'function') {
+                                sysModel.fetchPartMail();
+                            } else {
+                                break;
+                            }
+                        }
+                        if (!Array.isArray(sysModel.mailArr) || sysModel.mailArr.length === 0) break;
+                        const curMail = typeof sysModel.getCurrentData === 'function' ? sysModel.getCurrentData() : null;
+                        if (!curMail) break;
+                        ranAny = true;
+                        sysModel.callServerForClaim?.();
+                        sysClaimed++;
+                    }
+                } catch (_) { /* SystemEmailModel not ready yet */ }
+            }
+
+            const afterGifts = Number(gf.giftBoxModel?.getGiftTotalNum?.() || beforeGifts);
+            const collected = Math.max(afterGifts - beforeGifts, 0);
+            if (msgCntEl) msgCntEl.textContent = '✔';
+            if (collected > 0 || sysClaimed > 0) {
+                const parts = [];
+                if (collected > 0) parts.push(`${collected} هدية`);
+                if (sysClaimed > 0) parts.push(`${sysClaimed} رسالة نظام`);
+                this._toast(`📫 تم تفريغ صندوق البريد (${parts.join(' • ')})`, 'success', 3400);
+            } else if (interactive) {
+                this._toast(ranAny ? '📫 تم فحص وتحديث صندوق البريد بنجاح' : 'ℹ️ لا توجد واجهة بريد معلّقة حالياً', 'info');
+            }
+            return { collected, sysClaimed, ranAny };
+        } finally {
+            this._mailboxBusy = false;
+        }
+    }
+
+    /** User-triggered single pass for mailbox collect & daily gift send (pro_t_24 / JID 24). */
+    async _toolAutoMailboxNow() {
+        const gf = this._gf;
+        if (!gf || !gf.loginModel) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const prog = this._createProgress('📫 صندوق البريد', 'جاري تفريغ وإرسال الهدايا...');
+        let res = { collected: 0, sysClaimed: 0, ranAny: false };
+        try {
+            res = await this._runMailboxPass({ interactive: true, prog });
+        } finally {
+            prog.close();
+        }
+        if (res.collected > 0 || res.sysClaimed > 0) {
+            await this._showAlertModal(
+                '📫 صندوق البريد',
+                `✅ تم بنجاح:\n• الهدايا المضافة لصندوق الهدايا: ${res.collected}\n• رسائل النظام المستلمة: ${res.sysClaimed}`
+            );
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 15. 📌 تنبيه لعروض المنطاد (evej_3 / j3) & 📭 طلب معدات من الجيران (evej_4 / j4)
+    // -------------------------------------------------------------------------
+
+    _bindToggleApi(getFnName, setFnName, storageKey) {
+        const uw = this._uw;
+        window.SF = window.SF || {};
+        window.SF[getFnName] = () => {
+            try { return localStorage.getItem(storageKey) !== '0'; } catch (e) { return true; }
+        };
+        window.SF[setFnName] = (enabled) => {
+            try { localStorage.setItem(storageKey, enabled ? '1' : '0'); } catch (e) {}
+            return !!enabled;
+        };
+        try {
+            uw.SF = uw.SF || window.SF;
+            uw.SF[getFnName] = window.SF[getFnName];
+            uw.SF[setFnName] = window.SF[setFnName];
+        } catch (e) {}
+    }
+
+    _toggleBoolSetting(getFnName, setFnName, storageKey) {
+        const cur = typeof window.SF?.[getFnName] === 'function'
+            ? window.SF[getFnName]()
+            : (() => { try { return localStorage.getItem(storageKey) !== '0'; } catch (e) { return true; } })();
+        const next = !cur;
+        if (typeof window.SF?.[setFnName] === 'function') window.SF[setFnName](next);
+        else { try { localStorage.setItem(storageKey, next ? '1' : '0'); } catch (e) {} }
+        return next;
+    }
+
+    _exposeEvej3And4Api() {
+        this._bindToggleApi('isAirshipOffersAlertEnabled', 'setAirshipOffersAlertEnabled', 'sf_airship_offers_alert_enabled');
+        this._bindToggleApi('isQuickMaterialAskEnabled', 'setQuickMaterialAskEnabled', 'sf_quick_material_ask_enabled');
+    }
+
+    _ensureQuickBarStyles() {
+        if (document.getElementById('sf-evej-quick-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-evej-quick-styles';
+        style.textContent = `
+            .sf-evej-bar {
+                position: fixed; left: 50%; transform: translateX(-50%);
+                z-index: 2147483646; display: flex; flex-wrap: wrap; align-items: center;
+                justify-content: center; gap: 6px; max-width: min(92vw, 680px);
+                padding: 7px 11px; border-radius: 12px; direction: rtl;
+                background: #0f172a; border: 1px solid #38bdf8;
+                color: #f8fafc; font-family: Segoe UI, Tahoma, sans-serif; font-size: 12px;
+            }
+            #sf-airship-offers-bar { top: 48px; border-color: #f59e0b; }
+            #sf-construction-ask-bar { bottom: 68px; border-color: #22c55e; }
+            .sf-evej-head {
+                display: inline-flex; align-items: center; gap: 6px;
+                font-weight: 700; color: #fde047; padding-inline: 4px;
+            }
+            .sf-evej-btn {
+                display: inline-flex; align-items: center; gap: 5px;
+                background: #1e293b; color: #f8fafc; border: 1px solid #475569;
+                border-radius: 8px; padding: 4px 9px; font-size: 12px; font-weight: 700;
+                cursor: pointer; font-family: inherit;
+            }
+            .sf-evej-btn:hover { background: #334155; border-color: #38bdf8; }
+            .sf-evej-btn-primary { background: #15803d; border-color: #4ade80; }
+            .sf-evej-btn-primary:hover { background: #16a34a; }
+            .sf-evej-btn img { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; }
+            .sf-evej-close {
+                background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444;
+                border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700;
+                cursor: pointer; font-family: inherit;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    /** Subscribes evej_3 directly to SkyAdventure dealMsg packets & SkyAdventureView lifecycle (zero polling). */
+    _bindAirshipOffersHook() {
+        const uw = this._uw;
+        const bus = window.SF?.bus || uw.SF?.bus;
+        if (bus && typeof bus.on === 'function' && !bus.__sfEvej3Bound) {
+            bus.__sfEvej3Bound = true;
+            bus.on('dealmsg', (snap) => {
+                try {
+                    if (!snap || !snap.type) return;
+                    const t = String(snap.type);
+                    let isSkyPacket = t.startsWith('SkyAdventure/');
+                    if (!isSkyPacket && t === 'HTTP_SUCCESS' && Array.isArray(snap.param)) {
+                        const [cmd, data, reqParams] = snap.param;
+                        const cmdStr = String(cmd || '');
+                        if (cmdStr.startsWith('SkyAdventure/')) {
+                            isSkyPacket = true;
+                        } else if (cmdStr === 'execute_batch.save_data') {
+                            const q = reqParams?.queue;
+                            const objs = data?.objects_to_update;
+                            isSkyPacket = (Array.isArray(q) && q.some(x => String(x?.method || '').startsWith('SkyAdventure/')))
+                                || (Array.isArray(objs) && objs.some(o => String(o?.needResponse?.channel || '').startsWith('SkyAdventure/')));
+                        }
+                    }
+                    if (isSkyPacket) {
+                        queueMicrotask(() => this._evaluateAirshipOffers('dealmsg'));
+                    }
+                } catch (e) {}
+            });
+        }
+
+        const self = this;
+        const hookSkyView = () => {
+            try {
+                const cls = uw.SkyAdventureView || uw.egret?.getDefinitionByName?.('SkyAdventureView');
+                if (!cls?.prototype) return false;
+                if (!cls.prototype.__sfEvej3Hooked) {
+                    cls.prototype.__sfEvej3Hooked = true;
+                    const origOpen = cls.prototype.open;
+                    if (typeof origOpen === 'function') {
+                        cls.prototype.open = function() {
+                            const res = origOpen.apply(this, arguments);
+                            queueMicrotask(() => self._evaluateAirshipOffers('view'));
+                            return res;
+                        };
+                    }
+                    const origClose = cls.prototype.close;
+                    if (typeof origClose === 'function') {
+                        cls.prototype.close = function() {
+                            self._removeAirshipOffersBar();
+                            return origClose.apply(this, arguments);
+                        };
+                    }
+                }
+                return true;
+            } catch (e) { return false; }
+        };
+        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookSkyView, () => {});
+        else hookSkyView();
+    }
+
+    _getAirshipConstructionOffers() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const saData = gf?.skyAdventureModel?.data;
+        if (!saData || !Array.isArray(saData.shop)) return { token: 0, offers: [], saData: null };
+
+        const token = Number(saData.token || 0);
+        const shopCfgMap = uw.Config?.SkyAdventure?.shop || {};
+        const offers = [];
+
+        for (let i = 0; i < saData.shop.length; i++) {
+            const entry = saData.shop[i];
+            const id = Number(entry?.id || 0);
+            const stock = Number(entry?.stock ?? 0);
+            if (!id || stock < 1) continue;
+            const itemCfg = this._getItemData(id);
+            const shopCfg = shopCfgMap[id];
+            if (!itemCfg || itemCfg.type !== 'materials' || itemCfg.action !== 'construction') continue;
+            if (!shopCfg || shopCfg.token == null) continue;
+            const cost = Number(shopCfg.token);
+            if (token >= cost) {
+                offers.push({
+                    id,
+                    idx: i,
+                    name: String(itemCfg.name || `#${id}`),
+                    tokenCost: cost,
+                    stock,
+                    icon: this._getItemIcon(id)
+                });
+            }
+        }
+        return { token, offers, saData };
+    }
+
+    _removeAirshipOffersBar() {
+        const el = document.getElementById('sf-airship-offers-bar');
+        if (el) el.remove();
+    }
+
+    _evaluateAirshipOffers(source = 'dealmsg') {
+        const on = typeof window.SF?.isAirshipOffersAlertEnabled === 'function'
+            ? window.SF.isAirshipOffersAlertEnabled()
+            : true;
+        if (!on) {
+            this._removeAirshipOffersBar();
+            return;
+        }
+        const { token, offers, saData } = this._getAirshipConstructionOffers();
+        if (!saData || !offers.length) {
+            this._removeAirshipOffersBar();
+            return;
+        }
+        const viewOpen = Boolean(this._gf?.skyAdventureController?.skyAdventureView?.isShow?.());
+        const sig = `${saData.stage || 0}|${saData.level || 0}|${token}|${offers.map(o => `${o.id}:${o.stock}`).join(',')}`;
+        if (source === 'dealmsg' && !viewOpen && this._lastAirshipOfferSig === sig) return;
+        this._lastAirshipOfferSig = sig;
+        this._renderAirshipOffersBar(offers, token);
+    }
+
+    _renderAirshipOffersBar(offers, token) {
+        if (!document.body) return;
+        this._ensureQuickBarStyles();
+        let bar = document.getElementById('sf-airship-offers-bar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'sf-airship-offers-bar';
+            bar.className = 'sf-evej-bar';
+            document.body.appendChild(bar);
+        }
+
+        const frag = document.createDocumentFragment();
+        const head = document.createElement('span');
+        head.className = 'sf-evej-head';
+        head.textContent = `📌 عروض المنطاد (${offers.length}) • 🪙 ${token}`;
+        frag.appendChild(head);
+
+        const maxShow = Math.min(offers.length, 20);
+        for (let i = 0; i < maxShow; i++) {
+            const offer = offers[i];
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sf-evej-btn';
+            btn.title = `${offer.name} (${offer.tokenCost} نقطة | المتاح: ${offer.stock})`;
+            if (offer.icon) {
+                const img = document.createElement('img');
+                img.src = offer.icon;
+                img.onerror = () => { img.style.display = 'none'; };
+                btn.appendChild(img);
+            }
+            const lbl = document.createElement('span');
+            lbl.textContent = `${offer.name} (${offer.tokenCost} نقطة)`;
+            btn.appendChild(lbl);
+            btn.onclick = () => this._buyAirshipOffer(offer);
+            frag.appendChild(btn);
+        }
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'sf-evej-close';
+        closeBtn.textContent = '✖';
+        closeBtn.onclick = () => this._removeAirshipOffersBar();
+        frag.appendChild(closeBtn);
+
+        bar.replaceChildren(frag);
+    }
+
+    async _buyAirshipOffer(offer) {
+        const uw = this._uw;
+        const gf = this._gf;
+        const saData = gf?.skyAdventureModel?.data;
+        if (!saData || !uw.NetUtils) return;
+
+        const shopEntry = saData.shop?.[offer.idx];
+        if (!shopEntry || Number(shopEntry.stock ?? 0) < 1) {
+            this._toast(`⚠️ العرض (${offer.name}) تم شراؤه بالفعل`, 'warning');
+            this._evaluateAirshipOffers('buy');
+            return;
+        }
+        const curToken = Number(saData.token || 0);
+        if (curToken < offer.tokenCost) {
+            this._toast('⚠️ رصيد نقاط المنطاد غير كافٍ!', 'warning');
+            return;
+        }
+
+        const ok = await this._showConfirmModal(
+            '📌 شراء عرض المنطاد',
+            `لديك: ${curToken} نقطة جوية\nشراء: ${offer.name}\nالتكلفة: ${offer.tokenCost} نقطة\n\nهل تريد تأكيد الشراء؟`
+        );
+        if (!ok) return;
+
+        const cmd = uw.HttpConst?.SKY_ADVENTURE_SHOP_BUY || 'SkyAdventure/ShopBuy.save_data';
+        const res = await uw.NetUtils.request(cmd, { id: offer.id, action: 'Null' });
+        if (res === false || res?.error) {
+            this._toast('❌ تعذر إتمام شراء عرض المنطاد', 'error');
+            return;
+        }
+
+        saData.token = Math.max(0, Number(saData.token || 0) - offer.tokenCost);
+        shopEntry.stock = Math.max(0, Number(shopEntry.stock || 0) - 1);
+        try { gf.loginModel?.addGift?.(offer.id, 1); } catch (e) {}
+        try {
+            const saView = gf.skyAdventureController?.skyAdventureView;
+            if (saView?.isShow?.()) saView.updateAttView?.();
+        } catch (e) {}
+
+        this._toast(`✅ تم شراء ${offer.name} وإضافته لصندوق الهدايا`, 'success');
+        this._evaluateAirshipOffers('buy');
+    }
+
+    /** Hooks ConstructionView directly for zero-polling quick neighbor material requests (evej_4 / j4). */
+    _bindConstructionAskHook() {
+        const uw = this._uw;
+        const self = this;
+        const hookConstruction = () => {
+            try {
+                const cls = uw.ConstructionView || uw.egret?.getDefinitionByName?.('ConstructionView');
+                if (!cls?.prototype) return false;
+                if (!cls.prototype.__sfEvej4Hooked) {
+                    cls.prototype.__sfEvej4Hooked = true;
+                    const origGetMats = cls.prototype.getCurMaterials;
+                    if (typeof origGetMats === 'function') {
+                        cls.prototype.getCurMaterials = function() {
+                            const res = origGetMats.apply(this, arguments);
+                            try {
+                                const on = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
+                                    ? window.SF.isQuickMaterialAskEnabled()
+                                    : true;
+                                if (on && this?.targetMo && !this.onlyAskData) {
+                                    const viewRef = this;
+                                    queueMicrotask(() => self._onConstructionMaterialsOpen(viewRef));
+                                } else {
+                                    self._removeConstructionAskBar();
+                                }
+                            } catch (e) {}
+                            return res;
+                        };
+                    }
+                    const origOnClose = cls.prototype.onClose;
+                    if (typeof origOnClose === 'function') {
+                        cls.prototype.onClose = function() {
+                            self._removeConstructionAskBar();
+                            return origOnClose.apply(this, arguments);
+                        };
+                    }
+                }
+                return true;
+            } catch (e) { return false; }
+        };
+        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookConstruction, () => {});
+        else hookConstruction();
+    }
+
+    _extractConstructionMissingGiftables(targetMo, isUpgrade = false) {
+        const uw = this._uw;
+        if (!targetMo) return [];
+        const serverData = targetMo.data?.server_data || targetMo.serverData || {};
+        const cfg = targetMo.configData || this._getItemData(targetMo.id);
+        let rawMats = [];
+        if (isUpgrade && typeof targetMo.can_upgrade === 'function' && targetMo.can_upgrade()) {
+            rawMats = cfg?.upgrade_levels?.[Number(targetMo.upgrade_level || 0) + 1] || [];
+        } else {
+            rawMats = serverData.currentMaterials || cfg?.materials || [];
+        }
+        if (!Array.isArray(rawMats) || !rawMats.length) return [];
+
+        const obtained = targetMo.obtained_materials || serverData.obtained_materials || {};
+        const neighborGot = targetMo.neighbor_materials?.materials || serverData.neighbor_materials?.materials || {};
+        const missing = [];
+
+        for (const mat of rawMats) {
+            const id = Number(mat?.id || 0);
+            const qty = Number(mat?.qty || 0);
+            if (!id || qty <= 0) continue;
+            const mCfg = uw.Config?.Store_GetItemData?.(id);
+            if (!mCfg?.giftable) continue;
+            const have = Number(obtained[String(id)] || 0) + Number(neighborGot[String(id)] || 0);
+            const need = qty - have;
+            if (need > 0) {
+                missing.push({
+                    id,
+                    name: String(mCfg.name || `#${id}`),
+                    qty: need,
+                    icon: this._getItemIcon(id)
+                });
+            }
+        }
+        return missing;
+    }
+
+    _removeConstructionAskBar() {
+        const el = document.getElementById('sf-construction-ask-bar');
+        if (el) el.remove();
+    }
+
+    _onConstructionMaterialsOpen(view) {
+        const on = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
+            ? window.SF.isQuickMaterialAskEnabled()
+            : true;
+        if (!on || !view?.targetMo || view.onlyAskData) {
+            this._removeConstructionAskBar();
+            return;
+        }
+        const missing = this._extractConstructionMissingGiftables(view.targetMo, Boolean(view.isUpgrade));
+        if (!missing.length) {
+            this._removeConstructionAskBar();
+            return;
+        }
+        if (!document.body) return;
+        this._ensureQuickBarStyles();
+
+        let bar = document.getElementById('sf-construction-ask-bar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'sf-construction-ask-bar';
+            bar.className = 'sf-evej-bar';
+            document.body.appendChild(bar);
+        }
+
+        const totalQty = missing.reduce((acc, m) => acc + m.qty, 0);
+        const moName = String(view.targetMo.configData?.name || view.targetMo.name || 'المبنى');
+        const frag = document.createDocumentFragment();
+
+        const askBtn = document.createElement('button');
+        askBtn.type = 'button';
+        askBtn.className = 'sf-evej-btn sf-evej-btn-primary';
+        const iconUrl = this._getItemIcon(view.targetMo.id);
+        if (iconUrl) {
+            const img = document.createElement('img');
+            img.src = iconUrl;
+            img.onerror = () => { img.style.display = 'none'; };
+            askBtn.appendChild(img);
+        }
+        const txt = document.createElement('span');
+        txt.textContent = `📭 طلب معدات من الجيران: ${moName} (${missing.length} نوع / ${totalQty} قطعة)`;
+        askBtn.appendChild(txt);
+        askBtn.onclick = () => this._sendQuickMaterialAsk(view.targetMo, missing);
+        frag.appendChild(askBtn);
+
+        if (this._uw.App?.VersionManager?.is_facebook && typeof this._gf?.friendsController?.openAskDialog === 'function') {
+            const fbBtn = document.createElement('button');
+            fbBtn.type = 'button';
+            fbBtn.className = 'sf-evej-btn';
+            fbBtn.textContent = `📣 إرسال لائحة الأصدقاء (${missing[0].name})`;
+            fbBtn.onclick = () => {
+                try { this._gf.friendsController.openAskDialog({ giftid: missing[0].id }); } catch (e) {}
+            };
+            frag.appendChild(fbBtn);
+        }
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'sf-evej-close';
+        closeBtn.textContent = '✖';
+        closeBtn.onclick = () => this._removeConstructionAskBar();
+        frag.appendChild(closeBtn);
+
+        bar.replaceChildren(frag);
+    }
+
+    async _sendQuickMaterialAsk(targetMo, missing) {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!uw.NetUtils || !gf?.loginModel) {
+            this._toast('⚠️ اللعبة غير جاهزة بعد!', 'warning');
+            return;
+        }
+        if (!Array.isArray(missing) || !missing.length) {
+            this._toast('ℹ️ لا توجد معدات قابلة للطلب ناقصة', 'info');
+            return;
+        }
+
+        // Wish list accepts up to 3 giftable IDs via HttpConst.SET_WISH (set_gift_wish.save_data)
+        const selected = missing.slice(0, 3);
+        const wishIds = selected.map(m => Number(m.id));
+        const cmd = uw.HttpConst?.SET_WISH || 'set_gift_wish.save_data';
+
+        uw.NetUtils.enqueue(cmd, { gifts: wishIds.join(',') });
+        const ok = await this._flushNet();
+        try {
+            if (gf.loginModel.AppData) gf.loginModel.AppData.gift_wish_data = wishIds.slice();
+            if (gf.wishGiftController) gf.wishGiftController.chooseItems = wishIds.slice();
+        } catch (e) {}
+
+        const names = selected.map(m => `${m.name} (×${m.qty})`).join(' • ');
+        if (ok) {
+            this._toast(`✅ تم إرسال طلب المعدات للجيران: ${names}`, 'success', 3800);
+        } else {
+            this._toast(`⚠️ تعذر تأكيد إرسال الطلب عبر الشبكة (${names})`, 'warning', 3800);
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // PRO_T_15 (JID 15): Tent / AnimalRegCenter Zero-RC Timer Skip
+    // ═══════════════════════════════════════════════════════════════
+
+    /** Expose tent timer skip settings on window.SF. */
+    _exposeTentSkipTimerApi() {
+        const SF = window.SF = window.SF || {};
+        SF.isTentSkipTimerEnabled = () => {
+            try { return localStorage.getItem('sf_tent_skip_timer_enabled') !== '0'; } catch (e) { return true; }
+        };
+        SF.setTentSkipTimerEnabled = (on) => {
+            try { localStorage.setItem('sf_tent_skip_timer_enabled', on ? '1' : '0'); } catch (e) {}
+        };
+    }
+
+    /** Hook AnimalRegCenterController & /AnimalRegisterCenter/Collect to skip wait time with 0 RC. */
+    _bindTentSkipTimerHook() {
+        const self = this;
+        const applyHook = () => {
+            const Ctor = window.AnimalRegCenterController;
+            const proto = Ctor && Ctor.prototype;
+            if (!proto || proto.__sfTentSkipHooked) return;
+            const origCollect = proto.collectLocation;
+            const origSpeed = proto.trySpeedCollectionLocation;
+            if (typeof origCollect !== 'function' || typeof origSpeed !== 'function') return;
+
+            proto.__sfTentSkipHooked = true;
+
+            proto.collectLocation = async function (location, rc = 0) {
+                if (window.SF?.isTentSkipTimerEnabled && !window.SF.isTentSkipTimerEnabled()) {
+                    return origCollect.call(this, location, rc);
+                }
+                const model = this.model;
+                const locKey = 'loc_' + location;
+                const prevMake = model?.data?.makeList?.[locKey] ? { ...model.data.makeList[locKey] } : null;
+                const key = model.collectLocation(location);
+                const req = { location, rc: rc ? -Math.abs(rc) : 0 };
+                let resp = null;
+                try {
+                    resp = await window.NetUtils.request('/AnimalRegisterCenter/Collect', req);
+                } catch (err) {
+                    if (prevMake && model?.data?.makeList) model.data.makeList[locKey] = prevMake;
+                    self._toast('⚠️ تعذر الاتصال بالخيمة، حاول بعد قليل', 'warning', 3200);
+                    return;
+                }
+                if (resp && resp.status !== 0) {
+                    model.updateFinishedRank(key, resp.rank);
+                    await new Promise((resolve) => this.openRewardPanel({ key, rank: resp.rank, onClose: resolve }));
+                    self._toast('🎁 تم إنهاء وقت الخيمة بدون دينار بنجاح', 'success', 3200);
+                } else {
+                    if (prevMake && model?.data?.makeList) model.data.makeList[locKey] = prevMake;
+                    self._toast('⚠️ غير متاح الآن، حاول بعد قليل', 'warning', 3200);
+                }
+            };
+
+            proto.trySpeedCollectionLocation = async function (location) {
+                if (window.SF?.isTentSkipTimerEnabled && !window.SF.isTentSkipTimerEnabled()) {
+                    return origSpeed.call(this, location);
+                }
+                const model = this.model;
+                const info = model?.getLocationInfoByIndex?.(location);
+                if (!info || !info.key) return;
+                const cfg = model?.config?.data?.[info.key];
+                const collectIn = cfg ? Number(cfg.collectIn || 0) : 0;
+                const timeLeft = typeof window.ServerTime?.getTimeLeft === 'function'
+                    ? window.ServerTime.getTimeLeft(info.time + collectIn)
+                    : 0;
+                if (timeLeft < 0) return;
+
+                const confirmed = await new Promise((resolve) => {
+                    if (typeof window.ConfirmView?.Show === 'function') {
+                        window.ConfirmView.Show('جمع الآن بدون خصم 🟢', () => resolve(true), this, () => resolve(false));
+                    } else {
+                        resolve(true);
+                    }
+                });
+                if (!confirmed) return;
+
+                const loginModel = window.GF?.loginModel;
+                if (!loginModel || loginModel.isMeetUseRC(-1)) {
+                    try { loginModel?.costTreasure?.(window.TreasureType?.RC, 0); } catch (e) {}
+                    await this.collectLocation(location, 1);
+                }
+            };
+        };
+
+        if (window.SF?.whenReady) {
+            window.SF.whenReady(() => !!window.AnimalRegCenterController?.prototype?.collectLocation, applyHook);
+        } else {
+            applyHook();
+        }
+        if (window.SF?.bus?.on && !this._tentBusBound) {
+            this._tentBusBound = true;
+            window.SF.bus.on('dealmsg:http', (msg) => {
+                if (msg?.cmd === '/AnimalRegisterCenter/LoadData' || msg?.cmd === '/AnimalRegisterCenter/Collect') {
+                    applyHook();
+                }
+            });
+        }
+    }
+};
+
+SF.proExtraTools = new SF.ProExtraToolsModule();
+SF.modules.register(SF.proExtraTools);
+
+
 // --- File: src/features/QuestRequestsBreakdownModule.js ---
 // --- File: features/QuestRequestsBreakdownModule.js ---
 window.SF = window.SF || {};
@@ -45996,10 +47515,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             ['GrandSpinStorageView', 'open'],
             ['WinBigRCView', 'open'],
             ['WinBigRCView', 'updateView'],
-            ['LuckyWheelView', 'open'],
-            ['LuckyWheelView', 'updateView'],
-            ['LuckyWheelOrderView', 'open'],
-            ['LuckyWheelOrderView', 'updateView'],
             ['Anniversary10SpinView', 'open'],
             ['Anniversary10SpinView', 'updataList'],
             ['RouletteEventView', 'open'],
@@ -46584,8 +48099,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             || clsName === 'GrandSpinShopView'
             || clsName === 'GrandSpinStorageView'
             || clsName === 'WinBigRCView'
-            || clsName === 'LuckyWheelView'
-            || clsName === 'LuckyWheelOrderView'
             || clsName === 'Anniversary10SpinView'
             || clsName === 'RouletteEventView'
             || clsName === 'LuckGridView';
@@ -46615,7 +48128,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             'SoilFairyTPCreateView', 'SoilFairyTPFriendView', 'SoilFairyTPInvitedView',
             'SoilFairyTPLeaveView', 'SoilFairyTPRewardView', 'SoilFairyTPBuyTokenView',
             'DecorateMascotHelpView', 'DecorateMascotPackageView',
-            'DecorateAreaHelpView', 'DecorateAreaPackageView', 'BunnyHelpView'
+            'DecorateAreaHelpView', 'DecorateAreaPackageView', 'BunnyHelpView',
+            'LuckyWheelView', 'LuckyWheelOrderView', 'LuckyWheelOrderRewardView',
+            'LuckyWheelHelpView', 'LuckyWheelRankView', 'LuckyWheelPackageView',
+            'LuckyWheelEndlessSaleView', 'LuckyWheelEndlessSaleHelpView', 'LuckyWheelRankPackageView'
         ]);
         if (excluded.has(clsName)) return true;
         try {
@@ -46991,36 +48507,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         } catch (e) {}
     }
 
-    _parseWheelOrderStages(orders, wheelNum, trackIndex, chainLabel, statusFn, stagesOut) {
-        if (!Array.isArray(orders) || orders.length === 0) return 0;
-        const wheelSize = orders.length;
-        let added = 0;
-        orders.forEach((ord, idx) => {
-            if (!ord || !ord.item) return;
-            const ordNum = idx + 1;
-            const items = [];
-            String(ord.item).split(',').forEach((chunk) => {
-                const part = chunk.trim();
-                if (!part) return;
-                const [iid, qty] = part.split(':');
-                const built = this._buildDirectItemEntry(Number(iid), Number(qty) || 1, 0, `${chainLabel} • طلب #${ordNum}`);
-                if (built) items.push(built);
-            });
-            if (items.length) {
-                stagesOut.push({
-                    stageId: `lw_r${wheelNum}_ord_${ordNum}`,
-                    label: `طلب العجلة ${ordNum}/${wheelSize}`,
-                    chainLabel,
-                    trackIndex,
-                    status: statusFn(ord, idx, ordNum),
-                    items
-                });
-                added++;
-            }
-        });
-        return added;
-    }
-
     _extractSpinWinContext(view, clsName) {
         const uw = this._uw();
         const gf = this._gf();
@@ -47131,86 +48617,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
             subtitle = `جولة ${curRound} • ${grandPrizes.length} مكافأة`;
         }
-        // 3. LuckyWheel ("LuckyWheel_title")
-        else if (clsName === 'LuckyWheelView' || clsName === 'LuckyWheelOrderView') {
-            const lw = gf.luckyWheelModel;
-            if (!lw) return null;
-            title = this._lang('LuckyWheel_title', 'عجلة الحظ (Lucky Wheel)');
-            const msList = lw.milestoneData || [];
-            for (let i = 0; i < msList.length; i++) {
-                const isLast = i === msList.length - 1;
-                if (msList[i]?.reward) {
-                    this._pushGrandPrizeItems(grandPrizes, msList[i].reward, isLast ? `🏆 الجائزة الكبرى (${msList[i].count} نقطة)` : `🎁 معلم (${msList[i].count} نقطة)`, isLast);
-                }
-            }
-            for (const rwd of (lw.rankRewardData || [])) {
-                for (const it of (rwd.item || [])) {
-                    this._pushGrandPrizeItems(grandPrizes, `${it.id}:${it.qty}`, `🏅 ترتيب حتى #${rwd.id}`, rwd.id <= 3);
-                }
-            }
-            for (const es of (lw.endlessSaleData || [])) {
-                if (es?.reward) this._pushGrandPrizeItems(grandPrizes, es.reward, `✨ مكافأة مستمرة #${es.id}`, false);
-            }
-
-            const activeData = lw.activeData || {};
-            const orders = Array.isArray(activeData.order) ? activeData.order : [];
-            const wheelSize = orders.length || 8;
-            const counter = Number(activeData.counter || 0);
-            const curWheelNum = Math.floor(counter / wheelSize) + 1;
-            const curOrderId = Number(lw.currOrderId || (counter % wheelSize) + 1);
-            const isClearingToNew = Boolean(lw.isHasNewOrder && Array.isArray(lw.newOrderData) && lw.newOrderData.length > 0);
-            const remInWheel = isClearingToNew ? 0 : Math.max(0, wheelSize - (counter % wheelSize));
-
-            // Current wheel's 8 orders
-            this._parseWheelOrderStages(
-                orders,
-                curWheelNum,
-                1,
-                `العجلة الحالية (جولة ${curWheelNum})`,
-                (_ord, _idx, ordNum) => (isClearingToNew || ordNum < curOrderId ? 'completed' : (ordNum === curOrderId ? 'current' : 'upcoming')),
-                stages
-            );
-
-            // Check buffered / server-supplied next wheel rounds (newOrderData after order #8 or any future round arrays)
-            let upcomingRoundsCount = 0;
-            if (Array.isArray(lw.newOrderData) && lw.newOrderData.length > 0) {
-                upcomingRoundsCount++;
-                this._parseWheelOrderStages(
-                    lw.newOrderData,
-                    curWheelNum + 1,
-                    2,
-                    `العجلة القادمة (جولة ${curWheelNum + 1})`,
-                    () => 'upcoming',
-                    stages
-                );
-            }
-            const extraRounds = [];
-            const candidateNext = activeData.next_order || activeData.nextOrder || activeData.next_orders || activeData.upcoming_orders || activeData.rounds;
-            if (Array.isArray(candidateNext) && candidateNext.length > 0) {
-                if (Array.isArray(candidateNext[0])) {
-                    for (let ri = 0; ri < candidateNext.length && extraRounds.length < 5; ri++) {
-                        if (Array.isArray(candidateNext[ri])) extraRounds.push(candidateNext[ri]);
-                    }
-                } else if (candidateNext[0]?.item) {
-                    extraRounds.push(candidateNext);
-                }
-            }
-            for (const rOrders of extraRounds) {
-                upcomingRoundsCount++;
-                const rNum = curWheelNum + upcomingRoundsCount;
-                this._parseWheelOrderStages(
-                    rOrders,
-                    rNum,
-                    upcomingRoundsCount + 1,
-                    upcomingRoundsCount === 1 ? `العجلة القادمة (جولة ${rNum})` : `العجلة التالية (جولة ${rNum})`,
-                    () => 'upcoming',
-                    stages
-                );
-            }
-
-            subtitle = `جولة ${curWheelNum} • متبقي ${remInWheel}/${wheelSize} في العجلة الحالية${upcomingRoundsCount > 0 ? ` • +${upcomingRoundsCount} عجلة قادمة جاهزة` : ''} • ${grandPrizes.length} مكافأة`;
-        }
-        // 4. Anniversary10Spin ("luckyspin202107_panel_title")
+        // 3. Anniversary10Spin ("luckyspin202107_panel_title")
         else if (clsName === 'Anniversary10SpinView') {
             const ls = gf.anniversary10SpinModel;
             if (!ls?.list) return null;
@@ -49189,17 +50596,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (!badge || !lbl) return;
 
         if (this._isSpinWinView(clsName)) {
-            if (clsName === 'LuckyWheelView' || clsName === 'LuckyWheelOrderView') {
-                const lw = this._gf()?.luckyWheelModel;
-                const len = lw?.activeData?.order?.length || 8;
-                const rem = lw?.activeData?.order
-                    ? (lw.isHasNewOrder ? (Array.isArray(lw.newOrderData) ? lw.newOrderData.length : 0) : Math.max(0, len - (Number(lw.activeData.counter || 0) % len)))
-                    : 0;
-                lbl.textContent = '📋 طلبات عجلة الحظ';
-                badge.className = 'sf-qctx-badge ok';
-                badge.textContent = rem > 0 ? `${rem} طلب` : 'عرض الطلبات';
-                return;
-            }
             lbl.textContent = '🎡 مكافآت أدور وأربح';
             badge.className = 'sf-qctx-badge ok';
             badge.textContent = 'عرض الجوائز';
@@ -49299,7 +50695,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             badge.textContent = `${ctx.grandPrizes?.length || 0} جائزة`;
             return;
         }
-        if (lbl) lbl.textContent = ctx?.isSpinWin ? '📋 طلبات عجلة الحظ' : '📋 الطلبات القادمة';
+        if (lbl) lbl.textContent = ctx?.isSpinWin ? '📋 طلبات العجلة' : '📋 الطلبات القادمة';
         let activeCount = 0;
         for (const st of (ctx?.stages || [])) {
             if (st.status === 'completed') continue;
@@ -52875,6 +54271,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
 SF.modules.register(new SF.QuestRequestsBreakdownModule());
 
+
 // --- File: src/features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
@@ -53031,6 +54428,7 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
 
 
 
@@ -54582,6 +55980,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
 // --- File: src/features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
@@ -54688,6 +56087,7 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
+
 
 
 
@@ -54892,6 +56292,7 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
 
 
 
@@ -55217,6 +56618,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
+
 
 // --- File: src/features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
@@ -55616,6 +57018,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: src/99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -55846,7 +57249,6 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
-
 
 
 
