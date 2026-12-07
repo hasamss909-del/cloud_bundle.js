@@ -9,6 +9,8 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
+
+
 // --- File: src/core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -164,6 +166,10 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
+
+
+
+
 // --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -195,6 +201,10 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
+
+
+
 
 // --- File: src/core/ModuleManager.js ---
 // --- File: core/ModuleManager.js ---
@@ -235,6 +245,10 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
+
+
+
 
 // --- File: src/core/StorageManager.js ---
 // --- File: core/StorageManager.js ---
@@ -308,6 +322,10 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
+
+
+
 
 // --- File: src/network/NetworkInterceptor.js ---
 // --- File: network/NetworkInterceptor.js ---
@@ -630,6 +648,10 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
+
+
+
+
 // --- File: src/network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -668,6 +690,10 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
+
+
+
 
 // --- File: src/ui/Styles.js ---
 // --- File: ui/Styles.js ---
@@ -1289,6 +1315,10 @@ SF.Styles = `
     }
 `;
 
+
+
+
+
 // --- File: src/ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
@@ -1481,6 +1511,8 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
+
 
 // --- File: src/ui/UIManager.js ---
 // --- File: ui/UIManager.js ---
@@ -2140,6 +2172,11 @@ SF.UIManager = class UIManager {
     }
 };
 
+
+
+
+
+
 // --- File: src/config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2184,6 +2221,8 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
+
 
 // --- File: src/features/AlbumTrackerModule.js ---
 // --- File: features/AlbumTrackerModule.js ---
@@ -5353,6 +5392,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
+
+
+
+
+
 // --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6037,6 +6081,8 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
+
 
 // --- File: src/features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -8490,6 +8536,9 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
+
+
+
 // --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -8936,6 +8985,10 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
+
+
+
 // --- File: src/features/BattlePassModule.js ---
 // --- File: features/BattlePassModule.js ---
 window.SF = window.SF || {};
@@ -9208,6 +9261,8 @@ SF.BattlePassModule = class BattlePassModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.BattlePassModule());
 }
+
+
 
 // --- File: src/features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
@@ -9637,6 +9692,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
+
+
 // --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -9758,6 +9815,10 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
+
+
+
 
 // --- File: src/features/DhikrNotificationsModule.js ---
 // --- File: features/DhikrNotificationsModule.js ---
@@ -18694,6 +18755,7 @@ SF.modules.register(new SF.GroupedHousesModule());
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
+
 // --- File: src/features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
@@ -19746,6 +19808,8 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
+
 
 // --- File: src/features/LevelUpToolsModule.js ---
 // --- File: features/LevelUpToolsModule.js ---
@@ -22547,6 +22611,8 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
+
+
 // --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -22595,6 +22661,7 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
 
 // --- File: src/features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -23275,6 +23342,10 @@ SF.modules.register(new SF.MachineBuilderModule());
     } catch(e) {}
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
+
+
+
+
 
 // --- File: src/features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -25333,6 +25404,8 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 })();
 
+
+
 // --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -25740,6 +25813,8 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
+
 
 // --- File: src/features/NpcOrdersAutoModule.js ---
 // --- File: features/NpcOrdersAutoModule.js ---
@@ -38829,13 +38904,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const mat = mats[m];
                 if (!mat || !mat.id) continue;
                 const perUnitMat = Math.max(1, Number(mat.qty) || 1);
+                const totalMatNeed = rem * perUnitMat;
                 const matBarn = getVirtBarn(mat.id);
-                if (matBarn >= perUnitMat) {
-                    const takeMat = Math.min(matBarn, rem * perUnitMat);
+                let remMat = totalMatNeed;
+                if (matBarn > 0) {
+                    const takeMat = Math.min(matBarn, totalMatNeed);
                     virtBarn.set(mat.id, matBarn - takeMat);
-                    continue;
+                    remMat -= takeMat;
                 }
-                lockNode(mat.id, rem * perUnitMat, nextVisited, rootId, rootName, true);
+                if (remMat > 0) {
+                    lockNode(mat.id, remMat, nextVisited, rootId, rootName, false);
+                }
             }
         };
 
@@ -39105,7 +39184,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const uw = this._uw();
         const gf = uw.GF || {};
         const lm = gf.loginModel;
-        const reqs = this._parseOrderRequirements(requirements);
+        const rawReqs = this._parseOrderRequirements(requirements);
+        const allowReprep = opts?.reprepEnabled !== false;
+        const reqs = allowReprep ? rawReqs : rawReqs.filter(r => r && !r.isReprep);
         const isInstant = Boolean(opts?.instant);
         if (reqs.length === 0) {
             return { ok: false, readyToDeliver: false, pendingInProd: false, scheduled: [], craftedNow: [], planted: [], fedHouses: [], collected: 0, missing: [] };
@@ -39442,6 +39523,43 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         }
 
+        // Strict Machine-Aware Priority Guard: ensure no deferred re-prep task remains queued on any basic-locked machine
+        if (plan.basicLocks && plan.basicLocks.size > 0) {
+            let lockQueuePruned = false;
+            for (const item of this.items) {
+                if (!item || !item.key) continue;
+                const sched = this.schedules[item.key];
+                if (!sched || !sched.running || !Array.isArray(sched.queue) || sched.queue.length === 0) continue;
+                const lockHit = plan.basicLocks.get(`machineCfg:${Number(item.id || 0)}`) || plan.basicLocks.get(`machineKey:${item.key}`);
+                if (!lockHit || lockHit.length === 0) continue;
+                for (let qi = sched.queue.length - 1; qi >= 1; qi--) {
+                    if (sched.queue[qi]?.isReprep) {
+                        sched.queue.splice(qi, 1);
+                        lockQueuePruned = true;
+                    }
+                }
+                if (sched.queue[0]?.isReprep) {
+                    const mo = this._getExactMO(item.key);
+                    const isBusy = Boolean(mo && (mo.is_working || (typeof mo.hasEnoughRawMaterials === 'function' && mo.hasEnoughRawMaterials())));
+                    if (!isBusy) {
+                        this._completeSchedule(item.key, item, sched);
+                        lockQueuePruned = true;
+                    } else {
+                        const cap = Number(sched.done || 0) + 1;
+                        if (sched.target === 0 || sched.target > cap) {
+                            sched.target = cap;
+                            sched.queue[0].target = cap;
+                            lockQueuePruned = true;
+                        }
+                    }
+                }
+            }
+            if (lockQueuePruned) {
+                this._save();
+                this._syncAllBadges();
+            }
+        }
+
         let instantDispatched = false;
         if (isInstant && this._dispatchQueue?.length > 0 && !this._batchInFlight) {
             this._batchFlushScheduled = false;
@@ -39746,6 +39864,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     head.priority = Math.max(Number(head.priority || 0), prioLevel);
                 }
                 if (Number(head.target) === 0 || (Number(head.target) - Number(head.done || 0)) >= qty) {
+                    existing.error = null;
+                    existing.missingItemId = null;
                     this._save();
                     this._updateRowDom(chosen.key);
                     if (isInstant && !this._isPendingServerOp(chosen.key)) {
@@ -43447,6 +43567,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
             #sf-quest-drawer .sf-qd-prep-state.is-ready {
                 color: #6ee7b7 !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-state.is-paused {
+                color: #fca5a5 !important;
             }
             #sf-quest-drawer .sf-qd-reprep-toggle-btn {
                 flex: 0 0 auto !important;
@@ -48650,7 +48773,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     const m = mats[mi];
                     if (!m || !m.id) continue;
                     const perUnit = Math.max(1, Number(m.qty) || 1);
-                    if (this._getItemStock(m.id, null, null) >= perUnit) continue;
+                    const totalMatNeed = Math.max(1, Number(st.qty) || 1) * perUnit;
+                    if (this._getItemStock(m.id, null, null) >= totalMatNeed) continue;
                     const hitMat = checkId(m.id);
                     if (hitMat) return hitMat;
                 }
@@ -49283,10 +49407,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (this._currentView) this._autoPrepViewRef = this._currentView;
             if (this._currentCtx) this._autoPrepCtx = this._currentCtx;
         } else {
-            if (this._autoReprepActive && (!this._reprepSelectedIds || this._reprepSelectedIds.size === 0)) {
+            this._reprepSelectedIds.delete(idNum);
+            if (this._autoReprepActive && this._reprepSelectedIds.size === 0) {
                 this._reprepExcludedIds.add(idNum);
             }
-            this._reprepSelectedIds.delete(idNum);
             try { smartPrep?.cancelReprep?.(idNum); } catch (e) {}
         }
         this._saveReprepSelectedIds();
@@ -49547,7 +49671,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     const snap = liveMaps.inProdMap.get(id);
                     const q = liveMaps.queuedMap.get(id);
                     const inP = (snap ? (Number(snap.ready || 0) + Number(snap.working || 0)) : 0);
-                    const qNum = q ? (q.infinite ? 999999 : Number(q.qty || 0)) : 0;
+                    const qNum = (q && !q.missingMatId && !q.error) ? (q.infinite ? 999999 : Number(q.qty || 0)) : 0;
                     virtInProd.set(id, Math.max(inP, qNum));
                 }
                 return virtInProd.get(id);
@@ -49741,7 +49865,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const missSig = Array.isArray(this._lastMissingMatIds) && this._lastMissingMatIds.length > 0
                 ? this._lastMissingMatIds.map(id => `${id}:${this._getItemStock(id, null, null)}`).join(',')
                 : '';
-            const stateSig = `${this._autoPrepActive ? 1 : 0}|${rePrepEnabled ? 1 : 0}|${selSig}|${uw.GF?.loginModel?.sceneId || 0}|${ctx?.viewClass || ''}|${ctx?.title || ''}|${this._barnRev || 0}|${stageSig}|${totSig}|${missSig}`;
+            const schedSig = (prodMod && prodMod.schedules)
+                ? Object.keys(prodMod.schedules).filter(k => prodMod.schedules[k]?.running).sort().map(k => {
+                    const s = prodMod.schedules[k];
+                    return `${k}:${s.productIndex}:${s.done}/${s.target}:q${s.queue?.length || 0}:e${s.error ? 1 : 0}`;
+                }).join(',')
+                : '';
+            const curSceneId = Number(uw.GF?.loginModel?.AppData?.scene_select ?? 0);
+            const stateSig = `${this._autoPrepActive ? 1 : 0}|${rePrepEnabled ? 1 : 0}|${selSig}|${curSceneId}|${ctx?.viewClass || ''}|${ctx?.title || ''}|${this._barnRev || 0}|${stageSig}|${totSig}|${missSig}|${schedSig}`;
             if (!isInstant && this._lastAutoPrepStateSig === stateSig) {
                 return;
             }
@@ -49864,6 +49995,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
 
             if (allProducibleSatisfiedInBarn && skippedUnowned.length === 0) {
+                if (rePrepEnabled) {
+                    for (let oi = 0; oi < orderedTotals.length; oi++) {
+                        const ot = orderedTotals[oi];
+                        if (ot?.isReprep && liveMaps.queuedMap.get(ot.id)) {
+                            try { smartPrep?.cancelReprep?.(ot.id); } catch (e) {}
+                        }
+                    }
+                }
                 if (fullMode) {
                     if (incompleteManualCount > 0) {
                         this._autoPrepStatusText = `⚠️ القابل للتحضير متوفر (${orderedTotals.length})، ولكن توجد ${incompleteManualCount} طلبات أخرى غير مكتملة بالحظيرة.`;
@@ -49883,14 +50022,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
             let prepRes = null;
             let prepError = null;
-            const hasBlockedOrReady = orderedTotals.some(t =>
+            const hasBlockedOrReady = Boolean(this._lastHadDeferredReprep) || orderedTotals.some(t =>
                 Number(liveMaps.inProdMap.get(t.id)?.ready || 0) > 0 ||
-                Number(liveMaps.queuedMap.get(t.id)?.missingMatId || 0) > 0
+                Number(liveMaps.queuedMap.get(t.id)?.missingMatId || 0) > 0 ||
+                Boolean(liveMaps.queuedMap.get(t.id)?.error)
             );
             if ((prepRequirements.length > 0 && (netShortageList.length > 0 || isInstant)) || hasBlockedOrReady) {
                 try {
                     const activeBasicIds = fullMode ? new Set(basicAggMap.keys()) : null;
-                    prepRes = smartPrep.prepareOrder(prepRequirements, { instant: isInstant, basicConstraints, activeBasicIds });
+                    prepRes = smartPrep.prepareOrder(prepRequirements, { instant: isInstant, basicConstraints, activeBasicIds, reprepEnabled: rePrepEnabled });
+                    this._lastHadDeferredReprep = Boolean(prepRes?.deferredReprep?.length);
                     this._lastMissingMatIds = Array.isArray(prepRes?.missing)
                         ? prepRes.missing.map(m => Number(m?.id || 0)).filter(n => n > 0)
                         : [];
@@ -50151,12 +50292,15 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         return null;
     }
 
-    _collectActiveInProgressList(activeStages, liveMaps, diagCache) {
-        if (!Array.isArray(activeStages) || activeStages.length === 0) return [];
+    _collectActiveInProgressList(activeStages, liveMaps, diagCache, allStages = null) {
+        const hasSelReprep = Boolean(this._autoReprepActive && this._reprepSelectedIds && this._reprepSelectedIds.size > 0);
+        if ((!Array.isArray(activeStages) || activeStages.length === 0) && !hasSelReprep) return [];
 
+        const uw = this._uw();
         const aggById = new Map();
-        for (let si = 0; si < activeStages.length; si++) {
-            const st = activeStages[si];
+        const stageArr = Array.isArray(activeStages) ? activeStages : [];
+        for (let si = 0; si < stageArr.length; si++) {
+            const st = stageArr[si];
             const cLbl = String(st?.chainLabel || '').trim();
             const sLbl = String(st?.label || '').trim();
             const fullStageLabel = (cLbl && sLbl && !sLbl.includes(cLbl))
@@ -50195,6 +50339,47 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
         }
 
+        if (hasSelReprep) {
+            const compMeta = new Map();
+            const fullList = Array.isArray(allStages) ? allStages : stageArr;
+            for (let si = 0; si < fullList.length; si++) {
+                const st = fullList[si];
+                const cLbl = String(st?.chainLabel || '').trim();
+                const sLbl = String(st?.label || '').trim();
+                const fullStageLabel = (cLbl && sLbl && !sLbl.includes(cLbl))
+                    ? `${cLbl} - ${sLbl}`
+                    : (sLbl || cLbl || 'مرحلة سابقة');
+                const items = st?.items || [];
+                for (let ii = 0; ii < items.length; ii++) {
+                    const it = items[ii];
+                    if (!it || !it.itemId || !this._reprepSelectedIds.has(Number(it.itemId))) continue;
+                    const rq = Math.max(1, Number(it.required) || 1);
+                    const prev = compMeta.get(it.itemId);
+                    if (!prev || rq > prev.reqQty) {
+                        compMeta.set(it.itemId, { reqQty: rq, item: it, stageLabel: fullStageLabel });
+                    }
+                }
+            }
+            for (const selId of this._reprepSelectedIds) {
+                const idNum = Number(selId) || 0;
+                if (idNum <= 0 || aggById.has(idNum)) continue;
+                const cMeta = compMeta.get(idNum);
+                const cfg = cMeta?.item?.itemData || uw.Config?.Store_GetItemData?.(idNum) || null;
+                const name = cMeta?.item?.name || this._getItemName(idNum, cfg?.name || `#${idNum}`);
+                const reqQty = cMeta?.reqQty || 1;
+                const sampleItem = cMeta?.item || { itemId: idNum, name, required: reqQty, itemData: cfg };
+                aggById.set(idNum, {
+                    item: sampleItem,
+                    stageStatus: 'completed',
+                    totalNeed: 0,
+                    origReqQty: reqQty,
+                    isReprep: true,
+                    stageLabels: [cMeta?.stageLabel || 'محدد مسبقاً']
+                });
+            }
+        }
+
+        const showPrepType = Boolean(this._autoReprepActive);
         const activeList = [];
         for (const rec of aggById.values()) {
             const it = rec.item;
@@ -50205,10 +50390,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (barnQty >= effectiveTarget) continue;
 
             const isPurePreReprep = isReprep && barnQty >= rec.totalNeed;
-            const prepTypeKind = isPurePreReprep ? 'reprep' : (isReprep ? 'reprep' : 'basic');
-            const prepTypeText = isPurePreReprep
-                ? '🔄 إعادة تحضير احتياطي'
-                : (isReprep ? '⚡ تحضير أساسي للمهمة + 🔄 احتياطي' : '⚡ تحضير أساسي للمهمة');
+            const prepTypeKind = isPurePreReprep ? 'reprep' : 'basic';
+            const prepTypeText = isPurePreReprep ? '🔄 إعادة تحضير احتياطي' : '⚡ تحضير أساسي للمهمة';
 
             const stageLabel = rec.stageLabels.length > 1
                 ? `${rec.stageLabels[0]} (+${rec.stageLabels.length - 1})`
@@ -50240,7 +50423,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     stateDetail = `⚙️ يصنع العنصر النهائي الآن (${working} قيد التصنيع${ready > 0 ? ` • ${ready} جاهز` : ''})`;
                 } else if (machineLive) {
                     stateKind = 'queued';
-                    stateDetail = `🔄 الآلة تصنع طلباً قديماً (${machineLive.actualName}) — جاري التبديل إلى ${it.name}`;
+                    stateDetail = `🔄 الآلة تصنع طلباً آخر (${machineLive.actualName}) — جاري التبديل إلى ${it.name}`;
                 } else {
                     const activeSub = this._findActiveSubForItem(it.itemId, remToComplete, liveMaps, diagCache);
                     if (activeSub) {
@@ -50268,6 +50451,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     sourceLabel: srcLabel,
                     stateKind,
                     stateDetail,
+                    showPrepType,
                     prepTypeKind,
                     prepTypeText,
                     prepNum: String(inProdTotal),
@@ -50305,6 +50489,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         sourceLabel: finalSrc && subSrc && finalSrc !== subSrc ? `${finalSrc} ← ${subSrc}` : (subSrc || finalSrc),
                         stateKind: 'sub',
                         stateDetail: `🧪 يصنع مكوناً وسيطاً: ${subName || ('#' + subMatId)} (×${subQty || '1'})`,
+                        showPrepType,
                         prepTypeKind,
                         prepTypeText,
                         prepNum: `${subQty || '1'} (مكون)`,
@@ -50366,7 +50551,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     else basicAgg.set(it.itemId, { id: it.itemId, qty: stageNeed, name: it.name, sampleItem: it });
                 }
 
-                if (!this._isItemReprepTarget(it.itemId, st.status)) continue;
+                const isSelected = Boolean(this._reprepSelectedIds && this._reprepSelectedIds.has(Number(it.itemId)));
+                const isTarget = this._autoReprepActive ? this._isItemReprepTarget(it.itemId, st.status) : isSelected;
+                if (!isTarget) continue;
                 const prev = reprepMap.get(it.itemId);
                 if (prev) {
                     prev.basicNeed += stageNeed;
@@ -50454,7 +50641,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
 
             let busyOtherName = '';
-            if (!inProdTotal && !isQueuedOk && prodKeysMeta?.producer?.kind === 'scheduler' && prodKeysMeta.producer.item?.key && prodMod) {
+            if (working === 0 && ready === 0 && prodKeysMeta?.producer?.kind === 'scheduler' && prodKeysMeta.producer.item?.key && prodMod) {
                 const mKey = prodKeysMeta.producer.item.key;
                 const sched = prodMod.schedules?.[mKey];
                 if (sched && sched.running) {
@@ -50475,7 +50662,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             let stateKind = 'wait';
             let stateDetail = '';
 
-            if (barnQty >= effectiveTarget) {
+            if (!this._autoReprepActive) {
+                stateKind = 'paused';
+                stateDetail = '⏸️ متوقف - الزر الرئيسي مطفي';
+            } else if (barnQty >= effectiveTarget) {
                 stateKind = 'ready';
                 stateDetail = '✅ اكتمل التحضير الاحتياطي في الحظيرة';
             } else {
@@ -50484,7 +50674,19 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     const bNames = otherBlockers.slice(0, 2).map(b => b.name).join('، ');
                     stateKind = 'wait';
                     stateDetail = `⏳ في الانتظار - الآلة مشغولة بطلب أساسي: ${bNames}`;
-                } else if (working > 0 || ready > 0 || isQueuedOk) {
+                } else if (working > 0 || ready > 0) {
+                    if (rec.basicNeed > 0 && barnQty < rec.basicNeed) {
+                        stateKind = 'wait';
+                        stateDetail = `⏳ جاري إكمال الطلب الأساسي أولاً (${barnQty}/${rec.basicNeed}) قبل الاحتياطي`;
+                    } else {
+                        const prog = this._computePrepProgressMeta(snap, barnQty, effectiveTarget, isQueuedOk);
+                        stateKind = 'working';
+                        stateDetail = `⚡ جاري إعادة التحضير الآن${prog?.text ? ` (${prog.text})` : ''}`;
+                    }
+                } else if (busyOtherName) {
+                    stateKind = 'wait';
+                    stateDetail = `⏳ في الانتظار - الآلة مشغولة بطلب: ${busyOtherName}`;
+                } else if (isQueuedOk) {
                     if (rec.basicNeed > 0 && barnQty < rec.basicNeed) {
                         stateKind = 'wait';
                         stateDetail = `⏳ جاري إكمال الطلب الأساسي أولاً (${barnQty}/${rec.basicNeed}) قبل الاحتياطي`;
@@ -50499,9 +50701,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     if (activeSub) {
                         stateKind = 'working';
                         stateDetail = `🧪 جاري تحضير مكون وسيط: ${activeSub.matName} (×${activeSub.countTxt})`;
-                    } else if (busyOtherName) {
-                        stateKind = 'wait';
-                        stateDetail = `⏳ في الانتظار - الآلة مشغولة بطلب: ${busyOtherName}`;
                     } else if (qInfo?.missingMatId > 0) {
                         stateKind = 'missing';
                         stateDetail = `⚠️ متوقف - ينقص: ${this._getItemName(qInfo.missingMatId)}`;
@@ -50548,8 +50747,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             });
         }
 
-        // Order: actively working -> waiting -> missing -> completed
-        const rank = { working: 0, wait: 1, missing: 2, ready: 3 };
+        // Order: actively working -> waiting -> missing -> paused -> completed
+        const rank = { working: 0, wait: 1, missing: 2, paused: 3, ready: 4 };
         out.sort((a, b) => (rank[a.stateKind] ?? 9) - (rank[b.stateKind] ?? 9));
         return out;
     }
@@ -50734,9 +50933,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
             const typeEl = chip.querySelector('.sf-qd-prep-type-badge');
             if (typeEl) {
-                const nextTypeCls = `sf-qd-prep-type-badge is-${entry.prepTypeKind}`;
-                if (typeEl.className !== nextTypeCls) typeEl.className = nextTypeCls;
-                if (typeEl.textContent !== entry.prepTypeText) typeEl.textContent = entry.prepTypeText;
+                const nextDisp = entry.showPrepType ? '' : 'none';
+                if (typeEl.style.display !== nextDisp) typeEl.style.display = nextDisp;
+                if (entry.showPrepType) {
+                    const nextTypeCls = `sf-qd-prep-type-badge is-${entry.prepTypeKind}`;
+                    if (typeEl.className !== nextTypeCls) typeEl.className = nextTypeCls;
+                    if (typeEl.textContent !== entry.prepTypeText) typeEl.textContent = entry.prepTypeText;
+                }
             }
             const stageEl = chip.querySelector('.sf-qd-prep-stage');
             if (stageEl) {
@@ -50792,7 +50995,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         <div class="sf-qd-active-info">
                             <div class="sf-qd-prep-name-row">
                                 <span class="sf-qd-active-name" title="${this._esc(entry.name)}">${this._esc(entry.name)}</span>
-                                <span class="sf-qd-prep-type-badge is-${entry.prepTypeKind}">${this._esc(entry.prepTypeText)}</span>
+                                <span class="sf-qd-prep-type-badge is-${entry.prepTypeKind}"${entry.showPrepType ? '' : ' style="display:none"'}>${this._esc(entry.prepTypeText)}</span>
                             </div>
                             <div class="sf-qd-prep-stage" title="${this._esc(entry.stageTitle)}">${this._esc(entry.stageLabel)}</div>
                         </div>
@@ -50887,7 +51090,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             try { this._getProdScheduler()?._syncItems?.(false); } catch (e) {}
             const liveMaps = this._getLiveProdAndQueueMaps();
             const diagCache = new Map();
-            const activeList = this._collectActiveInProgressList(activeStages, liveMaps, diagCache);
+            const activeList = this._collectActiveInProgressList(activeStages, liveMaps, diagCache, ctx.stages);
             const reprepList = this._collectReprepList(ctx, liveMaps, diagCache);
             this._updateActiveTabCount(activeList.length, reprepList.length);
 
@@ -51485,6 +51688,8 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
+
 
 // --- File: src/features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
@@ -53141,6 +53346,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
 
+
+
 // --- File: src/features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
@@ -53342,6 +53549,8 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
+
 
 // --- File: src/features/UnionMissionUnlockModule.js ---
 // --- File: features/UnionMissionUnlockModule.js ---
@@ -54025,6 +54234,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
+
+
 // --- File: src/99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -54255,3 +54466,7 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
+
+
+
+
