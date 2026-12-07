@@ -18398,14 +18398,19 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                                 try {
                                     const ent = prev.entry;
                                     const sn = prev.snap;
-                                    for (const fk of ['start_time', 'raw_materials', 'qty', 'raw_material_id', 'selected_product', 'times_used']) {
-                                        if (!Object.prototype.hasOwnProperty.call(sn, fk)) continue;
-                                        if (sn[fk] === undefined) delete ent[fk];
-                                        else ent[fk] = sn[fk];
+                                    if (!sn._reverted) {
+                                        sn._reverted = true;
+                                        for (const fk of ['start_time', 'raw_materials', 'qty', 'raw_material_id', 'selected_product', 'times_used']) {
+                                            if (!Object.prototype.hasOwnProperty.call(sn, fk)) continue;
+                                            if (sn[fk] === undefined) delete ent[fk];
+                                            else ent[fk] = sn[fk];
+                                        }
                                     }
+                                    const srvUpd = updList.find(u => u && Number(u.wid) === Number(d.wid) && Number(u.qid) === Number(d.qid) && Number(u.start_time || 0) > 0);
+                                    if (srvUpd) ent.start_time = Number(srvUpd.start_time);
                                 } catch (e) {}
                             }
-                            houseMap.set(hKey, { exp: Date.now() + 15000, entry: null, snap: null });
+                            houseMap.set(hKey, { exp: Date.now() + 60000, entry: null, snap: null });
                         } else {
                             houseMap.delete(hKey);
                         }
@@ -38443,10 +38448,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         try {
                             const ent = prev.entry;
                             const sn = prev.snap;
-                            for (const fk of ['start_time', 'raw_materials', 'qty', 'raw_material_id', 'selected_product', 'times_used']) {
-                                if (!Object.prototype.hasOwnProperty.call(sn, fk)) continue;
-                                if (sn[fk] === undefined) delete ent[fk];
-                                else ent[fk] = sn[fk];
+                            if (!sn._reverted) {
+                                sn._reverted = true;
+                                for (const fk of ['start_time', 'raw_materials', 'qty', 'raw_material_id', 'selected_product', 'times_used']) {
+                                    if (!Object.prototype.hasOwnProperty.call(sn, fk)) continue;
+                                    if (sn[fk] === undefined) delete ent[fk];
+                                    else ent[fk] = sn[fk];
+                                }
                             }
                             const srvUpd = updList.find(u => u && Number(u.wid) === Number(d.wid) && Number(u.qid) === Number(d.qid) && Number(u.start_time || 0) > 0);
                             if (srvUpd) ent.start_time = Number(srvUpd.start_time);
@@ -41903,14 +41911,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const cModel = gf.CircleOfCollectsModel || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CircleOfCollects);
             const safeSrvNow = srvNow > 5 ? (srvNow - 5) : srvNow;
             if (Array.isArray(hhList) && hhList.length > 0 && safeSrvNow > 0) {
+                const refineryKind = uw.Config_Store$Kind?.Refinery;
                 for (let hi = 0; hi < hhList.length; hi++) {
                     const it = hhList[hi];
-                    if (!it || it.hide || it.wid == null || it.qid == null) continue;
+                    if (!it || it.hide || !(Number(it.wid) > 0) || !(Number(it.qid) > 0)) continue;
                     const hObj = cModel?.getHouse?.(Number(it.wid));
                     if (!hObj || hObj.is_under_construction?.()) continue;
                     const itemCfg = uw.Config?.Store_GetItemData?.(it.id || it.itemid);
                     if (!itemCfg || itemCfg.collect_mode == null || !itemCfg.collect_in || !itemCfg.collect_max || !itemCfg.product) continue;
+                    if (itemCfg.kind === 'multicollectbuilding' || (refineryKind != null && itemCfg.kind === refineryKind)) continue;
                     if (itemCfg.limit_num != null && Number(it.times_used || 0) >= Number(itemCfg.limit_num)) continue;
+                    if (itemCfg.reapLimit != null && Number(it.times_used || 0) >= Number(itemCfg.reapLimit)) continue;
                     const prodId = Number(itemCfg.product || 0);
                     if (prodId <= 0) continue;
                     const cMax = Math.max(1, Number(itemCfg.collect_max));
@@ -41996,7 +42007,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const wid = Number(it.wid ?? house.wid ?? house.serverData?.wid ?? 0);
         const qid = (it.qid === undefined || it.qid === null) ? -1 : Number(it.qid);
         const id = Number(it.id ?? 0);
-        if (!Number.isFinite(wid) || wid <= 0 || !Number.isFinite(qid) || qid < 0 || !Number.isFinite(id) || id <= 0 || this._isHouseOpPending(wid, qid)) return false;
+        if (!Number.isFinite(wid) || wid <= 0 || !Number.isFinite(qid) || qid <= 0 || !Number.isFinite(id) || id <= 0 || this._isHouseOpPending(wid, qid)) return false;
         const srvNow = Number(uw.ServerTime?.timestamp || 0);
         const cfg = uw.Config?.Store_GetItemData?.(id);
         if (!cfg || srvNow <= 0) return false;
@@ -42010,7 +42021,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const prodRaw = uw.MachineFeedData?.getProductRaw?.(id, it.selected_product);
             const snap = this._captureHouseEntrySnap(it);
             if (!prodRaw || !model.collect_circleofanimals?.(it, prodRaw)) return false;
-            this._markHouseOpPending(wid, qid, 8000, it, snap);
+            this._markHouseOpPending(wid, qid, 20000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_ANIMALS_HOUSE || 'collect_animalhouse.save_data', {
                 id, wid, qid, qty: rawQty, productId: Number(prodRaw.product)
             });
@@ -42028,7 +42039,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const prodRaw = uw.MachineFeedData?.getProductRaw?.(id, it.selected_product);
             const snap = this._captureHouseEntrySnap(it);
             if (!prodRaw || !model.collect_circleofmachines?.(it)) return false;
-            this._markHouseOpPending(wid, qid, 8000, it, snap);
+            this._markHouseOpPending(wid, qid, 20000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_ANIMALHOUSE || 'collect_animalhouse.save_data', {
                 id, wid, qid, qty: rawQty, productId: Number(prodRaw.product)
             });
@@ -42047,7 +42058,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (!Number.isFinite(prodId) || prodId <= 0) return false;
             const snap = this._captureHouseEntrySnap(it);
             if (!model.collect_circleofmachines?.(it)) return false;
-            this._markHouseOpPending(wid, qid, 8000, it, snap);
+            this._markHouseOpPending(wid, qid, 20000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_MACHINE_HOUSE || 'collect_machinehouse.save_data', {
                 id, wid, qid, qty: qtyBefore, productID: prodId, isDoubleDrop: false
             });
@@ -42072,7 +42083,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             : (house.wid ?? it.wid ?? house.serverData?.wid ?? 0));
         const qid = (it.qid === undefined || it.qid === null) ? -1 : Number(it.qid);
         const id = Number(it.id ?? 0);
-        if (!Number.isFinite(wid) || wid <= 0 || !Number.isFinite(qid) || qid < 0 || !Number.isFinite(id) || id <= 0 || this._isHouseOpPending(wid, qid)) return false;
+        if (!Number.isFinite(wid) || wid <= 0 || !Number.isFinite(qid) || qid <= 0 || !Number.isFinite(id) || id <= 0 || this._isHouseOpPending(wid, qid)) return false;
         const qCount = type === 'machines' ? Number(it.qty || 0) : Number(it.raw_materials || 0);
         if (qCount > 0) return false;
         const cfg = uw.Config?.Store_GetItemData?.(id);
@@ -42086,7 +42097,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (type === 'animals') {
             const snap = this._captureHouseEntrySnap(it);
             if (!model.feed_circleofanimals?.(it, safeQty, fd, selNum)) return false;
-            this._markHouseOpPending(wid, qid, 8000, it, snap);
+            this._markHouseOpPending(wid, qid, 20000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_ANIMALS_HOUSE || 'feed_animalhouse.save_data', {
                 id, wid, qid, qty: safeQty, product: selNum
             });
@@ -42116,7 +42127,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 it.selected_product = prevSel;
                 return false;
             }
-            this._markHouseOpPending(wid, qid, 8000, it, snap);
+            this._markHouseOpPending(wid, qid, 20000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_ANIMALHOUSE || 'feed_animalhouse.save_data', {
                 id, wid, qid, qty: safeQty, product: Number(it.selected_product || 0)
             });
@@ -42134,7 +42145,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const matId = Number(fd.getMaterialsFirstId?.() || 0);
             const snap = this._captureHouseEntrySnap(it);
             if (!matId || !model.feed_circleofmachines?.(it, safeQty, fd)) return false;
-            this._markHouseOpPending(wid, qid, 8000, it, snap);
+            this._markHouseOpPending(wid, qid, 20000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_MACHINE_HOUSE || 'feed_machinehouse.save_data', {
                 id, wid, qid, qty: safeQty, raw_material_id: matId
             });
@@ -42148,6 +42159,25 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             return true;
         }
         return false;
+    }
+
+    _detachToolTarget(gc, mo) {
+        const curTool = gc?.gameModel?.tool;
+        if (!curTool || !mo) return;
+        for (const tl of [curTool, curTool.subtool, curTool.last_needed_tool]) {
+            if (tl && tl.target === mo) {
+                try { tl.mouseOut?.(); } catch (e) {}
+                try { tl.stopTipTimer?.(); } catch (e) {}
+                try { tl.stopRipTimer?.(); } catch (e) {}
+                tl.target = null;
+            }
+        }
+        if (curTool.subtool && !curTool.subtool.target) {
+            try { curTool.subtool_disabled?.(); } catch (e) {}
+        }
+        if (curTool.last_needed_tool && !curTool.last_needed_tool.target) {
+            try { curTool.last_needed_tool_disabled?.(); } catch (e) {}
+        }
     }
 
     _collectReadyEntries(readyActions) {
@@ -42170,6 +42200,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         if (prodId > 0 && lm?.addStorageOrDryMachine && gc?._plantToSoil) {
                             const ok = lm.addStorageOrDryMachine(prodId, qty, uw.dry?.TipsType?.BarnNewGoods);
                             if (ok) {
+                                this._detachToolTarget(gc, mo);
                                 gc.applyControllerFunc?.(uw.ControllerConst?.Login, uw.LoginConst?.COLLECT_MAP_OBJECT_C2S, mo);
                                 gc._plantToSoil(mo);
                                 collected += qty;
@@ -42303,7 +42334,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const itemCfg = act.cfg;
                     const cModel = gf.CircleOfCollectsModel || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CircleOfCollects);
                     const hObj = cModel?.getHouse?.(Number(it?.wid));
-                    if (it && itemCfg && itemCfg.kind !== 'multicollectbuilding' && Number(it.wid) > 0 && Number(it.qid) > 0 && hObj && !hObj.is_under_construction?.() && !this._isHouseOpPending(it.wid, it.qid)) {
+                    if (it && itemCfg && itemCfg.kind !== 'multicollectbuilding' && (uw.Config_Store$Kind?.Refinery == null || itemCfg.kind !== uw.Config_Store$Kind.Refinery) && Number(it.wid) > 0 && Number(it.qid) > 0 && hObj && !hObj.is_under_construction?.() && !this._isHouseOpPending(it.wid, it.qid)) {
                         const srvNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
                         const safeNow = srvNow > 5 ? (srvNow - 5) : srvNow;
                         const cin = Number(itemCfg.collect_in || 0);
@@ -42329,7 +42360,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                 lm?.addStorage?.(Number(itemCfg.product), qty);
                             }
                             it.start_time = qty < cMax ? (start + Math.floor(qty * perStep)) : srvNow;
-                            this._markHouseOpPending(it.wid, it.qid, 8000, it, snap);
+                            this._markHouseOpPending(it.wid, it.qid, 20000, it, snap);
                             uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_HARVEST_HOUSE || 'collect_harvest_house.collect_harvest_house', {
                                 qid: Number(it.qid),
                                 wid: Number(it.wid),
@@ -43417,6 +43448,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         const yieldNum = Number(soil.defaultPlantNum || ((soil.configData?.type && soil.configData.type !== 'soil') ? 2 : 1)) || 1;
                         if (!lm.isMeetBuyCondition(step.seedCfg, yieldNum)) break;
                         try {
+                            this._detachToolTarget(gc, soil);
                             const newPlant = gc._soilToPlant(soil, step.seedCfg, true);
                             lm.shopBuy?.(step.seedCfg, yieldNum);
                             gc.applyControllerFunc?.(uw.ControllerConst?.Login, uw.LoginConst?.ADD_PLANT_C2S, newPlant);
@@ -45792,6 +45824,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 refreshOpenSoilFairy();
             });
         }
+    }
+
+    _isViewAlive(v) {
+        return Boolean(v && !v.isDisposed && v.stage && v.parent && v.visible !== false);
     }
 
     _hookNotifications() {
