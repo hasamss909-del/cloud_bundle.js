@@ -16321,6 +16321,8 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
         this.skipMenuTab = true;
         this._hooksBound = false;
         this._modelHooksBound = false;
+        this._autoSpinActive = false;
+        this._bgSpinInFlight = false;
         window.SF = window.SF || {};
         window.SF.grandSpinAuto = this;
         try { this._uw().SF = this._uw().SF || window.SF; this._uw().SF.grandSpinAuto = this; } catch (e) {}
@@ -16470,7 +16472,8 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
     _updateButtonState(view) {
         const btn = view?.__sfAutoSpinBtn;
         if (!btn || !btn.__sfBg || !btn.__sfTf) return;
-        const active = Boolean(view.__sfAutoSpinActive);
+        const active = Boolean(this._autoSpinActive);
+        view.__sfAutoSpinActive = active;
         const label = active ? 'إيقاف التدوير' : 'تشغيل التدوير التلقائي';
         const fill = active ? 0xdc2626 : 0x15803d;
         const stroke = active ? 0xfca5a5 : 0x86efac;
@@ -16488,14 +16491,52 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
     }
 
     _stopAutoSpin(view) {
+        this._autoSpinActive = false;
+        this._bgSpinInFlight = false;
         if (!view) return;
         view.__sfAutoSpinActive = false;
         this._updateButtonState(view);
     }
 
+    _runBackgroundSpinStep() {
+        const uw = this._uw();
+        if (!this._autoSpinActive || this._bgSpinInFlight) return;
+        const activeView = uw.GF?.grandSpinController?.grandSpinView;
+        const isOpen = Boolean(activeView && activeView.stage && activeView.visible !== false && (!activeView.isShow || activeView.isShow()));
+        if (isOpen) {
+            if (!activeView._isSpinning && this._canAutoSpin(uw).ok && typeof activeView.onSpin === 'function') {
+                activeView.onSpin();
+            }
+            return;
+        }
+        const check = this._canAutoSpin(uw);
+        if (!check.ok || !check.gm) {
+            this._stopAutoSpin(activeView);
+            return;
+        }
+        const gm = check.gm;
+        if (gm.isSendMessage) return;
+        this._bgSpinInFlight = true;
+        uw.GF?.loginModel?.addGift?.(gm.tokenId, -check.cost);
+        gm.callServerSpin(() => {
+            this._bgSpinInFlight = false;
+            const sd = gm.spinData;
+            if (!sd || sd.pos == null) {
+                this._stopAutoSpin(uw.GF?.grandSpinController?.grandSpinView);
+                return;
+            }
+            gm.applySpinData(() => {
+                this._emitWheelUpdate(uw);
+                if (this._autoSpinActive) {
+                    queueMicrotask(() => this._runBackgroundSpinStep());
+                }
+            }, this);
+        }, this);
+    }
+
     _onToggleTap(view) {
         const uw = this._uw();
-        if (view.__sfAutoSpinActive) {
+        if (this._autoSpinActive || view.__sfAutoSpinActive) {
             this._stopAutoSpin(view);
             return;
         }
@@ -16512,6 +16553,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
             return;
         }
 
+        this._autoSpinActive = true;
         view.__sfAutoSpinActive = true;
         this._updateButtonState(view);
         if (!view._isSpinning && typeof view.onSpin === 'function') {
@@ -16551,9 +16593,16 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
             if (typeof origOpen === 'function') {
                 vp.open = function() {
                     const res = origOpen.apply(this, arguments);
-                    this.__sfAutoSpinActive = false;
+                    this.__sfAutoSpinActive = Boolean(self._autoSpinActive);
                     self._ensureToggleButton(this);
                     self._emitWheelUpdate(uw);
+                    if (self._autoSpinActive && !this._isSpinning && self._canAutoSpin(uw).ok && typeof this.onSpin === 'function') {
+                        queueMicrotask(() => {
+                            if (self._autoSpinActive && !this._isSpinning && this.stage && self._canAutoSpin(uw).ok) {
+                                this.onSpin();
+                            }
+                        });
+                    }
                     return res;
                 };
             }
@@ -16576,7 +16625,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
                 vp.onSpinBack = function() {
                     const res = origOnSpinBack.apply(this, arguments);
                     const sd = uw.GF?.grandSpinModel?.spinData;
-                    if (this.__sfAutoSpinActive && (!sd || sd.pos == null)) {
+                    if (self._autoSpinActive && (!sd || sd.pos == null)) {
                         self._stopAutoSpin(this);
                     }
                     return res;
@@ -16588,15 +16637,17 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
                 vp.onSpinFlowComplete = function() {
                     const res = origFlowComplete.apply(this, arguments);
                     self._emitWheelUpdate(uw);
-                    if (this.__sfAutoSpinActive) {
+                    if (self._autoSpinActive) {
                         const isOpen = Boolean(this.stage && this.visible !== false && (!this.isShow || this.isShow()));
                         const check = self._canAutoSpin(uw);
-                        if (isOpen && check.ok) {
+                        if (check.ok) {
                             queueMicrotask(() => {
                                 const stillOpen = Boolean(this.stage && this.visible !== false && (!this.isShow || this.isShow()));
-                                if (this.__sfAutoSpinActive && !this._isSpinning && stillOpen && self._canAutoSpin(uw).ok) {
+                                if (self._autoSpinActive && !this._isSpinning && stillOpen && self._canAutoSpin(uw).ok) {
                                     this.onSpin();
-                                } else if (!stillOpen || !self._canAutoSpin(uw).ok) {
+                                } else if (self._autoSpinActive && !stillOpen && self._canAutoSpin(uw).ok) {
+                                    self._runBackgroundSpinStep();
+                                } else if (!self._canAutoSpin(uw).ok) {
                                     self._stopAutoSpin(this);
                                 }
                             });
@@ -16609,11 +16660,14 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
             }
 
             ['onClose', 'close', 'onStorage', 'onShop'].forEach(fnName => {
-                const origClose = vp[fnName];
-                if (typeof origClose === 'function') {
+                const origFn = vp[fnName];
+                if (typeof origFn === 'function') {
                     vp[fnName] = function() {
-                        self._stopAutoSpin(this);
-                        return origClose.apply(this, arguments);
+                        const res = origFn.apply(this, arguments);
+                        if (self._autoSpinActive) {
+                            queueMicrotask(() => self._runBackgroundSpinStep());
+                        }
+                        return res;
                     };
                 }
             });
@@ -20735,6 +20789,8 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
         this._stockCheckQueued = false;
         this._pendingReqs = null;
         this._activeView = null;
+        this._autoOrderActive = false;
+        this._lastStatusText = '';
         this._completedCount = 0;
         this._bindLifecycle();
     }
@@ -20953,7 +21009,8 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
     _updateButtonState(view) {
         const btn = view?.__sfLwAutoBtn;
         if (!btn || !btn.__sfBg || !btn.__sfTf) return;
-        const active = Boolean(view.__sfAutoOrderActive);
+        const active = Boolean(this._autoOrderActive);
+        view.__sfAutoOrderActive = active;
         if (btn.__sfLastActive === active) return;
         btn.__sfLastActive = active;
 
@@ -20969,34 +21026,37 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
     }
 
     _setStatusText(view, text) {
+        const next = text ? String(text) : '';
+        this._lastStatusText = next;
         const tf = view?.__sfLwAutoStatus;
         if (!tf) return;
-        const next = text ? String(text) : '';
         if (tf.text !== next) tf.text = next;
         tf.visible = Boolean(next);
     }
 
     _stopAutoOrders(view, statusText = null) {
-        if (view) {
-            view.__sfAutoOrderActive = false;
-            this._updateButtonState(view);
+        this._autoOrderActive = false;
+        const v = view || this._activeView;
+        if (v) {
+            v.__sfAutoOrderActive = false;
+            this._updateButtonState(v);
             if (statusText !== null) {
-                this._setStatusText(view, statusText);
+                this._setStatusText(v, statusText);
             }
+        } else if (statusText !== null) {
+            this._lastStatusText = String(statusText || '');
         }
         this._awaitingOrderFinish = false;
         this._awaitingLoadData = false;
         this._waitingForStock = false;
         this._stockCheckQueued = false;
         this._pendingReqs = null;
-        if (this._activeView === view) {
-            this._activeView = null;
-        }
+        this._activeView = null;
         try {
-            if (view && this._isViewOpen(view)) {
+            if (v && this._isViewOpen(v)) {
                 const lw = this._uw().GF?.luckyWheelModel;
                 if (lw && Array.isArray(lw.milestoneRewardData) && lw.milestoneRewardData.length > 0) {
-                    view.updataMilestoneReward?.();
+                    v.updataMilestoneReward?.();
                 }
             }
         } catch (e) {}
@@ -21004,7 +21064,7 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
 
     _onToggleTap(view) {
         const uw = this._uw();
-        if (view.__sfAutoOrderActive) {
+        if (this._autoOrderActive || view?.__sfAutoOrderActive) {
             const doneNote = this._completedCount > 0 ? `تم تسليم ${this._completedCount} طلب` : 'تم الإيقاف يدوياً';
             this._stopAutoOrders(view, doneNote);
             return;
@@ -21021,42 +21081,38 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
         this._awaitingLoadData = false;
         this._waitingForStock = false;
         this._pendingReqs = null;
+        this._autoOrderActive = true;
         this._activeView = view;
-        view.__sfAutoOrderActive = true;
+        if (view) view.__sfAutoOrderActive = true;
         this._updateButtonState(view);
         this._processCurrentOrder(view);
     }
 
     _processCurrentOrder(view) {
         const uw = this._uw();
-        if (!view || !view.__sfAutoOrderActive) return;
-        if (!this._isViewOpen(view)) {
-            this._stopAutoOrders(view);
-            return;
-        }
+        if (!this._autoOrderActive) return;
+        const openView = this._isViewOpen(view) ? view : (this._isViewOpen(this._activeView) ? this._activeView : null);
 
         const lw = uw.GF?.luckyWheelModel;
         if (!lw || !lw.activeData || !lw.isVisible?.()) {
-            this._stopAutoOrders(view, 'انتهت الفعالية');
+            this._stopAutoOrders(openView, 'انتهت الفعالية');
             return;
         }
 
-        const syncState = this._syncNewOrderBuffer(lw, view);
+        const syncState = this._syncNewOrderBuffer(lw, openView);
         if (syncState === 'loading') {
-            this._activeView = view;
-            this._setStatusText(view, '⏳ تحديث بيانات الطلب...');
+            this._setStatusText(openView, '⏳ تحديث بيانات الطلب...');
             return;
         }
 
         if (lw.isSendMessage) {
             this._awaitingOrderFinish = true;
-            this._activeView = view;
             return;
         }
 
         const ord = this._getCurrentOrder(lw);
         if (!ord || !ord.item) {
-            this._stopAutoOrders(view, 'لا يوجد طلب نشط');
+            this._stopAutoOrders(openView, 'لا يوجد طلب نشط');
             return;
         }
 
@@ -21064,7 +21120,7 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
         if (smartPrep && typeof smartPrep.prepareOrder === 'function') {
             const reqs = smartPrep.parseRequirements(ord.item);
             if (!Array.isArray(reqs) || reqs.length === 0) {
-                this._stopAutoOrders(view, 'بيانات الطلب غير مكتملة');
+                this._stopAutoOrders(openView, 'بيانات الطلب غير مكتملة');
                 return;
             }
 
@@ -21073,8 +21129,7 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 this._waitingForStock = false;
                 this._pendingReqs = null;
                 this._awaitingOrderFinish = true;
-                this._activeView = view;
-                this._setStatusText(view, `⚡ تسليم طلب #${lw.currOrderId}...`);
+                this._setStatusText(openView, `⚡ تسليم طلب #${lw.currOrderId}...`);
                 lw.callServerFinishOrder(0);
                 return;
             }
@@ -21089,9 +21144,8 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
             if ((prep.missing?.length || 0) === 0 && (prep.pendingInProd || activeWork.length > 0)) {
                 this._waitingForStock = true;
                 this._pendingReqs = reqs;
-                this._activeView = view;
                 const workSummary = activeWork.length > 0 ? activeWork.slice(0, 2).join('، ') : reqs.map(r => `${r.name} ×${r.qty}`).join('، ');
-                this._setStatusText(view, `⏳ تحضير: ${workSummary}`);
+                this._setStatusText(openView, `⏳ تحضير: ${workSummary}`);
                 try {
                     uw.TipView?.showMsg?.(`⏳ جاري التحضير الذكي: ${workSummary}`, uw.TipColorType?.Green);
                 } catch (e) {}
@@ -21106,24 +21160,25 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
             const statusMsg = activeWork.length > 0
                 ? `${prefix}⏳ جُدول: ${activeWork.slice(0, 2).join('، ')} | ⚠️ ينقص: ${missingMsg}`
                 : `${prefix}⚠️ ينقص: ${missingMsg}`;
+            this._waitingForStock = true;
+            this._pendingReqs = reqs;
+            this._setStatusText(openView, statusMsg);
             try {
                 uw.TipView?.showMsg?.(`⚠️ ينقص للتحضير: ${missingMsg}`, uw.TipColorType?.Red);
             } catch (e) {}
-            this._stopAutoOrders(view, statusMsg);
             return;
         }
 
         const { reqs, missing } = this._parseOrderRequirements(uw, lw, ord);
         if (reqs.length === 0) {
-            this._stopAutoOrders(view, 'بيانات الطلب غير مكتملة');
+            this._stopAutoOrders(openView, 'بيانات الطلب غير مكتملة');
             return;
         }
 
         if (missing.length === 0) {
             this._waitingForStock = false;
             this._awaitingOrderFinish = true;
-            this._activeView = view;
-            this._setStatusText(view, `⚡ تسليم طلب #${lw.currOrderId}...`);
+            this._setStatusText(openView, `⚡ تسليم طلب #${lw.currOrderId}...`);
             lw.callServerFinishOrder(0);
             return;
         }
@@ -21147,8 +21202,7 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
         if (unschedulable.length === 0 && scheduledNames.length > 0) {
             this._waitingForStock = true;
             this._pendingReqs = reqs;
-            this._activeView = view;
-            this._setStatusText(view, `⏳ جُدول: ${scheduledNames.join('، ')}`);
+            this._setStatusText(openView, `⏳ جُدول: ${scheduledNames.join('، ')}`);
             try {
                 uw.TipView?.showMsg?.(`⏳ تم إرسال للإنتاج: ${scheduledNames.join('، ')}`, uw.TipColorType?.Green);
             } catch (e) {}
@@ -21160,10 +21214,12 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
         const statusMsg = scheduledNames.length > 0
             ? `${prefix}⏳ جُدول: ${scheduledNames.join('، ')} | ⚠️ ينقص: ${missingMsg}`
             : `${prefix}⚠️ ينقص: ${missingMsg}`;
+        this._waitingForStock = true;
+        this._pendingReqs = reqs;
+        this._setStatusText(openView, statusMsg);
         try {
             uw.TipView?.showMsg?.(`⚠️ ينقص في الحظيرة: ${missingMsg}`, uw.TipColorType?.Red);
         } catch (e) {}
-        this._stopAutoOrders(view, statusMsg);
     }
 
     _queueStockCheck() {
@@ -21171,13 +21227,13 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
         this._stockCheckQueued = true;
         queueMicrotask(() => {
             this._stockCheckQueued = false;
-            if (!this._waitingForStock) return;
+            if (!this._waitingForStock || !this._autoOrderActive) return;
             const uw = this._uw();
-            const view = this._activeView;
+            const openView = this._isViewOpen(this._activeView) ? this._activeView : null;
             const lw = uw.GF?.luckyWheelModel;
-            if (!view || !view.__sfAutoOrderActive || !this._isViewOpen(view) || !lw || lw.isSendMessage) return;
+            if (!lw || lw.isSendMessage) return;
 
-            const syncState = this._syncNewOrderBuffer(lw, view);
+            const syncState = this._syncNewOrderBuffer(lw, openView);
             if (syncState === 'loading') return;
             const ord = this._getCurrentOrder(lw);
             if (!ord) return;
@@ -21188,12 +21244,12 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 if (prep.readyToDeliver) {
                     this._waitingForStock = false;
                     this._pendingReqs = null;
-                    this._processCurrentOrder(view);
+                    this._processCurrentOrder(openView);
                     return;
                 }
                 const stepped = [].concat(prep.craftedNow || [], prep.scheduled || [], prep.planted || [], prep.fedHouses || []);
                 if (stepped.length > 0) {
-                    this._setStatusText(view, `⏳ تحضير: ${stepped.slice(0, 2).join('، ')}`);
+                    this._setStatusText(openView, `⏳ تحضير: ${stepped.slice(0, 2).join('، ')}`);
                 }
                 return;
             }
@@ -21201,7 +21257,7 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
             const { missing } = this._parseOrderRequirements(uw, lw, ord);
             if (missing.length === 0) {
                 this._waitingForStock = false;
-                this._processCurrentOrder(view);
+                this._processCurrentOrder(openView);
             }
         });
     }
@@ -21219,10 +21275,10 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 if (params?.action === 'loadData' && this._awaitingLoadData) {
                     this._awaitingLoadData = false;
                     queueMicrotask(() => {
-                        const view = this._activeView;
-                        if (!view || !view.__sfAutoOrderActive) return;
+                        if (!this._autoOrderActive) return;
+                        const view = this._isViewOpen(this._activeView) ? this._activeView : null;
                         if (lw) lw.isHasNewOrder = false;
-                        if (ok && res?.status && this._isViewOpen(view)) {
+                        if (ok && res?.status) {
                             this._processCurrentOrder(view);
                         } else {
                             this._stopAutoOrders(view, '⚠️ تعذر تحديث بيانات العجلة');
@@ -21235,8 +21291,8 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 this._awaitingOrderFinish = false;
 
                 queueMicrotask(() => {
-                    const view = this._activeView;
-                    if (!view || !view.__sfAutoOrderActive) return;
+                    if (!this._autoOrderActive) return;
+                    const view = this._isViewOpen(this._activeView) ? this._activeView : null;
 
                     if (!ok || !res || !res.status) {
                         this._stopAutoOrders(view, '⚠️ توقف: تعذر تأكيد التسليم من السيرفر');
@@ -21247,15 +21303,15 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                     if (lw) {
                         lw.isPlayOrderRotate = false;
                     }
-                    try {
-                        view.updateView?.();
-                        view.gotoNextOrder?.();
-                    } catch (e) {}
+                    if (view) {
+                        try {
+                            view.updateView?.();
+                            view.gotoNextOrder?.();
+                        } catch (e) {}
+                    }
 
-                    if (view.__sfAutoOrderActive && this._isViewOpen(view)) {
+                    if (this._autoOrderActive) {
                         this._processCurrentOrder(view);
-                    } else {
-                        this._stopAutoOrders(view);
                     }
                 });
             });
@@ -21301,9 +21357,10 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
             if (typeof origOpen === 'function') {
                 vp.open = function() {
                     const res = origOpen.apply(this, arguments);
-                    this.__sfAutoOrderActive = false;
+                    self._activeView = this;
+                    this.__sfAutoOrderActive = Boolean(self._autoOrderActive);
                     self._ensureAutoButton(this);
-                    self._setStatusText(this, '');
+                    self._setStatusText(this, self._autoOrderActive ? self._lastStatusText : '');
                     return res;
                 };
             }
@@ -21320,16 +21377,6 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                     return res;
                 };
             }
-
-            ['onClose', 'close', 'onHelp', 'onRank', 'onPackage', 'onEndLess'].forEach((fnName) => {
-                const origFn = vp[fnName];
-                if (typeof origFn === 'function') {
-                    vp[fnName] = function() {
-                        self._stopAutoOrders(this);
-                        return origFn.apply(this, arguments);
-                    };
-                }
-            });
         }
 
         this._bindNetworkAndStockListeners();
@@ -25701,7 +25748,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
 
     _updateBtnUi(badgeText = null) {
         if (!this._btn) return;
-        const running = Boolean(this._active && this._activeView === this._currentTarget?.view);
+        const running = Boolean(this._active && (this._activeView === this._currentTarget?.view || this._activeKind === this._currentTarget?.inlineKind));
         if (this._lastBtnRunning !== running) {
             this._lastBtnRunning = running;
             this._btn.classList.toggle('is-running', running);
@@ -25739,6 +25786,8 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             this._activeKind = 'decoratemascot';
             this._activeView = payload.view;
             this._queueStep();
+        } else if (this._active && this._activeKind === payload.inlineKind) {
+            this._activeView = payload.view;
         }
 
         this._currentTarget = {
@@ -25819,14 +25868,13 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
 
     _onToggleClick() {
         const target = this._currentTarget;
-        if (!target || !this._isViewOpen(target.view)) {
-            this._stopAuto('');
-            return;
-        }
-
-        if (this._active && this._activeView === target.view) {
+        if (this._active && (!target || this._activeView === target.view || this._activeKind === target.inlineKind)) {
             const note = this._doneCount > 0 ? `تم ${this._doneCount}` : '';
             this._stopAuto(note);
+            return;
+        }
+        if (!target || !this._isViewOpen(target.view)) {
+            this._stopAuto('');
             return;
         }
 
@@ -25871,11 +25919,6 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
 
             bus.on('questctx:sync', (payload) => this._onCtxSync(payload));
             bus.on('questctx:hide', () => this._hideButton());
-            bus.on('questctx:closed', ({ view } = {}) => {
-                if (this._active && (!view || this._activeView === view)) {
-                    this._stopAuto('');
-                }
-            });
 
             bus.on('rpc:Activity/SoilFairy', ({ data: res, params, ok }) => {
                 const m = uw.GF?.soilFairyModel;
@@ -26133,25 +26176,23 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             ? prep.missing.slice(0, 3).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ')
             : reqs.slice(0, 3).map(r => `${r.name} ×${r.qty}`).join('، ');
         const prefix = this._doneCount > 0 ? `تم ${this._doneCount} • ` : '';
-        this._stopAuto(`${prefix}ناقص`, `⚠️ ينقص للتحضير: ${missingMsg}`, true);
+        this._waitingForStock = true;
+        this._pendingReqs = reqs;
+        this._setStatus(`${prefix}ناقص`, `⚠️ ينقص للتحضير (بانتظار التوفر): ${missingMsg}`, true);
         return { submittedAfterPrep: false, handled: true };
     }
 
     _runStep() {
         if (!this._active) return;
-        const view = this._activeView;
-        if (!this._isViewOpen(view)) {
-            this._stopAuto('');
-            return;
-        }
+        const openView = this._isViewOpen(this._activeView) ? this._activeView : null;
         if (this._inFlight) return;
 
         if (this._activeKind === 'soilfairy') {
-            this._stepSoilFairy(view);
+            this._stepSoilFairy(openView);
         } else if (this._activeKind === 'decoratearea') {
-            this._stepDecorateArea(view);
+            this._stepDecorateArea(openView);
         } else if (this._activeKind === 'decoratemascot') {
-            this._stepDecorateMascot(view);
+            this._stepDecorateMascot(openView);
         } else {
             this._stopAuto('');
         }
@@ -26202,8 +26243,8 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         if (m.isSendMessage) return;
 
         if (this._claimOpenSoilFairyLevelReward()) return;
-        if (view.tab?.selectedValue === 0 && view.page1?.isPlay) return;
-        if (Number(m.curLevel || 0) > Number(m.sfData.exp_level || 0) && view.tab?.selectedValue !== 0) {
+        if (view && view.tab?.selectedValue === 0 && view.page1?.isPlay) return;
+        if (Number(m.curLevel || 0) > Number(m.sfData.exp_level || 0) && (!view || view.tab?.selectedValue !== 0)) {
             this._handleSoilFairyFeedResponse(view);
         }
 
@@ -26255,7 +26296,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                     this._inFlight = true;
                     this._waitingForStock = false;
                     this._setStatus('🧚 إطعام الجنية...');
-                    if (view.tab?.selectedValue === 0 && view.page1) {
+                    if (view && view.tab?.selectedValue === 0 && view.page1) {
                         const cb = fKey === 1 ? view.page1.playEatFood1 : view.page1.playEatFood2;
                         m.callServerFeed(fKey, cb, view.page1);
                     } else {
@@ -26325,7 +26366,8 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             this._setStatus(`⏳ ${timeTag}`);
         } else {
             const note = this._doneCount > 0 ? `✅ تم ${this._doneCount}` : '✅ مكتمل';
-            this._stopAuto(note);
+            this._waitingForStock = true;
+            this._setStatus(note);
         }
     }
 
@@ -26403,12 +26445,12 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                 this._inFlight = true;
                 this._waitingForStock = false;
                 this._setStatus('⚡ تسليم طلب...');
-                if (view.currSlot !== pos) {
+                if (view && view.currSlot !== pos) {
                     view.currSlot = pos;
                     try { view.updateDetail?.(); } catch (e) {}
                 }
                 if (ctrl.callServerForSendOrder(pos, 0)) {
-                    try { view.claimReward?.(); } catch (e) {}
+                    try { view?.claimReward?.(); } catch (e) {}
                     this._doneCount++;
                     return;
                 }
@@ -26444,7 +26486,8 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             this._setStatus(`⏳ ${mm}:${String(ss).padStart(2, '0')}`);
         } else {
             const note = this._doneCount > 0 ? `✅ تم ${this._doneCount}` : '✅ مكتمل';
-            this._stopAuto(note);
+            this._waitingForStock = true;
+            this._setStatus(note);
         }
     }
 
@@ -26492,7 +26535,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                 this._inFlight = true;
                 this._waitingForStock = false;
                 this._setStatus('🎁 استلام مكافأة القطار...');
-                const orderItem = view[`order${orderIdx + 1}`];
+                const orderItem = view?.[`order${orderIdx + 1}`];
                 if (orderItem && typeof orderItem.onClaimReward === 'function') {
                     orderItem.onClaimReward();
                 } else {
@@ -26513,7 +26556,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                 if (this._getStock(itemId) >= qty) {
                     lm.useStorageItem?.(itemId, qty);
                     finished.push(itemIndex);
-                    const orderItem = view[`order${orderIdx + 1}`];
+                    const orderItem = view?.[`order${orderIdx + 1}`];
                     if (orderItem) {
                         try {
                             const sub = orderItem.list?.getChildAt?.(itemIndex);
@@ -26523,7 +26566,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                             }
                         } catch (e) {}
                     }
-                    if (view.operGroup) view.operGroup.visible = false;
+                    if (view?.operGroup) view.operGroup.visible = false;
                     this._inFlight = true;
                     this._waitingForStock = false;
                     this._setStatus('🚂 تعبئة القطار...');
@@ -26559,7 +26602,8 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             this._setStatus(`⏳ ${mm}:${String(ss).padStart(2, '0')}`);
         } else {
             const note = this._doneCount > 0 ? `✅ تم ${this._doneCount}` : '✅ مكتمل';
-            this._stopAuto(note);
+            this._waitingForStock = true;
+            this._setStatus(note);
         }
     }
 };
@@ -35730,6 +35774,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._collectCooldown = new Map();
         this._safeCollectAt = new Map();
         this._pendingCollects = new Map();
+        this._pendingCollectPids = new Map();
         this._dispatchQueue = [];
         this._dispatchQueuedSet = new Set();
         this._batchInFlight = false;
@@ -36952,7 +36997,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const tgt = Math.max(0, Number(q.target) || 0);
                 const dn = Math.max(0, Number(q.done) || 0);
                 if (tgt > 0 && dn >= tgt) continue;
-                out.push({ productIndex: pIdx, target: tgt, done: dn });
+                const prio = Math.max(0, Number(q.priority || (q.urgent ? 1 : 0)) || 0);
+                const entry = { productIndex: pIdx, target: tgt, done: dn };
+                if (prio > 0 || q.urgent) {
+                    entry.urgent = true;
+                    entry.priority = prio || 1;
+                }
+                out.push(entry);
             }
         }
         if (out.length === 0) {
@@ -37561,6 +37612,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
     }
 
+    _getQueueTaskProductId(item, productIndex) {
+        if (!item || !Array.isArray(item.products)) return 0;
+        const p = item.products.find(x => Number(x.index) === Number(productIndex)) || item.products[Number(productIndex)];
+        return Number(p?.productId || 0);
+    }
+
     _applyConfirmedCollect(key, count = 1) {
         const sched = this.schedules[key];
         const item = this.itemsByKey.get(key);
@@ -37572,14 +37629,36 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (remPending > 0) this._pendingCollects.set(key, remPending);
         else this._pendingCollects.delete(key);
 
-        sched.done += applied;
-        if (Array.isArray(sched.queue) && sched.queue[0]) {
-            sched.queue[0].done = sched.done;
+        const pidQueue = this._pendingCollectPids?.get(key);
+        let headChanged = false;
+        for (let a = 0; a < applied; a++) {
+            const collectedPid = (Array.isArray(pidQueue) && pidQueue.length > 0) ? Number(pidQueue.shift() || 0) : 0;
+            const headPid = this._getQueueTaskProductId(item, sched.productIndex);
+            if (collectedPid > 0 && headPid > 0 && collectedPid !== headPid && Array.isArray(sched.queue) && sched.queue.length > 1) {
+                const matchIdx = sched.queue.findIndex((q, qi) => qi > 0 && this._getQueueTaskProductId(item, q.productIndex) === collectedPid);
+                if (matchIdx > 0) {
+                    const mTask = sched.queue[matchIdx];
+                    mTask.done = Number(mTask.done || 0) + 1;
+                    if (Number(mTask.target) > 0 && mTask.done >= Number(mTask.target)) {
+                        sched.queue.splice(matchIdx, 1);
+                    }
+                    continue;
+                }
+            }
+            sched.done += 1;
+            if (Array.isArray(sched.queue) && sched.queue[0]) {
+                sched.queue[0].done = sched.done;
+            }
+            if (sched.target > 0 && sched.done >= sched.target) {
+                headChanged = true;
+                this._completeSchedule(key, item, sched);
+                break;
+            }
         }
-        if (sched.target > 0 && sched.done >= sched.target) {
-            this._completeSchedule(key, item, sched);
-            return true;
+        if (Array.isArray(pidQueue) && pidQueue.length === 0) {
+            this._pendingCollectPids?.delete(key);
         }
+        if (headChanged) return true;
         this._save();
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
@@ -37813,6 +37892,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._moToKey = new WeakMap();
         if (this._pendingOps) this._pendingOps.clear();
         if (this._pendingCollects) this._pendingCollects.clear();
+        if (this._pendingCollectPids) this._pendingCollectPids.clear();
         if (this._safeCollectAt) this._safeCollectAt.clear();
         if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
         if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
@@ -38876,7 +38956,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
                 const nameEl = document.createElement('span');
                 nameEl.className = 'sf-ps-qname';
-                nameEl.textContent = prodName;
+                nameEl.textContent = qItem.urgent ? `⚡ ${prodName}` : prodName;
                 left.appendChild(nameEl);
 
                 const right = document.createElement('span');
@@ -39220,6 +39300,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         this._pendingOps?.delete(key);
         this._pendingCollects?.delete(key);
+        this._pendingCollectPids?.delete(key);
         this._safeCollectAt?.delete(key);
         this._dispatchQueuedSet?.delete(key);
         this.schedules[key] = {
@@ -39266,6 +39347,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
         this._pendingOps?.delete(key);
         this._pendingCollects?.delete(key);
+        this._pendingCollectPids?.delete(key);
         this._safeCollectAt?.delete(key);
         this._dispatchQueuedSet?.delete(key);
         this._save();
@@ -39303,6 +39385,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._debounceTimers.clear();
         this._pendingOps?.clear();
         this._pendingCollects?.clear();
+        this._pendingCollectPids?.clear();
         this._safeCollectAt?.clear();
         if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
         if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
@@ -39624,12 +39707,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     if (fbPid > 0) mo.products[mo.products.length - 1] = fbPid;
                 }
                 this._pendingCollects.set(key, (this._pendingCollects.get(key) || 0) + 1);
+                if (!this._pendingCollectPids) this._pendingCollectPids = new Map();
                 const gc = uw.GF?.gameController;
                 if (gc && typeof gc._collectMapObject === 'function') {
                     gc._collectMapObject(mo);
                 } else if (typeof mo.collect === 'function') {
                     mo.collect();
                 }
+                const collectedPid = Number(mo.getLastProductId?.() || 0);
+                let pidQ = this._pendingCollectPids.get(key);
+                if (!pidQ) { pidQ = []; this._pendingCollectPids.set(key, pidQ); }
+                pidQ.push(collectedPid);
                 const nextSt = Number(mo.start_time || 0);
                 this._serverStartTimes.set(key, nextSt > 0 ? Math.max(stNow, nextSt) : 0);
                 this._flushNetSafe(uw);
@@ -39926,6 +40014,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         sched.missingItemId = null;
         this._pendingOps?.delete(key);
         this._pendingCollects?.delete(key);
+        this._pendingCollectPids?.delete(key);
         this._safeCollectAt?.delete(key);
         this._dispatchQueuedSet?.delete(key);
         const prevTimer = this._itemTimers.get(key);
@@ -40459,7 +40548,19 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const [rId, rQty] = it.trim().split(':');
                     pushEntry(rId, rQty);
                 } else if (typeof it === 'object') {
-                    pushEntry(it.id ?? it.itemId ?? it.item_id, it.qty ?? it.num ?? it.count ?? it.amount ?? 1);
+                    const id = Number(it.id ?? it.itemId ?? it.item_id) || 0;
+                    const qty = Math.max(1, Number(it.qty ?? it.num ?? it.count ?? it.amount ?? 1));
+                    if (id > 0) {
+                        const prev = merged.get(id);
+                        const prio = it.priority != null ? Number(it.priority) : null;
+                        if (prev) {
+                            prev.qty += qty;
+                            if (prio != null && prio > prev.priority) prev.priority = prio;
+                        } else {
+                            merged.set(id, { id, qty, priority: prio != null ? prio : 2 });
+                        }
+                    }
+                    continue;
                 }
             }
         } else if (rawInput && typeof rawInput === 'object') {
@@ -40469,9 +40570,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
 
         const out = [];
-        for (const [id, qty] of merged.entries()) {
+        for (const [id, val] of merged.entries()) {
+            const isObj = typeof val === 'object';
+            const qty = isObj ? val.qty : val;
+            const priority = isObj ? val.priority : 2;
             const cfg = uw.Config?.Store_GetItemData?.(id) || null;
-            out.push({ id, qty, name: this._getItemName(id, cfg?.name) });
+            out.push({ id, qty, priority, name: this._getItemName(id, cfg?.name) });
         }
         return out;
     }
@@ -41061,7 +41165,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         };
 
-        const planNode = (id, reqQty, visited) => {
+        const planNode = (id, reqQty, visited, reqPriority = 2) => {
             queueReadyCheck(id);
             let rem = Math.max(0, Number(reqQty) || 0);
             if (rem <= 0) return;
@@ -41099,15 +41203,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const mats = producer.mats || [];
             for (let i = 0; i < mats.length; i++) {
                 const m = mats[i];
-                planNode(m.id, rem * Math.max(1, Number(m.qty) || 1), nextVisited);
+                planNode(m.id, rem * Math.max(1, Number(m.qty) || 1), nextVisited, reqPriority);
             }
 
-            steps.push({ ...producer, qty: rem });
+            steps.push({ ...producer, qty: rem, priority: reqPriority });
         };
 
         for (let i = 0; i < requirements.length; i++) {
             const req = requirements[i];
-            planNode(req.id, req.qty, new Set());
+            planNode(req.id, req.qty, new Set(), Number(req.priority ?? 2) || 0);
         }
 
         return { inProdMap, readyToCollect, steps, missing };
@@ -41147,6 +41251,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const planted = [];
         const fedHouses = [];
         const execMissing = [...plan.missing];
+        const pushExecMissing = (matId, needQty) => {
+            const idNum = Number(matId) || 0;
+            if (idNum <= 0) return;
+            const snap = plan.inProdMap?.get(idNum);
+            if (snap && (snap.ready + snap.working) > 0) return;
+            if (!execMissing.some(x => Number(x.id) === idNum)) {
+                execMissing.push({ id: idNum, qty: Math.max(1, Number(needQty) || 1), name: this._getItemName(idNum) });
+            }
+        };
         let needFlush = false;
 
         for (let i = 0; i < plan.steps.length; i++) {
@@ -41154,7 +41267,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const lbl = `${step.prodName} ×${step.qty}`;
 
             if (step.kind === 'scheduler') {
-                const res = this.scheduleProductRequest(step.itemId, step.qty);
+                const res = this.scheduleProductRequest(step.itemId, step.qty, { priority: step.priority ?? 2 });
                 if (res && res.ok) {
                     scheduled.push(lbl);
                 } else {
@@ -41165,9 +41278,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const mats = this._normalizeMaterialsList(rec.materials || rec.raw_material || rec.need);
                 let hasAll = true;
                 for (let m = 0; m < mats.length; m++) {
-                    if (this._getStock(mats[m].id) < mats[m].qty * step.qty) {
+                    const need = mats[m].qty * step.qty;
+                    const have = this._getStock(mats[m].id);
+                    if (have < need) {
                         hasAll = false;
-                        break;
+                        pushExecMissing(mats[m].id, need - have);
                     }
                 }
                 if (hasAll) {
@@ -41205,7 +41320,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const mats = this._normalizeMaterialsList(rec.materials);
                     let hasAll = true;
                     for (let m = 0; m < mats.length; m++) {
-                        if (this._getStock(mats[m].id) < mats[m].qty) { hasAll = false; break; }
+                        const have = this._getStock(mats[m].id);
+                        if (have < mats[m].qty) {
+                            hasAll = false;
+                            pushExecMissing(mats[m].id, mats[m].qty - have);
+                        }
                     }
                     if (hasAll && model.checkNumOfMakingAvailabel?.(step.mo, sceneId, false)) {
                         lm?.reduce_materials?.(mats, 1);
@@ -41227,7 +41346,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         if (!stationId) break;
                         let hasAll = true;
                         for (let m = 0; m < mats.length; m++) {
-                            if (this._getStock(mats[m].id) < mats[m].qty) { hasAll = false; break; }
+                            const have = this._getStock(mats[m].id);
+                            if (have < mats[m].qty) {
+                                hasAll = false;
+                                pushExecMissing(mats[m].id, mats[m].qty - have);
+                            }
                         }
                         if (!hasAll) break;
                         lm?.reduceRefreshementMaterials?.(rec);
@@ -41248,7 +41371,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const mats = this._normalizeMaterialsList(rec.materials);
                     let hasAll = true;
                     for (let m = 0; m < mats.length; m++) {
-                        if (this._getStock(mats[m].id) < mats[m].qty) { hasAll = false; break; }
+                        const have = this._getStock(mats[m].id);
+                        if (have < mats[m].qty) {
+                            hasAll = false;
+                            pushExecMissing(mats[m].id, mats[m].qty - have);
+                        }
                     }
                     if (hasAll) {
                         lm?.reduce_materials?.(mats, 1);
@@ -41363,10 +41490,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         };
     }
 
-    scheduleProductRequest(productId, targetQty = 1) {
+    scheduleProductRequest(productId, targetQty = 1, opts = null) {
         const pid = Number(productId) || 0;
         const qty = Math.max(1, Number(targetQty) || 1);
         if (pid <= 0) return { ok: false, reason: 'invalid_id' };
+        const prioLevel = Math.max(0, Number(opts?.priority ?? 2) || 0);
 
         this._syncItems();
         let chosen = null;
@@ -41378,13 +41506,16 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const prod = item.products.find(p => Number(p.productId) === pid && !p.locked);
             if (!prod) continue;
             const sched = this.schedules[item.key];
-            let prio = 3;
+            const headPrio = Number(sched?.queue?.[0]?.priority || (sched?.queue?.[0]?.urgent ? 1 : 0));
+            let prio = 4;
             if (!sched || !sched.running) {
                 prio = 0;
             } else if (Number(sched.productIndex) === prod.index) {
                 prio = 1;
-            } else {
+            } else if (headPrio < prioLevel) {
                 prio = 2;
+            } else {
+                prio = 3;
             }
             if (prio < chosenPriority) {
                 chosenPriority = prio;
@@ -41400,27 +41531,102 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const existing = this.schedules[chosen.key];
         if (existing && existing.running) {
-            if (!Array.isArray(existing.queue)) {
+            if (!Array.isArray(existing.queue) || existing.queue.length === 0) {
                 existing.queue = this._normalizeQueue(null, existing.productIndex, existing.target, existing.done);
             }
-            const curTask = existing.queue.find(q => Number(q.productIndex) === chosenProd.index);
-            if (curTask) {
-                if (Number(curTask.target) === 0 || (Number(curTask.target) - Number(curTask.done || 0)) >= qty) {
+
+            const existingIdx = existing.queue.findIndex(q => Number(q.productIndex) === chosenProd.index);
+            let preempted = false;
+
+            if (existingIdx === 0) {
+                const head = existing.queue[0];
+                if (prioLevel > 0) {
+                    head.urgent = true;
+                    head.priority = Math.max(Number(head.priority || 0), prioLevel);
+                }
+                if (Number(head.target) === 0 || (Number(head.target) - Number(head.done || 0)) >= qty) {
+                    this._save();
+                    this._updateRowDom(chosen.key);
                     return { ok: true, alreadyQueued: true, key: chosen.key, itemName: chosen.name, prodName: chosenProd.name };
                 }
-                curTask.target = Number(curTask.done || 0) + qty;
-                if (existing.queue[0] === curTask) existing.target = curTask.target;
+                head.target = Number(head.done || 0) + qty;
+                existing.target = head.target;
             } else {
-                existing.queue.push({ productIndex: chosenProd.index, target: qty, done: 0 });
+                let targetTask = null;
+                if (existingIdx > 0) {
+                    targetTask = existing.queue[existingIdx];
+                    if (Number(targetTask.target) > 0 && (Number(targetTask.target) - Number(targetTask.done || 0)) < qty) {
+                        targetTask.target = Number(targetTask.done || 0) + qty;
+                    }
+                    if (prioLevel > 0) {
+                        targetTask.urgent = true;
+                        targetTask.priority = Math.max(Number(targetTask.priority || 0), prioLevel);
+                    }
+                } else {
+                    targetTask = { productIndex: chosenProd.index, target: qty, done: 0 };
+                    if (prioLevel > 0) {
+                        targetTask.urgent = true;
+                        targetTask.priority = prioLevel;
+                    }
+                }
+
+                let insertAt = existing.queue.length;
+                if (prioLevel > 0) {
+                    insertAt = 0;
+                    while (insertAt < existing.queue.length) {
+                        if (existingIdx >= 0 && insertAt === existingIdx) {
+                            insertAt++;
+                            continue;
+                        }
+                        const qPrio = Number(existing.queue[insertAt]?.priority || (existing.queue[insertAt]?.urgent ? 1 : 0));
+                        if (qPrio < prioLevel) break;
+                        insertAt++;
+                    }
+                }
+
+                if (existingIdx > 0) {
+                    if (insertAt < existingIdx) {
+                        existing.queue.splice(existingIdx, 1);
+                        existing.queue.splice(insertAt, 0, targetTask);
+                        if (insertAt === 0) preempted = true;
+                    }
+                } else {
+                    existing.queue.splice(insertAt, 0, targetTask);
+                    if (insertAt === 0) preempted = true;
+                }
+
+                if (preempted && existing.queue[0]) {
+                    const head = existing.queue[0];
+                    existing.productIndex = Math.max(0, Number(head.productIndex) || 0);
+                    existing.target = Math.max(0, Number(head.target) || 0);
+                    existing.done = Math.max(0, Number(head.done) || 0);
+                    existing.error = null;
+                    existing.missingItemId = null;
+                    const prevTimer = this._itemTimers.get(chosen.key);
+                    if (prevTimer) {
+                        clearTimeout(prevTimer);
+                        this._itemTimers.delete(chosen.key);
+                    }
+                }
             }
+
             this._save();
             this._syncBadgeForKey(chosen.key);
             this._updateRowDom(chosen.key);
-            this._enqueueDispatch(chosen.key);
-            return { ok: true, appended: true, key: chosen.key, itemName: chosen.name, prodName: chosenProd.name };
+            if (preempted) {
+                this._triggerKeyDebounced(chosen.key, 40);
+            } else {
+                this._enqueueDispatch(chosen.key);
+            }
+            return { ok: true, preempted, appended: !preempted, key: chosen.key, itemName: chosen.name, prodName: chosenProd.name };
         }
 
-        this._startEntity(chosen.key, [{ productIndex: chosenProd.index, target: qty, done: 0 }]);
+        const firstTask = { productIndex: chosenProd.index, target: qty, done: 0 };
+        if (prioLevel > 0) {
+            firstTask.urgent = true;
+            firstTask.priority = prioLevel;
+        }
+        this._startEntity(chosen.key, [firstTask]);
         return { ok: true, started: true, key: chosen.key, itemName: chosen.name, prodName: chosenProd.name };
     }
 
@@ -41475,6 +41681,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._autoPrepQueued = false;
         this._autoPrepStatusText = '';
         this._autoPrepStatusTone = '';
+        this._autoPrepViewRef = null;
+        this._autoPrepCtx = null;
         this._prodModRef = null;
         this._inlinePreview = {
             soilfairy: { all: false, hidden: new Set(), slots: new Set() },
@@ -42241,6 +42449,52 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
             #sf-quest-drawer .sf-qd-card-hint.is-ready {
                 color: #86efac !important;
+            }
+            #sf-quest-drawer .sf-qd-alert-box {
+                display: none;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 6px !important;
+                padding: 4px 7px !important;
+                border-radius: 7px !important;
+                background: rgba(153, 27, 27, 0.34) !important;
+                border: 1px solid rgba(248, 113, 113, 0.65) !important;
+                color: #fecaca !important;
+                font-size: 10.5px !important;
+                line-height: 1.3 !important;
+                font-weight: 700 !important;
+            }
+            #sf-quest-drawer .sf-qd-alert-box.is-wait {
+                background: rgba(180, 83, 9, 0.34) !important;
+                border-color: rgba(251, 191, 36, 0.65) !important;
+                color: #fde68a !important;
+            }
+            #sf-quest-drawer .sf-qd-alert-txt {
+                flex: 1 1 auto !important;
+                min-width: 0 !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+                white-space: nowrap !important;
+            }
+            #sf-quest-drawer .sf-qd-alert-btn {
+                flex: 0 0 auto !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                min-width: 26px !important;
+                height: 22px !important;
+                padding: 0 6px !important;
+                border-radius: 6px !important;
+                border: 1px solid rgba(125, 211, 252, 0.72) !important;
+                background: #0284c7 !important;
+                color: #ffffff !important;
+                font-size: 11px !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+                line-height: 1 !important;
+            }
+            #sf-quest-drawer .sf-qd-alert-btn:hover {
+                background: #0369a1 !important;
             }
             #sf-quest-drawer .sf-qd-autoprep-btn {
                 display: inline-flex !important;
@@ -43156,15 +43410,38 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         queueMicrotask(() => {
             this._refreshQueued = false;
             this._pruneClosedViews();
-            if (!this._currentView) return;
+            if (!this._currentView) {
+                if (this._autoPrepActive) {
+                    if (this._autoPrepViewRef) {
+                        try {
+                            const bgCtx = this._extractQuestContext(this._autoPrepViewRef);
+                            if (bgCtx && Array.isArray(bgCtx.stages) && bgCtx.stages.length > 0) {
+                                this._autoPrepCtx = bgCtx;
+                            }
+                        } catch (e) {}
+                    }
+                    this._queueAutoPrepPass();
+                }
+                return;
+            }
 
             if (this._drawerOpen || this._autoPrepActive) {
                 const ctx = this._extractQuestContext(this._currentView);
                 if (ctx) {
                     this._currentCtx = ctx;
+                    if (this._autoPrepActive && (
+                        this._currentView === this._autoPrepViewRef ||
+                        !this._autoPrepCtx ||
+                        (ctx.viewClass && ctx.viewClass === this._autoPrepCtx.viewClass && ctx.title === this._autoPrepCtx.title)
+                    )) {
+                        this._autoPrepViewRef = this._currentView;
+                        this._autoPrepCtx = ctx;
+                    }
                     this._updateCtxButtonBadge(ctx);
                     if (this._drawerOpen) this._renderDrawer();
                     if (this._autoPrepActive) this._queueAutoPrepPass();
+                } else if (this._autoPrepActive) {
+                    this._queueAutoPrepPass();
                 }
             } else if (btnVisible) {
                 // Lightweight badge refresh ONLY (never full 40-stage extraction when drawer is closed)
@@ -43326,7 +43603,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 }
                 this._currentView = null;
                 this._currentCtx = null;
-                if (this._autoPrepActive) this._stopAutoPrep(true);
                 this._hideCtxButton();
                 if (this._drawerOpen) this.closeDrawer();
             }
@@ -45124,6 +45400,66 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._hideCtxButton();
     }
 
+    _handleSmartAlertLocate(targetId, targetName = '', actionKind = '', parentItemId = 0) {
+        const uw = this._uw();
+        const gf = this._gf();
+        const tid = Number(targetId) || Number(parentItemId) || 0;
+        if (!tid) return;
+
+        const cfg = uw.Config?.Store_GetItemData?.(tid) || null;
+        const label = targetName || cfg?.name || this._getItemName(tid, `#${tid}`);
+        const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+        const smartPrep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+
+        // 1. If it's a raw/intermediate item that can be crafted/planted/scheduled right now in 1 click
+        if (actionKind === 'prep_now' && smartPrep && typeof smartPrep.prepareOrder === 'function') {
+            try {
+                const plan = smartPrep.buildPlan?.([{ id: tid, qty: 1 }]);
+                if (plan && (!plan.missing || plan.missing.length === 0) && Array.isArray(plan.steps) && plan.steps.length > 0) {
+                    const res = smartPrep.prepareOrder([{ id: tid, qty: 1 }]);
+                    const work = [].concat(res?.craftedNow || [], res?.scheduled || [], res?.planted || [], res?.fedHouses || []);
+                    if (work.length > 0) {
+                        try { uw.TipView?.showMsg?.(`⚡ بدأ تحضير: ${work[0]}`, uw.TipColorType?.Green); } catch (e) {}
+                        this._scheduleActiveRefresh();
+                        return;
+                    }
+                }
+            } catch (e) {}
+        }
+
+        // 2. If it's a craft shop that is simply busy/openable (e.g. BeautyShop/WorkShop/Kitchen/etc.)
+        if (actionKind === 'open_craft' && uw.CraftUtils?.craftHandler && Number(parentItemId || tid) > 0) {
+            this.closeModal();
+            this._closeNativeQuestDialogs();
+            try {
+                uw.CraftUtils.craftHandler(Number(parentItemId || tid));
+                return;
+            } catch (e) {}
+        }
+
+        // 3. Close quest modals & resolve exact Farm Camera / Warehouse / GiftBox / Shop / Craft source
+        this.closeModal();
+        this._closeNativeQuestDialogs();
+
+        try {
+            if (cfg?.map_object && finder) {
+                const pl = typeof finder._getBestPlacement === 'function' ? finder._getBestPlacement(tid, true) : null;
+                if (pl) {
+                    if (pl.tier === 'other_map' && pl.navParam && uw.App?.ControllerManager && uw.ControllerConst?.Task !== undefined && uw.TaskConst?.GO_TO_FIND !== undefined) {
+                        uw.App.ControllerManager.applyFunc(uw.ControllerConst.Task, uw.TaskConst.GO_TO_FIND, pl.navParam);
+                        return;
+                    }
+                    if (typeof finder._navigateToPlacement === 'function' && finder._navigateToPlacement(pl, label)) {
+                        return;
+                    }
+                }
+            }
+        } catch (e) {}
+
+        // 4. Unified locateItemSource (focuses farm camera, opens warehouse/giftbox, opens craft window, or opens Shop/InfoFrom)
+        this._locateOrCraftItem(tid, label, cfg);
+    }
+
     _locateOrCraftItem(itemId, itemName, itemData) {
         if (this._inLocateItem) return;
         this._inLocateItem = true;
@@ -45623,13 +45959,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
                     let rec = queuedMap.get(pid);
                     if (!rec) {
-                        rec = { qty: 0, infinite: false, missingMatId: 0 };
+                        rec = { qty: 0, infinite: false, missingMatId: 0, error: '', machineId: Number(sched.id || 0), schedKey: key };
                         queuedMap.set(pid, rec);
                     }
                     if (isInf) rec.infinite = true;
                     else rec.qty += rem;
                     if (qi === 0 && sched.missingItemId && !rec.missingMatId) {
                         rec.missingMatId = Number(sched.missingItemId) || 0;
+                    }
+                    if (qi === 0 && sched.error && !rec.error) {
+                        rec.error = String(sched.error);
                     }
                 }
             }
@@ -45837,7 +46176,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     hintText: `مكتمل: ${doneVal}/${reqQty}`,
                     tooltip: 'هذا الشرط مكتمل بالفعل',
                     missingId: 0,
-                    missingName: ''
+                    missingName: '',
+                    alertText: '',
+                    alertTargetId: 0,
+                    alertTargetName: '',
+                    alertActionKind: '',
+                    alertBtnTitle: ''
                 };
             }
             const srcLabel = it.sourceName || 'مهمة المزرعة';
@@ -45849,7 +46193,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 hintText: `المصدر: ${srcLabel}`,
                 tooltip: `${srcLabel} — يتطلب تنفيذاً يدوياً داخل اللعبة`,
                 missingId: 0,
-                missingName: srcLabel
+                missingName: srcLabel,
+                alertText: '',
+                alertTargetId: 0,
+                alertTargetName: '',
+                alertActionKind: '',
+                alertBtnTitle: ''
             };
         }
 
@@ -45865,7 +46214,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 hintText: `متوفر بالكامل في الحظيرة (${barnQty}/${reqQty})`,
                 tooltip: `متوفر بالكامل في الحظيرة (${barnQty} / ${reqQty})`,
                 missingId: 0,
-                missingName: ''
+                missingName: '',
+                alertText: '',
+                alertTargetId: 0,
+                alertTargetName: '',
+                alertActionKind: '',
+                alertBtnTitle: ''
             };
         }
 
@@ -45877,14 +46231,53 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const queuedQty = qInfo ? (qInfo.infinite ? reqQty : Number(qInfo.qty || 0)) : 0;
 
         if (inProdTotal > 0 || queuedQty > 0) {
+            if (qInfo?.missingMatId > 0) {
+                const matId = qInfo.missingMatId;
+                const matName = this._getItemName(matId, `#${matId}`);
+                const subProd = this._inspectProducerAvailability(matId, null, diagCache);
+                const subReason = (!subProd.owned || !subProd.canAutoPrep) && subProd.reason ? ` (${subProd.reason})` : '';
+                const alertTargetId = (!subProd.owned || !subProd.canAutoPrep) && subProd.missingId ? Number(subProd.missingId) : matId;
+                const alertTargetName = (!subProd.owned || !subProd.canAutoPrep) && subProd.missingName ? subProd.missingName : matName;
+                const alertText = `⛔ متوقف على: ${matName}${subReason}`;
+                return {
+                    state: 'missing',
+                    badgeText: '⛔ متوقف — نقص مادة',
+                    barnLabel: 'في الحظيرة:',
+                    barnText,
+                    hintText: `ينقص: ${matName}`,
+                    tooltip: alertText,
+                    missingId: alertTargetId,
+                    missingName: alertTargetName,
+                    alertText,
+                    alertTargetId,
+                    alertTargetName,
+                    alertActionKind: subProd.canAutoPrep ? 'prep_now' : 'locate_source',
+                    alertBtnTitle: `بحث والوصول إلى: ${alertTargetName}`
+                };
+            }
+            if (qInfo?.error) {
+                const targetId = Number(qInfo.machineId || it.itemId);
+                return {
+                    state: 'missing',
+                    badgeText: '⛔ متوقف',
+                    barnLabel: 'في الحظيرة:',
+                    barnText,
+                    hintText: qInfo.error,
+                    tooltip: qInfo.error,
+                    missingId: targetId,
+                    missingName: it.name,
+                    alertText: `⛔ ${qInfo.error}`,
+                    alertTargetId: targetId,
+                    alertTargetName: it.name,
+                    alertActionKind: 'locate_entity',
+                    alertBtnTitle: `توجيه إلى: ${it.name}`
+                };
+            }
             const activeNum = Math.max(inProdTotal, queuedQty);
             const countTxt = qInfo?.infinite ? 'مستمر' : String(activeNum);
             let hintText = `قيد الإنتاج: ${countTxt}`;
             if (readyOnFarm > 0 && working === 0) {
                 hintText = `جاهز للجمع: ${readyOnFarm}`;
-            } else if (qInfo?.missingMatId > 0) {
-                const matName = this._getItemName(qInfo.missingMatId, '');
-                hintText = `مجدول (ينتظر: ${matName})`;
             }
             return {
                 state: 'preparing',
@@ -45894,7 +46287,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 hintText,
                 tooltip: `جاري التحضير الفعلي (في الحظيرة: ${barnQty}، قيد الإنتاج/جاهز: ${inProdTotal}${queuedQty > 0 ? `، في طابور الجدولة: ${countTxt}` : ''})`,
                 missingId: 0,
-                missingName: ''
+                missingName: '',
+                alertText: '',
+                alertTargetId: 0,
+                alertTargetName: '',
+                alertActionKind: '',
+                alertBtnTitle: ''
             };
         }
 
@@ -45902,19 +46300,114 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (!prodInfo.owned || !prodInfo.canAutoPrep) {
             const missingName = prodInfo.missingName || it.sourceName || 'مصدر غير مملوك';
             const reason = prodInfo.reason || 'الآلة/المصدر غير مملوك';
+            const targetId = Number(prodInfo.missingId || it.itemId);
+            const alertText = reason.includes(missingName) ? `⛔ ${reason}` : `⛔ ${reason}: ${missingName}`;
             return {
                 state: 'missing',
                 badgeText: '⚠️ غير متوفر الآلة/المصدر',
                 barnLabel: 'في الحظيرة:',
                 barnText,
                 hintText: `المصدر: ${missingName}`,
-                tooltip: `${reason}: ${missingName} (اضغط للتوضيح)`,
-                missingId: Number(prodInfo.missingId || 0),
-                missingName
+                tooltip: `${alertText} (اضغط 🔍 للوصول)`,
+                missingId: targetId,
+                missingName,
+                alertText,
+                alertTargetId: targetId,
+                alertTargetName: missingName,
+                alertActionKind: 'locate_entity',
+                alertBtnTitle: `بحث / انتقال إلى: ${missingName}`
             };
         }
 
         const needMore = Math.max(1, reqQty - barnQty);
+        const smartPrep = this._uw().SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+        if (smartPrep && typeof smartPrep.buildPlan === 'function') {
+            try {
+                const plan = smartPrep.buildPlan([{ id: it.itemId, qty: needMore }]);
+                if (plan && Array.isArray(plan.missing) && plan.missing.length > 0) {
+                    const bm = plan.missing[0];
+                    const bmName = bm.name || this._getItemName(bm.id, `#${bm.id}`);
+                    const bmProd = this._inspectProducerAvailability(bm.id, null, diagCache);
+                    const bmReason = bmProd?.reason || 'مادة/مصدر غير متوفر';
+                    const targetId = Number(bmProd?.missingId || bm.id);
+                    const targetName = bmProd?.missingName || bmName;
+                    const alertText = `⛔ متوقف على ${bmName} ×${bm.qty} (${bmReason})`;
+                    return {
+                        state: 'missing',
+                        badgeText: '⛔ متوقف — نقص مادة',
+                        barnLabel: 'في الحظيرة:',
+                        barnText,
+                        hintText: `ينقص: ${bmName} ×${bm.qty}`,
+                        tooltip: alertText,
+                        missingId: targetId,
+                        missingName: targetName,
+                        alertText,
+                        alertTargetId: targetId,
+                        alertTargetName: targetName,
+                        alertActionKind: bmProd?.canAutoPrep ? 'prep_now' : 'locate_source',
+                        alertBtnTitle: `بحث والوصول إلى: ${targetName}`
+                    };
+                }
+                if (plan && Array.isArray(plan.steps) && plan.steps.length > 0) {
+                    const uw = this._uw();
+                    const lm = uw.GF?.loginModel;
+                    const sceneId = Number(lm?.AppData?.scene_select ?? 0);
+                    for (let si = 0; si < plan.steps.length; si++) {
+                        const st = plan.steps[si];
+                        const mats = Array.isArray(st.mats) ? st.mats : [];
+                        for (let mi = 0; mi < mats.length; mi++) {
+                            const mq = liveMaps?.queuedMap?.get(mats[mi].id);
+                            if (mq?.missingMatId > 0) {
+                                const subName = this._getItemName(mq.missingMatId, `#${mq.missingMatId}`);
+                                const subProd = this._inspectProducerAvailability(mq.missingMatId, null, diagCache);
+                                const targetId = Number(subProd?.missingId || mq.missingMatId);
+                                const targetName = subProd?.missingName || subName;
+                                const alertText = `⛔ متوقف على: ${subName}${subProd?.reason ? ` (${subProd.reason})` : ''}`;
+                                return {
+                                    state: 'missing',
+                                    badgeText: '⛔ متوقف — نقص مادة',
+                                    barnLabel: 'في الحظيرة:',
+                                    barnText,
+                                    hintText: `ينقص: ${subName}`,
+                                    tooltip: alertText,
+                                    missingId: targetId,
+                                    missingName: targetName,
+                                    alertText,
+                                    alertTargetId: targetId,
+                                    alertTargetName: targetName,
+                                    alertActionKind: subProd?.canAutoPrep ? 'prep_now' : 'locate_source',
+                                    alertBtnTitle: `بحث والوصول إلى: ${targetName}`
+                                };
+                            }
+                        }
+                        if (st.kind === 'timed_craft' && st.def) {
+                            const ctrl = st.def.ctrl?.();
+                            const model = ctrl?.[st.def.modelKey];
+                            if (model && typeof model.checkNumOfMakingAvailabel === 'function' && !model.checkNumOfMakingAvailabel(st.mo, sceneId, false)) {
+                                const shopName = st.mo?.configData?.name || this._getItemSourceName(st.itemId, null, null);
+                                return {
+                                    state: 'idle',
+                                    badgeText: '⏳ المتجر مشغول',
+                                    barnLabel: 'في الحظيرة:',
+                                    barnText,
+                                    hintText: `ينقص ${needMore} (${shopName} مشغول)`,
+                                    tooltip: `${shopName} مشغول بمنتجات أخرى — سيبدأ تلقائياً عند فراغ فتحة`,
+                                    missingId: Number(st.mo?.id || st.itemId),
+                                    missingName: shopName,
+                                    alertText: `⏳ فتحة ${shopName} مشغولة حالياً`,
+                                    alertTargetId: Number(st.itemId),
+                                    alertTargetName: shopName,
+                                    alertActionKind: 'open_craft',
+                                    alertBtnTitle: `فتح ${shopName}`,
+                                    alertIsWait: true
+                                };
+                            }
+                        }
+                    }
+                }
+            } catch (e) {}
+        }
+
         return {
             state: 'idle',
             badgeText: '📋 جاهز للتحضير',
@@ -45923,7 +46416,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             hintText: `ينقص ${needMore} للتحضير`,
             tooltip: `المصدر متوفر (${prodInfo.sourceName || it.sourceName}) — اضغط "⚡ تحضير" أو "⚡ تحضير الطلبات تلقائياً"`,
             missingId: 0,
-            missingName: ''
+            missingName: '',
+            alertText: '',
+            alertTargetId: 0,
+            alertTargetName: '',
+            alertActionKind: '',
+            alertBtnTitle: ''
         };
     }
 
@@ -45972,6 +46470,33 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         card.dataset.statusTooltip = statusInfo.tooltip || '';
         card.dataset.missingName = statusInfo.missingName || '';
         card.dataset.missingId = String(statusInfo.missingId || 0);
+        card.dataset.alertTargetId = String(statusInfo.alertTargetId || 0);
+        card.dataset.alertTargetName = statusInfo.alertTargetName || '';
+        card.dataset.alertActionKind = statusInfo.alertActionKind || '';
+
+        const alertBox = card.querySelector('.sf-qd-alert-box');
+        if (alertBox) {
+            const hasAlert = Boolean(statusInfo.alertText);
+            const nextAlertDisplay = hasAlert ? 'flex' : 'none';
+            if (alertBox.style.display !== nextAlertDisplay) alertBox.style.display = nextAlertDisplay;
+            if (hasAlert) {
+                const nextAlertCls = `sf-qd-alert-box${statusInfo.alertIsWait ? ' is-wait' : ''}`;
+                if (alertBox.className !== nextAlertCls) alertBox.className = nextAlertCls;
+                const alertTxtEl = alertBox.querySelector('.sf-qd-alert-txt');
+                if (alertTxtEl) {
+                    if (alertTxtEl.textContent !== statusInfo.alertText) alertTxtEl.textContent = statusInfo.alertText;
+                    if (alertTxtEl.title !== statusInfo.alertText) alertTxtEl.title = statusInfo.alertText;
+                }
+                const alertBtnEl = alertBox.querySelector('.sf-qd-alert-btn');
+                if (alertBtnEl) {
+                    const showBtn = Number(statusInfo.alertTargetId || 0) > 0 || Number(it.itemId || 0) > 0;
+                    const nextBtnDisp = showBtn ? '' : 'none';
+                    if (alertBtnEl.style.display !== nextBtnDisp) alertBtnEl.style.display = nextBtnDisp;
+                    const nextBtnTitle = statusInfo.alertBtnTitle || 'بحث والوصول اللحظي';
+                    if (alertBtnEl.title !== nextBtnTitle) alertBtnEl.title = nextBtnTitle;
+                }
+            }
+        }
 
         const prepBtn = card.querySelector('.sf-qd-prep-btn');
         if (prepBtn) {
@@ -46022,6 +46547,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             this._syncAutoPrepUi();
             return;
         }
+        this._autoPrepViewRef = this._currentView;
+        this._autoPrepCtx = this._currentCtx;
         this._autoPrepActive = true;
         this._autoPrepStatusText = '⏳ جاري فحص المراحل الحالية والقادمة وحساب النواقص...';
         this._autoPrepStatusTone = '';
@@ -46032,6 +46559,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
     _stopAutoPrep(silent = false) {
         this._autoPrepActive = false;
         this._autoPrepQueued = false;
+        this._autoPrepViewRef = null;
+        this._autoPrepCtx = null;
         if (!silent) {
             this._autoPrepStatusText = '⏹️ تم إيقاف التحضير التلقائي بناءً على طلبك.';
             this._autoPrepStatusTone = 'warn';
@@ -46053,9 +46582,19 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
     _runAutoPrepPass() {
         if (!this._autoPrepActive || this._inAutoPrep) return;
-        const ctx = this._currentCtx;
+        let ctx = (this._currentView && this._currentView === this._autoPrepViewRef && this._currentCtx)
+            ? this._currentCtx
+            : (this._autoPrepCtx || this._currentCtx);
+        if ((!ctx || !Array.isArray(ctx.stages) || ctx.stages.length === 0) && this._autoPrepViewRef) {
+            try {
+                const refreshed = this._extractQuestContext(this._autoPrepViewRef);
+                if (refreshed && Array.isArray(refreshed.stages) && refreshed.stages.length > 0) {
+                    this._autoPrepCtx = refreshed;
+                    ctx = refreshed;
+                }
+            } catch (e) {}
+        }
         if (!ctx || !Array.isArray(ctx.stages) || ctx.stages.length === 0) {
-            this._stopAutoPrep(true);
             return;
         }
 
@@ -46128,9 +46667,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         continue;
                     }
 
+                    const reqPrio = st.status === 'current' ? 2 : 1;
                     const prevAgg = producibleAggMap.get(it.itemId);
-                    if (prevAgg) prevAgg.qty += stageNeed;
-                    else producibleAggMap.set(it.itemId, { id: it.itemId, qty: stageNeed, name: it.name });
+                    if (prevAgg) {
+                        prevAgg.qty += stageNeed;
+                        if (reqPrio > prevAgg.priority) prevAgg.priority = reqPrio;
+                    } else {
+                        producibleAggMap.set(it.itemId, { id: it.itemId, qty: stageNeed, priority: reqPrio, name: it.name });
+                    }
 
                     const bAvail = getVirtBarn(it.itemId, it);
                     const takeB = Math.min(bAvail, stageNeed);
@@ -46152,10 +46696,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
             const orderedTotals = Array.from(producibleAggMap.values());
             if (orderedTotals.length === 0) {
-                this._autoPrepActive = false;
                 this._autoPrepStatusText = skippedUnowned.length > 0
-                    ? `⚠️ لا توجد عناصر قابلة للتحضير الآلي (تم تخطي ${skippedUnowned.length} عنصر غير مملوك المصدر)`
-                    : '✅ جميع طلبات المراحل الحالية والقادمة مكتملة.';
+                    ? `⏳ التحضير التلقائي نشط — بانتظار توفر المصادر (${skippedUnowned.length} غير مملوك)`
+                    : '✅ جميع طلبات المراحل الحالية والقادمة مكتملة (التحضير التلقائي نشط حتى الإيقاف اليدوي).';
                 this._autoPrepStatusTone = skippedUnowned.length > 0 ? 'warn' : 'ok';
                 this._syncAutoPrepUi();
                 if (this._drawerOpen) this._renderDrawer();
@@ -46163,10 +46706,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
 
             if (allProducibleSatisfiedInBarn) {
-                this._autoPrepActive = false;
                 this._autoPrepStatusText = skippedUnowned.length > 0
-                    ? `✅ جميع العناصر القابلة للإنتاج متوفرة بالحظيرة (تم تخطي ${skippedUnowned.length} غير مملوك)`
-                    : '✅ جميع العناصر المطلوبة للمراحل الحالية والقادمة متوفرة في الحظيرة!';
+                    ? `✅ المتوفر بالحظيرة مكتمل (التحضير التلقائي نشط | تخطي ${skippedUnowned.length} غير مملوك)`
+                    : '✅ جميع العناصر المطلوبة متوفرة في الحظيرة — التحضير التلقائي نشط حتى الإيقاف اليدوي!';
                 this._autoPrepStatusTone = 'ok';
                 this._syncAutoPrepUi();
                 if (this._drawerOpen) this._renderDrawer();
@@ -46174,24 +46716,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
 
             let prepRes = null;
-            if (netShortageList.length > 0) {
+            const hasBlockedOrReady = orderedTotals.some(t =>
+                Number(liveMaps.inProdMap.get(t.id)?.ready || 0) > 0 ||
+                Number(liveMaps.queuedMap.get(t.id)?.missingMatId || 0) > 0
+            );
+            if (netShortageList.length > 0 || hasBlockedOrReady) {
                 try {
                     prepRes = smartPrep.prepareOrder(orderedTotals);
                 } catch (e) {
                     console.warn('[QuestBreakdown] AutoPrep prepareOrder error:', e);
                 }
-            } else {
-                // Everything producible is already covered by Barn + active InProd/Scheduler queue
-                try {
-                    const snap = this._getLiveProdAndQueueMaps();
-                    let readyCount = 0;
-                    for (const t of orderedTotals) {
-                        readyCount += Number(snap.inProdMap.get(t.id)?.ready || 0);
-                    }
-                    if (readyCount > 0) {
-                        prepRes = smartPrep.prepareOrder(orderedTotals);
-                    }
-                } catch (e) {}
             }
 
             const workList = prepRes
@@ -46634,11 +47168,26 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 </span>
             </div>
             <div class="sf-qd-card-hint is-${statusInfo.state}" title="${this._esc(statusInfo.tooltip)}">${this._esc(statusInfo.hintText)}</div>
+            <div class="sf-qd-alert-box" style="display:none">
+                <span class="sf-qd-alert-txt"></span>
+                <button type="button" class="sf-qd-alert-btn" title="بحث والوصول اللحظي">🔍</button>
+            </div>
             ${actionHtml ? `<div class="sf-qd-card-actions">${actionHtml}</div>` : ''}
         `;
 
         this._patchCardStatusDom(card, it, statusInfo);
         this._attachItemIcon(card.querySelector('.sf-qd-icon'), it.itemId, it.name);
+
+        const alertLocateBtn = card.querySelector('.sf-qd-alert-btn');
+        if (alertLocateBtn) {
+            alertLocateBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const tId = Number(card.dataset.alertTargetId || 0) || Number(card.dataset.missingId || 0) || it.itemId;
+                const tName = card.dataset.alertTargetName || card.dataset.missingName || it.name;
+                const kind = card.dataset.alertActionKind || '';
+                this._handleSmartAlertLocate(tId, tName, kind, it.itemId);
+            });
+        }
 
         const showMissingDetail = (e) => {
             if (card.dataset.statusState !== 'missing') return;
