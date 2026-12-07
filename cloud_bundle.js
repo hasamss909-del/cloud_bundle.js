@@ -10,6 +10,8 @@ window.SF = SF;
 _sf_target_win.SF = SF;
 
 
+
+
 // --- File: src/core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -166,6 +168,10 @@ SF.whenReady = function(checkFn, cb) {
 };
 
 
+
+
+
+
 // --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -197,6 +203,10 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
+
+
+
 
 
 // --- File: src/core/ModuleManager.js ---
@@ -238,6 +248,10 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
+
+
+
 
 
 // --- File: src/core/StorageManager.js ---
@@ -312,6 +326,10 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
+
+
+
 
 
 // --- File: src/network/NetworkInterceptor.js ---
@@ -636,6 +654,10 @@ SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
 
+
+
+
+
 // --- File: src/network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -674,6 +696,10 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
+
+
+
 
 
 // --- File: src/ui/Styles.js ---
@@ -1297,6 +1323,10 @@ SF.Styles = `
 `;
 
 
+
+
+
+
 // --- File: src/ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
@@ -1489,6 +1519,8 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
+
 
 
 // --- File: src/ui/UIManager.js ---
@@ -2150,6 +2182,11 @@ SF.UIManager = class UIManager {
 };
 
 
+
+
+
+
+
 // --- File: src/config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2194,6 +2231,8 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
+
 
 
 // --- File: src/features/AlbumTrackerModule.js ---
@@ -5367,6 +5406,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 SF.modules.register(new SF.AutoFarmModule());
 
 
+
+
+
+
+
 // --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6051,6 +6095,8 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
+
 
 
 // --- File: src/features/AutoProAlbumDealsModule.js ---
@@ -8506,6 +8552,9 @@ if (window.SF && window.SF.modules) {
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
 
+
+
+
 // --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -8954,6 +9003,10 @@ if (window.SF && window.SF.modules) {
 })();
 
 
+
+
+
+
 // --- File: src/features/BattlePassModule.js ---
 // --- File: features/BattlePassModule.js ---
 window.SF = window.SF || {};
@@ -9226,6 +9279,8 @@ SF.BattlePassModule = class BattlePassModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.BattlePassModule());
 }
+
+
 
 
 // --- File: src/features/CropinatorModule.js ---
@@ -9657,6 +9712,8 @@ if (window.SF && window.SF.modules) {
 }
 
 
+
+
 // --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -9778,6 +9835,10 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
+
+
+
 
 
 // --- File: src/features/DhikrNotificationsModule.js ---
@@ -18715,6 +18776,7 @@ SF.modules.register(new SF.GroupedHousesModule());
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
+
 // --- File: src/features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
@@ -19768,6 +19830,8 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
+
 
 
 // --- File: src/features/LevelUpToolsModule.js ---
@@ -22573,6 +22637,8 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 SF.modules.register(new SF.MachineBuilderModule());
 
 
+
+
 // --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -22621,6 +22687,7 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
 
 
 // --- File: src/features/MarketOrdersTruckModule.js ---
@@ -23302,6 +23369,10 @@ SF.modules.register(new SF.MachineBuilderModule());
     } catch(e) {}
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
+
+
+
+
 
 
 // --- File: src/features/MiningAssistantModule.js ---
@@ -25363,6 +25434,8 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 
+
+
 // --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -25770,6 +25843,8 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
+
 
 
 // --- File: src/features/NpcOrdersAutoModule.js ---
@@ -42392,6 +42467,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._autoPrepViewRef = null;
         this._autoPrepCtx = null;
         this._prodModRef = null;
+        this._reprepSelectedIds = this._loadReprepSelectedIds();
         this._inlinePreview = {
             soilfairy: { all: false, hidden: new Set(), slots: new Set() },
             decoratearea: { all: false, hidden: new Set(), slots: new Set() },
@@ -42645,68 +42721,90 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             #sf-quest-drawer .sf-qd-active-strip {
                 display: none;
                 flex: 0 0 auto !important;
-                padding: 8px 14px !important;
-                background: #151c28 !important;
-                border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
+                margin: 8px 12px 0 12px !important;
+                padding: 0 !important;
+                background: #171e2b !important;
+                border: 1px solid rgba(125, 211, 252, 0.24) !important;
+                border-inline-start: 3px solid rgba(125, 211, 252, 0.68) !important;
+                border-radius: 10px !important;
+                overflow: hidden !important;
             }
             #sf-quest-drawer .sf-qd-active-head {
                 display: flex !important;
                 align-items: center !important;
                 justify-content: space-between !important;
                 gap: 8px !important;
-                margin-bottom: 6px !important;
+                padding: 7px 10px !important;
+                min-height: 32px !important;
+                background: #1c2534 !important;
+                border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
+                margin-bottom: 0 !important;
             }
             #sf-quest-drawer .sf-qd-active-title {
-                font-size: 11.5px !important;
+                font-size: 12px !important;
+                line-height: 1.3 !important;
                 font-weight: 800 !important;
-                color: #bae6fd !important;
+                color: #e2e8f0 !important;
             }
             #sf-quest-drawer .sf-qd-active-count {
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                padding: 1px 8px !important;
+                padding: 2px 8px !important;
                 border-radius: 999px !important;
                 background: rgba(125, 211, 252, 0.14) !important;
                 border: 1px solid rgba(125, 211, 252, 0.28) !important;
                 color: #bae6fd !important;
                 font-size: 10.5px !important;
+                line-height: 1.3 !important;
                 font-weight: 800 !important;
                 font-variant-numeric: tabular-nums !important;
+                white-space: nowrap !important;
             }
             #sf-quest-drawer .sf-qd-active-row {
                 display: flex !important;
+                flex-direction: column !important;
                 align-items: stretch !important;
-                flex-wrap: nowrap !important;
-                gap: 8px !important;
-                overflow-x: auto !important;
-                overflow-y: hidden !important;
-                padding-bottom: 2px !important;
+                gap: 6px !important;
+                padding: 8px 10px !important;
+                max-height: 195px !important;
+                overflow-y: auto !important;
+                overflow-x: hidden !important;
             }
-            #sf-quest-drawer .sf-qd-active-row::-webkit-scrollbar { height: 5px; }
+            #sf-quest-drawer .sf-qd-active-row::-webkit-scrollbar { width: 5px; }
             #sf-quest-drawer .sf-qd-active-row::-webkit-scrollbar-thumb {
                 background: rgba(148, 163, 184, 0.32);
                 border-radius: 999px;
             }
             #sf-quest-drawer .sf-qd-active-chip {
                 flex: 0 0 auto !important;
-                min-width: 195px !important;
-                max-width: 245px !important;
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: none !important;
                 display: flex !important;
                 align-items: center !important;
-                gap: 8px !important;
-                padding: 6px 9px !important;
+                justify-content: space-between !important;
+                gap: 10px !important;
+                padding: 8px 10px !important;
                 border-radius: 9px !important;
-                background: #1a2433 !important;
+                background: #172331 !important;
                 border: 1px solid rgba(125, 211, 252, 0.26) !important;
-                border-inline-start: 3px solid rgba(125, 211, 252, 0.65) !important;
+                border-inline-start: 3px solid rgba(125, 211, 252, 0.68) !important;
+            }
+            #sf-quest-drawer .sf-qd-active-main {
+                display: flex !important;
+                align-items: center !important;
+                gap: 9px !important;
+                min-width: 0 !important;
+                flex: 1 1 auto !important;
             }
             #sf-quest-drawer .sf-qd-active-chip img.sf-qd-active-icon {
-                width: 34px !important;
-                height: 34px !important;
-                min-width: 34px !important;
-                min-height: 34px !important;
-                border-radius: 7px !important;
+                flex: 0 0 40px !important;
+                width: 40px !important;
+                height: 40px !important;
+                min-width: 40px !important;
+                min-height: 40px !important;
+                border-radius: 8px !important;
                 background: #131922 !important;
                 border: 1px solid rgba(148, 163, 184, 0.22) !important;
                 object-fit: contain !important;
@@ -42715,12 +42813,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             #sf-quest-drawer .sf-qd-active-info {
                 display: flex !important;
                 flex-direction: column !important;
-                gap: 2px !important;
+                justify-content: center !important;
+                gap: 3px !important;
                 min-width: 0 !important;
                 flex: 1 1 auto !important;
             }
             #sf-quest-drawer .sf-qd-active-name {
-                font-size: 11.5px !important;
+                font-size: 12px !important;
+                line-height: 1.3 !important;
                 font-weight: 800 !important;
                 color: #f1f5f9 !important;
                 white-space: nowrap !important;
@@ -42728,25 +42828,21 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 text-overflow: ellipsis !important;
             }
             #sf-quest-drawer .sf-qd-active-src {
-                font-size: 10px !important;
+                font-size: 11px !important;
+                line-height: 1.3 !important;
                 font-weight: 700 !important;
-                color: #94a3b8 !important;
+                color: #93c5fd !important;
                 white-space: nowrap !important;
                 overflow: hidden !important;
                 text-overflow: ellipsis !important;
             }
-            #sf-quest-drawer .sf-qd-active-qty {
-                display: inline-flex !important;
+            #sf-quest-drawer .sf-qd-active-badges {
+                display: flex !important;
                 align-items: center !important;
-                align-self: flex-start !important;
-                padding: 1px 7px !important;
-                border-radius: 6px !important;
-                background: rgba(125, 211, 252, 0.14) !important;
-                border: 1px solid rgba(125, 211, 252, 0.28) !important;
-                color: #bae6fd !important;
-                font-size: 10.5px !important;
-                font-weight: 800 !important;
-                font-variant-numeric: tabular-nums !important;
+                justify-content: flex-end !important;
+                flex-wrap: wrap !important;
+                gap: 6px !important;
+                flex: 0 0 auto !important;
             }
             #sf-quest-drawer .sf-qd-stats {
                 display: flex !important;
@@ -42780,7 +42876,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 overflow-x: hidden !important;
                 flex: 1 1 auto !important;
                 min-height: 120px !important;
-                max-height: calc(84vh - 156px) !important;
+                max-height: none !important;
                 opacity: 1 !important;
                 visibility: visible !important;
                 color: #e2e8f0 !important;
@@ -43132,6 +43228,38 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
             #sf-quest-drawer .sf-qd-barn-badge.is-idle .sf-qd-barn-num {
                 color: #fde68a !important;
+            }
+            #sf-quest-drawer .sf-qd-reprep-opt {
+                display: inline-flex !important;
+                align-items: center !important;
+                align-self: flex-start !important;
+                gap: 6px !important;
+                padding: 3px 8px !important;
+                border-radius: 7px !important;
+                background: #141b26 !important;
+                border: 1px solid rgba(148, 163, 184, 0.22) !important;
+                color: #cbd5e1 !important;
+                font-size: 10.5px !important;
+                line-height: 1.25 !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+                user-select: none !important;
+            }
+            #sf-quest-drawer .sf-qd-reprep-opt:hover {
+                border-color: rgba(125, 211, 252, 0.45) !important;
+                color: #f1f5f9 !important;
+            }
+            #sf-quest-drawer .sf-qd-reprep-opt.is-checked {
+                background: rgba(14, 116, 144, 0.24) !important;
+                border-color: rgba(56, 189, 248, 0.48) !important;
+                color: #bae6fd !important;
+            }
+            #sf-quest-drawer .sf-qd-reprep-chk {
+                width: 13px !important;
+                height: 13px !important;
+                margin: 0 !important;
+                accent-color: #38bdf8 !important;
+                cursor: pointer !important;
             }
             #sf-quest-drawer .sf-qd-card-actions {
                 display: flex !important;
@@ -43622,6 +43750,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 flex: 0 0 auto !important;
             }
             @media (max-width: 640px) {
+                #sf-quest-drawer .sf-qd-active-chip {
+                    flex-wrap: wrap !important;
+                }
+                #sf-quest-drawer .sf-qd-active-badges {
+                    justify-content: flex-start !important;
+                    width: 100% !important;
+                }
                 #sf-quest-drawer .sf-qd-items.sf-qd-grid-3 {
                     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
                 }
@@ -43862,7 +43997,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             bus.__sfQuestBusBound = true;
             const onServerEvent = () => {
                 if (!this._hooksBound || !this._notifBound) tryBind();
-                if (this._drawerOpen || this._autoPrepActive || this._autoReprepActive) {
+                const hasReprepWatch = Boolean(this._reprepSelectedIds?.size > 0 && (this._currentView || this._autoPrepViewRef || this._autoPrepCtx));
+                if (this._drawerOpen || this._autoPrepActive || this._autoReprepActive || hasReprepWatch) {
                     this._scheduleActiveRefresh(false);
                 }
             };
@@ -43926,6 +44062,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             nc.addListener(taskCommonClose, () => {
                 this._pruneClosedViews();
             }, this);
+
+            if (NC.SUB_TASK_COMPLETE) {
+                nc.addListener(NC.SUB_TASK_COMPLETE, () => {
+                    this._scheduleActiveRefresh(false);
+                }, this);
+            }
         }
         this._notifBound = true;
     }
@@ -44424,7 +44566,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (!suppressAutoPrep) this._suppressNextAutoPrep = false;
         else if (!this._refreshQueued) this._suppressNextAutoPrep = true;
         const btnVisible = Boolean(this._ctxBtn && this._ctxBtn.style.display !== 'none');
-        const autoAny = Boolean(this._autoPrepActive || this._autoReprepActive);
+        const hasReprepWatch = Boolean(this._reprepSelectedIds?.size > 0 && (this._currentView || this._autoPrepViewRef || this._autoPrepCtx));
+        const autoAny = Boolean(this._autoPrepActive || this._autoReprepActive || hasReprepWatch);
         if (!this._drawerOpen && !btnVisible && !autoAny) return;
         if (this._refreshQueued) return;
         this._refreshQueued = true;
@@ -44433,7 +44576,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             this._refreshTimer = null;
             const suppressAuto = Boolean(this._suppressNextAutoPrep);
             this._suppressNextAutoPrep = false;
-            const autoNow = Boolean(this._autoPrepActive || this._autoReprepActive);
+            const autoNow = Boolean(
+                this._autoPrepActive ||
+                this._autoReprepActive ||
+                (this._reprepSelectedIds?.size > 0 && (this._currentView || this._autoPrepViewRef || this._autoPrepCtx))
+            );
             this._pruneClosedViews();
             if (!this._currentView) {
                 if (autoNow && !suppressAuto) {
@@ -48286,6 +48433,70 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (prepBtn.textContent !== nextLabel) prepBtn.textContent = nextLabel;
             prepBtn.disabled = statusInfo.state === 'ready';
         }
+
+        const reprepChk = card.querySelector('.sf-qd-reprep-chk');
+        if (reprepChk && it.itemId > 0) {
+            const isSel = Boolean(this._reprepSelectedIds && this._reprepSelectedIds.has(Number(it.itemId)));
+            if (reprepChk.checked !== isSel) reprepChk.checked = isSel;
+            const optEl = reprepChk.closest('.sf-qd-reprep-opt');
+            if (optEl) optEl.classList.toggle('is-checked', isSel);
+        }
+    }
+
+    _loadReprepSelectedIds() {
+        const set = new Set();
+        try {
+            const raw = localStorage.getItem('sf_quest_reprep_items');
+            if (raw) {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr)) {
+                    for (let i = 0; i < arr.length; i++) {
+                        const n = Number(arr[i]);
+                        if (n > 0) set.add(n);
+                    }
+                }
+            }
+        } catch (e) {}
+        return set;
+    }
+
+    _saveReprepSelectedIds() {
+        try {
+            localStorage.setItem('sf_quest_reprep_items', JSON.stringify(Array.from(this._reprepSelectedIds || [])));
+        } catch (e) {}
+    }
+
+    _syncReprepCheckboxes(targetItemId = 0) {
+        if (!this._drawerBackdrop) return;
+        const chks = this._drawerBackdrop.querySelectorAll('.sf-qd-reprep-chk');
+        for (let i = 0; i < chks.length; i++) {
+            const chk = chks[i];
+            const id = Number(chk.dataset?.itemId || 0);
+            if (!id || (targetItemId > 0 && id !== targetItemId)) continue;
+            const checked = Boolean(this._reprepSelectedIds && this._reprepSelectedIds.has(id));
+            if (chk.checked !== checked) chk.checked = checked;
+            const optEl = chk.closest('.sf-qd-reprep-opt');
+            if (optEl) optEl.classList.toggle('is-checked', checked);
+        }
+    }
+
+    _onToggleItemReprep(itemId, checked) {
+        const idNum = Number(itemId) || 0;
+        if (idNum <= 0) return;
+        if (!this._reprepSelectedIds) this._reprepSelectedIds = new Set();
+        if (checked) {
+            this._reprepSelectedIds.add(idNum);
+            if (this._currentView) this._autoPrepViewRef = this._currentView;
+            if (this._currentCtx) this._autoPrepCtx = this._currentCtx;
+        } else {
+            this._reprepSelectedIds.delete(idNum);
+        }
+        this._saveReprepSelectedIds();
+        this._syncReprepCheckboxes(idNum);
+        this._syncAutoPrepUi();
+        if (checked) {
+            this._queueAutoPrepPass();
+        }
     }
 
     _syncAutoPrepUi() {
@@ -48303,11 +48514,17 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         }
         if (reBtn) {
             const reOn = Boolean(this._autoReprepActive);
-            reBtn.classList.toggle('is-active', reOn);
-            reBtn.textContent = reOn ? '🔄 إعادة التحضير: نشط' : '🔄 إعادة التحضير: متوقف';
+            const selCount = this._reprepSelectedIds ? this._reprepSelectedIds.size : 0;
+            reBtn.classList.toggle('is-active', reOn || selCount > 0);
+            const nextText = reOn
+                ? '🔄 إعادة التحضير: نشط'
+                : (selCount > 0 ? `🔄 إعادة التحضير: ${selCount} عنصر` : '🔄 إعادة التحضير: متوقف');
+            if (reBtn.textContent !== nextText) reBtn.textContent = nextText;
             reBtn.title = reOn
                 ? 'نشط: يعيد فحص وتحضير الطلبات الجديدة أو المتكررة فور تحديث السيرفر حتى الإيقاف اليدوي'
-                : 'اختياري: تفعيل إعادة تحضير الطلبات المتكررة أو الجديدة تلقائياً عند تحديث السيرفر';
+                : (selCount > 0
+                    ? `تتم مراقبة وإعادة تحضير ${selCount} عنصر محدد تلقائياً عند نقصه أو تكراره (اضغط لتفعيل الكل)`
+                    : 'اختياري: تفعيل إعادة تحضير الطلبات المتكررة أو الجديدة تلقائياً عند تحديث السيرفر');
         }
         if (bar) {
             if (this._autoPrepStatusText) {
@@ -48385,7 +48602,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
     _stopAutoPrep(silent = false) {
         this._autoPrepActive = false;
-        if (!this._autoReprepActive) {
+        const hasReprepWatch = Boolean(this._autoReprepActive || (this._reprepSelectedIds?.size > 0));
+        if (!hasReprepWatch) {
             this._autoPrepQueued = false;
             if (this._autoPrepTimer) {
                 clearTimeout(this._autoPrepTimer);
@@ -48397,9 +48615,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (!silent) {
             this._autoPrepStatusText = this._autoReprepActive
                 ? '⏹️ تم إيقاف التحضير الفوري (🔄 إعادة التحضير التلقائي ما زالت نشطة).'
-                : '⏹️ تم إيقاف التحضير التلقائي بناءً على طلبك.';
+                : (this._reprepSelectedIds?.size > 0
+                    ? `⏹️ تم إيقاف التحضير الكامل (🔄 تبقى مراقبة ${this._reprepSelectedIds.size} عنصر محدد نشطة).`
+                    : '⏹️ تم إيقاف التحضير التلقائي بناءً على طلبك.');
             this._autoPrepStatusTone = 'warn';
-        } else if (!this._autoReprepActive) {
+        } else if (!hasReprepWatch) {
             this._autoPrepStatusText = '';
             this._autoPrepStatusTone = '';
         }
@@ -48407,7 +48627,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
     }
 
     _queueAutoPrepPass() {
-        if ((!this._autoPrepActive && !this._autoReprepActive) || this._autoPrepQueued || this._inAutoPrep) return;
+        const hasSelected = Boolean(this._reprepSelectedIds && this._reprepSelectedIds.size > 0);
+        if ((!this._autoPrepActive && !this._autoReprepActive && !hasSelected) || this._autoPrepQueued || this._inAutoPrep) return;
         const uw = this._uw();
         const ps = uw.SF?.productionScheduler || window.SF?.productionScheduler;
         if (ps?._executingSmartPlan) return;
@@ -48415,12 +48636,15 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._autoPrepTimer = setTimeout(() => {
             this._autoPrepQueued = false;
             this._autoPrepTimer = null;
-            if ((this._autoPrepActive || this._autoReprepActive) && !this._inAutoPrep) this._runAutoPrepPass();
+            const stillSelected = Boolean(this._reprepSelectedIds && this._reprepSelectedIds.size > 0);
+            if ((this._autoPrepActive || this._autoReprepActive || stillSelected) && !this._inAutoPrep) this._runAutoPrepPass();
         }, 60);
     }
 
     _runAutoPrepPass() {
-        if ((!this._autoPrepActive && !this._autoReprepActive) || this._inAutoPrep) return;
+        const hasSelectedReprep = Boolean(this._reprepSelectedIds && this._reprepSelectedIds.size > 0);
+        if ((!this._autoPrepActive && !this._autoReprepActive && !hasSelectedReprep) || this._inAutoPrep) return;
+        const fullMode = Boolean(this._autoPrepActive || this._autoReprepActive);
         let ctx = (this._currentView && this._currentView === this._autoPrepViewRef && this._currentCtx)
             ? this._currentCtx
             : (this._autoPrepCtx || this._currentCtx);
@@ -48487,6 +48711,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 for (let ii = 0; ii < items.length; ii++) {
                     const it = items[ii];
                     if (!it || !it.itemId || it.itemId <= 0) continue;
+                    if (!fullMode && !this._reprepSelectedIds.has(Number(it.itemId))) continue;
                     if (it.action === 'accept_gift') continue;
                     if (finder && typeof finder.isCollectibleCategory === 'function' && finder.isCollectibleCategory(it.itemId, it.itemData)) {
                         continue;
@@ -48536,19 +48761,28 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
             const orderedTotals = Array.from(producibleAggMap.values());
             if (orderedTotals.length === 0) {
-                this._autoPrepStatusText = skippedUnowned.length > 0
-                    ? `⏳ التحضير التلقائي نشط — بانتظار توفر المصادر (${skippedUnowned.length} غير مملوك)`
-                    : '✅ جميع طلبات المراحل الحالية والقادمة مكتملة (التحضير التلقائي نشط حتى الإيقاف اليدوي).';
-                this._autoPrepStatusTone = skippedUnowned.length > 0 ? 'warn' : 'ok';
+                if (fullMode) {
+                    this._autoPrepStatusText = skippedUnowned.length > 0
+                        ? `⏳ التحضير التلقائي نشط — بانتظار توفر المصادر (${skippedUnowned.length} غير مملوك)`
+                        : '✅ جميع طلبات المراحل الحالية والقادمة مكتملة (التحضير التلقائي نشط حتى الإيقاف اليدوي).';
+                    this._autoPrepStatusTone = skippedUnowned.length > 0 ? 'warn' : 'ok';
+                } else {
+                    this._autoPrepStatusText = `🔄 مراقبة إعادة التحضير نشطة لـ ${this._reprepSelectedIds.size} عنصر محدد.`;
+                    this._autoPrepStatusTone = 'ok';
+                }
                 this._syncAutoPrepUi();
                 if (this._drawerOpen) this._renderDrawer();
                 return;
             }
 
             if (allProducibleSatisfiedInBarn) {
-                this._autoPrepStatusText = skippedUnowned.length > 0
-                    ? `✅ المتوفر بالحظيرة مكتمل (التحضير التلقائي نشط | تخطي ${skippedUnowned.length} غير مملوك)`
-                    : '✅ جميع العناصر المطلوبة متوفرة في الحظيرة — التحضير التلقائي نشط حتى الإيقاف اليدوي!';
+                if (fullMode) {
+                    this._autoPrepStatusText = skippedUnowned.length > 0
+                        ? `✅ المتوفر بالحظيرة مكتمل (التحضير التلقائي نشط | تخطي ${skippedUnowned.length} غير مملوك)`
+                        : '✅ جميع العناصر المطلوبة متوفرة في الحظيرة — التحضير التلقائي نشط حتى الإيقاف اليدوي!';
+                } else {
+                    this._autoPrepStatusText = `✅ العناصر المحددة لإعادة التحضير (${this._reprepSelectedIds.size}) متوفرة حالياً في الحظيرة.`;
+                }
                 this._autoPrepStatusTone = 'ok';
                 this._syncAutoPrepUi();
                 if (this._drawerOpen) this._renderDrawer();
@@ -48744,14 +48978,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 const activeNum = Math.max(inProdTotal, queuedQty);
                 const qtyLabel = (qInfo?.infinite && inProdTotal <= 0) ? 'مستمر' : String(activeNum);
                 const srcLabel = this._resolveActiveSourceLabel(it.itemId, it.itemData, snap, qInfo);
-                const qtyText = (ready > 0 && working === 0)
-                    ? `جاهز للجمع: ${ready}`
-                    : `قيد التحضير: ${qtyLabel}`;
+                const prepLabel = (ready > 0 && working === 0 && queuedQty === 0) ? 'جاهز للجمع:' : 'قيد التحضير:';
+                const prepNum = (ready > 0 && working === 0 && queuedQty === 0) ? String(ready) : qtyLabel;
                 activeList.push({
                     itemId: it.itemId,
                     name: it.name,
                     sourceLabel: srcLabel,
-                    qtyText
+                    prepLabel,
+                    prepNum,
+                    reqNum: String(rec.totalNeed),
+                    barnNum: `${barnQty}/${rec.totalNeed}`
                 });
             } else {
                 const statusInfo = this._evaluateItemStatus(it, rec.stageStatus, liveMaps, diagCache);
@@ -48763,7 +48999,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         itemId: it.itemId,
                         name: it.name,
                         sourceLabel: statusInfo.activeSubName ? `${subSrc} (${statusInfo.activeSubName})` : subSrc,
-                        qtyText: `قيد التحضير: ${statusInfo.activeSubQty || '1'}`
+                        prepLabel: 'قيد التحضير:',
+                        prepNum: String(statusInfo.activeSubQty || '1'),
+                        reqNum: String(rec.totalNeed),
+                        barnNum: `${barnQty}/${rec.totalNeed}`
                     });
                 }
             }
@@ -48775,8 +49014,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         }
 
         if (strip.style.display !== 'block') strip.style.display = 'block';
-        if (countEl && countEl.textContent !== String(activeList.length)) {
-            countEl.textContent = String(activeList.length);
+        const nextCountText = `${activeList.length} عنصر`;
+        if (countEl && countEl.textContent !== nextCountText) {
+            countEl.textContent = nextCountText;
         }
 
         const existingChips = rowHost.children;
@@ -48795,14 +49035,18 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 const chip = existingChips[i];
                 const entry = activeList[i];
                 const srcEl = chip.querySelector('.sf-qd-active-src');
-                const qtyEl = chip.querySelector('.sf-qd-active-qty');
+                const prepLblEl = chip.querySelector('.sf-qd-active-prep-lbl');
+                const prepNumEl = chip.querySelector('.sf-qd-active-prep-num');
+                const reqNumEl = chip.querySelector('.sf-qd-active-req-num');
+                const barnNumEl = chip.querySelector('.sf-qd-active-barn-num');
                 if (srcEl && srcEl.textContent !== entry.sourceLabel) {
                     srcEl.textContent = entry.sourceLabel;
                     srcEl.title = entry.sourceLabel;
                 }
-                if (qtyEl && qtyEl.textContent !== entry.qtyText) {
-                    qtyEl.textContent = entry.qtyText;
-                }
+                if (prepLblEl && prepLblEl.textContent !== entry.prepLabel) prepLblEl.textContent = entry.prepLabel;
+                if (prepNumEl && prepNumEl.textContent !== entry.prepNum) prepNumEl.textContent = entry.prepNum;
+                if (reqNumEl && reqNumEl.textContent !== entry.reqNum) reqNumEl.textContent = entry.reqNum;
+                if (barnNumEl && barnNumEl.textContent !== entry.barnNum) barnNumEl.textContent = entry.barnNum;
             }
             return;
         }
@@ -48814,11 +49058,17 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             chip.className = 'sf-qd-active-chip';
             chip.dataset.itemId = String(entry.itemId);
             chip.innerHTML = `
-                <img class="sf-qd-active-icon" loading="lazy" decoding="async" alt="${this._esc(entry.name)}" />
-                <div class="sf-qd-active-info">
-                    <div class="sf-qd-active-name" title="${this._esc(entry.name)}">${this._esc(entry.name)}</div>
-                    <div class="sf-qd-active-src" title="${this._esc(entry.sourceLabel)}">${this._esc(entry.sourceLabel)}</div>
-                    <span class="sf-qd-active-qty">${this._esc(entry.qtyText)}</span>
+                <div class="sf-qd-active-main">
+                    <img class="sf-qd-active-icon" loading="lazy" decoding="async" alt="${this._esc(entry.name)}" />
+                    <div class="sf-qd-active-info">
+                        <div class="sf-qd-active-name" title="${this._esc(entry.name)}">${this._esc(entry.name)}</div>
+                        <div class="sf-qd-active-src" title="${this._esc(entry.sourceLabel)}">${this._esc(entry.sourceLabel)}</div>
+                    </div>
+                </div>
+                <div class="sf-qd-active-badges">
+                    <span class="sf-qd-barn-badge is-preparing"><span class="sf-qd-active-prep-lbl">${this._esc(entry.prepLabel)}</span> <b class="sf-qd-barn-num sf-qd-active-prep-num">${this._esc(entry.prepNum)}</b></span>
+                    <span class="sf-qd-qty-badge"><span>المطلوب:</span> <b class="sf-qd-qty-num sf-qd-active-req-num">${this._esc(entry.reqNum)}</b></span>
+                    <span class="sf-qd-barn-badge"><span>في الحظيرة:</span> <b class="sf-qd-barn-num sf-qd-active-barn-num">${this._esc(entry.barnNum)}</b></span>
                 </div>
             `;
             this._attachItemIcon(chip.querySelector('.sf-qd-active-icon'), entry.itemId, entry.name);
@@ -49148,6 +49398,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const finder = this._uw().SF?.ownershipFinder || window.SF?.ownershipFinder;
         const smartPrep = this._uw().SF?.smartOrderPrep || window.SF?.smartOrderPrep;
         const isCollectible = Boolean(!it.canLocate && finder && it.itemId > 0 && typeof finder.isCollectibleCategory === 'function' && finder.isCollectibleCategory(it.itemId, it.itemData));
+        const canReprepOpt = Boolean(it.itemId > 0 && it.required > 0 && !isCollectible);
+        const isReprepChecked = Boolean(canReprepOpt && this._reprepSelectedIds && this._reprepSelectedIds.has(Number(it.itemId)));
         const prepBtnHtml = (smartPrep && it.itemId > 0 && it.required > 0 && !isCollectible)
             ? '<button type="button" class="sf-qd-prep-btn">⚡ تحضير</button>'
             : '';
@@ -49177,11 +49429,22 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 <span class="sf-qd-alert-txt"></span>
                 <button type="button" class="sf-qd-alert-btn" title="بحث والوصول اللحظي">🔍</button>
             </div>
+            ${canReprepOpt ? `<label class="sf-qd-reprep-opt${isReprepChecked ? ' is-checked' : ''}" title="تفعيل/إلغاء إعادة تحضير هذا العنصر تلقائياً عند تكراره أو نقصه"><input type="checkbox" class="sf-qd-reprep-chk" data-item-id="${it.itemId}"${isReprepChecked ? ' checked' : ''} /><span>🔄 إعادة تحضير</span></label>` : ''}
             ${actionHtml ? `<div class="sf-qd-card-actions">${actionHtml}</div>` : ''}
         `;
 
         this._patchCardStatusDom(card, it, statusInfo);
         this._attachItemIcon(card.querySelector('.sf-qd-icon'), it.itemId, it.name);
+
+        const reprepOptEl = card.querySelector('.sf-qd-reprep-opt');
+        const reprepChkEl = card.querySelector('.sf-qd-reprep-chk');
+        if (reprepOptEl && reprepChkEl) {
+            reprepOptEl.addEventListener('click', (e) => e.stopPropagation());
+            reprepChkEl.addEventListener('change', (e) => {
+                e.stopPropagation();
+                this._onToggleItemReprep(it.itemId, reprepChkEl.checked);
+            });
+        }
 
         const alertLocateBtn = card.querySelector('.sf-qd-alert-btn');
         if (alertLocateBtn) {
@@ -49244,6 +49507,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 if (res.readyToDeliver || afterStatus.state === 'ready') {
                     this._patchCardStatusDom(card, it, afterStatus);
                     uw.TipView?.showMsg?.(`✅ ${it.name} متوفر في الحظيرة`, uw.TipColorType?.Green);
+                    if (this._drawerOpen) this._renderDrawer();
                     return;
                 }
                 const work = [].concat(res.craftedNow || [], res.scheduled || [], res.planted || [], res.fedHouses || []);
@@ -49274,6 +49538,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     this._patchCardStatusDom(card, it, afterStatus);
                     uw.TipView?.showMsg?.(`⚠️ متوقف: ناقص ${reasonLabel}`, uw.TipColorType?.Red);
                 }
+                if (this._drawerOpen) this._renderDrawer();
             });
         }
         const locBtn = card.querySelector('.sf-qd-locate-btn');
@@ -49449,6 +49714,8 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
+
 
 
 // --- File: src/features/SmartMatch3Module.js ---
@@ -51108,6 +51375,8 @@ if (window.SF && window.SF.modules) {
 }
 
 
+
+
 // --- File: src/features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
@@ -51309,6 +51578,8 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
+
 
 
 // --- File: src/features/UnionMissionUnlockModule.js ---
@@ -51985,6 +52256,8 @@ if (window.SF && window.SF.modules) {
 }
 
 
+
+
 // --- File: src/99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -52215,3 +52488,8 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
+
+
+
+
+
