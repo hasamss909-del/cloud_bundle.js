@@ -1,5 +1,6 @@
 
 
+
 // --- File: src/00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
@@ -26132,6 +26133,10 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         this._lastMissingSig = '';
         this._lastSrvErrMsg = '';
         this._clearWakeTimer();
+        if (target.inlineKind === 'soilfairy') {
+            const sfModel = uw.GF?.soilFairyModel;
+            if (sfModel && sfModel.isSendMessage) sfModel.isSendMessage = false;
+        }
         try {
             const sp = SF.smartOrderPrep || this._uw().SF?.smartOrderPrep;
             if (prevKind) {
@@ -26162,6 +26167,10 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         this._lastMissingSig = '';
         this._lastSrvErrMsg = '';
         this._clearWakeTimer();
+        if (target.inlineKind === 'soilfairy') {
+            const sfModel = uw.GF?.soilFairyModel;
+            if (sfModel && sfModel.isSendMessage) sfModel.isSendMessage = false;
+        }
         try {
             const sp = SF.smartOrderPrep || this._uw().SF?.smartOrderPrep;
             if (target?.inlineKind) {
@@ -26456,6 +26465,52 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         }));
     }
 
+    _canFulfillSoilFairyOrder(reqs) {
+        if (!Array.isArray(reqs) || reqs.length === 0) return false;
+        if (this._hasAllInBarn(reqs)) return true;
+        const uw = this._uw();
+        const lm = uw.GF?.loginModel;
+        const gbm = uw.GF?.giftBoxModel;
+        if (!lm || typeof lm.getItemSumNum !== 'function') return false;
+        for (let i = 0; i < reqs.length; i++) {
+            const id = Number(reqs[i].id) || 0;
+            const qty = Number(reqs[i].qty) || 0;
+            if (id <= 0 || qty <= 0) continue;
+            if (this._getStock(id) >= qty) continue;
+            if (gbm?.isLock?.(id)) return false;
+            if (Number(lm.getItemSumNum(id) || 0) < qty) return false;
+        }
+        return true;
+    }
+
+    _moveGiftBoxDeficitToBarn(reqs) {
+        const uw = this._uw();
+        const lm = uw.GF?.loginModel;
+        const lc = uw.GF?.loginController;
+        const CC = uw.ControllerConst || {};
+        const LC = uw.LoginConst || {};
+        if (!lm || !Array.isArray(reqs)) return false;
+        let movedAny = false;
+        for (let i = 0; i < reqs.length; i++) {
+            const id = Number(reqs[i].id) || 0;
+            const qty = Number(reqs[i].qty) || 0;
+            const inBarn = this._getStock(id);
+            const deficit = qty - inBarn;
+            if (deficit <= 0) continue;
+            const giftAvail = Number(lm.getGiftsNumById?.(id) || 0);
+            const moveQty = Math.min(deficit, giftAvail);
+            if (moveQty > 0) {
+                lm.useGift?.(id, moveQty);
+                lm.addStorage?.(id, moveQty);
+                if (lc && CC.Login != null && LC.USE_GIFT_C2S != null) {
+                    lc.applyControllerFunc?.(CC.Login, LC.USE_GIFT_C2S, id, moveQty);
+                }
+                movedAny = true;
+            }
+        }
+        return movedAny;
+    }
+
     _hasAllInBarn(reqs) {
         if (!Array.isArray(reqs) || reqs.length === 0) return false;
         for (let i = 0; i < reqs.length; i++) {
@@ -26483,6 +26538,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
 
         const ownerKey = `npc_${this._activeKind || 'default'}`;
         const prepOpts = Object.assign({ ownerKey, watchKey: ownerKey, reprepEnabled: true }, opts || {});
+        const timeSuffix = opts?.timeSuffix ? ` • ${opts.timeSuffix}` : '';
         const prep = (this._waitingForStock && typeof smartPrep.advance === 'function')
             ? smartPrep.advance(reqs, prepOpts)
             : smartPrep.prepareOrder(reqs, prepOpts);
@@ -26514,14 +26570,16 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                 const missingMsg = missParts.concat(blkParts).join('، ');
                 const missingSig = missingArr.map(m => `${m.id}:${m.qty}`).join(',') + '|' + blockedArr.map(b => `${b.id}:${b.reason}`).join(',');
                 const prefix = this._doneCount > 0 ? `تم ${this._doneCount} • ` : '';
-                const badge = activeWork.length > 0 ? `⏳ تحضير + ناقص` : `${prefix}ناقص`;
+                const baseBadge = activeWork.length > 0
+                    ? `⏳ تحضير + ناقص`
+                    : `${prefix}ناقص: ${missParts[0] || blkParts[0] || ''}`;
                 const toast = this._lastMissingSig !== missingSig
                     ? (activeWork.length > 0
                         ? `⏳ تحضير: ${activeWork.slice(0, 2).join('، ')} | ⚠️ ينقص: ${missingMsg}`
                         : `⚠️ ينقص للتحضير (بانتظار التوفر): ${missingMsg}`)
                     : null;
                 this._lastMissingSig = missingSig;
-                this._setStatus(badge, toast, activeWork.length === 0);
+                this._setStatus(`${baseBadge}${timeSuffix}`, toast, activeWork.length === 0);
                 return { submittedAfterPrep: false, handled: true };
             }
 
@@ -26538,13 +26596,20 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                 ? activeWork.slice(0, 2).join('، ')
                 : (pendingItemNames.length > 0 ? pendingItemNames.join('، ') : reqs.slice(0, 2).map(r => `${r.name} ×${r.qty}`).join('، '));
             const badgeText = activeWork.length > 0
-                ? `⏳ تحضير (${activeWork.length})`
-                : (pendingItemNames.length > 0 ? `⏳ ${pendingItemNames[0]}` : '⏳ قيد الإنتاج');
+                ? `⏳ تحضير (${activeWork[0]})${timeSuffix}`
+                : (pendingItemNames.length > 0 ? `⏳ ${pendingItemNames[0]}${timeSuffix}` : `⏳ قيد الإنتاج${timeSuffix}`);
             this._setStatus(badgeText, activeWork.length > 0 ? `⏳ جاري التحضير: ${summary}` : null, false);
             return { submittedAfterPrep: false, handled: true };
         }
 
-        if (wakeTs > this._nowTs()) {
+        const remainingDeficits = [];
+        for (let ri = 0; ri < reqs.length; ri++) {
+            const r = reqs[ri];
+            const def = Math.max(0, Number(r.qty || 0) - this._getStock(r.id));
+            if (def > 0) remainingDeficits.push({ id: r.id, qty: def, name: r.name || this._getItemName(r.id) });
+        }
+
+        if (wakeTs > this._nowTs() && remainingDeficits.length === 0) {
             this._waitingForStock = false;
             this._pendingReqs = null;
             this._lastMissingSig = '';
@@ -26554,15 +26619,16 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             return { submittedAfterPrep: false, handled: true };
         }
 
-        const fallbackMsg = reqs.slice(0, 3).map(r => `${r.name} ×${r.qty}`).join('، ');
-        const fallbackSig = reqs.map(r => `${r.id}:${r.qty}`).join(',');
+        const deficitList = remainingDeficits.length > 0 ? remainingDeficits : reqs;
+        const fallbackMsg = deficitList.slice(0, 3).map(r => `${r.name} ×${r.qty}`).join('، ');
+        const fallbackSig = deficitList.map(r => `${r.id}:${r.qty}`).join(',');
         const prefix = this._doneCount > 0 ? `تم ${this._doneCount} • ` : '';
         this._waitingForStock = true;
         this._pendingReqs = reqs;
         try { smartPrep.watchOrder?.(reqs, ownerKey, prepOpts); } catch (e) {}
         const notify = this._lastMissingSig !== fallbackSig ? `⚠️ ينقص للتحضير (بانتظار التوفر): ${fallbackMsg}` : null;
         this._lastMissingSig = fallbackSig;
-        this._setStatus(`${prefix}ناقص`, notify, true);
+        this._setStatus(`${prefix}ناقص: ${deficitList[0]?.name || ''}${timeSuffix}`, notify, true);
         return { submittedAfterPrep: false, handled: true };
     }
 
@@ -26714,16 +26780,21 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             }
         }
 
-        // 3. Submit any open orders already fulfilled in Barn
+        // 3. Submit any open orders already fulfilled in Barn (+ unlocked Gift Box)
         let submittedAny = false;
         const stillOpen = [];
         for (const item of openOrders) {
-            if (item.reqs.length > 0 && this._hasAllInBarn(item.reqs)) {
-                m.callServerMakeOrder(item.orderId);
-                this._doneCount++;
-                submittedAny = true;
-                const cin = Number(foodCfg[item.orderId]?.collect_in || 0);
-                if (cin > 0) trackWake(this._nowTs() + cin);
+            if (item.reqs.length > 0 && this._canFulfillSoilFairyOrder(item.reqs)) {
+                this._moveGiftBoxDeficitToBarn(item.reqs);
+                if (this._hasAllInBarn(item.reqs)) {
+                    m.callServerMakeOrder(item.orderId);
+                    this._doneCount++;
+                    submittedAny = true;
+                    const cin = Number(foodCfg[item.orderId]?.collect_in || 0);
+                    if (cin > 0) trackWake(this._nowTs() + cin);
+                } else {
+                    stillOpen.push(item);
+                }
             } else if (item.reqs.length > 0) {
                 stillOpen.push(item);
             }
@@ -26761,12 +26832,12 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             const aggOpen = this._aggregateRequirements(openCombined);
             try { smartPrepApi?.setActiveDemand?.('npc_soilfairy', aggOpen, 3); } catch (e) {}
 
-            // Prioritize open requirements (priority 3), then lock-protected upcoming requirements (isReprep: true, priority 1)
+            // Prioritize open requirements (priority 3), then revealed server-locked requirements (priority 2, non-reprep so they actively schedule on free farm/houses/machines without blocking priority 3)
             const stagedReqs = aggOpen.map(r => Object.assign({}, r, { priority: 3, isReprep: false }))
-                .concat(aggUpcoming.map(r => Object.assign({}, r, { priority: 1, isReprep: true })));
+                .concat(aggUpcoming.map(r => Object.assign({}, r, { priority: 2, isReprep: false })));
 
             const prepRes = this._prepareViaSmartEngine(stagedReqs, earliestWakeTs, '⏳ يتجدد / قيد التجهيز', { basicConstraints: aggOpen });
-            if (prepRes.submittedAfterPrep || stillOpen.some(it => it.reqs.length > 0 && this._hasAllInBarn(it.reqs))) {
+            if (prepRes.submittedAfterPrep || stillOpen.some(it => it.reqs.length > 0 && this._canFulfillSoilFairyOrder(it.reqs))) {
                 this._queueStep();
                 return;
             }
@@ -26778,17 +26849,19 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
 
         try { smartPrepApi?.clearActiveDemand?.('npc_soilfairy'); } catch (e) {}
 
-        // 4b. No open slots now, but server-confirmed cooldown order(s) have real inputs -> pre-prepare cleanly without preempting active tasks
+        // 4b. No open slots now, but server-confirmed cooldown order(s) have real inputs -> actively pre-prepare missing items on free slots/houses/machines while showing wake countdown
         if (aggUpcoming.length > 0) {
-            const upcomingReqs = aggUpcoming.map(r => Object.assign({}, r, { priority: 1, isReprep: true }));
-            const prepRes = this._prepareViaSmartEngine(upcomingReqs, earliestWakeTs, '⏳ يتجدد / جاهز مسبقاً');
+            const remLock = earliestWakeTs > this._nowTs() ? Math.max(1, earliestWakeTs - this._nowTs()) : 0;
+            const lockMm = Math.floor(remLock / 60);
+            const lockSs = remLock % 60;
+            const timeTag = remLock > 0
+                ? (lockMm >= 60 ? `${Math.floor(lockMm / 60)}س ${lockMm % 60}د` : `${lockMm}:${String(lockSs).padStart(2, '0')}`)
+                : '';
+            const upcomingReqs = aggUpcoming.map(r => Object.assign({}, r, { priority: 2, isReprep: false }));
+            const prepRes = this._prepareViaSmartEngine(upcomingReqs, earliestWakeTs, '⏳ يتجدد / قيد التجهيز', { timeSuffix: timeTag });
             if (earliestWakeTs > this._nowTs()) {
                 this._scheduleWakeAt(earliestWakeTs);
                 if (prepRes.submittedAfterPrep) {
-                    const rem = Math.max(1, earliestWakeTs - this._nowTs());
-                    const mm = Math.floor(rem / 60);
-                    const ss = rem % 60;
-                    const timeTag = mm >= 60 ? `${Math.floor(mm / 60)}س ${mm % 60}د` : `${mm}:${String(ss).padStart(2, '0')}`;
                     this._setStatus(hasFoodWaitingMood ? `😿 مزاج 0 • ✅ جاهز (${timeTag})` : `✅ جاهز للقادم • ⏳ ${timeTag}`);
                 }
             }
