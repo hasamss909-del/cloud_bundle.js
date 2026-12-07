@@ -37055,6 +37055,28 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         }
 
+        // Guard against stale raw material stuck in slot 0 from a previously selected recipe
+        if (isMulti && Array.isArray(mo.raw_materials?.[0]) && mo.raw_materials[0].length > 0) {
+            const loadedMat0 = Number(mo.raw_materials[0][0] || 0);
+            const desiredMat0 = Number(typeof mo.getRawMaterialId === 'function' ? mo.getRawMaterialId(1) : 0) || 0;
+            if (loadedMat0 > 0 && desiredMat0 > 0 && loadedMat0 !== desiredMat0) {
+                console.log('[SupremeFarm][RecipeSwitch] Slot 0 holds old material:', {
+                    machine: item.name,
+                    loadedMat0,
+                    desiredMat0,
+                    targetIdx
+                });
+                if (!mo.hasEnoughRawMaterials?.()) {
+                    // Do not mix new recipe's slots 1..N with an old slot-0 material unless machine can finish it
+                    this._flushNetSafe(uw);
+                    sched.error = `بانتظار تفريغ المكون القديم (${this._getItemName(loadedMat0)})`;
+                    this._syncBadgeForKey(key);
+                    this._updateRowDom(key);
+                    return;
+                }
+            }
+        }
+
         const slotCount = Array.isArray(mo.raw_material) ? mo.raw_material.length : 1;
         const slotsToFill = [];
 
@@ -38881,7 +38903,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             for (let m = 0; m < mats.length; m++) {
                 const mat = mats[m];
                 if (!mat || !mat.id) continue;
-                lockNode(mat.id, rem * Math.max(1, Number(mat.qty) || 1), nextVisited, rootId, rootName, true);
+                const perUnitMat = Math.max(1, Number(mat.qty) || 1);
+                const matBarn = getVirtBarn(mat.id);
+                if (matBarn >= perUnitMat) {
+                    const takeMat = Math.min(matBarn, rem * perUnitMat);
+                    virtBarn.set(mat.id, matBarn - takeMat);
+                    continue;
+                }
+                lockNode(mat.id, rem * perUnitMat, nextVisited, rootId, rootName, true);
             }
         };
 
@@ -38968,7 +38997,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const mats = producer.mats || [];
             for (let i = 0; i < mats.length; i++) {
                 const m = mats[i];
-                planNode(m.id, rem * Math.max(1, Number(m.qty) || 1), nextVisited, reqPriority, isReprep);
+                const perUnitMat = Math.max(1, Number(m.qty) || 1);
+                const matBarn = getVirtBarn(m.id);
+                if (matBarn >= perUnitMat) {
+                    // Barn has enough of this ingredient for the current unit; consume from Barn and do NOT craft sub-component
+                    const takeMat = Math.min(matBarn, rem * perUnitMat);
+                    virtBarn.set(m.id, matBarn - takeMat);
+                    continue;
+                }
+                planNode(m.id, rem * perUnitMat, nextVisited, reqPriority, isReprep);
             }
 
             steps.push({ ...producer, qty: rem, priority: reqPriority, isReprep });
@@ -39145,6 +39182,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (this._smartWakeTimer) {
             clearTimeout(this._smartWakeTimer);
             this._smartWakeTimer = null;
+        }
+        if (opts?.activeBasicIds instanceof Set) {
+            this.pruneStaleQuestTasks(opts.activeBasicIds);
         }
         const prevDeferAutoFlush = uw.__sfDeferAutoFlush;
         uw.__sfDeferAutoFlush = true;
@@ -39523,6 +39563,49 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             this._executingSmartPlan = false;
             uw.__sfDeferAutoFlush = prevDeferAutoFlush;
         }
+    }
+
+    pruneStaleQuestTasks(activeBasicIds) {
+        if (!(activeBasicIds instanceof Set)) return false;
+        let changed = false;
+        const keys = Object.keys(this.schedules || {});
+        for (let ki = 0; ki < keys.length; ki++) {
+            const key = keys[ki];
+            const sched = this.schedules[key];
+            const item = this.itemsByKey.get(key);
+            if (!sched || !sched.running || !item || !Array.isArray(sched.queue) || sched.queue.length === 0) continue;
+
+            const isStaleBasic = (q) => {
+                if (!q || q.isReprep) return false;
+                const qPrio = Number(q.priority || 0);
+                if (qPrio <= 0) return false;
+                const pid = this._getQueueTaskProductId(item, q.productIndex);
+                return pid > 0 && !activeBasicIds.has(pid);
+            };
+
+            for (let qi = sched.queue.length - 1; qi >= 1; qi--) {
+                if (isStaleBasic(sched.queue[qi])) {
+                    sched.queue.splice(qi, 1);
+                    changed = true;
+                }
+            }
+
+            if (isStaleBasic(sched.queue[0])) {
+                const oldPid = this._getQueueTaskProductId(item, sched.productIndex);
+                console.log('[SupremeFarm][RecipeSwitch] Removing stale quest task on machine:', {
+                    machine: item.name,
+                    oldItemId: oldPid,
+                    oldItemName: this._getItemName(oldPid)
+                });
+                this._completeSchedule(key, item, sched);
+                changed = true;
+            }
+        }
+        if (changed) {
+            this._save();
+            this._syncAllBadges();
+        }
+        return changed;
     }
 
     cancelReprepTasks(itemId = 0) {
@@ -48582,7 +48665,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 if (hitStep) return hitStep;
                 const mats = Array.isArray(st.mats) ? st.mats : [];
                 for (let mi = 0; mi < mats.length; mi++) {
-                    const hitMat = checkId(mats[mi]?.id);
+                    const m = mats[mi];
+                    if (!m || !m.id) continue;
+                    const perUnit = Math.max(1, Number(m.qty) || 1);
+                    if (this._getItemStock(m.id, null, null) >= perUnit) continue;
+                    const hitMat = checkId(m.id);
                     if (hitMat) return hitMat;
                 }
             }
@@ -48725,10 +48812,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     alertBtnTitle: `توجيه إلى: ${it.name}`
                 };
             }
-            const activeNum = Math.max(inProdTotal, queuedQty);
-            const countTxt = (qInfo?.infinite && inProdTotal <= 0) ? 'مستمر' : String(activeNum);
-            let hintText = `قيد الإنتاج: ${countTxt}`;
-            if (readyOnFarm > 0 && working === 0) {
+            const machineLive = qInfo?.schedKey ? this._getMachineLiveActiveInfo(qInfo.schedKey, it.itemId) : null;
+            const countTxt = (qInfo?.infinite && inProdTotal <= 0) ? 'مستمر' : String(queuedQty);
+            let hintText = inProdTotal > 0
+                ? `قيد الإنتاج الآن: ${inProdTotal}`
+                : (machineLive ? `🔄 جاري التبديل من: ${machineLive.actualName}` : `مجدول بالطابور: ${countTxt}`);
+            if (readyOnFarm > 0 && working === 0 && !machineLive) {
                 hintText = `جاهز للجمع: ${readyOnFarm}`;
             }
             return {
@@ -48737,7 +48826,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 barnLabel: 'في الحظيرة:',
                 barnText,
                 hintText,
-                tooltip: `جاري التحضير الفعلي (في الحظيرة: ${barnQty}، قيد الإنتاج/جاهز: ${inProdTotal}${queuedQty > 0 ? `، في طابور الجدولة: ${countTxt}` : ''})`,
+                tooltip: `جاري التحضير الفعلي (في الحظيرة: ${barnQty}، قيد الإنتاج الآن: ${inProdTotal}${queuedQty > 0 ? `، في الطابور: ${countTxt}` : ''}${machineLive ? `، الآلة تنهي: ${machineLive.actualName}` : ''})`,
                 missingId: 0,
                 missingName: '',
                 alertText: '',
@@ -49783,7 +49872,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             );
             if ((prepRequirements.length > 0 && (netShortageList.length > 0 || isInstant)) || hasBlockedOrReady) {
                 try {
-                    prepRes = smartPrep.prepareOrder(prepRequirements, { instant: isInstant, basicConstraints });
+                    const activeBasicIds = fullMode ? new Set(basicAggMap.keys()) : null;
+                    prepRes = smartPrep.prepareOrder(prepRequirements, { instant: isInstant, basicConstraints, activeBasicIds });
                 } catch (e) {
                     prepError = e;
                     console.error('[SupremeFarm][RePrep] smartPrep.prepareOrder threw error:', e);
@@ -50015,6 +50105,30 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         }
     }
 
+    _getMachineLiveActiveInfo(schedKey, targetItemId) {
+        if (!schedKey) return null;
+        const prodMod = this._getProdScheduler();
+        const mo = prodMod?._getExactMO?.(schedKey);
+        if (!mo) return null;
+        let actualPid = 0;
+        if (Array.isArray(mo.raw_materials?.[0]) && mo.raw_materials[0].length > 0) {
+            const loadedMat0 = Number(mo.raw_materials[0][0] || 0);
+            if (loadedMat0 > 0 && typeof mo.getProductByRawMaterial === 'function') {
+                actualPid = Number(mo.getProductByRawMaterial(loadedMat0) || 0);
+            }
+        }
+        if (!actualPid && (mo.is_working || (typeof mo.getProducts === 'function' && Number(mo.getProducts()) > 0))) {
+            if (typeof mo.getProductIdNow === 'function') actualPid = Number(mo.getProductIdNow() || 0);
+            if (!actualPid && typeof mo.getProductId === 'function') actualPid = Number(mo.getProductId() || 0);
+            if (!actualPid && typeof mo.getProductBySelectM === 'function') actualPid = Number(mo.getProductBySelectM() || 0);
+            if (!actualPid && Array.isArray(mo.products) && mo.products.length > 0) actualPid = Number(mo.products[0] || 0);
+        }
+        if (actualPid > 0 && actualPid !== Number(targetItemId)) {
+            return { actualPid, actualName: this._getItemName(actualPid, `#${actualPid}`) };
+        }
+        return null;
+    }
+
     _collectActiveInProgressList(activeStages, liveMaps, diagCache) {
         if (!Array.isArray(activeStages) || activeStages.length === 0) return [];
 
@@ -50089,19 +50203,22 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const queuedQty = isQueuedOk ? (qInfo.infinite ? effectiveTarget : Number(qInfo.qty || 0)) : 0;
 
             if (inProdTotal > 0 || isQueuedOk) {
-                const activeNum = Math.max(inProdTotal, queuedQty);
-                const qtyLabel = (qInfo?.infinite && inProdTotal <= 0) ? 'مستمر' : String(activeNum);
+                const qtyLabel = (qInfo?.infinite && inProdTotal <= 0) ? 'مستمر' : String(queuedQty);
                 let srcLabel = this._resolveActiveSourceLabel(it.itemId, it.itemData, snap, qInfo);
                 let stateKind = 'final';
                 let stateDetail = '';
                 let progSnap = snap;
+                const machineLive = qInfo?.schedKey ? this._getMachineLiveActiveInfo(qInfo.schedKey, it.itemId) : null;
 
-                if (ready > 0 && working === 0 && queuedQty === 0) {
+                if (ready > 0 && working === 0 && !machineLive) {
                     stateKind = 'ready';
                     stateDetail = `✅ جاهز للجمع (${ready}) — في انتظار الجمع للحظيرة`;
                 } else if (working > 0) {
                     stateKind = 'final';
-                    stateDetail = `⚙️ يصنع العنصر النهائي الآن (×${working}${ready > 0 ? ` • جاهز: ${ready}` : ''})`;
+                    stateDetail = `⚙️ يصنع العنصر النهائي الآن (${working} قيد التصنيع${ready > 0 ? ` • ${ready} جاهز` : ''})`;
+                } else if (machineLive) {
+                    stateKind = 'queued';
+                    stateDetail = `🔄 الآلة تصنع طلباً قديماً (${machineLive.actualName}) — جاري التبديل إلى ${it.name}`;
                 } else {
                     const activeSub = this._findActiveSubForItem(it.itemId, remToComplete, liveMaps, diagCache);
                     if (activeSub) {
@@ -50131,7 +50248,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     stateDetail,
                     prepTypeKind,
                     prepTypeText,
-                    prepNum: (ready > 0 && working === 0 && queuedQty === 0) ? String(ready) : qtyLabel,
+                    prepNum: String(inProdTotal),
                     barnNum: `${barnQty}/${effectiveTarget}`,
                     remNum: String(remToComplete),
                     progressPct: prog.pct,
