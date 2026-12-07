@@ -18295,10 +18295,15 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 const queueItems = (cmd.includes('execute_batch') && Array.isArray(sent?.queue)) ? sent.queue : [];
                 const updList = Array.isArray(data?.objects_to_update) ? data.objects_to_update : [];
                 const topErr = String(data?.error || data?.msg || (data?.message && data.message !== 'ok' ? data.message : '') || '');
-                const updErrObj = updList.find((u) => u && (u.error || (u.message && u.message !== 'ok')));
-                const updErr = String(updErrObj?.error || updErrObj?.message || '');
+                const updErrObj = updList.find((u) => {
+                    if (!u) return false;
+                    const m = String(u.error || (u.message && u.message !== 'ok' ? u.message : '') || '');
+                    if (!m) return false;
+                    return u.unique_id == null || /house item state|update house|state failed/i.test(m);
+                });
+                const updErr = String(updErrObj?.error || (updErrObj?.message && updErrObj.message !== 'ok' ? updErrObj.message : '') || '');
                 const errText = `${topErr} ${updErr}`.trim();
-                const hasHouseStateErr = Boolean(errText && (/house item state|update house|state failed/i.test(errText) || data?.error || updErrObj?.error));
+                const hasHouseStateErr = Boolean(errText && (/house item state|update house|state failed/i.test(errText) || data?.error || updErrObj));
                 if (errText && /house item state/i.test(errText)) {
                     this._houseErrAbortTs = Date.now();
                     this._lastErrorMsg = updErr || topErr || errText;
@@ -21468,7 +21473,43 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 });
             });
 
-            SF.bus.on('dealmsg:http', ({ cmd }) => {
+            const extractDealMsgError = (data) => {
+                if (!data || typeof data !== 'object') return '';
+                const topErr = String(data.error || data.msg || (data.message && data.message !== 'ok' ? data.message : '') || '').trim();
+                if (topErr) return topErr;
+                const updList = Array.isArray(data.objects_to_update) ? data.objects_to_update : [];
+                for (let i = 0; i < updList.length; i++) {
+                    const u = updList[i];
+                    if (!u) continue;
+                    const m = String(u.error || (u.message && u.message !== 'ok' ? u.message : '') || '').trim();
+                    if (m) return m;
+                }
+                return '';
+            };
+
+            const reportServerReject = (errMsg) => {
+                const msg = String(errMsg || '').trim();
+                if (!msg || (!this._autoOrderActive && !this._waitingForStock)) return;
+                const openView = this._isViewOpen(this._activeView) ? this._activeView : null;
+                const label = /house item state|update house|state failed/i.test(msg)
+                    ? `⚠️ رفض السيرفر (حالة المنزل): ${msg}`
+                    : (msg.includes('not products')
+                        ? `⚠️ تزامن الإنتاج: ${msg}`
+                        : `⚠️ خطأ السيرفر: ${msg}`);
+                this._setStatusText(openView, label);
+                if (this._lastSrvErrMsg !== msg) {
+                    this._lastSrvErrMsg = msg;
+                    try { uw.TipView?.showMsg?.(label, uw.TipColorType?.Red); } catch (e) {}
+                }
+            };
+
+            SF.bus.on('dealmsg:http', ({ cmd, data }) => {
+                if (!this._waitingForStock && !this._autoOrderActive) return;
+                const srvErr = extractDealMsgError(data);
+                if (srvErr) {
+                    reportServerReject(srvErr);
+                    if (!srvErr.includes('not products')) return;
+                }
                 if (!this._waitingForStock) return;
                 const c = String(cmd || '').toLowerCase();
                 if (c.includes('collect') || c.includes('harvest') || c.includes('execute_batch')
@@ -21479,6 +21520,19 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                     || c.includes('candy') || c.includes('doll') || c.includes('circle')) {
                     this._queueStockCheck();
                 }
+            });
+
+            SF.bus.on('dealmsg:HTTP_FAIL', () => {
+                if (!this._autoOrderActive && !this._waitingForStock) return;
+                reportServerReject('فشل الاتصال بالسيرفر (HTTP_FAIL)');
+            });
+
+            SF.bus.on('smartprep:house_error', ({ error }) => {
+                if (error) reportServerReject(error);
+            });
+
+            SF.bus.on('smartprep:matured', () => {
+                if (this._waitingForStock) this._queueStockCheck();
             });
         }
 
@@ -37949,10 +38003,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 m.includes('harvest_house') || m.includes('beehouse') || m.includes('TreeHaven');
             const updList = Array.isArray(data?.objects_to_update) ? data.objects_to_update : [];
             const topErr = String(data?.error || data?.msg || (data?.message && data.message !== 'ok' ? data.message : '') || '');
-            const updErrObj = updList.find(u => u && (u.error || (u.message && u.message !== 'ok')));
-            const updErr = String(updErrObj?.error || updErrObj?.message || '');
+            const houseUpdErrObj = updList.find(u => {
+                if (!u) return false;
+                const m = String(u.error || (u.message && u.message !== 'ok' ? u.message : '') || '');
+                if (!m) return false;
+                return u.unique_id == null || /house item state|update house|state failed/i.test(m);
+            });
+            const updErr = String(houseUpdErrObj?.error || (houseUpdErrObj?.message && houseUpdErrObj.message !== 'ok' ? houseUpdErrObj.message : '') || '');
             const errStr = `${topErr} ${updErr}`.trim();
-            const houseErr = Boolean(errStr && (/house item state|update house|state failed/i.test(errStr) || data?.error || updErrObj?.error));
+            const houseErr = Boolean(errStr && (/house item state|update house|state failed/i.test(errStr) || data?.error || houseUpdErrObj));
             const settleHouseData = (d) => {
                 if (!d || typeof d !== 'object') return;
                 const hKey = this._houseOpKey(d.wid, d.qid);
@@ -37982,15 +38041,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const q = queueItems[qi];
                 if (isHousePkt(String(q?.method || ''))) settleHouseData(q?.data || q?.params);
             }
+            if (houseErr) {
+                try { (uw.SF?.bus || window.SF?.bus)?.emit?.('smartprep:house_error', { cmd: url, error: errStr }); } catch (e) {}
+            }
         }
 
         this._inProdSnapCache = null;
 
         const activeKeys = Object.keys(this.schedules).filter(k => this.schedules[k]?.running);
-        if (activeKeys.length === 0) {
-            finishInFlightBatch();
-            return;
-        }
 
         const isStructure = url.includes('load_farm') || url.includes('retrieve_data') ||
             url.includes('add_object') || url.includes('move_object') || url.includes('remove_object') ||
@@ -37998,11 +38056,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         if (isStructure) {
             finishInFlightBatch();
-            queueMicrotask(() => this._restoreOnFarmReady());
+            if (activeKeys.length > 0) queueMicrotask(() => this._restoreOnFarmReady());
             return;
         }
 
         const updates = Array.isArray(data?.objects_to_update) ? data.objects_to_update : [];
+        const hasRefillOrFeed = url.includes('refill_object') || url.includes('feed_object') ||
+            queueMethods.some(m => m.includes('refill_object') || m.includes('feed_object'));
         const handledKeys = new Set();
         const collectHandledKeys = new Set();
         const failedKeys = new Set();
@@ -38020,6 +38080,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     if (updErrMsg) {
                         failedKeys.add(key);
                         this._pendingCollects?.delete(key);
+                        try { (uw.SF?.bus || window.SF?.bus)?.emit?.('smartprep:server_error', { cmd: url, error: updErrMsg, uniqueId: upd.unique_id, key }); } catch (e) {}
                         if (updErrMsg.includes('not products')) {
                             const m = updErrMsg.match(/start time:\s*([^,]+),\s*products:\s*(\d+),\s*raw materials:\s*(\d+)/i);
                             if (m) {
@@ -38104,9 +38165,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     if (upd.start_time !== undefined) {
                         const srvSt = Number(upd.start_time || 0);
                         this._serverStartTimes.set(key, srvSt);
-                        if (srvSt > 0 && srvSt > Number(mo.start_time || 0)) {
+                        if (srvSt > 0 && srvSt !== Number(mo.start_time || 0)) {
                             try {
                                 mo.start_time = srvSt;
+                                if (hasRefillOrFeed) mo._collTime = 0;
                                 mo.stopTimer?.();
                                 mo.startTimer?.();
                             } catch (e) {}
@@ -38127,6 +38189,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     try { (uw.SF?.bus || window.SF?.bus)?.emit?.('prodscheduler:updated', { key }); } catch (e) {}
                 }
             }
+        }
+
+        if (activeKeys.length === 0) {
+            finishInFlightBatch();
+            return;
         }
 
         // Direct packet match for collect_product / refill_object / feed_object / save_selected_material / save_selected_product when objects_to_update omits an entry
@@ -41104,6 +41171,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const isAnimal = Boolean(animalCls && mo instanceof animalCls);
 
                 if (isMachine || isAnimal) {
+                    const moKey = this._moToKey.get(mo) || this._getMoKey(mo);
+                    const prevP = typeof mo.getProducts === 'function'
+                        ? (Number(mo.getProducts()) || 0)
+                        : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
+                    const prevStart = Math.max(Number(mo.start_time || 0), Number(this._serverStartTimes?.get(moKey) || 0));
+                    const prevCollTime = Number(mo._collTime || 0);
+                    const collectIn = Number(mo.collect_in || cfg.collect_in || 0);
                     try { mo.checkProducts?.(); } catch (e) {}
                     let prodId = 0;
                     if (typeof mo.getProductId === 'function') {
@@ -41118,6 +41192,16 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         prodId = Number(typeof entry === 'object' ? (entry?.id || entry?.product) : entry) || 0;
                     }
                     const ready = Number(typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : mo.products)) || 0;
+                    if (moKey && ready > prevP && prevStart > 0 && collectIn > 0) {
+                        if (!this._safeCollectAt) this._safeCollectAt = new Map();
+                        this._safeCollectAt.set(moKey, prevStart + prevCollTime + (ready - prevP) * collectIn + 2.5);
+                    }
+                    const safeAt = Number(this._safeCollectAt?.get(moKey) || 0);
+                    const canCollectReady = !moKey || !(
+                        this._isPendingServerOp(moKey) ||
+                        (Date.now() < (this._collectCooldown?.get(moKey) || 0)) ||
+                        (safeAt > now && (safeAt - now) <= 10)
+                    );
                     const working = isMachine ? (Number(mo.numCompleteRawMaterials?.() || 0)) : (mo.is_working ? 1 : 0);
                     const moName = cfg.name || mo.name || '';
                     if (ready > 0) {
@@ -41131,13 +41215,21 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                 const rRec = ensureRec(rPid);
                                 if (moName && !rRec.sourceName) rRec.sourceName = moName;
                                 rRec.ready += rQty;
-                                rRec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: rQty });
+                                if (canCollectReady) {
+                                    rRec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: rQty });
+                                } else if (safeAt > now) {
+                                    recordTiming(rRec, moName, Math.max(1, Math.ceil(safeAt - now)), collectIn);
+                                }
                             }
                         } else if (prodId > 0) {
                             const rRec = ensureRec(prodId);
                             if (moName && !rRec.sourceName) rRec.sourceName = moName;
                             rRec.ready += ready;
-                            rRec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: ready });
+                            if (canCollectReady) {
+                                rRec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: ready });
+                            } else if (safeAt > now) {
+                                recordTiming(rRec, moName, Math.max(1, Math.ceil(safeAt - now)), collectIn);
+                            }
                         }
                     }
                     if (working > 0) {
@@ -41645,14 +41737,48 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             needNetFlush = true;
                         }
                     } else if (gc?._collectMapObject) {
-                        const times = (mo instanceof (uw.Machine || Object) || mo instanceof (uw.Animal || Object))
+                        const isMachOrAnim = Boolean((uw.Machine && mo instanceof uw.Machine) || (uw.Animal && mo instanceof uw.Animal));
+                        const moKey = isMachOrAnim ? (this._moToKey.get(mo) || this._getMoKey(mo)) : '';
+                        const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                        if (isMachOrAnim && moKey) {
+                            if (!this._serverStartTimes) this._serverStartTimes = new Map();
+                            if (!this._collectCooldown) this._collectCooldown = new Map();
+                            if (!this._safeCollectAt) this._safeCollectAt = new Map();
+                            if (!this._pendingCollects) this._pendingCollects = new Map();
+                            if (!this._pendingCollectPids) this._pendingCollectPids = new Map();
+                            const safeAt = Number(this._safeCollectAt.get(moKey) || 0);
+                            if (this._isPendingServerOp(moKey) || Date.now() < (this._collectCooldown.get(moKey) || 0) || (safeAt > stNow && (safeAt - stNow) <= 10)) {
+                                continue;
+                            }
+                            this._safeCollectAt.delete(moKey);
+                        }
+                        const times = isMachOrAnim
                             ? Math.max(1, Number(mo.getProducts?.() || act.qty || 1))
                             : 1;
                         for (let t = 0; t < times; t++) {
                             if (typeof mo.getProducts === 'function' && Number(mo.getProducts()) <= 0) break;
+                            if (isMachOrAnim && mo.isMulti && Array.isArray(mo.products) && mo.products.length > 0 && !mo.products[mo.products.length - 1]) {
+                                const cfgP = mo.configData?.product;
+                                const pArr = Array.isArray(mo.productList) ? mo.productList : (Array.isArray(cfgP) ? cfgP : [cfgP]);
+                                const selI = parseInt(mo.selected_raw_material ?? mo.selected_product ?? 0, 10) || 0;
+                                const fbPid = Number(pArr[selI] ?? pArr[0] ?? 0);
+                                if (fbPid > 0) mo.products[mo.products.length - 1] = fbPid;
+                            }
                             gc._collectMapObject(mo);
                             collected++;
                             needNetFlush = true;
+                            if (isMachOrAnim && moKey) {
+                                this._collectCooldown.set(moKey, Date.now() + 2500);
+                                this._markPendingServerOp(moKey, 8000);
+                                if (this.schedules[moKey]?.running) {
+                                    this._pendingCollects.set(moKey, (this._pendingCollects.get(moKey) || 0) + 1);
+                                    let pidQ = this._pendingCollectPids.get(moKey);
+                                    if (!pidQ) { pidQ = []; this._pendingCollectPids.set(moKey, pidQ); }
+                                    pidQ.push(Number(mo.getLastProductId?.() || 0));
+                                }
+                                const nextSt = Number(mo.start_time || 0);
+                                this._serverStartTimes.set(moKey, nextSt > 0 ? Math.max(stNow, nextSt) : 0);
+                            }
                         }
                     }
                 } else if (act.kind === 'timed_craft') {
