@@ -1,3 +1,4 @@
+
 // --- File: src/00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
@@ -20945,9 +20946,13 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
         this._waitingForStock = false;
         this._stockCheckQueued = false;
         this._pendingReqs = null;
+        this._lastMissingSig = '';
         this._activeView = null;
+        try { (SF.smartOrderPrep || this._uw().SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
         this._autoOrderActive = false;
         this._lastStatusText = '';
+        this._lastSrvErrMsg = '';
+        this._lastMissingSig = '';
         this._completedCount = 0;
         this._bindLifecycle();
     }
@@ -21208,7 +21213,9 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
         this._waitingForStock = false;
         this._stockCheckQueued = false;
         this._pendingReqs = null;
+        this._lastMissingSig = '';
         this._activeView = null;
+        try { (SF.smartOrderPrep || this._uw().SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
         try {
             if (v && this._isViewOpen(v)) {
                 const lw = this._uw().GF?.luckyWheelModel;
@@ -21238,6 +21245,8 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
         this._awaitingLoadData = false;
         this._waitingForStock = false;
         this._pendingReqs = null;
+        this._lastSrvErrMsg = '';
+        this._lastMissingSig = '';
         this._autoOrderActive = true;
         this._activeView = view;
         if (view) view.__sfAutoOrderActive = true;
@@ -21285,7 +21294,9 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
             if (prep.readyToDeliver) {
                 this._waitingForStock = false;
                 this._pendingReqs = null;
+                this._lastMissingSig = '';
                 this._awaitingOrderFinish = true;
+                try { smartPrep.clearOrderWatch?.(); } catch (e) {}
                 this._setStatusText(openView, `⚡ تسليم طلب #${lw.currOrderId}...`);
                 lw.callServerFinishOrder(0);
                 return;
@@ -21301,6 +21312,8 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
             if ((prep.missing?.length || 0) === 0 && (prep.pendingInProd || activeWork.length > 0)) {
                 this._waitingForStock = true;
                 this._pendingReqs = reqs;
+                this._lastMissingSig = '';
+                try { smartPrep.watchOrder?.(reqs); } catch (e) {}
                 const workSummary = activeWork.length > 0 ? activeWork.slice(0, 2).join('، ') : reqs.map(r => `${r.name} ×${r.qty}`).join('، ');
                 this._setStatusText(openView, `⏳ تحضير: ${workSummary}`);
                 try {
@@ -21313,12 +21326,14 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 ? prep.missing.map(m => `${m.name || ('#' + m.id)} ×${m.qty}`)
                 : reqs.map(r => `${r.name} ×${r.qty}`);
             const missingMsg = missingList.join('، ');
+            this._lastMissingSig = (prep.missing || []).map(m => `${m.id}:${m.qty}`).join(',');
             const prefix = this._completedCount > 0 ? `✅ أُنجز ${this._completedCount} • ` : '';
             const statusMsg = activeWork.length > 0
                 ? `${prefix}⏳ جُدول: ${activeWork.slice(0, 2).join('، ')} | ⚠️ ينقص: ${missingMsg}`
                 : `${prefix}⚠️ ينقص: ${missingMsg}`;
             this._waitingForStock = true;
             this._pendingReqs = reqs;
+            try { smartPrep.watchOrder?.(reqs); } catch (e) {}
             this._setStatusText(openView, statusMsg);
             try {
                 uw.TipView?.showMsg?.(`⚠️ ينقص للتحضير: ${missingMsg}`, uw.TipColorType?.Red);
@@ -21397,16 +21412,39 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
 
             const smartPrep = SF.smartOrderPrep || uw.SF?.smartOrderPrep;
             if (smartPrep && typeof smartPrep.advance === 'function') {
-                const prep = smartPrep.advance(this._pendingReqs || ord.item);
+                const targetReqs = this._pendingReqs || ord.item;
+                const prep = smartPrep.advance(targetReqs);
                 if (prep.readyToDeliver) {
                     this._waitingForStock = false;
                     this._pendingReqs = null;
+                    this._lastMissingSig = '';
+                    try { smartPrep.clearOrderWatch?.(); } catch (e) {}
                     this._processCurrentOrder(openView);
                     return;
                 }
+                try { smartPrep.watchOrder?.(targetReqs); } catch (e) {}
                 const stepped = [].concat(prep.craftedNow || [], prep.scheduled || [], prep.planted || [], prep.fedHouses || []);
-                if (stepped.length > 0) {
-                    this._setStatusText(openView, `⏳ تحضير: ${stepped.slice(0, 2).join('، ')}`);
+                const missingArr = Array.isArray(prep.missing) ? prep.missing : [];
+                const missingSig = missingArr.map(m => `${m.id}:${m.qty}`).join(',');
+                if (missingArr.length > 0) {
+                    const missingMsg = missingArr.map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ');
+                    const prefix = this._completedCount > 0 ? `✅ أُنجز ${this._completedCount} • ` : '';
+                    const statusMsg = stepped.length > 0
+                        ? `${prefix}⏳ جُدول: ${stepped.slice(0, 2).join('، ')} | ⚠️ ينقص: ${missingMsg}`
+                        : `${prefix}⚠️ ينقص: ${missingMsg}`;
+                    this._setStatusText(openView, statusMsg);
+                    if (missingSig !== this._lastMissingSig) {
+                        this._lastMissingSig = missingSig;
+                        try { uw.TipView?.showMsg?.(`⚠️ ينقص للتحضير: ${missingMsg}`, uw.TipColorType?.Red); } catch (e) {}
+                    }
+                } else {
+                    this._lastMissingSig = '';
+                    if (stepped.length > 0) {
+                        this._setStatusText(openView, `⏳ تحضير: ${stepped.slice(0, 2).join('، ')}`);
+                    } else if (prep.pendingInProd && this._lastStatusText?.includes('⚠️ ينقص:')) {
+                        const reqSummary = Array.isArray(this._pendingReqs) ? this._pendingReqs.map(r => `${r.name} ×${r.qty}`).join('، ') : '';
+                        if (reqSummary) this._setStatusText(openView, `⏳ تحضير: ${reqSummary}`);
+                    }
                 }
                 return;
             }
@@ -21457,12 +21495,15 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                     }
 
                     this._completedCount++;
+                    this._lastMissingSig = '';
+                    try { (SF.smartOrderPrep || uw.SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
                     if (lw) {
                         lw.isPlayOrderRotate = false;
                     }
-                    if (view) {
+                    const syncRes = this._syncNewOrderBuffer(lw, view);
+                    if (view && syncRes !== 'loading') {
                         try {
-                            view.updateView?.();
+                            if (syncRes !== true) view.updateView?.();
                             view.gotoNextOrder?.();
                         } catch (e) {}
                     }
@@ -25836,6 +25877,8 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         this._storageNotifBound = false;
         this._nativeHooksBound = false;
         this._lastStatusNote = '';
+        this._lastMissingSig = '';
+        this._lastSrvErrMsg = '';
 
         this._injectStyles();
         this._bindEvents();
@@ -26068,7 +26111,10 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         this._waitingForStock = false;
         this._pendingReqs = null;
         this._stepQueued = false;
+        this._lastMissingSig = '';
+        this._lastSrvErrMsg = '';
         this._clearWakeTimer();
+        try { (SF.smartOrderPrep || this._uw().SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
         this._setStatus(badgeText, toastMsg, isError);
     }
 
@@ -26089,7 +26135,10 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         this._inFlight = false;
         this._waitingForStock = false;
         this._pendingReqs = null;
+        this._lastMissingSig = '';
+        this._lastSrvErrMsg = '';
         this._clearWakeTimer();
+        try { (SF.smartOrderPrep || this._uw().SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
 
         if (target.inlineKind === 'decoratemascot' && target.clsName === 'DecorateMascotView') {
             this._pendingMascotOrderOpen = true;
@@ -26128,18 +26177,26 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
 
             bus.on('rpc:Activity/SoilFairy', ({ data: res, params, ok }) => {
                 const m = uw.GF?.soilFairyModel;
-                if (!ok && m) m.isSendMessage = false;
+                if ((!ok || !res?.status) && m) m.isSendMessage = false;
                 if (!this._active || this._activeKind !== 'soilfairy') return;
-                this._inFlight = false;
 
+                if (!ok || !res?.status) {
+                    this._inFlight = false;
+                    const errTxt = String(res?.msg || res?.error || '').trim();
+                    const shown = errTxt ? `⚠️ خطأ السيرفر: ${errTxt}` : '⚠️ تعذر تنفيذ الطلب من السيرفر';
+                    this._stopAuto('توقف (خطأ)', shown, true);
+                    return;
+                }
+
+                // finishOrder and feed drive continuation from model callbacks when provided;
+                // queueMicrotask acts as clean fallback if no callback fired and isSendMessage cleared.
                 queueMicrotask(() => {
                     if (!this._active || this._activeKind !== 'soilfairy') return;
-                    if (!ok || !res?.status) {
-                        this._stopAuto('توقف (خطأ)', '⚠️ تعذر تنفيذ الطلب من السيرفر', true);
-                        return;
-                    }
+                    if (m?.isSendMessage) return;
+                    this._inFlight = false;
                     if (params?.action === 'finishOrder') {
                         this._doneCount++;
+                        try { (SF.smartOrderPrep || uw.SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
                     } else if (params?.action === 'feed') {
                         this._doneCount++;
                         this._handleSoilFairyFeedResponse(this._activeView);
@@ -26174,17 +26231,63 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                 });
             });
 
-            bus.on('dealmsg:http', ({ cmd }) => {
-                if (!this._active || !this._waitingForStock) return;
+            const extractDealMsgError = (data) => {
+                if (!data || typeof data !== 'object') return '';
+                const topErr = String(data.error || data.msg || (data.message && data.message !== 'ok' ? data.message : '') || '').trim();
+                if (topErr) return topErr;
+                const updList = Array.isArray(data.objects_to_update) ? data.objects_to_update : [];
+                for (let i = 0; i < updList.length; i++) {
+                    const u = updList[i];
+                    if (!u) continue;
+                    const m = String(u.error || (u.message && u.message !== 'ok' ? u.message : '') || '').trim();
+                    if (m) return m;
+                }
+                return '';
+            };
+
+            const reportServerReject = (errMsg) => {
+                const msg = String(errMsg || '').trim();
+                if (!msg || !this._active) return;
+                const label = /house item state|update house|state failed/i.test(msg)
+                    ? `⚠️ رفض السيرفر (حالة المنزل): ${msg}`
+                    : (msg.includes('not products')
+                        ? `⚠️ تزامن الإنتاج: ${msg}`
+                        : `⚠️ خطأ السيرفر: ${msg}`);
+                const notify = this._lastSrvErrMsg !== msg ? label : null;
+                this._lastSrvErrMsg = msg;
+                this._setStatus('⚠️ خطأ السيرفر', notify, true);
+            };
+
+            bus.on('dealmsg:http', ({ cmd, data }) => {
+                if (!this._active) return;
+                const srvErr = extractDealMsgError(data);
+                if (srvErr) {
+                    reportServerReject(srvErr);
+                    if (!srvErr.includes('not products')) return;
+                }
+                if (!this._waitingForStock) return;
                 const c = String(cmd || '').toLowerCase();
                 if (c.includes('collect') || c.includes('harvest') || c.includes('execute_batch')
                     || c.includes('craft') || c.includes('buy') || c.includes('shop')
                     || c.includes('plant') || c.includes('feed') || c.includes('finish')
                     || c.includes('make') || c.includes('beauty') || c.includes('dessert')
                     || c.includes('aqua') || c.includes('kitchen') || c.includes('refreshment')
-                    || c.includes('candy') || c.includes('doll') || c.includes('circle')) {
+                    || c.includes('candy') || c.includes('doll') || c.includes('circle')
+                    || c.includes('soilfairy')) {
                     this._queueStep();
                 }
+            });
+
+            bus.on('dealmsg:HTTP_FAIL', () => {
+                if (this._active) reportServerReject('فشل الاتصال بالسيرفر (HTTP_FAIL)');
+            });
+
+            bus.on('smartprep:house_error', ({ error }) => {
+                if (this._active && error) reportServerReject(error);
+            });
+
+            bus.on('smartprep:matured', () => {
+                if (this._active && this._waitingForStock) this._queueStep();
             });
         }
 
@@ -26348,8 +26451,14 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             return { submittedAfterPrep: false, handled: true };
         }
 
-        const prep = smartPrep.prepareOrder(reqs);
+        const prep = (this._waitingForStock && typeof smartPrep.advance === 'function')
+            ? smartPrep.advance(reqs)
+            : smartPrep.prepareOrder(reqs);
         if (prep.readyToDeliver) {
+            this._waitingForStock = false;
+            this._pendingReqs = null;
+            this._lastMissingSig = '';
+            try { smartPrep.clearOrderWatch?.(); } catch (e) {}
             return { submittedAfterPrep: true, handled: true };
         }
 
@@ -26359,10 +26468,29 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             prep.planted || [],
             prep.fedHouses || []
         );
+        const missingArr = Array.isArray(prep.missing) ? prep.missing : [];
 
-        if (prep.pendingInProd || activeWork.length > 0) {
+        if (prep.pendingInProd || activeWork.length > 0 || missingArr.length > 0) {
             this._waitingForStock = true;
             this._pendingReqs = reqs;
+            try { smartPrep.watchOrder?.(reqs); } catch (e) {}
+
+            if (missingArr.length > 0) {
+                const missingSig = missingArr.map(m => `${m.id}:${m.qty}`).join(',');
+                const missingMsg = missingArr.slice(0, 3).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ');
+                const prefix = this._doneCount > 0 ? `تم ${this._doneCount} • ` : '';
+                const badge = activeWork.length > 0 ? `⏳ تحضير + ناقص` : `${prefix}ناقص`;
+                const toast = this._lastMissingSig !== missingSig
+                    ? (activeWork.length > 0
+                        ? `⏳ تحضير: ${activeWork.slice(0, 2).join('، ')} | ⚠️ ينقص: ${missingMsg}`
+                        : `⚠️ ينقص للتحضير (بانتظار التوفر): ${missingMsg}`)
+                    : null;
+                this._lastMissingSig = missingSig;
+                this._setStatus(badge, toast, activeWork.length === 0);
+                return { submittedAfterPrep: false, handled: true };
+            }
+
+            this._lastMissingSig = '';
             const summary = activeWork.length > 0
                 ? activeWork.slice(0, 2).join('، ')
                 : reqs.slice(0, 2).map(r => `${r.name} ×${r.qty}`).join('، ');
@@ -26373,18 +26501,22 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         if (wakeTs > this._nowTs()) {
             this._waitingForStock = false;
             this._pendingReqs = null;
+            this._lastMissingSig = '';
+            try { smartPrep.clearOrderWatch?.(); } catch (e) {}
             this._scheduleWakeAt(wakeTs);
             this._setStatus(waitingLabel || '⏳ بانتظار المؤقت');
             return { submittedAfterPrep: false, handled: true };
         }
 
-        const missingMsg = (prep.missing && prep.missing.length > 0)
-            ? prep.missing.slice(0, 3).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ')
-            : reqs.slice(0, 3).map(r => `${r.name} ×${r.qty}`).join('، ');
+        const fallbackMsg = reqs.slice(0, 3).map(r => `${r.name} ×${r.qty}`).join('، ');
+        const fallbackSig = reqs.map(r => `${r.id}:${r.qty}`).join(',');
         const prefix = this._doneCount > 0 ? `تم ${this._doneCount} • ` : '';
         this._waitingForStock = true;
         this._pendingReqs = reqs;
-        this._setStatus(`${prefix}ناقص`, `⚠️ ينقص للتحضير (بانتظار التوفر): ${missingMsg}`, true);
+        try { smartPrep.watchOrder?.(reqs); } catch (e) {}
+        const notify = this._lastMissingSig !== fallbackSig ? `⚠️ ينقص للتحضير (بانتظار التوفر): ${fallbackMsg}` : null;
+        this._lastMissingSig = fallbackSig;
+        this._setStatus(`${prefix}ناقص`, notify, true);
         return { submittedAfterPrep: false, handled: true };
     }
 
@@ -26448,7 +26580,10 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         }
         if (m.isSendMessage) return;
 
-        if (this._claimOpenSoilFairyLevelReward()) return;
+        if (this._claimOpenSoilFairyLevelReward()) {
+            this._queueStep();
+            return;
+        }
         if (view && view.tab?.selectedValue === 0 && view.page1?.isPlay) return;
         if (Number(m.curLevel || 0) > Number(m.sfData.exp_level || 0) && (!view || view.tab?.selectedValue !== 0)) {
             this._handleSoilFairyFeedResponse(view);
@@ -26489,27 +26624,44 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             this._inFlight = true;
             this._waitingForStock = false;
             this._setStatus('🎁 استلام الطلب...');
-            m.callServerFinishOrder(target.orderId, 0);
+            m.callServerFinishOrder(target.orderId, 0, () => {
+                if (!this._active || this._activeKind !== 'soilfairy') return;
+                this._inFlight = false;
+                this._doneCount++;
+                try { (SF.smartOrderPrep || uw.SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
+                this._queueStep();
+            }, this);
             return;
         }
 
         // 2. Feed fairy with produced food if mood > 0 (never auto-rescue with RC/coins)
         const foodCfg = m.config?.food || {};
-        if (Number(m.curMood || 0) > 0) {
-            for (const fKey of [1, 2]) {
-                const fid = Number(foodCfg[fKey]?.itemId || 0);
-                if (fid > 0 && Number(lm.getGiftsNumById?.(fid) || 0) > 0) {
-                    this._inFlight = true;
-                    this._waitingForStock = false;
-                    this._setStatus('🧚 إطعام الجنية...');
-                    if (view && view.tab?.selectedValue === 0 && view.page1) {
-                        const cb = fKey === 1 ? view.page1.playEatFood1 : view.page1.playEatFood2;
-                        m.callServerFeed(fKey, cb, view.page1);
-                    } else {
-                        m.callServerFeed(fKey);
-                    }
-                    return;
+        let hasFoodWaitingMood = false;
+        for (const fKey of [1, 2]) {
+            const fid = Number(foodCfg[fKey]?.itemId || 0);
+            if (fid > 0 && Number(lm.getGiftsNumById?.(fid) || 0) > 0) {
+                if (Number(m.curMood || 0) <= 0) {
+                    hasFoodWaitingMood = true;
+                    continue;
                 }
+                this._inFlight = true;
+                this._waitingForStock = false;
+                this._setStatus('🧚 إطعام الجنية...');
+                if (view && view.tab?.selectedValue === 0 && view.page1) {
+                    const cb = fKey === 1 ? view.page1.playEatFood1 : view.page1.playEatFood2;
+                    m.callServerFeed(fKey, function() {
+                        try { cb?.apply(view.page1, arguments); } catch (e) {}
+                    }, view.page1);
+                } else {
+                    m.callServerFeed(fKey, () => {
+                        if (!this._active || this._activeKind !== 'soilfairy') return;
+                        this._inFlight = false;
+                        this._doneCount++;
+                        this._handleSoilFairyFeedResponse(this._activeView);
+                        this._queueStep();
+                    }, this);
+                }
+                return;
             }
         }
 
@@ -26532,6 +26684,8 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             if (stillOpen.length === 0) {
                 this._waitingForStock = false;
                 this._pendingReqs = null;
+                this._lastMissingSig = '';
+                try { (SF.smartOrderPrep || uw.SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
                 if (earliestWakeTs > this._nowTs()) {
                     this._scheduleWakeAt(earliestWakeTs);
                     this._setStatus(`⏳ تم ${this._doneCount} • انتظار التجهيز`, `✅ تم تسليم ${this._doneCount} طلب`, false);
@@ -26569,7 +26723,9 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             const mm = Math.floor(rem / 60);
             const ss = rem % 60;
             const timeTag = mm >= 60 ? `${Math.floor(mm / 60)}س ${mm % 60}د` : `${mm}:${String(ss).padStart(2, '0')}`;
-            this._setStatus(`⏳ ${timeTag}`);
+            this._setStatus(hasFoodWaitingMood ? `😿 مزاج 0 • ⏳ ${timeTag}` : `⏳ ${timeTag}`);
+        } else if (hasFoodWaitingMood) {
+            this._setStatus('😿 مزاج 0', '😿 مزاج الجنية 0 — أنعش الجنية أولاً لإطعامها', true);
         } else {
             const note = this._doneCount > 0 ? `✅ تم ${this._doneCount}` : '✅ مكتمل';
             this._waitingForStock = true;
@@ -42245,7 +42401,37 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const readyToCollect = [];
         const readyVisited = new Set();
         const steps = [];
+        const stepIndexMap = new Map();
         const missing = [];
+        const missingIndexMap = new Map();
+        const pushMissing = (mId, mQty) => {
+            const numId = Number(mId) || 0;
+            const addQty = Math.max(0, Number(mQty) || 0);
+            if (numId <= 0 || addQty <= 0) return;
+            const prev = missingIndexMap.get(numId);
+            if (prev) {
+                prev.qty += addQty;
+            } else {
+                const entry = { id: numId, qty: addQty, name: this._getItemName(numId) };
+                missingIndexMap.set(numId, entry);
+                missing.push(entry);
+            }
+        };
+        const pushOrMergeStep = (producer, itemId, qty, reqPriority, isReprep) => {
+            const addQty = Math.max(0, Number(qty) || 0);
+            if (!producer || addQty <= 0) return;
+            const resKeys = this._getProducerResourceKeys(producer, itemId);
+            const sKey = `${isReprep ? 'R' : 'B'}:${producer.kind}:${itemId}:${resKeys.join('|')}`;
+            const prev = stepIndexMap.get(sKey);
+            if (prev) {
+                prev.qty += addQty;
+                if (reqPriority > prev.priority) prev.priority = reqPriority;
+            } else {
+                const step = { ...producer, qty: addQty, priority: reqPriority, isReprep };
+                stepIndexMap.set(sKey, step);
+                steps.push(step);
+            }
+        };
 
         const getVirtBarn = (id) => {
             if (!virtBarn.has(id)) virtBarn.set(id, this._getStock(id));
@@ -42291,13 +42477,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (rem <= 0) return;
 
             if (visited.has(id)) {
-                missing.push({ id, qty: rem, name: this._getItemName(id) });
+                pushMissing(id, rem);
                 return;
             }
 
             const producer = this._resolveSmartProducer(id, true);
             if (!producer) {
-                missing.push({ id, qty: rem, name: this._getItemName(id) });
+                pushMissing(id, rem);
                 return;
             }
 
@@ -42318,7 +42504,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 planNode(m.id, rem * perUnitMat, nextVisited, reqPriority, isReprep);
             }
 
-            steps.push({ ...producer, qty: rem, priority: reqPriority, isReprep });
+            pushOrMergeStep(producer, id, rem, reqPriority, isReprep);
         };
 
         const basicReqsForLocks = [];
@@ -42362,7 +42548,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             clearTimeout(this._smartWakeTimer);
             this._smartWakeTimer = null;
         }
-        if (!Array.isArray(reqs) || reqs.length === 0 || !plan || !Array.isArray(plan.steps) || plan.steps.length === 0) {
+        if (!Array.isArray(reqs) || reqs.length === 0 || !plan) {
             this._smartWakeReqs = null;
             return;
         }
@@ -42378,8 +42564,18 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (rem < minDelaySec) minDelaySec = rem;
         };
 
-        for (let i = 0; i < plan.steps.length; i++) {
-            const st = plan.steps[i];
+        if (plan.inProdMap instanceof Map) {
+            for (let i = 0; i < reqs.length; i++) {
+                const r = reqs[i];
+                const snap = r ? plan.inProdMap.get(Number(r.id)) : null;
+                if (snap && Number(snap.remSec) > 0) {
+                    considerAt(srvNow + Number(snap.remSec), 2);
+                }
+            }
+        }
+        const planSteps = Array.isArray(plan.steps) ? plan.steps : [];
+        for (let i = 0; i < planSteps.length; i++) {
+            const st = planSteps[i];
             if (!st) continue;
             if (st.kind === 'passive_collect') {
                 if (st.mo && !st.mo.isDestroyed && st.mo.canHarvest !== false) {
@@ -43169,35 +43365,42 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     head.urgent = true;
                     head.priority = Math.max(Number(head.priority || 0), prioLevel);
                 }
-                if (Number(head.target) === 0 || (Number(head.target) - Number(head.done || 0)) >= qty) {
-                    const missingId = Number(existing.missingItemId || 0);
-                    const missingNeed = Math.max(1, Number(existing.missingQty || 1));
-                    const missingRecovered = missingId > 0 && this._getStock(missingId) >= missingNeed;
-                    const shouldClearAndRun = isInstant || (!existing.error && !missingId) || missingRecovered;
-                    if (shouldClearAndRun) {
-                        existing.error = null;
-                        existing.missingItemId = null;
-                        existing.missingQty = 0;
-                        this._save();
-                        this._syncBadgeForKey(chosen.key);
-                        this._updateRowDom(chosen.key);
-                        if (!this._isPendingServerOp(chosen.key) && (isInstant || (!this._itemTimers.has(chosen.key) && !this._debounceTimers.has(chosen.key)))) {
-                            const prevTimer = this._itemTimers.get(chosen.key);
-                            if (prevTimer) { clearTimeout(prevTimer); this._itemTimers.delete(chosen.key); }
-                            const prevDeb = this._debounceTimers.get(chosen.key);
-                            if (prevDeb) { clearTimeout(prevDeb); this._debounceTimers.delete(chosen.key); }
-                            this._enqueueDispatch(chosen.key);
+                if (opts?.additive && Number(head.target) > 0) {
+                    head.target = Number(head.target) + qty;
+                    existing.target = head.target;
+                } else {
+                    if (Number(head.target) === 0 || (Number(head.target) - Number(head.done || 0)) >= qty) {
+                        const missingId = Number(existing.missingItemId || 0);
+                        const missingNeed = Math.max(1, Number(existing.missingQty || 1));
+                        const missingRecovered = missingId > 0 && this._getStock(missingId) >= missingNeed;
+                        const shouldClearAndRun = isInstant || (!existing.error && !missingId) || missingRecovered;
+                        if (shouldClearAndRun) {
+                            existing.error = null;
+                            existing.missingItemId = null;
+                            existing.missingQty = 0;
+                            this._save();
+                            this._syncBadgeForKey(chosen.key);
+                            this._updateRowDom(chosen.key);
+                            if (!this._isPendingServerOp(chosen.key) && (isInstant || (!this._itemTimers.has(chosen.key) && !this._debounceTimers.has(chosen.key)))) {
+                                const prevTimer = this._itemTimers.get(chosen.key);
+                                if (prevTimer) { clearTimeout(prevTimer); this._itemTimers.delete(chosen.key); }
+                                const prevDeb = this._debounceTimers.get(chosen.key);
+                                if (prevDeb) { clearTimeout(prevDeb); this._debounceTimers.delete(chosen.key); }
+                                this._enqueueDispatch(chosen.key);
+                            }
                         }
+                        return { ok: true, alreadyQueued: true, key: chosen.key, itemName: chosen.name, prodName: chosenProd.name };
                     }
-                    return { ok: true, alreadyQueued: true, key: chosen.key, itemName: chosen.name, prodName: chosenProd.name };
+                    head.target = Number(head.done || 0) + qty;
+                    existing.target = head.target;
                 }
-                head.target = Number(head.done || 0) + qty;
-                existing.target = head.target;
             } else {
                 let targetTask = null;
                 if (existingIdx > 0) {
                     targetTask = existing.queue[existingIdx];
-                    if (Number(targetTask.target) > 0 && (Number(targetTask.target) - Number(targetTask.done || 0)) < qty) {
+                    if (opts?.additive && Number(targetTask.target) > 0) {
+                        targetTask.target = Number(targetTask.target) + qty;
+                    } else if (Number(targetTask.target) > 0 && (Number(targetTask.target) - Number(targetTask.done || 0)) < qty) {
                         targetTask.target = Number(targetTask.done || 0) + qty;
                     }
                     targetTask.isReprep = isReprep;
@@ -45448,6 +45651,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         const isCookingWait = Boolean(d && realStart > 0 && collectIn > 0 && (realStart + collectIn) > nowTs);
                         const isServerLocked = isCooldownWait || isCookingWait;
                         const previewOn = isServerLocked && self._isSlotPreviewOn('soilfairy', orderId);
+                        if (this.__sfPreviewWakeTimer) {
+                            clearTimeout(this.__sfPreviewWakeTimer);
+                            this.__sfPreviewWakeTimer = null;
+                        }
 
                         if (previewOn) {
                             try {
@@ -45471,6 +45678,18 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                             if (this.btnRef) this.btnRef.visible = false;
                             if (this.btnSkip) this.btnSkip.visible = false;
                             if (this.btnSkipTime) this.btnSkipTime.visible = false;
+                            const wakeAt = isCookingWait ? (realStart + collectIn) : realLock;
+                            if (wakeAt > nowTs) {
+                                const delayMs = Math.min(2147483647, Math.max(300, (wakeAt - nowTs) * 1000 + 250));
+                                this.__sfPreviewWakeTimer = setTimeout(() => {
+                                    this.__sfPreviewWakeTimer = null;
+                                    if (!this.stage) return;
+                                    try { this.dataChanged(); } catch (e) {}
+                                    if (self._currentView && self._ctxBtn && self._ctxBtn.style.display !== 'none') {
+                                        self._updateQuickCtxButton(self._currentView, self._getViewClassName(self._currentView));
+                                    }
+                                }, delayMs);
+                            }
                         } else {
                             origDataChanged.apply(this, args);
                             if (this.btnMake && !isServerLocked) {
@@ -46664,7 +46883,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const lockTime = Number(ord.lock_time || 0);
             const isCooking = startTime > 0;
             const isLocked = !isCooking && lockTime > nowTs;
-            if (isLocked) return;
 
             let foodName = '';
             if (Array.isArray(ord.output) && ord.output[0]) {
@@ -46690,9 +46908,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 stages.push({
                     stageId: `sf_ord_${ok}`,
                     label: foodName ? `طلب #${idx + 1} — ${foodName}` : `طلب #${idx + 1}`,
-                    chainLabel: isCooking ? 'قيد التجهيز' : 'طلبات الصنع الحالية',
+                    chainLabel: isCooking ? 'قيد التجهيز' : (isLocked ? '⏳ يتجدد قريباً' : 'طلبات الصنع الحالية'),
                     trackIndex: 1,
-                    status: isCooking ? 'completed' : 'current',
+                    status: isCooking ? 'completed' : (isLocked ? 'upcoming' : 'current'),
                     items
                 });
             }
@@ -48346,6 +48564,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     const m = view?.soilFairyModel || this._gf()?.soilFairyModel;
                     const orders = m?.sfData?.order || {};
                     let lockedCount = 0;
+                    let readyCount = 0;
                     let activeCount = 0;
                     for (const k in orders) {
                         const ord = orders[k];
@@ -48355,9 +48574,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         const lt = Number(ord.lock_time || 0);
                         const cin = Number(m?.config?.food?.[oid]?.collect_in || 0);
                         if ((st === 0 && lt > nowTs) || (st > 0 && cin > 0 && (st + cin) > nowTs)) lockedCount++;
-                        else if (st === 0) activeCount++;
+                        else if (st > 0) readyCount++;
+                        else activeCount++;
                     }
-                    badge.textContent = allOn ? 'مكشوف' : (lockedCount > 0 ? `${lockedCount} مقفل` : `${activeCount} متاح`);
+                    badge.textContent = allOn ? 'مكشوف' : (lockedCount > 0 ? `${lockedCount} مقفل` : (readyCount > 0 ? `${readyCount} جاهز` : `${activeCount} متاح`));
                     return;
                 } catch (e) {}
             } else if (inlineKind === 'decoratearea') {
