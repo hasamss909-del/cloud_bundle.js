@@ -42005,6 +42005,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._machineCache = Object.create(null);
         this._cooldownHooksBound = false;
         this._autoPrepActive = false;
+        this._autoReprepActive = false;
         this._inAutoPrep = false;
         this._autoPrepQueued = false;
         this._autoPrepStatusText = '';
@@ -42136,14 +42137,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 box-sizing: border-box !important;
             }
             #sf-quest-drawer-backdrop #sf-quest-drawer {
-                width: min(790px, 94vw) !important;
-                max-height: 82vh !important;
+                width: min(810px, 94vw) !important;
+                max-height: 84vh !important;
                 height: auto !important;
-                background: #0f172a !important;
-                border: 1.5px solid #2dd4bf !important;
+                background: #131922 !important;
+                border: 1px solid rgba(148, 163, 184, 0.26) !important;
                 border-radius: 14px !important;
                 box-shadow: none !important;
-                color: #f1f5f9 !important;
+                color: #e2e8f0 !important;
                 display: flex !important;
                 flex-direction: column !important;
                 overflow: hidden !important;
@@ -42155,10 +42156,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 flex: 0 0 auto !important;
                 align-items: center !important;
                 justify-content: space-between !important;
+                flex-wrap: wrap !important;
                 gap: 10px !important;
-                padding: 12px 16px !important;
-                background: linear-gradient(135deg, #134e4a 0%, #0f172a 100%) !important;
-                border-bottom: 1px solid rgba(148, 163, 184, 0.22) !important;
+                padding: 11px 15px !important;
+                background: linear-gradient(180deg, #1b2432 0%, #161d28 100%) !important;
+                border-bottom: 1px solid rgba(148, 163, 184, 0.16) !important;
                 opacity: 1 !important;
                 visibility: visible !important;
             }
@@ -42167,15 +42169,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 flex-direction: column !important;
                 gap: 2px !important;
                 min-width: 0 !important;
+                flex: 1 1 200px !important;
                 opacity: 1 !important;
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-title {
                 display: block !important;
-                font-size: 15px !important;
+                font-size: 14.5px !important;
                 line-height: 1.35 !important;
                 font-weight: 800 !important;
-                color: #fef08a !important;
+                color: #f1f5f9 !important;
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
@@ -42186,20 +42189,20 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 display: block !important;
                 font-size: 11.5px !important;
                 line-height: 1.35 !important;
-                color: #99f6e4 !important;
+                color: #94a3b8 !important;
                 opacity: 0.95 !important;
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-close {
-                background: rgba(239, 68, 68, 0.22) !important;
-                color: #fecaca !important;
-                border: 1px solid rgba(248, 113, 113, 0.45) !important;
+                background: rgba(248, 113, 113, 0.14) !important;
+                color: #fca5a5 !important;
+                border: 1px solid rgba(248, 113, 113, 0.3) !important;
                 border-radius: 8px !important;
                 width: 30px !important;
                 height: 30px !important;
                 min-width: 30px !important;
                 min-height: 30px !important;
-                font-size: 15px !important;
+                font-size: 14px !important;
                 line-height: 1 !important;
                 font-weight: 800 !important;
                 cursor: pointer !important;
@@ -42211,16 +42214,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-close:hover {
-                background: #dc2626 !important;
-                color: #fff !important;
+                background: rgba(239, 68, 68, 0.32) !important;
+                color: #fee2e2 !important;
             }
 
             #sf-quest-drawer .sf-qd-toolbar {
                 display: block !important;
                 flex: 0 0 auto !important;
-                padding: 9px 14px !important;
-                background: rgba(30, 41, 59, 0.85) !important;
-                border-bottom: 1px solid rgba(148, 163, 184, 0.16) !important;
+                padding: 8px 14px !important;
+                background: #171f2c !important;
+                border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
                 opacity: 1 !important;
                 visibility: visible !important;
             }
@@ -42238,12 +42241,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 align-items: center !important;
                 justify-content: center !important;
                 width: 100% !important;
-                border: 1px solid #475569 !important;
-                background: #0f172a !important;
-                color: #e2e8f0 !important;
-                border-radius: 10px !important;
-                padding: 7px 12px !important;
-                min-height: 34px !important;
+                border: 1px solid rgba(148, 163, 184, 0.22) !important;
+                background: #1e2736 !important;
+                color: #cbd5e1 !important;
+                border-radius: 9px !important;
+                padding: 6px 12px !important;
+                min-height: 32px !important;
                 font-size: 12px !important;
                 line-height: 1.3 !important;
                 font-weight: 800 !important;
@@ -42252,13 +42255,119 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-filter-btn:hover {
-                border-color: #2dd4bf !important;
-                color: #fff !important;
+                border-color: rgba(148, 163, 184, 0.45) !important;
+                color: #f1f5f9 !important;
             }
             #sf-quest-drawer .sf-qd-filter-btn.active {
-                background: linear-gradient(135deg, #0d9488, #0284c7) !important;
-                border-color: #5eead4 !important;
-                color: #fff !important;
+                background: #23424d !important;
+                border-color: rgba(94, 234, 212, 0.45) !important;
+                color: #ccfbf1 !important;
+            }
+            #sf-quest-drawer .sf-qd-active-strip {
+                display: none;
+                flex: 0 0 auto !important;
+                padding: 8px 14px !important;
+                background: #151c28 !important;
+                border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
+            }
+            #sf-quest-drawer .sf-qd-active-head {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 8px !important;
+                margin-bottom: 6px !important;
+            }
+            #sf-quest-drawer .sf-qd-active-title {
+                font-size: 11.5px !important;
+                font-weight: 800 !important;
+                color: #bae6fd !important;
+            }
+            #sf-quest-drawer .sf-qd-active-count {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                padding: 1px 8px !important;
+                border-radius: 999px !important;
+                background: rgba(125, 211, 252, 0.14) !important;
+                border: 1px solid rgba(125, 211, 252, 0.28) !important;
+                color: #bae6fd !important;
+                font-size: 10.5px !important;
+                font-weight: 800 !important;
+                font-variant-numeric: tabular-nums !important;
+            }
+            #sf-quest-drawer .sf-qd-active-row {
+                display: flex !important;
+                align-items: stretch !important;
+                flex-wrap: nowrap !important;
+                gap: 8px !important;
+                overflow-x: auto !important;
+                overflow-y: hidden !important;
+                padding-bottom: 2px !important;
+            }
+            #sf-quest-drawer .sf-qd-active-row::-webkit-scrollbar { height: 5px; }
+            #sf-quest-drawer .sf-qd-active-row::-webkit-scrollbar-thumb {
+                background: rgba(148, 163, 184, 0.32);
+                border-radius: 999px;
+            }
+            #sf-quest-drawer .sf-qd-active-chip {
+                flex: 0 0 auto !important;
+                min-width: 195px !important;
+                max-width: 245px !important;
+                display: flex !important;
+                align-items: center !important;
+                gap: 8px !important;
+                padding: 6px 9px !important;
+                border-radius: 9px !important;
+                background: #1a2433 !important;
+                border: 1px solid rgba(125, 211, 252, 0.26) !important;
+                border-inline-start: 3px solid rgba(125, 211, 252, 0.65) !important;
+            }
+            #sf-quest-drawer .sf-qd-active-chip img.sf-qd-active-icon {
+                width: 34px !important;
+                height: 34px !important;
+                min-width: 34px !important;
+                min-height: 34px !important;
+                border-radius: 7px !important;
+                background: #131922 !important;
+                border: 1px solid rgba(148, 163, 184, 0.22) !important;
+                object-fit: contain !important;
+                padding: 2px !important;
+            }
+            #sf-quest-drawer .sf-qd-active-info {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 2px !important;
+                min-width: 0 !important;
+                flex: 1 1 auto !important;
+            }
+            #sf-quest-drawer .sf-qd-active-name {
+                font-size: 11.5px !important;
+                font-weight: 800 !important;
+                color: #f1f5f9 !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+            }
+            #sf-quest-drawer .sf-qd-active-src {
+                font-size: 10px !important;
+                font-weight: 700 !important;
+                color: #94a3b8 !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+            }
+            #sf-quest-drawer .sf-qd-active-qty {
+                display: inline-flex !important;
+                align-items: center !important;
+                align-self: flex-start !important;
+                padding: 1px 7px !important;
+                border-radius: 6px !important;
+                background: rgba(125, 211, 252, 0.14) !important;
+                border: 1px solid rgba(125, 211, 252, 0.28) !important;
+                color: #bae6fd !important;
+                font-size: 10.5px !important;
+                font-weight: 800 !important;
+                font-variant-numeric: tabular-nums !important;
             }
             #sf-quest-drawer .sf-qd-stats {
                 display: flex !important;
@@ -42275,15 +42384,15 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 align-items: center !important;
                 padding: 2px 8px !important;
                 border-radius: 999px !important;
-                background: rgba(15, 23, 42, 0.85) !important;
-                border: 1px solid rgba(148, 163, 184, 0.25) !important;
+                background: rgba(19, 25, 34, 0.85) !important;
+                border: 1px solid rgba(148, 163, 184, 0.22) !important;
                 font-size: 11px !important;
                 line-height: 1.3 !important;
                 opacity: 1 !important;
                 visibility: visible !important;
             }
-            #sf-quest-drawer .sf-qd-stat-pill.ok { color: #86efac !important; border-color: rgba(34, 197, 94, 0.45) !important; }
-            #sf-quest-drawer .sf-qd-stat-pill.err { color: #fca5a5 !important; border-color: rgba(239, 68, 68, 0.45) !important; }
+            #sf-quest-drawer .sf-qd-stat-pill.ok { color: #a7f3d0 !important; border-color: rgba(110, 231, 183, 0.3) !important; }
+            #sf-quest-drawer .sf-qd-stat-pill.err { color: #fecaca !important; border-color: rgba(252, 165, 165, 0.3) !important; }
 
             #sf-quest-drawer .sf-qd-body {
                 display: block !important;
@@ -42292,178 +42401,130 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 overflow-x: hidden !important;
                 flex: 1 1 auto !important;
                 min-height: 120px !important;
-                max-height: calc(82vh - 108px) !important;
+                max-height: calc(84vh - 156px) !important;
                 opacity: 1 !important;
                 visibility: visible !important;
-                color: #f1f5f9 !important;
+                color: #e2e8f0 !important;
                 font-size: 13px !important;
             }
             #sf-quest-drawer .sf-qd-body::-webkit-scrollbar { width: 6px; }
             #sf-quest-drawer .sf-qd-body::-webkit-scrollbar-thumb {
-                background: rgba(45, 212, 191, 0.45);
+                background: rgba(148, 163, 184, 0.32);
                 border-radius: 999px;
             }
 
             #sf-quest-drawer .sf-qd-stage {
-                --sf-tone-accent: #38bdf8;
-                --sf-tone-border: rgba(56, 189, 248, 0.45);
-                --sf-tone-bg: #141f33;
-                --sf-tone-head-bg: linear-gradient(135deg, rgba(14, 116, 144, 0.34), rgba(15, 23, 42, 0.96));
-                --sf-tone-tag-bg: rgba(56, 189, 248, 0.2);
+                --sf-tone-accent: rgba(125, 211, 252, 0.65);
+                --sf-tone-border: rgba(148, 163, 184, 0.2);
+                --sf-tone-bg: #171e2b;
+                --sf-tone-head-bg: #1c2534;
+                --sf-tone-tag-bg: rgba(125, 211, 252, 0.14);
                 --sf-tone-tag-fg: #bae6fd;
-                --sf-tone-card-bg: #0c1727;
-                --sf-tone-card-border: rgba(56, 189, 248, 0.34);
-                --sf-tone-qty-bg: rgba(14, 116, 144, 0.35);
+                --sf-tone-card-bg: #1a2230;
+                --sf-tone-card-border: rgba(148, 163, 184, 0.2);
+                --sf-tone-qty-bg: rgba(125, 211, 252, 0.14);
                 --sf-tone-qty-fg: #e0f2fe;
-                --sf-tone-btn-bg: linear-gradient(135deg, #0284c7, #0369a1);
-                --sf-tone-btn-hover: #0284c7;
-                --sf-tone-btn-border: rgba(125, 211, 252, 0.65);
+                --sf-tone-btn-bg: #1e3b52;
+                --sf-tone-btn-hover: #254863;
+                --sf-tone-btn-border: rgba(125, 211, 252, 0.34);
                 display: block !important;
                 flex: 0 0 auto !important;
                 background: var(--sf-tone-bg) !important;
-                border: 1.5px solid var(--sf-tone-border) !important;
-                border-inline-start: 4px solid var(--sf-tone-accent) !important;
+                border: 1px solid var(--sf-tone-border) !important;
+                border-inline-start: 3px solid var(--sf-tone-accent) !important;
                 border-radius: 10px !important;
                 margin-bottom: 8px !important;
                 min-height: 44px !important;
                 overflow: hidden !important;
                 opacity: 1 !important;
                 visibility: visible !important;
-                color: #f1f5f9 !important;
+                color: #e2e8f0 !important;
             }
             #sf-quest-drawer .sf-qd-stage:last-child {
                 margin-bottom: 0 !important;
             }
             #sf-quest-drawer .sf-qd-stage.sf-qd-tone-1,
             #sf-quest-drawer .sf-qd-stage.sf-qd-track-1 {
-                --sf-tone-accent: #38bdf8;
-                --sf-tone-border: rgba(56, 189, 248, 0.5);
-                --sf-tone-bg: #102033;
-                --sf-tone-head-bg: linear-gradient(135deg, rgba(14, 116, 144, 0.42), rgba(15, 23, 42, 0.96));
-                --sf-tone-tag-bg: rgba(56, 189, 248, 0.22);
+                --sf-tone-accent: rgba(125, 211, 252, 0.68);
+                --sf-tone-border: rgba(125, 211, 252, 0.22);
+                --sf-tone-tag-bg: rgba(125, 211, 252, 0.14);
                 --sf-tone-tag-fg: #bae6fd;
-                --sf-tone-card-bg: #0c1828;
-                --sf-tone-card-border: rgba(56, 189, 248, 0.34);
-                --sf-tone-qty-bg: rgba(14, 116, 144, 0.36);
-                --sf-tone-qty-fg: #e0f2fe;
-                --sf-tone-btn-bg: linear-gradient(135deg, #0284c7, #0369a1);
-                --sf-tone-btn-hover: #0284c7;
-                --sf-tone-btn-border: rgba(125, 211, 252, 0.65);
+                --sf-tone-btn-bg: #1e3b52;
+                --sf-tone-btn-hover: #254863;
+                --sf-tone-btn-border: rgba(125, 211, 252, 0.34);
             }
             #sf-quest-drawer .sf-qd-stage.sf-qd-tone-2,
             #sf-quest-drawer .sf-qd-stage.sf-qd-track-2 {
-                --sf-tone-accent: #34d399;
-                --sf-tone-border: rgba(16, 185, 129, 0.5);
-                --sf-tone-bg: #0f2420;
-                --sf-tone-head-bg: linear-gradient(135deg, rgba(5, 150, 105, 0.38), rgba(15, 23, 42, 0.96));
-                --sf-tone-tag-bg: rgba(16, 185, 129, 0.22);
+                --sf-tone-accent: rgba(110, 231, 183, 0.65);
+                --sf-tone-border: rgba(110, 231, 183, 0.22);
+                --sf-tone-tag-bg: rgba(110, 231, 183, 0.14);
                 --sf-tone-tag-fg: #a7f3d0;
-                --sf-tone-card-bg: #0a1b18;
-                --sf-tone-card-border: rgba(52, 211, 153, 0.34);
-                --sf-tone-qty-bg: rgba(5, 150, 105, 0.34);
-                --sf-tone-qty-fg: #d1fae5;
-                --sf-tone-btn-bg: linear-gradient(135deg, #059669, #047857);
-                --sf-tone-btn-hover: #059669;
-                --sf-tone-btn-border: rgba(110, 231, 183, 0.65);
+                --sf-tone-btn-bg: #1d423a;
+                --sf-tone-btn-hover: #235046;
+                --sf-tone-btn-border: rgba(110, 231, 183, 0.34);
             }
             #sf-quest-drawer .sf-qd-stage.sf-qd-tone-3,
             #sf-quest-drawer .sf-qd-stage.sf-qd-track-3 {
-                --sf-tone-accent: #c084fc;
-                --sf-tone-border: rgba(168, 85, 247, 0.5);
-                --sf-tone-bg: #1e1633;
-                --sf-tone-head-bg: linear-gradient(135deg, rgba(126, 34, 206, 0.38), rgba(15, 23, 42, 0.96));
-                --sf-tone-tag-bg: rgba(168, 85, 247, 0.22);
-                --sf-tone-tag-fg: #e9d5ff;
-                --sf-tone-card-bg: #161027;
-                --sf-tone-card-border: rgba(192, 132, 252, 0.34);
-                --sf-tone-qty-bg: rgba(126, 34, 206, 0.34);
-                --sf-tone-qty-fg: #f3e8ff;
-                --sf-tone-btn-bg: linear-gradient(135deg, #9333ea, #7e22ce);
-                --sf-tone-btn-hover: #9333ea;
-                --sf-tone-btn-border: rgba(216, 180, 254, 0.65);
+                --sf-tone-accent: rgba(196, 181, 253, 0.65);
+                --sf-tone-border: rgba(196, 181, 253, 0.22);
+                --sf-tone-tag-bg: rgba(196, 181, 253, 0.14);
+                --sf-tone-tag-fg: #ddd6fe;
+                --sf-tone-btn-bg: #322a4d;
+                --sf-tone-btn-hover: #3d335c;
+                --sf-tone-btn-border: rgba(196, 181, 253, 0.34);
             }
             #sf-quest-drawer .sf-qd-stage.sf-qd-tone-4,
             #sf-quest-drawer .sf-qd-stage.sf-qd-track-4 {
-                --sf-tone-accent: #fbbf24;
-                --sf-tone-border: rgba(245, 158, 11, 0.52);
-                --sf-tone-bg: #251b10;
-                --sf-tone-head-bg: linear-gradient(135deg, rgba(180, 83, 9, 0.42), rgba(15, 23, 42, 0.96));
-                --sf-tone-tag-bg: rgba(245, 158, 11, 0.22);
+                --sf-tone-accent: rgba(252, 211, 77, 0.65);
+                --sf-tone-border: rgba(252, 211, 77, 0.22);
+                --sf-tone-tag-bg: rgba(252, 211, 77, 0.14);
                 --sf-tone-tag-fg: #fde68a;
-                --sf-tone-card-bg: #1b130b;
-                --sf-tone-card-border: rgba(251, 191, 36, 0.34);
-                --sf-tone-qty-bg: rgba(180, 83, 9, 0.36);
-                --sf-tone-qty-fg: #fef3c7;
-                --sf-tone-btn-bg: linear-gradient(135deg, #d97706, #b45309);
-                --sf-tone-btn-hover: #d97706;
-                --sf-tone-btn-border: rgba(253, 224, 71, 0.65);
+                --sf-tone-btn-bg: #3d321c;
+                --sf-tone-btn-hover: #4b3d22;
+                --sf-tone-btn-border: rgba(252, 211, 77, 0.34);
             }
             #sf-quest-drawer .sf-qd-stage.sf-qd-tone-5 {
-                --sf-tone-accent: #fb7185;
-                --sf-tone-border: rgba(244, 63, 94, 0.52);
-                --sf-tone-bg: #27131d;
-                --sf-tone-head-bg: linear-gradient(135deg, rgba(190, 18, 60, 0.4), rgba(15, 23, 42, 0.96));
-                --sf-tone-tag-bg: rgba(244, 63, 94, 0.22);
+                --sf-tone-accent: rgba(253, 164, 175, 0.65);
+                --sf-tone-border: rgba(253, 164, 175, 0.22);
+                --sf-tone-tag-bg: rgba(253, 164, 175, 0.14);
                 --sf-tone-tag-fg: #fecdd3;
-                --sf-tone-card-bg: #1c0d15;
-                --sf-tone-card-border: rgba(251, 113, 133, 0.34);
-                --sf-tone-qty-bg: rgba(190, 18, 60, 0.36);
-                --sf-tone-qty-fg: #ffe4e6;
-                --sf-tone-btn-bg: linear-gradient(135deg, #e11d48, #be123c);
-                --sf-tone-btn-hover: #e11d48;
-                --sf-tone-btn-border: rgba(253, 164, 175, 0.65);
+                --sf-tone-btn-bg: #45252e;
+                --sf-tone-btn-hover: #542d38;
+                --sf-tone-btn-border: rgba(253, 164, 175, 0.34);
             }
             #sf-quest-drawer .sf-qd-stage.sf-qd-tone-6 {
-                --sf-tone-accent: #818cf8;
-                --sf-tone-border: rgba(99, 102, 241, 0.52);
-                --sf-tone-bg: #151934;
-                --sf-tone-head-bg: linear-gradient(135deg, rgba(67, 56, 202, 0.42), rgba(15, 23, 42, 0.96));
-                --sf-tone-tag-bg: rgba(99, 102, 241, 0.22);
+                --sf-tone-accent: rgba(165, 180, 252, 0.65);
+                --sf-tone-border: rgba(165, 180, 252, 0.22);
+                --sf-tone-tag-bg: rgba(165, 180, 252, 0.14);
                 --sf-tone-tag-fg: #c7d2fe;
-                --sf-tone-card-bg: #0f1227;
-                --sf-tone-card-border: rgba(129, 140, 248, 0.36);
-                --sf-tone-qty-bg: rgba(67, 56, 202, 0.38);
-                --sf-tone-qty-fg: #e0e7ff;
-                --sf-tone-btn-bg: linear-gradient(135deg, #4f46e5, #4338ca);
-                --sf-tone-btn-hover: #4f46e5;
-                --sf-tone-btn-border: rgba(165, 180, 252, 0.65);
+                --sf-tone-btn-bg: #262e52;
+                --sf-tone-btn-hover: #2e3863;
+                --sf-tone-btn-border: rgba(165, 180, 252, 0.34);
             }
             #sf-quest-drawer .sf-qd-stage.sf-qd-tone-7 {
-                --sf-tone-accent: #fb923c;
-                --sf-tone-border: rgba(249, 115, 22, 0.52);
-                --sf-tone-bg: #27170e;
-                --sf-tone-head-bg: linear-gradient(135deg, rgba(194, 65, 12, 0.42), rgba(15, 23, 42, 0.96));
-                --sf-tone-tag-bg: rgba(249, 115, 22, 0.22);
+                --sf-tone-accent: rgba(253, 186, 116, 0.65);
+                --sf-tone-border: rgba(253, 186, 116, 0.22);
+                --sf-tone-tag-bg: rgba(253, 186, 116, 0.14);
                 --sf-tone-tag-fg: #fed7aa;
-                --sf-tone-card-bg: #1c100a;
-                --sf-tone-card-border: rgba(251, 146, 60, 0.36);
-                --sf-tone-qty-bg: rgba(194, 65, 12, 0.38);
-                --sf-tone-qty-fg: #ffedd5;
-                --sf-tone-btn-bg: linear-gradient(135deg, #ea580c, #c2410c);
-                --sf-tone-btn-hover: #ea580c;
-                --sf-tone-btn-border: rgba(253, 186, 116, 0.65);
+                --sf-tone-btn-bg: #452d1d;
+                --sf-tone-btn-hover: #543723;
+                --sf-tone-btn-border: rgba(253, 186, 116, 0.34);
             }
             #sf-quest-drawer .sf-qd-stage.sf-qd-tone-8 {
-                --sf-tone-accent: #2dd4bf;
-                --sf-tone-border: rgba(20, 184, 166, 0.52);
-                --sf-tone-bg: #0f2526;
-                --sf-tone-head-bg: linear-gradient(135deg, rgba(15, 118, 110, 0.42), rgba(15, 23, 42, 0.96));
-                --sf-tone-tag-bg: rgba(20, 184, 166, 0.22);
+                --sf-tone-accent: rgba(94, 234, 212, 0.65);
+                --sf-tone-border: rgba(94, 234, 212, 0.22);
+                --sf-tone-tag-bg: rgba(94, 234, 212, 0.14);
                 --sf-tone-tag-fg: #99f6e4;
-                --sf-tone-card-bg: #0a1b1c;
-                --sf-tone-card-border: rgba(45, 212, 191, 0.36);
-                --sf-tone-qty-bg: rgba(15, 118, 110, 0.38);
-                --sf-tone-qty-fg: #ccfbf1;
-                --sf-tone-btn-bg: linear-gradient(135deg, #0d9488, #0f766e);
-                --sf-tone-btn-hover: #0d9488;
-                --sf-tone-btn-border: rgba(94, 234, 212, 0.65);
+                --sf-tone-btn-bg: #1b3f42;
+                --sf-tone-btn-hover: #214c50;
+                --sf-tone-btn-border: rgba(94, 234, 212, 0.34);
             }
             #sf-quest-drawer .sf-qd-stage.is-current {
-                border: 2px solid var(--sf-tone-accent) !important;
-                border-inline-start: 4px solid var(--sf-tone-accent) !important;
+                border: 1px solid var(--sf-tone-border) !important;
+                border-inline-start: 3px solid var(--sf-tone-accent) !important;
             }
             #sf-quest-drawer .sf-qd-stage.is-completed {
-                opacity: 0.88 !important;
+                opacity: 0.86 !important;
             }
             #sf-quest-drawer .sf-qd-stage-head {
                 display: flex !important;
@@ -42471,20 +42532,20 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 align-items: center !important;
                 justify-content: space-between !important;
                 gap: 8px !important;
-                padding: 6px 10px !important;
-                min-height: 30px !important;
+                padding: 7px 10px !important;
+                min-height: 32px !important;
                 background: var(--sf-tone-head-bg) !important;
-                border-bottom: 1px solid var(--sf-tone-border) !important;
+                border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
                 border-radius: 8px 8px 0 0 !important;
                 font-size: 12px !important;
                 line-height: 1.3 !important;
                 font-weight: 800 !important;
-                color: #f1f5f9 !important;
+                color: #e2e8f0 !important;
                 opacity: 1 !important;
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-stage-title {
-                color: #f1f5f9 !important;
+                color: #e2e8f0 !important;
                 display: flex !important;
                 align-items: center !important;
                 gap: 6px !important;
@@ -42523,15 +42584,15 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-stage.is-grand {
-                --sf-tone-accent: #facc15;
-                --sf-tone-border: rgba(250, 204, 21, 0.58);
-                --sf-tone-bg: #231d0f;
-                --sf-tone-head-bg: linear-gradient(135deg, rgba(202, 138, 4, 0.34), rgba(15, 23, 42, 0.96));
+                --sf-tone-accent: rgba(252, 211, 77, 0.68);
+                --sf-tone-border: rgba(252, 211, 77, 0.26);
+                --sf-tone-bg: #1c1b18;
+                --sf-tone-head-bg: #24211a;
             }
             #sf-quest-drawer .sf-qd-stage-status.current {
-                background: rgba(234, 179, 8, 0.22) !important;
-                color: #fde047 !important;
-                border: 1px solid rgba(250, 204, 21, 0.45) !important;
+                background: rgba(252, 211, 77, 0.14) !important;
+                color: #fde68a !important;
+                border: 1px solid rgba(252, 211, 77, 0.3) !important;
             }
             #sf-quest-drawer .sf-qd-stage-status.upcoming {
                 background: var(--sf-tone-tag-bg) !important;
@@ -42539,9 +42600,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 border: 1px solid var(--sf-tone-border) !important;
             }
             #sf-quest-drawer .sf-qd-stage-status.completed {
-                background: rgba(34, 197, 94, 0.2) !important;
-                color: #86efac !important;
-                border: 1px solid rgba(34, 197, 94, 0.38) !important;
+                background: rgba(110, 231, 183, 0.14) !important;
+                color: #a7f3d0 !important;
+                border: 1px solid rgba(110, 231, 183, 0.28) !important;
             }
 
             #sf-quest-drawer .sf-qd-items {
@@ -42573,12 +42634,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 display: flex !important;
                 flex-direction: column !important;
                 justify-content: space-between !important;
-                gap: 7px !important;
-                padding: 8px 9px !important;
+                gap: 6px !important;
+                padding: 9px 10px !important;
                 border-radius: 9px !important;
                 background: var(--sf-tone-card-bg) !important;
                 border: 1px solid var(--sf-tone-card-border) !important;
-                color: #f1f5f9 !important;
+                color: #e2e8f0 !important;
                 min-width: 0 !important;
                 height: 100% !important;
                 opacity: 1 !important;
@@ -42597,8 +42658,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 min-width: 40px !important;
                 min-height: 40px !important;
                 border-radius: 8px !important;
-                background: rgba(15, 23, 42, 0.9) !important;
-                border: 1px solid var(--sf-tone-card-border) !important;
+                background: #131922 !important;
+                border: 1px solid rgba(148, 163, 184, 0.22) !important;
                 padding: 2px !important;
             }
             #sf-quest-drawer .sf-qd-card-info {
@@ -42619,7 +42680,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 line-height: 1.3 !important;
                 min-height: calc(12px * 1.3 * 2) !important;
                 font-weight: 800 !important;
-                color: #f8fafc !important;
+                color: #f1f5f9 !important;
                 word-break: break-word !important;
             }
             #sf-quest-drawer .sf-qd-qty-strip {
@@ -42629,72 +42690,69 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 gap: 6px !important;
                 width: 100% !important;
             }
-            #sf-quest-drawer .sf-qd-qty-badge {
+            #sf-quest-drawer .sf-qd-qty-badge,
+            #sf-quest-drawer .sf-qd-barn-badge {
                 display: inline-flex !important;
                 align-items: center !important;
-                gap: 5px !important;
-                padding: 3px 9px !important;
-                border-radius: 8px !important;
-                background: #0f172a !important;
-                border: 1.5px solid var(--sf-tone-accent) !important;
-                color: #e2e8f0 !important;
-                font-size: 12px !important;
+                gap: 4px !important;
+                min-height: 24px !important;
+                padding: 2px 8px !important;
+                border-radius: 7px !important;
+                background: #141b26 !important;
+                border: 1px solid rgba(148, 163, 184, 0.26) !important;
+                color: #cbd5e1 !important;
+                font-size: 11px !important;
                 line-height: 1.25 !important;
-                font-weight: 800 !important;
+                font-weight: 700 !important;
                 white-space: nowrap !important;
             }
             #sf-quest-drawer .sf-qd-qty-badge b,
             #sf-quest-drawer .sf-qd-qty-badge .sf-qd-qty-num {
-                color: #fde047 !important;
-                font-size: 16px !important;
+                color: #fde68a !important;
+                font-size: 12.5px !important;
                 line-height: 1.1 !important;
-                font-weight: 900 !important;
-                font-variant-numeric: tabular-nums !important;
-            }
-            #sf-quest-drawer .sf-qd-barn-badge {
-                display: inline-flex !important;
-                align-items: center !important;
-                gap: 5px !important;
-                padding: 3px 9px !important;
-                border-radius: 8px !important;
-                background: #1e293b !important;
-                border: 1.5px solid rgba(148, 163, 184, 0.55) !important;
-                color: #e2e8f0 !important;
-                font-size: 12px !important;
-                line-height: 1.25 !important;
                 font-weight: 800 !important;
-                white-space: nowrap !important;
+                font-variant-numeric: tabular-nums !important;
             }
             #sf-quest-drawer .sf-qd-barn-badge b,
             #sf-quest-drawer .sf-qd-barn-badge .sf-qd-barn-num {
-                color: #ffffff !important;
-                font-size: 16px !important;
+                color: #f1f5f9 !important;
+                font-size: 12.5px !important;
                 line-height: 1.1 !important;
-                font-weight: 900 !important;
+                font-weight: 800 !important;
                 font-variant-numeric: tabular-nums !important;
             }
             #sf-quest-drawer .sf-qd-barn-badge.is-ready {
-                background: #14532d !important;
-                border-color: #4ade80 !important;
-                color: #dcfce7 !important;
+                background: rgba(110, 231, 183, 0.12) !important;
+                border-color: rgba(110, 231, 183, 0.28) !important;
+                color: #a7f3d0 !important;
             }
             #sf-quest-drawer .sf-qd-barn-badge.is-ready .sf-qd-barn-num {
-                color: #bbf7d0 !important;
+                color: #a7f3d0 !important;
             }
             #sf-quest-drawer .sf-qd-barn-badge.is-preparing {
-                background: #0c4a6e !important;
-                border-color: #38bdf8 !important;
-                color: #e0f2fe !important;
+                background: rgba(125, 211, 252, 0.12) !important;
+                border-color: rgba(125, 211, 252, 0.28) !important;
+                color: #bae6fd !important;
+            }
+            #sf-quest-drawer .sf-qd-barn-badge.is-preparing .sf-qd-barn-num {
+                color: #bae6fd !important;
             }
             #sf-quest-drawer .sf-qd-barn-badge.is-missing {
-                background: #7f1d1d !important;
-                border-color: #f87171 !important;
-                color: #fee2e2 !important;
+                background: rgba(252, 165, 165, 0.12) !important;
+                border-color: rgba(252, 165, 165, 0.28) !important;
+                color: #fecaca !important;
+            }
+            #sf-quest-drawer .sf-qd-barn-badge.is-missing .sf-qd-barn-num {
+                color: #fecaca !important;
             }
             #sf-quest-drawer .sf-qd-barn-badge.is-idle {
-                background: #78350f !important;
-                border-color: #fbbf24 !important;
-                color: #fef3c7 !important;
+                background: rgba(252, 211, 77, 0.1) !important;
+                border-color: rgba(252, 211, 77, 0.26) !important;
+                color: #fde68a !important;
+            }
+            #sf-quest-drawer .sf-qd-barn-badge.is-idle .sf-qd-barn-num {
+                color: #fde68a !important;
             }
             #sf-quest-drawer .sf-qd-card-actions {
                 display: flex !important;
@@ -42707,94 +42765,101 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 flex: 1 1 0 !important;
                 min-width: 0 !important;
                 width: auto !important;
-                min-height: 26px !important;
-                padding: 3px 6px !important;
-                font-size: 10.5px !important;
+                min-height: 28px !important;
+                padding: 4px 8px !important;
+                font-size: 11px !important;
+                font-weight: 800 !important;
                 line-height: 1.2 !important;
                 border-radius: 7px !important;
                 overflow: hidden !important;
                 text-overflow: ellipsis !important;
                 white-space: nowrap !important;
             }
-            #sf-quest-drawer .sf-qd-card .sf-qd-locate-btn,
-            #sf-quest-drawer .sf-qd-card .sf-qd-where-btn {
-                background: var(--sf-tone-btn-bg) !important;
-                border: 1px solid var(--sf-tone-btn-border) !important;
-                color: #ffffff !important;
+            #sf-quest-drawer .sf-qd-card .sf-qd-locate-btn {
+                background: #1e3b52 !important;
+                border: 1px solid rgba(125, 211, 252, 0.34) !important;
+                color: #e0f2fe !important;
             }
-            #sf-quest-drawer .sf-qd-card .sf-qd-locate-btn:hover,
+            #sf-quest-drawer .sf-qd-card .sf-qd-locate-btn:hover {
+                background: #254863 !important;
+            }
+            #sf-quest-drawer .sf-qd-card .sf-qd-where-btn {
+                background: #3d321c !important;
+                border: 1px solid rgba(252, 211, 77, 0.34) !important;
+                color: #fef3c7 !important;
+            }
             #sf-quest-drawer .sf-qd-card .sf-qd-where-btn:hover {
-                background: var(--sf-tone-btn-hover) !important;
+                background: #4b3d22 !important;
             }
             #sf-quest-drawer .sf-qd-card.is-ready {
-                background: linear-gradient(145deg, #064030 0%, #07261e 100%) !important;
-                border: 1.5px solid #10b981 !important;
-                border-inline-start: 4px solid #34d399 !important;
+                background: #172423 !important;
+                border: 1px solid rgba(110, 231, 183, 0.25) !important;
+                border-inline-start: 3px solid rgba(110, 231, 183, 0.65) !important;
             }
             #sf-quest-drawer .sf-qd-card.is-preparing {
-                background: linear-gradient(145deg, #08334e 0%, #0a1f36 100%) !important;
-                border: 1.5px solid #0ea5e9 !important;
-                border-inline-start: 4px solid #38bdf8 !important;
+                background: #172331 !important;
+                border: 1px solid rgba(125, 211, 252, 0.26) !important;
+                border-inline-start: 3px solid rgba(125, 211, 252, 0.68) !important;
             }
             #sf-quest-drawer .sf-qd-card.is-missing {
-                background: linear-gradient(145deg, #471419 0%, #2b150c 100%) !important;
-                border: 1.5px solid #f97316 !important;
-                border-inline-start: 4px solid #ef4444 !important;
+                background: #251c22 !important;
+                border: 1px solid rgba(252, 165, 165, 0.26) !important;
+                border-inline-start: 3px solid rgba(252, 165, 165, 0.65) !important;
             }
             #sf-quest-drawer .sf-qd-card.is-idle {
-                background: #0f172a !important;
-                border: 1px solid rgba(148, 163, 184, 0.34) !important;
-                border-inline-start: 4px solid rgba(148, 163, 184, 0.45) !important;
+                background: #1a2230 !important;
+                border: 1px solid rgba(148, 163, 184, 0.2) !important;
+                border-inline-start: 3px solid rgba(148, 163, 184, 0.42) !important;
             }
             #sf-quest-drawer .sf-qd-card-meta {
                 display: flex !important;
                 align-items: center !important;
-                justify-content: space-between !important;
+                justify-content: flex-start !important;
                 gap: 5px !important;
                 flex-wrap: wrap !important;
             }
             #sf-quest-drawer .sf-qd-status-badge {
                 display: inline-flex !important;
                 align-items: center !important;
-                gap: 3px !important;
+                gap: 4px !important;
+                min-height: 22px !important;
                 padding: 2px 8px !important;
-                border-radius: 8px !important;
+                border-radius: 7px !important;
                 font-size: 10.5px !important;
-                line-height: 1.35 !important;
+                line-height: 1.25 !important;
                 font-weight: 800 !important;
                 max-width: 100% !important;
-                white-space: normal !important;
-                word-break: break-word !important;
-                text-align: start !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
             }
             #sf-quest-drawer .sf-qd-status-badge.is-ready {
-                background: rgba(16, 185, 129, 0.28) !important;
+                background: rgba(110, 231, 183, 0.14) !important;
                 color: #a7f3d0 !important;
-                border: 1.5px solid #34d399 !important;
+                border: 1px solid rgba(110, 231, 183, 0.3) !important;
             }
             #sf-quest-drawer .sf-qd-status-badge.is-preparing {
-                background: rgba(14, 165, 233, 0.28) !important;
+                background: rgba(125, 211, 252, 0.14) !important;
                 color: #bae6fd !important;
-                border: 1.5px solid #38bdf8 !important;
+                border: 1px solid rgba(125, 211, 252, 0.3) !important;
             }
             #sf-quest-drawer .sf-qd-status-badge.is-missing {
-                background: rgba(220, 38, 38, 0.3) !important;
+                background: rgba(252, 165, 165, 0.14) !important;
                 color: #fecaca !important;
-                border: 1.5px solid #fb923c !important;
+                border: 1px solid rgba(252, 165, 165, 0.3) !important;
                 cursor: pointer !important;
             }
             #sf-quest-drawer .sf-qd-status-badge.is-idle {
-                background: rgba(51, 65, 85, 0.55) !important;
+                background: rgba(148, 163, 184, 0.14) !important;
                 color: #cbd5e1 !important;
-                border: 1px solid rgba(148, 163, 184, 0.35) !important;
+                border: 1px solid rgba(148, 163, 184, 0.25) !important;
             }
             #sf-quest-drawer .sf-qd-card-hint {
                 display: block !important;
-                font-size: 11.5px !important;
+                font-size: 11px !important;
                 line-height: 1.35 !important;
                 font-weight: 700 !important;
-                min-height: 16px !important;
-                color: #cbd5e1 !important;
+                color: #94a3b8 !important;
                 white-space: nowrap !important;
                 overflow: hidden !important;
                 text-overflow: ellipsis !important;
@@ -42804,10 +42869,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 cursor: pointer !important;
             }
             #sf-quest-drawer .sf-qd-card-hint.is-preparing {
-                color: #7dd3fc !important;
+                color: #93c5fd !important;
             }
             #sf-quest-drawer .sf-qd-card-hint.is-ready {
-                color: #86efac !important;
+                color: #a7f3d0 !important;
             }
             #sf-quest-drawer .sf-qd-alert-box {
                 display: none;
@@ -42816,16 +42881,16 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 gap: 6px !important;
                 padding: 4px 7px !important;
                 border-radius: 7px !important;
-                background: rgba(153, 27, 27, 0.34) !important;
-                border: 1px solid rgba(248, 113, 113, 0.65) !important;
+                background: rgba(252, 165, 165, 0.11) !important;
+                border: 1px solid rgba(252, 165, 165, 0.28) !important;
                 color: #fecaca !important;
                 font-size: 10.5px !important;
                 line-height: 1.3 !important;
                 font-weight: 700 !important;
             }
             #sf-quest-drawer .sf-qd-alert-box.is-wait {
-                background: rgba(180, 83, 9, 0.34) !important;
-                border-color: rgba(251, 191, 36, 0.65) !important;
+                background: rgba(252, 211, 77, 0.11) !important;
+                border-color: rgba(252, 211, 77, 0.28) !important;
                 color: #fde68a !important;
             }
             #sf-quest-drawer .sf-qd-alert-txt {
@@ -42840,29 +42905,29 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                min-width: 26px !important;
+                min-width: 24px !important;
                 height: 22px !important;
                 padding: 0 6px !important;
                 border-radius: 6px !important;
-                border: 1px solid rgba(125, 211, 252, 0.72) !important;
-                background: #0284c7 !important;
-                color: #ffffff !important;
+                border: 1px solid rgba(125, 211, 252, 0.36) !important;
+                background: #23475e !important;
+                color: #e0f2fe !important;
                 font-size: 11px !important;
                 font-weight: 800 !important;
                 cursor: pointer !important;
                 line-height: 1 !important;
             }
             #sf-quest-drawer .sf-qd-alert-btn:hover {
-                background: #0369a1 !important;
+                background: #2b5570 !important;
             }
             #sf-quest-drawer .sf-qd-autoprep-btn {
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
                 gap: 5px !important;
-                background: linear-gradient(135deg, #15803d 0%, #0d9488 100%) !important;
-                color: #ffffff !important;
-                border: 1px solid rgba(134, 239, 172, 0.72) !important;
+                background: #1d463e !important;
+                color: #d1fae5 !important;
+                border: 1px solid rgba(110, 231, 183, 0.38) !important;
                 border-radius: 8px !important;
                 padding: 5px 11px !important;
                 min-height: 30px !important;
@@ -42873,34 +42938,63 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 white-space: nowrap !important;
             }
             #sf-quest-drawer .sf-qd-autoprep-btn:hover {
-                background: #16a34a !important;
+                background: #23544b !important;
             }
             #sf-quest-drawer .sf-qd-autoprep-btn.is-running {
-                background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
-                border-color: rgba(252, 165, 165, 0.85) !important;
-                color: #fff5f5 !important;
+                background: #4c2329 !important;
+                border-color: rgba(252, 165, 165, 0.42) !important;
+                color: #fecaca !important;
             }
             #sf-quest-drawer .sf-qd-autoprep-btn.is-running:hover {
-                background: #dc2626 !important;
+                background: #5c2a31 !important;
+            }
+            #sf-quest-drawer .sf-qd-autoreprep-btn {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 5px !important;
+                background: #1e2736 !important;
+                color: #cbd5e1 !important;
+                border: 1px solid rgba(148, 163, 184, 0.28) !important;
+                border-radius: 8px !important;
+                padding: 5px 11px !important;
+                min-height: 30px !important;
+                font-size: 11.5px !important;
+                line-height: 1.2 !important;
+                font-weight: 800 !important;
+                cursor: pointer !important;
+                white-space: nowrap !important;
+            }
+            #sf-quest-drawer .sf-qd-autoreprep-btn:hover {
+                border-color: rgba(148, 163, 184, 0.48) !important;
+                color: #f1f5f9 !important;
+            }
+            #sf-quest-drawer .sf-qd-autoreprep-btn.is-active {
+                background: #1f3d4d !important;
+                border-color: rgba(125, 211, 252, 0.45) !important;
+                color: #bae6fd !important;
+            }
+            #sf-quest-drawer .sf-qd-autoreprep-btn.is-active:hover {
+                background: #254a5d !important;
             }
             #sf-quest-drawer .sf-qd-autoprep-bar {
                 margin-top: 7px !important;
                 padding: 5px 10px !important;
                 border-radius: 8px !important;
-                background: rgba(15, 23, 42, 0.9) !important;
-                border: 1px solid rgba(56, 189, 248, 0.4) !important;
-                color: #e0f2fe !important;
+                background: #131922 !important;
+                border: 1px solid rgba(125, 211, 252, 0.24) !important;
+                color: #cbd5e1 !important;
                 font-size: 11px !important;
                 line-height: 1.35 !important;
                 font-weight: 700 !important;
             }
             #sf-quest-drawer .sf-qd-autoprep-bar.ok {
-                border-color: rgba(34, 197, 94, 0.55) !important;
-                color: #86efac !important;
+                border-color: rgba(110, 231, 183, 0.32) !important;
+                color: #a7f3d0 !important;
             }
             #sf-quest-drawer .sf-qd-autoprep-bar.warn {
-                border-color: rgba(249, 115, 22, 0.6) !important;
-                color: #fdba74 !important;
+                border-color: rgba(253, 186, 116, 0.35) !important;
+                color: #fed7aa !important;
             }
             #sf-quest-drawer .sf-qd-row {
                 display: grid !important;
@@ -43060,14 +43154,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 align-items: center !important;
                 justify-content: center !important;
                 flex: 0 0 auto !important;
-                background: linear-gradient(135deg, #15803d 0%, #16a34a 100%) !important;
-                color: #fff !important;
-                border: 1px solid rgba(134, 239, 172, 0.6) !important;
-                border-radius: 8px !important;
-                padding: 6px 10px !important;
-                min-height: 30px !important;
-                font-size: 11.5px !important;
-                line-height: 1.25 !important;
+                background: #1d463e !important;
+                color: #d1fae5 !important;
+                border: 1px solid rgba(110, 231, 183, 0.36) !important;
+                border-radius: 7px !important;
+                padding: 4px 8px !important;
+                min-height: 28px !important;
+                font-size: 11px !important;
+                line-height: 1.2 !important;
                 font-weight: 800 !important;
                 cursor: pointer !important;
                 white-space: nowrap !important;
@@ -43075,7 +43169,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 visibility: visible !important;
             }
             #sf-quest-drawer .sf-qd-prep-btn:hover {
-                background: #16a34a !important;
+                background: #23544b !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-btn:disabled {
+                opacity: 0.62 !important;
+                cursor: default !important;
             }
             #sf-quest-drawer .sf-qd-empty {
                 display: block !important;
@@ -43385,14 +43483,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             bus.__sfQuestBusBound = true;
             const onServerEvent = () => {
                 if (!this._hooksBound || !this._notifBound) tryBind();
-                if (this._drawerOpen || this._autoPrepActive) {
+                if (this._drawerOpen || this._autoPrepActive || this._autoReprepActive) {
                     this._scheduleActiveRefresh(false);
                 }
             };
             bus.on('dealmsg:http', onServerEvent);
-            bus.on('unionmission:unlocked', () => {
-                this._scheduleActiveRefresh();
-            });
+            bus.on('rpc:response', onServerEvent);
+            bus.on('rpc:loadurl', onServerEvent);
+            bus.on('unionmission:unlocked', onServerEvent);
             bus.on('grandspin:updated', onServerEvent);
         }
     }
@@ -43947,7 +44045,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (!suppressAutoPrep) this._suppressNextAutoPrep = false;
         else if (!this._refreshQueued) this._suppressNextAutoPrep = true;
         const btnVisible = Boolean(this._ctxBtn && this._ctxBtn.style.display !== 'none');
-        if (!this._drawerOpen && !btnVisible && !this._autoPrepActive) return;
+        const autoAny = Boolean(this._autoPrepActive || this._autoReprepActive);
+        if (!this._drawerOpen && !btnVisible && !autoAny) return;
         if (this._refreshQueued) return;
         this._refreshQueued = true;
         this._refreshTimer = setTimeout(() => {
@@ -43955,9 +44054,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             this._refreshTimer = null;
             const suppressAuto = Boolean(this._suppressNextAutoPrep);
             this._suppressNextAutoPrep = false;
+            const autoNow = Boolean(this._autoPrepActive || this._autoReprepActive);
             this._pruneClosedViews();
             if (!this._currentView) {
-                if (this._autoPrepActive && !suppressAuto) {
+                if (autoNow && !suppressAuto) {
                     if (this._autoPrepViewRef) {
                         try {
                             const bgCtx = this._extractQuestContext(this._autoPrepViewRef);
@@ -43971,11 +44071,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 return;
             }
 
-            if (this._drawerOpen || this._autoPrepActive) {
+            if (this._drawerOpen || autoNow) {
                 const ctx = this._extractQuestContext(this._currentView);
                 if (ctx) {
                     this._currentCtx = ctx;
-                    if (this._autoPrepActive && (
+                    if (autoNow && (
                         this._currentView === this._autoPrepViewRef ||
                         !this._autoPrepCtx ||
                         (ctx.viewClass && ctx.viewClass === this._autoPrepCtx.viewClass && ctx.title === this._autoPrepCtx.title)
@@ -43985,8 +44085,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     }
                     this._updateCtxButtonBadge(ctx);
                     if (this._drawerOpen) this._renderDrawer();
-                    if (this._autoPrepActive && !suppressAuto) this._queueAutoPrepPass();
-                } else if (this._autoPrepActive && !suppressAuto) {
+                    if (autoNow && !suppressAuto) this._queueAutoPrepPass();
+                } else if (autoNow && !suppressAuto) {
                     this._queueAutoPrepPass();
                 }
             } else if (btnVisible) {
@@ -46879,6 +46979,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     </div>
                     <div class="sf-qd-head-actions">
                         <button type="button" class="sf-qd-autoprep-btn" id="sf-qd-autoprep-btn" title="تحضير الطلبات الحالية والقادمة تلقائياً (اختياري)">⚡ تحضير الطلبات تلقائياً</button>
+                        <button type="button" class="sf-qd-autoreprep-btn" id="sf-qd-autoreprep-btn" title="اختياري: إعادة فحص وتحضير أي طلبات جديدة أو متكررة تلقائياً فور وصول تحديثات السيرفر">🔄 إعادة التحضير: متوقف</button>
                         <button type="button" class="sf-qd-close" id="sf-qd-close" title="إغلاق">✕</button>
                     </div>
                 </div>
@@ -46888,6 +46989,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         <button type="button" class="sf-qd-filter-btn" data-mode="all">📋 كل المراحل</button>
                     </div>
                     <div class="sf-qd-autoprep-bar" id="sf-qd-autoprep-bar" style="display:none"></div>
+                </div>
+                <div class="sf-qd-active-strip" id="sf-qd-active-strip" style="display:none">
+                    <div class="sf-qd-active-head">
+                        <span class="sf-qd-active-title">⏳ الطلبات الجاري تحضيرها الآن</span>
+                        <span class="sf-qd-active-count" id="sf-qd-active-count">0</span>
+                    </div>
+                    <div class="sf-qd-active-row" id="sf-qd-active-row"></div>
                 </div>
                 <div class="sf-qd-body" id="sf-qd-body"></div>
             </div>
@@ -46899,6 +47007,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         backdrop.querySelector('#sf-qd-autoprep-btn').addEventListener('click', (e) => {
             e.stopPropagation();
             this._toggleAutoPrep();
+        });
+        backdrop.querySelector('#sf-qd-autoreprep-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._toggleAutoReprep();
         });
         backdrop.querySelectorAll('.sf-qd-filter-btn').forEach((btn) => {
             btn.addEventListener('click', () => {
@@ -47005,7 +47117,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
                     let rec = queuedMap.get(pid);
                     if (!rec) {
-                        rec = { qty: 0, infinite: false, missingMatId: 0, error: '', machineId: Number(sched.id || 0), schedKey: key };
+                        const machineName = itemMeta?.name || Config?.Store_GetItemData?.(Number(sched.id))?.name || '';
+                        rec = { qty: 0, infinite: false, missingMatId: 0, error: '', machineId: Number(sched.id || 0), machineName, schedKey: key };
                         queuedMap.set(pid, rec);
                     }
                     if (isInf) rec.infinite = true;
@@ -47295,10 +47408,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
     _evaluateItemStatus(it, stageStatus, liveMaps, diagCache) {
         const reqQty = Math.max(1, Number(it.required) || 1);
         const isStorageCheck = /^(cost_barn|accept_storage|storage)$/i.test(String(it.action || ''));
-        const formatMissingBadge = (lbl) => {
-            const clean = String(lbl || '').replace(/^\s*(?:⚠️\s*)?(?:متوقف:?\s*)?(?:ناقص\s*)?/, '').trim();
-            return clean ? `⚠️ متوقف: ناقص ${clean}` : '⚠️ متوقف: ناقص مكونات';
-        };
 
         if (it.itemId <= 0) {
             const doneOk = stageStatus === 'completed' || (stageStatus === 'current' && Number(it.done || 0) >= reqQty);
@@ -47309,7 +47418,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     badgeText: '✅ مكتمل',
                     barnLabel: 'مكتمل:',
                     barnText: `${doneVal}/${reqQty}`,
-                    hintText: `مكتمل: ${doneVal}/${reqQty}`,
+                    hintText: '',
                     tooltip: 'هذا الشرط مكتمل بالفعل',
                     missingId: 0,
                     missingName: '',
@@ -47323,7 +47432,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const srcLabel = it.sourceName || 'مهمة المزرعة';
             return {
                 state: 'missing',
-                badgeText: `⚠️ متوقف: ناقص ${srcLabel}`,
+                badgeText: '⚠️ تنفيذ يدوي',
                 barnLabel: '',
                 barnText: '',
                 hintText: `المصدر: ${srcLabel}`,
@@ -47347,7 +47456,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 badgeText: '✅ جاهز في الحظيرة',
                 barnLabel: 'في الحظيرة:',
                 barnText,
-                hintText: `متوفر بالكامل في الحظيرة (${barnQty}/${reqQty})`,
+                hintText: '',
                 tooltip: `جاهز في الحظيرة (${barnQty} / ${reqQty})`,
                 missingId: 0,
                 missingName: '',
@@ -47374,13 +47483,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 const subReason = (!subProd.owned || !subProd.canAutoPrep) && subProd.reason ? ` (${subProd.reason})` : '';
                 const alertTargetId = (!subProd.owned || !subProd.canAutoPrep) && subProd.missingId ? Number(subProd.missingId) : matId;
                 const alertTargetName = (!subProd.owned || !subProd.canAutoPrep) && subProd.missingName ? subProd.missingName : matName;
-                const alertText = `⚠️ متوقف: ناقص ${alertTargetName}${subReason}`;
+                const alertText = `⚠️ ناقص: ${alertTargetName}${subReason}`;
                 return {
                     state: 'missing',
-                    badgeText: formatMissingBadge(alertTargetName),
+                    badgeText: '⚠️ متوقف',
                     barnLabel: 'في الحظيرة:',
                     barnText,
-                    hintText: `ينقص: ${matName}`,
+                    hintText: '',
                     tooltip: alertText,
                     missingId: alertTargetId,
                     missingName: alertTargetName,
@@ -47395,10 +47504,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 const targetId = Number(qInfo.machineId || it.itemId);
                 return {
                     state: 'missing',
-                    badgeText: formatMissingBadge(qInfo.error),
+                    badgeText: '⚠️ متوقف',
                     barnLabel: 'في الحظيرة:',
                     barnText,
-                    hintText: qInfo.error,
+                    hintText: '',
                     tooltip: qInfo.error,
                     missingId: targetId,
                     missingName: it.name,
@@ -47417,7 +47526,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
             return {
                 state: 'preparing',
-                badgeText: `⏳ جاري التحضير (قيد الإنتاج: ${countTxt})`,
+                badgeText: '⏳ جاري التحضير',
                 barnLabel: 'في الحظيرة:',
                 barnText,
                 hintText,
@@ -47440,10 +47549,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const alertText = reason.includes(missingName) ? `⚠️ ${reason}` : `⚠️ ${reason}: ${missingName}`;
             return {
                 state: 'missing',
-                badgeText: formatMissingBadge(missingName),
+                badgeText: '⚠️ متوقف',
                 barnLabel: 'في الحظيرة:',
                 barnText,
-                hintText: `المصدر: ${missingName}`,
+                hintText: '',
                 tooltip: `${alertText} (اضغط 🔍 للوصول)`,
                 missingId: targetId,
                 missingName,
@@ -47479,13 +47588,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     const bmReason = bmProd?.reason || 'مادة/مصدر غير متوفر';
                     const targetId = Number(bmProd?.missingId || bm.id);
                     const targetName = bmProd?.missingName || bmName;
-                    const alertText = `⚠️ متوقف: ناقص ${bmName} ×${bm.qty} (${bmReason})`;
+                    const alertText = `⚠️ ناقص: ${bmName} ×${bm.qty} (${bmReason})`;
                     return {
                         state: 'missing',
-                        badgeText: formatMissingBadge(targetName),
+                        badgeText: '⚠️ متوقف',
                         barnLabel: 'في الحظيرة:',
                         barnText,
-                        hintText: `ينقص: ${bmName} ×${bm.qty}`,
+                        hintText: '',
                         tooltip: alertText,
                         missingId: targetId,
                         missingName: targetName,
@@ -47510,13 +47619,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                                 const subProd = this._inspectProducerAvailability(mq.missingMatId, null, diagCache);
                                 const targetId = Number(subProd?.missingId || mq.missingMatId);
                                 const targetName = subProd?.missingName || subName;
-                                const alertText = `⚠️ متوقف: ناقص ${targetName}${subProd?.reason ? ` (${subProd.reason})` : ''}`;
+                                const alertText = `⚠️ ناقص: ${targetName}${subProd?.reason ? ` (${subProd.reason})` : ''}`;
                                 return {
                                     state: 'missing',
-                                    badgeText: formatMissingBadge(targetName),
+                                    badgeText: '⚠️ متوقف',
                                     barnLabel: 'في الحظيرة:',
                                     barnText,
-                                    hintText: `ينقص: ${subName}`,
+                                    hintText: '',
                                     tooltip: alertText,
                                     missingId: targetId,
                                     missingName: targetName,
@@ -47535,11 +47644,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     if (activeSub) {
                         return {
                             state: 'preparing',
-                            badgeText: `⏳ جاري التحضير (قيد الإنتاج: ${activeSub.countTxt})`,
+                            badgeText: '⏳ جاري التحضير',
                             barnLabel: 'في الحظيرة:',
                             barnText,
-                            hintText: `قيد تحضير المكون: ${activeSub.matName} (${activeSub.countTxt})`,
+                            hintText: `تحضير المكون: ${activeSub.matName} (${activeSub.countTxt})`,
                             tooltip: `جاري تحضير المكون (${activeSub.matName} — قيد الإنتاج: ${activeSub.countTxt})`,
+                            activeSubMatId: activeSub.matId,
+                            activeSubName: activeSub.matName,
+                            activeSubQty: activeSub.countTxt,
                             missingId: 0,
                             missingName: '',
                             alertText: '',
@@ -47561,14 +47673,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                                 const shopName = st.mo?.configData?.name || this._getItemSourceName(st.itemId, null, null);
                                 return {
                                     state: 'missing',
-                                    badgeText: formatMissingBadge(`${shopName} (غير جاهز)`),
+                                    badgeText: '⚠️ متوقف',
                                     barnLabel: 'في الحظيرة:',
                                     barnText,
-                                    hintText: `${shopName} غير مهيأ`,
+                                    hintText: '',
                                     tooltip: `⚠️ متوقف: ${shopName} غير جاهز للتشغيل`,
                                     missingId: Number(st.mo?.id || st.itemId),
                                     missingName: shopName,
-                                    alertText: `⚠️ متوقف: ناقص تهيئة ${shopName}`,
+                                    alertText: `⚠️ ناقص تهيئة: ${shopName}`,
                                     alertTargetId: Number(st.itemId),
                                     alertTargetName: shopName,
                                     alertActionKind: 'open_craft',
@@ -47582,7 +47694,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                                     badgeText: '⏳ المتجر مشغول',
                                     barnLabel: 'في الحظيرة:',
                                     barnText,
-                                    hintText: `ينقص ${needMore} (${shopName} مشغول)`,
+                                    hintText: '',
                                     tooltip: `${shopName} مشغول بمنتجات أخرى — سيبدأ تلقائياً عند فراغ فتحة`,
                                     missingId: Number(st.mo?.id || st.itemId),
                                     missingName: shopName,
@@ -47604,7 +47716,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                                     badgeText: '⏳ المتجر مشغول',
                                     barnLabel: 'في الحظيرة:',
                                     barnText,
-                                    hintText: `ينقص ${needMore} (${shopName} مشغول)`,
+                                    hintText: '',
                                     tooltip: `${shopName} مشغول بمنتجات أخرى — سيبدأ تلقائياً عند فراغ محطة`,
                                     missingId: Number(st.mo?.id || st.itemId),
                                     missingName: shopName,
@@ -47628,7 +47740,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                                     badgeText: '⏳ المتجر مشغول',
                                     barnLabel: 'في الحظيرة:',
                                     barnText,
-                                    hintText: `ينقص ${needMore} (${shopName} مشغول)`,
+                                    hintText: '',
                                     tooltip: `${shopName} مشغول بدمى أخرى — سيبدأ تلقائياً عند فراغ فتحة`,
                                     missingId: Number(st.mo?.id || st.itemId),
                                     missingName: shopName,
@@ -47645,13 +47757,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                             if (emptySoils.length === 0) {
                                 const soilName = st.isWater ? 'تربة مائية فارغة' : 'تربة زراعية فارغة';
                                 const subName = st.prodName || this._getItemName(st.itemId);
-                                const alertText = `⚠️ متوقف: ناقص ${soilName} لزراعة ${subName}`;
+                                const alertText = `⚠️ ناقص: ${soilName} لزراعة ${subName}`;
                                 return {
                                     state: 'missing',
-                                    badgeText: formatMissingBadge(soilName),
+                                    badgeText: '⚠️ متوقف',
                                     barnLabel: 'في الحظيرة:',
                                     barnText,
-                                    hintText: `ينقص: ${soilName}`,
+                                    hintText: '',
                                     tooltip: alertText,
                                     missingId: Number(st.seedCfg?.id || st.itemId),
                                     missingName: soilName,
@@ -47672,14 +47784,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                                 const tpName = 'نقاط الوقت (TP)';
                                 return {
                                     state: 'missing',
-                                    badgeText: formatMissingBadge(tpName),
+                                    badgeText: '⚠️ متوقف',
                                     barnLabel: 'في الحظيرة:',
                                     barnText,
-                                    hintText: `ينقص: ${tpName}`,
+                                    hintText: '',
                                     tooltip: `⚠️ متوقف: ناقص ${tpName} لتشغيل ${st.prodName}`,
                                     missingId: Number(st.itemId),
                                     missingName: tpName,
-                                    alertText: `⚠️ متوقف: ناقص ${tpName}`,
+                                    alertText: `⚠️ ناقص: ${tpName}`,
                                     alertTargetId: Number(st.itemId),
                                     alertTargetName: st.prodName,
                                     alertActionKind: 'locate_source',
@@ -47694,7 +47806,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         return {
             state: 'idle',
-            badgeText: '📋 جاهز للتحضير',
+            badgeText: '📋 بانتظار التحضير',
             barnLabel: 'في الحظيرة:',
             barnText,
             hintText: `ينقص ${needMore} للتحضير`,
@@ -47744,10 +47856,15 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         const hintEl = card.querySelector('.sf-qd-card-hint');
         if (hintEl) {
+            const hasHint = Boolean(statusInfo.hintText);
+            const nextHintDisp = hasHint ? 'block' : 'none';
+            if (hintEl.style.display !== nextHintDisp) hintEl.style.display = nextHintDisp;
             const nextHintCls = `sf-qd-card-hint is-${statusInfo.state}`;
             if (hintEl.className !== nextHintCls) hintEl.className = nextHintCls;
-            if (hintEl.textContent !== statusInfo.hintText) hintEl.textContent = statusInfo.hintText;
-            if (hintEl.title !== statusInfo.tooltip) hintEl.title = statusInfo.tooltip;
+            if (hasHint) {
+                if (hintEl.textContent !== statusInfo.hintText) hintEl.textContent = statusInfo.hintText;
+                if (hintEl.title !== statusInfo.tooltip) hintEl.title = statusInfo.tooltip;
+            }
         }
 
         card.dataset.statusState = statusInfo.state;
@@ -47795,6 +47912,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
     _syncAutoPrepUi() {
         if (!this._drawerBackdrop) return;
         const btn = this._drawerBackdrop.querySelector('#sf-qd-autoprep-btn');
+        const reBtn = this._drawerBackdrop.querySelector('#sf-qd-autoreprep-btn');
         const bar = this._drawerBackdrop.querySelector('#sf-qd-autoprep-bar');
         if (btn) {
             const running = Boolean(this._autoPrepActive);
@@ -47803,6 +47921,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             btn.title = running
                 ? 'اضغط لإيقاف التحضير التلقائي فوراً'
                 : 'فحص كل المراحل الحالية والقادمة وجدولة النواقص تلقائياً (اختياري)';
+        }
+        if (reBtn) {
+            const reOn = Boolean(this._autoReprepActive);
+            reBtn.classList.toggle('is-active', reOn);
+            reBtn.textContent = reOn ? '🔄 إعادة التحضير: نشط' : '🔄 إعادة التحضير: متوقف';
+            reBtn.title = reOn
+                ? 'نشط: يعيد فحص وتحضير الطلبات الجديدة أو المتكررة فور تحديث السيرفر حتى الإيقاف اليدوي'
+                : 'اختياري: تفعيل إعادة تحضير الطلبات المتكررة أو الجديدة تلقائياً عند تحديث السيرفر';
         }
         if (bar) {
             if (this._autoPrepStatusText) {
@@ -47840,19 +47966,61 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._runAutoPrepPass();
     }
 
+    _toggleAutoReprep() {
+        if (this._autoReprepActive) {
+            this._autoReprepActive = false;
+            if (!this._autoPrepActive) {
+                this._autoPrepQueued = false;
+                if (this._autoPrepTimer) {
+                    clearTimeout(this._autoPrepTimer);
+                    this._autoPrepTimer = null;
+                }
+                this._autoPrepViewRef = null;
+                this._autoPrepCtx = null;
+                this._autoPrepStatusText = '⏹️ تم إيقاف إعادة التحضير التلقائي بناءً على طلبك.';
+                this._autoPrepStatusTone = 'warn';
+            }
+            this._syncAutoPrepUi();
+            return;
+        }
+
+        if (!this._currentCtx && this._currentView) {
+            const fresh = this._extractQuestContext(this._currentView);
+            if (fresh) this._currentCtx = fresh;
+        }
+        if (this._currentView) this._autoPrepViewRef = this._currentView;
+        if (this._currentCtx) this._autoPrepCtx = this._currentCtx;
+
+        this._autoReprepActive = true;
+        if (this._autoPrepCtx && Array.isArray(this._autoPrepCtx.stages) && this._autoPrepCtx.stages.length > 0) {
+            this._autoPrepStatusText = '🔄 إعادة التحضير نشطة — جاري فحص الطلبات الحالية والمتجددة...';
+            this._autoPrepStatusTone = 'ok';
+            this._syncAutoPrepUi();
+            this._runAutoPrepPass();
+        } else {
+            this._autoPrepStatusText = '🔄 إعادة التحضير نشطة — سيتم التحضير تلقائياً فور توفر طلبات من السيرفر.';
+            this._autoPrepStatusTone = 'ok';
+            this._syncAutoPrepUi();
+        }
+    }
+
     _stopAutoPrep(silent = false) {
         this._autoPrepActive = false;
-        this._autoPrepQueued = false;
-        if (this._autoPrepTimer) {
-            clearTimeout(this._autoPrepTimer);
-            this._autoPrepTimer = null;
+        if (!this._autoReprepActive) {
+            this._autoPrepQueued = false;
+            if (this._autoPrepTimer) {
+                clearTimeout(this._autoPrepTimer);
+                this._autoPrepTimer = null;
+            }
+            this._autoPrepViewRef = null;
+            this._autoPrepCtx = null;
         }
-        this._autoPrepViewRef = null;
-        this._autoPrepCtx = null;
         if (!silent) {
-            this._autoPrepStatusText = '⏹️ تم إيقاف التحضير التلقائي بناءً على طلبك.';
+            this._autoPrepStatusText = this._autoReprepActive
+                ? '⏹️ تم إيقاف التحضير الفوري (🔄 إعادة التحضير التلقائي ما زالت نشطة).'
+                : '⏹️ تم إيقاف التحضير التلقائي بناءً على طلبك.';
             this._autoPrepStatusTone = 'warn';
-        } else {
+        } else if (!this._autoReprepActive) {
             this._autoPrepStatusText = '';
             this._autoPrepStatusTone = '';
         }
@@ -47860,7 +48028,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
     }
 
     _queueAutoPrepPass() {
-        if (!this._autoPrepActive || this._autoPrepQueued || this._inAutoPrep) return;
+        if ((!this._autoPrepActive && !this._autoReprepActive) || this._autoPrepQueued || this._inAutoPrep) return;
         const uw = this._uw();
         const ps = uw.SF?.productionScheduler || window.SF?.productionScheduler;
         if (ps?._executingSmartPlan) return;
@@ -47868,12 +48036,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._autoPrepTimer = setTimeout(() => {
             this._autoPrepQueued = false;
             this._autoPrepTimer = null;
-            if (this._autoPrepActive && !this._inAutoPrep) this._runAutoPrepPass();
+            if ((this._autoPrepActive || this._autoReprepActive) && !this._inAutoPrep) this._runAutoPrepPass();
         }, 60);
     }
 
     _runAutoPrepPass() {
-        if (!this._autoPrepActive || this._inAutoPrep) return;
+        if ((!this._autoPrepActive && !this._autoReprepActive) || this._inAutoPrep) return;
         let ctx = (this._currentView && this._currentView === this._autoPrepViewRef && this._currentCtx)
             ? this._currentCtx
             : (this._autoPrepCtx || this._currentCtx);
@@ -47894,6 +48062,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const smartPrep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
         if (!smartPrep || typeof smartPrep.prepareOrder !== 'function') {
             this._autoPrepActive = false;
+            this._autoReprepActive = false;
             this._autoPrepStatusText = '⚠️ محرك جدولة الإنتاج غير جاهز حالياً.';
             this._autoPrepStatusTone = 'warn';
             this._syncAutoPrepUi();
@@ -48124,6 +48293,161 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         itemsHost.replaceChildren(itemFrag);
     }
 
+    _resolveActiveSourceLabel(itemId, itemData, snap, qInfo) {
+        if (qInfo && !qInfo.missingMatId && !qInfo.error && qInfo.machineName) {
+            return String(qInfo.machineName);
+        }
+        const ra = snap?.readyActions?.[0];
+        if (ra) {
+            if (ra.kind === 'mo') {
+                if (ra.isPlant) return '🌾 حقل زراعي';
+                if (ra.mo?.configData?.name) return `🏭 ${ra.mo.configData.name}`;
+            } else if ((ra.kind === 'timed_craft' || ra.kind === 'station_timed' || ra.kind === 'doll_timed') && ra.def?.name) {
+                return `🏭 ${ra.def.name}`;
+            } else if (ra.kind === 'house' && ra.house?.configData?.name) {
+                return `🏠 ${ra.house.configData.name}`;
+            }
+        }
+        const uw = this._uw();
+        const cfg = itemData || (itemId > 0 ? uw.Config?.Store_GetItemData?.(Number(itemId)) : null);
+        return this._getItemSourceName(itemId, cfg, null);
+    }
+
+    _renderActiveInProgressStrip(activeStages, liveMaps, diagCache) {
+        if (!this._drawerBackdrop) return;
+        const strip = this._drawerBackdrop.querySelector('#sf-qd-active-strip');
+        const rowHost = this._drawerBackdrop.querySelector('#sf-qd-active-row');
+        const countEl = this._drawerBackdrop.querySelector('#sf-qd-active-count');
+        if (!strip || !rowHost) return;
+
+        if (!Array.isArray(activeStages) || activeStages.length === 0) {
+            if (strip.style.display !== 'none') strip.style.display = 'none';
+            return;
+        }
+
+        const aggById = new Map();
+        for (let si = 0; si < activeStages.length; si++) {
+            const st = activeStages[si];
+            const items = st?.items || [];
+            for (let ii = 0; ii < items.length; ii++) {
+                const it = items[ii];
+                if (!it || !it.itemId || it.itemId <= 0) continue;
+                const isStorageCheck = /^(cost_barn|accept_storage|storage)$/i.test(String(it.action || ''));
+                const reqQty = Math.max(1, Number(it.required) || 1);
+                const stageNeed = (st.status === 'current' && !isStorageCheck)
+                    ? Math.max(0, reqQty - Number(it.done || 0))
+                    : reqQty;
+                if (stageNeed <= 0) continue;
+                const prev = aggById.get(it.itemId);
+                if (prev) {
+                    prev.totalNeed += stageNeed;
+                } else {
+                    aggById.set(it.itemId, { item: it, stageStatus: st.status, totalNeed: stageNeed });
+                }
+            }
+        }
+
+        const activeList = [];
+        for (const rec of aggById.values()) {
+            const it = rec.item;
+            const barnQty = this._getItemStock(it.itemId, it, it.itemData);
+            if (barnQty >= rec.totalNeed) continue;
+
+            const snap = liveMaps?.inProdMap?.get(it.itemId);
+            const working = Number(snap?.working || 0);
+            const ready = Number(snap?.ready || 0);
+            const inProdTotal = working + ready;
+            const qInfo = liveMaps?.queuedMap?.get(it.itemId);
+            const isQueuedOk = Boolean(qInfo && !qInfo.missingMatId && !qInfo.error && (qInfo.infinite || Number(qInfo.qty || 0) > 0));
+            const queuedQty = isQueuedOk ? (qInfo.infinite ? rec.totalNeed : Number(qInfo.qty || 0)) : 0;
+
+            if (inProdTotal > 0 || isQueuedOk) {
+                const activeNum = Math.max(inProdTotal, queuedQty);
+                const qtyLabel = (qInfo?.infinite && inProdTotal <= 0) ? 'مستمر' : String(activeNum);
+                const srcLabel = this._resolveActiveSourceLabel(it.itemId, it.itemData, snap, qInfo);
+                const qtyText = (ready > 0 && working === 0)
+                    ? `جاهز للجمع: ${ready}`
+                    : `قيد التحضير: ${qtyLabel}`;
+                activeList.push({
+                    itemId: it.itemId,
+                    name: it.name,
+                    sourceLabel: srcLabel,
+                    qtyText
+                });
+            } else {
+                const statusInfo = this._evaluateItemStatus(it, rec.stageStatus, liveMaps, diagCache);
+                if (statusInfo.state === 'preparing' && statusInfo.activeSubMatId) {
+                    const subSnap = liveMaps?.inProdMap?.get(statusInfo.activeSubMatId);
+                    const subQ = liveMaps?.queuedMap?.get(statusInfo.activeSubMatId);
+                    const subSrc = this._resolveActiveSourceLabel(statusInfo.activeSubMatId, null, subSnap, subQ);
+                    activeList.push({
+                        itemId: it.itemId,
+                        name: it.name,
+                        sourceLabel: statusInfo.activeSubName ? `${subSrc} (${statusInfo.activeSubName})` : subSrc,
+                        qtyText: `قيد التحضير: ${statusInfo.activeSubQty || '1'}`
+                    });
+                }
+            }
+        }
+
+        if (activeList.length === 0) {
+            if (strip.style.display !== 'none') strip.style.display = 'none';
+            return;
+        }
+
+        if (strip.style.display !== 'block') strip.style.display = 'block';
+        if (countEl && countEl.textContent !== String(activeList.length)) {
+            countEl.textContent = String(activeList.length);
+        }
+
+        const existingChips = rowHost.children;
+        let sameOrder = existingChips.length === activeList.length;
+        if (sameOrder) {
+            for (let i = 0; i < activeList.length; i++) {
+                if (Number(existingChips[i].dataset?.itemId || 0) !== activeList[i].itemId) {
+                    sameOrder = false;
+                    break;
+                }
+            }
+        }
+
+        if (sameOrder) {
+            for (let i = 0; i < activeList.length; i++) {
+                const chip = existingChips[i];
+                const entry = activeList[i];
+                const srcEl = chip.querySelector('.sf-qd-active-src');
+                const qtyEl = chip.querySelector('.sf-qd-active-qty');
+                if (srcEl && srcEl.textContent !== entry.sourceLabel) {
+                    srcEl.textContent = entry.sourceLabel;
+                    srcEl.title = entry.sourceLabel;
+                }
+                if (qtyEl && qtyEl.textContent !== entry.qtyText) {
+                    qtyEl.textContent = entry.qtyText;
+                }
+            }
+            return;
+        }
+
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < activeList.length; i++) {
+            const entry = activeList[i];
+            const chip = document.createElement('div');
+            chip.className = 'sf-qd-active-chip';
+            chip.dataset.itemId = String(entry.itemId);
+            chip.innerHTML = `
+                <img class="sf-qd-active-icon" loading="lazy" decoding="async" alt="${this._esc(entry.name)}" />
+                <div class="sf-qd-active-info">
+                    <div class="sf-qd-active-name" title="${this._esc(entry.name)}">${this._esc(entry.name)}</div>
+                    <div class="sf-qd-active-src" title="${this._esc(entry.sourceLabel)}">${this._esc(entry.sourceLabel)}</div>
+                    <span class="sf-qd-active-qty">${this._esc(entry.qtyText)}</span>
+                </div>
+            `;
+            this._attachItemIcon(chip.querySelector('.sf-qd-active-icon'), entry.itemId, entry.name);
+            frag.appendChild(chip);
+        }
+        rowHost.replaceChildren(frag);
+    }
+
     _renderDrawer() {
         if (this._inRenderDrawer || !this._drawerBackdrop) return;
         this._inRenderDrawer = true;
@@ -48138,6 +48462,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (!ctx || (!ctx.stages?.length && !ctx.grandPrizes?.length)) {
                 setText(titleEl, 'طلبات المهمة');
                 setText(subEl, '');
+                this._renderActiveInProgressStrip(null, null, null);
                 delete bodyEl.dataset.spinSig;
                 if (bodyEl.dataset.emptyState !== 'no_data') {
                     bodyEl.dataset.emptyState = 'no_data';
@@ -48151,6 +48476,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const activeStages = ctx.stages.filter(s => s.status !== 'completed');
             if (ctx.isSpinWin && (!ctx.stages || ctx.stages.length === 0)) {
                 setText(subEl, ctx.subtitle || `${ctx.grandPrizes?.length || 0} جائزة`);
+                this._renderActiveInProgressStrip(null, null, null);
                 const spinRewards = this._collectContextRewards(ctx);
                 const spinSig = `${ctx.viewClass || ''}|${ctx.title}|${spinRewards.map(r => `${r.itemId}:${r.qty}:${r.stageLabel}`).join(',')}`;
                 if (bodyEl.dataset.spinSig === spinSig && bodyEl.children.length > 0) return;
@@ -48185,6 +48511,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             ).size;
             const liveMaps = this._getLiveProdAndQueueMaps();
             const diagCache = new Map();
+            this._renderActiveInProgressStrip(activeStages, liveMaps, diagCache);
 
             const existingByKey = new Map();
             for (let i = 0; i < bodyEl.children.length; i++) {
@@ -48558,11 +48885,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         afterStatus = {
                             ...afterStatus,
                             state: 'missing',
-                            badgeText: `⚠️ متوقف: ناقص ${reasonLabel}`,
-                            hintText: blk?.reason ? blk.reason : `ينقص: ${miss || it.name}`,
+                            badgeText: '⚠️ متوقف',
+                            hintText: '',
                             tooltip: `⚠️ متوقف: ناقص ${reasonLabel}`,
                             missingName: reasonLabel,
-                            alertText: `⚠️ متوقف: ناقص ${reasonLabel}`
+                            alertText: `⚠️ ناقص: ${reasonLabel}`
                         };
                     }
                     this._patchCardStatusDom(card, it, afterStatus);
@@ -51509,4 +51836,3 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
-
