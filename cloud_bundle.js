@@ -1,4 +1,5 @@
 
+
 // --- File: src/00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
@@ -20948,7 +20949,7 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
         this._pendingReqs = null;
         this._lastMissingSig = '';
         this._activeView = null;
-        try { (SF.smartOrderPrep || this._uw().SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
+        try { (SF.smartOrderPrep || this._uw().SF?.smartOrderPrep)?.clearOrderWatch?.('lucky_wheel'); } catch (e) {}
         this._autoOrderActive = false;
         this._lastStatusText = '';
         this._lastSrvErrMsg = '';
@@ -21215,7 +21216,11 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
         this._pendingReqs = null;
         this._lastMissingSig = '';
         this._activeView = null;
-        try { (SF.smartOrderPrep || this._uw().SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
+        try {
+            const sp = SF.smartOrderPrep || this._uw().SF?.smartOrderPrep;
+            sp?.clearOrderWatch?.('lucky_wheel');
+            sp?.clearActiveDemand?.('lucky_wheel');
+        } catch (e) {}
         try {
             if (v && this._isViewOpen(v)) {
                 const lw = this._uw().GF?.luckyWheelModel;
@@ -21290,13 +21295,17 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 return;
             }
 
-            const prep = smartPrep.prepareOrder(reqs);
+            try { smartPrep.setActiveDemand?.('lucky_wheel', reqs, 3); } catch (e) {}
+            const prep = smartPrep.prepareOrder(reqs, { ownerKey: 'lucky_wheel', watchKey: 'lucky_wheel' });
             if (prep.readyToDeliver) {
                 this._waitingForStock = false;
                 this._pendingReqs = null;
                 this._lastMissingSig = '';
                 this._awaitingOrderFinish = true;
-                try { smartPrep.clearOrderWatch?.(); } catch (e) {}
+                try {
+                    smartPrep.clearOrderWatch?.('lucky_wheel');
+                    smartPrep.clearActiveDemand?.('lucky_wheel');
+                } catch (e) {}
                 this._setStatusText(openView, `⚡ تسليم طلب #${lw.currOrderId}...`);
                 lw.callServerFinishOrder(0);
                 return;
@@ -21313,7 +21322,7 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 this._waitingForStock = true;
                 this._pendingReqs = reqs;
                 this._lastMissingSig = '';
-                try { smartPrep.watchOrder?.(reqs); } catch (e) {}
+                try { smartPrep.watchOrder?.(reqs, 'lucky_wheel', { ownerKey: 'lucky_wheel' }); } catch (e) {}
                 const workSummary = activeWork.length > 0 ? activeWork.slice(0, 2).join('، ') : reqs.map(r => `${r.name} ×${r.qty}`).join('، ');
                 this._setStatusText(openView, `⏳ تحضير: ${workSummary}`);
                 try {
@@ -21333,7 +21342,7 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
                 : `${prefix}⚠️ ينقص: ${missingMsg}`;
             this._waitingForStock = true;
             this._pendingReqs = reqs;
-            try { smartPrep.watchOrder?.(reqs); } catch (e) {}
+            try { smartPrep.watchOrder?.(reqs, 'lucky_wheel', { ownerKey: 'lucky_wheel' }); } catch (e) {}
             this._setStatusText(openView, statusMsg);
             try {
                 uw.TipView?.showMsg?.(`⚠️ ينقص للتحضير: ${missingMsg}`, uw.TipColorType?.Red);
@@ -21413,16 +21422,20 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
             const smartPrep = SF.smartOrderPrep || uw.SF?.smartOrderPrep;
             if (smartPrep && typeof smartPrep.advance === 'function') {
                 const targetReqs = this._pendingReqs || ord.item;
-                const prep = smartPrep.advance(targetReqs);
+                try { smartPrep.setActiveDemand?.('lucky_wheel', targetReqs, 3); } catch (e) {}
+                const prep = smartPrep.advance(targetReqs, { ownerKey: 'lucky_wheel', watchKey: 'lucky_wheel' });
                 if (prep.readyToDeliver) {
                     this._waitingForStock = false;
                     this._pendingReqs = null;
                     this._lastMissingSig = '';
-                    try { smartPrep.clearOrderWatch?.(); } catch (e) {}
+                    try {
+                        smartPrep.clearOrderWatch?.('lucky_wheel');
+                        smartPrep.clearActiveDemand?.('lucky_wheel');
+                    } catch (e) {}
                     this._processCurrentOrder(openView);
                     return;
                 }
-                try { smartPrep.watchOrder?.(targetReqs); } catch (e) {}
+                try { smartPrep.watchOrder?.(targetReqs, 'lucky_wheel', { ownerKey: 'lucky_wheel' }); } catch (e) {}
                 const stepped = [].concat(prep.craftedNow || [], prep.scheduled || [], prep.planted || [], prep.fedHouses || []);
                 const missingArr = Array.isArray(prep.missing) ? prep.missing : [];
                 const missingSig = missingArr.map(m => `${m.id}:${m.qty}`).join(',');
@@ -21496,7 +21509,11 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
 
                     this._completedCount++;
                     this._lastMissingSig = '';
-                    try { (SF.smartOrderPrep || uw.SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
+                    try {
+                        const sp = SF.smartOrderPrep || uw.SF?.smartOrderPrep;
+                        sp?.clearOrderWatch?.('lucky_wheel');
+                        sp?.clearActiveDemand?.('lucky_wheel');
+                    } catch (e) {}
                     if (lw) {
                         lw.isPlayOrderRotate = false;
                     }
@@ -26103,6 +26120,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
     }
 
     _stopAuto(badgeText = '', toastMsg = null, isError = false) {
+        const prevKind = this._activeKind ? `npc_${this._activeKind}` : '';
         this._active = false;
         this._activeKind = '';
         this._activeView = null;
@@ -26114,7 +26132,13 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         this._lastMissingSig = '';
         this._lastSrvErrMsg = '';
         this._clearWakeTimer();
-        try { (SF.smartOrderPrep || this._uw().SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
+        try {
+            const sp = SF.smartOrderPrep || this._uw().SF?.smartOrderPrep;
+            if (prevKind) {
+                sp?.clearOrderWatch?.(prevKind);
+                sp?.clearActiveDemand?.(prevKind);
+            }
+        } catch (e) {}
         this._setStatus(badgeText, toastMsg, isError);
     }
 
@@ -26138,7 +26162,13 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         this._lastMissingSig = '';
         this._lastSrvErrMsg = '';
         this._clearWakeTimer();
-        try { (SF.smartOrderPrep || this._uw().SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
+        try {
+            const sp = SF.smartOrderPrep || this._uw().SF?.smartOrderPrep;
+            if (target?.inlineKind) {
+                sp?.clearOrderWatch?.(`npc_${target.inlineKind}`);
+                sp?.clearActiveDemand?.(`npc_${target.inlineKind}`);
+            }
+        } catch (e) {}
 
         if (target.inlineKind === 'decoratemascot' && target.clsName === 'DecorateMascotView') {
             this._pendingMascotOrderOpen = true;
@@ -26196,7 +26226,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                     this._inFlight = false;
                     if (params?.action === 'finishOrder') {
                         this._doneCount++;
-                        try { (SF.smartOrderPrep || uw.SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
+                        try { (SF.smartOrderPrep || uw.SF?.smartOrderPrep)?.clearOrderWatch?.('npc_soilfairy'); } catch (e) {}
                     } else if (params?.action === 'feed') {
                         this._doneCount++;
                         this._handleSoilFairyFeedResponse(this._activeView);
@@ -26443,7 +26473,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         return miss;
     }
 
-    _prepareViaSmartEngine(reqs, wakeTs, waitingLabel) {
+    _prepareViaSmartEngine(reqs, wakeTs, waitingLabel, opts = null) {
         const uw = this._uw();
         const smartPrep = SF.smartOrderPrep || uw.SF?.smartOrderPrep;
         if (!smartPrep || typeof smartPrep.prepareOrder !== 'function') {
@@ -26451,14 +26481,16 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             return { submittedAfterPrep: false, handled: true };
         }
 
+        const ownerKey = `npc_${this._activeKind || 'default'}`;
+        const prepOpts = Object.assign({ ownerKey, watchKey: ownerKey, reprepEnabled: true }, opts || {});
         const prep = (this._waitingForStock && typeof smartPrep.advance === 'function')
-            ? smartPrep.advance(reqs)
-            : smartPrep.prepareOrder(reqs);
+            ? smartPrep.advance(reqs, prepOpts)
+            : smartPrep.prepareOrder(reqs, prepOpts);
         if (prep.readyToDeliver) {
             this._waitingForStock = false;
             this._pendingReqs = null;
             this._lastMissingSig = '';
-            try { smartPrep.clearOrderWatch?.(); } catch (e) {}
+            try { smartPrep.clearOrderWatch?.(ownerKey); } catch (e) {}
             return { submittedAfterPrep: true, handled: true };
         }
 
@@ -26469,15 +26501,18 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             prep.fedHouses || []
         );
         const missingArr = Array.isArray(prep.missing) ? prep.missing : [];
+        const blockedArr = Array.isArray(prep.blocked) ? prep.blocked : [];
 
-        if (prep.pendingInProd || activeWork.length > 0 || missingArr.length > 0) {
+        if (prep.pendingInProd || activeWork.length > 0 || missingArr.length > 0 || blockedArr.length > 0) {
             this._waitingForStock = true;
             this._pendingReqs = reqs;
-            try { smartPrep.watchOrder?.(reqs); } catch (e) {}
+            try { smartPrep.watchOrder?.(reqs, ownerKey, prepOpts); } catch (e) {}
 
-            if (missingArr.length > 0) {
-                const missingSig = missingArr.map(m => `${m.id}:${m.qty}`).join(',');
-                const missingMsg = missingArr.slice(0, 3).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ');
+            if (missingArr.length > 0 || blockedArr.length > 0) {
+                const missParts = missingArr.slice(0, 3).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`);
+                const blkParts = blockedArr.slice(0, 2).map(b => `${b.name}: ${b.reason}`);
+                const missingMsg = missParts.concat(blkParts).join('، ');
+                const missingSig = missingArr.map(m => `${m.id}:${m.qty}`).join(',') + '|' + blockedArr.map(b => `${b.id}:${b.reason}`).join(',');
                 const prefix = this._doneCount > 0 ? `تم ${this._doneCount} • ` : '';
                 const badge = activeWork.length > 0 ? `⏳ تحضير + ناقص` : `${prefix}ناقص`;
                 const toast = this._lastMissingSig !== missingSig
@@ -26491,10 +26526,21 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             }
 
             this._lastMissingSig = '';
+            const pendingItemNames = [];
+            if (activeWork.length === 0) {
+                for (let ri = 0; ri < reqs.length && pendingItemNames.length < 2; ri++) {
+                    const r = reqs[ri];
+                    const def = Math.max(0, Number(r.qty || 0) - this._getStock(r.id));
+                    if (def > 0) pendingItemNames.push(`${r.name || ('#' + r.id)} ×${def}`);
+                }
+            }
             const summary = activeWork.length > 0
                 ? activeWork.slice(0, 2).join('، ')
-                : reqs.slice(0, 2).map(r => `${r.name} ×${r.qty}`).join('، ');
-            this._setStatus(`⏳ تحضير (${activeWork.length || 'قيد الإنتاج'})`, activeWork.length > 0 ? `⏳ جاري التحضير: ${summary}` : null, false);
+                : (pendingItemNames.length > 0 ? pendingItemNames.join('، ') : reqs.slice(0, 2).map(r => `${r.name} ×${r.qty}`).join('، '));
+            const badgeText = activeWork.length > 0
+                ? `⏳ تحضير (${activeWork.length})`
+                : (pendingItemNames.length > 0 ? `⏳ ${pendingItemNames[0]}` : '⏳ قيد الإنتاج');
+            this._setStatus(badgeText, activeWork.length > 0 ? `⏳ جاري التحضير: ${summary}` : null, false);
             return { submittedAfterPrep: false, handled: true };
         }
 
@@ -26502,7 +26548,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             this._waitingForStock = false;
             this._pendingReqs = null;
             this._lastMissingSig = '';
-            try { smartPrep.clearOrderWatch?.(); } catch (e) {}
+            try { smartPrep.clearOrderWatch?.(ownerKey); } catch (e) {}
             this._scheduleWakeAt(wakeTs);
             this._setStatus(waitingLabel || '⏳ بانتظار المؤقت');
             return { submittedAfterPrep: false, handled: true };
@@ -26513,7 +26559,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         const prefix = this._doneCount > 0 ? `تم ${this._doneCount} • ` : '';
         this._waitingForStock = true;
         this._pendingReqs = reqs;
-        try { smartPrep.watchOrder?.(reqs); } catch (e) {}
+        try { smartPrep.watchOrder?.(reqs, ownerKey, prepOpts); } catch (e) {}
         const notify = this._lastMissingSig !== fallbackSig ? `⚠️ ينقص للتحضير (بانتظار التوفر): ${fallbackMsg}` : null;
         this._lastMissingSig = fallbackSig;
         this._setStatus(`${prefix}ناقص`, notify, true);
@@ -26593,6 +26639,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
         const orderKeys = Object.keys(m.sfData.order).sort((a, b) => Number(a) - Number(b));
         const claimable = [];
         const openOrders = [];
+        const lockedUpcomingOrders = [];
         let earliestWakeTs = 0;
         const trackWake = (ts) => {
             if (ts > nowTs && (!earliestWakeTs || ts < earliestWakeTs)) earliestWakeTs = ts;
@@ -26612,6 +26659,8 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                 else trackWake(endTime);
             } else if (lockTime > nowTs) {
                 trackWake(lockTime);
+                const reqs = this._aggregateRequirements(ord.input);
+                if (reqs.length > 0) lockedUpcomingOrders.push({ orderId, ord, reqs });
             } else {
                 const reqs = this._aggregateRequirements(ord.input);
                 openOrders.push({ orderId, ord, reqs });
@@ -26628,7 +26677,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                 if (!this._active || this._activeKind !== 'soilfairy') return;
                 this._inFlight = false;
                 this._doneCount++;
-                try { (SF.smartOrderPrep || uw.SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
+                try { (SF.smartOrderPrep || uw.SF?.smartOrderPrep)?.clearOrderWatch?.('npc_soilfairy'); } catch (e) {}
                 this._queueStep();
             }, this);
             return;
@@ -26679,13 +26728,17 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
                 stillOpen.push(item);
             }
         }
+        const smartPrepApi = SF.smartOrderPrep || uw.SF?.smartOrderPrep;
         if (submittedAny) {
             try { uw.NetUtils?.flush?.(); } catch (e) {}
-            if (stillOpen.length === 0) {
+            if (stillOpen.length === 0 && lockedUpcomingOrders.length === 0) {
                 this._waitingForStock = false;
                 this._pendingReqs = null;
                 this._lastMissingSig = '';
-                try { (SF.smartOrderPrep || uw.SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
+                try {
+                    smartPrepApi?.clearOrderWatch?.('npc_soilfairy');
+                    smartPrepApi?.clearActiveDemand?.('npc_soilfairy');
+                } catch (e) {}
                 if (earliestWakeTs > this._nowTs()) {
                     this._scheduleWakeAt(earliestWakeTs);
                     this._setStatus(`⏳ تم ${this._doneCount} • انتظار التجهيز`, `✅ تم تسليم ${this._doneCount} طلب`, false);
@@ -26696,20 +26749,48 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
             }
         }
 
-        // 4. Prepare missing items for remaining open orders
+        // 4. Prepare missing items for remaining open orders + real server-confirmed locked upcoming orders
+        const upcomingCombined = [];
+        for (const item of lockedUpcomingOrders) upcomingCombined.push(...item.reqs);
+        const aggUpcoming = upcomingCombined.length > 0 ? this._aggregateRequirements(upcomingCombined) : [];
+
         if (stillOpen.length > 0) {
             stillOpen.sort((a, b) => this._countMissingUnits(a.reqs) - this._countMissingUnits(b.reqs));
-            const combined = [];
-            for (const item of stillOpen) combined.push(...item.reqs);
-            const aggReqs = this._aggregateRequirements(combined);
+            const openCombined = [];
+            for (const item of stillOpen) openCombined.push(...item.reqs);
+            const aggOpen = this._aggregateRequirements(openCombined);
+            try { smartPrepApi?.setActiveDemand?.('npc_soilfairy', aggOpen, 3); } catch (e) {}
 
-            const prepRes = this._prepareViaSmartEngine(aggReqs, earliestWakeTs, '⏳ يتجدد / قيد التجهيز');
-            if (prepRes.submittedAfterPrep) {
+            // Prioritize open requirements (priority 3), then lock-protected upcoming requirements (isReprep: true, priority 1)
+            const stagedReqs = aggOpen.map(r => Object.assign({}, r, { priority: 3, isReprep: false }))
+                .concat(aggUpcoming.map(r => Object.assign({}, r, { priority: 1, isReprep: true })));
+
+            const prepRes = this._prepareViaSmartEngine(stagedReqs, earliestWakeTs, '⏳ يتجدد / قيد التجهيز', { basicConstraints: aggOpen });
+            if (prepRes.submittedAfterPrep || stillOpen.some(it => it.reqs.length > 0 && this._hasAllInBarn(it.reqs))) {
                 this._queueStep();
                 return;
             }
             if (earliestWakeTs > this._nowTs()) {
                 this._scheduleWakeAt(earliestWakeTs);
+            }
+            return;
+        }
+
+        try { smartPrepApi?.clearActiveDemand?.('npc_soilfairy'); } catch (e) {}
+
+        // 4b. No open slots now, but server-confirmed cooldown order(s) have real inputs -> pre-prepare cleanly without preempting active tasks
+        if (aggUpcoming.length > 0) {
+            const upcomingReqs = aggUpcoming.map(r => Object.assign({}, r, { priority: 1, isReprep: true }));
+            const prepRes = this._prepareViaSmartEngine(upcomingReqs, earliestWakeTs, '⏳ يتجدد / جاهز مسبقاً');
+            if (earliestWakeTs > this._nowTs()) {
+                this._scheduleWakeAt(earliestWakeTs);
+                if (prepRes.submittedAfterPrep) {
+                    const rem = Math.max(1, earliestWakeTs - this._nowTs());
+                    const mm = Math.floor(rem / 60);
+                    const ss = rem % 60;
+                    const timeTag = mm >= 60 ? `${Math.floor(mm / 60)}س ${mm % 60}د` : `${mm}:${String(ss).padStart(2, '0')}`;
+                    this._setStatus(hasFoodWaitingMood ? `😿 مزاج 0 • ✅ جاهز (${timeTag})` : `✅ جاهز للقادم • ⏳ ${timeTag}`);
+                }
             }
             return;
         }
@@ -36166,6 +36247,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._executingSmartPlan = false;
         this._smartWakeTimer = null;
         this._smartWakeReqs = null;
+        this._smartWatches = new Map();
+        this._activeDemands = new Map();
         this._dispatchQueue = [];
         this._dispatchQueuedSet = new Set();
         this._batchInFlight = false;
@@ -38433,6 +38516,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
         if (this._smartWakeTimer) { clearTimeout(this._smartWakeTimer); this._smartWakeTimer = null; }
         this._smartWakeReqs = null;
+        if (this._smartWatches) this._smartWatches.clear();
+        if (this._activeDemands) this._activeDemands.clear();
         if (this._dispatchQueue) this._dispatchQueue.length = 0;
         if (this._dispatchQueuedSet) this._dispatchQueuedSet.clear();
         this._batchInFlight = false;
@@ -39933,6 +40018,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
         if (this._smartWakeTimer) { clearTimeout(this._smartWakeTimer); this._smartWakeTimer = null; }
         this._smartWakeReqs = null;
+        if (this._smartWatches) this._smartWatches.clear();
+        if (this._activeDemands) this._activeDemands.clear();
         if (this._dispatchQueue) this._dispatchQueue.length = 0;
         if (this._dispatchQueuedSet) this._dispatchQueuedSet.clear();
         this._batchInFlight = false;
@@ -42494,14 +42581,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             for (let i = 0; i < mats.length; i++) {
                 const m = mats[i];
                 const perUnitMat = Math.max(1, Number(m.qty) || 1);
+                const totalMatNeed = rem * perUnitMat;
                 const matBarn = getVirtBarn(m.id);
-                if (matBarn >= perUnitMat) {
-                    // Barn has enough of this ingredient for the current unit; consume from Barn and do NOT craft sub-component
-                    const takeMat = Math.min(matBarn, rem * perUnitMat);
-                    virtBarn.set(m.id, matBarn - takeMat);
+                if (matBarn >= totalMatNeed) {
+                    virtBarn.set(m.id, matBarn - totalMatNeed);
                     continue;
                 }
-                planNode(m.id, rem * perUnitMat, nextVisited, reqPriority, isReprep);
+                planNode(m.id, totalMatNeed, nextVisited, reqPriority, isReprep);
             }
 
             pushOrMergeStep(producer, id, rem, reqPriority, isReprep);
@@ -42509,6 +42595,19 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const basicReqsForLocks = [];
         const seenBasicLockIds = new Set();
+        let reservedOtherForUpcoming = false;
+        const applyOtherDemandBarnLocks = () => {
+            if (reservedOtherForUpcoming || !Array.isArray(opts?.reserveReqs)) return;
+            reservedOtherForUpcoming = true;
+            for (let ri = 0; ri < opts.reserveReqs.length; ri++) {
+                const rr = opts.reserveReqs[ri];
+                if (!rr || !rr.id) continue;
+                const bAvail = getVirtBarn(rr.id);
+                if (bAvail > 0) {
+                    virtBarn.set(rr.id, Math.max(0, bAvail - Math.max(0, Number(rr.qty) || 0)));
+                }
+            }
+        };
         for (let i = 0; i < requirements.length; i++) {
             const req = requirements[i];
             if (req.reserveBarnOnly) {
@@ -42523,7 +42622,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 }
                 continue;
             }
-            if (!req.isReprep && !seenBasicLockIds.has(req.id)) {
+            if (req.isReprep) {
+                applyOtherDemandBarnLocks();
+            } else if (!seenBasicLockIds.has(req.id)) {
                 seenBasicLockIds.add(req.id);
                 basicReqsForLocks.push(req);
             }
@@ -42543,13 +42644,58 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         return { inProdMap, readyToCollect, steps, missing, basicLocks };
     }
 
-    _scheduleSmartOrderWakeup(reqs, plan) {
+    _armSmartWatchesTimer() {
         if (this._smartWakeTimer) {
             clearTimeout(this._smartWakeTimer);
             this._smartWakeTimer = null;
         }
-        if (!Array.isArray(reqs) || reqs.length === 0 || !plan) {
+        if (!(this._smartWatches instanceof Map) || this._smartWatches.size === 0) {
             this._smartWakeReqs = null;
+            return;
+        }
+        const srvNow = Number(this._uw().ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        let earliestTs = Infinity;
+        for (const w of this._smartWatches.values()) {
+            if (w && Number.isFinite(w.nextTs) && w.nextTs > 0 && w.nextTs < earliestTs) {
+                earliestTs = w.nextTs;
+            }
+        }
+        if (!Number.isFinite(earliestTs)) {
+            this._smartWakeReqs = null;
+            return;
+        }
+        const delaySec = Math.max(2, Math.ceil(earliestTs - srvNow));
+        const delayMs = Math.min(Math.max(1000, delaySec * 1000), 2147483647);
+        this._smartWakeTimer = setTimeout(() => {
+            this._smartWakeTimer = null;
+            const win = this._uw();
+            if (!win.GF?.loginModel?.atMyHom || win.GF?.loginModel?.isChangeSceneing || this._executingSmartPlan) return;
+            const nowTs = Number(win.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+            const dueKeys = [];
+            for (const [wk, w] of Array.from(this._smartWatches.entries())) {
+                if (!w || !Array.isArray(w.reqs) || !w.reqs.length) {
+                    this._smartWatches.delete(wk);
+                    continue;
+                }
+                if (w.nextTs <= nowTs + 3) {
+                    dueKeys.push(wk);
+                    try { this._executeSmartOrderPlan(w.reqs, Object.assign({}, w.opts || {}, { watchKey: wk })); } catch (e) {}
+                }
+            }
+            this._armSmartWatchesTimer();
+            if (dueKeys.length > 0) {
+                try { (win.SF?.bus || window.SF?.bus)?.emit?.('smartprep:matured', { ts: Date.now(), watchKeys: dueKeys }); } catch (e) {}
+            }
+        }, delayMs);
+    }
+
+    _scheduleSmartOrderWakeup(reqs, plan, watchKey = 'default', opts = null) {
+        const wKey = String(watchKey || 'default');
+        if (!this._smartWatches) this._smartWatches = new Map();
+        if (!Array.isArray(reqs) || reqs.length === 0 || !plan) {
+            this._smartWatches.delete(wKey);
+            if (wKey === 'default') this._smartWakeReqs = null;
+            this._armSmartWatchesTimer();
             return;
         }
         const uw = this._uw();
@@ -42660,26 +42806,25 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
 
         if (!Number.isFinite(minDelaySec)) {
-            this._smartWakeReqs = null;
+            this._smartWatches.delete(wKey);
+            if (wKey === 'default') this._smartWakeReqs = null;
+            this._armSmartWatchesTimer();
             return;
         }
-        this._smartWakeReqs = reqs.map(r => ({
+        const mappedReqs = reqs.map(r => ({
             id: r.id,
             qty: r.qty,
             priority: r.priority,
             isReprep: Boolean(r.isReprep),
             reserveBarnOnly: Boolean(r.reserveBarnOnly)
         }));
-        const delayMs = Math.min(Math.max(1000, minDelaySec * 1000), 2147483647);
-        this._smartWakeTimer = setTimeout(() => {
-            this._smartWakeTimer = null;
-            const watched = this._smartWakeReqs;
-            if (!watched || !watched.length) return;
-            const win = this._uw();
-            if (!win.GF?.loginModel?.atMyHom || win.GF?.loginModel?.isChangeSceneing || this._executingSmartPlan) return;
-            try { this._executeSmartOrderPlan(watched); } catch (e) {}
-            try { (win.SF?.bus || window.SF?.bus)?.emit?.('smartprep:matured', { ts: Date.now() }); } catch (e) {}
-        }, delayMs);
+        if (wKey === 'default') this._smartWakeReqs = mappedReqs;
+        this._smartWatches.set(wKey, {
+            reqs: mappedReqs,
+            opts: opts ? Object.assign({}, opts, { watchKey: wKey }) : { watchKey: wKey },
+            nextTs: srvNow + minDelaySec
+        });
+        this._armSmartWatchesTimer();
     }
 
     _executeSmartOrderPlan(requirements, opts = null) {
@@ -42705,13 +42850,36 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         uw.__sfDeferAutoFlush = true;
         this._executingSmartPlan = true;
         this._inProdSnapCache = null;
+        const ownerKey = String(opts?.ownerKey || opts?.watchKey || '');
+        const watchKey = String(opts?.watchKey || opts?.ownerKey || 'default');
+        let mergedOpts = opts;
+        if (this._activeDemands instanceof Map && this._activeDemands.size > 0) {
+            const extraConstraints = Array.isArray(opts?.basicConstraints) ? opts.basicConstraints.slice() : [];
+            const extraReserve = Array.isArray(opts?.reserveReqs) ? opts.reserveReqs.slice() : [];
+            for (const [dKey, dList] of this._activeDemands.entries()) {
+                if (ownerKey && dKey === ownerKey) continue;
+                if (!Array.isArray(dList)) continue;
+                for (let di = 0; di < dList.length; di++) {
+                    const dr = dList[di];
+                    if (!dr || !dr.id) continue;
+                    extraConstraints.push(dr);
+                    extraReserve.push(dr);
+                }
+            }
+            if (extraConstraints.length > 0 || extraReserve.length > 0) {
+                mergedOpts = Object.assign({}, opts || {}, {
+                    basicConstraints: extraConstraints,
+                    reserveReqs: extraReserve
+                });
+            }
+        }
         try {
         // Phase 1: Collect any ready outputs across the target tree first
-        let plan = this._buildSmartOrderPlan(reqs, true, opts);
+        let plan = this._buildSmartOrderPlan(reqs, true, mergedOpts);
         const collected = plan.readyToCollect.length > 0 ? this._collectReadyEntries(plan.readyToCollect) : 0;
         if (collected > 0) {
             this._inProdSnapCache = null;
-            plan = this._buildSmartOrderPlan(reqs, true, opts);
+            plan = this._buildSmartOrderPlan(reqs, true, mergedOpts);
         }
 
         // Check immediate barn sufficiency (aggregate across basic + reprep per item ID)
@@ -42746,7 +42914,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
         if (allInBarn) {
             if (collected > 0) this._flushNetSafe(uw);
-            this._smartWakeReqs = null;
+            this._smartWatches?.delete(watchKey);
+            if (watchKey === 'default') this._smartWakeReqs = null;
+            this._armSmartWatchesTimer();
             return { ok: true, readyToDeliver: true, pendingInProd: false, scheduled: [], craftedNow: [], planted: [], fedHouses: [], collected, missing: [] };
         }
 
@@ -43018,7 +43188,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     if (feedQty > 0 && this._safeFeedHouseEntry(hcfg.type, ctrl, hcfg.model, house, entry, feedQty, feedData, selIdx, uw)) {
                         fedHouses.push(lbl);
                         needFlush = true;
+                    } else if (perUnit > 0 && availTp * 60 < perUnit) {
+                        blocked.push({ id: step.itemId, name: step.prodName, reason: 'نقاط الوقت غير كافية لإطعام المنزل' });
                     }
+                } else if (qCount > 0 && Number(entry.select_product ?? 0) !== selIdx) {
+                    blocked.push({ id: step.itemId, name: step.prodName, reason: 'المنزل مشغول بوصفة أخرى' });
                 }
             } else if (step.kind === 'passive_collect') {
                 passiveActive = true;
@@ -43113,9 +43287,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
 
         if (readyToDeliver) {
-            this._smartWakeReqs = null;
+            this._smartWatches?.delete(watchKey);
+            if (watchKey === 'default') this._smartWakeReqs = null;
+            this._armSmartWatchesTimer();
         } else if (pendingInProd) {
-            this._scheduleSmartOrderWakeup(reqs, plan);
+            this._scheduleSmartOrderWakeup(reqs, plan, watchKey, mergedOpts);
         }
 
         return {
@@ -43187,15 +43363,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._lastReprepSummaryLogSig = '';
         if (targetPid <= 0) this._reprepStepLogCache?.clear();
         else this._reprepStepLogCache?.delete(targetPid);
-        if (Array.isArray(this._smartWakeReqs) && this._smartWakeReqs.length > 0) {
-            this._smartWakeReqs = this._smartWakeReqs.filter(r => !(r && r.isReprep && (targetPid <= 0 || Number(r.id) === targetPid)));
-            if (this._smartWakeReqs.length === 0) {
-                this._smartWakeReqs = null;
-                if (this._smartWakeTimer) {
-                    clearTimeout(this._smartWakeTimer);
-                    this._smartWakeTimer = null;
-                }
+        if (this._smartWatches instanceof Map) {
+            for (const [wk, w] of Array.from(this._smartWatches.entries())) {
+                if (!w || !Array.isArray(w.reqs)) continue;
+                w.reqs = w.reqs.filter(r => !(r && r.isReprep && (targetPid <= 0 || Number(r.id) === targetPid)));
+                if (w.reqs.length === 0) this._smartWatches.delete(wk);
             }
+            this._armSmartWatchesTimer();
         }
         let changed = false;
         const keys = Object.keys(this.schedules || {});
@@ -43270,18 +43444,46 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 };
             },
             cancelReprep: (itemId = 0) => this.cancelReprepTasks(itemId),
-            watchOrder: (raw) => {
-                const reqs = this._parseOrderRequirements(raw);
-                if (reqs.length === 0) return;
-                const plan = this._buildSmartOrderPlan(reqs, false);
-                this._scheduleSmartOrderWakeup(reqs, plan);
+            setActiveDemand: (ownerKey, raw, priority = 3) => {
+                const key = String(ownerKey || '').trim();
+                if (!key) return;
+                if (!this._activeDemands) this._activeDemands = new Map();
+                const parsed = this._parseOrderRequirements(raw).map(r => ({
+                    id: r.id,
+                    qty: r.qty,
+                    name: r.name,
+                    priority: Number(r.priority ?? priority) || priority,
+                    isReprep: false
+                }));
+                if (parsed.length > 0) this._activeDemands.set(key, parsed);
+                else this._activeDemands.delete(key);
             },
-            clearOrderWatch: () => {
-                if (this._smartWakeTimer) {
-                    clearTimeout(this._smartWakeTimer);
-                    this._smartWakeTimer = null;
+            clearActiveDemand: (ownerKey) => {
+                const key = String(ownerKey || '').trim();
+                if (!key) this._activeDemands?.clear?.();
+                else this._activeDemands?.delete?.(key);
+            },
+            watchOrder: (raw, watchKey = 'default', opts = null) => {
+                const reqs = this._parseOrderRequirements(raw);
+                const wKey = String(watchKey || 'default');
+                if (reqs.length === 0) {
+                    this._smartWatches?.delete(wKey);
+                    this._armSmartWatchesTimer();
+                    return;
                 }
-                this._smartWakeReqs = null;
+                const plan = this._buildSmartOrderPlan(reqs, false, opts);
+                this._scheduleSmartOrderWakeup(reqs, plan, wKey, opts);
+            },
+            clearOrderWatch: (watchKey = 'default') => {
+                const wKey = String(watchKey || 'default');
+                if (wKey === '*') {
+                    this._smartWatches?.clear();
+                    this._smartWakeReqs = null;
+                } else {
+                    this._smartWatches?.delete(wKey);
+                    if (wKey === 'default') this._smartWakeReqs = null;
+                }
+                this._armSmartWatchesTimer();
             }
         };
     }
@@ -46803,7 +47005,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             });
         }
         return (stages.length || grandPrizes.length)
-            ? { title, subtitle: `${stages.length} طلب`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
+            ? { title, subtitle: `${stages.length} طلب فعلي من السيرفر`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
             : null;
     }
 
@@ -46881,8 +47083,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (!ord || !Array.isArray(ord.input) || !ord.input.length) return;
             const startTime = Number(ord.start_time || 0);
             const lockTime = Number(ord.lock_time || 0);
-            const isCooking = startTime > 0;
-            const isLocked = !isCooking && lockTime > nowTs;
+            const collectIn = Number(cfg?.food?.[Number(ord.id || ok)]?.collect_in || 0);
+            const isCooking = startTime > 0 && collectIn > 0 && (startTime + collectIn) > nowTs;
+            const isReadyToClaim = startTime > 0 && !isCooking;
+            const isLocked = startTime === 0 && lockTime > nowTs;
 
             let foodName = '';
             if (Array.isArray(ord.output) && ord.output[0]) {
@@ -46908,9 +47112,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 stages.push({
                     stageId: `sf_ord_${ok}`,
                     label: foodName ? `طلب #${idx + 1} — ${foodName}` : `طلب #${idx + 1}`,
-                    chainLabel: isCooking ? 'قيد التجهيز' : (isLocked ? '⏳ يتجدد قريباً' : 'طلبات الصنع الحالية'),
+                    chainLabel: isReadyToClaim ? '🎁 جاهز للاستلام' : (isCooking ? '⏳ قيد الطهي' : (isLocked ? '⏳ يتجدد (طلب قادم من السيرفر)' : 'طلبات الصنع الحالية')),
                     trackIndex: 1,
-                    status: isCooking ? 'completed' : (isLocked ? 'upcoming' : 'current'),
+                    status: (isCooking || isReadyToClaim) ? 'completed' : (isLocked ? 'upcoming' : 'current'),
                     items
                 });
             }
@@ -46938,7 +47142,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         }
 
         return (stages.length || grandPrizes.length)
-            ? { title, subtitle: `${stages.length} طلب`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
+            ? { title, subtitle: `${stages.length} طلب فعلي من السيرفر`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
             : null;
     }
 
@@ -46978,7 +47182,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             });
         }
         return (stages.length || grandPrizes.length)
-            ? { title, subtitle: `${stages.length} طلب`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
+            ? { title, subtitle: `${stages.length} طلب فعلي من السيرفر`, stages, grandPrizes, viewClass: this._getViewClassName(view) }
             : null;
     }
 
@@ -48631,6 +48835,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
     _updateCtxButtonBadge(ctx) {
         if (!this._ctxBtn) return;
+        const inlineKind = this._getInlineCooldownKind(this._getViewClassName(this._currentView), this._currentView);
+        if (inlineKind && this._currentView) {
+            this._updateQuickCtxButton(this._currentView, this._getViewClassName(this._currentView));
+            return;
+        }
         const lbl = this._ctxBtn.querySelector('.sf-qctx-label');
         const badge = this._ctxBtn.querySelector('.sf-qctx-badge');
         if (!badge) return;
@@ -50023,7 +50232,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 }
                 this._autoPrepViewRef = null;
                 this._autoPrepCtx = null;
-                try { smartPrep?.clearOrderWatch?.(); } catch (e) { console.error('[SupremeFarm][RePrep] clearOrderWatch error:', e); }
+                try { smartPrep?.clearOrderWatch?.('quest_prep'); } catch (e) { console.error('[SupremeFarm][RePrep] clearOrderWatch error:', e); }
                 this._autoPrepStatusText = (this._reprepSelectedIds && this._reprepSelectedIds.size > 0)
                     ? `⏹️ تم إيقاف إعادة التحضير التلقائي (يبقى ${this._reprepSelectedIds.size} عنصر محفوظاً في القائمة).`
                     : '⏹️ تم إيقاف إعادة التحضير التلقائي بناءً على طلبك.';
@@ -50081,7 +50290,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
             this._autoPrepViewRef = null;
             this._autoPrepCtx = null;
-            try { (this._uw().SF?.smartOrderPrep || window.SF?.smartOrderPrep)?.clearOrderWatch?.(); } catch (e) {}
+            try { (this._uw().SF?.smartOrderPrep || window.SF?.smartOrderPrep)?.clearOrderWatch?.('quest_prep'); } catch (e) {}
         }
         if (!silent) {
             this._autoPrepStatusText = this._autoReprepActive
@@ -50568,7 +50777,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 if (qf && !qf.missingMatId && !qf.error && (qf.infinite || Number(qf.qty || 0) > 0)) queuedCount++;
             }
             if (!prepRes && activeWorkingCount > 0 && typeof smartPrep.watchOrder === 'function') {
-                try { smartPrep.watchOrder(prepRequirements); } catch (e) {}
+                try { smartPrep.watchOrder(prepRequirements, 'quest_prep'); } catch (e) {}
             }
 
             const collectedNote = prepRes?.collected > 0 ? [`جمع ${prepRes.collected} جاهز`] : [];
