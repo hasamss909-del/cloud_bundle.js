@@ -11,7 +11,6 @@ _sf_target_win.SF = SF;
 
 
 
-
 // --- File: src/core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -169,9 +168,6 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
-
-
-
 // --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -203,9 +199,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
-
-
 
 
 
@@ -248,9 +241,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
-
-
 
 
 
@@ -326,9 +316,6 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
-
-
-
 
 
 
@@ -655,9 +642,6 @@ SF.netMonitor.install();
 
 
 
-
-
-
 // --- File: src/network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -696,9 +680,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
-
-
 
 
 
@@ -1324,9 +1305,6 @@ SF.Styles = `
 
 
 
-
-
-
 // --- File: src/ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
@@ -1519,7 +1497,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
 
 
 
@@ -2183,10 +2160,6 @@ SF.UIManager = class UIManager {
 
 
 
-
-
-
-
 // --- File: src/config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2231,7 +2204,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
 
 
 
@@ -3536,6 +3508,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 SF.modules.register(new SF.AlbumTrackerModule());
 
 
+
 // --- File: src/features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4258,6 +4231,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
+
 
 
 // --- File: src/features/AutoFarmModule.js ---
@@ -5407,10 +5381,6 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
-
-
-
-
 // --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6095,7 +6065,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
 
 
 
@@ -8553,8 +8522,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
-
 // --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -8980,6 +8947,7 @@ if (window.SF && window.SF.modules) {
 })();
 
 
+
 // --- File: src/features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -9001,9 +8969,6 @@ if (window.SF && window.SF.modules) {
         console.error("[SupremeFarm] SkyAdventure Engine Error:", err107);
     }
 })();
-
-
-
 
 
 
@@ -9279,7 +9244,6 @@ SF.BattlePassModule = class BattlePassModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.BattlePassModule());
 }
-
 
 
 
@@ -9713,7 +9677,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -9835,9 +9798,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
-
-
 
 
 
@@ -10102,6 +10062,7 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
 
 
 // --- File: src/features/EventsListModule.js ---
@@ -11413,6 +11374,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 
 // --- File: src/features/FriendTruckHelperModule.js ---
@@ -16387,6 +16349,7 @@ SF.modules.register(new SF.EventsListModule());
 // === END FRIEND TRUCK HELPER MODULE ===
 
 
+
 // --- File: src/features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
@@ -16777,6 +16740,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
 
 
 // --- File: src/features/GroupedHousesModule.js ---
@@ -18766,6 +18730,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 SF.modules.register(new SF.GroupedHousesModule());
 
 
+
 // --- File: src/features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -19542,6 +19507,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
 
+
 // --- File: src/features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
@@ -19836,7 +19802,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
 
 
 
@@ -21018,6 +20983,7 @@ SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
 
+
 // --- File: src/features/LuckyWheelAutoModule.js ---
 // --- File: features/LuckyWheelAutoModule.js ---
 window.SF = window.SF || {};
@@ -21640,6 +21606,7 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.LuckyWheelAutoModule());
+
 
 
 // --- File: src/features/MachineBuilderModule.js ---
@@ -22644,7 +22611,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
 // --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -23375,9 +23341,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     } catch(e) {}
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
-
-
-
 
 
 
@@ -24906,6 +24869,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 
+
 // --- File: src/features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
@@ -25441,7 +25405,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
 // --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -25849,7 +25812,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
 
 
 
@@ -26873,6 +26835,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.NpcOrdersAutoModule());
+
 
 
 // --- File: src/features/OwnershipAndSourceFinderModule.js ---
@@ -32922,6 +32885,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
 
+
 // --- File: src/features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -37908,10 +37872,18 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const ensureRec = (id) => {
             let rec = map.get(id);
             if (!rec) {
-                rec = { ready: 0, working: 0, readyActions: [] };
+                rec = { ready: 0, working: 0, readyActions: [], sourceName: '', remSec: 0, totalSec: 0 };
                 map.set(id, rec);
             }
             return rec;
+        };
+        const recordTiming = (rec, srcName, remSec, totalSec) => {
+            if (srcName && !rec.sourceName) rec.sourceName = String(srcName);
+            const r = Number(remSec) || 0;
+            if (r > 0 && (!rec.remSec || r < rec.remSec)) {
+                rec.remSec = r;
+                rec.totalSec = Math.max(r, Number(totalSec) || 0);
+            }
         };
 
         // 1. Placed MapObjects (Machines, Animals, Plants, Trees, SaltPonds)
@@ -37946,11 +37918,21 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const rec = ensureRec(prodId);
                     const ready = Number(typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : mo.products)) || 0;
                     const working = isMachine ? (Number(mo.numCompleteRawMaterials?.() || 0)) : (mo.is_working ? 1 : 0);
+                    const moName = cfg.name || mo.name || '';
+                    if (moName && !rec.sourceName) rec.sourceName = moName;
                     if (ready > 0) {
                         rec.ready += ready;
                         rec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: ready });
                     }
-                    if (working > 0) rec.working += working;
+                    if (working > 0) {
+                        rec.working += working;
+                        const rawRem = typeof mo.nextProductTime === 'function' ? (Number(mo.nextProductTime()) || 0) : 0;
+                        const curColl = Number(mo._collTime || 0);
+                        const stTs = Number(mo.start_time ?? sd.start_time ?? 0);
+                        const cIn = Number(mo.collect_in || cfg.collect_in || 0);
+                        const effRem = Math.max(rawRem, (mo.is_working && stTs > 0 && cIn > 0) ? Math.max(0, stTs + curColl + cIn - now) : 0);
+                        recordTiming(rec, moName, effRem, cIn);
+                    }
                 } else if (cfg.type === 'seeds' && cfg.product) {
                     const prodId = Number(cfg.product) || 0;
                     if (prodId <= 0) continue;
@@ -37959,11 +37941,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const startTs = Number(mo.start_time ?? sd.start_time ?? 0);
                     const pipeMult = (mo.water_pipe || mo.third_water_pipe || sd.water_pipe || sd.third_water_pipe) ? 0.85 : 1;
                     const dur = Number(cfg.collect_in || 0) * pipeMult;
+                    const fieldName = (mo.water_ranch || (typeof mo.isInWater === 'function' && mo.isInWater()) || cfg.kind === 'water' || cfg.water_ranch) ? 'حقل مائي' : 'حقل زراعي';
+                    if (!rec.sourceName) rec.sourceName = fieldName;
                     if (startTs > 0 && now >= startTs + dur) {
                         rec.ready += qty;
                         rec.readyActions.push({ kind: 'mo', mo, isPlant: true, qty });
                     } else if (startTs > 0) {
                         rec.working += qty;
+                        recordTiming(rec, fieldName, Math.max(1, Math.ceil(startTs + dur - now)), dur);
                     }
                 } else if (cfg.type === 'trees' && cfg.product) {
                     const prodId = Number(cfg.product) || 0;
@@ -37971,11 +37956,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const rec = ensureRec(prodId);
                     const startTs = Number(mo.start_time ?? sd.start_time ?? 0);
                     const dur = Number(cfg.collect_in || 0);
+                    const treeName = cfg.name || '';
+                    if (treeName && !rec.sourceName) rec.sourceName = treeName;
                     if (startTs > 0 && now >= startTs + dur) {
                         rec.ready += 1;
                         rec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: 1 });
                     } else if (startTs > 0) {
                         rec.working += 1;
+                        recordTiming(rec, treeName, Math.max(1, Math.ceil(startTs + dur - now)), dur);
                     }
                 } else if (!isMachine && !isAnimal && Number(cfg.product || 0) > 0 && (
                     (saltPondCls && mo instanceof saltPondCls) ||
@@ -37992,6 +37980,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             ? Math.max(0, Number(mo.Collect_Num() || 0))
                             : (mo.isReady?.() ? 1 : 0))
                         : 0;
+                    const pName = cfg.name || '';
+                    if (pName && !rec.sourceName) rec.sourceName = pName;
                     if (readyQty > 0) {
                         rec.ready += readyQty;
                         rec.readyActions.push({ kind: 'mo', mo, isPlant: false, isPassive: true, qty: readyQty });
@@ -38002,6 +37992,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         : cMax;
                     if (startTs > 0 && readyQty < cMax && limitLeft > 0) {
                         rec.working += 1;
+                        const cIn = Number(mo.collect_in || cfg.collect_in || 0);
+                        const perStep = cIn > 0 ? (cIn / cMax) : 0;
+                        if (perStep > 0) recordTiming(rec, pName, Math.max(1, Math.ceil(startTs + (readyQty + 1) * perStep - now)), perStep);
                     }
                 }
             }
@@ -38009,9 +38002,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         // 2. Timed Craft Shops
         const defs = this._getShopBuildingDefs(uw);
+        const getDefShopName = (def) => {
+            const specId = Array.isArray(def?.specials) ? def.specials.find(s => Number(s) > 0) : 0;
+            return specId ? (uw.Config?.Store_GetItemData?.(Number(specId))?.name || '') : '';
+        };
         for (let d = 0; d < defs.length; d++) {
             const def = defs[d];
             if (def.kind === 'instant' || !def.tbl) continue;
+            const shopName = getDefShopName(def);
             if (def.kind === 'timed') {
                 const arr = lm?.AppData?.[def.appArr];
                 if (!Array.isArray(arr)) continue;
@@ -38023,11 +38021,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     if (prodId <= 0) continue;
                     const rec = ensureRec(prodId);
                     const dur = Number(cfgRec[def.timeKey] || 0);
+                    if (shopName && !rec.sourceName) rec.sourceName = shopName;
                     if (now >= Number(row.maketime) + dur) {
                         rec.ready += 1;
                         rec.readyActions.push({ kind: 'timed_craft', def, cfgRec, row, qty: 1 });
                     } else {
                         rec.working += 1;
+                        recordTiming(rec, shopName, Math.max(1, Math.ceil(Number(row.maketime) + dur - now)), dur);
                     }
                 }
             } else if (def.kind === 'station_timed') {
@@ -38043,11 +38043,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     if (prodId <= 0) continue;
                     const rec = ensureRec(prodId);
                     const dur = Number(cfgRec[def.timeKey] || 0);
+                    if (shopName && !rec.sourceName) rec.sourceName = shopName;
                     if (now >= Number(w.ts) + dur) {
                         rec.ready += 1;
                         rec.readyActions.push({ kind: 'station_timed', def, cfgRec, stationId: Number(stKey), work: w, qty: 1 });
                     } else {
                         rec.working += 1;
+                        recordTiming(rec, shopName, Math.max(1, Math.ceil(Number(w.ts) + dur - now)), dur);
                     }
                 }
             } else if (def.kind === 'doll_timed') {
@@ -38061,11 +38063,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const prodId = Number(cfgRec?.product || 0);
                     if (prodId <= 0) continue;
                     const rec = ensureRec(prodId);
+                    if (shopName && !rec.sourceName) rec.sourceName = shopName;
                     if (now >= Number(dRow.endTime)) {
                         rec.ready += 1;
                         rec.readyActions.push({ kind: 'doll_timed', def, cfgRec, dollId: Number(did), qty: 1 });
                     } else {
                         rec.working += 1;
+                        const dur = Number(cfgRec?.[def.timeKey] || 0);
+                        recordTiming(rec, shopName, Math.max(1, Math.ceil(Number(dRow.endTime) - now)), dur);
                     }
                 }
             }
@@ -38104,13 +38109,19 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const perUnit = hcfg.type === 'machines'
                         ? Number(itemCfg.collect_in || 0)
                         : Math.ceil(Number(itemCfg.collect_in || 0) / Math.max(1, Number(it.animals || 1)));
-                    if (srvNow > 0 && perUnit > 0 && Number(it.start_time || 0) > 0 && srvNow >= Number(it.start_time) + Math.ceil(qCount * perUnit) + 5) {
+                    const hSrcName = itemCfg.name || house.configData?.name || '';
+                    if (hSrcName && !rec.sourceName) rec.sourceName = hSrcName;
+                    const totalHouseDur = Math.ceil(qCount * perUnit) + 5;
+                    if (srvNow > 0 && perUnit > 0 && Number(it.start_time || 0) > 0 && srvNow >= Number(it.start_time) + totalHouseDur) {
                         rec.ready += qCount;
                         if (!this._isHouseOpPending(it.wid ?? hWid, it.qid)) {
                             rec.readyActions.push({ kind: 'house', hcfg, house, it, qty: qCount });
                         }
                     } else {
                         rec.working += qCount;
+                        if (srvNow > 0 && perUnit > 0 && Number(it.start_time || 0) > 0) {
+                            recordTiming(rec, hSrcName, Math.max(1, Math.ceil(Number(it.start_time) + totalHouseDur - srvNow)), totalHouseDur);
+                        }
                     }
                 }
             }
@@ -38143,6 +38154,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         readyQty = Math.min(readyQty, Math.max(0, Number(itemCfg.limit_num) - Number(it.times_used || 0)));
                     }
                     const rec = ensureRec(prodId);
+                    const hhName = itemCfg.name || hObj?.configData?.name || '';
+                    if (hhName && !rec.sourceName) rec.sourceName = hhName;
                     if (readyQty > 0) {
                         rec.ready += readyQty;
                         if (!this._isHouseOpPending(it.wid, it.qid)) {
@@ -38150,6 +38163,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         }
                     } else if (start > 0) {
                         rec.working += 1;
+                        if (perStep > 0) {
+                            recordTiming(rec, hhName, Math.max(1, Math.ceil(start + (readyQty + 1) * perStep - safeSrvNow)), perStep);
+                        }
                     }
                 }
             }
@@ -38976,11 +38992,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }, delayMs);
     }
 
-    _executeSmartOrderPlan(requirements) {
+    _executeSmartOrderPlan(requirements, opts = null) {
         const uw = this._uw();
         const gf = uw.GF || {};
         const lm = gf.loginModel;
         const reqs = this._parseOrderRequirements(requirements);
+        const isInstant = Boolean(opts?.instant);
         if (reqs.length === 0) {
             return { ok: false, readyToDeliver: false, pendingInProd: false, scheduled: [], craftedNow: [], planted: [], fedHouses: [], collected: 0, missing: [] };
         }
@@ -39040,7 +39057,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const lbl = `${step.prodName} ×${step.qty}`;
 
             if (step.kind === 'scheduler') {
-                const res = this.scheduleProductRequest(step.itemId, step.qty, { priority: step.priority ?? 2 });
+                const res = this.scheduleProductRequest(step.itemId, step.qty, { priority: step.priority ?? 2, instant: isInstant });
                 if (res && res.ok) {
                     scheduled.push(lbl);
                 } else {
@@ -39251,7 +39268,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         }
 
-        if (needFlush || collected > 0) {
+        let instantDispatched = false;
+        if (isInstant && this._dispatchQueue?.length > 0 && !this._batchInFlight) {
+            this._batchFlushScheduled = false;
+            this._flushDispatchBatch();
+            this._inProdSnapCache = null;
+            instantDispatched = true;
+        }
+        if (!instantDispatched && (needFlush || collected > 0)) {
             this._flushNetSafe(uw);
         }
 
@@ -39314,8 +39338,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 return { barn, ready, working, inProd: ready + working };
             },
             buildPlan: (raw) => this._buildSmartOrderPlan(this._parseOrderRequirements(raw)),
-            prepareOrder: (raw) => this._executeSmartOrderPlan(raw),
-            advance: (raw) => this._executeSmartOrderPlan(raw),
+            prepareOrder: (raw, opts) => this._executeSmartOrderPlan(raw, opts),
+            advance: (raw, opts) => this._executeSmartOrderPlan(raw, opts),
             watchOrder: (raw) => {
                 const reqs = this._parseOrderRequirements(raw);
                 if (reqs.length === 0) return;
@@ -39337,6 +39361,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const qty = Math.max(1, Number(targetQty) || 1);
         if (pid <= 0) return { ok: false, reason: 'invalid_id' };
         const prioLevel = Math.max(0, Number(opts?.priority ?? 2) || 0);
+        const isInstant = Boolean(opts?.instant);
 
         this._syncItems();
         let chosen = null;
@@ -39389,6 +39414,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 if (Number(head.target) === 0 || (Number(head.target) - Number(head.done || 0)) >= qty) {
                     this._save();
                     this._updateRowDom(chosen.key);
+                    if (isInstant && !this._isPendingServerOp(chosen.key)) {
+                        const prevTimer = this._itemTimers.get(chosen.key);
+                        if (prevTimer) { clearTimeout(prevTimer); this._itemTimers.delete(chosen.key); }
+                        const prevDeb = this._debounceTimers.get(chosen.key);
+                        if (prevDeb) { clearTimeout(prevDeb); this._debounceTimers.delete(chosen.key); }
+                        this._enqueueDispatch(chosen.key);
+                    }
                     return { ok: true, alreadyQueued: true, key: chosen.key, itemName: chosen.name, prodName: chosenProd.name };
                 }
                 head.target = Number(head.done || 0) + qty;
@@ -39455,9 +39487,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             this._save();
             this._syncBadgeForKey(chosen.key);
             this._updateRowDom(chosen.key);
-            if (preempted) {
+            if (preempted && !isInstant) {
                 this._triggerKeyDebounced(chosen.key, 40);
             } else {
+                const prevDeb = this._debounceTimers.get(chosen.key);
+                if (prevDeb) { clearTimeout(prevDeb); this._debounceTimers.delete(chosen.key); }
                 this._enqueueDispatch(chosen.key);
             }
             return { ok: true, preempted, appended: !preempted, key: chosen.key, itemName: chosen.name, prodName: chosenProd.name };
@@ -39483,6 +39517,7 @@ SF.smartOrderPrep = _sfProdMod._createSmartOrderPrepApi();
 if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
+
 
 
 // --- File: src/features/ProExtraToolsModule.js ---
@@ -42599,6 +42634,7 @@ SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
 
+
 // --- File: src/features/QuestRequestsBreakdownModule.js ---
 // --- File: features/QuestRequestsBreakdownModule.js ---
 window.SF = window.SF || {};
@@ -42640,6 +42676,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._autoPrepActive = false;
         this._autoReprepActive = false;
         this._inAutoPrep = false;
+        this._pendingInstantAutoPrep = false;
         this._autoPrepQueued = false;
         this._autoPrepStatusText = '';
         this._autoPrepStatusTone = '';
@@ -42903,8 +42940,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 display: flex !important;
                 flex-direction: column !important;
                 align-items: stretch !important;
-                gap: 8px !important;
-                padding: 8px 10px !important;
+                gap: 10px !important;
+                padding: 10px !important;
             }
             #sf-quest-drawer .sf-qd-active-chip {
                 flex: 0 0 auto !important;
@@ -42912,31 +42949,48 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 min-width: 0 !important;
                 max-width: none !important;
                 display: flex !important;
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 8px !important;
+                padding: 11px 12px !important;
+                border-radius: 10px !important;
+                background: #172331 !important;
+                border: 1px solid rgba(125, 211, 252, 0.28) !important;
+                border-inline-start: 3.5px solid #38bdf8 !important;
+            }
+            #sf-quest-drawer .sf-qd-active-chip.is-reprep {
+                background: #14252e !important;
+                border-color: rgba(45, 212, 191, 0.36) !important;
+                border-inline-start-color: #2dd4bf !important;
+            }
+            #sf-quest-drawer .sf-qd-active-chip.is-ready {
+                background: #162623 !important;
+                border-color: rgba(110, 231, 183, 0.36) !important;
+                border-inline-start-color: #34d399 !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-head {
+                display: flex !important;
                 align-items: center !important;
                 justify-content: space-between !important;
                 gap: 10px !important;
-                padding: 9px 10px !important;
-                border-radius: 9px !important;
-                background: #172331 !important;
-                border: 1px solid rgba(125, 211, 252, 0.26) !important;
-                border-inline-start: 3px solid rgba(125, 211, 252, 0.68) !important;
+                width: 100% !important;
             }
             #sf-quest-drawer .sf-qd-active-main {
                 display: flex !important;
                 align-items: center !important;
-                gap: 9px !important;
+                gap: 10px !important;
                 min-width: 0 !important;
                 flex: 1 1 auto !important;
             }
             #sf-quest-drawer .sf-qd-active-chip img.sf-qd-active-icon {
-                flex: 0 0 40px !important;
-                width: 40px !important;
-                height: 40px !important;
-                min-width: 40px !important;
-                min-height: 40px !important;
+                flex: 0 0 44px !important;
+                width: 44px !important;
+                height: 44px !important;
+                min-width: 44px !important;
+                min-height: 44px !important;
                 border-radius: 8px !important;
                 background: #131922 !important;
-                border: 1px solid rgba(148, 163, 184, 0.22) !important;
+                border: 1px solid rgba(148, 163, 184, 0.24) !important;
                 object-fit: contain !important;
                 padding: 2px !important;
             }
@@ -42944,35 +42998,158 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 display: flex !important;
                 flex-direction: column !important;
                 justify-content: center !important;
-                gap: 3px !important;
+                gap: 4px !important;
                 min-width: 0 !important;
                 flex: 1 1 auto !important;
             }
-            #sf-quest-drawer .sf-qd-active-name {
-                font-size: 12px !important;
-                line-height: 1.3 !important;
-                font-weight: 800 !important;
-                color: #f1f5f9 !important;
-                white-space: nowrap !important;
-                overflow: hidden !important;
-                text-overflow: ellipsis !important;
-            }
-            #sf-quest-drawer .sf-qd-active-src {
-                font-size: 11px !important;
-                line-height: 1.3 !important;
-                font-weight: 700 !important;
-                color: #93c5fd !important;
-                white-space: nowrap !important;
-                overflow: hidden !important;
-                text-overflow: ellipsis !important;
-            }
-            #sf-quest-drawer .sf-qd-active-badges {
+            #sf-quest-drawer .sf-qd-prep-name-row {
                 display: flex !important;
                 align-items: center !important;
-                justify-content: flex-end !important;
+                justify-content: space-between !important;
                 flex-wrap: wrap !important;
                 gap: 6px !important;
+            }
+            #sf-quest-drawer .sf-qd-active-name {
+                font-size: 13px !important;
+                line-height: 1.3 !important;
+                font-weight: 800 !important;
+                color: #f8fafc !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-type-badge {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 4px !important;
+                padding: 2px 8px !important;
+                border-radius: 999px !important;
+                font-size: 10.5px !important;
+                line-height: 1.25 !important;
+                font-weight: 800 !important;
+                white-space: nowrap !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-type-badge.is-basic {
+                background: rgba(251, 191, 36, 0.14) !important;
+                border: 1px solid rgba(251, 191, 36, 0.42) !important;
+                color: #fde68a !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-type-badge.is-reprep {
+                background: rgba(34, 211, 238, 0.18) !important;
+                border: 1px solid rgba(45, 212, 191, 0.52) !important;
+                color: #67e8f9 !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-stage {
+                font-size: 11.5px !important;
+                line-height: 1.3 !important;
+                font-weight: 700 !important;
+                color: #cbd5e1 !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-machine-row {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                flex-wrap: wrap !important;
+                gap: 8px !important;
+                padding: 6px 9px !important;
+                border-radius: 8px !important;
+                background: #111824 !important;
+                border: 1px solid rgba(148, 163, 184, 0.18) !important;
+            }
+            #sf-quest-drawer .sf-qd-active-src {
+                font-size: 11.5px !important;
+                line-height: 1.3 !important;
+                font-weight: 800 !important;
+                color: #7dd3fc !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-state {
+                font-size: 11.5px !important;
+                line-height: 1.3 !important;
+                font-weight: 700 !important;
+                color: #e2e8f0 !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-state.is-sub {
+                color: #fde68a !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-state.is-ready {
+                color: #6ee7b7 !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-nums {
+                display: grid !important;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                gap: 6px !important;
+                width: 100% !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-pill {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 5px !important;
+                padding: 4px 8px !important;
+                border-radius: 7px !important;
+                background: #121a26 !important;
+                border: 1px solid rgba(148, 163, 184, 0.22) !important;
+                color: #cbd5e1 !important;
+                font-size: 11px !important;
+                line-height: 1.25 !important;
+                font-weight: 700 !important;
+                white-space: nowrap !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-pill b {
+                font-weight: 800 !important;
+                color: #f8fafc !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-pill.is-barn b {
+                color: #93c5fd !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-pill.is-prod {
+                background: rgba(14, 116, 144, 0.22) !important;
+                border-color: rgba(56, 189, 248, 0.36) !important;
+                color: #bae6fd !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-pill.is-prod b {
+                color: #e0f2fe !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-pill.is-rem {
+                background: rgba(180, 83, 9, 0.16) !important;
+                border-color: rgba(251, 191, 36, 0.34) !important;
+                color: #fde68a !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-pill.is-rem b {
+                color: #fef3c7 !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-progress-wrap {
+                display: flex !important;
+                align-items: center !important;
+                gap: 10px !important;
+                width: 100% !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-progress-track {
+                flex: 1 1 auto !important;
+                height: 7px !important;
+                border-radius: 999px !important;
+                background: #0d131c !important;
+                border: 1px solid rgba(148, 163, 184, 0.2) !important;
+                overflow: hidden !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-progress-fill {
+                height: 100% !important;
+                border-radius: 999px !important;
+                background: #38bdf8 !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-progress-fill.is-ready {
+                background: #34d399 !important;
+            }
+            #sf-quest-drawer .sf-qd-prep-progress-txt {
                 flex: 0 0 auto !important;
+                font-size: 11px !important;
+                line-height: 1.25 !important;
+                font-weight: 800 !important;
+                color: #bae6fd !important;
+                white-space: nowrap !important;
             }
             #sf-quest-drawer .sf-qd-stats {
                 display: flex !important;
@@ -43590,11 +43767,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 align-items: center !important;
                 justify-content: center !important;
                 gap: 5px !important;
-                background: #1e2736 !important;
-                color: #cbd5e1 !important;
-                border: 1px solid rgba(148, 163, 184, 0.28) !important;
+                background: #2b2026 !important;
+                color: #fda4af !important;
+                border: 1px solid rgba(248, 113, 113, 0.38) !important;
                 border-radius: 8px !important;
-                padding: 5px 11px !important;
+                padding: 5px 12px !important;
                 min-height: 30px !important;
                 font-size: 11.5px !important;
                 line-height: 1.2 !important;
@@ -43603,16 +43780,19 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 white-space: nowrap !important;
             }
             #sf-quest-drawer .sf-qd-autoreprep-btn:hover {
-                border-color: rgba(148, 163, 184, 0.48) !important;
-                color: #f1f5f9 !important;
+                background: #382831 !important;
+                border-color: rgba(248, 113, 113, 0.56) !important;
+                color: #fecaca !important;
             }
             #sf-quest-drawer .sf-qd-autoreprep-btn.is-active {
-                background: #1f3d4d !important;
-                border-color: rgba(125, 211, 252, 0.45) !important;
-                color: #bae6fd !important;
+                background: linear-gradient(135deg, #047857 0%, #0891b2 100%) !important;
+                border: 1.5px solid #34d399 !important;
+                color: #ecfeff !important;
             }
             #sf-quest-drawer .sf-qd-autoreprep-btn.is-active:hover {
-                background: #254a5d !important;
+                background: linear-gradient(135deg, #059669 0%, #06b6d4 100%) !important;
+                border-color: #6ee7b7 !important;
+                color: #ffffff !important;
             }
             #sf-quest-drawer .sf-qd-autoprep-bar {
                 margin-top: 7px !important;
@@ -43883,12 +44063,8 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 #sf-quest-drawer .sf-qd-filters {
                     grid-template-columns: minmax(0, 1fr) !important;
                 }
-                #sf-quest-drawer .sf-qd-active-chip {
-                    flex-wrap: wrap !important;
-                }
-                #sf-quest-drawer .sf-qd-active-badges {
-                    justify-content: flex-start !important;
-                    width: 100% !important;
+                #sf-quest-drawer .sf-qd-prep-nums {
+                    grid-template-columns: minmax(0, 1fr) !important;
                 }
                 #sf-quest-drawer .sf-qd-items.sf-qd-grid-3 {
                     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -47639,7 +47815,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     </div>
                     <div class="sf-qd-head-actions">
                         <button type="button" class="sf-qd-autoprep-btn" id="sf-qd-autoprep-btn" title="تحضير الطلبات الحالية والقادمة تلقائياً (اختياري)">⚡ تحضير الطلبات تلقائياً</button>
-                        <button type="button" class="sf-qd-autoreprep-btn" id="sf-qd-autoreprep-btn" title="اختياري: إعادة فحص وتحضير أي طلبات جديدة أو متكررة تلقائياً فور وصول تحديثات السيرفر">🔄 إعادة التحضير: متوقف</button>
+                        <button type="button" class="sf-qd-autoreprep-btn is-off" id="sf-qd-autoreprep-btn" title="مطفي: اضغط لتشغيل إعادة التحضير الفورية (+1 مسبق)">🔄 إعادة التحضير: مطفي</button>
                         <button type="button" class="sf-qd-close" id="sf-qd-close" title="إغلاق">✕</button>
                     </div>
                 </div>
@@ -48106,13 +48282,31 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         const barnText = `${barnQty}/${reqQty}`;
         const isStageDone = stageStatus === 'completed' || (stageStatus === 'current' && !isStorageCheck && Number(it.done || 0) >= reqQty);
         if (isStageDone || barnQty >= reqQty) {
+            let readyHint = '';
+            let readyTip = `جاهز في الحظيرة (${barnQty} / ${reqQty})`;
+            if (!isStageDone && this._isItemReprepTarget(it.itemId, stageStatus)) {
+                if (barnQty >= reqQty + 1) {
+                    readyHint = '✅ متوفر +1 مسبقاً في الحظيرة';
+                    readyTip = `جاهز للطلب + مخزن +1 مسبقاً (${barnQty}/${reqQty + 1})`;
+                } else {
+                    const rSnap = liveMaps?.inProdMap?.get(it.itemId);
+                    const rQ = liveMaps?.queuedMap?.get(it.itemId);
+                    const rInP = Number(rSnap?.working || 0) + Number(rSnap?.ready || 0);
+                    const rQNum = (rQ && !rQ.missingMatId && !rQ.error) ? (rQ.infinite ? 1 : Number(rQ.qty || 0)) : 0;
+                    const rAct = Math.max(rInP, rQNum);
+                    if (rAct > 0) {
+                        readyHint = `🔄 جاري تحضير +1 مسبق (${rQ?.infinite && rInP <= 0 ? 'مستمر' : rAct})`;
+                        readyTip = `جاهز للطلب (${barnQty}/${reqQty}) • جاري إعادة التحضير المسبق (+1)`;
+                    }
+                }
+            }
             return {
                 state: 'ready',
                 badgeText: '✅ جاهز في الحظيرة',
                 barnLabel: 'في الحظيرة:',
                 barnText,
-                hintText: '',
-                tooltip: `جاهز في الحظيرة (${barnQty} / ${reqQty})`,
+                hintText: readyHint,
+                tooltip: readyTip,
                 missingId: 0,
                 missingName: '',
                 alertText: '',
@@ -48572,6 +48766,28 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         }
     }
 
+    _isItemReprepTarget(itemId, stageStatus = '') {
+        const idNum = Number(itemId) || 0;
+        if (idNum <= 0) return false;
+        if (this._reprepSelectedIds && this._reprepSelectedIds.has(idNum)) return true;
+        if (this._autoReprepActive && (!this._reprepSelectedIds || this._reprepSelectedIds.size === 0)) {
+            return stageStatus === 'current' || stageStatus === '';
+        }
+        return false;
+    }
+
+    _formatDuration(secRaw) {
+        const s = Math.max(0, Math.round(Number(secRaw) || 0));
+        if (s <= 0) return '0 ث';
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const rem = s % 60;
+        const pad = (n) => (n < 10 ? `0${n}` : String(n));
+        if (h > 0) return `${h}:${pad(m)}:${pad(rem)}`;
+        if (m > 0) return `${pad(m)}:${pad(rem)}`;
+        return `${s} ث`;
+    }
+
     _loadReprepSelectedIds() {
         const set = new Set();
         try {
@@ -48624,7 +48840,18 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         this._syncReprepCheckboxes(idNum);
         this._syncAutoPrepUi();
         if (checked) {
-            this._queueAutoPrepPass();
+            if (this._currentView) {
+                try {
+                    const fresh = this._extractQuestContext(this._currentView);
+                    if (fresh) {
+                        this._currentCtx = fresh;
+                        this._autoPrepCtx = fresh;
+                    }
+                } catch (e) {}
+            }
+            this._runAutoPrepPass({ instant: true });
+        } else if (this._drawerOpen) {
+            this._renderDrawer();
         }
     }
 
@@ -48644,16 +48871,13 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         if (reBtn) {
             const reOn = Boolean(this._autoReprepActive);
             const selCount = this._reprepSelectedIds ? this._reprepSelectedIds.size : 0;
-            reBtn.classList.toggle('is-active', reOn || selCount > 0);
-            const nextText = reOn
-                ? '🔄 إعادة التحضير: نشط'
-                : (selCount > 0 ? `🔄 إعادة التحضير: ${selCount} عنصر` : '🔄 إعادة التحضير: متوقف');
+            reBtn.classList.toggle('is-active', reOn);
+            reBtn.classList.toggle('is-off', !reOn);
+            const nextText = reOn ? '🔄 إعادة التحضير: تشغيل' : '🔄 إعادة التحضير: مطفي';
             if (reBtn.textContent !== nextText) reBtn.textContent = nextText;
             reBtn.title = reOn
-                ? 'نشط: يعيد فحص وتحضير الطلبات الجديدة أو المتكررة فور تحديث السيرفر حتى الإيقاف اليدوي'
-                : (selCount > 0
-                    ? `تتم مراقبة وإعادة تحضير ${selCount} عنصر محدد تلقائياً عند نقصه أو تكراره (اضغط لتفعيل الكل)`
-                    : 'اختياري: تفعيل إعادة تحضير الطلبات المتكررة أو الجديدة تلقائياً عند تحديث السيرفر');
+                ? `تشغيل: إعادة التحضير الفورية (+1 مسبق) نشطة${selCount > 0 ? ` (${selCount} عنصر محدد)` : ''}`
+                : `مطفي: اضغط لتشغيل إعادة التحضير الفورية${selCount > 0 ? ` (${selCount} عنصر محدد في القائمة)` : ''}`;
         }
         if (bar) {
             if (this._autoPrepStatusText) {
@@ -48709,6 +48933,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 this._autoPrepStatusTone = 'warn';
             }
             this._syncAutoPrepUi();
+            if (this._drawerOpen) this._renderDrawer();
             return;
         }
 
@@ -48721,12 +48946,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
         this._autoReprepActive = true;
         if (this._autoPrepCtx && Array.isArray(this._autoPrepCtx.stages) && this._autoPrepCtx.stages.length > 0) {
-            this._autoPrepStatusText = '🔄 إعادة التحضير نشطة — جاري فحص الطلبات الحالية والمتجددة وتشغيلها...';
+            this._autoPrepStatusText = '🔄 إعادة التحضير قيد التشغيل — تم إطلاق التحضير الفوري (+1 مسبق)...';
             this._autoPrepStatusTone = 'ok';
             this._syncAutoPrepUi();
-            this._runAutoPrepPass();
+            this._runAutoPrepPass({ instant: true });
         } else {
-            this._autoPrepStatusText = '🔄 إعادة التحضير نشطة — سيتم التحضير تلقائياً فور توفر طلبات من السيرفر.';
+            this._autoPrepStatusText = '🔄 إعادة التحضير قيد التشغيل — سيتم التحضير فور توفر طلبات من السيرفر.';
             this._autoPrepStatusTone = 'ok';
             this._syncAutoPrepUi();
         }
@@ -48774,9 +48999,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         }, 60);
     }
 
-    _runAutoPrepPass() {
+    _runAutoPrepPass(opts = null) {
+        const isInstant = Boolean(opts?.instant);
         const hasSelectedReprep = Boolean(this._reprepSelectedIds && this._reprepSelectedIds.size > 0);
-        if ((!this._autoPrepActive && !this._autoReprepActive && !hasSelectedReprep) || this._inAutoPrep) return;
+        if (!this._autoPrepActive && !this._autoReprepActive && !hasSelectedReprep) return;
+        if (this._inAutoPrep) {
+            if (isInstant) this._pendingInstantAutoPrep = true;
+            return;
+        }
         const fullMode = Boolean(this._autoPrepActive || this._autoReprepActive);
         let ctx = (this._currentView && this._currentView === this._autoPrepViewRef && this._currentCtx)
             ? this._currentCtx
@@ -48892,33 +49122,48 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     }
 
                     const reqPrio = st.status === 'current' ? 2 : 1;
+                    const isReprepItem = this._isItemReprepTarget(it.itemId, st.status);
                     const prevAgg = producibleAggMap.get(it.itemId);
                     if (prevAgg) {
                         prevAgg.qty += stageNeed;
+                        if (isReprepItem) prevAgg.isReprep = true;
                         if (reqPrio > prevAgg.priority) prevAgg.priority = reqPrio;
                     } else {
-                        producibleAggMap.set(it.itemId, { id: it.itemId, qty: stageNeed, priority: reqPrio, name: it.name });
-                    }
-
-                    const bAvail = getVirtBarn(it.itemId, it);
-                    const takeB = Math.min(bAvail, stageNeed);
-                    virtBarn.set(it.itemId, bAvail - takeB);
-                    let rem = stageNeed - takeB;
-                    if (rem > 0) allProducibleSatisfiedInBarn = false;
-                    else continue;
-
-                    const pAvail = getVirtInProd(it.itemId);
-                    const takeP = Math.min(pAvail, rem);
-                    virtInProd.set(it.itemId, pAvail - takeP);
-                    rem -= takeP;
-
-                    if (rem > 0) {
-                        netShortageList.push({ id: it.itemId, qty: rem, name: it.name });
+                        producibleAggMap.set(it.itemId, {
+                            id: it.itemId,
+                            qty: stageNeed,
+                            baseQty: stageNeed,
+                            isReprep: isReprepItem,
+                            priority: reqPrio,
+                            name: it.name,
+                            sampleItem: it
+                        });
                     }
                 }
             }
 
             const orderedTotals = Array.from(producibleAggMap.values());
+            for (let oi = 0; oi < orderedTotals.length; oi++) {
+                const ot = orderedTotals[oi];
+                ot.baseQty = ot.qty;
+                if (ot.isReprep) ot.qty += 1;
+
+                const bAvail = getVirtBarn(ot.id, ot.sampleItem);
+                const takeB = Math.min(bAvail, ot.qty);
+                virtBarn.set(ot.id, bAvail - takeB);
+                let rem = ot.qty - takeB;
+                if (rem > 0) allProducibleSatisfiedInBarn = false;
+                else continue;
+
+                const pAvail = getVirtInProd(ot.id);
+                const takeP = Math.min(pAvail, rem);
+                virtInProd.set(ot.id, pAvail - takeP);
+                rem -= takeP;
+
+                if (rem > 0) {
+                    netShortageList.push({ id: ot.id, qty: rem, name: ot.name });
+                }
+            }
             if (orderedTotals.length === 0) {
                 if (fullMode) {
                     if (skippedUnowned.length > 0) {
@@ -48963,9 +49208,9 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 Number(liveMaps.inProdMap.get(t.id)?.ready || 0) > 0 ||
                 Number(liveMaps.queuedMap.get(t.id)?.missingMatId || 0) > 0
             );
-            if (netShortageList.length > 0 || hasBlockedOrReady) {
+            if (netShortageList.length > 0 || hasBlockedOrReady || isInstant) {
                 try {
-                    prepRes = smartPrep.prepareOrder(orderedTotals);
+                    prepRes = smartPrep.prepareOrder(orderedTotals, { instant: isInstant });
                 } catch (e) {
                     console.warn('[QuestBreakdown] AutoPrep prepareOrder error:', e);
                 }
@@ -49030,6 +49275,10 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             if (this._drawerOpen) this._renderDrawer();
         } finally {
             this._inAutoPrep = false;
+            if (this._pendingInstantAutoPrep) {
+                this._pendingInstantAutoPrep = false;
+                queueMicrotask(() => this._runAutoPrepPass({ instant: true }));
+            }
         }
     }
 
@@ -49108,7 +49357,14 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
     _resolveActiveSourceLabel(itemId, itemData, snap, qInfo) {
         if (qInfo && !qInfo.missingMatId && !qInfo.error && qInfo.machineName) {
-            return String(qInfo.machineName);
+            const mn = String(qInfo.machineName);
+            return /^(🌾|🏭|🏠|🐾|🌳|🎣|⚙️|🧪)/.test(mn) ? mn : `🏭 ${mn}`;
+        }
+        if (snap?.sourceName) {
+            const sn = String(snap.sourceName);
+            if (/^(🌾|🏭|🏠|🐾|🌳|🎣|⚙️|🧪)/.test(sn)) return sn;
+            if (sn.includes('حقل')) return `🌾 ${sn}`;
+            return `🏭 ${sn}`;
         }
         const ra = snap?.readyActions?.[0];
         if (ra) {
@@ -49126,12 +49382,63 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         return this._getItemSourceName(itemId, cfg, null);
     }
 
+    _computePrepProgressMeta(snapObj, barnQty, effectiveTarget, isQueued) {
+        if (snapObj && Number(snapObj.ready || 0) > 0 && Number(snapObj.working || 0) === 0) {
+            return { pct: 100, text: '100% • ✅ جاهز للجمع الآن' };
+        }
+        if (snapObj && Number(snapObj.working || 0) > 0) {
+            const rem = Math.max(0, Math.ceil(Number(snapObj.remSec || 0)));
+            const tot = Math.max(rem, Number(snapObj.totalSec || 0));
+            if (rem > 0 && tot > 0) {
+                const pct = Math.min(99, Math.max(4, Math.round(((tot - rem) / tot) * 100)));
+                return { pct, text: `${pct}% • ⏱️ متبقي: ${this._formatDuration(rem)}` };
+            }
+            if (rem > 0) {
+                const pct = effectiveTarget > 0 ? Math.min(95, Math.max(10, Math.round((barnQty / effectiveTarget) * 100))) : 25;
+                return { pct, text: `${pct}% • ⏱️ متبقي: ${this._formatDuration(rem)}` };
+            }
+            const pct = effectiveTarget > 0 ? Math.min(95, Math.max(15, Math.round(((barnQty + Number(snapObj.ready || 0)) / effectiveTarget) * 100))) : 25;
+            return { pct, text: `${pct}% • ⚙️ قيد التشغيل` };
+        }
+        const pct = effectiveTarget > 0 ? Math.min(95, Math.max(8, Math.round((barnQty / effectiveTarget) * 100))) : 8;
+        return { pct, text: isQueued ? `${pct}% • ⏳ في طابور الجدولة` : `${pct}%` };
+    }
+
+    _findActiveSubForItem(itemId, needMore, liveMaps, diagCache) {
+        const smartPrep = this._uw().SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+        if (!smartPrep || typeof smartPrep.buildPlan !== 'function') return null;
+        try {
+            let plan = null;
+            if (diagCache) {
+                if (!diagCache._planCache) diagCache._planCache = new Map();
+                const pKey = `${itemId}:${needMore}`;
+                if (diagCache._planCache.has(pKey)) {
+                    plan = diagCache._planCache.get(pKey);
+                } else {
+                    plan = smartPrep.buildPlan([{ id: itemId, qty: needMore }]);
+                    diagCache._planCache.set(pKey, plan);
+                }
+            } else {
+                plan = smartPrep.buildPlan([{ id: itemId, qty: needMore }]);
+            }
+            return this._inspectIngredientProduction(itemId, liveMaps, plan);
+        } catch (e) {
+            return null;
+        }
+    }
+
     _collectActiveInProgressList(activeStages, liveMaps, diagCache) {
         if (!Array.isArray(activeStages) || activeStages.length === 0) return [];
 
         const aggById = new Map();
         for (let si = 0; si < activeStages.length; si++) {
             const st = activeStages[si];
+            const cLbl = String(st?.chainLabel || '').trim();
+            const sLbl = String(st?.label || '').trim();
+            const fullStageLabel = (cLbl && sLbl && !sLbl.includes(cLbl))
+                ? `${cLbl} - ${sLbl}`
+                : (sLbl || cLbl || (st?.status === 'current' ? 'المرحلة الحالية' : 'مرحلة قادمة'));
+
             const items = st?.items || [];
             for (let ii = 0; ii < items.length; ii++) {
                 const it = items[ii];
@@ -49142,11 +49449,22 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     ? Math.max(0, reqQty - Number(it.done || 0))
                     : reqQty;
                 if (stageNeed <= 0) continue;
+                const isReprepItem = this._isItemReprepTarget(it.itemId, st.status);
                 const prev = aggById.get(it.itemId);
                 if (prev) {
                     prev.totalNeed += stageNeed;
+                    if (isReprepItem) prev.isReprep = true;
+                    if (fullStageLabel && !prev.stageLabels.includes(fullStageLabel)) {
+                        prev.stageLabels.push(fullStageLabel);
+                    }
                 } else {
-                    aggById.set(it.itemId, { item: it, stageStatus: st.status, totalNeed: stageNeed });
+                    aggById.set(it.itemId, {
+                        item: it,
+                        stageStatus: st.status,
+                        totalNeed: stageNeed,
+                        isReprep: isReprepItem,
+                        stageLabels: fullStageLabel ? [fullStageLabel] : []
+                    });
                 }
             }
         }
@@ -49155,7 +49473,21 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
         for (const rec of aggById.values()) {
             const it = rec.item;
             const barnQty = this._getItemStock(it.itemId, it, it.itemData);
-            if (barnQty >= rec.totalNeed) continue;
+            const isReprep = Boolean(rec.isReprep);
+            const effectiveTarget = isReprep ? (rec.totalNeed + 1) : rec.totalNeed;
+            if (barnQty >= effectiveTarget) continue;
+
+            const isPurePreReprep = isReprep && barnQty >= rec.totalNeed;
+            const prepTypeKind = isReprep ? 'reprep' : 'basic';
+            const prepTypeText = isPurePreReprep
+                ? '🔄 إعادة تحضير مسبق +1'
+                : (isReprep ? '🔄 تحضير أساسي + مسبق (+1)' : '⚡ تحضير أساسي للطلب');
+
+            const stageLabel = rec.stageLabels.length > 1
+                ? `${rec.stageLabels[0]} (+${rec.stageLabels.length - 1})`
+                : (rec.stageLabels[0] || 'المرحلة الحالية');
+            const stageTitle = rec.stageLabels.join(' • ') || stageLabel;
+            const remToComplete = Math.max(0, effectiveTarget - barnQty);
 
             const snap = liveMaps?.inProdMap?.get(it.itemId);
             const working = Number(snap?.working || 0);
@@ -49163,37 +49495,93 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             const inProdTotal = working + ready;
             const qInfo = liveMaps?.queuedMap?.get(it.itemId);
             const isQueuedOk = Boolean(qInfo && !qInfo.missingMatId && !qInfo.error && (qInfo.infinite || Number(qInfo.qty || 0) > 0));
-            const queuedQty = isQueuedOk ? (qInfo.infinite ? rec.totalNeed : Number(qInfo.qty || 0)) : 0;
+            const queuedQty = isQueuedOk ? (qInfo.infinite ? effectiveTarget : Number(qInfo.qty || 0)) : 0;
 
             if (inProdTotal > 0 || isQueuedOk) {
                 const activeNum = Math.max(inProdTotal, queuedQty);
                 const qtyLabel = (qInfo?.infinite && inProdTotal <= 0) ? 'مستمر' : String(activeNum);
-                const srcLabel = this._resolveActiveSourceLabel(it.itemId, it.itemData, snap, qInfo);
-                const prepLabel = (ready > 0 && working === 0 && queuedQty === 0) ? 'جاهز للجمع:' : 'قيد التحضير:';
-                const prepNum = (ready > 0 && working === 0 && queuedQty === 0) ? String(ready) : qtyLabel;
+                let srcLabel = this._resolveActiveSourceLabel(it.itemId, it.itemData, snap, qInfo);
+                let stateKind = 'final';
+                let stateDetail = '';
+                let progSnap = snap;
+
+                if (ready > 0 && working === 0 && queuedQty === 0) {
+                    stateKind = 'ready';
+                    stateDetail = `✅ جاهز للجمع (${ready}) — في انتظار الجمع للحظيرة`;
+                } else if (working > 0) {
+                    stateKind = 'final';
+                    stateDetail = `⚙️ يتم تصنيع العنصر النهائي الآن (×${working}${ready > 0 ? ` • جاهز: ${ready}` : ''})`;
+                } else {
+                    const activeSub = this._findActiveSubForItem(it.itemId, remToComplete, liveMaps, diagCache);
+                    if (activeSub) {
+                        const subSnap = liveMaps?.inProdMap?.get(activeSub.matId);
+                        const subQ = liveMaps?.queuedMap?.get(activeSub.matId);
+                        const subSrc = this._resolveActiveSourceLabel(activeSub.matId, null, subSnap, subQ);
+                        stateKind = 'sub';
+                        stateDetail = `🧪 تحضير مكون وسيط: ${activeSub.matName} (×${activeSub.countTxt})`;
+                        srcLabel = `${srcLabel} ← ${subSrc}`;
+                        if (subSnap && (Number(subSnap.working || 0) + Number(subSnap.ready || 0)) > 0) {
+                            progSnap = subSnap;
+                        }
+                    } else {
+                        stateKind = 'queued';
+                        stateDetail = `⏳ مجدول في الطابور (${qtyLabel}) — بانتظار بدء الإنتاج`;
+                    }
+                }
+
+                const prog = this._computePrepProgressMeta(progSnap, barnQty, effectiveTarget, isQueuedOk);
                 activeList.push({
                     itemId: it.itemId,
                     name: it.name,
+                    stageLabel: `📌 ${stageLabel}`,
+                    stageTitle,
                     sourceLabel: srcLabel,
-                    prepLabel,
-                    prepNum,
-                    reqNum: String(rec.totalNeed),
-                    barnNum: `${barnQty}/${rec.totalNeed}`
+                    stateKind,
+                    stateDetail,
+                    prepTypeKind,
+                    prepTypeText,
+                    prepNum: (ready > 0 && working === 0 && queuedQty === 0) ? String(ready) : qtyLabel,
+                    barnNum: `${barnQty}/${effectiveTarget}`,
+                    remNum: String(remToComplete),
+                    progressPct: prog.pct,
+                    progressText: prog.text
                 });
             } else {
-                const statusInfo = this._evaluateItemStatus(it, rec.stageStatus, liveMaps, diagCache);
-                if (statusInfo.state === 'preparing' && statusInfo.activeSubMatId) {
-                    const subSnap = liveMaps?.inProdMap?.get(statusInfo.activeSubMatId);
-                    const subQ = liveMaps?.queuedMap?.get(statusInfo.activeSubMatId);
-                    const subSrc = this._resolveActiveSourceLabel(statusInfo.activeSubMatId, null, subSnap, subQ);
+                const statusInfo = !isPurePreReprep
+                    ? this._evaluateItemStatus(it, rec.stageStatus, liveMaps, diagCache)
+                    : null;
+                let subMatId = statusInfo?.state === 'preparing' ? Number(statusInfo.activeSubMatId || 0) : 0;
+                let subName = statusInfo?.activeSubName || '';
+                let subQty = statusInfo?.activeSubQty || '';
+                if (!subMatId) {
+                    const activeSub = this._findActiveSubForItem(it.itemId, remToComplete, liveMaps, diagCache);
+                    if (activeSub) {
+                        subMatId = activeSub.matId;
+                        subName = activeSub.matName;
+                        subQty = activeSub.countTxt;
+                    }
+                }
+                if (subMatId > 0) {
+                    const subSnap = liveMaps?.inProdMap?.get(subMatId);
+                    const subQ = liveMaps?.queuedMap?.get(subMatId);
+                    const finalSrc = this._resolveActiveSourceLabel(it.itemId, it.itemData, null, null);
+                    const subSrc = this._resolveActiveSourceLabel(subMatId, null, subSnap, subQ);
+                    const prog = this._computePrepProgressMeta(subSnap, barnQty, effectiveTarget, Boolean(subQ));
                     activeList.push({
                         itemId: it.itemId,
                         name: it.name,
-                        sourceLabel: statusInfo.activeSubName ? `${subSrc} (${statusInfo.activeSubName})` : subSrc,
-                        prepLabel: 'قيد التحضير:',
-                        prepNum: String(statusInfo.activeSubQty || '1'),
-                        reqNum: String(rec.totalNeed),
-                        barnNum: `${barnQty}/${rec.totalNeed}`
+                        stageLabel: `📌 ${stageLabel}`,
+                        stageTitle,
+                        sourceLabel: finalSrc && subSrc && finalSrc !== subSrc ? `${finalSrc} ← ${subSrc}` : (subSrc || finalSrc),
+                        stateKind: 'sub',
+                        stateDetail: `🧪 تحضير مكون وسيط: ${subName || ('#' + subMatId)} (×${subQty || '1'})`,
+                        prepTypeKind,
+                        prepTypeText,
+                        prepNum: `${subQty || '1'} (مكون)`,
+                        barnNum: `${barnQty}/${effectiveTarget}`,
+                        remNum: String(remToComplete),
+                        progressPct: prog.pct,
+                        progressText: prog.text
                     });
                 }
             }
@@ -49255,23 +49643,53 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             }
         }
 
+        const patchChip = (chip, entry) => {
+            const nextCardCls = `sf-qd-active-chip${entry.prepTypeKind === 'reprep' ? ' is-reprep' : ''}${entry.stateKind === 'ready' ? ' is-ready' : ''}`;
+            if (chip.className !== nextCardCls) chip.className = nextCardCls;
+
+            const typeEl = chip.querySelector('.sf-qd-prep-type-badge');
+            if (typeEl) {
+                const nextTypeCls = `sf-qd-prep-type-badge is-${entry.prepTypeKind}`;
+                if (typeEl.className !== nextTypeCls) typeEl.className = nextTypeCls;
+                if (typeEl.textContent !== entry.prepTypeText) typeEl.textContent = entry.prepTypeText;
+            }
+            const stageEl = chip.querySelector('.sf-qd-prep-stage');
+            if (stageEl) {
+                if (stageEl.textContent !== entry.stageLabel) stageEl.textContent = entry.stageLabel;
+                if (stageEl.title !== entry.stageTitle) stageEl.title = entry.stageTitle;
+            }
+            const srcEl = chip.querySelector('.sf-qd-active-src');
+            if (srcEl) {
+                if (srcEl.textContent !== entry.sourceLabel) srcEl.textContent = entry.sourceLabel;
+                if (srcEl.title !== entry.sourceLabel) srcEl.title = entry.sourceLabel;
+            }
+            const stateEl = chip.querySelector('.sf-qd-prep-state');
+            if (stateEl) {
+                const nextStateCls = `sf-qd-prep-state is-${entry.stateKind}`;
+                if (stateEl.className !== nextStateCls) stateEl.className = nextStateCls;
+                if (stateEl.textContent !== entry.stateDetail) stateEl.textContent = entry.stateDetail;
+            }
+            const barnNumEl = chip.querySelector('.sf-qd-active-barn-num');
+            if (barnNumEl && barnNumEl.textContent !== entry.barnNum) barnNumEl.textContent = entry.barnNum;
+            const prepNumEl = chip.querySelector('.sf-qd-active-prep-num');
+            if (prepNumEl && prepNumEl.textContent !== entry.prepNum) prepNumEl.textContent = entry.prepNum;
+            const remNumEl = chip.querySelector('.sf-qd-active-rem-num');
+            if (remNumEl && remNumEl.textContent !== entry.remNum) remNumEl.textContent = entry.remNum;
+
+            const fillEl = chip.querySelector('.sf-qd-prep-progress-fill');
+            if (fillEl) {
+                const nextFillCls = `sf-qd-prep-progress-fill${entry.stateKind === 'ready' ? ' is-ready' : ''}`;
+                if (fillEl.className !== nextFillCls) fillEl.className = nextFillCls;
+                const nextW = `${Math.min(100, Math.max(0, Number(entry.progressPct) || 0))}%`;
+                if (fillEl.style.width !== nextW) fillEl.style.width = nextW;
+            }
+            const progTxtEl = chip.querySelector('.sf-qd-prep-progress-txt');
+            if (progTxtEl && progTxtEl.textContent !== entry.progressText) progTxtEl.textContent = entry.progressText;
+        };
+
         if (sameOrder) {
             for (let i = 0; i < activeList.length; i++) {
-                const chip = existingChips[i];
-                const entry = activeList[i];
-                const srcEl = chip.querySelector('.sf-qd-active-src');
-                const prepLblEl = chip.querySelector('.sf-qd-active-prep-lbl');
-                const prepNumEl = chip.querySelector('.sf-qd-active-prep-num');
-                const reqNumEl = chip.querySelector('.sf-qd-active-req-num');
-                const barnNumEl = chip.querySelector('.sf-qd-active-barn-num');
-                if (srcEl && srcEl.textContent !== entry.sourceLabel) {
-                    srcEl.textContent = entry.sourceLabel;
-                    srcEl.title = entry.sourceLabel;
-                }
-                if (prepLblEl && prepLblEl.textContent !== entry.prepLabel) prepLblEl.textContent = entry.prepLabel;
-                if (prepNumEl && prepNumEl.textContent !== entry.prepNum) prepNumEl.textContent = entry.prepNum;
-                if (reqNumEl && reqNumEl.textContent !== entry.reqNum) reqNumEl.textContent = entry.reqNum;
-                if (barnNumEl && barnNumEl.textContent !== entry.barnNum) barnNumEl.textContent = entry.barnNum;
+                patchChip(existingChips[i], activeList[i]);
             }
             return;
         }
@@ -49283,19 +49701,35 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
             chip.className = 'sf-qd-active-chip';
             chip.dataset.itemId = String(entry.itemId);
             chip.innerHTML = `
-                <div class="sf-qd-active-main">
-                    <img class="sf-qd-active-icon" loading="lazy" decoding="async" alt="${this._esc(entry.name)}" />
-                    <div class="sf-qd-active-info">
-                        <div class="sf-qd-active-name" title="${this._esc(entry.name)}">${this._esc(entry.name)}</div>
-                        <div class="sf-qd-active-src" title="${this._esc(entry.sourceLabel)}">${this._esc(entry.sourceLabel)}</div>
+                <div class="sf-qd-prep-head">
+                    <div class="sf-qd-active-main">
+                        <img class="sf-qd-active-icon" loading="lazy" decoding="async" alt="${this._esc(entry.name)}" />
+                        <div class="sf-qd-active-info">
+                            <div class="sf-qd-prep-name-row">
+                                <span class="sf-qd-active-name" title="${this._esc(entry.name)}">${this._esc(entry.name)}</span>
+                                <span class="sf-qd-prep-type-badge is-${entry.prepTypeKind}">${this._esc(entry.prepTypeText)}</span>
+                            </div>
+                            <div class="sf-qd-prep-stage" title="${this._esc(entry.stageTitle)}">${this._esc(entry.stageLabel)}</div>
+                        </div>
                     </div>
                 </div>
-                <div class="sf-qd-active-badges">
-                    <span class="sf-qd-barn-badge is-preparing"><span class="sf-qd-active-prep-lbl">${this._esc(entry.prepLabel)}</span> <b class="sf-qd-barn-num sf-qd-active-prep-num">${this._esc(entry.prepNum)}</b></span>
-                    <span class="sf-qd-qty-badge"><span>المطلوب:</span> <b class="sf-qd-qty-num sf-qd-active-req-num">${this._esc(entry.reqNum)}</b></span>
-                    <span class="sf-qd-barn-badge"><span>في الحظيرة:</span> <b class="sf-qd-barn-num sf-qd-active-barn-num">${this._esc(entry.barnNum)}</b></span>
+                <div class="sf-qd-prep-machine-row">
+                    <span class="sf-qd-active-src" title="${this._esc(entry.sourceLabel)}">${this._esc(entry.sourceLabel)}</span>
+                    <span class="sf-qd-prep-state is-${entry.stateKind}">${this._esc(entry.stateDetail)}</span>
+                </div>
+                <div class="sf-qd-prep-nums">
+                    <span class="sf-qd-prep-pill is-barn"><span>المتوفر في الحظيرة:</span> <b class="sf-qd-active-barn-num">${this._esc(entry.barnNum)}</b></span>
+                    <span class="sf-qd-prep-pill is-prod"><span>قيد الإنتاج حالياً:</span> <b class="sf-qd-active-prep-num">${this._esc(entry.prepNum)}</b></span>
+                    <span class="sf-qd-prep-pill is-rem"><span>المتبقي للاكتمال:</span> <b class="sf-qd-active-rem-num">${this._esc(entry.remNum)}</b></span>
+                </div>
+                <div class="sf-qd-prep-progress-wrap">
+                    <div class="sf-qd-prep-progress-track">
+                        <div class="sf-qd-prep-progress-fill" style="width:${Math.min(100, Math.max(0, Number(entry.progressPct) || 0))}%"></div>
+                    </div>
+                    <span class="sf-qd-prep-progress-txt">${this._esc(entry.progressText)}</span>
                 </div>
             `;
+            patchChip(chip, entry);
             this._attachItemIcon(chip.querySelector('.sf-qd-active-icon'), entry.itemId, entry.name);
             frag.appendChild(chip);
         }
@@ -49794,6 +50228,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 SF.modules.register(new SF.QuestRequestsBreakdownModule());
 
 
+
 // --- File: src/features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
@@ -49950,7 +50385,6 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
-
 
 
 
@@ -51503,6 +51937,7 @@ if (window.SF && window.SF.modules) {
 })();
 
 
+
 // --- File: src/features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
@@ -51609,7 +52044,6 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
-
 
 
 
@@ -51814,7 +52248,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
 
 
 
@@ -52140,6 +52573,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
+
 
 
 // --- File: src/features/ZeroGasModule.js ---
@@ -52503,7 +52937,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: src/99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -52734,8 +53167,3 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
-
-
-
-
-
