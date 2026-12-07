@@ -10,7 +10,6 @@ window.SF = SF;
 _sf_target_win.SF = SF;
 
 
-
 // --- File: src/core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -167,9 +166,6 @@ SF.whenReady = function(checkFn, cb) {
 };
 
 
-
-
-
 // --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -201,9 +197,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
-
-
 
 
 // --- File: src/core/ModuleManager.js ---
@@ -245,9 +238,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
-
-
 
 
 // --- File: src/core/StorageManager.js ---
@@ -322,9 +312,6 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
-
-
-
 
 
 // --- File: src/network/NetworkInterceptor.js ---
@@ -649,9 +636,6 @@ SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
 
-
-
-
 // --- File: src/network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -690,9 +674,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
-
-
 
 
 // --- File: src/ui/Styles.js ---
@@ -1316,9 +1297,6 @@ SF.Styles = `
 `;
 
 
-
-
-
 // --- File: src/ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
@@ -1511,7 +1489,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
 
 
 // --- File: src/ui/UIManager.js ---
@@ -2173,10 +2150,6 @@ SF.UIManager = class UIManager {
 };
 
 
-
-
-
-
 // --- File: src/config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2221,7 +2194,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
 
 
 // --- File: src/features/AlbumTrackerModule.js ---
@@ -3524,6 +3496,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 // --- File: src/features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4246,6 +4219,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
+
 
 // --- File: src/features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
@@ -5393,10 +5367,6 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 SF.modules.register(new SF.AutoFarmModule());
 
 
-
-
-
-
 // --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6081,7 +6051,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
 
 
 // --- File: src/features/AutoProAlbumDealsModule.js ---
@@ -8537,8 +8506,6 @@ if (window.SF && window.SF.modules) {
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
 
-
-
 // --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -8963,6 +8930,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
+
 // --- File: src/features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -8984,9 +8952,6 @@ if (window.SF && window.SF.modules) {
         console.error("[SupremeFarm] SkyAdventure Engine Error:", err107);
     }
 })();
-
-
-
 
 
 // --- File: src/features/BattlePassModule.js ---
@@ -9261,7 +9226,6 @@ SF.BattlePassModule = class BattlePassModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.BattlePassModule());
 }
-
 
 
 // --- File: src/features/CropinatorModule.js ---
@@ -9693,7 +9657,6 @@ if (window.SF && window.SF.modules) {
 }
 
 
-
 // --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -9815,9 +9778,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
-
-
 
 
 // --- File: src/features/DhikrNotificationsModule.js ---
@@ -10081,6 +10041,7 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
 
 // --- File: src/features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
@@ -11391,6 +11352,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // --- File: src/features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -16363,6 +16325,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
 // --- File: src/features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
@@ -16753,6 +16716,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
 
 // --- File: src/features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
@@ -18588,6 +18552,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
 // --- File: src/features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -19362,6 +19327,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
 // --- File: src/features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
@@ -19656,7 +19622,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
 
 
 // --- File: src/features/LevelUpToolsModule.js ---
@@ -20836,6 +20801,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
+
 // --- File: src/features/LuckyWheelAutoModule.js ---
 // --- File: features/LuckyWheelAutoModule.js ---
 window.SF = window.SF || {};
@@ -21458,6 +21424,7 @@ SF.LuckyWheelAutoModule = class LuckyWheelAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.LuckyWheelAutoModule());
+
 
 // --- File: src/features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
@@ -22460,7 +22427,6 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 SF.modules.register(new SF.MachineBuilderModule());
 
 
-
 // --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -23190,9 +23156,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     } catch(e) {}
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
-
-
-
 
 
 // --- File: src/features/MiningAssistantModule.js ---
@@ -24719,6 +24682,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+
 // --- File: src/features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
@@ -25253,7 +25217,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 
-
 // --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -25661,7 +25624,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
 
 
 // --- File: src/features/NpcOrdersAutoModule.js ---
@@ -26684,6 +26646,7 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.NpcOrdersAutoModule());
+
 
 // --- File: src/features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
@@ -32731,6 +32694,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
+
 // --- File: src/features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -37507,13 +37471,44 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         return map;
     }
 
-    _getCraftBuildingMO(uw, specialIds) {
+    _getCraftBuildingMO(uw, specialIds, def = null) {
         const ids = Array.isArray(specialIds) ? specialIds : [specialIds];
         const ggd = uw.GameGridData;
         const lm = uw.GF?.loginModel;
+        const curScene = Number(lm?.AppData?.scene_select ?? 0);
+        const isUsable = (mo) => {
+            if (!mo || mo.isDestroyed) return false;
+            if (typeof mo.is_under_construction === 'function' && mo.is_under_construction()) return false;
+            return true;
+        };
+
+        // 1. Prefer native controller model.getBuildList() / GameGridData.getMOListInAllSceneAndShopStreet (covers current map, ShopStreet, and other scenes with real instances)
+        if (def?.modelKey) {
+            try {
+                const ctrl = def.ctrl?.();
+                const list = ctrl?.[def.modelKey]?.getBuildList?.();
+                if (Array.isArray(list) && list.length > 0) {
+                    const localOrStreet = list.find(m => isUsable(m) && (m.sceneId == null || Number(m.sceneId) === curScene));
+                    if (localOrStreet) return localOrStreet;
+                    const anyBuild = list.find(isUsable);
+                    if (anyBuild) return anyBuild;
+                }
+            } catch (e) {}
+        }
+
         for (let i = 0; i < ids.length; i++) {
             const sid = ids[i];
             if (!sid) continue;
+            try {
+                const moList = ggd?.getMOListInAllSceneAndShopStreet?.(sid);
+                if (Array.isArray(moList) && moList.length > 0) {
+                    const localOrStreet = moList.find(m => isUsable(m) && (m.sceneId == null || Number(m.sceneId) === curScene));
+                    if (localOrStreet) return localOrStreet;
+                    const anyMo = moList.find(isUsable);
+                    if (anyMo) return anyMo;
+                }
+            } catch (e) {}
+
             let mo = null;
             try { mo = uw.CraftUtils?.getMapObject?.(sid) || null; } catch (e) {}
             if (!mo && ggd?.getMOInAllSceneAndShopStreet) {
@@ -37522,19 +37517,36 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (!mo && ggd?.getMO) {
                 try { mo = ggd.getMO(sid); } catch (e) {}
             }
-            if (!mo) {
-                try {
-                    const ex = lm?.getExistsAllMapDataAndSceneId?.(sid);
-                    if (ex?.mapData) mo = { id: sid, serverData: ex.mapData, sceneId: ex.sceneId, _virtualMapData: ex.mapData };
-                } catch (e) {}
+            if (isUsable(mo)) return mo;
+        }
+        return null;
+    }
+
+    _getTimedCraftSceneKey(def, mo, lm) {
+        if (!def) return Number(lm?.AppData?.scene_select ?? 0);
+        if (def.key === 'dessert') return 0;
+        if (mo) {
+            const guid = mo.guid ?? mo.serverData?.guid;
+            if (guid !== undefined && guid !== null && guid !== '' && Number(guid) !== 0) {
+                return guid;
             }
-            if (mo) {
-                if (typeof mo.is_under_construction === 'function' && mo.is_under_construction()) continue;
-                try {
-                    if (uw.CollectObjectManager?.containStoreHouseData?.(mo.id || sid)) continue;
-                } catch (e) {}
-                return mo;
+            if (mo.sceneId !== undefined && mo.sceneId !== null && mo.sceneId !== '') {
+                return Number(mo.sceneId);
             }
+        }
+        return Number(lm?.AppData?.scene_select ?? 0);
+    }
+
+    _getTimedCraftItemInfo(def, ctrl, model, lm, recId, sceneKey) {
+        if (!def) return null;
+        if (def.key === 'beauty') {
+            return lm?.getBeautyShopItemInfo?.(recId, sceneKey) || model?.loginModel?.getBeautyShopItemInfo?.(recId, sceneKey) || null;
+        }
+        if (def.key === 'dessert') {
+            return model?.getDessertShopItemInfo?.(recId, sceneKey) || lm?.getDessertShopItemInfo?.(recId, sceneKey) || null;
+        }
+        if (def.key === 'aqua') {
+            return model?.getAquaShopItemInfo?.(recId, sceneKey) || lm?.getAquaShopItemInfo?.(recId, sceneKey) || null;
         }
         return null;
     }
@@ -37543,21 +37555,24 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const SM = uw.SpecialMoId || {};
         const Config = uw.Config || {};
         const gf = uw.GF || {};
+        const cm = uw.App?.ControllerManager;
         const HC = uw.HttpConst || {};
         const LC = uw.LoginConst || {};
+        const CC = uw.ControllerConst || {};
+        const getCtrl = (gfKey, ccKey) => gf[gfKey] || (CC[ccKey] != null ? cm?.getController?.(CC[ccKey]) : null);
         return [
-            { key: 'kitchen', kind: 'instant', tbl: Config.CookBook, specials: [SM.Kitchen, SM.Kitchen1, 200992], ctrl: () => gf.kitchenController, loginConst: LC.COLLECT_COOKING_C2S, httpConst: HC.COLLECT_COOK_SHOP },
-            { key: 'workshop', kind: 'instant', tbl: Config.WorkShop, specials: [SM.WorkShop, 201154], ctrl: () => gf.workShopController, loginConst: LC.COLLECT_WORKING_C2S, httpConst: HC.COLLECT_WORKING, needsMo: true },
-            { key: 'floral', kind: 'instant', tbl: Config.FloralArtShop, specials: [SM.FloralArtShop, 203572], ctrl: () => gf.floralArtShopController, loginConst: LC.COLLECT_FLORALART_C2S, httpConst: HC.COLLECT_FLORAL_ART_SHOP },
-            { key: 'hobby', kind: 'instant', tbl: Config.HobbyShop, specials: [SM.HobbyShop, 205333], ctrl: () => gf.hobbyShopController, loginConst: LC.COLLECT_HOBBY_C2S, httpConst: HC.COLLECT_HOBBY_SHOP },
-            { key: 'santa', kind: 'instant', tbl: Config.SantaWorkShop, specials: [SM.SantaWorkShop, 204554], ctrl: () => gf.santaWorkShopController, loginConst: LC.COLLECT_SANTA_C2S, httpConst: HC.COLLECT_SANTA_WORK_SHOP },
-            { key: 'beauty', kind: 'timed', tbl: Config.NewBeautyShop, specials: [SM.BeautyShop, 201610], ctrl: () => gf.beautyShopController, modelKey: 'beautyShopModel', appArr: 'allnewbeauty_data', addLoginConst: LC.ADD_NEWBEAUTYSHOP_C2S, harvLoginConst: LC.HARVEST_NEWBEAUTYSHOP_C2S, timeKey: 'time', expKey: 'exp' },
-            { key: 'dessert', kind: 'timed', tbl: Config.BeautyShop, specials: [SM.DessertShop, 201467], ctrl: () => gf.dessertShopController, modelKey: 'dessertShopModel', appArr: 'beauty_data', addLoginConst: LC.ADD_DESSERTSHOP_C2S, harvLoginConst: LC.HARVEST_DESSERTSHOP_C2S, timeKey: 'time', expKey: 'exp' },
-            { key: 'aqua', kind: 'timed', tbl: Config.WaterShop, specials: [SM.WaterShop, 204184], ctrl: () => gf.aquaShopController, modelKey: 'aquaShopModel', appArr: 'allWaterShopData', addLoginConst: LC.ADD_AQUASHOP_C2S, harvLoginConst: LC.HARVEST_AQUASHOP_C2S, timeKey: 'time', expKey: 'water_exp' },
-            { key: 'refreshment', kind: 'station_timed', tbl: Config.RefreshmentBar?.craft?.items, specials: [SM.RefreshmentShop, 208369], ctrl: () => gf.refreshmentShopController, timeKey: 'collectIn', expKey: 'exp' },
-            { key: 'candy', kind: 'station_timed', tbl: Config.CandyShop?.craft?.items, specials: [SM.CandyShop, 212002], ctrl: () => gf.candyShopController, timeKey: 'collectIn', expKey: 'exp' },
-            { key: 'sculpture', kind: 'station_timed', tbl: Config.AquaEcoSculptureShop?.items, specials: [SM.AquaSculptureHouse, 209390], ctrl: () => gf.aquaSculptureHouseController, timeKey: 'collectIn', expKey: 'water_exp' },
-            { key: 'doll', kind: 'doll_timed', tbl: Config.DollShop?.data, specials: [SM.DollShop, 205391], ctrl: () => gf.dollShopController, timeKey: 'time', expKey: 'exp' }
+            { key: 'kitchen', kind: 'instant', tbl: Config.CookBook, specials: [SM.Kitchen, SM.Kitchen1, 200992], ctrl: () => getCtrl('kitchenController', 'Kitchen'), loginConst: LC.COLLECT_COOKING_C2S, httpConst: HC.COLLECT_COOK_SHOP },
+            { key: 'workshop', kind: 'instant', tbl: Config.WorkShop, specials: [SM.WorkShop, 201154], ctrl: () => getCtrl('workShopController', 'WorkShop'), loginConst: LC.COLLECT_WORKING_C2S, httpConst: HC.COLLECT_WORKING, needsMo: true },
+            { key: 'floral', kind: 'instant', tbl: Config.FloralArtShop, specials: [SM.FloralArtShop, 203572], ctrl: () => getCtrl('floralArtShopController', 'FloralArtShop'), loginConst: LC.COLLECT_FLORALART_C2S, httpConst: HC.COLLECT_FLORAL_ART_SHOP },
+            { key: 'hobby', kind: 'instant', tbl: Config.HobbyShop, specials: [SM.HobbyShop, 205333], ctrl: () => gf.hobbyController || getCtrl('hobbyShopController', 'HobbyShop'), loginConst: LC.COLLECT_HOBBY_C2S, httpConst: HC.COLLECT_HOBBY_SHOP },
+            { key: 'santa', kind: 'instant', tbl: Config.SantaWorkShop, specials: [SM.SantaWorkShop, 204554], ctrl: () => getCtrl('santaWorkShopController', 'SantaWorkShop'), loginConst: LC.COLLECT_SANTA_C2S, httpConst: HC.COLLECT_SANTA_WORK_SHOP },
+            { key: 'beauty', kind: 'timed', tbl: Config.NewBeautyShop, specials: [SM.BeautyShop, 201610], ctrl: () => getCtrl('beautyShopController', 'BeautyShop'), modelKey: 'beautyShopModel', viewKey: 'beautyShopView', appArr: 'allnewbeauty_data', addLoginConst: LC.ADD_NEWBEAUTYSHOP_C2S, harvLoginConst: LC.HARVEST_NEWBEAUTYSHOP_C2S, timeKey: 'time', expKey: 'exp' },
+            { key: 'dessert', kind: 'timed', tbl: Config.BeautyShop, specials: [SM.DessertShop, 201467], ctrl: () => getCtrl('dessertShopController', 'DessertShop'), modelKey: 'dessertShopModel', viewKey: 'dessertShopView', appArr: 'beauty_data', addLoginConst: LC.ADD_DESSERTSHOP_C2S, harvLoginConst: LC.HARVEST_DESSERTSHOP_C2S, timeKey: 'time', expKey: 'exp' },
+            { key: 'aqua', kind: 'timed', tbl: Config.WaterShop, specials: [SM.WaterShop, 204184], ctrl: () => getCtrl('aquaShopController', 'AquaShop'), modelKey: 'aquaShopModel', viewKey: 'aquaShopView', appArr: 'allWaterShopData', addLoginConst: LC.ADD_AQUASHOP_C2S, harvLoginConst: LC.HARVEST_AQUASHOP_C2S, timeKey: 'time', expKey: 'water_exp' },
+            { key: 'refreshment', kind: 'station_timed', tbl: Config.RefreshmentBar?.craft?.items, specials: [SM.RefreshmentShop, 208369], ctrl: () => getCtrl('refreshmentShopController', 'RefreshmentShop'), timeKey: 'collectIn', expKey: 'exp' },
+            { key: 'candy', kind: 'station_timed', tbl: Config.CandyShop?.craft?.items, specials: [SM.CandyShop, 212002], ctrl: () => getCtrl('candyShopController', 'CandyShop'), timeKey: 'collectIn', expKey: 'exp' },
+            { key: 'sculpture', kind: 'station_timed', tbl: Config.AquaEcoSculptureShop?.items, specials: [SM.AquaSculptureHouse, 209390], ctrl: () => getCtrl('aquaSculptureHouseController', 'AquaSculptureHouse'), timeKey: 'collectIn', expKey: 'water_exp' },
+            { key: 'doll', kind: 'doll_timed', tbl: Config.DollShop?.data, specials: [SM.DollShop, 205391], ctrl: () => getCtrl('dollShopController', 'DollShop'), timeKey: 'time', expKey: 'exp' }
         ];
     }
 
@@ -38034,7 +38049,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             if (tType != null) lm?.addTreasure?.(tType, expVal);
                         }
                         lm?.addStorage?.(Number(cfgRec.product), 1);
-                        ctrl.applyControllerFunc?.(uw.ControllerConst?.Login, def.harvLoginConst, cfgRec.id, row.sceneid, 0, 0);
+                        ctrl.applyControllerFunc?.(uw.ControllerConst?.Login, def.harvLoginConst, cfgRec.id, row.sceneid ?? 0, 0, 0);
+                        try {
+                            if (def.viewKey && ctrl[def.viewKey]?.isShow?.()) {
+                                ctrl[def.viewKey].updateCurrSelectItem?.(cfgRec.id, { startMakeTime: 0 });
+                            }
+                        } catch (e) {}
                         collected++;
                         needNetFlush = true;
                     }
@@ -38124,12 +38144,17 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         // 2. Instant & Timed Craft Shops
         const defs = this._getShopBuildingDefs(uw);
+        const curScene = Number(lm?.AppData?.scene_select ?? 0);
         const userLv = Number(lm?.AppData?.level ?? uw.GF?.userLevel ?? 999);
+        const waterLv = Number(lm?.AppData?.water_level ?? 999);
         for (let d = 0; d < defs.length; d++) {
             const def = defs[d];
             if (!def.tbl) continue;
-            const mo = this._getCraftBuildingMO(uw, def.specials);
+            const mo = this._getCraftBuildingMO(uw, def.specials, def);
             if (!mo) continue;
+            if ((def.key === 'workshop' || def.key === 'doll') && mo.sceneId != null && Number(mo.sceneId) !== curScene && !gf.shopStreetModel?.inShopStreet?.(mo.id, mo.guid)) {
+                continue;
+            }
 
             for (const rk of Object.keys(def.tbl)) {
                 const rec = def.tbl[rk];
@@ -38139,7 +38164,20 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 if (def.kind === 'station_timed') {
                     const ctrl = def.ctrl?.();
                     const model = ctrl?.refreshmentShopModel || ctrl?.getAquaSculptureModel?.() || gf.aquaSculptureHouseModel;
-                    if (model?.checkCraftItemCanMake && !model.checkCraftItemCanMake(rec)) continue;
+                    if (def.key === 'sculpture') {
+                        if (Number(rec.waterLevel || 0) > waterLv) continue;
+                    } else {
+                        const bLv = Number(model?.curLevel ?? model?.CraftData?.level ?? 999);
+                        if (Number(rec.needLevel || 0) > bLv) continue;
+                        const tCfg = model?.config?.craft?.types?.[rec.type];
+                        if (tCfg?.locked && !model?.CraftData?.unlockTypes?.[rec.type]) continue;
+                    }
+                } else if (def.kind === 'doll_timed') {
+                    const ctrl = def.ctrl?.();
+                    const model = ctrl?.dollShopModel;
+                    const dItem = model?.getItemConfig?.(rec.id);
+                    const uData = model?.getUserData?.(rec.id);
+                    if (dItem?.needLock?.() && !uData?.isUnlock?.()) continue;
                 }
                 const mats = this._normalizeMaterialsList(rec.materials || rec.raw_material || rec.need);
                 return {
@@ -38383,6 +38421,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const craftedNow = [];
         const planted = [];
         const fedHouses = [];
+        const blocked = [];
         const execMissing = [...plan.missing];
         const pushExecMissing = (matId, needQty) => {
             const idNum = Number(matId) || 0;
@@ -38439,68 +38478,19 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         }
                         craftedNow.push(lbl);
                         needFlush = true;
-                    } catch (e) {}
+                    } catch (e) {
+                        blocked.push({ id: step.itemId, name: step.prodName, reason: 'فشل تنفيذ التصنيع الفوري' });
+                    }
                 }
             } else if (step.kind === 'timed_craft') {
                 const { def, rec } = step;
                 const ctrl = def.ctrl?.();
                 const model = ctrl?.[def.modelKey];
-                const sceneId = Number(lm?.AppData?.scene_select ?? 0);
-                const info = def.key === 'beauty' ? lm?.getBeautyShopItemInfo?.(rec.id, sceneId)
-                    : (def.key === 'dessert' ? lm?.getDessertShopItemInfo?.(rec.id, sceneId)
-                    : lm?.getAquaShopItemInfo?.(rec.id, sceneId));
-                if (ctrl && model && info && Number(info.maketime) === 0 && model.checkProductCanMake?.(rec)) {
-                    const mats = this._normalizeMaterialsList(rec.materials);
-                    let hasAll = true;
-                    for (let m = 0; m < mats.length; m++) {
-                        const have = this._getStock(mats[m].id);
-                        if (have < mats[m].qty) {
-                            hasAll = false;
-                            pushExecMissing(mats[m].id, mats[m].qty - have);
-                        }
-                    }
-                    if (hasAll && model.checkNumOfMakingAvailabel?.(step.mo, sceneId, false)) {
-                        lm?.reduce_materials?.(mats, 1);
-                        info.maketime = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-                        ctrl.applyControllerFunc?.(uw.ControllerConst?.Login, def.addLoginConst, rec.id, sceneId);
-                        scheduled.push(lbl);
-                        needFlush = true;
-                    }
-                }
-            } else if (step.kind === 'station_timed') {
-                const { def, rec } = step;
-                const ctrl = def.ctrl?.();
-                const model = ctrl?.refreshmentShopModel || ctrl?.getAquaSculptureModel?.() || gf.aquaSculptureHouseModel;
-                if (ctrl && model) {
-                    const mats = this._normalizeMaterialsList(rec.materials);
-                    let startedSlots = 0;
-                    for (let slotIdx = 0; slotIdx < step.qty; slotIdx++) {
-                        const stationId = model.getCraftCanMakeStation?.();
-                        if (!stationId) break;
-                        let hasAll = true;
-                        for (let m = 0; m < mats.length; m++) {
-                            const have = this._getStock(mats[m].id);
-                            if (have < mats[m].qty) {
-                                hasAll = false;
-                                pushExecMissing(mats[m].id, mats[m].qty - have);
-                            }
-                        }
-                        if (!hasAll) break;
-                        lm?.reduceRefreshementMaterials?.(rec);
-                        const w = model.getCraftItemWork?.(rec.id, stationId);
-                        if (w) w.ts = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-                        ctrl.sendMakeCraft?.(rec, stationId, false);
-                        startedSlots++;
-                        needFlush = true;
-                    }
-                    if (startedSlots > 0) scheduled.push(lbl);
-                }
-            } else if (step.kind === 'doll_timed') {
-                const { def, rec, mo } = step;
-                const ctrl = def.ctrl?.();
-                const model = ctrl?.dollShopModel;
-                const uData = model?.getUserData?.(rec.id);
-                if (ctrl && model && uData && Number(uData.endTime || 0) === 0 && mo) {
+                const shopKey = this._getTimedCraftSceneKey(def, step.mo, lm);
+                const info = this._getTimedCraftItemInfo(def, ctrl, model, lm, rec.id, shopKey);
+                if (!ctrl || !model || !info) {
+                    blocked.push({ id: step.itemId, name: step.prodName, reason: 'المتجر غير جاهز' });
+                } else if (Number(info.maketime) === 0) {
                     const mats = this._normalizeMaterialsList(rec.materials);
                     let hasAll = true;
                     for (let m = 0; m < mats.length; m++) {
@@ -38511,12 +38501,95 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         }
                     }
                     if (hasAll) {
-                        lm?.reduce_materials?.(mats, 1);
-                        model.setTime?.(rec.id, Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000)));
-                        const cfgRow = model.id2config?.[rec.id];
-                        ctrl.applyControllerFunc?.(uw.ControllerConst?.Login, uw.LoginConst?.DOLL_SHOP_MAKE_C2S, rec.id, cfgRow?.type, mo);
-                        scheduled.push(lbl);
+                        if (model.checkNumOfMakingAvailabel?.(step.mo, shopKey, false)) {
+                            lm?.reduce_materials?.(mats, 1);
+                            info.maketime = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                            ctrl.applyControllerFunc?.(uw.ControllerConst?.Login, def.addLoginConst, rec.id, shopKey);
+                            try {
+                                if (def.viewKey && ctrl[def.viewKey]?.isShow?.()) {
+                                    ctrl[def.viewKey].updateCurrSelectItem?.(rec.id, { startMakeTime: info.maketime });
+                                }
+                            } catch (e) {}
+                            scheduled.push(lbl);
+                            needFlush = true;
+                        } else {
+                            blocked.push({ id: step.itemId, name: step.prodName, reason: 'المتجر مشغول (الفتحات ممتلئة)' });
+                        }
+                    }
+                }
+            } else if (step.kind === 'station_timed') {
+                const { def, rec } = step;
+                const ctrl = def.ctrl?.();
+                const model = ctrl?.refreshmentShopModel || ctrl?.getAquaSculptureModel?.() || gf.aquaSculptureHouseModel;
+                if (!ctrl || !model) {
+                    blocked.push({ id: step.itemId, name: step.prodName, reason: 'المتجر غير جاهز' });
+                } else {
+                    const mats = this._normalizeMaterialsList(rec.materials);
+                    let startedSlots = 0;
+                    let slotsFull = false;
+                    for (let slotIdx = 0; slotIdx < step.qty; slotIdx++) {
+                        const stationId = model.getCraftCanMakeStation?.();
+                        if (!stationId) {
+                            slotsFull = true;
+                            break;
+                        }
+                        let hasAll = true;
+                        for (let m = 0; m < mats.length; m++) {
+                            const have = this._getStock(mats[m].id);
+                            if (have < mats[m].qty) {
+                                hasAll = false;
+                                pushExecMissing(mats[m].id, mats[m].qty - have);
+                            }
+                        }
+                        if (!hasAll) break;
+                        lm?.reduceRefreshementMaterials?.(rec);
+                        if (def.key === 'sculpture' && typeof model.make === 'function') {
+                            model.make(stationId, rec.id);
+                            ctrl.sendMakeCraft?.(rec, stationId);
+                        } else {
+                            const w = model.getCraftItemWork?.(rec.id, stationId);
+                            if (w) w.ts = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                            ctrl.sendMakeCraft?.(rec, stationId, false);
+                        }
+                        startedSlots++;
                         needFlush = true;
+                    }
+                    if (startedSlots > 0) scheduled.push(lbl);
+                    else if (slotsFull) blocked.push({ id: step.itemId, name: step.prodName, reason: 'المتجر مشغول (كل المحطات مشغولة)' });
+                }
+            } else if (step.kind === 'doll_timed') {
+                const { def, rec, mo } = step;
+                const ctrl = def.ctrl?.();
+                const model = ctrl?.dollShopModel;
+                const uData = model?.getUserData?.(rec.id);
+                if (!ctrl || !model || !uData || !mo) {
+                    blocked.push({ id: step.itemId, name: step.prodName, reason: 'متجر الدمى غير جاهز' });
+                } else if (Number(uData.endTime || 0) === 0) {
+                    const maxSlots = Number(model.getNowCanAutoNum?.() || 0);
+                    const activeSlots = Number(model.getListByStat?.(0)?.length || 0);
+                    const dItem = model.getItemConfig?.(rec.id);
+                    if (dItem?.needLock?.() && !uData.isUnlock?.()) {
+                        blocked.push({ id: step.itemId, name: step.prodName, reason: 'الوصفة مقفلة في متجر الدمى' });
+                    } else if (maxSlots > 0 && activeSlots >= maxSlots) {
+                        blocked.push({ id: step.itemId, name: step.prodName, reason: 'متجر الدمى مشغول (الفتحات ممتلئة)' });
+                    } else {
+                        const mats = this._normalizeMaterialsList(rec.materials);
+                        let hasAll = true;
+                        for (let m = 0; m < mats.length; m++) {
+                            const have = this._getStock(mats[m].id);
+                            if (have < mats[m].qty) {
+                                hasAll = false;
+                                pushExecMissing(mats[m].id, mats[m].qty - have);
+                            }
+                        }
+                        if (hasAll) {
+                            lm?.reduce_materials?.(mats, 1);
+                            model.setTime?.(rec.id, Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000)));
+                            const cfgRow = model.id2config?.[rec.id];
+                            ctrl.applyControllerFunc?.(uw.ControllerConst?.Login, uw.LoginConst?.DOLL_SHOP_MAKE_C2S, rec.id, cfgRow?.type, mo);
+                            scheduled.push(lbl);
+                            needFlush = true;
+                        }
                     }
                 }
             } else if (step.kind === 'plant_crop') {
@@ -38601,7 +38674,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
 
         return {
-            ok: readyToDeliver || execMissing.length === 0,
+            ok: readyToDeliver || (execMissing.length === 0 && blocked.length === 0),
             readyToDeliver,
             pendingInProd,
             scheduled,
@@ -38609,7 +38682,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             planted,
             fedHouses,
             collected,
-            missing: execMissing
+            missing: execMissing,
+            blocked
         };
         } finally {
             this._inProdSnapCache = null;
@@ -38787,6 +38861,7 @@ SF.smartOrderPrep = _sfProdMod._createSmartOrderPrepApi();
 if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
+
 
 // --- File: src/features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
@@ -41889,6 +41964,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
+
 
 // --- File: src/features/QuestRequestsBreakdownModule.js ---
 // --- File: features/QuestRequestsBreakdownModule.js ---
@@ -47021,6 +47097,48 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                     }
 
                     // Owned somewhere, check why it wasn't schedulable right now
+                    if (uw.CraftUtils?.canBeCraft?.(cfg) && prodMod && typeof prodMod._getShopBuildingDefs === 'function') {
+                        const defs = prodMod._getShopBuildingDefs(uw);
+                        const userLv = Number(lm?.AppData?.level ?? gf?.userLevel ?? 999);
+                        const waterLv = Number(lm?.AppData?.water_level ?? 999);
+                        for (let d = 0; d < defs.length; d++) {
+                            const def = defs[d];
+                            if (!def?.tbl) continue;
+                            for (const rk of Object.keys(def.tbl)) {
+                                const rec = def.tbl[rk];
+                                if (!rec || Number(rec.product) !== idNum) continue;
+                                const needLv = Number(rec.level ?? rec.needLevel ?? 0);
+                                if (needLv > 0 && userLv < needLv) {
+                                    return commit({ owned: false, canAutoPrep: false, missingId: Number(ownedList[0].id || 0), missingName: `المستوى ${needLv}`, reason: `مقفل حتى المستوى ${needLv}` });
+                                }
+                                if (def.kind === 'station_timed') {
+                                    const ctrl = def.ctrl?.();
+                                    const model = ctrl?.refreshmentShopModel || ctrl?.getAquaSculptureModel?.() || gf?.aquaSculptureHouseModel;
+                                    if (def.key === 'sculpture' && Number(rec.waterLevel || 0) > waterLv) {
+                                        return commit({ owned: false, canAutoPrep: false, missingId: Number(ownedList[0].id || 0), missingName: `مستوى المزرعة المائية ${rec.waterLevel}`, reason: `مقفل حتى مستوى المزرعة المائية ${rec.waterLevel}` });
+                                    }
+                                    const bLv = Number(model?.curLevel ?? model?.CraftData?.level ?? 999);
+                                    if (Number(rec.needLevel || 0) > bLv) {
+                                        return commit({ owned: false, canAutoPrep: false, missingId: Number(ownedList[0].id || 0), missingName: `ترقية ${ownedList[0].name}`, reason: `يتطلب مستوى المبنى ${rec.needLevel}` });
+                                    }
+                                    const tCfg = model?.config?.craft?.types?.[rec.type];
+                                    if (tCfg?.locked && !model?.CraftData?.unlockTypes?.[rec.type]) {
+                                        return commit({ owned: false, canAutoPrep: false, missingId: Number(ownedList[0].id || 0), missingName: `فتح قسم ${rec.type || ownedList[0].name}`, reason: `القسم مقفل داخل ${ownedList[0].name}` });
+                                    }
+                                } else if (def.kind === 'doll_timed') {
+                                    const ctrl = def.ctrl?.();
+                                    const model = ctrl?.dollShopModel;
+                                    const dItem = model?.getItemConfig?.(rec.id);
+                                    const uData = model?.getUserData?.(rec.id);
+                                    if (dItem?.needLock?.() && !uData?.isUnlock?.()) {
+                                        return commit({ owned: false, canAutoPrep: false, missingId: Number(ownedList[0].id || 0), missingName: `فتح دمية ${this._getItemName(idNum)}`, reason: `الوصفة مقفلة في ${ownedList[0].name}` });
+                                    }
+                                }
+                                break;
+                            }
+                        }
+                    }
+
                     const onCurrent = ownedList.find(p => p.onCurrentFarm || p.bestPlacement?.tier === 'current_map' || p.bestPlacement?.tier === 'current_house');
                     if (onCurrent) {
                         if (onCurrent.cat?.key === 'tree') {
@@ -47066,9 +47184,12 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
                     const topOwned = ownedList[0];
                     const tier = topOwned.bestPlacement?.tier || '';
+                    const where = topOwned.bestPlacement?.where || '';
                     let reason = `${topOwned.name} يحتاج وضع/تفعيل يدوي`;
-                    if (tier === 'current_construction' || tier === 'other_construction') {
+                    if (tier === 'current_construction' || tier === 'other_construction' || topOwned.bestPlacement?.underConstruction) {
                         reason = `${topOwned.name} قيد البناء (يحتاج إكمال البناء)`;
+                    } else if (where === 'shopStreet') {
+                        reason = `${topOwned.name} في شارع المتاجر (غير متاح للتحضير من هذه المزرعة)`;
                     } else if (tier === 'warehouse' || tier === 'giftbox') {
                         reason = `${topOwned.name} في المستودع/صندوق الهدايا (يحتاج وضع على المزرعة)`;
                     } else if (tier === 'other_map' || tier === 'other_house') {
@@ -47429,12 +47550,32 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                         };
                     }
 
+                    const prodMod = this._getProdScheduler();
                     for (let si = 0; si < plan.steps.length; si++) {
                         const st = plan.steps[si];
                         if (st.kind === 'timed_craft' && st.def) {
                             const ctrl = st.def.ctrl?.();
                             const model = ctrl?.[st.def.modelKey];
-                            if (model && typeof model.checkNumOfMakingAvailabel === 'function' && !model.checkNumOfMakingAvailabel(st.mo, sceneId, false)) {
+                            const shopKey = prodMod?._getTimedCraftSceneKey?.(st.def, st.mo, lm) ?? sceneId;
+                            if (!ctrl || !model) {
+                                const shopName = st.mo?.configData?.name || this._getItemSourceName(st.itemId, null, null);
+                                return {
+                                    state: 'missing',
+                                    badgeText: formatMissingBadge(`${shopName} (غير جاهز)`),
+                                    barnLabel: 'في الحظيرة:',
+                                    barnText,
+                                    hintText: `${shopName} غير مهيأ`,
+                                    tooltip: `⚠️ متوقف: ${shopName} غير جاهز للتشغيل`,
+                                    missingId: Number(st.mo?.id || st.itemId),
+                                    missingName: shopName,
+                                    alertText: `⚠️ متوقف: ناقص تهيئة ${shopName}`,
+                                    alertTargetId: Number(st.itemId),
+                                    alertTargetName: shopName,
+                                    alertActionKind: 'open_craft',
+                                    alertBtnTitle: `فتح ${shopName}`
+                                };
+                            }
+                            if (typeof model.checkNumOfMakingAvailabel === 'function' && !model.checkNumOfMakingAvailabel(st.mo, shopKey, false)) {
                                 const shopName = st.mo?.configData?.name || this._getItemSourceName(st.itemId, null, null);
                                 return {
                                     state: 'idle',
@@ -47451,6 +47592,98 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                                     alertActionKind: 'open_craft',
                                     alertBtnTitle: `فتح ${shopName}`,
                                     alertIsWait: true
+                                };
+                            }
+                        } else if (st.kind === 'station_timed' && st.def) {
+                            const ctrl = st.def.ctrl?.();
+                            const model = ctrl?.refreshmentShopModel || ctrl?.getAquaSculptureModel?.() || uw.GF?.aquaSculptureHouseModel;
+                            if (model && typeof model.getCraftCanMakeStation === 'function' && !model.getCraftCanMakeStation()) {
+                                const shopName = st.mo?.configData?.name || this._getItemSourceName(st.itemId, null, null);
+                                return {
+                                    state: 'idle',
+                                    badgeText: '⏳ المتجر مشغول',
+                                    barnLabel: 'في الحظيرة:',
+                                    barnText,
+                                    hintText: `ينقص ${needMore} (${shopName} مشغول)`,
+                                    tooltip: `${shopName} مشغول بمنتجات أخرى — سيبدأ تلقائياً عند فراغ محطة`,
+                                    missingId: Number(st.mo?.id || st.itemId),
+                                    missingName: shopName,
+                                    alertText: `⏳ محطات ${shopName} مشغولة حالياً`,
+                                    alertTargetId: Number(st.itemId),
+                                    alertTargetName: shopName,
+                                    alertActionKind: 'open_craft',
+                                    alertBtnTitle: `فتح ${shopName}`,
+                                    alertIsWait: true
+                                };
+                            }
+                        } else if (st.kind === 'doll_timed' && st.def) {
+                            const ctrl = st.def.ctrl?.();
+                            const model = ctrl?.dollShopModel;
+                            const maxSlots = Number(model?.getNowCanAutoNum?.() || 0);
+                            const activeSlots = Number(model?.getListByStat?.(0)?.length || 0);
+                            if (maxSlots > 0 && activeSlots >= maxSlots) {
+                                const shopName = st.mo?.configData?.name || this._getItemSourceName(st.itemId, null, null);
+                                return {
+                                    state: 'idle',
+                                    badgeText: '⏳ المتجر مشغول',
+                                    barnLabel: 'في الحظيرة:',
+                                    barnText,
+                                    hintText: `ينقص ${needMore} (${shopName} مشغول)`,
+                                    tooltip: `${shopName} مشغول بدمى أخرى — سيبدأ تلقائياً عند فراغ فتحة`,
+                                    missingId: Number(st.mo?.id || st.itemId),
+                                    missingName: shopName,
+                                    alertText: `⏳ فتحات ${shopName} مشغولة حالياً`,
+                                    alertTargetId: Number(st.itemId),
+                                    alertTargetName: shopName,
+                                    alertActionKind: 'open_craft',
+                                    alertBtnTitle: `فتح ${shopName}`,
+                                    alertIsWait: true
+                                };
+                            }
+                        } else if (st.kind === 'plant_crop') {
+                            const emptySoils = prodMod?._findEmptySoils?.(st.isWater) || [];
+                            if (emptySoils.length === 0) {
+                                const soilName = st.isWater ? 'تربة مائية فارغة' : 'تربة زراعية فارغة';
+                                const subName = st.prodName || this._getItemName(st.itemId);
+                                const alertText = `⚠️ متوقف: ناقص ${soilName} لزراعة ${subName}`;
+                                return {
+                                    state: 'missing',
+                                    badgeText: formatMissingBadge(soilName),
+                                    barnLabel: 'في الحظيرة:',
+                                    barnText,
+                                    hintText: `ينقص: ${soilName}`,
+                                    tooltip: alertText,
+                                    missingId: Number(st.seedCfg?.id || st.itemId),
+                                    missingName: soilName,
+                                    alertText,
+                                    alertTargetId: Number(st.itemId),
+                                    alertTargetName: subName,
+                                    alertActionKind: 'locate_source',
+                                    alertBtnTitle: `بحث والوصول إلى: ${subName}`
+                                };
+                            }
+                        } else if (st.kind === 'house_feed') {
+                            const perUnit = st.hcfg?.type === 'machines'
+                                ? Number(st.itemCfg?.collect_in || 0)
+                                : Math.ceil(Number(st.itemCfg?.collect_in || 0) / Math.max(1, Number(st.entry?.animals || 1)));
+                            const needTp1 = Math.ceil(perUnit / 60);
+                            const availTp = Number(uw.AppData?.time_points || 0);
+                            if (needTp1 > 0 && availTp < needTp1) {
+                                const tpName = 'نقاط الوقت (TP)';
+                                return {
+                                    state: 'missing',
+                                    badgeText: formatMissingBadge(tpName),
+                                    barnLabel: 'في الحظيرة:',
+                                    barnText,
+                                    hintText: `ينقص: ${tpName}`,
+                                    tooltip: `⚠️ متوقف: ناقص ${tpName} لتشغيل ${st.prodName}`,
+                                    missingId: Number(st.itemId),
+                                    missingName: tpName,
+                                    alertText: `⚠️ متوقف: ناقص ${tpName}`,
+                                    alertTargetId: Number(st.itemId),
+                                    alertTargetName: st.prodName,
+                                    alertActionKind: 'locate_source',
+                                    alertBtnTitle: `فتح: ${st.prodName}`
                                 };
                             }
                         }
@@ -47791,6 +48024,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 ? [].concat(prepRes.craftedNow || [], prepRes.scheduled || [], prepRes.planted || [], prepRes.fedHouses || [])
                 : [];
             const missingMats = prepRes?.missing || [];
+            const blockedItems = prepRes?.blocked || [];
             const skipMsg = skippedUnowned.length > 0 ? ` | تخطي ${skippedUnowned.length} غير مملوك` : '';
 
             if (workList.length > 0) {
@@ -47799,7 +48033,11 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
                 try { uw.TipView?.showMsg?.(`⚡ تحضير تلقائي: ${workList.slice(0, 2).join('، ')}`, uw.TipColorType?.Green); } catch (e) {}
             } else if (missingMats.length > 0 && netShortageList.length > 0) {
                 const missPreview = missingMats.slice(0, 2).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ');
-                this._autoPrepStatusText = `⏳ التحضير التلقائي نشط — ينقص مكونات: ${missPreview}${skipMsg}`;
+                this._autoPrepStatusText = `⚠️ متوقف: ناقص مكونات: ${missPreview}${skipMsg}`;
+                this._autoPrepStatusTone = 'warn';
+            } else if (blockedItems.length > 0) {
+                const blkPreview = blockedItems.slice(0, 2).map(b => `${b.name} (${b.reason})`).join('، ');
+                this._autoPrepStatusText = `⚠️ متوقف: ${blkPreview}${skipMsg}`;
                 this._autoPrepStatusTone = 'warn';
             } else {
                 this._autoPrepStatusText = `⏳ التحضير التلقائي نشط — العناصر قيد الإنتاج/الانتظار${skipMsg}`;
@@ -48295,23 +48533,40 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
                 const res = smartPrep.prepareOrder([{ id: it.itemId, qty: Math.max(1, Number(it.required) || 1) }]);
                 const afterMaps = this._getLiveProdAndQueueMaps();
-                const afterStatus = this._evaluateItemStatus(it, stageStatus, afterMaps, new Map());
-                this._patchCardStatusDom(card, it, afterStatus);
+                let afterStatus = this._evaluateItemStatus(it, stageStatus, afterMaps, new Map());
 
                 if (res.readyToDeliver || afterStatus.state === 'ready') {
+                    this._patchCardStatusDom(card, it, afterStatus);
                     uw.TipView?.showMsg?.(`✅ ${it.name} متوفر في الحظيرة`, uw.TipColorType?.Green);
                     return;
                 }
                 const work = [].concat(res.craftedNow || [], res.scheduled || [], res.planted || [], res.fedHouses || []);
                 if (afterStatus.state === 'preparing' && work.length > 0 && (res.missing?.length || 0) === 0) {
+                    this._patchCardStatusDom(card, it, afterStatus);
                     uw.TipView?.showMsg?.(`⏳ تم تحضير: ${work.slice(0, 2).join('، ')}`, uw.TipColorType?.Green);
                 } else if (afterStatus.state === 'preparing') {
+                    this._patchCardStatusDom(card, it, afterStatus);
                     const miss = (res.missing || []).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ');
                     const msg = miss ? `⏳ جُدول (ينقص مكونات: ${miss})` : `⏳ ${it.name} قيد الإنتاج حالياً`;
                     uw.TipView?.showMsg?.(msg, uw.TipColorType?.Green);
                 } else {
-                    const miss = (res.missing || []).map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ');
-                    uw.TipView?.showMsg?.(`⚠️ تعذر البدء — ينقص: ${miss || afterStatus.missingName || it.name}`, uw.TipColorType?.Red);
+                    const blk = (res.blocked || [])[0];
+                    const missArr = res.missing || [];
+                    const miss = missArr.map(m => `${m.name || ('#' + m.id)} ×${m.qty}`).join('، ');
+                    const reasonLabel = blk?.reason || miss || afterStatus.missingName || 'تعذر بدء التصنيع';
+                    if (afterStatus.state === 'idle' && work.length === 0) {
+                        afterStatus = {
+                            ...afterStatus,
+                            state: 'missing',
+                            badgeText: `⚠️ متوقف: ناقص ${reasonLabel}`,
+                            hintText: blk?.reason ? blk.reason : `ينقص: ${miss || it.name}`,
+                            tooltip: `⚠️ متوقف: ناقص ${reasonLabel}`,
+                            missingName: reasonLabel,
+                            alertText: `⚠️ متوقف: ناقص ${reasonLabel}`
+                        };
+                    }
+                    this._patchCardStatusDom(card, it, afterStatus);
+                    uw.TipView?.showMsg?.(`⚠️ متوقف: ناقص ${reasonLabel}`, uw.TipColorType?.Red);
                 }
             });
         }
@@ -48330,6 +48585,7 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 };
 
 SF.modules.register(new SF.QuestRequestsBreakdownModule());
+
 
 // --- File: src/features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
@@ -48487,7 +48743,6 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
-
 
 
 // --- File: src/features/SmartMatch3Module.js ---
@@ -50038,6 +50293,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
 // --- File: src/features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
@@ -50144,7 +50400,6 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
-
 
 
 // --- File: src/features/StoreRevealModule.js ---
@@ -50348,7 +50603,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
 
 
 // --- File: src/features/UnionMissionUnlockModule.js ---
@@ -50673,6 +50927,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
+
 
 // --- File: src/features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
@@ -51024,7 +51279,6 @@ if (window.SF && window.SF.modules) {
 }
 
 
-
 // --- File: src/99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -51255,8 +51509,4 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp);
     }
 })();
-
-
-
-
 
