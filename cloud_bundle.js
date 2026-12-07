@@ -22510,9 +22510,12 @@ SF.LuckyWheelCrafterModule = class LuckyWheelCrafterModule extends SF.ModuleBase
     }
 
     _deliverOrder(lw) {
-        if (!lw || lw.isSendMessage || this._awaitingFinishOrder) return false;
-        const len = Array.isArray(lw.activeData?.order) ? lw.activeData.order.length : 8;
+        if (!lw || lw.isSendMessage || this._awaitingFinishOrder || lw.isHasNewOrder) return false;
+        const orders = lw.activeData?.order;
+        if (!Array.isArray(orders) || orders.length === 0) return false;
+        const len = orders.length;
         const expectedId = (Number(lw.activeData?.counter || 0) % len) + 1;
+        if (!orders[expectedId - 1]) return false;
         lw.currOrderId = expectedId;
 
         const sp = this._getSmartPrep();
@@ -22651,8 +22654,6 @@ SF.LuckyWheelCrafterModule = class LuckyWheelCrafterModule extends SF.ModuleBase
                 this._deliverOrder(lw);
                 return;
             }
-
-            try { sp.watchOrder?.(combinedReqs, 'lucky_wheel', { ownerKey: 'lucky_wheel' }); } catch (e) {}
 
             const activeWork = [].concat(
                 prep.craftedNow || [],
@@ -22850,7 +22851,7 @@ SF.LuckyWheelCrafterModule = class LuckyWheelCrafterModule extends SF.ModuleBase
 
         const sp = this._getSmartPrep();
         if (sp && typeof sp.prepareOrder === 'function') {
-            const prep = sp.prepareOrder(currReqs, { ownerKey: 'lucky_wheel_once', watchKey: 'lucky_wheel_once', instant: true });
+            const prep = sp.prepareOrder(currReqs, { ownerKey: 'lucky_wheel', watchKey: '', noWatch: true, instant: true });
             const work = [].concat(prep.craftedNow || [], prep.scheduled || [], prep.planted || [], prep.fedHouses || []);
             if (prep.readyToDeliver || currReqs.every(r => Number(lm?.getStorageQtyById?.(r.id) || 0) >= r.qty)) {
                 this._syncStateFromGame({ phase: 'idle', statusText: `✅ الطلب #${expectedId} جاهز للتسليم`, statusTone: 'ready' });
@@ -23005,6 +23006,28 @@ SF.LuckyWheelCrafterModule = class LuckyWheelCrafterModule extends SF.ModuleBase
 
         const mainOk = hookView('LuckyWheelView', '__sfLwcViewHooked');
         const orderOk = hookView('LuckyWheelOrderView', '__sfLwcOrderHooked');
+
+        // Hook native LuckyWheelModel lifecycle (initData & callServerFinishOrder) for zero-polling state sync
+        const ModelCls = uw.LuckyWheelModel || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LuckyWheelModel'));
+        if (ModelCls?.prototype && !ModelCls.prototype.__sfLwcModelHooked) {
+            ModelCls.prototype.__sfLwcModelHooked = true;
+            if (typeof ModelCls.prototype.initData === 'function') {
+                const origInitData = ModelCls.prototype.initData;
+                ModelCls.prototype.initData = function() {
+                    const res = origInitData.apply(this, arguments);
+                    queueMicrotask(() => self._scheduleRefreshAndAdvance());
+                    return res;
+                };
+            }
+            if (typeof ModelCls.prototype.callServerFinishOrder === 'function') {
+                const origFinish = ModelCls.prototype.callServerFinishOrder;
+                ModelCls.prototype.callServerFinishOrder = function() {
+                    const res = origFinish.apply(this, arguments);
+                    queueMicrotask(() => self._syncStateFromGame());
+                    return res;
+                };
+            }
+        }
 
         // Check if already open at hook time
         try {
@@ -23215,13 +23238,16 @@ SF.LuckyWheelCrafterModule = class LuckyWheelCrafterModule extends SF.ModuleBase
             this._winBound = true;
             window.addEventListener('resize', () => {
                 if (this._resizeRaf) return;
-                const sched = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
-                this._resizeRaf = sched(() => {
-                    this._resizeRaf = 0;
-                    if (this._dom?.pill && this._dom.pill.style.display !== 'none') {
-                        this._positionPill();
-                    }
-                });
+                if (typeof requestAnimationFrame === 'function') {
+                    this._resizeRaf = requestAnimationFrame(() => {
+                        this._resizeRaf = 0;
+                        if (this._dom?.pill && this._dom.pill.style.display !== 'none') {
+                            this._positionPill();
+                        }
+                    });
+                } else if (this._dom?.pill && this._dom.pill.style.display !== 'none') {
+                    this._positionPill();
+                }
             });
             window.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape' && this._state.panelOpen) {
@@ -36671,6 +36697,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         }
                         self._triggerKeyDebounced(key, 80);
                     }
+                    if ((name === 'onProductComplete' || name === 'onProduction') && self._smartWatches?.size > 0) {
+                        queueMicrotask(() => self._flushDueSmartWatches(`native_${name}`));
+                    }
                 }
                 return res;
             };
@@ -36704,6 +36733,34 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             wrapAutoCheck(animalCls.prototype);
             ['onProduction', 'onProductComplete', 'collect', 'feed', 'update'].forEach(m => hookMethod(animalCls.prototype, m));
         }
+        const collectObjCls = uw.CollectObject || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('CollectObject'));
+        if (collectObjCls?.prototype && typeof collectObjCls.prototype.onProduction === 'function' && !collectObjCls.prototype.onProduction.__sfPsCollectProdHooked) {
+            const origOnProd = collectObjCls.prototype.onProduction;
+            const wrappedOnProd = function() {
+                const res = origOnProd.apply(this, arguments);
+                if (!self._internalAction && self._smartWatches?.size > 0 && this && !this.isDestroyed) {
+                    queueMicrotask(() => self._flushDueSmartWatches('native_collect_object'));
+                }
+                return res;
+            };
+            wrappedOnProd.__sfPsCollectProdHooked = true;
+            collectObjCls.prototype.onProduction = wrappedOnProd;
+        }
+        ['CircleOfAnimals', 'CircleOfMachines', 'BirdHouse'].forEach(hClsName => {
+            const hCls = uw[hClsName] || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(hClsName));
+            if (hCls?.prototype && typeof hCls.prototype.showExclamation === 'function' && !hCls.prototype.showExclamation.__sfPsHouseExclHooked) {
+                const origShow = hCls.prototype.showExclamation;
+                const wrappedShow = function() {
+                    const res = origShow.apply(this, arguments);
+                    if (!self._internalAction && self._smartWatches?.size > 0) {
+                        queueMicrotask(() => self._flushDueSmartWatches('native_house'));
+                    }
+                    return res;
+                };
+                wrappedShow.__sfPsHouseExclHooked = true;
+                hCls.prototype.showExclamation = wrappedShow;
+            }
+        });
     }
 
     _getQueueTaskProductId(item, productIndex) {
@@ -41321,6 +41378,30 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         return { inProdMap, readyToCollect, steps, missing, basicLocks };
     }
 
+    _flushDueSmartWatches(reason = 'timer') {
+        const win = this._uw();
+        if (!win.GF?.loginModel?.atMyHom || win.GF?.loginModel?.isChangeSceneing || this._executingSmartPlan) return;
+        if (!(this._smartWatches instanceof Map) || this._smartWatches.size === 0) return;
+        const nowTs = Number(win.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        const isNativeEvent = String(reason || '').startsWith('native_');
+        const dueKeys = [];
+        for (const [wk, w] of Array.from(this._smartWatches.entries())) {
+            if (!w || !Array.isArray(w.reqs) || !w.reqs.length) {
+                this._smartWatches.delete(wk);
+                continue;
+            }
+            const isTimedDue = w.nextTs > 0 && w.nextTs <= nowTs + 1;
+            if (!isTimedDue && !isNativeEvent) continue;
+            if (isTimedDue) w.lastFiredTs = w.nextTs;
+            dueKeys.push(wk);
+            try { this._executeSmartOrderPlan(w.reqs, Object.assign({}, w.opts || {}, { watchKey: wk })); } catch (e) {}
+        }
+        this._armSmartWatchesTimer();
+        if (dueKeys.length > 0) {
+            try { (win.SF?.bus || window.SF?.bus)?.emit?.('smartprep:matured', { ts: Date.now(), watchKeys: dueKeys, reason }); } catch (e) {}
+        }
+    }
+
     _armSmartWatchesTimer() {
         if (this._smartWakeTimer) {
             clearTimeout(this._smartWakeTimer);
@@ -41333,42 +41414,30 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const srvNow = Number(this._uw().ServerTime?.timestamp || Math.floor(Date.now() / 1000));
         let earliestTs = Infinity;
         for (const w of this._smartWatches.values()) {
-            if (w && Number.isFinite(w.nextTs) && w.nextTs > 0 && w.nextTs < earliestTs) {
-                earliestTs = w.nextTs;
-            }
+            if (!w || !Number.isFinite(w.nextTs) || w.nextTs <= 0) continue;
+            // Anti-polling guard: never re-arm a rapid retry loop for the exact same due timestamp
+            if (w.nextTs <= srvNow && w.lastFiredTs === w.nextTs) continue;
+            if (w.nextTs < earliestTs) earliestTs = w.nextTs;
         }
         if (!Number.isFinite(earliestTs)) {
-            this._smartWakeReqs = null;
             return;
         }
-        const delaySec = Math.max(2, Math.ceil(earliestTs - srvNow));
-        const delayMs = Math.min(Math.max(1000, delaySec * 1000), 2147483647);
+        const delaySec = Math.max(1, Math.ceil(earliestTs - srvNow));
+        const delayMs = Math.min(delaySec * 1000, 2147483647);
         this._smartWakeTimer = setTimeout(() => {
             this._smartWakeTimer = null;
-            const win = this._uw();
-            if (!win.GF?.loginModel?.atMyHom || win.GF?.loginModel?.isChangeSceneing || this._executingSmartPlan) return;
-            const nowTs = Number(win.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-            const dueKeys = [];
-            for (const [wk, w] of Array.from(this._smartWatches.entries())) {
-                if (!w || !Array.isArray(w.reqs) || !w.reqs.length) {
-                    this._smartWatches.delete(wk);
-                    continue;
-                }
-                if (w.nextTs <= nowTs + 3) {
-                    dueKeys.push(wk);
-                    try { this._executeSmartOrderPlan(w.reqs, Object.assign({}, w.opts || {}, { watchKey: wk })); } catch (e) {}
-                }
-            }
-            this._armSmartWatchesTimer();
-            if (dueKeys.length > 0) {
-                try { (win.SF?.bus || window.SF?.bus)?.emit?.('smartprep:matured', { ts: Date.now(), watchKeys: dueKeys }); } catch (e) {}
-            }
+            this._flushDueSmartWatches('timer');
         }, delayMs);
     }
 
     _scheduleSmartOrderWakeup(reqs, plan, watchKey = 'default', opts = null) {
-        const wKey = String(watchKey || 'default');
+        const wKey = String(watchKey || '');
         if (!this._smartWatches) this._smartWatches = new Map();
+        if (opts?.noWatch || !wKey) {
+            if (wKey) this._smartWatches.delete(wKey);
+            this._armSmartWatchesTimer();
+            return;
+        }
         if (!Array.isArray(reqs) || reqs.length === 0 || !plan) {
             this._smartWatches.delete(wKey);
             if (wKey === 'default') this._smartWakeReqs = null;
@@ -41380,10 +41449,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const gf = uw.GF || {};
         const srvNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
         let minDelaySec = Infinity;
-        const considerAt = (targetTs, padSec = 2) => {
+        const considerAt = (targetTs, padSec = 1) => {
             if (!Number.isFinite(targetTs) || targetTs <= 0) return;
             if (targetTs + padSec <= srvNow) return;
-            const rem = Math.max(2, Math.ceil(targetTs - srvNow) + padSec);
+            const rem = Math.max(1, Math.ceil(targetTs - srvNow) + padSec);
             if (rem < minDelaySec) minDelaySec = rem;
         };
 
@@ -41508,12 +41577,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         }
 
-        if (!Number.isFinite(minDelaySec)) {
-            this._smartWatches.delete(wKey);
-            if (wKey === 'default') this._smartWakeReqs = null;
-            this._armSmartWatchesTimer();
-            return;
-        }
         const mappedReqs = reqs.map(r => ({
             id: r.id,
             qty: r.qty,
@@ -41522,10 +41585,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             reserveBarnOnly: Boolean(r.reserveBarnOnly)
         }));
         if (wKey === 'default') this._smartWakeReqs = mappedReqs;
+        const prevWatch = this._smartWatches.get(wKey);
+        const nextTs = Number.isFinite(minDelaySec) ? (srvNow + minDelaySec) : 0;
         this._smartWatches.set(wKey, {
             reqs: mappedReqs,
             opts: opts ? Object.assign({}, opts, { watchKey: wKey }) : { watchKey: wKey },
-            nextTs: srvNow + minDelaySec
+            nextTs,
+            lastFiredTs: (prevWatch && prevWatch.nextTs === nextTs) ? prevWatch.lastFiredTs : 0
         });
         this._armSmartWatchesTimer();
     }
@@ -42006,7 +42072,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             this._smartWatches?.delete(watchKey);
             if (watchKey === 'default') this._smartWakeReqs = null;
             this._armSmartWatchesTimer();
-        } else if (pendingInProd) {
+        } else if (pendingInProd && !opts?.noWatch && opts?.watchKey !== '') {
             this._scheduleSmartOrderWakeup(reqs, plan, watchKey, mergedOpts);
         }
 
