@@ -17054,6 +17054,50 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
     // -------------------------------------------------------------------------
     // A. HarvestHouse (CircleOfCollects) — Exact Auto Pro + Safe Protocol
     // -------------------------------------------------------------------------
+    _getHouseOpMap() {
+        const uw = this._uw;
+        if (!uw.__sfHouseOpLocks) uw.__sfHouseOpLocks = new Map();
+        return uw.__sfHouseOpLocks;
+    }
+
+    _houseOpKey(wid, qid) {
+        if (wid === undefined || wid === null || qid === undefined || qid === null) return '';
+        const w = Number(wid);
+        const q = Number(qid);
+        return `${Number.isFinite(w) && w > 0 ? w : wid}_${Number.isFinite(q) && q > 0 ? q : qid}`;
+    }
+
+    _isHouseOpPending(wid, qid) {
+        const map = this._getHouseOpMap();
+        if (!map || map.size === 0) return false;
+        const hKey = this._houseOpKey(wid, qid);
+        if (!hKey) return false;
+        const rec = map.get(hKey);
+        if (!rec) return false;
+        const exp = typeof rec === 'object' ? Number(rec.exp || 0) : Number(rec || 0);
+        if (Date.now() < exp) return true;
+        map.delete(hKey);
+        return false;
+    }
+
+    _markHouseOpPending(wid, qid, ttlMs = 8000, entry = null, snap = null) {
+        const hKey = this._houseOpKey(wid, qid);
+        if (!hKey) return;
+        this._getHouseOpMap().set(hKey, { exp: Date.now() + ttlMs, entry, snap });
+    }
+
+    _captureHouseEntrySnap(it) {
+        if (!it || typeof it !== 'object') return null;
+        return {
+            start_time: it.start_time,
+            raw_materials: it.raw_materials,
+            qty: it.qty,
+            raw_material_id: it.raw_material_id,
+            selected_product: it.selected_product,
+            times_used: it.times_used
+        };
+    }
+
     _hasValidHarvestHouseRef(item) {
         if (!item || item.qid == null || item.wid == null) return false;
         const qidNum = Number(item.qid);
@@ -17141,6 +17185,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
         const safeNow = this._safeNow();
         const nowRaw = this._nowRaw();
+        const runStartTs = Date.now();
         let collectedItems = 0;
         let collectedQty = 0;
         let packetsQueued = 0;
@@ -17148,11 +17193,12 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
         uw.__sfDeferAutoFlush = true;
         try {
             for (const item of list) {
-                if (this._stopFlag) break;
+                if (this._stopFlag || (this._houseErrAbortTs && this._houseErrAbortTs > runStartTs)) break;
                 if (!this._hasValidHarvestHouseRef(item)) continue;
 
                 const qid = Number(item.qid);
                 const wid = Number(item.wid);
+                if (this._isHouseOpPending(wid, qid)) continue;
                 const cfg = this._getItemCfg(item.id || item.itemid);
                 if (!cfg) continue;
 
@@ -17189,13 +17235,16 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         if (totalQty <= 0) continue;
 
                         item.times_used = Number(item.times_used || 0) + totalQty;
+                        const snap2 = this._captureHouseEntrySnap(item);
+                        snap2.times_used = Number(item.times_used || 0) - totalQty;
                         const prodCfg = this._getItemCfg(cfg.product);
                         if (prodCfg?.kind === uw.Config_Store$Kind?.Greenery) {
                             gf.loginModel?.addTreasure?.(uw.TreasureType?.Greenery, totalQty);
                         } else {
                             model?.addToGame?.(cfg.product, totalQty);
                         }
-                        item.start_time = totalQty < cMax ? (start + totalQty * perStep) : nowRaw;
+                        item.start_time = totalQty < cMax ? (start + Math.round(totalQty * perStep)) : nowRaw;
+                        this._markHouseOpPending(wid, qid, 8000, item, snap2);
                         uw.NetUtils?.enqueue?.(cmd, {
                             qid,
                             wid,
@@ -17217,13 +17266,25 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                     }
                     const chunk = breakDecorLimit ? (cMax > 1 ? cMax - 1 : 1) : cMax;
 
+                    const origSnap = this._captureHouseEntrySnap(item);
                     let remaining = totalQty;
                     let sentForItem = 0;
+                    let sentSinceSync = 0;
+                    const syncChunkProgress = () => {
+                        if (sentSinceSync <= 0) return;
+                        model?.addToGame?.(cfg.product, sentSinceSync);
+                        item.start_time = (!breakDecorLimit && sentForItem < cMax) || (breakDecorLimit && cMax > 1)
+                            ? Math.min(nowRaw, start + Math.round(sentForItem * perStep))
+                            : nowRaw;
+                        this._markHouseOpPending(wid, qid, 10000, item, origSnap);
+                        sentSinceSync = 0;
+                    };
                     while (remaining > 0) {
-                        if (this._stopFlag) break;
+                        if (this._stopFlag || (this._houseErrAbortTs && this._houseErrAbortTs > runStartTs)) break;
                         const qty = Math.min(chunk, remaining);
                         remaining -= qty;
                         sentForItem += qty;
+                        sentSinceSync += qty;
                         uw.NetUtils?.enqueue?.(cmd, {
                             qid,
                             wid,
@@ -17234,6 +17295,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         });
                         packetsQueued++;
                         if (packetsQueued % 100 === 0) {
+                            syncChunkProgress();
                             uw.__sfDeferAutoFlush = false;
                             this._flushNet();
                             this._updateStatusText(`⏳ جاري كسر حدود الديكورات (${collectedQty + sentForItem})...`);
@@ -17242,11 +17304,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         }
                     }
 
+                    syncChunkProgress();
                     if (sentForItem > 0) {
-                        model?.addToGame?.(cfg.product, sentForItem);
-                        item.start_time = (!breakDecorLimit && sentForItem < cMax) || (breakDecorLimit && cMax > 1)
-                            ? Math.min(nowRaw, start + Math.floor(sentForItem * perStep))
-                            : nowRaw;
                         collectedItems++;
                         collectedQty += sentForItem;
                         this._totalBrokenQty += sentForItem;
@@ -17254,8 +17313,10 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 } else if (cfg.collect_mode != null && cfg.drop_item_id && cfg.drop_item_num) {
                     // cata 3
                     if (elapsed < cin) continue;
+                    const snap3 = this._captureHouseEntrySnap(item);
                     model?.addToGame?.(cfg.drop_item_id, cfg.drop_item_num);
                     item.start_time = nowRaw;
+                    this._markHouseOpPending(wid, qid, 8000, item, snap3);
                     uw.NetUtils?.enqueue?.(cmd, {
                         qid,
                         wid,
@@ -17270,9 +17331,11 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 } else if (cfg.collect_mode != null && cfg.collect_coin) {
                     // cata 4
                     if (elapsed < cin) continue;
+                    const snap4 = this._captureHouseEntrySnap(item);
                     const coins = Number(cfg.collect_coin);
                     gf.loginModel?.addTreasure?.(uw.TreasureType?.Coins, coins);
                     item.start_time = nowRaw;
+                    this._markHouseOpPending(wid, qid, 8000, item, snap4);
                     uw.NetUtils?.enqueue?.(cmd, {
                         qid,
                         wid,
@@ -17285,6 +17348,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                     packetsQueued++;
                 } else if (cfg.dropDecorationsVersion != null) {
                     if (elapsed < cin) continue;
+                    const snap56 = this._captureHouseEntrySnap(item);
                     if (cfg.reapLimit != null) {
                         // cata 6
                         item.times_used = Number(item.times_used || 0);
@@ -17293,6 +17357,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         item.times_used += 1;
                         const prodStr = model?.addToGameFor6?.(item.MagicDrop) || '';
                         item.start_time = nowRaw;
+                        this._markHouseOpPending(wid, qid, 8000, item, snap56);
                         uw.NetUtils?.enqueue?.(cmd, {
                             qid,
                             wid,
@@ -17305,6 +17370,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         // cata 5
                         const prodStr = model?.addToGameFor5?.(item) || '';
                         item.start_time = nowRaw;
+                        this._markHouseOpPending(wid, qid, 8000, item, snap56);
                         uw.NetUtils?.enqueue?.(cmd, {
                             qid,
                             wid,
@@ -17321,8 +17387,10 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 } else if (cfg.collect_exp != null) {
                     // cata 7
                     if (elapsed < cin) continue;
+                    const snap7 = this._captureHouseEntrySnap(item);
                     gf.loginModel?.addTreasure?.(uw.TreasureType?.Exp, Number(cfg.collect_exp));
                     item.start_time = nowRaw;
+                    this._markHouseOpPending(wid, qid, 8000, item, snap7);
                     uw.NetUtils?.enqueue?.(cmd, {
                         qid,
                         wid,
@@ -17429,6 +17497,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
         let collectedQty = 0;
         let fedCount = 0;
+        const collectedHives = new Set();
 
         uw.__sfDeferAutoFlush = true;
         try {
@@ -17437,16 +17506,20 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 for (const prod of prods) {
                     if (!prod || !prod.itemData || prod.qid == null) continue;
                     const itemData = prod.itemData;
+                    const bWid = itemData.wid ?? house.wid;
+                    const bKey = this._houseOpKey(bWid, itemData.qid);
                     const readyNum = Number(prod.productNum ?? itemData.products ?? 0);
 
-                    if (readyNum > 0) {
+                    if (readyNum > 0 && !this._isHouseOpPending(bWid, itemData.qid)) {
                         const cfg = this._getItemCfg(itemData.id);
                         const prodId = cfg?.product || prod._productID;
                         if (prodId) {
+                            this._markHouseOpPending(bWid, itemData.qid, 8000);
+                            if (bKey) collectedHives.add(bKey);
                             prod.set_productNum(0);
                             uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_BEEHOUSE || 'collect_beehouse.save_data', {
                                 id: house.id,
-                                wid: itemData.wid ?? house.wid,
+                                wid: bWid,
                                 qid: itemData.qid,
                                 hive_id: itemData.id,
                                 qty: readyNum,
@@ -17458,8 +17531,10 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                         }
                     }
 
-                    if (runFeed && !prod.isWorking && Number(itemData.raw_materials || 0) <= 0 && Number(prod.leftTime || 0) <= 0 && Number(prod.productNum || 0) < Number(prod.maxProductNum || 3)) {
+                    if (runFeed && (!bKey || !collectedHives.has(bKey)) && !this._isHouseOpPending(bWid, itemData.qid) &&
+                        !prod.isWorking && Number(itemData.raw_materials || 0) <= 0 && Number(prod.leftTime || 0) <= 0 && Number(prod.productNum || 0) < Number(prod.maxProductNum || 3)) {
                         if (house.getProduct?.(prod.productID) > 0 && typeof prod.startProduce === 'function') {
+                            this._markHouseOpPending(bWid, itemData.qid, 8000);
                             prod.startProduce();
                             fedCount++;
                         }
@@ -17702,15 +17777,22 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
     _safeCollectHouseEntry(type, ctrl, model, house, it) {
         const uw = this._uw;
-        if (!ctrl || !model || !house || !it) return false;
+        if (!ctrl || !model || !house || !it || it.hide) return false;
         const wid = it.wid ?? house.wid;
+        if (wid === undefined || it.qid === undefined || this._isHouseOpPending(wid, it.qid)) return false;
+        const safeNow = this._safeNow();
         model.currSelectMo = house;
         if (type === 'animals') {
             const rawQty = Number(it.raw_materials || 0);
-            if (rawQty <= 0) return false;
+            const cfg = this._getItemCfg(it.id);
+            const perUnit = cfg ? Math.ceil(Number(cfg.collect_in || 0) / Math.max(1, Number(it.animals || 1))) : 0;
+            if (rawQty <= 0 || perUnit <= 0 || Number(it.start_time || 0) <= 0) return false;
+            if ((safeNow - Number(it.start_time)) < Math.ceil(rawQty * perUnit)) return false;
             it.selected_product = Number(it.selected_product || 0);
             const prodRaw = uw.MachineFeedData?.getProductRaw?.(it.id, it.selected_product);
+            const snap = this._captureHouseEntrySnap(it);
             if (!prodRaw || !model.collect_circleofanimals?.(it, prodRaw)) return false;
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_ANIMALS_HOUSE || 'collect_animalhouse.save_data', {
                 id: it.id, wid, qid: it.qid, qty: rawQty, productId: prodRaw.product
             });
@@ -17721,11 +17803,15 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
         }
         if (type === 'birds') {
             const rawQty = Number(it.raw_materials || 0);
-            if (rawQty <= 0) return false;
-            it.selected_product = Number(it.selected_product || 0);
             const cfg = this._getItemCfg(it.id);
+            const perUnit = cfg ? Math.ceil(Number(cfg.collect_in || 0) / Math.max(1, Number(it.animals || 1))) : 0;
+            if (rawQty <= 0 || perUnit <= 0 || Number(it.start_time || 0) <= 0) return false;
+            if ((safeNow - Number(it.start_time)) < Math.ceil(rawQty * perUnit)) return false;
+            it.selected_product = Number(it.selected_product || 0);
             const prodRaw = uw.MachineFeedData?.getProductRaw?.(it.id, it.selected_product);
+            const snap = this._captureHouseEntrySnap(it);
             if (!prodRaw || !model.collect_circleofmachines?.(it)) return false;
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_ANIMALHOUSE || 'collect_animalhouse.save_data', {
                 id: it.id, wid, qid: it.qid, qty: rawQty, productId: prodRaw.product
             });
@@ -17737,11 +17823,16 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
         if (type === 'machines') {
             if (model.czModel?.getMachineChainPM?.(it, false)) return false;
             const qtyBefore = Number(it.qty || 0);
-            if (qtyBefore <= 0) return false;
             const cfg = this._getItemCfg(it.id);
+            const perUnit = Number(cfg?.collect_in || 0);
+            if (qtyBefore <= 0 || perUnit <= 0 || Number(it.start_time || 0) <= 0) return false;
+            if ((safeNow - Number(it.start_time)) < Math.ceil(qtyBefore * perUnit)) return false;
             const rawMatId = it.raw_material_id;
             const prodId = uw.MachineFeedData?.getProduct?.(cfg, rawMatId);
+            if (!prodId || Number(prodId) <= 0) return false;
+            const snap = this._captureHouseEntrySnap(it);
             if (!model.collect_circleofmachines?.(it)) return false;
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_MACHINE_HOUSE || 'collect_machinehouse.save_data', {
                 id: it.id, wid, qid: it.qid, qty: qtyBefore, productID: prodId, isDoubleDrop: false
             });
@@ -17760,11 +17851,16 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
     _safeFeedHouseEntry(type, ctrl, model, house, it, qty, fd, sel = 0) {
         const uw = this._uw;
-        if (!ctrl || !model || !house || !it || !fd || qty <= 0) return false;
-        const wid = house.wid ?? it.wid;
+        if (!ctrl || !model || !house || !it || it.hide || !fd || qty <= 0) return false;
+        const wid = type === 'machines' ? (it.wid ?? house.wid) : (house.wid ?? it.wid);
+        if (wid === undefined || it.qid === undefined || this._isHouseOpPending(wid, it.qid)) return false;
+        const qCount = type === 'machines' ? Number(it.qty || 0) : Number(it.raw_materials || 0);
+        if (qCount > 0) return false;
         model.currSelectMo = house;
         if (type === 'animals') {
+            const snap = this._captureHouseEntrySnap(it);
             if (!model.feed_circleofanimals?.(it, qty, fd, sel)) return false;
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_ANIMALS_HOUSE || 'feed_animalhouse.save_data', {
                 id: it.id, wid, qid: it.qid, qty, product: sel
             });
@@ -17781,8 +17877,14 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
             const matId = fd.getMaterialsFirstId?.();
             const matCfg = matId ? this._getItemCfg(matId) : null;
             if (!matCfg) return false;
+            const snap = this._captureHouseEntrySnap(it);
+            const prevSel = it.selected_product;
             it.selected_product = sel;
-            if (!model.feed_circleofmachines?.(it, qty, matCfg)) return false;
+            if (!model.feed_circleofmachines?.(it, qty, matCfg)) {
+                it.selected_product = prevSel;
+                return false;
+            }
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_ANIMALHOUSE || 'feed_animalhouse.save_data', {
                 id: it.id, wid, qid: it.qid, qty, product: it.selected_product
             });
@@ -17798,9 +17900,11 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
         if (type === 'machines') {
             if (model.czModel?.getMachineChainPM?.(it, false)) return false;
             const matId = fd.getMaterialsFirstId?.();
+            const snap = this._captureHouseEntrySnap(it);
             if (!matId || !model.feed_circleofmachines?.(it, qty, fd)) return false;
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_MACHINE_HOUSE || 'feed_machinehouse.save_data', {
-                id: it.id, wid: it.wid ?? wid, qid: it.qid, qty, raw_material_id: matId
+                id: it.id, wid, qid: it.qid, qty, raw_material_id: matId
             });
             try {
                 if (ctrl.circleOfMachineView?.isShow?.()) {
@@ -18206,14 +18310,56 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
                 const cmd = String(ev?.cmd || '');
                 if (!cmd) return;
                 const data = ev?.data;
-                if (data && typeof data === 'object' && (data.error || data.msg === 'update house item state failed')) {
-                    const errText = String(data.error || data.msg || '');
-                    if (/house item state/i.test(errText)) {
-                        this._lastErrorMsg = errText;
-                        this._updateStatusText(`⚠️ تنبيه السيرفر: ${errText}`);
+                const sent = ev?.params;
+                const queueItems = (cmd.includes('execute_batch') && Array.isArray(sent?.queue)) ? sent.queue : [];
+                const updList = Array.isArray(data?.objects_to_update) ? data.objects_to_update : [];
+                const topErr = String(data?.error || data?.msg || (data?.message && data.message !== 'ok' ? data.message : '') || '');
+                const updErrObj = updList.find((u) => u && (u.error || (u.message && u.message !== 'ok')));
+                const updErr = String(updErrObj?.error || updErrObj?.message || '');
+                const errText = `${topErr} ${updErr}`.trim();
+                const hasHouseStateErr = Boolean(errText && (/house item state|update house|state failed/i.test(errText) || data?.error || updErrObj?.error));
+                if (errText && /house item state/i.test(errText)) {
+                    this._houseErrAbortTs = Date.now();
+                    this._lastErrorMsg = updErr || topErr || errText;
+                    this._updateStatusText(`⚠️ تنبيه السيرفر: ${this._lastErrorMsg}`);
+                }
+                const houseMap = this._getHouseOpMap();
+                if (houseMap.size > 0) {
+                    const isHouseCmd = (m) => m.includes('animalhouse') || m.includes('machinehouse') ||
+                        m.includes('harvest_house') || m.includes('beehouse') || m.includes('TreeHaven');
+                    const settleHouse = (d) => {
+                        if (!d || typeof d !== 'object') return;
+                        const hKey = this._houseOpKey(d.wid, d.qid);
+                        if (!hKey || !houseMap.has(hKey)) return;
+                        if (hasHouseStateErr) {
+                            const prev = houseMap.get(hKey);
+                            if (prev && typeof prev === 'object' && prev.entry && prev.snap) {
+                                try {
+                                    const ent = prev.entry;
+                                    const sn = prev.snap;
+                                    for (const fk of ['start_time', 'raw_materials', 'qty', 'raw_material_id', 'selected_product', 'times_used']) {
+                                        if (!Object.prototype.hasOwnProperty.call(sn, fk)) continue;
+                                        if (sn[fk] === undefined) delete ent[fk];
+                                        else ent[fk] = sn[fk];
+                                    }
+                                } catch (e) {}
+                            }
+                            houseMap.set(hKey, { exp: Date.now() + 15000, entry: null, snap: null });
+                        } else {
+                            houseMap.delete(hKey);
+                        }
+                    };
+                    if (isHouseCmd(cmd)) settleHouse(sent);
+                    for (let qi = 0; qi < queueItems.length; qi++) {
+                        const q = queueItems[qi];
+                        if (isHouseCmd(String(q?.method || ''))) settleHouse(q?.data || q?.params);
                     }
                 }
-                if (watchedCmds.has(cmd) || cmd.includes('house') || cmd.includes('TreeHaven')) {
+                const batchHasHouseCmd = queueItems.some((q) => {
+                    const m = String(q?.method || '');
+                    return watchedCmds.has(m) || m.includes('house') || m.includes('TreeHaven');
+                });
+                if (watchedCmds.has(cmd) || cmd.includes('house') || cmd.includes('TreeHaven') || batchHasHouseCmd) {
                     if (cmd.includes('load_farm') || cmd.includes('change_scene')) {
                         this._loadPrefs();
                         this._applyPersistedAutos();
@@ -34703,15 +34849,37 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             : [];
         const queueMethods = queueItems.map(q => String(q?.method || ''));
 
-        if (this._pendingHouseOps && this._pendingHouseOps.size > 0) {
-            const isHousePkt = (m) => m.includes('animalhouse') || m.includes('machinehouse');
-            const houseErr = Boolean(data?.error || (typeof data?.msg === 'string' && /house item state/i.test(data.msg)));
+        const houseMap = uw.__sfHouseOpLocks || this._pendingHouseOps;
+        if (houseMap && houseMap.size > 0) {
+            const isHousePkt = (m) => m.includes('animalhouse') || m.includes('machinehouse') ||
+                m.includes('harvest_house') || m.includes('beehouse') || m.includes('TreeHaven');
+            const updList = Array.isArray(data?.objects_to_update) ? data.objects_to_update : [];
+            const topErr = String(data?.error || data?.msg || (data?.message && data.message !== 'ok' ? data.message : '') || '');
+            const updErrObj = updList.find(u => u && (u.error || (u.message && u.message !== 'ok')));
+            const updErr = String(updErrObj?.error || updErrObj?.message || '');
+            const errStr = `${topErr} ${updErr}`.trim();
+            const houseErr = Boolean(errStr && (/house item state|update house|state failed/i.test(errStr) || data?.error || updErrObj?.error));
             const settleHouseData = (d) => {
                 if (!d || typeof d !== 'object') return;
                 const hKey = this._houseOpKey(d.wid, d.qid);
-                if (!hKey) return;
-                if (houseErr) this._pendingHouseOps.set(hKey, Date.now() + 2500);
-                else this._pendingHouseOps.delete(hKey);
+                if (!hKey || !houseMap.has(hKey)) return;
+                if (houseErr) {
+                    const prev = houseMap.get(hKey);
+                    if (prev && typeof prev === 'object' && prev.entry && prev.snap) {
+                        try {
+                            const ent = prev.entry;
+                            const sn = prev.snap;
+                            for (const fk of ['start_time', 'raw_materials', 'qty', 'raw_material_id', 'selected_product', 'times_used']) {
+                                if (!Object.prototype.hasOwnProperty.call(sn, fk)) continue;
+                                if (sn[fk] === undefined) delete ent[fk];
+                                else ent[fk] = sn[fk];
+                            }
+                        } catch (e) {}
+                    }
+                    houseMap.set(hKey, { exp: Date.now() + 15000, entry: null, snap: null });
+                } else {
+                    houseMap.delete(hKey);
+                }
             };
             if (isHousePkt(url)) settleHouseData(sent);
             for (let qi = 0; qi < queueItems.length; qi++) {
@@ -37654,10 +37822,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             return rec;
         };
 
-        // 1. Placed MapObjects (Machines, Animals, Plants, Trees)
+        // 1. Placed MapObjects (Machines, Animals, Plants, Trees, SaltPonds)
         const dict = uw.GameGridData?.uidDictionary;
         const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
         const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
+        const saltPondCls = uw.SaltPond || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('SaltPond'));
         if (dict && typeof dict === 'object') {
             for (const k of Object.keys(dict)) {
                 const mo = dict[k];
@@ -37714,6 +37883,29 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         rec.ready += 1;
                         rec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: 1 });
                     } else if (startTs > 0) {
+                        rec.working += 1;
+                    }
+                } else if (!isMachine && !isAnimal && Number(cfg.product || 0) > 0 && (
+                    (saltPondCls && mo instanceof saltPondCls) ||
+                    String(cfg.kind || '').toLowerCase() === 'saltpond' ||
+                    (Boolean(cfg.collect_mode) && Number(cfg.collect_in || 0) > 0 && cfg.type !== 'seeds' && cfg.type !== 'trees' && !cfg.raw_material)
+                )) {
+                    if (mo.is_under_construction?.() || mo.canHarvest === false) continue;
+                    const prodId = Number(cfg.product || 0);
+                    if (prodId <= 0) continue;
+                    const rec = ensureRec(prodId);
+                    const readyQty = typeof mo.Collect_Num === 'function'
+                        ? Math.max(0, Number(mo.Collect_Num() || 0))
+                        : (mo.isReady?.() ? 1 : 0);
+                    if (readyQty > 0) {
+                        rec.ready += readyQty;
+                        rec.readyActions.push({ kind: 'mo', mo, isPlant: false, isPassive: true, qty: readyQty });
+                    }
+                    const cMax = Math.max(1, Number(mo.collect_max || cfg.collect_max || 1));
+                    const limitLeft = cfg.limit_num != null
+                        ? Math.max(0, Number(cfg.limit_num) - Number(sd.times_used || 0) - readyQty)
+                        : cMax;
+                    if (Number(mo.start_time ?? sd.start_time ?? 0) > 0 && readyQty < cMax && limitLeft > 0) {
                         rec.working += 1;
                     }
                 }
@@ -37817,7 +38009,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const perUnit = hcfg.type === 'machines'
                         ? Number(itemCfg.collect_in || 0)
                         : Math.ceil(Number(itemCfg.collect_in || 0) / Math.max(1, Number(it.animals || 1)));
-                    if (srvNow > 0 && perUnit > 0 && Number(it.start_time || 0) > 0 && srvNow >= Number(it.start_time) + Math.ceil(qCount * perUnit) + 2) {
+                    if (srvNow > 0 && perUnit > 0 && Number(it.start_time || 0) > 0 && srvNow >= Number(it.start_time) + Math.ceil(qCount * perUnit) + 3) {
                         rec.ready += qCount;
                         if (!this._isHouseOpPending(it.wid ?? hWid, it.qid)) {
                             rec.readyActions.push({ kind: 'house', hcfg, house, it, qty: qCount });
@@ -37829,31 +38021,93 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         }
 
+        // 3b. CircleOfCollects / Harvest House passive collectors
+        try {
+            const hhList = lm?.AppData?.harvesthouse;
+            const cModel = gf.CircleOfCollectsModel || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CircleOfCollects);
+            const safeSrvNow = srvNow > 3 ? (srvNow - 3) : srvNow;
+            if (Array.isArray(hhList) && hhList.length > 0 && safeSrvNow > 0) {
+                for (let hi = 0; hi < hhList.length; hi++) {
+                    const it = hhList[hi];
+                    if (!it || it.hide || it.wid == null || it.qid == null) continue;
+                    const hObj = cModel?.getHouse?.(Number(it.wid));
+                    if (!hObj || hObj.is_under_construction?.()) continue;
+                    const itemCfg = uw.Config?.Store_GetItemData?.(it.id || it.itemid);
+                    if (!itemCfg || itemCfg.collect_mode == null || !itemCfg.collect_in || !itemCfg.collect_max || !itemCfg.product) continue;
+                    if (itemCfg.limit_num != null && Number(it.times_used || 0) >= Number(itemCfg.limit_num)) continue;
+                    const prodId = Number(itemCfg.product || 0);
+                    if (prodId <= 0) continue;
+                    const cMax = Math.max(1, Number(itemCfg.collect_max));
+                    const cin = Number(itemCfg.collect_in || 0);
+                    const start = Number(it.start_time || 0);
+                    const perStep = cin / cMax;
+                    let readyQty = (start > 0 && perStep > 0 && safeSrvNow > start)
+                        ? Math.min(cMax, Math.floor((safeSrvNow - start) / perStep))
+                        : 0;
+                    if (itemCfg.limit_num != null) {
+                        readyQty = Math.min(readyQty, Math.max(0, Number(itemCfg.limit_num) - Number(it.times_used || 0)));
+                    }
+                    const rec = ensureRec(prodId);
+                    if (readyQty > 0) {
+                        rec.ready += readyQty;
+                        if (!this._isHouseOpPending(it.wid, it.qid)) {
+                            rec.readyActions.push({ kind: 'harvest_house', entry: it, cfg: itemCfg, qty: readyQty });
+                        }
+                    } else if (start > 0) {
+                        rec.working += 1;
+                    }
+                }
+            }
+        } catch (e) {}
+
         this._inProdSnapCache = { ts: Date.now(), map };
         return map;
     }
 
+    _getHouseOpMap() {
+        const uw = this._uw();
+        if (!uw.__sfHouseOpLocks) uw.__sfHouseOpLocks = new Map();
+        this._pendingHouseOps = uw.__sfHouseOpLocks;
+        return uw.__sfHouseOpLocks;
+    }
+
     _houseOpKey(wid, qid) {
         if (wid === undefined || wid === null || qid === undefined || qid === null) return '';
-        return `${wid}_${qid}`;
+        const w = Number(wid);
+        const q = Number(qid);
+        return `${Number.isFinite(w) && w > 0 ? w : wid}_${Number.isFinite(q) && q > 0 ? q : qid}`;
     }
 
     _isHouseOpPending(wid, qid) {
-        if (!this._pendingHouseOps || this._pendingHouseOps.size === 0) return false;
+        const map = this._getHouseOpMap();
+        if (!map || map.size === 0) return false;
         const hKey = this._houseOpKey(wid, qid);
         if (!hKey) return false;
-        const exp = this._pendingHouseOps.get(hKey);
-        if (!exp) return false;
+        const rec = map.get(hKey);
+        if (!rec) return false;
+        const exp = typeof rec === 'object' ? Number(rec.exp || 0) : Number(rec || 0);
         if (Date.now() < exp) return true;
-        this._pendingHouseOps.delete(hKey);
+        map.delete(hKey);
         return false;
     }
 
-    _markHouseOpPending(wid, qid, ttlMs = 8000) {
+    _markHouseOpPending(wid, qid, ttlMs = 8000, entry = null, snap = null) {
         const hKey = this._houseOpKey(wid, qid);
         if (!hKey) return;
-        if (!this._pendingHouseOps) this._pendingHouseOps = new Map();
-        this._pendingHouseOps.set(hKey, Date.now() + ttlMs);
+        const map = this._getHouseOpMap();
+        map.set(hKey, { exp: Date.now() + ttlMs, entry, snap });
+    }
+
+    _captureHouseEntrySnap(it) {
+        if (!it || typeof it !== 'object') return null;
+        return {
+            start_time: it.start_time,
+            raw_materials: it.raw_materials,
+            qty: it.qty,
+            raw_material_id: it.raw_material_id,
+            selected_product: it.selected_product,
+            times_used: it.times_used
+        };
     }
 
     _safeCollectHouseEntry(type, ctrl, model, house, it, uw) {
@@ -37868,11 +38122,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const rawQty = Number(it.raw_materials || 0);
             const perUnit = Math.ceil(Number(cfg.collect_in || 0) / Math.max(1, Number(it.animals || 1)));
             if (rawQty <= 0 || perUnit <= 0 || Number(it.start_time || 0) <= 0) return false;
-            if ((srvNow - Number(it.start_time)) < Math.ceil(rawQty * perUnit) + 2) return false;
+            if ((srvNow - Number(it.start_time)) < Math.ceil(rawQty * perUnit) + 3) return false;
             it.selected_product = Number(it.selected_product || 0);
             const prodRaw = uw.MachineFeedData?.getProductRaw?.(it.id, it.selected_product);
+            const snap = this._captureHouseEntrySnap(it);
             if (!prodRaw || !model.collect_circleofanimals?.(it, prodRaw)) return false;
-            this._markHouseOpPending(wid, it.qid, 8000);
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_ANIMALS_HOUSE || 'collect_animalhouse.save_data', {
                 id: it.id, wid, qid: it.qid, qty: rawQty, productId: prodRaw.product
             });
@@ -37885,11 +38140,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const rawQty = Number(it.raw_materials || 0);
             const perUnit = Math.ceil(Number(cfg.collect_in || 0) / Math.max(1, Number(it.animals || 1)));
             if (rawQty <= 0 || perUnit <= 0 || Number(it.start_time || 0) <= 0) return false;
-            if ((srvNow - Number(it.start_time)) < Math.ceil(rawQty * perUnit) + 2) return false;
+            if ((srvNow - Number(it.start_time)) < Math.ceil(rawQty * perUnit) + 3) return false;
             it.selected_product = Number(it.selected_product || 0);
             const prodRaw = uw.MachineFeedData?.getProductRaw?.(it.id, it.selected_product);
+            const snap = this._captureHouseEntrySnap(it);
             if (!prodRaw || !model.collect_circleofmachines?.(it)) return false;
-            this._markHouseOpPending(wid, it.qid, 8000);
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_ANIMALHOUSE || 'collect_animalhouse.save_data', {
                 id: it.id, wid, qid: it.qid, qty: rawQty, productId: prodRaw.product
             });
@@ -37903,11 +38159,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const qtyBefore = Number(it.qty || 0);
             const perUnit = Number(cfg.collect_in || 0);
             if (qtyBefore <= 0 || perUnit <= 0 || Number(it.start_time || 0) <= 0) return false;
-            if ((srvNow - Number(it.start_time)) < Math.ceil(qtyBefore * perUnit) + 2) return false;
+            if ((srvNow - Number(it.start_time)) < Math.ceil(qtyBefore * perUnit) + 3) return false;
             const prodId = uw.MachineFeedData?.getProduct?.(cfg, it.raw_material_id);
             if (!prodId || Number(prodId) <= 0) return false;
+            const snap = this._captureHouseEntrySnap(it);
             if (!model.collect_circleofmachines?.(it)) return false;
-            this._markHouseOpPending(wid, it.qid, 8000);
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_MACHINE_HOUSE || 'collect_machinehouse.save_data', {
                 id: it.id, wid, qid: it.qid, qty: qtyBefore, productID: prodId, isDoubleDrop: false
             });
@@ -37940,8 +38197,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (Math.ceil((qty * perUnit) / 60) > Number(uw.AppData?.time_points || 0)) return false;
         model.currSelectMo = house;
         if (type === 'animals') {
+            const snap = this._captureHouseEntrySnap(it);
             if (!model.feed_circleofanimals?.(it, qty, fd, sel)) return false;
-            this._markHouseOpPending(wid, it.qid, 8000);
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_ANIMALS_HOUSE || 'feed_animalhouse.save_data', {
                 id: it.id, wid, qid: it.qid, qty, product: sel
             });
@@ -37962,13 +38220,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const matId = fd.getMaterialsFirstId?.();
             const matCfg = matId ? uw.Config?.Store_GetItemData?.(matId) : null;
             if (!matCfg) return false;
+            const snap = this._captureHouseEntrySnap(it);
             const prevSel = it.selected_product;
             it.selected_product = sel;
             if (!model.feed_circleofmachines?.(it, qty, matCfg)) {
                 it.selected_product = prevSel;
                 return false;
             }
-            this._markHouseOpPending(wid, it.qid, 8000);
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_ANIMALHOUSE || 'feed_animalhouse.save_data', {
                 id: it.id, wid, qid: it.qid, qty, product: it.selected_product
             });
@@ -37984,8 +38243,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (type === 'machines') {
             if (model.czModel?.getMachineChainPM?.(it, false)) return false;
             const matId = fd.getMaterialsFirstId?.();
+            const snap = this._captureHouseEntrySnap(it);
             if (!matId || !model.feed_circleofmachines?.(it, qty, fd)) return false;
-            this._markHouseOpPending(wid, it.qid, 8000);
+            this._markHouseOpPending(wid, it.qid, 8000, it, snap);
             uw.NetUtils?.enqueue?.(uw.HttpConst?.FEED_MACHINE_HOUSE || 'feed_machinehouse.save_data', {
                 id: it.id, wid, qid: it.qid, qty, raw_material_id: matId
             });
@@ -38026,6 +38286,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                 collected += qty;
                                 needNetFlush = true;
                             }
+                        }
+                    } else if (act.isPassive && gc?._collectMapObject) {
+                        const preReady = typeof mo.Collect_Num === 'function'
+                            ? Number(mo.Collect_Num() || 0)
+                            : (mo.isReady?.() ? Number(act.qty || 1) : 0);
+                        if (preReady > 0) {
+                            gc._collectMapObject(mo);
+                            collected += preReady;
+                            needNetFlush = true;
                         }
                     } else if (gc?._collectMapObject) {
                         const times = (mo instanceof (uw.Machine || Object) || mo instanceof (uw.Animal || Object))
@@ -38091,6 +38360,49 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         const ok = this._safeCollectHouseEntry(hcfg.type, ctrl, hcfg.model, house, it, uw);
                         if (ok) {
                             collected += Number(act.qty || 1);
+                            needNetFlush = true;
+                        }
+                    }
+                } else if (act.kind === 'harvest_house') {
+                    const it = act.entry;
+                    const itemCfg = act.cfg;
+                    const cModel = gf.CircleOfCollectsModel || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CircleOfCollects);
+                    if (it && itemCfg && it.wid != null && it.qid != null && !this._isHouseOpPending(it.wid, it.qid)) {
+                        const srvNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                        const safeNow = srvNow > 3 ? (srvNow - 3) : srvNow;
+                        const cin = Number(itemCfg.collect_in || 0);
+                        const cMax = Math.max(1, Number(itemCfg.collect_max || 1));
+                        const start = Number(it.start_time || 0);
+                        const perStep = cin / cMax;
+                        let qty = (cin > 0 && start > 0 && perStep > 0 && safeNow > start)
+                            ? Math.min(cMax, Math.floor((safeNow - start) / perStep))
+                            : 0;
+                        const isCata2 = itemCfg.limit_num != null;
+                        if (isCata2) {
+                            qty = Math.min(qty, Math.max(0, Number(itemCfg.limit_num) - Number(it.times_used || 0)));
+                        }
+                        if (qty > 0) {
+                            const snap = this._captureHouseEntrySnap(it);
+                            if (isCata2) it.times_used = Number(it.times_used || 0) + qty;
+                            const prodCfg = uw.Config?.Store_GetItemData?.(itemCfg.product);
+                            if (isCata2 && prodCfg?.kind === uw.Config_Store$Kind?.Greenery) {
+                                lm?.addTreasure?.(uw.TreasureType?.Greenery, qty);
+                            } else if (typeof cModel?.addToGame === 'function') {
+                                cModel.addToGame(itemCfg.product, qty);
+                            } else {
+                                lm?.addStorage?.(Number(itemCfg.product), qty);
+                            }
+                            it.start_time = qty < cMax ? (start + Math.round(qty * perStep)) : srvNow;
+                            this._markHouseOpPending(it.wid, it.qid, 8000, it, snap);
+                            uw.NetUtils?.enqueue?.(uw.HttpConst?.COLLECT_HARVEST_HOUSE || 'collect_harvest_house.collect_harvest_house', {
+                                qid: Number(it.qid),
+                                wid: Number(it.wid),
+                                auto: 0,
+                                cata: isCata2 ? 2 : 1,
+                                qty,
+                                product: `${itemCfg.product}:${qty}`
+                            });
+                            collected += qty;
                             needNetFlush = true;
                         }
                     }
@@ -38273,6 +38585,59 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
         if (fallbackHouseMatch) return fallbackHouseMatch;
 
+        // 5. Passive Collectors (SaltPond e.g. Porcelain Clay Quarry & CircleOfCollects items)
+        const dict = uw.GameGridData?.uidDictionary;
+        const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
+        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
+        const saltPondCls = uw.SaltPond || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('SaltPond'));
+        if (dict && typeof dict === 'object') {
+            for (const k of Object.keys(dict)) {
+                const mo = dict[k];
+                if (!mo || mo.isDestroyed || mo.is_under_construction?.() || mo.canHarvest === false) continue;
+                if ((machineCls && mo instanceof machineCls) || (animalCls && mo instanceof animalCls)) continue;
+                const mCfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
+                if (Number(mCfg.product || 0) !== pid) continue;
+                const isPassive = Boolean(
+                    (saltPondCls && mo instanceof saltPondCls) ||
+                    String(mCfg.kind || '').toLowerCase() === 'saltpond' ||
+                    (mCfg.collect_mode && Number(mCfg.collect_in || 0) > 0 && mCfg.type !== 'seeds' && mCfg.type !== 'trees' && !mCfg.raw_material)
+                );
+                if (!isPassive) continue;
+                return {
+                    kind: 'passive_collect',
+                    itemId: pid,
+                    mo,
+                    itemCfg: mCfg,
+                    item: { id: Number(mCfg.id || mo.id || 0), name: mCfg.name || this._getItemName(Number(mCfg.id || mo.id || 0)) },
+                    prodName: this._getItemName(pid),
+                    mats: []
+                };
+            }
+        }
+        const hhList = lm?.AppData?.harvesthouse;
+        const cModel = gf.CircleOfCollectsModel || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CircleOfCollects);
+        if (Array.isArray(hhList) && hhList.length > 0) {
+            for (let hi = 0; hi < hhList.length; hi++) {
+                const it = hhList[hi];
+                if (!it || it.hide || it.wid == null || it.qid == null) continue;
+                const hObj = cModel?.getHouse?.(Number(it.wid));
+                if (!hObj || hObj.is_under_construction?.()) continue;
+                const itemCfg = uw.Config?.Store_GetItemData?.(it.id || it.itemid);
+                if (!itemCfg || Number(itemCfg.product || 0) !== pid) continue;
+                if (itemCfg.collect_mode == null || !itemCfg.collect_in || !itemCfg.collect_max) continue;
+                if (itemCfg.limit_num != null && Number(it.times_used || 0) >= Number(itemCfg.limit_num)) continue;
+                return {
+                    kind: 'passive_collect',
+                    itemId: pid,
+                    houseEntry: it,
+                    itemCfg,
+                    item: { id: Number(itemCfg.id || it.id || 0), name: itemCfg.name || this._getItemName(Number(itemCfg.id || it.id || 0)) },
+                    prodName: this._getItemName(pid),
+                    mats: []
+                };
+            }
+        }
+
         return null;
     }
 
@@ -38422,6 +38787,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const planted = [];
         const fedHouses = [];
         const blocked = [];
+        let passiveActive = false;
         const execMissing = [...plan.missing];
         const pushExecMissing = (matId, needQty) => {
             const idNum = Number(matId) || 0;
@@ -38645,6 +39011,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         needFlush = true;
                     }
                 }
+            } else if (step.kind === 'passive_collect') {
+                passiveActive = true;
             }
         }
 
@@ -38661,7 +39029,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         }
 
-        let pendingInProd = !readyToDeliver && (scheduled.length > 0 || planted.length > 0 || fedHouses.length > 0);
+        let pendingInProd = !readyToDeliver && (scheduled.length > 0 || planted.length > 0 || fedHouses.length > 0 || passiveActive);
         if (!readyToDeliver && !pendingInProd) {
             const afterProd = this._getInProductionSnapshot();
             for (let i = 0; i < reqs.length; i++) {
@@ -41340,22 +41708,33 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
             // 3. System Email letters (HttpConst.GAME_EMAIL)
             const sysModel = gf.systemEmailController?.model || gf.systemEmailController?.systemEmailModel;
-            if (sysModel && !prog?.isCancelled?.()) {
-                let guard = 0;
-                while (guard++ < 50) {
-                    if (typeof sysModel.getMailCount === 'function' && sysModel.getMailCount() === 0) {
-                        if (Array.isArray(sysModel.totalMails) && sysModel.totalMails.length > 0) {
-                            sysModel.fetchPartMail?.();
-                        } else {
-                            break;
-                        }
+            if (sysModel && sysModel.AppData && !prog?.isCancelled?.()) {
+                try {
+                    const hasMailArr = Array.isArray(sysModel.mailArr);
+                    const totalMailsArr = Array.isArray(sysModel.totalMails)
+                        ? sysModel.totalMails
+                        : (Array.isArray(sysModel.AppData?.gameMail) ? sysModel.AppData.gameMail : null);
+                    if (!hasMailArr && totalMailsArr && totalMailsArr.length > 0 && typeof sysModel.init === 'function') {
+                        sysModel.init();
                     }
-                    const curMail = sysModel.getCurrentData?.();
-                    if (!curMail) break;
-                    ranAny = true;
-                    sysModel.callServerForClaim?.();
-                    sysClaimed++;
-                }
+                    let guard = 0;
+                    while (guard++ < 50 && Array.isArray(sysModel.mailArr)) {
+                        if (typeof sysModel.getMailCount === 'function' && sysModel.getMailCount() === 0) {
+                            const curTotal = Array.isArray(sysModel.totalMails) ? sysModel.totalMails : null;
+                            if (curTotal && curTotal.length > 0 && typeof sysModel.fetchPartMail === 'function') {
+                                sysModel.fetchPartMail();
+                            } else {
+                                break;
+                            }
+                        }
+                        if (!Array.isArray(sysModel.mailArr) || sysModel.mailArr.length === 0) break;
+                        const curMail = typeof sysModel.getCurrentData === 'function' ? sysModel.getCurrentData() : null;
+                        if (!curMail) break;
+                        ranAny = true;
+                        sysModel.callServerForClaim?.();
+                        sysClaimed++;
+                    }
+                } catch (_) { /* SystemEmailModel not ready yet */ }
             }
 
             const afterGifts = Number(gf.giftBoxModel?.getGiftTotalNum?.() || beforeGifts);
