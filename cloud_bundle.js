@@ -39767,24 +39767,33 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-srcpop-tag.gift { color:#fbbf24; background:#3b2606; border-color:#b45309; }
             .sf-ps-srcpop-tag.craft { color:#c4b5fd; background:#2e1065; border-color:#6d28d9; }
             .sf-ps-dock { display:flex; flex-direction:column; gap:0; background:#121c30; border:1.5px solid #334155; border-radius:10px; overflow:hidden; }
-            .sf-ps-cbar { display:flex; align-items:center; gap:6px; padding:8px 10px; background:#132038; border-bottom:1px solid #24324a; flex-wrap:nowrap; }
+            .sf-ps-cbar { display:flex; align-items:center; gap:5px; padding:7px 9px; background:#132038; border-bottom:1px solid #24324a; flex-wrap:nowrap; }
             .sf-ps-cbar.editing { background:#1c1917; border-bottom-color:#f59e0b; }
             @media (max-width:480px) { .sf-ps-cbar { flex-wrap:wrap; } }
             .sf-ps-cpill { display:inline-flex; align-items:center; flex-shrink:0; }
-            .sf-ps-cpill-inf { height:32px; padding:0 11px; border-radius:8px; border:1px solid #7c3aed; background:#4c1d95; color:#ede9fe; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; }
+            .sf-ps-cpill-inf { height:32px; padding:0 10px; border-radius:8px; border:1px solid #7c3aed; background:#4c1d95; color:#ede9fe; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; }
             .sf-ps-cpill-inf:hover { background:#5b21b6; border-color:#a78bfa; }
             .sf-ps-cpill-num { height:32px; display:inline-flex; align-items:center; gap:3px; padding:2px 4px; border-radius:8px; border:1.5px solid #38bdf8; background:#0b1220; box-sizing:border-box; }
-            .sf-ps-cmqty { width:48px; height:24px; padding:0 4px; border:none; background:transparent; color:#fff; font-size:13px; font-weight:800; text-align:center; outline:none; -moz-appearance:textfield; }
+            .sf-ps-cmqty { width:40px; height:24px; padding:0 2px; border:none; background:transparent; color:#fff; font-size:13px; font-weight:800; text-align:center; outline:none; -moz-appearance:textfield; }
             .sf-ps-cmqty::-webkit-outer-spin-button, .sf-ps-cmqty::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+            .sf-ps-step-col { display:flex; flex-direction:column; gap:1px; flex-shrink:0; }
+            .sf-ps-step-btn { width:16px; height:12px; padding:0; border:1px solid #334155; border-radius:3px; background:#1e293b; color:#93c5fd; font-size:8px; line-height:1; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
+            .sf-ps-step-btn:hover:not(:disabled) { background:#2563eb; border-color:#60a5fa; color:#fff; }
+            .sf-ps-step-btn:disabled { opacity:0.35; cursor:not-allowed; }
             .sf-ps-cmax { height:24px; padding:0 7px; border-radius:6px; border:1px solid #3b82f6; background:#1d4ed8; color:#fff; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap; }
             .sf-ps-cmax:hover:not(:disabled) { background:#2563eb; }
             .sf-ps-cmax:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
-            .sf-ps-cinf { height:24px; min-width:24px; padding:0 6px; border-radius:6px; border:1px solid #7c3aed; background:#4c1d95; color:#ede9fe; font-size:13px; font-weight:800; cursor:pointer; white-space:nowrap; }
+            .sf-ps-cinf { height:24px; min-width:22px; padding:0 5px; border-radius:6px; border:1px solid #7c3aed; background:#4c1d95; color:#ede9fe; font-size:13px; font-weight:800; cursor:pointer; white-space:nowrap; }
             .sf-ps-cinf:hover { background:#5b21b6; }
-            .sf-ps-cscope { height:32px; padding:0 10px; border-radius:8px; border:1px solid #475569; background:#1e293b; color:#e2e8f0; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
-            .sf-ps-cscope:hover:not(:disabled) { border-color:#60a5fa; background:#26354d; }
-            .sf-ps-cscope.all { border-color:#0284c7; background:#0c2d48; color:#7dd3fc; }
+            .sf-ps-cscope { height:32px; padding:0 10px; border-radius:8px; border:1px solid #0284c7; background:#0c2d48; color:#7dd3fc; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; }
+            .sf-ps-cscope:hover:not(:disabled) { border-color:#38bdf8; background:#0f3a5d; color:#e0f2fe; }
             .sf-ps-cscope:disabled { opacity:0.75; cursor:default; }
+            .sf-ps-sp-num { height:32px; display:inline-flex; align-items:center; gap:3px; padding:2px 4px; border-radius:8px; border:1.5px solid #0ea5e9; background:#0b1220; box-sizing:border-box; }
+            .sf-ps-sp-ico { font-size:11px; line-height:1; padding-inline:2px; flex-shrink:0; user-select:none; }
+            .sf-ps-sp-qty { width:34px; height:24px; padding:0 2px; border:none; background:transparent; color:#fff; font-size:13px; font-weight:800; text-align:center; outline:none; -moz-appearance:textfield; }
+            .sf-ps-sp-qty::-webkit-outer-spin-button, .sf-ps-sp-qty::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+            .sf-ps-sp-all { height:24px; min-width:24px; padding:0 5px; border-radius:6px; border:1px solid #0284c7; background:#0c2d48; color:#7dd3fc; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; }
+            .sf-ps-sp-all:hover { background:#0369a1; color:#fff; }
             .sf-ps-cadd-grp { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; }
             .sf-ps-cadd { height:32px; padding:0 11px; border:1px solid #60a5fa; border-radius:8px; background:#1d4ed8; color:#fff; font-weight:800; font-size:12.5px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; }
             .sf-ps-cadd:hover { background:#2563eb; }
@@ -40996,9 +41005,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }))
             : [];
 
+        const totalSiblings = Math.max(1, siblings.length);
         let countEditMode = false;
         let lastCustomQty = (existingSched && Number(existingSched.target) > 0) ? Number(existingSched.target) : 5;
-        let scopeMode = 'single';
+        let scopeEditMode = false;
+        let scopeCount = 1;
+        let scopeMode = totalSiblings > 1 ? 'all' : 'single';
 
         const ctrlBar = document.createElement('div');
         ctrlBar.className = 'sf-ps-cbar';
@@ -41017,9 +41029,25 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const qInp = document.createElement('input');
         qInp.type = 'number';
-        qInp.min = '0';
+        qInp.min = '1';
         qInp.value = '0';
         qInp.className = 'sf-ps-cmqty';
+        qInp.title = 'العدد المطلوب للتشغيل';
+
+        const qStepCol = document.createElement('div');
+        qStepCol.className = 'sf-ps-step-col';
+        const qUpBtn = document.createElement('button');
+        qUpBtn.type = 'button';
+        qUpBtn.className = 'sf-ps-step-btn';
+        qUpBtn.textContent = '▲';
+        qUpBtn.title = 'زيادة العدد';
+        const qDnBtn = document.createElement('button');
+        qDnBtn.type = 'button';
+        qDnBtn.className = 'sf-ps-step-btn';
+        qDnBtn.textContent = '▼';
+        qDnBtn.title = 'إنقاص العدد';
+        qStepCol.appendChild(qUpBtn);
+        qStepCol.appendChild(qDnBtn);
 
         const maxQtyBtn = document.createElement('button');
         maxQtyBtn.type = 'button';
@@ -41033,14 +41061,62 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         backInfBtn.title = 'العودة للوضع المستمر';
 
         numPillWrap.appendChild(qInp);
+        numPillWrap.appendChild(qStepCol);
         numPillWrap.appendChild(maxQtyBtn);
         numPillWrap.appendChild(backInfBtn);
         countWrap.appendChild(infPillBtn);
         countWrap.appendChild(numPillWrap);
 
+        const scopeWrap = document.createElement('div');
+        scopeWrap.className = 'sf-ps-cpill';
+
         const scopePillBtn = document.createElement('button');
         scopePillBtn.type = 'button';
         scopePillBtn.className = 'sf-ps-cscope';
+
+        const scopeNumWrap = document.createElement('div');
+        scopeNumWrap.className = 'sf-ps-sp-num';
+
+        const scopeIco = document.createElement('span');
+        scopeIco.className = 'sf-ps-sp-ico';
+        scopeIco.textContent = '🎯';
+        scopeIco.title = 'عدد العناصر المماثلة';
+
+        const scopeInp = document.createElement('input');
+        scopeInp.type = 'number';
+        scopeInp.min = '1';
+        scopeInp.max = String(totalSiblings);
+        scopeInp.value = '1';
+        scopeInp.className = 'sf-ps-sp-qty';
+        scopeInp.title = `عدد العناصر المماثلة (1 إلى ${totalSiblings})`;
+
+        const scopeStepCol = document.createElement('div');
+        scopeStepCol.className = 'sf-ps-step-col';
+        const scopeUpBtn = document.createElement('button');
+        scopeUpBtn.type = 'button';
+        scopeUpBtn.className = 'sf-ps-step-btn';
+        scopeUpBtn.textContent = '▲';
+        scopeUpBtn.title = 'زيادة عدد العناصر';
+        const scopeDnBtn = document.createElement('button');
+        scopeDnBtn.type = 'button';
+        scopeDnBtn.className = 'sf-ps-step-btn';
+        scopeDnBtn.textContent = '▼';
+        scopeDnBtn.title = 'إنقاص عدد العناصر';
+        scopeStepCol.appendChild(scopeUpBtn);
+        scopeStepCol.appendChild(scopeDnBtn);
+
+        const backAllScopeBtn = document.createElement('button');
+        backAllScopeBtn.type = 'button';
+        backAllScopeBtn.className = 'sf-ps-sp-all';
+        backAllScopeBtn.textContent = '🌐';
+        backAllScopeBtn.title = `العودة إلى كل المماثلة (${totalSiblings})`;
+
+        scopeNumWrap.appendChild(scopeIco);
+        scopeNumWrap.appendChild(scopeInp);
+        scopeNumWrap.appendChild(scopeStepCol);
+        scopeNumWrap.appendChild(backAllScopeBtn);
+        scopeWrap.appendChild(scopePillBtn);
+        scopeWrap.appendChild(scopeNumWrap);
 
         const addGrp = document.createElement('div');
         addGrp.className = 'sf-ps-cadd-grp';
@@ -41064,7 +41140,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         runBtn.textContent = '▶ تشغيل';
 
         ctrlBar.appendChild(countWrap);
-        ctrlBar.appendChild(scopePillBtn);
+        ctrlBar.appendChild(scopeWrap);
         ctrlBar.appendChild(addGrp);
         ctrlBar.appendChild(runBtn);
 
@@ -41074,15 +41150,19 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         };
 
         const syncScopePillUi = () => {
-            const isAll = scopeMode === 'all' && siblings.length > 1;
-            scopePillBtn.classList.toggle('all', isAll);
-            scopePillBtn.textContent = isAll
-                ? `🌐 كل المماثلة (${siblings.length})`
-                : `🎯 الحالي فقط (#${item.typeIndex})`;
-            scopePillBtn.disabled = siblings.length <= 1;
-            scopePillBtn.title = siblings.length <= 1
-                ? 'لا توجد نسخ مماثلة أخرى في المزرعة'
-                : 'انقر للتبديل بين النسخة الحالية وكل النسخ المماثلة';
+            const showNum = scopeEditMode && totalSiblings > 1;
+            scopePillBtn.style.display = showNum ? 'none' : '';
+            scopeNumWrap.style.display = showNum ? 'inline-flex' : 'none';
+            scopePillBtn.textContent = `🌐 كل المماثلة (${totalSiblings})`;
+            scopePillBtn.disabled = totalSiblings <= 1;
+            scopePillBtn.title = totalSiblings <= 1
+                ? 'نسخة واحدة فقط في المزرعة'
+                : 'انقر لتحديد عدد معين من النسخ المماثلة';
+            if (showNum) {
+                scopeMode = scopeCount === 1 ? 'single' : 'count';
+            } else {
+                scopeMode = totalSiblings > 1 ? 'all' : 'single';
+            }
         };
 
         const syncEditModeUi = () => {
@@ -41101,8 +41181,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         };
 
+        const getEffectiveCount = () => {
+            if (!countEditMode) return 0;
+            const parsed = parseInt(qInp.value, 10);
+            return Math.max(1, isNaN(parsed) ? 1 : parsed);
+        };
+
         const updateMatDeficits = () => {
-            const rawTarget = Math.max(0, parseInt(qInp.value, 10) || 0);
+            const rawTarget = getEffectiveCount();
             if (matCardRefs.length === 0) return;
             const mult = rawTarget > 0 ? rawTarget : 1;
             const reqLabel = rawTarget > 0 ? 'المطلوب' : 'للدورة (∞)';
@@ -41130,10 +41216,16 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         };
 
         const setQtyValue = (nextVal, openNumeric = null) => {
-            const safeVal = Math.max(0, parseInt(nextVal, 10) || 0);
-            qInp.value = String(safeVal);
-            if (safeVal > 0) lastCustomQty = safeVal;
-            countEditMode = openNumeric !== null ? Boolean(openNumeric) : safeVal > 0;
+            const wantNumeric = openNumeric !== null ? Boolean(openNumeric) : (Number(nextVal) > 0);
+            countEditMode = wantNumeric;
+            if (!wantNumeric) {
+                qInp.value = '0';
+            } else {
+                const parsed = parseInt(nextVal, 10);
+                const safeVal = Math.max(1, isNaN(parsed) ? 1 : parsed);
+                qInp.value = String(safeVal);
+                lastCustomQty = safeVal;
+            }
             syncCountModeUi();
             updateMatDeficits();
         };
@@ -41154,12 +41246,26 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         syncScopePillUi();
 
         infPillBtn.onclick = () => {
-            const nextVal = lastCustomQty > 0 ? lastCustomQty : 5;
+            let nextVal = lastCustomQty > 0 ? lastCustomQty : 5;
+            if (currentMaxCraftable !== null && currentMaxCraftable > 0 && nextVal > currentMaxCraftable) {
+                nextVal = currentMaxCraftable;
+            }
             setQtyValue(nextVal, true);
             qInp.focus();
             qInp.select();
         };
         backInfBtn.onclick = () => setQtyValue(0, false);
+        qUpBtn.onclick = () => {
+            const cur = getEffectiveCount();
+            const upper = (currentMaxCraftable !== null && currentMaxCraftable > 0) ? currentMaxCraftable : Infinity;
+            const next = Math.min(upper, cur + 1);
+            setQtyValue(next, true);
+        };
+        qDnBtn.onclick = () => {
+            const cur = getEffectiveCount();
+            const next = Math.max(1, cur - 1);
+            setQtyValue(next, true);
+        };
         maxQtyBtn.onclick = () => {
             if (currentMaxCraftable === null) setQtyValue(0, false);
             else if (currentMaxCraftable > 0) {
@@ -41168,14 +41274,22 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         };
         qInp.addEventListener('input', () => {
-            const parsed = Math.max(0, parseInt(qInp.value, 10) || 0);
-            if (parsed > 0) lastCustomQty = parsed;
+            const rawStr = qInp.value.trim();
+            if (rawStr === '') {
+                updateMatDeficits();
+                return;
+            }
+            let parsed = parseInt(rawStr, 10);
+            if (isNaN(parsed) || parsed < 1) {
+                parsed = 1;
+                qInp.value = '1';
+            }
+            lastCustomQty = parsed;
             updateMatDeficits();
         });
         qInp.addEventListener('blur', () => {
-            const parsed = Math.max(0, parseInt(qInp.value, 10) || 0);
-            qInp.value = String(parsed);
-            updateMatDeficits();
+            if (!countEditMode) return;
+            setQtyValue(qInp.value, true);
         });
 
         const renderMatInfo = (prod) => {
@@ -41529,9 +41643,23 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         dockWrap.appendChild(queueWrap);
         body.appendChild(dockWrap);
 
+        const orderedSiblings = [
+            ...(siblings.some(s => s.key === item.key) ? siblings.filter(s => s.key === item.key) : [item]),
+            ...siblings.filter(s => s.key !== item.key)
+        ];
+
+        const clampScopeCount = (raw) => {
+            const n = parseInt(raw, 10);
+            if (isNaN(n)) return 1;
+            return Math.max(1, Math.min(totalSiblings, n));
+        };
+
         const getSelectedKeys = () => {
-            if (scopeMode === 'all' && siblings.length > 1) return siblings.map(s => s.key);
-            return [item.key];
+            if (!scopeEditMode && totalSiblings > 1) {
+                return orderedSiblings.map(s => s.key);
+            }
+            const count = totalSiblings > 1 ? clampScopeCount(scopeInp.value) : 1;
+            return orderedSiblings.slice(0, count).map(s => s.key);
         };
 
         const syncRunBtnState = () => {
@@ -41542,12 +41670,57 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             runBtn.textContent = anyTargetRunning ? '⏹ إيقاف' : '▶ تشغيل';
         };
 
-        scopePillBtn.onclick = () => {
-            if (siblings.length <= 1) return;
-            scopeMode = scopeMode === 'single' ? 'all' : 'single';
+        const setScopeCount = (nextVal) => {
+            const clamped = clampScopeCount(nextVal);
+            scopeCount = clamped;
+            scopeInp.value = String(clamped);
             syncScopePillUi();
             syncRunBtnState();
         };
+
+        scopePillBtn.onclick = () => {
+            if (totalSiblings <= 1) return;
+            scopeEditMode = true;
+            setScopeCount(1);
+            scopeInp.focus();
+            scopeInp.select();
+        };
+        backAllScopeBtn.onclick = () => {
+            scopeEditMode = false;
+            syncScopePillUi();
+            syncRunBtnState();
+        };
+        scopeUpBtn.onclick = () => {
+            scopeEditMode = true;
+            setScopeCount(clampScopeCount(scopeInp.value) + 1);
+        };
+        scopeDnBtn.onclick = () => {
+            scopeEditMode = true;
+            setScopeCount(clampScopeCount(scopeInp.value) - 1);
+        };
+        scopeInp.addEventListener('input', () => {
+            const rawStr = scopeInp.value.trim();
+            if (rawStr === '') {
+                scopeMode = 'single';
+                syncRunBtnState();
+                return;
+            }
+            let parsed = parseInt(rawStr, 10);
+            if (isNaN(parsed) || parsed < 1) {
+                parsed = 1;
+                scopeInp.value = '1';
+            } else if (parsed > totalSiblings) {
+                parsed = totalSiblings;
+                scopeInp.value = String(parsed);
+            }
+            scopeCount = parsed;
+            scopeMode = scopeCount === 1 ? 'single' : 'count';
+            syncRunBtnState();
+        });
+        scopeInp.addEventListener('blur', () => {
+            if (!scopeEditMode) return;
+            setScopeCount(scopeInp.value);
+        });
 
         const syncRunningSingleQueue = () => {
             const liveSched = this.schedules[item.key];
@@ -41727,7 +41900,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         };
 
         addQueueBtn.onclick = () => {
-            const qty = Math.max(0, parseInt(qInp.value, 10) || 0);
+            const qty = getEffectiveCount();
             const prodIdx = Math.max(0, Number(selectedProdIdx) || 0);
             const chosenProd = item.products.find(p => p.index === prodIdx);
             if (chosenProd?.locked) {
@@ -41773,7 +41946,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 return;
             }
 
-            const qty = Math.max(0, parseInt(qInp.value, 10) || 0);
+            const qty = getEffectiveCount();
             const prodIdx = Math.max(0, Number(selectedProdIdx) || 0);
             const useQueue = draftQueue.length > 0
                 ? draftQueue.map(q => ({ productIndex: q.productIndex, target: q.target, done: q.done || 0 }))
