@@ -11,7 +11,6 @@ _sf_target_win.SF = SF;
 
 
 
-
 // --- File: src/core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -171,7 +170,6 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
-
 // --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -203,7 +201,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
 
 
 
@@ -248,7 +245,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
 
 
 
@@ -327,6 +323,48 @@ SF.StorageManager = class StorageManager {
     }
 };
 
+
+
+
+
+// --- File: src/network/GameDataExtractor.js ---
+// --- File: network/GameDataExtractor.js ---
+// --- network\GameDataExtractor.js ---
+window.SF = window.SF || {};
+
+SF.GameDataExtractor = class GameDataExtractor {
+    constructor() {
+        this.playerInfo = { snsId: 'غير معروف', level: 0, coins: 0, diamonds: 0 };
+
+        SF.bus.on('network:request', (req) => {
+            if (req.url && typeof req.url === 'string') {
+                const snsMatch = req.url.match(/snsid["']?\s*[:=]\s*["']?(\d+)/i);
+                if (snsMatch && snsMatch[1]) {
+                    this.playerInfo.snsId = snsMatch[1];
+                    SF.bus.emit('player:update', this.playerInfo);
+                }
+            }
+        });
+
+        SF.bus.on('network:response', (res) => {
+            if (!res.isGame || !res.response) return;
+            try {
+                if (typeof res.response === 'string' && res.response.length < 2097152 && res.response.startsWith('{') && res.response.includes('"player"')) {
+                    const data = JSON.parse(res.response);
+                    if (data.data && data.data.player) {
+                        if (data.data.player.level) this.playerInfo.level = data.data.player.level;
+                        if (data.data.player.coins) this.playerInfo.coins = data.data.player.coins;
+                        if (data.data.player.cash) this.playerInfo.diamonds = data.data.player.cash;
+                        SF.bus.emit('player:update', this.playerInfo);
+                    }
+                }
+            } catch(e) {}
+        });
+    }
+};
+
+// Auto-initialize
+SF.dataExtractor = new SF.GameDataExtractor();
 
 
 
@@ -657,48 +695,198 @@ SF.netMonitor.install();
 
 
 
-
-// --- File: src/network/GameDataExtractor.js ---
-// --- File: network/GameDataExtractor.js ---
-// --- network\GameDataExtractor.js ---
+// --- File: src/ui/SplashScreen.js ---
+// --- File: ui/SplashScreen.js ---
+// --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
 
-SF.GameDataExtractor = class GameDataExtractor {
+SF.SplashScreen = class SplashScreen {
     constructor() {
-        this.playerInfo = { snsId: 'غير معروف', level: 0, coins: 0, diamonds: 0 };
-
-        SF.bus.on('network:request', (req) => {
-            if (req.url && typeof req.url === 'string') {
-                const snsMatch = req.url.match(/snsid["']?\s*[:=]\s*["']?(\d+)/i);
-                if (snsMatch && snsMatch[1]) {
-                    this.playerInfo.snsId = snsMatch[1];
-                    SF.bus.emit('player:update', this.playerInfo);
-                }
+        this.container = null;
+        this.styleElement = null;
+        this.cssText = `
+            #sf-splash-screen {
+                position: fixed;
+                top: 0; left: 0; width: 100vw; height: 100vh;
+                background: radial-gradient(circle at center, #0d1117 0%, #000000 100%);
+                z-index: 2147483647;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                font-family: 'Tajawal', 'Cairo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                direction: rtl;
+                opacity: 1;
             }
-        });
 
-        SF.bus.on('network:response', (res) => {
-            if (!res.isGame || !res.response) return;
-            try {
-                if (typeof res.response === 'string' && res.response.length < 2097152 && res.response.startsWith('{') && res.response.includes('"player"')) {
-                    const data = JSON.parse(res.response);
-                    if (data.data && data.data.player) {
-                        if (data.data.player.level) this.playerInfo.level = data.data.player.level;
-                        if (data.data.player.coins) this.playerInfo.coins = data.data.player.coins;
-                        if (data.data.player.cash) this.playerInfo.diamonds = data.data.player.cash;
-                        SF.bus.emit('player:update', this.playerInfo);
-                    }
-                }
-            } catch(e) {}
-        });
+            #sf-splash-screen.sf-fading-out {
+                transition: opacity 0.8s ease-in-out;
+                opacity: 0;
+            }
+
+            .sf-splash-glass {
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                box-shadow: 0 0 40px rgba(52, 152, 219, 0.2), inset 0 0 20px rgba(255, 255, 255, 0.02);
+                border-radius: 20px;
+                padding: 40px 60px;
+                text-align: center;
+                transform: translateY(30px) scale(0.95);
+                opacity: 0;
+                animation: sf-slide-up 1s cubic-bezier(0.16, 1, 0.3, 1) 0.2s forwards;
+            }
+
+            @keyframes sf-slide-up {
+                to { transform: translateY(0) scale(1); opacity: 1; }
+            }
+
+            .sf-splash-logo {
+                font-size: 65px;
+                filter: drop-shadow(0 0 15px rgba(241, 196, 15, 0.6));
+                animation: sf-bounce 2s infinite alternate ease-in-out;
+                display: flex;
+                gap: 20px;
+                justify-content: center;
+                margin-bottom: 10px;
+            }
+
+            .sf-splash-logo span {
+                display: inline-block;
+                animation: sf-float 3s infinite ease-in-out;
+            }
+            
+            .sf-splash-logo span:nth-child(2) { animation-delay: 0.5s; }
+            .sf-splash-logo span:nth-child(3) { animation-delay: 1s; }
+
+            @keyframes sf-bounce {
+                0% { filter: drop-shadow(0 0 15px rgba(241, 196, 15, 0.4)); }
+                100% { filter: drop-shadow(0 0 35px rgba(241, 196, 15, 1)); }
+            }
+
+            @keyframes sf-float {
+                0%, 100% { transform: translateY(0); }
+                50% { transform: translateY(-15px) scale(1.1); }
+            }
+
+            .sf-splash-title {
+                color: #fff;
+                font-size: 32px;
+                font-weight: 800;
+                margin-top: 20px;
+                letter-spacing: 2px;
+                text-transform: uppercase;
+                text-shadow: 0 0 20px rgba(52, 152, 219, 0.8);
+                background: linear-gradient(90deg, #3498db, #2ecc71, #3498db);
+                background-size: 200% auto;
+                color: transparent;
+                -webkit-background-clip: text;
+                animation: sf-shine 3s linear infinite;
+            }
+
+            @keyframes sf-shine {
+                to { background-position: 200% center; }
+            }
+
+            .sf-splash-subtitle {
+                color: #f1c40f;
+                font-size: 16px;
+                margin-top: 15px;
+                letter-spacing: 0px;
+                font-weight: bold;
+                text-shadow: 0 0 10px rgba(241, 196, 15, 0.5);
+            }
+
+            .sf-progress-bar {
+                width: 100%;
+                height: 4px;
+                background: rgba(255, 255, 255, 0.1);
+                border-radius: 2px;
+                margin-top: 30px;
+                overflow: hidden;
+                position: relative;
+            }
+
+            .sf-progress-fill {
+                height: 100%;
+                width: 0%;
+                background: #3498db;
+                box-shadow: 0 0 10px #3498db;
+                border-radius: 2px;
+                animation: sf-fill 2.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            }
+
+            @keyframes sf-fill {
+                0% { width: 0%; }
+                40% { width: 60%; }
+                80% { width: 90%; }
+                100% { width: 100%; }
+            }
+        `;
+    }
+
+    injectCSS() {
+        this.styleElement = document.createElement('style');
+        this.styleElement.textContent = this.cssText;
+        document.head.appendChild(this.styleElement);
+    }
+
+    createUI() {
+        this.container = document.createElement('div');
+        this.container.id = 'sf-splash-screen';
+        
+        // رسم الشعار كـ SVG معقد يعطي إيحاء الذكاء الاصطناعي والمزرعة
+        this.container.innerHTML = `
+            <div class="sf-splash-glass">
+                <div class="sf-splash-logo">
+                    <span>🐮</span>
+                    <span>🌾</span>
+                    <span>🚜</span>
+                </div>
+                <div class="sf-splash-title">حصاد مظبوط</div>
+                <div class="sf-splash-subtitle">هيثم كوتش يُرحب بكم في نظام المزرعة الذكي ✨</div>
+                <div class="sf-progress-bar">
+                    <div class="sf-progress-fill"></div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(this.container);
+    }
+
+    show(callback) {
+        this.injectCSS();
+        this.createUI();
+
+        let dismissed = false;
+        const dismiss = () => {
+            if (dismissed || !this.container) return;
+            dismissed = true;
+            this.container.classList.add('sf-fading-out');
+            setTimeout(() => {
+                this.destroy();
+                if (callback && typeof callback === 'function') callback();
+            }, 300);
+        };
+
+        // إمكانية الإغلاق الفوري بالضغط في أي مكان
+        this.container.style.cursor = 'pointer';
+        this.container.addEventListener('click', dismiss);
+
+        // إغلاق تلقائي سريع خلال 1.5 ثانية بدل 4 ثوانٍ لتسريع ظهور القوائم
+        setTimeout(dismiss, 1500);
+    }
+
+    destroy() {
+        if (this.container && this.container.parentNode) {
+            this.container.parentNode.removeChild(this.container);
+        }
+        if (this.styleElement && this.styleElement.parentNode) {
+            this.styleElement.parentNode.removeChild(this.styleElement);
+        }
+        // تفريغ الذاكرة (Garbage Collection)
+        this.container = null;
+        this.styleElement = null;
     }
 };
-
-// Auto-initialize
-SF.dataExtractor = new SF.GameDataExtractor();
-
-
-
 
 
 
@@ -1322,203 +1510,6 @@ SF.Styles = `
     }
 `;
 
-
-
-
-
-
-// --- File: src/ui/SplashScreen.js ---
-// --- File: ui/SplashScreen.js ---
-// --- ui\SplashScreen.js ---
-window.SF = window.SF || {};
-
-SF.SplashScreen = class SplashScreen {
-    constructor() {
-        this.container = null;
-        this.styleElement = null;
-        this.cssText = `
-            #sf-splash-screen {
-                position: fixed;
-                top: 0; left: 0; width: 100vw; height: 100vh;
-                background: radial-gradient(circle at center, #0d1117 0%, #000000 100%);
-                z-index: 2147483647;
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                justify-content: center;
-                font-family: 'Tajawal', 'Cairo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-                direction: rtl;
-                opacity: 1;
-            }
-
-            #sf-splash-screen.sf-fading-out {
-                transition: opacity 0.8s ease-in-out;
-                opacity: 0;
-            }
-
-            .sf-splash-glass {
-                background: rgba(255, 255, 255, 0.03);
-                border: 1px solid rgba(255, 255, 255, 0.1);
-                box-shadow: 0 0 40px rgba(52, 152, 219, 0.2), inset 0 0 20px rgba(255, 255, 255, 0.02);
-                border-radius: 20px;
-                padding: 40px 60px;
-                text-align: center;
-                transform: translateY(30px) scale(0.95);
-                opacity: 0;
-                animation: sf-slide-up 1s cubic-bezier(0.16, 1, 0.3, 1) 0.2s forwards;
-            }
-
-            @keyframes sf-slide-up {
-                to { transform: translateY(0) scale(1); opacity: 1; }
-            }
-
-            .sf-splash-logo {
-                font-size: 65px;
-                filter: drop-shadow(0 0 15px rgba(241, 196, 15, 0.6));
-                animation: sf-bounce 2s infinite alternate ease-in-out;
-                display: flex;
-                gap: 20px;
-                justify-content: center;
-                margin-bottom: 10px;
-            }
-
-            .sf-splash-logo span {
-                display: inline-block;
-                animation: sf-float 3s infinite ease-in-out;
-            }
-            
-            .sf-splash-logo span:nth-child(2) { animation-delay: 0.5s; }
-            .sf-splash-logo span:nth-child(3) { animation-delay: 1s; }
-
-            @keyframes sf-bounce {
-                0% { filter: drop-shadow(0 0 15px rgba(241, 196, 15, 0.4)); }
-                100% { filter: drop-shadow(0 0 35px rgba(241, 196, 15, 1)); }
-            }
-
-            @keyframes sf-float {
-                0%, 100% { transform: translateY(0); }
-                50% { transform: translateY(-15px) scale(1.1); }
-            }
-
-            .sf-splash-title {
-                color: #fff;
-                font-size: 32px;
-                font-weight: 800;
-                margin-top: 20px;
-                letter-spacing: 2px;
-                text-transform: uppercase;
-                text-shadow: 0 0 20px rgba(52, 152, 219, 0.8);
-                background: linear-gradient(90deg, #3498db, #2ecc71, #3498db);
-                background-size: 200% auto;
-                color: transparent;
-                -webkit-background-clip: text;
-                animation: sf-shine 3s linear infinite;
-            }
-
-            @keyframes sf-shine {
-                to { background-position: 200% center; }
-            }
-
-            .sf-splash-subtitle {
-                color: #f1c40f;
-                font-size: 16px;
-                margin-top: 15px;
-                letter-spacing: 0px;
-                font-weight: bold;
-                text-shadow: 0 0 10px rgba(241, 196, 15, 0.5);
-            }
-
-            .sf-progress-bar {
-                width: 100%;
-                height: 4px;
-                background: rgba(255, 255, 255, 0.1);
-                border-radius: 2px;
-                margin-top: 30px;
-                overflow: hidden;
-                position: relative;
-            }
-
-            .sf-progress-fill {
-                height: 100%;
-                width: 0%;
-                background: #3498db;
-                box-shadow: 0 0 10px #3498db;
-                border-radius: 2px;
-                animation: sf-fill 2.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-            }
-
-            @keyframes sf-fill {
-                0% { width: 0%; }
-                40% { width: 60%; }
-                80% { width: 90%; }
-                100% { width: 100%; }
-            }
-        `;
-    }
-
-    injectCSS() {
-        this.styleElement = document.createElement('style');
-        this.styleElement.textContent = this.cssText;
-        document.head.appendChild(this.styleElement);
-    }
-
-    createUI() {
-        this.container = document.createElement('div');
-        this.container.id = 'sf-splash-screen';
-        
-        // رسم الشعار كـ SVG معقد يعطي إيحاء الذكاء الاصطناعي والمزرعة
-        this.container.innerHTML = `
-            <div class="sf-splash-glass">
-                <div class="sf-splash-logo">
-                    <span>🐮</span>
-                    <span>🌾</span>
-                    <span>🚜</span>
-                </div>
-                <div class="sf-splash-title">حصاد مظبوط</div>
-                <div class="sf-splash-subtitle">هيثم كوتش يُرحب بكم في نظام المزرعة الذكي ✨</div>
-                <div class="sf-progress-bar">
-                    <div class="sf-progress-fill"></div>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(this.container);
-    }
-
-    show(callback) {
-        this.injectCSS();
-        this.createUI();
-
-        let dismissed = false;
-        const dismiss = () => {
-            if (dismissed || !this.container) return;
-            dismissed = true;
-            this.container.classList.add('sf-fading-out');
-            setTimeout(() => {
-                this.destroy();
-                if (callback && typeof callback === 'function') callback();
-            }, 300);
-        };
-
-        // إمكانية الإغلاق الفوري بالضغط في أي مكان
-        this.container.style.cursor = 'pointer';
-        this.container.addEventListener('click', dismiss);
-
-        // إغلاق تلقائي سريع خلال 1.5 ثانية بدل 4 ثوانٍ لتسريع ظهور القوائم
-        setTimeout(dismiss, 1500);
-    }
-
-    destroy() {
-        if (this.container && this.container.parentNode) {
-            this.container.parentNode.removeChild(this.container);
-        }
-        if (this.styleElement && this.styleElement.parentNode) {
-            this.styleElement.parentNode.removeChild(this.styleElement);
-        }
-        // تفريغ الذاكرة (Garbage Collection)
-        this.container = null;
-        this.styleElement = null;
-    }
-};
 
 
 
@@ -2186,7 +2177,6 @@ SF.UIManager = class UIManager {
 
 
 
-
 // --- File: src/config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2231,7 +2221,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
 
 
 
@@ -3535,7 +3524,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-
 // --- File: src/features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4258,7 +4246,6 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
-
 
 // --- File: src/features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
@@ -5410,7 +5397,6 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
-
 // --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6095,7 +6081,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
 
 
 
@@ -8559,7 +8544,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -8984,7 +8968,6 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
-
 // --- File: src/features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -9006,7 +8989,6 @@ if (window.SF && window.SF.modules) {
         console.error("[SupremeFarm] SkyAdventure Engine Error:", err107);
     }
 })();
-
 
 
 
@@ -9284,7 +9266,6 @@ SF.BattlePassModule = class BattlePassModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.BattlePassModule());
 }
-
 
 
 
@@ -9718,7 +9699,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -9840,7 +9820,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
 
 
 
@@ -10107,7 +10086,6 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
-
 
 // --- File: src/features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
@@ -11419,7 +11397,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
-
 
 // --- File: src/features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -16392,7 +16369,6 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
-
 // --- File: src/features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
@@ -16783,7 +16759,6 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
-
 
 // --- File: src/features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
@@ -18805,7 +18780,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
-
 // --- File: src/features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -18820,7 +18794,6 @@ SF.modules.register(new SF.GroupedHousesModule());
     console.log('%c[SupremeFarm] 🏝️ تم دمج بوت الدمج الآلي لخريطة أيسلندا (Travel Island Merge Bot) من سكريبت ميجا بنجاح!', 'color:#0284c7;font-weight:bold;font-size:13px;');
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
-
 
 
 // --- File: src/features/InactiveNeighborsManagerModule.js ---
@@ -19581,7 +19554,6 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
-
 // --- File: src/features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
@@ -19876,7 +19848,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
 
 
 
@@ -21056,7 +21027,6 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
-
 
 // --- File: src/features/LuckyWheelCrafterModule.js ---
 // --- File: features/LuckyWheelCrafterModule.js ---
@@ -23620,7 +23590,6 @@ SF.LuckyWheelCrafterModule = class LuckyWheelCrafterModule extends SF.ModuleBase
 
 SF.modules.register(new SF.LuckyWheelCrafterModule());
 
-
 // --- File: src/features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
@@ -24623,7 +24592,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
 // --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -24672,7 +24640,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
-
 
 
 // --- File: src/features/MarketOrdersTruckModule.js ---
@@ -25359,7 +25326,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
 // --- File: src/features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
@@ -25892,7 +25858,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
-
 
 
 
@@ -27420,7 +27385,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-
 // --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -27828,7 +27792,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
 
 
 
@@ -29106,7 +29069,6 @@ SF.NpcOrdersAutoModule = class NpcOrdersAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.NpcOrdersAutoModule());
-
 
 // --- File: src/features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
@@ -35154,7 +35116,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-
 // --- File: src/features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
@@ -38272,7 +38233,6 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
-
 // --- File: src/features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -39806,30 +39766,38 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-srcpop-tag.shop { color:#38bdf8; background:#0c2d48; border-color:#0369a1; }
             .sf-ps-srcpop-tag.gift { color:#fbbf24; background:#3b2606; border-color:#b45309; }
             .sf-ps-srcpop-tag.craft { color:#c4b5fd; background:#2e1065; border-color:#6d28d9; }
-            .sf-ps-qsec { background:#121c30; border:1.5px solid #334155; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
-            .sf-ps-qsec.editing { border-color:#f59e0b; background:#1c1917; }
-            .sf-ps-qhead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-            .sf-ps-qvalpill { font-size:12px; font-weight:800; color:#7dd3fc; background:#0c2d48; border:1px solid #0284c7; border-radius:6px; padding:2px 9px; white-space:nowrap; }
-            .sf-ps-slider-wrap { display:flex; align-items:center; gap:8px; }
-            .sf-ps-slider-lim { font-size:11px; font-weight:700; color:#94a3b8; min-width:24px; text-align:center; }
-            .sf-ps-slider { flex:1; min-width:0; accent-color:#38bdf8; height:6px; cursor:pointer; }
-            .sf-ps-qrow { display:flex; gap:6px; align-items:stretch; flex-wrap:wrap; }
-            .sf-ps-qstep { padding:7px 11px; border:1px solid #475569; border-radius:8px; background:#1e293b; color:#f1f5f9; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; }
-            .sf-ps-qstep:hover { background:#334155; border-color:#60a5fa; }
-            .sf-ps-mqty { width:78px; min-width:64px; box-sizing:border-box; padding:7px 6px; border-radius:8px; border:1.5px solid #38bdf8; background:#0b1220; color:#fff; font-size:15px; font-weight:800; text-align:center; }
-            .sf-ps-maxbtn { flex:1; min-width:130px; padding:7px 10px; border-radius:8px; border:1px solid #3b82f6; background:#1d4ed8; color:#fff; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap; }
-            .sf-ps-maxbtn:hover:not(:disabled) { background:#2563eb; }
-            .sf-ps-maxbtn:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
-            .sf-ps-infbtn { padding:7px 12px; border-radius:8px; border:1px solid #7c3aed; background:#4c1d95; color:#ede9fe; font-size:13px; font-weight:800; cursor:pointer; white-space:nowrap; }
-            .sf-ps-infbtn:hover { background:#5b21b6; }
-            .sf-ps-madd-bar { display:flex; gap:7px; align-items:stretch; }
-            .sf-ps-madd { flex:1; padding:10px 14px; border:1px solid #60a5fa; border-radius:9px; background:#1d4ed8; color:#fff; font-weight:800; font-size:13.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; }
-            .sf-ps-madd:hover { background:#2563eb; }
-            .sf-ps-madd.editing { background:#d97706; border-color:#fbbf24; color:#fff; }
-            .sf-ps-madd.editing:hover { background:#b45309; }
-            .sf-ps-mcancel { padding:10px 14px; border:1px solid #64748b; border-radius:9px; background:#1e293b; color:#e2e8f0; font-weight:800; font-size:12.5px; cursor:pointer; white-space:nowrap; }
-            .sf-ps-mcancel:hover { background:#334155; color:#fff; }
-            .sf-ps-qwrap { background:#121c30; border:1.5px solid #334155; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+            .sf-ps-dock { display:flex; flex-direction:column; gap:0; background:#121c30; border:1.5px solid #334155; border-radius:10px; overflow:hidden; }
+            .sf-ps-cbar { display:flex; align-items:center; gap:6px; padding:8px 10px; background:#132038; border-bottom:1px solid #24324a; flex-wrap:nowrap; }
+            .sf-ps-cbar.editing { background:#1c1917; border-bottom-color:#f59e0b; }
+            @media (max-width:480px) { .sf-ps-cbar { flex-wrap:wrap; } }
+            .sf-ps-cpill { display:inline-flex; align-items:center; flex-shrink:0; }
+            .sf-ps-cpill-inf { height:32px; padding:0 11px; border-radius:8px; border:1px solid #7c3aed; background:#4c1d95; color:#ede9fe; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; }
+            .sf-ps-cpill-inf:hover { background:#5b21b6; border-color:#a78bfa; }
+            .sf-ps-cpill-num { height:32px; display:inline-flex; align-items:center; gap:3px; padding:2px 4px; border-radius:8px; border:1.5px solid #38bdf8; background:#0b1220; box-sizing:border-box; }
+            .sf-ps-cmqty { width:48px; height:24px; padding:0 4px; border:none; background:transparent; color:#fff; font-size:13px; font-weight:800; text-align:center; outline:none; -moz-appearance:textfield; }
+            .sf-ps-cmqty::-webkit-outer-spin-button, .sf-ps-cmqty::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+            .sf-ps-cmax { height:24px; padding:0 7px; border-radius:6px; border:1px solid #3b82f6; background:#1d4ed8; color:#fff; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap; }
+            .sf-ps-cmax:hover:not(:disabled) { background:#2563eb; }
+            .sf-ps-cmax:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
+            .sf-ps-cinf { height:24px; min-width:24px; padding:0 6px; border-radius:6px; border:1px solid #7c3aed; background:#4c1d95; color:#ede9fe; font-size:13px; font-weight:800; cursor:pointer; white-space:nowrap; }
+            .sf-ps-cinf:hover { background:#5b21b6; }
+            .sf-ps-cscope { height:32px; padding:0 10px; border-radius:8px; border:1px solid #475569; background:#1e293b; color:#e2e8f0; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+            .sf-ps-cscope:hover:not(:disabled) { border-color:#60a5fa; background:#26354d; }
+            .sf-ps-cscope.all { border-color:#0284c7; background:#0c2d48; color:#7dd3fc; }
+            .sf-ps-cscope:disabled { opacity:0.75; cursor:default; }
+            .sf-ps-cadd-grp { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; }
+            .sf-ps-cadd { height:32px; padding:0 11px; border:1px solid #60a5fa; border-radius:8px; background:#1d4ed8; color:#fff; font-weight:800; font-size:12.5px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; }
+            .sf-ps-cadd:hover { background:#2563eb; }
+            .sf-ps-cadd.editing { background:#d97706; border-color:#fbbf24; color:#fff; }
+            .sf-ps-cadd.editing:hover { background:#b45309; }
+            .sf-ps-ccancel { height:32px; padding:0 8px; border:1px solid #64748b; border-radius:8px; background:#1e293b; color:#e2e8f0; font-weight:800; font-size:12px; cursor:pointer; white-space:nowrap; }
+            .sf-ps-ccancel:hover { background:#334155; color:#fff; }
+            .sf-ps-crun { flex:1; min-width:88px; height:32px; padding:0 12px; border:1px solid #22c55e; border-radius:8px; background:#16a34a; color:#fff; font-weight:800; font-size:13px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; }
+            .sf-ps-crun:hover:not(:disabled) { background:#15803d; }
+            .sf-ps-crun.running { border-color:#f87171; background:#dc2626; }
+            .sf-ps-crun.running:hover:not(:disabled) { background:#b91c1c; }
+            .sf-ps-crun:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
+            .sf-ps-qwrap { background:transparent; border:none; border-radius:0; padding:9px 10px; display:flex; flex-direction:column; gap:8px; }
             .sf-ps-qwrap-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
             .sf-ps-qclear { padding:5px 11px; border-radius:7px; border:1px solid #991b1b; background:#3b1219; color:#fca5a5; font-size:12px; font-weight:700; cursor:pointer; }
             .sf-ps-qclear:hover { background:#7f1d1d; color:#fff; }
@@ -39853,29 +39821,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-qbtn.edit.active { background:#d97706; border-color:#fbbf24; color:#fff; }
             .sf-ps-qbtn.del { color:#fca5a5; border-color:#b91c1c; background:#3b1219; }
             .sf-ps-qbtn.del:hover { background:#991b1b; color:#fff; }
-            .sf-ps-mactions { display:flex; gap:8px; align-items:stretch; flex-wrap:wrap; }
-            .sf-ps-mrun { flex:2; min-width:160px; min-height:42px; padding:10px 14px; border:1px solid #22c55e; border-radius:9px; background:#16a34a; color:#fff; font-weight:800; font-size:14px; cursor:pointer; }
-            .sf-ps-mrun:hover:not(:disabled) { background:#15803d; }
-            .sf-ps-mrun:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
-            .sf-ps-mpause { flex:1; min-width:110px; min-height:42px; padding:10px 12px; border:1px solid #fbbf24; border-radius:9px; background:#b45309; color:#fff; font-weight:800; font-size:13px; cursor:pointer; }
-            .sf-ps-mpause:hover:not(:disabled) { background:#d97706; }
-            .sf-ps-mpause:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
-            .sf-ps-mstop { flex:1; min-width:110px; min-height:42px; padding:10px 12px; border:1px solid #f87171; border-radius:9px; background:#b91c1c; color:#fff; font-weight:800; font-size:13px; cursor:pointer; }
-            .sf-ps-mstop:hover:not(:disabled) { background:#dc2626; }
-            .sf-ps-mstop:disabled { background:#1e293b; border-color:#334155; color:#64748b; cursor:not-allowed; }
-            .sf-ps-scope { background:#121c30; border:1px solid #334155; border-radius:10px; padding:9px 11px; display:flex; flex-direction:column; gap:6px; }
-            .sf-ps-scope-opts { display:flex; flex-direction:column; gap:5px; }
-            .sf-ps-sopt { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; color:#e2e8f0; cursor:pointer; }
-            .sf-ps-sopt input { accent-color:#38bdf8; cursor:pointer; }
-            .sf-ps-slist-wrap { display:none; flex-direction:column; gap:5px; margin-top:3px; border-top:1px solid #334155; padding-top:6px; }
-            .sf-ps-slist-wrap.open { display:flex; }
-            .sf-ps-sactions { display:flex; gap:6px; justify-content:flex-end; }
-            .sf-ps-sact { padding:3px 9px; border-radius:5px; border:1px solid #475569; background:#0f172a; color:#93c5fd; font-size:11px; font-weight:700; cursor:pointer; }
-            .sf-ps-slist { max-height:132px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
-            .sf-ps-sitem { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 7px; border-radius:6px; background:#0b1220; border:1px solid #1e293b; font-size:11.5px; cursor:pointer; }
-            .sf-ps-sitem-l { display:flex; align-items:center; gap:6px; color:#f8fafc; font-weight:700; }
-            .sf-ps-sbadge { font-size:10.5px; color:#94a3b8; }
-            .sf-ps-sbadge.on { color:#4ade80; }
             #sf-ps-toast { position:fixed; bottom:74px; left:50%; transform:translateX(-50%); z-index:2200001; background:#0b1220; color:#f8fafc; border:1.5px solid #38bdf8; border-radius:16px; padding:7px 16px; font-size:12.5px; font-weight:700; pointer-events:none; display:none; }
         `;
         (document.head || document.documentElement).appendChild(style);
@@ -41051,91 +40996,113 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }))
             : [];
 
-        const qWrap = document.createElement('div');
-        qWrap.className = 'sf-ps-qsec';
+        let countEditMode = false;
+        let lastCustomQty = (existingSched && Number(existingSched.target) > 0) ? Number(existingSched.target) : 5;
+        let scopeMode = 'single';
 
-        const qHead = document.createElement('div');
-        qHead.className = 'sf-ps-qhead';
-        const qLbl = document.createElement('label');
-        qLbl.className = 'sf-ps-mlbl';
-        qLbl.style.marginBottom = '0';
-        qLbl.textContent = 'اختيار العدد المطلوب (0 = مستمر ∞):';
-        const qValPill = document.createElement('span');
-        qValPill.className = 'sf-ps-qvalpill';
-        qHead.appendChild(qLbl);
-        qHead.appendChild(qValPill);
+        const ctrlBar = document.createElement('div');
+        ctrlBar.className = 'sf-ps-cbar';
 
-        const sliderWrap = document.createElement('div');
-        sliderWrap.className = 'sf-ps-slider-wrap';
-        const sliderMinEl = document.createElement('span');
-        sliderMinEl.className = 'sf-ps-slider-lim';
-        sliderMinEl.textContent = '0';
-        const qSlider = document.createElement('input');
-        qSlider.type = 'range';
-        qSlider.min = '0';
-        qSlider.max = '100';
-        qSlider.className = 'sf-ps-slider';
-        const sliderMaxEl = document.createElement('span');
-        sliderMaxEl.className = 'sf-ps-slider-lim';
-        sliderMaxEl.textContent = '100';
-        sliderWrap.appendChild(sliderMinEl);
-        sliderWrap.appendChild(qSlider);
-        sliderWrap.appendChild(sliderMaxEl);
+        const countWrap = document.createElement('div');
+        countWrap.className = 'sf-ps-cpill';
 
-        const qRow = document.createElement('div');
-        qRow.className = 'sf-ps-qrow';
+        const infPillBtn = document.createElement('button');
+        infPillBtn.type = 'button';
+        infPillBtn.className = 'sf-ps-cpill-inf';
+        infPillBtn.textContent = '∞ مستمر';
+        infPillBtn.title = 'تشغيل مستمر (0) — انقر لتحديد عدد معين';
+
+        const numPillWrap = document.createElement('div');
+        numPillWrap.className = 'sf-ps-cpill-num';
+
         const qInp = document.createElement('input');
         qInp.type = 'number';
         qInp.min = '0';
-        const initialQty = existingSched ? (Number(existingSched.target) || 0) : 5;
-        qInp.value = String(initialQty);
-        qInp.className = 'sf-ps-mqty';
+        qInp.value = '0';
+        qInp.className = 'sf-ps-cmqty';
 
         const maxQtyBtn = document.createElement('button');
         maxQtyBtn.type = 'button';
-        maxQtyBtn.className = 'sf-ps-maxbtn';
-        maxQtyBtn.textContent = '⚡ الحد الأقصى المتاح';
+        maxQtyBtn.className = 'sf-ps-cmax';
+        maxQtyBtn.textContent = 'أقصى';
 
-        const infQtyBtn = document.createElement('button');
-        infQtyBtn.type = 'button';
-        infQtyBtn.className = 'sf-ps-infbtn';
-        infQtyBtn.title = 'تشغيل مستمر بلا حدود';
-        infQtyBtn.textContent = '∞ مستمر';
+        const backInfBtn = document.createElement('button');
+        backInfBtn.type = 'button';
+        backInfBtn.className = 'sf-ps-cinf';
+        backInfBtn.textContent = '∞';
+        backInfBtn.title = 'العودة للوضع المستمر';
 
-        const addBar = document.createElement('div');
-        addBar.className = 'sf-ps-madd-bar';
+        numPillWrap.appendChild(qInp);
+        numPillWrap.appendChild(maxQtyBtn);
+        numPillWrap.appendChild(backInfBtn);
+        countWrap.appendChild(infPillBtn);
+        countWrap.appendChild(numPillWrap);
+
+        const scopePillBtn = document.createElement('button');
+        scopePillBtn.type = 'button';
+        scopePillBtn.className = 'sf-ps-cscope';
+
+        const addGrp = document.createElement('div');
+        addGrp.className = 'sf-ps-cadd-grp';
         const addQueueBtn = document.createElement('button');
         addQueueBtn.type = 'button';
-        addQueueBtn.className = 'sf-ps-madd';
-        addQueueBtn.textContent = '➕ إضافة لقائمة الجدولة';
+        addQueueBtn.className = 'sf-ps-cadd';
+        addQueueBtn.textContent = '＋ إضافة';
+        addQueueBtn.title = 'إضافة لقائمة الجدولة';
         const cancelEditBtn = document.createElement('button');
         cancelEditBtn.type = 'button';
-        cancelEditBtn.className = 'sf-ps-mcancel';
-        cancelEditBtn.textContent = '✕ إلغاء';
+        cancelEditBtn.className = 'sf-ps-ccancel';
+        cancelEditBtn.textContent = '✕';
+        cancelEditBtn.title = 'إلغاء التعديل';
         cancelEditBtn.style.display = 'none';
-        addBar.appendChild(addQueueBtn);
-        addBar.appendChild(cancelEditBtn);
+        addGrp.appendChild(addQueueBtn);
+        addGrp.appendChild(cancelEditBtn);
+
+        const runBtn = document.createElement('button');
+        runBtn.type = 'button';
+        runBtn.className = 'sf-ps-crun';
+        runBtn.textContent = '▶ تشغيل';
+
+        ctrlBar.appendChild(countWrap);
+        ctrlBar.appendChild(scopePillBtn);
+        ctrlBar.appendChild(addGrp);
+        ctrlBar.appendChild(runBtn);
+
+        const syncCountModeUi = () => {
+            infPillBtn.style.display = countEditMode ? 'none' : '';
+            numPillWrap.style.display = countEditMode ? 'inline-flex' : 'none';
+        };
+
+        const syncScopePillUi = () => {
+            const isAll = scopeMode === 'all' && siblings.length > 1;
+            scopePillBtn.classList.toggle('all', isAll);
+            scopePillBtn.textContent = isAll
+                ? `🌐 كل المماثلة (${siblings.length})`
+                : `🎯 الحالي فقط (#${item.typeIndex})`;
+            scopePillBtn.disabled = siblings.length <= 1;
+            scopePillBtn.title = siblings.length <= 1
+                ? 'لا توجد نسخ مماثلة أخرى في المزرعة'
+                : 'انقر للتبديل بين النسخة الحالية وكل النسخ المماثلة';
+        };
 
         const syncEditModeUi = () => {
             const isEditing = editingIdx >= 0 && editingIdx < draftQueue.length;
-            qWrap.classList.toggle('editing', isEditing);
+            ctrlBar.classList.toggle('editing', isEditing);
             addQueueBtn.classList.toggle('editing', isEditing);
             if (isEditing) {
-                addQueueBtn.textContent = `💾 حفظ التعديل للمهمة #${editingIdx + 1}`;
+                addQueueBtn.textContent = '💾 حفظ';
+                addQueueBtn.title = `حفظ التعديل للمهمة #${editingIdx + 1}`;
                 cancelEditBtn.style.display = '';
-                qLbl.textContent = `تعديل العدد المطلوب للمهمة #${editingIdx + 1} (0 = مستمر ∞):`;
             } else {
                 editingIdx = -1;
-                addQueueBtn.textContent = '➕ إضافة لقائمة الجدولة';
+                addQueueBtn.textContent = '＋ إضافة';
+                addQueueBtn.title = 'إضافة لقائمة الجدولة';
                 cancelEditBtn.style.display = 'none';
-                qLbl.textContent = 'اختيار العدد المطلوب (0 = مستمر ∞):';
             }
         };
 
         const updateMatDeficits = () => {
             const rawTarget = Math.max(0, parseInt(qInp.value, 10) || 0);
-            const valLabel = rawTarget === 0 ? 'مستمر ∞' : `${rawTarget.toLocaleString('en-US')}×`;
-            if (qValPill.textContent !== valLabel) qValPill.textContent = valLabel;
             if (matCardRefs.length === 0) return;
             const mult = rawTarget > 0 ? rawTarget : 1;
             const reqLabel = rawTarget > 0 ? 'المطلوب' : 'للدورة (∞)';
@@ -41162,69 +41129,54 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         };
 
-        const setQtyValue = (nextVal) => {
+        const setQtyValue = (nextVal, openNumeric = null) => {
             const safeVal = Math.max(0, parseInt(nextVal, 10) || 0);
             qInp.value = String(safeVal);
-            const curMax = Math.max(1, Number(qSlider.max) || 50);
-            if (safeVal > curMax) {
-                qSlider.max = String(safeVal);
-                sliderMaxEl.textContent = safeVal.toLocaleString('en-US');
-            }
-            qSlider.value = String(safeVal);
+            if (safeVal > 0) lastCustomQty = safeVal;
+            countEditMode = openNumeric !== null ? Boolean(openNumeric) : safeVal > 0;
+            syncCountModeUi();
             updateMatDeficits();
         };
 
         const syncQtyControlsForProduct = (maxCraftable) => {
             currentMaxCraftable = maxCraftable;
-            const curVal = Math.max(0, parseInt(qInp.value, 10) || 0);
-            const baseMax = maxCraftable === null
-                ? 100
-                : (maxCraftable > 0 ? maxCraftable : 50);
-            const sMax = Math.max(baseMax, curVal, 1);
-            qSlider.max = String(sMax);
-            qSlider.value = String(curVal);
-            sliderMaxEl.textContent = sMax.toLocaleString('en-US');
-
             if (maxCraftable === null) {
                 maxQtyBtn.disabled = false;
-                maxQtyBtn.textContent = '⚡ الحد الأقصى المتاح (∞)';
+                maxQtyBtn.title = 'الحد الأقصى المتاح (∞)';
             } else {
                 maxQtyBtn.disabled = maxCraftable <= 0;
-                maxQtyBtn.textContent = `⚡ الحد الأقصى المتاح (${maxCraftable.toLocaleString('en-US')})`;
+                maxQtyBtn.title = `الحد الأقصى المتاح (${maxCraftable.toLocaleString('en-US')})`;
             }
             updateMatDeficits();
         };
 
-        const mkStepBtn = (delta) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'sf-ps-qstep';
-            btn.textContent = delta > 0 ? `+${delta}` : String(delta);
-            btn.onclick = () => {
-                const cur = Math.max(0, parseInt(qInp.value, 10) || 0);
-                setQtyValue(cur + delta);
-            };
-            return btn;
+        syncCountModeUi();
+        syncScopePillUi();
+
+        infPillBtn.onclick = () => {
+            const nextVal = lastCustomQty > 0 ? lastCustomQty : 5;
+            setQtyValue(nextVal, true);
+            qInp.focus();
+            qInp.select();
         };
-
-        qRow.appendChild(mkStepBtn(-10));
-        qRow.appendChild(mkStepBtn(-1));
-        qRow.appendChild(qInp);
-        qRow.appendChild(mkStepBtn(1));
-        qRow.appendChild(mkStepBtn(10));
-        qRow.appendChild(maxQtyBtn);
-        qRow.appendChild(infQtyBtn);
-
+        backInfBtn.onclick = () => setQtyValue(0, false);
         maxQtyBtn.onclick = () => {
-            if (currentMaxCraftable === null) setQtyValue(0);
-            else if (currentMaxCraftable > 0) setQtyValue(currentMaxCraftable);
+            if (currentMaxCraftable === null) setQtyValue(0, false);
+            else if (currentMaxCraftable > 0) {
+                lastCustomQty = currentMaxCraftable;
+                setQtyValue(currentMaxCraftable, true);
+            }
         };
-        infQtyBtn.onclick = () => setQtyValue(0);
-        qSlider.addEventListener('input', () => {
-            qInp.value = qSlider.value;
+        qInp.addEventListener('input', () => {
+            const parsed = Math.max(0, parseInt(qInp.value, 10) || 0);
+            if (parsed > 0) lastCustomQty = parsed;
             updateMatDeficits();
         });
-        qInp.addEventListener('input', () => setQtyValue(qInp.value));
+        qInp.addEventListener('blur', () => {
+            const parsed = Math.max(0, parseInt(qInp.value, 10) || 0);
+            qInp.value = String(parsed);
+            updateMatDeficits();
+        });
 
         const renderMatInfo = (prod) => {
             if (!matBox) return;
@@ -41553,12 +41505,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             syncQtyControlsForProduct(null);
         }
 
-        qWrap.appendChild(qHead);
-        qWrap.appendChild(sliderWrap);
-        qWrap.appendChild(qRow);
-        qWrap.appendChild(addBar);
-        body.appendChild(qWrap);
-
         const queueWrap = document.createElement('div');
         queueWrap.className = 'sf-ps-qwrap';
         const queueHead = document.createElement('div');
@@ -41577,75 +41523,30 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         queueWrap.appendChild(queueHead);
         queueWrap.appendChild(queueListEl);
 
-        let scopeMode = 'single';
-        const customChecks = new Map();
-        const actionsBar = document.createElement('div');
-        actionsBar.className = 'sf-ps-mactions';
-        const runBtn = document.createElement('button');
-        runBtn.type = 'button';
-        runBtn.className = 'sf-ps-mrun';
-        const pauseBtn = document.createElement('button');
-        pauseBtn.type = 'button';
-        pauseBtn.className = 'sf-ps-mpause';
-        pauseBtn.textContent = '⏸ إيقاف مؤقت';
-        const stopFinalBtn = document.createElement('button');
-        stopFinalBtn.type = 'button';
-        stopFinalBtn.className = 'sf-ps-mstop';
-        stopFinalBtn.textContent = '⏹ إيقاف نهائي';
-        actionsBar.appendChild(runBtn);
-        actionsBar.appendChild(pauseBtn);
-        actionsBar.appendChild(stopFinalBtn);
+        const dockWrap = document.createElement('div');
+        dockWrap.className = 'sf-ps-dock';
+        dockWrap.appendChild(ctrlBar);
+        dockWrap.appendChild(queueWrap);
+        body.appendChild(dockWrap);
 
         const getSelectedKeys = () => {
-            if (scopeMode === 'single') return [item.key];
-            if (scopeMode === 'all') return siblings.map(s => s.key);
-            const chosen = [];
-            for (const sib of siblings) {
-                if (customChecks.get(sib.key)?.checked) chosen.push(sib.key);
-            }
-            return chosen;
+            if (scopeMode === 'all' && siblings.length > 1) return siblings.map(s => s.key);
+            return [item.key];
         };
 
         const syncRunBtnState = () => {
-            const qCount = draftQueue.length;
-            const liveSched = this.schedules[item.key];
-            const isSingleRunning = Boolean(scopeMode === 'single' && liveSched?.running);
-            const isSinglePaused = Boolean(scopeMode === 'single' && liveSched && !liveSched.running && Array.isArray(liveSched.queue) && liveSched.queue.length > 0);
             const targetKeys = getSelectedKeys();
             const anyTargetRunning = targetKeys.some(k => Boolean(this.schedules[k]?.running));
-            const anyTargetHasData = qCount > 0 || targetKeys.some(k => Boolean(this.schedules[k]));
+            runBtn.disabled = targetKeys.length === 0;
+            runBtn.classList.toggle('running', anyTargetRunning);
+            runBtn.textContent = anyTargetRunning ? '⏹ إيقاف' : '▶ تشغيل';
+        };
 
-            pauseBtn.disabled = !anyTargetRunning;
-            stopFinalBtn.disabled = !anyTargetHasData;
-
-            if (siblings.length <= 1) {
-                runBtn.disabled = false;
-                runBtn.textContent = qCount > 0
-                    ? (isSingleRunning ? `💾 تحديث القائمة (${qCount})` : (isSinglePaused ? `▶ استئناف القائمة (${qCount})` : `▶ بدء تشغيل القائمة (${qCount})`))
-                    : '▶ بدء التشغيل';
-                return;
-            }
-            if (scopeMode === 'single') {
-                runBtn.disabled = false;
-                runBtn.textContent = qCount > 0
-                    ? (isSingleRunning ? `💾 تحديث القائمة (#${item.typeIndex} • ${qCount})` : (isSinglePaused ? `▶ استئناف القائمة (#${item.typeIndex} • ${qCount})` : `▶ بدء تشغيل القائمة (#${item.typeIndex} • ${qCount})`))
-                    : `▶ بدء التشغيل (#${item.typeIndex})`;
-            } else if (scopeMode === 'all') {
-                runBtn.disabled = false;
-                runBtn.textContent = qCount > 0
-                    ? `▶ بدء القائمة للكل (${siblings.length} × ${qCount})`
-                    : `▶ بدء تشغيل الكل (${siblings.length})`;
-            } else {
-                const count = targetKeys.length;
-                runBtn.disabled = count === 0;
-                if (count === 0) {
-                    runBtn.textContent = 'اختر نسخة واحدة على الأقل';
-                } else {
-                    runBtn.textContent = qCount > 0
-                        ? `▶ بدء القائمة للمحدد (${count} × ${qCount})`
-                        : `▶ بدء تشغيل المحدد (${count})`;
-                }
-            }
+        scopePillBtn.onclick = () => {
+            if (siblings.length <= 1) return;
+            scopeMode = scopeMode === 'single' ? 'all' : 'single';
+            syncScopePillUi();
+            syncRunBtnState();
         };
 
         const syncRunningSingleQueue = () => {
@@ -41678,7 +41579,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 syncEditModeUi();
                 const emptyQ = document.createElement('div');
                 emptyQ.className = 'sf-ps-qempty';
-                emptyQ.textContent = 'لا توجد مهام مضافة للقائمة بعد — اختر المنتج والعدد ثم اضغط (➕ إضافة لقائمة الجدولة)';
+                emptyQ.textContent = 'لا توجد مهام مضافة للقائمة بعد — اختر المنتج والعدد ثم اضغط (＋ إضافة)';
                 queueListEl.appendChild(emptyQ);
                 syncRunBtnState();
                 return;
@@ -41777,11 +41678,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     if (typeof selectProductByIndex === 'function') {
                         selectProductByIndex(qItem.productIndex);
                     }
-                    setQtyValue(qItem.target);
+                    setQtyValue(qItem.target, qItem.target > 0);
                     renderQueueList();
-                    try { qWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
-                    qInp.focus();
-                    qInp.select();
+                    try { ctrlBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+                    if (qItem.target > 0) {
+                        qInp.focus();
+                        qInp.select();
+                    }
                 };
 
                 const delBtn = document.createElement('button');
@@ -41848,150 +41751,28 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             renderQueueList();
         };
 
-        pauseBtn.onclick = () => {
-            const targetKeys = getSelectedKeys();
-            let pausedAny = false;
-            for (const tKey of targetKeys) {
-                if (this.schedules[tKey]?.running) {
-                    this._stopOne(tKey, false);
-                    pausedAny = true;
-                }
-            }
-            if (pausedAny) {
-                syncRunBtnState();
-                this._toast(`⏸ تم إيقاف ${targetKeys.length > 1 ? `${targetKeys.length} نسخ` : item.name} مؤقتاً`);
-            }
-        };
-
-        stopFinalBtn.onclick = () => {
-            const targetKeys = getSelectedKeys();
-            draftQueue.length = 0;
-            editingIdx = -1;
-            for (const tKey of targetKeys) {
-                this._stopOne(tKey, true);
-            }
-            renderQueueList();
-            syncRunBtnState();
-            this._toast(`⏹ تم الإيقاف النهائي ومسح قائمة ${targetKeys.length > 1 ? `${targetKeys.length} نسخ` : item.name}`);
-        };
-
         renderQueueList();
-
-        const sWrap = document.createElement('div');
-        sWrap.className = 'sf-ps-scope';
-        const sLbl = document.createElement('label');
-        sLbl.className = 'sf-ps-mlbl';
-        sLbl.style.marginBottom = '0';
-        sLbl.textContent = siblings.length > 1
-            ? `نطاق التشغيل (${siblings.length} نسخ مماثلة في المزرعة):`
-            : 'نطاق التشغيل:';
-        sWrap.appendChild(sLbl);
-
-        const opts = document.createElement('div');
-        opts.className = 'sf-ps-scope-opts';
-
-        const listWrap = document.createElement('div');
-        listWrap.className = 'sf-ps-slist-wrap';
-
-        const mkRadio = (val, text, checked) => {
-            const lbl = document.createElement('label');
-            lbl.className = 'sf-ps-sopt';
-            const inp = document.createElement('input');
-            inp.type = 'radio';
-            inp.name = 'sf-ps-entity-scope';
-            inp.value = val;
-            inp.checked = checked;
-            inp.addEventListener('change', () => {
-                if (!inp.checked) return;
-                scopeMode = val;
-                listWrap.classList.toggle('open', val === 'custom');
-                syncRunBtnState();
-            });
-            const sp = document.createElement('span');
-            sp.textContent = text;
-            lbl.appendChild(inp);
-            lbl.appendChild(sp);
-            return lbl;
-        };
-
-        opts.appendChild(mkRadio('single', `${isMachine ? 'الآلة الحالية فقط' : 'الحيوان الحالي فقط'} (#${item.typeIndex} • ${item.x},${item.y})`, true));
-        opts.appendChild(mkRadio('all', `${isMachine ? 'جميع الآلات المماثلة في المزرعة' : 'جميع الحيوانات المماثلة في المزرعة'} (${siblings.length} متاح)`, false));
-        if (siblings.length > 1) {
-            opts.appendChild(mkRadio('custom', 'تحديد نسخ معينة من القائمة', false));
-        }
-        sWrap.appendChild(opts);
-
-        if (siblings.length > 1) {
-            const actions = document.createElement('div');
-            actions.className = 'sf-ps-sactions';
-            const mkActBtn = (txt, fn) => {
-                const b = document.createElement('button');
-                b.type = 'button';
-                b.className = 'sf-ps-sact';
-                b.textContent = txt;
-                b.onclick = () => { fn(); syncRunBtnState(); };
-                return b;
-            };
-            actions.appendChild(mkActBtn('تحديد الكل', () => {
-                for (const cb of customChecks.values()) cb.checked = true;
-            }));
-            actions.appendChild(mkActBtn('المتوقفة فقط', () => {
-                for (const sib of siblings) {
-                    const cb = customChecks.get(sib.key);
-                    if (cb) cb.checked = !this.schedules[sib.key]?.running;
-                }
-            }));
-            actions.appendChild(mkActBtn('الحالي فقط', () => {
-                for (const [k, cb] of customChecks.entries()) cb.checked = (k === item.key);
-            }));
-            listWrap.appendChild(actions);
-
-            const listEl = document.createElement('div');
-            listEl.className = 'sf-ps-slist';
-            const frag = document.createDocumentFragment();
-            for (const sib of siblings) {
-                const rowLbl = document.createElement('label');
-                rowLbl.className = 'sf-ps-sitem';
-
-                const left = document.createElement('span');
-                left.className = 'sf-ps-sitem-l';
-                const cb = document.createElement('input');
-                cb.type = 'checkbox';
-                cb.value = sib.key;
-                cb.checked = sib.key === item.key;
-                cb.addEventListener('change', syncRunBtnState);
-                customChecks.set(sib.key, cb);
-
-                const nameTxt = document.createElement('span');
-                nameTxt.textContent = `#${sib.typeIndex} (${sib.x},${sib.y})`;
-                left.appendChild(cb);
-                left.appendChild(nameTxt);
-
-                const st = document.createElement('span');
-                const sibSched = this.schedules[sib.key];
-                const isSibRun = Boolean(sibSched?.running);
-                st.className = `sf-ps-sbadge${isSibRun ? ' on' : ''}`;
-                if (isSibRun) {
-                    const rem = this._getRemainingLabel(sibSched);
-                    st.textContent = `🟢 يعمل (${rem || '∞'})`;
-                } else {
-                    st.textContent = sib.key === item.key ? '⚪ محدد حالياً' : '⚪ متوقف';
-                }
-
-                rowLbl.appendChild(left);
-                rowLbl.appendChild(st);
-                frag.appendChild(rowLbl);
-            }
-            listEl.appendChild(frag);
-            listWrap.appendChild(listEl);
-            sWrap.appendChild(listWrap);
-        }
-        body.appendChild(sWrap);
-
         syncRunBtnState();
+
         runBtn.onclick = () => {
             const targetKeys = getSelectedKeys();
             if (targetKeys.length === 0) return;
+            const anyTargetRunning = targetKeys.some(k => Boolean(this.schedules[k]?.running));
+            if (anyTargetRunning) {
+                let pausedAny = false;
+                for (const tKey of targetKeys) {
+                    if (this.schedules[tKey]?.running) {
+                        this._stopOne(tKey, false);
+                        pausedAny = true;
+                    }
+                }
+                if (pausedAny) {
+                    syncRunBtnState();
+                    this._toast(`⏹ تم إيقاف ${targetKeys.length > 1 ? `${targetKeys.length} نسخ` : item.name}`);
+                }
+                return;
+            }
+
             const qty = Math.max(0, parseInt(qInp.value, 10) || 0);
             const prodIdx = Math.max(0, Number(selectedProdIdx) || 0);
             const useQueue = draftQueue.length > 0
@@ -42026,15 +41807,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 this._toast(`✅ تشغيل ${startedCount || targetKeys.length} نسخة من ${item.name} (${qtyLbl})`);
             }
         };
-        body.appendChild(actionsBar);
-        body.appendChild(queueWrap);
 
         box.appendChild(head);
         box.appendChild(body);
         modal.appendChild(box);
         (document.body || document.documentElement).appendChild(modal);
-        qInp.focus();
-        qInp.select();
     }
 
     _startEntity(key, productIndexOrQueue, targetCount = 0) {
@@ -46001,7 +45778,6 @@ SF.smartOrderPrep = _sfProdMod._createSmartOrderPrepApi();
 if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
-
 
 // --- File: src/features/QuestRequestsBreakdownModule.js ---
 // --- File: features/QuestRequestsBreakdownModule.js ---
@@ -54703,7 +54479,6 @@ SF.QuestRequestsBreakdownModule = class QuestRequestsBreakdownModule extends SF.
 
 SF.modules.register(new SF.QuestRequestsBreakdownModule());
 
-
 // --- File: src/features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
@@ -54860,7 +54635,6 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
-
 
 
 
@@ -56412,7 +56186,6 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
-
 // --- File: src/features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
@@ -56519,7 +56292,6 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
-
 
 
 
@@ -56724,7 +56496,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
 
 
 
@@ -57050,7 +56821,6 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
-
 
 // --- File: src/features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
@@ -57484,7 +57254,6 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
-
 
 
 
