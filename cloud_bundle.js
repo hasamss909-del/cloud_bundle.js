@@ -39707,15 +39707,24 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-mhead { background:#132038; padding:11px 16px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #334155; flex-shrink:0; cursor:move; user-select:none; }
             .sf-ps-mclose { background:#1e293b; color:#fca5a5; border:1px solid #7f1d1d; border-radius:7px; width:30px; height:28px; font-size:14px; font-weight:700; cursor:pointer; }
             .sf-ps-mclose:hover { background:#991b1b; color:#fff; }
-            .sf-ps-mbody { padding:14px 16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
-            .sf-ps-mlbl { display:block; font-size:12.5px; font-weight:700; color:#e2e8f0; margin-bottom:5px; }
+            .sf-ps-mbody { padding:11px 14px; display:flex; flex-direction:column; gap:8px; overflow-y:auto; }
+            .sf-ps-mlbl { display:block; font-size:12.5px; font-weight:700; color:#e2e8f0; margin-bottom:4px; }
             .sf-ps-msel { width:100%; padding:8px; border-radius:8px; border:1px solid #475569; background:#1e293b; color:#fff; font-size:13px; font-weight:700; }
-            .sf-ps-ptoolbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:7px; }
-            .sf-ps-psearch { flex:1; min-width:150px; box-sizing:border-box; padding:7px 10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#f8fafc; font-size:12.5px; }
+            .sf-ps-ptoolbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px; }
+            .sf-ps-psearch { flex:1; min-width:150px; box-sizing:border-box; padding:6px 10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#f8fafc; font-size:12px; }
             .sf-ps-pfilters { display:flex; gap:4px; background:#0f172a; padding:3px; border-radius:8px; border:1px solid #334155; flex-shrink:0; }
-            .sf-ps-pfilter { padding:5px 9px; border:none; border-radius:6px; background:transparent; color:#94a3b8; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap; }
+            .sf-ps-pfilter { padding:4px 8px; border:none; border-radius:6px; background:transparent; color:#94a3b8; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; }
             .sf-ps-pfilter.active { background:#2563eb; color:#fff; }
-            .sf-ps-plist { max-height:228px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; margin-bottom:8px; padding:5px; background:#090f1b; border:1px solid #1e293b; border-radius:10px; }
+            .sf-ps-plist { max-height:228px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; margin-bottom:6px; padding:5px; background:#090f1b; border:1px solid #1e293b; border-radius:10px; }
+            .sf-ps-plist.sf-ps-plist-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); align-content:start; gap:5px; padding:4px; max-height:142px; overflow-y:auto; margin-bottom:6px; }
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pempty { grid-column:1 / -1; }
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pitem { display:grid; grid-template-columns:26px minmax(0, 1fr); align-items:center; gap:4px 6px; padding:5px 7px; border-radius:8px; }
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pimg { width:26px; height:26px; border-radius:6px; }
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pname { font-size:11.5px; line-height:1.25; }
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pbadges { grid-column:1 / -1; justify-content:flex-start; gap:4px; }
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pstock,
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pready { font-size:10px; line-height:1.15; padding:2px 5px; border-radius:5px; gap:3px; }
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pico { font-size:9px; }
             .sf-ps-pempty { text-align:center; color:#94a3b8; font-size:12px; padding:14px 8px; background:#0f172a; border:1px dashed #334155; border-radius:8px; }
             .sf-ps-pitem { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; text-align:right; padding:8px 10px; border-radius:9px; border:1px solid #26344d; background:#141e33; color:#f8fafc; cursor:pointer; box-sizing:border-box; min-width:0; }
             .sf-ps-pitem:hover:not(.locked) { border-color:#60a5fa; background:#1a2845; }
@@ -39810,7 +39819,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-qwrap-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
             .sf-ps-qclear { padding:5px 11px; border-radius:7px; border:1px solid #991b1b; background:#3b1219; color:#fca5a5; font-size:12px; font-weight:700; cursor:pointer; }
             .sf-ps-qclear:hover { background:#7f1d1d; color:#fff; }
-            .sf-ps-qlist { min-height:76px; max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:7px; }
+            .sf-ps-qlist { min-height:56px; max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:7px; }
             .sf-ps-qempty { text-align:center; color:#94a3b8; font-size:12px; padding:18px 10px; background:#0b1220; border:1px dashed #334155; border-radius:8px; }
             .sf-ps-qitem { display:flex; align-items:center; justify-content:space-between; gap:9px; padding:9px 11px; border-radius:9px; background:#0b1220; border:1.5px solid #24324a; font-size:12.5px; }
             .sf-ps-qitem.editing { border-color:#f59e0b; background:#1c1917; }
@@ -41454,7 +41463,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             pFilters.className = 'sf-ps-pfilters';
 
             const pList = document.createElement('div');
-            pList.className = 'sf-ps-plist';
+            pList.className = isMachine ? 'sf-ps-plist sf-ps-plist-grid' : 'sf-ps-plist';
             const pEmpty = document.createElement('div');
             pEmpty.className = 'sf-ps-pempty';
             pEmpty.style.display = 'none';
