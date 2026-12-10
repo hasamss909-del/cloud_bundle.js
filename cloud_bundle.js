@@ -1586,13 +1586,12 @@ SF.UIManager = class UIManager {
     _isFarmReady() {
         try {
             const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+            const canvas = document.querySelector('canvas');
             return Boolean(
-                uw.GF?.loginController?.model?.farm ||
-                uw.GF?.loginController?.model?.isSelfFarmLoaded ||
-                uw.FarmModel ||
-                uw.UserModel ||
-                uw.GF?.farmController ||
-                uw.GF?.sceneController
+                (canvas && canvas.width > 400) ||
+                uw.egret ||
+                uw.Main ||
+                uw.GF
             );
         } catch (_) {
             return false;
@@ -45680,24 +45679,27 @@ if (window.SF && window.SF.modules) {
         if (!window.SF.ui && window.SF.UIManager) {
             window.SF.ui = new window.SF.UIManager();
         }
+        const removeInteractUnlock = () => {
+            window.removeEventListener('pointerdown', tryUnlockOnInteract, { capture: true });
+            window.removeEventListener('keydown', tryUnlockOnInteract, { capture: true });
+        };
+        const tryUnlockOnInteract = () => {
+            if (window.SF?.ui && !window.SF.ui._toolbarUnlocked && window.SF.ui._isFarmReady?.()) {
+                window.SF.ui.unlockToolbar();
+                removeInteractUnlock();
+            }
+        };
         if (window.SF.bus?.on) {
-            const tryUnlockOnNet = (ev) => {
+            const tryUnlockOnNet = () => {
                 if (!window.SF?.ui || window.SF.ui._toolbarUnlocked) return;
-                const cmd = ev?.cmd ? String(ev.cmd) : '';
-                if (cmd.includes('loadFarm') || cmd.includes('LoadFarm') || cmd.includes('init') || window.SF.ui._isFarmReady?.()) {
-                    window.SF.ui.unlockToolbar();
-                }
+                window.SF.ui.unlockToolbar();
+                removeInteractUnlock();
             };
             window.SF.bus.on('dealmsg:http', tryUnlockOnNet);
             window.SF.bus.on('dealmsg:ws', tryUnlockOnNet);
         }
-        const tryUnlockOnInteract = () => {
-            if (window.SF?.ui && !window.SF.ui._toolbarUnlocked && window.SF.ui._isFarmReady?.()) {
-                window.SF.ui.unlockToolbar();
-            }
-        };
-        window.addEventListener('pointerdown', tryUnlockOnInteract, { capture: true, passive: true, once: true });
-        window.addEventListener('mousemove', tryUnlockOnInteract, { capture: true, passive: true, once: true });
+        window.addEventListener('pointerdown', tryUnlockOnInteract, { capture: true, passive: true });
+        window.addEventListener('keydown', tryUnlockOnInteract, { capture: true, passive: true });
         if(window.SF.SplashScreen) {
             const splash = new window.SF.SplashScreen();
             splash.show(() => {});
