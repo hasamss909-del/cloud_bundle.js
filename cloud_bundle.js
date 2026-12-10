@@ -610,9 +610,6 @@ SF.NetworkInterceptor = class NetworkInterceptor {
             if (typeof nm.request === 'function' && !nm.request.__sfCentralNmReqHooked) {
                 const origNmReq = nm.request;
                 const wrappedNmReq = function(cmd, reqData) {
-                    if (typeof cmd === 'string' && cmd.indexOf('MapCleanup/LoadTournamentEvent') === 0 && uw.megaahmedmega?.state?.()?.isRunning) {
-                        return Promise.resolve({});
-                    }
                     const p = origNmReq.apply(this, arguments);
                     if (p && typeof p.then === 'function') {
                         p.then(
@@ -641,9 +638,6 @@ SF.NetworkInterceptor = class NetworkInterceptor {
             if (typeof nm.loadUrl === 'function' && !nm.loadUrl.__sfCentralLoadHooked) {
                 const origLoad = nm.loadUrl;
                 const wrappedLoad = function(cmd, params) {
-                    if (typeof cmd === 'string' && cmd.indexOf('MapCleanup/LoadTournamentEvent') === 0 && uw.megaahmedmega?.state?.()?.isRunning) {
-                        return Promise.resolve({});
-                    }
                     const p = origLoad.apply(this, arguments);
                     if (p && typeof p.then === 'function') {
                         p.then(
@@ -8976,6 +8970,32 @@ if (window.SF && window.SF.modules) {
     } catch(err107) {
         console.error("[SupremeFarm] SkyAdventure Engine Error:", err107);
     }
+
+    // --- Block FATRMapEndlessView popup during Balloon (MapCleanup) auto-play ---
+    try {
+        const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+        const hookViewOpen = () => {
+            const vm = uw.App && uw.App.ViewManager;
+            if (!vm || typeof vm.open !== 'function') return false;
+            if (vm.open.__sfEndlessBlocked) return true;
+            const origOpen = vm.open;
+            const wrappedOpen = function(key) {
+                const isEndless = key === 'FATRMapEndlessView' || (uw.ViewConst && key === uw.ViewConst.FATRMapEndlessView);
+                if (isEndless && uw.megaahmedmega && typeof uw.megaahmedmega.state === 'function' && uw.megaahmedmega.state().isRunning) {
+                    return null;
+                }
+                return origOpen.apply(this, arguments);
+            };
+            wrappedOpen.__sfEndlessBlocked = true;
+            vm.open = wrappedOpen;
+            return true;
+        };
+        if (typeof SF !== 'undefined' && typeof SF.whenReady === 'function') {
+            SF.whenReady(hookViewOpen, () => {});
+        } else {
+            hookViewOpen();
+        }
+    } catch (e) {}
 })();
 
 
