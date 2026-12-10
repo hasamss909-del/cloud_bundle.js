@@ -33166,15 +33166,16 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-mlbl { display:block; font-size:11.5px; font-weight:700; color:#e2e8f0; margin-bottom:0; white-space:nowrap; }
             .sf-ps-msel { width:100%; padding:7px; border-radius:8px; border:1px solid #475569; background:#1e293b; color:#fff; font-size:12.5px; font-weight:700; }
             .sf-ps-ptoolbar { display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin-bottom:4px; }
-            .sf-ps-psearch { flex:1; min-width:95px; box-sizing:border-box; padding:4px 8px; border-radius:7px; border:1px solid #334155; background:#0f172a; color:#f8fafc; font-size:11px; }
+            .sf-ps-psearch { flex:1; min-width:140px; box-sizing:border-box; padding:7px 12px; border-radius:8px; border:1.5px solid #38bdf8; background:#0b1220; color:#f8fafc; font-size:13px; font-weight:600; outline:none; }
+            .sf-ps-psearch:focus { border-color:#7dd3fc; background:#0f172a; }
             .sf-ps-pfilters { display:flex; gap:2px; background:#0f172a; padding:2px; border-radius:7px; border:1px solid #334155; flex-shrink:0; }
             .sf-ps-pfilter { padding:3px 6px; border:none; border-radius:5px; background:transparent; color:#94a3b8; font-size:10.5px; font-weight:700; cursor:pointer; white-space:nowrap; }
             .sf-ps-pfilter.active { background:#2563eb; color:#fff; }
             .sf-ps-plist { max-height:68px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; margin-bottom:5px; padding:4px; background:#090f1b; border:1px solid #1e293b; border-radius:9px; }
             .sf-ps-plist.sf-ps-plist-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); align-content:start; gap:4px; padding:4px; max-height:68px; overflow-y:auto; margin-bottom:5px; }
             .sf-ps-plist.sf-ps-plist-grid .sf-ps-pempty { grid-column:1 / -1; }
-            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pitem { display:grid; grid-template-columns:24px minmax(0, 1fr); align-items:center; gap:3px 5px; padding:4px 6px; border-radius:7px; }
-            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pimg { width:24px; height:24px; border-radius:5px; }
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pitem { display:grid; grid-template-columns:38px minmax(0, 1fr); align-items:center; gap:4px 7px; padding:5px 7px; border-radius:8px; }
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pimg { width:38px; height:38px; border-radius:7px; padding:2px; box-sizing:border-box; }
             .sf-ps-plist.sf-ps-plist-grid .sf-ps-pname { font-size:11px; line-height:1.2; }
             .sf-ps-plist.sf-ps-plist-grid .sf-ps-pbadges { grid-column:1 / -1; justify-content:flex-start; gap:3px; }
             .sf-ps-plist.sf-ps-plist-grid .sf-ps-pstock,
@@ -33185,7 +33186,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-pitem:hover:not(.locked) { border-color:#60a5fa; background:#1a2845; }
             .sf-ps-pitem.active { border-color:#38bdf8; background:#172b4d; }
             .sf-ps-pitem.locked { opacity:0.55; cursor:not-allowed; border-color:#475569; }
-            .sf-ps-pimg { width:36px; height:36px; border-radius:8px; object-fit:contain; background:#0b1220; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-pimg { width:42px; height:42px; border-radius:8px; object-fit:contain; background:#0b1220; border:1px solid #334155; flex-shrink:0; padding:2px; box-sizing:border-box; }
             .sf-ps-pname { flex:1; min-width:0; font-size:13px; font-weight:700; color:#f8fafc; line-height:1.35; white-space:normal; overflow:visible; text-overflow:unset; word-break:break-word; text-align:right; }
             .sf-ps-pbadges { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-shrink:0; flex-wrap:wrap; }
             .sf-ps-pico { font-size:10px; line-height:1; flex-shrink:0; }
@@ -33204,7 +33205,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-mat-card { display:flex; flex-direction:column; justify-content:space-between; gap:3px; background:#0b1220; border:1px solid #24324a; border-radius:6px; padding:4px 6px; min-width:0; box-sizing:border-box; }
             .sf-ps-mat-card.deficit { border-color:#b91c1c; background:#241118; }
             .sf-ps-mat-top { display:flex; align-items:center; gap:5px; min-width:0; width:100%; }
-            .sf-ps-mat-img { width:20px; height:20px; border-radius:4px; object-fit:contain; background:#162033; border:1px solid #334155; flex-shrink:0; }
+            .sf-ps-mat-img { width:30px; height:30px; border-radius:6px; object-fit:contain; background:#162033; border:1px solid #334155; flex-shrink:0; padding:2px; box-sizing:border-box; }
             .sf-ps-mat-txt { flex:1; min-width:0; font-size:11px; font-weight:700; color:#f8fafc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
             .sf-ps-mat-info-btn { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; min-width:18px; padding:0; border-radius:50%; border:1.5px solid #93c5fd; background:#2563eb; color:#fff; font-size:10.5px; font-weight:800; font-style:italic; font-family:Georgia,serif; cursor:pointer; flex-shrink:0; line-height:1; }
             .sf-ps-mat-info-btn:hover { background:#1d4ed8; border-color:#dbeafe; }
