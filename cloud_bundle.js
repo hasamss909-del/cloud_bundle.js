@@ -1,5 +1,4 @@
-// --- File: src/00_header.js ---
-// SupremeFarm Pro - cloud_bundle.js
+﻿// SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
 // Do NOT install this file directly in Tampermonkey.
 // Repo: https://github.com/wahasamww-art/SupremeFarm_CloudSandbox
@@ -11,7 +10,345 @@ _sf_target_win.SF = SF;
 
 
 
-// --- File: src/core/EventBus.js ---
+// --- System Initialization ---
+(function() {
+    'use strict';
+    console.log('[SupremeFarm Modular] Initializing System V2.0 (Cloud Bundle)...');
+    try {
+        if (typeof unsafeWindow !== 'undefined') { unsafeWindow.SF = window.SF; }
+    } catch(e) {}
+    console.log('%c[SupremeFarm Pro] 🚀 تم تحميل النظام والسحابة بنجاح! | ⛏️ المنجم | 🛻 الشاحنة | 🗺️ الخريطة', 'color:#00e676;font-size:13px;font-weight:bold;');
+    // إصلاح مشكلة تكرار خطأ error: 0 في GiftBoxModel الناتج عن تخزين محلي غير صالح
+    try {
+        const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        const patchGiftBoxModel = () => {
+            const gbm = uw.GiftBoxModel || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('GiftBoxModel'));
+            if (!gbm?.prototype) return false;
+            if (gbm.prototype.__sf_cleaned) return true;
+            gbm.prototype.__sf_cleaned = true;
+            const origGetLocalData = gbm.prototype.getLocalData;
+            gbm.prototype.getLocalData = function() {
+                const data = origGetLocalData.apply(this, arguments);
+                if (data) {
+                    if (data['0'] !== undefined) delete data['0'];
+                    if (data[0] !== undefined) delete data[0];
+                }
+                return data;
+            };
+            return true;
+        };
+
+        // كتم تحذيرات DragonBones للأنيميشن المفقود مثل BlackFridayBargainCart لمنع تهنيج المتصفح
+        const patchDragonBones = () => {
+            const animProto = uw.dragonBones?.Animation?.prototype;
+            if (!animProto) return false;
+            if (animProto.__sf_patched) return true;
+            animProto.__sf_patched = true;
+            const origPlay = animProto.play;
+            if (origPlay) {
+                animProto.play = function(animName) {
+                    if (animName && typeof this.hasAnimation === 'function' && !this.hasAnimation(animName)) {
+                        return null;
+                    }
+                    return origPlay.apply(this, arguments);
+                };
+            }
+            return true;
+        };
+
+        // إصلاح تعطل checkSkyAdventureState عند غياب أو تدمير skyAdventureArmature ومنع تكرار الخطأ في onEnterFrame/onTick (60fps)
+        const patchNpcHomeSkyAdventure = () => {
+            let patchedAny = false;
+            try {
+                const dbArmCls = uw.DragonBonesArmature || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('DragonBonesArmature'));
+                if (dbArmCls?.prototype) {
+                    if (!dbArmCls.prototype.__sf_getSlot_guarded) {
+                        dbArmCls.prototype.__sf_getSlot_guarded = true;
+                        const origGetSlot = dbArmCls.prototype.getSlot;
+                        if (typeof origGetSlot === 'function') {
+                            dbArmCls.prototype.getSlot = function(slotName) {
+                                if (!this || !this._armature) return null;
+                                try {
+                                    return origGetSlot.call(this, slotName);
+                                } catch (e) {
+                                    return null;
+                                }
+                            };
+                        }
+                    }
+                    patchedAny = true;
+                }
+            } catch (e) {}
+
+            try {
+                const npcHomeCls = uw.NpcHome || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('NpcHome'));
+                if (npcHomeCls?.prototype) {
+                    if (!npcHomeCls.prototype.__sf_sky_guarded) {
+                        npcHomeCls.prototype.__sf_sky_guarded = true;
+
+                        const origInitSky = npcHomeCls.prototype.initSkyAdventure;
+                        if (typeof origInitSky === 'function') {
+                            npcHomeCls.prototype.initSkyAdventure = function() {
+                                try {
+                                    return origInitSky.apply(this, arguments);
+                                } catch (e) {
+                                    return undefined;
+                                }
+                            };
+                        }
+
+                        const origCheckSky = npcHomeCls.prototype.checkSkyAdventureState;
+                        if (typeof origCheckSky === 'function') {
+                            npcHomeCls.prototype.checkSkyAdventureState = function() {
+                                if (!this || !this.skyAdventureArmature || typeof this.skyAdventureArmature.getSlot !== 'function' || !this.skyAdventureArmature._armature) {
+                                    return;
+                                }
+                                try {
+                                    const noticeSlot = this.skyAdventureArmature_noticeMC || this.skyAdventureArmature.getSlot('noticeMC');
+                                    const eventSlot = this.skyAdventureArmature_eventMC || this.skyAdventureArmature.getSlot('eventMc');
+                                    if (!noticeSlot || !eventSlot) return;
+                                    return origCheckSky.apply(this, arguments);
+                                } catch (e) {
+                                    return;
+                                }
+                            };
+                        }
+                    }
+                    return true;
+                }
+            } catch (e) {}
+            return false;
+        };
+
+        // حماية تغيير المشهد/المزرعة (onLoadFarmS2C / changeScene) عند زيارة مزرعة أخرى أو نقص كائن farm/uid
+        const patchFarmSceneChange = () => {
+            let lmDone = false;
+            let lcDone = false;
+            try {
+                const resolveSelfUid = (model) => {
+                    try {
+                        const platformUid = uw.App?.Platform?.snsID?.();
+                        if (platformUid !== undefined && platformUid !== null && platformUid !== '') return platformUid;
+                    } catch (_) {}
+                    return uw.snsid ?? model?._serverData?.data?.uid ?? uw.flashVars?.uid ?? null;
+                };
+
+                const normalizeFarmPayload = (payload, model) => {
+                    if (!payload || typeof payload !== 'object') return null;
+                    const unwrapped = (!payload.farm && payload.data && typeof payload.data === 'object')
+                        ? payload.data
+                        : payload;
+                    if (unwrapped.farm && typeof unwrapped.farm === 'object') {
+                        if (unwrapped === payload && unwrapped.farm.uid !== undefined) return payload;
+                        const selfUid = resolveSelfUid(model);
+                        const friendUid = uw.GF?.friendsController?.model?.friendHomeUser?.uid;
+                        const resolvedUid = unwrapped.farm.uid ?? unwrapped.user?.uid ?? unwrapped.uid ?? friendUid ?? selfUid;
+                        if (unwrapped === payload && unwrapped.farm.uid === resolvedUid) return payload;
+                        const safeFarm = resolvedUid !== undefined && resolvedUid !== null
+                            ? { ...unwrapped.farm, uid: resolvedUid }
+                            : { ...unwrapped.farm };
+                        return { ...unwrapped, farm: safeFarm };
+                    }
+                    const friendUid = uw.GF?.friendsController?.model?.friendHomeUser?.uid;
+                    const resolvedUid = unwrapped.user?.uid ?? unwrapped.uid ?? friendUid;
+                    const candidateFarm = {};
+                    if (resolvedUid !== undefined && resolvedUid !== null && resolvedUid !== '') {
+                        candidateFarm.uid = resolvedUid;
+                    }
+                    if (unwrapped.user?.farm_name) candidateFarm.farm_name = unwrapped.user.farm_name;
+                    if (unwrapped.user?.scene_select !== undefined) candidateFarm.scene_select = unwrapped.user.scene_select;
+                    return { ...unwrapped, farm: candidateFarm };
+                };
+
+                const lmCls = uw.LoginModel || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginModel'));
+                if (lmCls?.prototype) {
+                    if (!lmCls.prototype.__sf_changeScene_guarded && typeof lmCls.prototype.changeScene === 'function') {
+                        lmCls.prototype.__sf_changeScene_guarded = true;
+                        const origChangeScene = lmCls.prototype.changeScene;
+                        lmCls.prototype.changeScene = function(t) {
+                            if (!t || typeof t !== 'object') {
+                                try {
+                                    if (typeof this.dealDefaultProperty === 'function') this.dealDefaultProperty();
+                                    if (typeof this.deserializeServerData === 'function') this.deserializeServerData();
+                                    if (typeof this.dealDirtyData === 'function') this.dealDirtyData();
+                                } catch (_) {}
+                                return;
+                            }
+                            const safePayload = normalizeFarmPayload(t, this);
+                            if (!safePayload) return;
+                            return origChangeScene.call(this, safePayload);
+                        };
+                    }
+                    lmDone = true;
+                }
+
+                const lcCls = uw.LoginController || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginController'));
+                if (lcCls?.prototype) {
+                    if (!lcCls.prototype.__sf_onLoadFarmS2C_guarded && typeof lcCls.prototype.onLoadFarmS2C === 'function') {
+                        lcCls.prototype.__sf_onLoadFarmS2C_guarded = true;
+                        const origOnLoadFarmS2C = lcCls.prototype.onLoadFarmS2C;
+                        lcCls.prototype.onLoadFarmS2C = function(t, e) {
+                            if (t && (!e || typeof e !== 'object')) {
+                                try {
+                                    if (this.loginModel) this.loginModel.isChangeSceneing = false;
+                                    uw.App?.EasyLoading?.hideLoading?.();
+                                    if (uw.GF?.friendsController?.model) uw.GF.friendsController.model.useSelfLoading = false;
+                                } catch (_) {}
+                                return;
+                            }
+                            const safeArg = (t && e && typeof e === 'object' && !e.farm && !e.fourthScene && e.data && typeof e.data === 'object')
+                                ? { ...e.data }
+                                : e;
+                            const res = origOnLoadFarmS2C.call(this, t, safeArg);
+                            try { window.SF?.ui?.unlockToolbar?.(); } catch (_) {}
+                            return res;
+                        };
+                    }
+                    lcDone = true;
+                }
+            } catch (e) {}
+            return lmDone && lcDone;
+        };
+
+        // كتم رفض Promise الخاص بمجموعة changeSceneLoadList الفارغة ('ignore this error' في EgretExpandUtils.hackLoadResGroup)
+        const patchResIgnoreError = () => {
+            if (!uw.__sf_unhandled_ignore_bound) {
+                uw.__sf_unhandled_ignore_bound = true;
+                window.addEventListener('unhandledrejection', (ev) => {
+                    const r = ev?.reason;
+                    if (r === 'ignore this error' || r?.error === 'ignore this error') {
+                        ev.preventDefault();
+                    }
+                });
+            }
+            const resObj = uw.RES;
+            if (!resObj) return false;
+            const wrapLoad = (target, key) => {
+                if (!target || typeof target[key] !== 'function' || target[key].__sf_ignoreResErr) return;
+                const origFn = target[key];
+                const wrapped = function() {
+                    const p = origFn.apply(this, arguments);
+                    if (p && typeof p.catch === 'function') {
+                        return p.catch((err) => {
+                            if (err === 'ignore this error' || err?.error === 'ignore this error') return;
+                            return Promise.reject(err);
+                        });
+                    }
+                    return p;
+                };
+                wrapped.__sf_ignoreResErr = true;
+                target[key] = wrapped;
+            };
+            wrapLoad(resObj.Resource?.prototype, 'loadGroup');
+            wrapLoad(resObj, 'loadGroup');
+            return Boolean(resObj.loadGroup?.__sf_ignoreResErr || resObj.Resource?.prototype?.loadGroup?.__sf_ignoreResErr);
+        };
+
+        if (typeof window.SF?.whenReady === 'function') {
+            patchResIgnoreError();
+            window.SF.whenReady(patchResIgnoreError, () => {});
+            window.SF.whenReady(patchGiftBoxModel, () => {});
+            window.SF.whenReady(patchDragonBones, () => {});
+            window.SF.whenReady(patchNpcHomeSkyAdventure, () => {});
+            window.SF.whenReady(patchFarmSceneChange, () => {});
+        } else {
+            patchResIgnoreError();
+            patchGiftBoxModel();
+            patchDragonBones();
+            patchNpcHomeSkyAdventure();
+            patchFarmSceneChange();
+        }
+    } catch(e) {}
+
+    const initApp = () => {
+        if(!window.SF) window.SF = {};
+        if (!window.SF.ui && window.SF.UIManager) {
+            window.SF.ui = new window.SF.UIManager();
+        }
+        const removeInteractUnlock = () => {
+            window.removeEventListener('pointerdown', tryUnlockOnInteract, { capture: true });
+            window.removeEventListener('keydown', tryUnlockOnInteract, { capture: true });
+        };
+        const tryUnlockOnInteract = () => {
+            if (window.SF?.ui && !window.SF.ui._toolbarUnlocked && window.SF.ui._isFarmReady?.()) {
+                window.SF.ui.unlockToolbar();
+                removeInteractUnlock();
+            }
+        };
+        if (window.SF.bus?.on) {
+            const tryUnlockOnNet = () => {
+                if (!window.SF?.ui || window.SF.ui._toolbarUnlocked) return;
+                window.SF.ui.unlockToolbar();
+                removeInteractUnlock();
+            };
+            window.SF.bus.on('dealmsg:http', tryUnlockOnNet);
+            window.SF.bus.on('dealmsg:ws', tryUnlockOnNet);
+        }
+        window.addEventListener('pointerdown', tryUnlockOnInteract, { capture: true, passive: true });
+        window.addEventListener('keydown', tryUnlockOnInteract, { capture: true, passive: true });
+        if(window.SF.SplashScreen) {
+            const splash = new window.SF.SplashScreen();
+            splash.show(() => {});
+        }
+    };
+
+    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+        initApp();
+    } else {
+        window.addEventListener('DOMContentLoaded', initApp);
+    }
+})();
+
+
+
+
+
+// --- File: config/MachineBuilderAccounts.js ---
+// ملف إعدادات حسابات بناء الآلات
+// انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
+// بدون أي علامات تنصيص، وبدون فواصل، وبدون أي أكواد إضافية.
+
+window.MachineBuilderAccounts = `
+2xlpe7xjvkr4vsojee7p0mq000005oau
+21i2wia9svcx428qvwiltw4k00005ob2
+21ni4y3ostq7gt0mhml4947y0000akng
+23lrcb1go4otqwqjzj1z9xh600005oas
+2z1p28a0eqlj64sduluz48qo0000aknl
+215b7lf2c9lg6wdmkqoai11t00005ob2
+2z1s8peimjigf2urqp11v9zc000058os
+22fbtk54k06ulm1cork1mel800005oba
+234ttcjzzijhs4qi4i0qsskq000099hg
+2vfpsebx0jo2yl37605v6nr400005lpp
+214femdu89etxgsscff07ksp00005obp
+22f1vq681lahza5k0u0t188v0000aku3
+233xklbtdj5y4zzirg12cw9k00005obq
+234ui55mmkql1glvba8m9hqm00009jmd
+234unq7yu65eqis026lgqal900007apk
+234uoue9slsyxafnt2vhxvr600005obd
+22epqj6cbi0qxjm50w2xircm0000aktr
+234uzuc0vlf30x3svajxjmow00005k54
+22h365bgvhhbnycqe0nk3tka00007aof
+211sqh2u8o6h2npgbp3bvla400005ob0
+21yedp4tfadrl2cc6icbx5xh00007anl
+2ypbc2gyyksfh5vz1z2gl6yj00005obx
+23lnq9e4jxysx7czmc3coe1z00005oat
+22isk8an9kgpminjfs4juam80000aktf
+234vcicowt1weuvtzjw36rgo00005kcu
+234vdm9eskeyerngr0hkbcia0000akt3
+211prm5suxegtg5z4x3mitu4000099w5
+211q9x114e3yzd82jcrkhkd40000akud
+211rro5j2yzs8kyrno95g8uz0000akut
+211sn81k8d0f3llmnd7v01jq0000ts3p
+211tai62ykcvjotaj5vtn7gb0000aktd
+211tr92udfho3ozcv7s3atsp0000aktb
+211u402x2ggnevxjboqrukmb0000akt9
+211v0g5bd90bqk2hdadjup690000aku8
+211vq22gmysjos0gtxq7etrb0000ts49
+212spx1r2gzrpqe1dhh6yx8n0000akt1
+`;
+
+
+
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -170,7 +507,6 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
-// --- File: src/core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -206,7 +542,6 @@ SF.ModuleBase = class ModuleBase {
 
 
 
-// --- File: src/core/ModuleManager.js ---
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
 window.SF = window.SF || {};
@@ -250,7 +585,6 @@ SF.modules = new SF.ModuleManager();
 
 
 
-// --- File: src/core/StorageManager.js ---
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
 window.SF = window.SF || {};
@@ -327,1944 +661,6 @@ SF.StorageManager = class StorageManager {
 
 
 
-// --- File: src/network/GameDataExtractor.js ---
-// --- File: network/GameDataExtractor.js ---
-// --- network\GameDataExtractor.js ---
-window.SF = window.SF || {};
-
-SF.GameDataExtractor = class GameDataExtractor {
-    constructor() {
-        this.playerInfo = { snsId: 'غير معروف', level: 0, coins: 0, diamonds: 0 };
-
-        SF.bus.on('network:request', (req) => {
-            if (req.url && typeof req.url === 'string') {
-                const snsMatch = req.url.match(/snsid["']?\s*[:=]\s*["']?(\d+)/i);
-                if (snsMatch && snsMatch[1]) {
-                    this.playerInfo.snsId = snsMatch[1];
-                    SF.bus.emit('player:update', this.playerInfo);
-                }
-            }
-        });
-
-        SF.bus.on('network:response', (res) => {
-            if (!res.isGame || !res.response) return;
-            try {
-                if (typeof res.response === 'string' && res.response.length < 2097152 && res.response.startsWith('{') && res.response.includes('"player"')) {
-                    const data = JSON.parse(res.response);
-                    if (data.data && data.data.player) {
-                        if (data.data.player.level) this.playerInfo.level = data.data.player.level;
-                        if (data.data.player.coins) this.playerInfo.coins = data.data.player.coins;
-                        if (data.data.player.cash) this.playerInfo.diamonds = data.data.player.cash;
-                        SF.bus.emit('player:update', this.playerInfo);
-                    }
-                }
-            } catch(e) {}
-        });
-    }
-};
-
-// Auto-initialize
-SF.dataExtractor = new SF.GameDataExtractor();
-
-
-
-
-
-// --- File: src/network/NetworkInterceptor.js ---
-// --- File: network/NetworkInterceptor.js ---
-// --- network\NetworkInterceptor.js ---
-window.SF = window.SF || {};
-
-SF.NetworkInterceptor = class NetworkInterceptor {
-    constructor() {
-        this.stats = { totalRequests: 0, totalBytes: 0, gameRequests: 0, startTime: Date.now() };
-        this.installed = false;
-    }
-
-    install() {
-        if (this.installed) return;
-        this.installed = true;
-        this._interceptXHR();
-        this._interceptFetch();
-        this._interceptWebSocket();
-        this._hookGameMessageCenter();
-        this._hookGameNetUtils();
-        console.log('[SupremeFarm Modular] Network interceptor installed (XHR/Fetch/WS/AMF)');
-    }
-
-    _isGameApi(url) {
-        if (!url) return false;
-        const urlStr = url.toString().toLowerCase();
-        // Exclude static CDN assets (bundles, configs, images, audio, manifests) so multi-MB resources aren't cloned/parsed
-        if (/\.(webp|png|jpg|jpeg|gif|bmp|svg|mp3|ogg|wav|fnt|atlas|js|css|zip|bin|config|thm\.json|res\.json)(\?|#|$)/i.test(urlStr)) {
-            return false;
-        }
-        return urlStr.includes('gateway.php') ||
-               urlStr.includes('api.php') ||
-               urlStr.includes('index.php') ||
-               urlStr.includes('load_farm') ||
-               urlStr.includes('retrieve_data') ||
-               urlStr.includes('farm-us');
-    }
-
-    _interceptXHR() {
-        const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
-        const originalXHR = uw.XMLHttpRequest || window.XMLHttpRequest;
-        if (!originalXHR) return;
-
-        const originalOpen = originalXHR.prototype.open;
-        const originalSend = originalXHR.prototype.send;
-        const self = this;
-
-        originalXHR.prototype.open = function(method, url) {
-            this._sf_method = method;
-            this._sf_url = url;
-            return originalOpen.apply(this, arguments);
-        };
-
-        originalXHR.prototype.send = function(body) {
-            const urlStr = (this._sf_url || '').toString().toLowerCase();
-
-            // Aggressive tracking/telemetry block at the network level
-            if (urlStr.match(/\b(log|track|analytic|report|metrics|adjust\.com|appsflyer|sentry|datadog|telemetry|pixel|bugsnag)\b/) && 
-                !urlStr.includes('login') && !urlStr.includes('dialog')) {
-                if (!urlStr.includes('gateway.php')) {
-                    // إكمال هادئ لتجنب إغراق كونسول المتصفح بآلاف أخطاء XHR 0 وتجميد خيط المعالجة الرئيسي
-                    try {
-                        Object.defineProperty(this, 'readyState', { value: 4, writable: true });
-                        Object.defineProperty(this, 'status', { value: 200, writable: true });
-                        Object.defineProperty(this, 'statusText', { value: 'OK', writable: true });
-                        Object.defineProperty(this, 'responseText', { value: '{}', writable: true });
-                        Object.defineProperty(this, 'response', { value: '{}', writable: true });
-                        if (typeof this.onreadystatechange === 'function') this.onreadystatechange();
-                        if (typeof this.onload === 'function') this.onload(new ProgressEvent('load'));
-                    } catch(e) {}
-                    return;
-                }
-            }
-
-            // Passive once-listener for non-binary XHR responses (zero pool leaks, zero binary interference)
-            const isGame = self._isGameApi(this._sf_url);
-            if (isGame && this.responseType !== 'arraybuffer' && this.responseType !== 'blob') {
-                const reqTime = Date.now();
-                const reqUrl = this._sf_url;
-                this.addEventListener('load', function() {
-                    try {
-                        const rType = this.responseType;
-                        if (rType && rType !== 'text' && rType !== 'json') return;
-                        const text = rType === 'json' ? this.response : this.responseText;
-                        if (!text) return;
-                        self.stats.totalRequests++;
-                        self.stats.gameRequests++;
-                        SF.bus.emit('network:response', {
-                            url: reqUrl,
-                            status: this.status,
-                            response: text,
-                            responseType: rType || 'text',
-                            timestamp: Date.now(),
-                            duration: Date.now() - reqTime,
-                            isGame: true
-                        });
-                    } catch (e) {}
-                }, { once: true });
-            }
-
-            return originalSend.apply(this, arguments);
-        };
-    }
-
-    _interceptWebSocket() {
-        const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
-        const OrigWS = uw.WebSocket || window.WebSocket;
-        if (!OrigWS || OrigWS.__sfWrapped) return;
-
-        const WrappedWS = function(url, protocols) {
-            const ws = protocols !== undefined ? new OrigWS(url, protocols) : new OrigWS(url);
-            try {
-                ws.addEventListener('message', (ev) => {
-                    try {
-                        SF.bus.emit('network:ws', { url, data: ev.data, timestamp: Date.now() });
-                    } catch (e) {}
-                });
-            } catch (e) {}
-            return ws;
-        };
-        WrappedWS.prototype = OrigWS.prototype;
-        try { Object.setPrototypeOf(WrappedWS, OrigWS); } catch (e) {}
-        WrappedWS.__sfWrapped = true;
-        try {
-            uw.WebSocket = WrappedWS;
-            if (window !== uw) window.WebSocket = WrappedWS;
-        } catch (e) {}
-    }
-
-    _hookGameMessageCenter() {
-        const bindMC = () => {
-            const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
-            const mc = uw.App && uw.App.MessageCenter;
-            if (!mc) return false;
-            if (typeof mc.dealMsg === 'function' && !mc.dealMsg.__sfCentralDealMsgHooked) {
-                const origDealMsg = mc.dealMsg;
-                const wrappedDealMsg = function(vo) {
-                    const typeStr = vo && vo.type ? String(vo.type) : '';
-                    const busEvents = SF.bus?.events;
-                    const needsSnap = Boolean(
-                        typeStr && busEvents && (
-                            typeStr === 'HTTP_SUCCESS' ||
-                            busEvents.dealmsg?.length > 0 ||
-                            busEvents[`dealmsg:${typeStr}`]?.length > 0
-                        )
-                    );
-                    const snap = needsSnap ? {
-                        type: typeStr,
-                        param: Array.isArray(vo.param) ? [...vo.param] : vo.param
-                    } : null;
-                    const res = origDealMsg.apply(this, arguments);
-                    if (snap) {
-                        try {
-                            if (busEvents.dealmsg?.length > 0) SF.bus.emit('dealmsg', snap);
-                            if (busEvents[`dealmsg:${typeStr}`]?.length > 0) SF.bus.emit(`dealmsg:${typeStr}`, snap);
-                            if (typeStr === 'HTTP_SUCCESS' && Array.isArray(snap.param)) {
-                                const [cmd, data, reqParams] = snap.param;
-                                if (cmd) {
-                                    if (busEvents['dealmsg:http']?.length > 0) SF.bus.emit('dealmsg:http', { cmd, data, params: reqParams });
-                                    if (busEvents[`dealmsg:cmd:${cmd}`]?.length > 0) SF.bus.emit(`dealmsg:cmd:${cmd}`, { cmd, data, params: reqParams });
-                                }
-                            }
-                        } catch (e) {}
-                    }
-                    return res;
-                };
-                wrappedDealMsg.__sfCentralDealMsgHooked = true;
-                mc.dealMsg = wrappedDealMsg;
-            }
-            if (typeof mc.addListener === 'function' && !mc.__sfNetAmfHooked) {
-                mc.__sfNetAmfHooked = true;
-                mc.addListener('HTTP_SUCCESS', (actionOrUrl, data, reqParams) => {
-                    this.stats.totalRequests++;
-                    this.stats.gameRequests++;
-                    SF.bus.emit('network:amf', {
-                        url: actionOrUrl,
-                        data,
-                        params: reqParams,
-                        timestamp: Date.now()
-                    });
-                }, this);
-            }
-            return Boolean(mc.__sfNetAmfHooked && mc.dealMsg?.__sfCentralDealMsgHooked);
-        };
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(bindMC, () => {});
-        } else {
-            bindMC();
-        }
-    }
-
-    _hookGameNetUtils() {
-        const bindNet = () => {
-            const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
-            const net = uw.NetUtils;
-            const nm = net && net.netManager;
-            if (!net || !nm) return false;
-
-            if (typeof nm.request === 'function' && !nm.request.__sfCentralNmReqHooked) {
-                const origNmReq = nm.request;
-                const wrappedNmReq = function(cmd, reqData) {
-                    const p = origNmReq.apply(this, arguments);
-                    if (p && typeof p.then === 'function') {
-                        p.then(
-                            (res) => {
-                                try {
-                                    const payload = { cmd, data: res, params: reqData, ok: true };
-                                    SF.bus.emit('rpc:response', payload);
-                                    if (cmd) SF.bus.emit(`rpc:${cmd}`, payload);
-                                } catch (e) {}
-                            },
-                            (err) => {
-                                try {
-                                    const payload = { cmd, error: err, params: reqData, ok: false };
-                                    SF.bus.emit('rpc:response', payload);
-                                    if (cmd) SF.bus.emit(`rpc:${cmd}`, payload);
-                                } catch (e) {}
-                            }
-                        );
-                    }
-                    return p;
-                };
-                wrappedNmReq.__sfCentralNmReqHooked = true;
-                nm.request = wrappedNmReq;
-            }
-
-            if (typeof nm.loadUrl === 'function' && !nm.loadUrl.__sfCentralLoadHooked) {
-                const origLoad = nm.loadUrl;
-                const wrappedLoad = function(cmd, params) {
-                    const p = origLoad.apply(this, arguments);
-                    if (p && typeof p.then === 'function') {
-                        p.then(
-                            (resp) => {
-                                try {
-                                    const payload = { cmd, data: resp?.data || resp, raw: resp, params, ok: true };
-                                    SF.bus.emit('rpc:loadurl', payload);
-                                    if (cmd) SF.bus.emit(`rpc:loadurl:${cmd}`, payload);
-                                } catch (e) {}
-                            },
-                            () => {}
-                        );
-                    }
-                    return p;
-                };
-                wrappedLoad.__sfCentralLoadHooked = true;
-                nm.loadUrl = wrappedLoad;
-            }
-
-            return Boolean(nm.request?.__sfCentralNmReqHooked && nm.loadUrl?.__sfCentralLoadHooked);
-        };
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(bindNet, () => {});
-        } else {
-            bindNet();
-        }
-    }
-
-    _interceptFetch() {
-        const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
-        const originalFetch = uw.fetch || window.fetch;
-        if (!originalFetch) return;
-
-        const self = this;
-        uw.fetch = async function() {
-            const args = arguments;
-            const url = args[0] instanceof Request ? args[0].url : args[0];
-            const method = (args[1] && args[1].method) || 'GET';
-            const reqTime = Date.now();
-            const isGame = self._isGameApi(url);
-            const urlStr = (url || '').toString().toLowerCase();
-
-            if (urlStr.match(/\b(log|track|analytic|report|metrics|adjust\.com|appsflyer|sentry|datadog|telemetry|pixel|bugsnag)\b/) && 
-                !urlStr.includes('login') && !urlStr.includes('dialog')) {
-                if (!urlStr.includes('gateway.php')) {
-                    return Promise.resolve(new Response('{}', { status: 200, statusText: 'OK', headers: { 'Content-Type': 'application/json' } }));
-                }
-            }
-
-            self.stats.totalRequests++;
-            if (isGame) self.stats.gameRequests++;
-
-            SF.bus.emit('network:request', { url, method, timestamp: reqTime, isGame });
-
-            try {
-                const response = await originalFetch.apply(this, args);
-                const ct = (response.headers && response.headers.get && response.headers.get('content-type')) || '';
-                const isTextLike = isGame && (/json|text|xml/i.test(ct) || !ct);
-                if (isTextLike && !/^(image|audio|video|font)\//i.test(ct) && !ct.includes('octet-stream')) {
-                    const clone = response.clone();
-                    clone.text().then(text => {
-                        const duration = Date.now() - reqTime;
-                        self.stats.totalBytes += text.length;
-
-                        SF.bus.emit('network:response', {
-                            url,
-                            status: clone.status,
-                            response: text,
-                            responseType: 'text',
-                            timestamp: Date.now(),
-                            duration,
-                            size: text.length,
-                            isGame
-                        });
-                    }).catch(e => {});
-                }
-
-                return response;
-            } catch (error) {
-                throw error;
-            }
-        };
-    }
-
-    getStats() { return this.stats; }
-};
-
-// Auto-install upon load
-SF.netMonitor = new SF.NetworkInterceptor();
-SF.netMonitor.install();
-
-
-
-
-
-// --- File: src/ui/SplashScreen.js ---
-// --- File: ui/SplashScreen.js ---
-// --- ui\SplashScreen.js ---
-window.SF = window.SF || {};
-
-SF.SplashScreen = class SplashScreen {
-    constructor() {
-        this.container = null;
-        this.styleElement = null;
-        this.cssText = `
-            #sf-splash-screen {
-                position: fixed;
-                top: 0; left: 0; width: 100vw; height: 100vh;
-                background: radial-gradient(circle at center, #0d1117 0%, #000000 100%);
-                z-index: 2147483647;
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                justify-content: center;
-                font-family: 'Tajawal', 'Cairo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-                direction: rtl;
-                opacity: 1;
-            }
-
-            #sf-splash-screen.sf-fading-out {
-                transition: opacity 0.8s ease-in-out;
-                opacity: 0;
-            }
-
-            .sf-splash-glass {
-                background: rgba(255, 255, 255, 0.03);
-                border: 1px solid rgba(255, 255, 255, 0.1);
-                box-shadow: 0 0 40px rgba(52, 152, 219, 0.2), inset 0 0 20px rgba(255, 255, 255, 0.02);
-                border-radius: 20px;
-                padding: 40px 60px;
-                text-align: center;
-                transform: translateY(30px) scale(0.95);
-                opacity: 0;
-                animation: sf-slide-up 1s cubic-bezier(0.16, 1, 0.3, 1) 0.2s forwards;
-            }
-
-            @keyframes sf-slide-up {
-                to { transform: translateY(0) scale(1); opacity: 1; }
-            }
-
-            .sf-splash-logo {
-                font-size: 65px;
-                filter: drop-shadow(0 0 15px rgba(241, 196, 15, 0.6));
-                animation: sf-bounce 2s infinite alternate ease-in-out;
-                display: flex;
-                gap: 20px;
-                justify-content: center;
-                margin-bottom: 10px;
-            }
-
-            .sf-splash-logo span {
-                display: inline-block;
-                animation: sf-float 3s infinite ease-in-out;
-            }
-            
-            .sf-splash-logo span:nth-child(2) { animation-delay: 0.5s; }
-            .sf-splash-logo span:nth-child(3) { animation-delay: 1s; }
-
-            @keyframes sf-bounce {
-                0% { filter: drop-shadow(0 0 15px rgba(241, 196, 15, 0.4)); }
-                100% { filter: drop-shadow(0 0 35px rgba(241, 196, 15, 1)); }
-            }
-
-            @keyframes sf-float {
-                0%, 100% { transform: translateY(0); }
-                50% { transform: translateY(-15px) scale(1.1); }
-            }
-
-            .sf-splash-title {
-                color: #fff;
-                font-size: 32px;
-                font-weight: 800;
-                margin-top: 20px;
-                letter-spacing: 2px;
-                text-transform: uppercase;
-                text-shadow: 0 0 20px rgba(52, 152, 219, 0.8);
-                background: linear-gradient(90deg, #3498db, #2ecc71, #3498db);
-                background-size: 200% auto;
-                color: transparent;
-                -webkit-background-clip: text;
-                animation: sf-shine 3s linear infinite;
-            }
-
-            @keyframes sf-shine {
-                to { background-position: 200% center; }
-            }
-
-            .sf-splash-subtitle {
-                color: #f1c40f;
-                font-size: 16px;
-                margin-top: 15px;
-                letter-spacing: 0px;
-                font-weight: bold;
-                text-shadow: 0 0 10px rgba(241, 196, 15, 0.5);
-            }
-
-            .sf-progress-bar {
-                width: 100%;
-                height: 4px;
-                background: rgba(255, 255, 255, 0.1);
-                border-radius: 2px;
-                margin-top: 30px;
-                overflow: hidden;
-                position: relative;
-            }
-
-            .sf-progress-fill {
-                height: 100%;
-                width: 0%;
-                background: #3498db;
-                box-shadow: 0 0 10px #3498db;
-                border-radius: 2px;
-                animation: sf-fill 2.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-            }
-
-            @keyframes sf-fill {
-                0% { width: 0%; }
-                40% { width: 60%; }
-                80% { width: 90%; }
-                100% { width: 100%; }
-            }
-        `;
-    }
-
-    injectCSS() {
-        this.styleElement = document.createElement('style');
-        this.styleElement.textContent = this.cssText;
-        document.head.appendChild(this.styleElement);
-    }
-
-    createUI() {
-        this.container = document.createElement('div');
-        this.container.id = 'sf-splash-screen';
-        
-        // رسم الشعار كـ SVG معقد يعطي إيحاء الذكاء الاصطناعي والمزرعة
-        this.container.innerHTML = `
-            <div class="sf-splash-glass">
-                <div class="sf-splash-logo">
-                    <span>🐮</span>
-                    <span>🌾</span>
-                    <span>🚜</span>
-                </div>
-                <div class="sf-splash-title">حصاد مظبوط</div>
-                <div class="sf-splash-subtitle">هيثم كوتش يُرحب بكم في نظام المزرعة الذكي ✨</div>
-                <div class="sf-progress-bar">
-                    <div class="sf-progress-fill"></div>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(this.container);
-    }
-
-    show(callback) {
-        this.injectCSS();
-        this.createUI();
-
-        let dismissed = false;
-        const dismiss = () => {
-            if (dismissed || !this.container) return;
-            dismissed = true;
-            this.container.classList.add('sf-fading-out');
-            setTimeout(() => {
-                this.destroy();
-                if (callback && typeof callback === 'function') callback();
-            }, 300);
-        };
-
-        // إمكانية الإغلاق الفوري بالضغط في أي مكان
-        this.container.style.cursor = 'pointer';
-        this.container.addEventListener('click', dismiss);
-
-        // إغلاق تلقائي سريع خلال 1.5 ثانية بدل 4 ثوانٍ لتسريع ظهور القوائم
-        setTimeout(dismiss, 1500);
-    }
-
-    destroy() {
-        if (this.container && this.container.parentNode) {
-            this.container.parentNode.removeChild(this.container);
-        }
-        if (this.styleElement && this.styleElement.parentNode) {
-            this.styleElement.parentNode.removeChild(this.styleElement);
-        }
-        // تفريغ الذاكرة (Garbage Collection)
-        this.container = null;
-        this.styleElement = null;
-    }
-};
-
-
-
-// --- File: src/ui/Styles.js ---
-// --- File: ui/Styles.js ---
-// --- ui\Styles.js ---
-window.SF = window.SF || {};
-
-SF.Styles = `
-    :root {
-        --sf-bg: rgba(13, 17, 23, 0.98);
-        --sf-card: rgba(22, 27, 34, 0.8);
-        --sf-border: #444;
-        --sf-primary: #3498db;
-        --sf-primary-hover: #2980b9;
-        --sf-accent: #f1c40f;
-        --sf-success: #2ecc71;
-        --sf-error: #e74c3c;
-        --sf-text: #ecf0f1;
-        --sf-text-muted: #95a5a6;
-    }
-
-    /* Fixed Top Bar for Script Buttons */
-    #sf-top-bar {
-        position: fixed;
-        top: 0;
-        left: 50%;
-        transform: translateX(-50%);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        z-index: 2147483647;
-        pointer-events: none;
-        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    }
-
-    .sf-menu-btn {
-        pointer-events: auto;
-        background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.96));
-        border: 1px solid rgba(56, 189, 248, 0.5);
-        border-top: none;
-        color: #f8fafc;
-        padding: 7px 20px;
-        border-bottom-left-radius: 12px;
-        border-bottom-right-radius: 12px;
-        cursor: pointer;
-        font-weight: 700;
-        font-size: 13px;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        user-select: none;
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-        box-shadow: none;
-        transition: background 0.16s ease, border-color 0.16s ease;
-    }
-
-    .sf-menu-btn:hover {
-        background: linear-gradient(135deg, rgba(30, 41, 59, 0.98), rgba(15, 23, 42, 0.98));
-        border-color: rgba(56, 189, 248, 0.85);
-    }
-
-    .sf-menu-btn.sf-open {
-        border-color: rgba(56, 189, 248, 0.9);
-    }
-
-    @keyframes sf-menuIn {
-        from { opacity: 0; transform: translateY(-6px) scale(0.98); }
-        to { opacity: 1; transform: translateY(0) scale(1); }
-    }
-
-    .sf-dropdown-menu {
-        pointer-events: auto;
-        background: rgba(15, 20, 28, 0.96);
-        border: 1px solid rgba(56, 189, 248, 0.28);
-        border-radius: 12px;
-        padding: 10px;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-items: start;
-        align-content: start;
-        gap: 6px;
-        width: min(460px, 94vw);
-        height: auto;
-        max-height: 75vh;
-        overflow-y: auto;
-        margin-top: 6px;
-        direction: rtl;
-        box-shadow: none;
-    }
-
-    .sf-dropdown-menu::-webkit-scrollbar { width: 6px; }
-    .sf-dropdown-menu::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
-    .sf-dropdown-menu::-webkit-scrollbar-track { background: transparent; }
-
-    .sf-dropdown-menu.sf-hidden {
-        display: none !important;
-        pointer-events: none !important;
-    }
-
-    /* Top Bar Buttons */
-    .sf-tab {
-        background: rgba(30, 41, 59, 0.82);
-        border: 1px solid rgba(148, 163, 184, 0.22);
-        color: #e2e8f0;
-        padding: 0 10px;
-        height: 34px;
-        line-height: 34px;
-        width: 100%;
-        box-sizing: border-box;
-        border-radius: 8px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        font-weight: 600;
-        font-size: 12px;
-        min-width: 0;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-    }
-
-    .sf-tab-icon {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 14px;
-        line-height: 1;
-        flex-shrink: 0;
-    }
-
-    .sf-tab-label,
-    .sf-tab > span:not(.sf-tab-icon):not(.sf-notif-caret):not(.sf-pro-extra-caret):not(.sf-level-up-caret) {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .sf-tab:hover {
-        background: rgba(51, 65, 85, 0.94);
-        border-color: rgba(56, 189, 248, 0.55);
-        color: #ffffff;
-    }
-
-    .sf-tab:active {
-        opacity: 0.92;
-    }
-
-    .sf-tab.active {
-        background: linear-gradient(135deg, rgba(14, 165, 233, 0.92), rgba(37, 99, 235, 0.92));
-        border-color: rgba(125, 211, 252, 0.7);
-        color: #ffffff;
-    }
-
-    /* Main Application Panel (Fixed Center) */
-    #sf-app {
-        position: fixed;
-        top: 60px;
-        left: 50%;
-        transform: translateX(-50%);
-        width: 750px;
-        max-height: 85vh;
-        background: var(--sf-bg);
-        border: 2px solid var(--sf-primary);
-        border-radius: 12px;
-        box-shadow: none;
-        z-index: 2147483646;
-        display: flex;
-        flex-direction: column;
-        color: var(--sf-text);
-        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        direction: rtl;
-        overflow: hidden;
-    }
-
-    #sf-app.sf-hidden {
-        display: none !important;
-    }
-
-    /* Header */
-    .sf-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 12px 15px;
-        background: linear-gradient(180deg, rgba(52, 152, 219, 0.2), rgba(0,0,0,0.4));
-        border-bottom: 1px solid var(--sf-border);
-    }
-
-    .sf-title {
-        font-size: 16px;
-        font-weight: bold;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        color: var(--sf-primary);
-    }
-
-    .sf-controls button {
-        background: rgba(231, 76, 60, 0.2);
-        border: 1px solid var(--sf-error);
-        color: var(--sf-error);
-        cursor: pointer;
-        font-size: 14px;
-        padding: 4px 12px;
-        border-radius: 4px;
-        transition: all 0.2s;
-        font-weight: bold;
-    }
-    .sf-controls button:hover {
-        background: var(--sf-error);
-        color: white;
-    }
-
-    /* Content Area */
-    .sf-content {
-        flex: 1;
-        padding: 15px;
-        overflow-y: auto;
-        position: relative;
-    }
-    .sf-content::-webkit-scrollbar { width: 8px; }
-    .sf-content::-webkit-scrollbar-thumb { background: var(--sf-primary); border-radius: 4px; }
-    .sf-content::-webkit-scrollbar-track { background: rgba(0,0,0,0.3); }
-
-    /* Module Views */
-    .sf-module {
-        display: none;
-    }
-    .sf-module.active {
-        display: block;
-    }
-
-    @keyframes sf-fadeIn {
-        from { opacity: 0; transform: translateY(10px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
-
-    /* Generic UI Components */
-    .sf-card {
-        background: var(--sf-card);
-        border: 1px solid var(--sf-border);
-        border-radius: 8px;
-        padding: 15px;
-        margin-bottom: 15px;
-        box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
-    }
-    .sf-card-title {
-        margin: 0 0 15px 0;
-        font-size: 15px;
-        color: var(--sf-accent);
-        border-bottom: 1px solid var(--sf-border);
-        padding-bottom: 5px;
-    }
-
-    /* Standard Buttons */
-    .sf-btn {
-        background: linear-gradient(180deg, #34495e, #2c3e50);
-        border: 1px solid #1a252f;
-        color: white;
-        padding: 8px 12px;
-        border-radius: 6px;
-        cursor: pointer;
-        transition: all 0.2s;
-        font-family: inherit;
-        font-weight: bold;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        box-shadow: inset 0 1px 0 rgba(255,255,255,0.1), 0 2px 4px rgba(0,0,0,0.3);
-    }
-    .sf-btn:hover {
-        background: linear-gradient(180deg, #3d566e, #34495e);
-        transform: translateY(-1px);
-    }
-    .sf-btn:active {
-        transform: translateY(1px);
-        box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
-    }
-
-    .sf-btn-success { background: linear-gradient(180deg, #2ecc71, #27ae60); border-color: #219653; }
-    .sf-btn-success:hover { background: linear-gradient(180deg, #2ecc71, #2ecc71); }
-
-    .sf-btn-danger { background: linear-gradient(180deg, #e74c3c, #c0392b); border-color: #a93226; }
-    .sf-btn-danger:hover { background: linear-gradient(180deg, #e74c3c, #e74c3c); }
-
-    /* Grid layouts */
-    .sf-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 10px;
-    }
-
-    .sf-stat {
-        background: rgba(0,0,0,0.4);
-        padding: 10px;
-        border-radius: 6px;
-        text-align: center;
-        border: 1px solid rgba(255,255,255,0.05);
-    }
-    .sf-stat-value {
-        font-size: 18px;
-        font-weight: bold;
-        color: var(--sf-success);
-        margin-top: 5px;
-    }
-    .sf-stat-label {
-        font-size: 11px;
-        color: var(--sf-text-muted);
-    }
-
-    /* Notification Dropdown inside Main Menu */
-    .sf-notif-dropdown-wrap {
-        grid-column: 1 / -1;
-        position: relative;
-        margin: 0;
-        padding-top: 6px;
-        border-top: 1px solid rgba(148, 163, 184, 0.16);
-        direction: rtl;
-        height: auto;
-    }
-    .sf-notif-parent-btn {
-        width: 100%;
-        justify-content: space-between;
-        font-family: inherit;
-    }
-    .sf-notif-parent-left {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    .sf-notif-caret {
-        font-size: 11px;
-        color: #7dd3fc;
-        transition: transform 0.2s ease;
-        flex-shrink: 0;
-    }
-    .sf-notif-parent-btn.sf-open {
-        background: rgba(51, 65, 85, 0.92);
-        border-color: rgba(56, 189, 248, 0.55);
-        color: #ffffff;
-    }
-    .sf-notif-parent-btn.sf-open .sf-notif-caret {
-        transform: rotate(180deg);
-    }
-    .sf-notif-popover {
-        margin-top: 7px;
-        padding: 8px;
-        border-radius: 11px;
-        background: rgba(15, 20, 28, 0.96);
-        border: 1px solid rgba(56, 189, 248, 0.28);
-        box-shadow: none;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-    }
-    .sf-notif-popover.sf-hidden {
-        display: none !important;
-    }
-    .sf-notif-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 7px 10px;
-        border-radius: 9px;
-        background: rgba(15, 23, 42, 0.65);
-        border: 1px solid rgba(148, 163, 184, 0.14);
-        color: #cbd5e1;
-        font-size: 11.5px;
-        font-weight: 600;
-        cursor: pointer;
-        user-select: none;
-        transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
-    }
-    .sf-notif-row:hover {
-        background: rgba(30, 41, 59, 0.85);
-        border-color: rgba(148, 163, 184, 0.3);
-        color: #f8fafc;
-    }
-    @media (max-width: 420px) {
-        .sf-dropdown-menu {
-            grid-template-columns: 1fr;
-        }
-    }
-    .sf-switch {
-        position: relative;
-        display: inline-block;
-        width: 36px;
-        height: 20px;
-        flex-shrink: 0;
-    }
-    .sf-switch input {
-        opacity: 0;
-        width: 0;
-        height: 0;
-    }
-    .sf-switch-slider {
-        position: absolute;
-        inset: 0;
-        background: #64748b;
-        border-radius: 20px;
-        transition: background 0.2s ease;
-    }
-    .sf-switch-slider::before {
-        content: '';
-        position: absolute;
-        width: 14px;
-        height: 14px;
-        left: 3px;
-        top: 3px;
-        background: #fff;
-        border-radius: 50%;
-        transition: transform 0.2s ease;
-    }
-    .sf-switch input:checked + .sf-switch-slider {
-        background: #2ecc71;
-    }
-    .sf-switch input:checked + .sf-switch-slider::before {
-        transform: translateX(16px);
-    }
-
-    /* Pro Extra Tools Expandable Dropdown inside Main Menu */
-    .sf-pro-extra-wrap {
-        grid-column: 1 / -1;
-        position: relative;
-        margin: 0;
-        padding-top: 6px;
-        border-top: 1px solid rgba(148, 163, 184, 0.16);
-        direction: rtl;
-        height: auto;
-    }
-    .sf-pro-extra-parent-btn {
-        width: 100%;
-        justify-content: space-between;
-        font-family: inherit;
-    }
-    .sf-pro-extra-parent-left {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    .sf-pro-extra-caret {
-        font-size: 11px;
-        color: #7dd3fc;
-        transition: transform 0.2s ease;
-        flex-shrink: 0;
-    }
-    .sf-pro-extra-parent-btn.sf-open {
-        background: rgba(51, 65, 85, 0.92);
-        border-color: rgba(56, 189, 248, 0.55);
-        color: #ffffff;
-    }
-    .sf-pro-extra-parent-btn.sf-open .sf-pro-extra-caret {
-        transform: rotate(180deg);
-    }
-    .sf-pro-extra-popover {
-        margin-top: 6px;
-        padding: 8px;
-        border-radius: 10px;
-        max-height: 200px;
-        overflow-y: auto;
-        background: rgba(15, 20, 28, 0.96);
-        border: 1px solid rgba(56, 189, 248, 0.28);
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-items: start;
-        gap: 6px;
-    }
-    .sf-pro-extra-popover::-webkit-scrollbar { width: 5px; }
-    .sf-pro-extra-popover::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
-    .sf-pro-extra-popover::-webkit-scrollbar-track { background: transparent; }
-    .sf-pro-extra-popover.sf-hidden {
-        display: none !important;
-    }
-    .sf-pro-extra-item {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        width: 100%;
-        box-sizing: border-box;
-        height: 34px;
-        line-height: 34px;
-        padding: 0 10px;
-        border-radius: 8px;
-        background: rgba(15, 23, 42, 0.78);
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        color: #cbd5e1;
-        font-family: inherit;
-        font-size: 11.5px;
-        font-weight: 600;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        cursor: pointer;
-        user-select: none;
-        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-    }
-    .sf-pro-extra-item:hover {
-        background: rgba(30, 41, 59, 0.94);
-        border-color: rgba(56, 189, 248, 0.52);
-        color: #f8fafc;
-    }
-
-    /* Level-Up Tools Expandable Dropdown inside Main Menu */
-    .sf-level-up-wrap {
-        grid-column: 1 / -1;
-        position: relative;
-        margin: 0;
-        padding-top: 6px;
-        border-top: 1px solid rgba(148, 163, 184, 0.16);
-        direction: rtl;
-        height: auto;
-    }
-    .sf-level-up-parent-btn {
-        width: 100%;
-        justify-content: space-between;
-        font-family: inherit;
-    }
-    .sf-level-up-parent-left {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    .sf-level-up-caret {
-        font-size: 11px;
-        color: #7dd3fc;
-        transition: transform 0.2s ease;
-        flex-shrink: 0;
-    }
-    .sf-level-up-parent-btn.sf-open {
-        background: rgba(51, 65, 85, 0.92);
-        border-color: rgba(56, 189, 248, 0.55);
-        color: #ffffff;
-    }
-    .sf-level-up-parent-btn.sf-open .sf-level-up-caret {
-        transform: rotate(180deg);
-    }
-    .sf-level-up-popover {
-        margin-top: 6px;
-        padding: 8px;
-        border-radius: 10px;
-        background: rgba(15, 20, 28, 0.96);
-        border: 1px solid rgba(56, 189, 248, 0.28);
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-items: start;
-        gap: 6px;
-    }
-    .sf-level-up-popover.sf-hidden {
-        display: none !important;
-    }
-    .sf-level-up-item {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        width: 100%;
-        box-sizing: border-box;
-        height: 34px;
-        line-height: 34px;
-        padding: 0 10px;
-        border-radius: 8px;
-        background: rgba(15, 23, 42, 0.78);
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        color: #cbd5e1;
-        font-family: inherit;
-        font-size: 11.5px;
-        font-weight: 600;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        cursor: pointer;
-        user-select: none;
-        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-    }
-    .sf-level-up-item:hover {
-        background: rgba(30, 41, 59, 0.94);
-        border-color: rgba(56, 189, 248, 0.52);
-        color: #f8fafc;
-    }
-    .sf-ext-badge {
-        display: none;
-        align-items: center;
-        justify-content: center;
-        min-width: 18px;
-        height: 18px;
-        padding: 0 5px;
-        border-radius: 999px;
-        background: #0284c7;
-        color: #ffffff;
-        font-size: 10px;
-        font-weight: 800;
-        line-height: 18px;
-        flex-shrink: 0;
-    }
-    .sf-ext-badge.ready {
-        background: #10b981;
-    }
-    .sf-ext-badge.alert {
-        background: #e53935;
-    }
-`;
-
-
-
-
-
-// --- File: src/ui/UIManager.js ---
-// --- File: ui/UIManager.js ---
-// --- ui\UIManager.js ---
-window.SF = window.SF || {};
-
-// ── نظام الأدمن السري ──────────────────────────────────────────
-SF._AdminGuard = {
-    SECRET:    'sf-dev-2025',
-    _unlocked: false,
-    _buffer:   '',
-    _STORE_KEY: 'SF_AdminUnlocked',
-
-    init() {
-        this._unlocked = sessionStorage.getItem(this._STORE_KEY) === '1';
-        document.addEventListener('keydown', (e) => this._onKey(e));
-    },
-
-    isUnlocked() { return this._unlocked; },
-
-    _onKey(e) {
-        if (['INPUT','TEXTAREA'].includes(e.target.tagName)) return;
-        this._buffer += e.key.toLowerCase();
-        if (this._buffer.length > this.SECRET.length + 5)
-            this._buffer = this._buffer.slice(-this.SECRET.length - 5);
-        if (this._buffer.includes(this.SECRET)) {
-            this._buffer = '';
-            this._toggle();
-        }
-    },
-
-    _toggle() {
-        this._unlocked = !this._unlocked;
-        sessionStorage.setItem(this._STORE_KEY, this._unlocked ? '1' : '0');
-        if (window.SF && window.SF.ui) window.SF.ui._refreshAdminTabs();
-        this._toast(this._unlocked ? '🔓 وضع الأدمن مفعَّل' : '🔒 وضع الأدمن مُغلق');
-    },
-
-    _toast(msg) {
-        const t = document.createElement('div');
-        t.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#1a1a2e;color:#e74c3c;border:1px solid #e74c3c;padding:8px 20px;border-radius:20px;font-weight:bold;font-size:13px;z-index:999999;pointer-events:none;';
-        t.textContent = msg;
-        document.body.appendChild(t);
-        setTimeout(() => t.remove(), 2500);
-    }
-};
-SF.UIManager = class UIManager {
-    constructor() {
-        this.app = null;
-        this.contentArea = null;
-        this.topBar = null;
-
-        this.injectCSS();
-        this.createLayout();
-        // تهيئة نظام الأدمن
-        SF._AdminGuard.init();
-
-
-        // Add modules that were already registered before UI was ready
-        SF.modules.getModules().forEach(mod => this.addModuleTab(mod));
-
-        // Select first tab by default
-        const firstMod = SF.modules.getModules().find(m => m && !m.skipMenuTab && m.id !== 'ownership_source_finder');
-        if (firstMod) {
-            this.switchTab(firstMod.id);
-            // Hide panel initially so it doesn't clutter the screen
-            this.app.classList.add('sf-hidden');
-        }
-    }
-
-    _isFarmReady() {
-        try {
-            const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-            const canvas = document.querySelector('canvas');
-            return Boolean(
-                (canvas && canvas.width > 400) ||
-                uw.egret ||
-                uw.Main ||
-                uw.GF
-            );
-        } catch (_) {
-            return false;
-        }
-    }
-
-    unlockToolbar() {
-        if (this._toolbarUnlocked) return;
-        this._toolbarUnlocked = true;
-        if (this.topBar) {
-            this.topBar.style.pointerEvents = 'auto';
-            this.topBar.style.opacity = '1';
-        }
-        const badge = this.mainMenuBtn?.querySelector('#sf-boot-lock-badge') || document.getElementById('sf-boot-lock-badge');
-        if (badge) badge.style.display = 'none';
-    }
-
-    injectCSS() {
-        const style = document.createElement('style');
-        style.textContent = SF.Styles;
-        document.head.appendChild(style);
-    }
-
-    createLayout() {
-        // 1. Fixed Top Bar (Holds the main button and dropdown)
-        this.topBar = document.createElement('div');
-        this.topBar.id = 'sf-top-bar';
-        this._toolbarUnlocked = false;
-        this.topBar.style.pointerEvents = 'none';
-        this.topBar.style.opacity = '0.65';
-
-        this.mainMenuBtn = document.createElement('div');
-        this.mainMenuBtn.className = 'sf-menu-btn';
-        this.mainMenuBtn.innerHTML = '<span class="sf-menu-label">🌾 أدوات SupremeFarm ⬇️</span><span id="sf-boot-lock-badge" title="اضغط لفك القفل يدوياً" style="margin-right:6px;font-size:11px;color:#f1c40f;pointer-events:auto;cursor:pointer;">⏳ جاري تهيئة اللعبة...</span><span id="sf-menu-summary-badge" class="sf-ext-badge"></span>';
-        const lockBadge = this.mainMenuBtn.querySelector('#sf-boot-lock-badge');
-        if (lockBadge) {
-            lockBadge.addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.unlockToolbar();
-            });
-        }
-
-        this.dropdownMenu = document.createElement('div');
-        this.dropdownMenu.className = 'sf-dropdown-menu sf-hidden';
-
-        this._syncMenuBtnState = () => {
-            const isOpen = !this.dropdownMenu.classList.contains('sf-hidden');
-            this.mainMenuBtn.classList.toggle('sf-open', isOpen);
-            const lbl = this.mainMenuBtn.querySelector('.sf-menu-label');
-            if (lbl) lbl.textContent = isOpen ? '🌾 أدوات SupremeFarm ⬆️' : '🌾 أدوات SupremeFarm ⬇️';
-            if (!isOpen && this._closeNotifPopover) this._closeNotifPopover();
-            if (!isOpen && this._closeProExtraPopover) this._closeProExtraPopover();
-            if (!isOpen && this._closeLevelUpPopover) this._closeLevelUpPopover();
-        };
-
-        this._makeDraggable(this.topBar, this.mainMenuBtn, () => {
-            this.dropdownMenu.classList.toggle('sf-hidden');
-            this._syncMenuBtnState();
-        });
-
-        this.topBar.appendChild(this.mainMenuBtn);
-        this.topBar.appendChild(this.dropdownMenu);
-        this._appendExternalLaunchers();
-        this.levelUpSection = this._createLevelUpToolsMenu();
-        this.dropdownMenu.appendChild(this.levelUpSection);
-        this.proExtraSection = this._createProExtraToolsMenu();
-        this.dropdownMenu.appendChild(this.proExtraSection);
-        this.notifSection = this._createNotificationToggles();
-        this.dropdownMenu.appendChild(this.notifSection);
-        document.body.appendChild(this.topBar);
-
-        if (this._isFarmReady()) {
-            this.unlockToolbar();
-        }
-
-        // 2. Main App Panel (Fixed Center Modal)
-        this.app = document.createElement('div');
-        this.app.id = 'sf-app';
-
-        // Header of the Panel
-        const header = document.createElement('div');
-        header.className = 'sf-header';
-        header.style.cursor = 'move';
-
-        this.titleEl = document.createElement('div');
-        this.titleEl.className = 'sf-title';
-        this.titleEl.innerHTML = `🌾 Supreme Farm`;
-
-        const controls = document.createElement('div');
-        controls.className = 'sf-controls';
-
-        const closeBtn = document.createElement('button');
-        closeBtn.innerHTML = 'إغلاق النافذة ✖';
-        closeBtn.onclick = () => {
-            this.app.classList.add('sf-hidden');
-            // Remove active state from top buttons
-            this.topBar.querySelectorAll('.sf-tab').forEach(t => t.classList.remove('active'));
-        };
-
-        controls.appendChild(closeBtn);
-        header.appendChild(this.titleEl);
-        header.appendChild(controls);
-
-        // Content Area
-        this.contentArea = document.createElement('div');
-        this.contentArea.className = 'sf-content';
-
-        this.app.appendChild(header);
-        this.app.appendChild(this.contentArea);
-        document.body.appendChild(this.app);
-        this._makeDraggable(this.app, header, null, 'button, .sf-controls');
-    }
-
-    /** Makes a fixed container draggable by handleEl while preserving click-vs-drag behavior. */
-    _makeDraggable(targetEl, handleEl, onClickWithoutDrag, ignoreSelector) {
-        let dragging = false;
-        let moved = false;
-        let startX = 0, startY = 0, initLeft = 0, initTop = 0;
-
-        const onDown = (e) => {
-            if (ignoreSelector && e.target.closest(ignoreSelector)) return;
-            if (e.button !== undefined && e.button !== 0) return;
-            const pt = e.touches ? e.touches[0] : e;
-            dragging = true;
-            moved = false;
-            startX = pt.clientX;
-            startY = pt.clientY;
-            const rect = targetEl.getBoundingClientRect();
-            initLeft = rect.left;
-            initTop = rect.top;
-            window.addEventListener('mousemove', onMove);
-            window.addEventListener('mouseup', onUp);
-            window.addEventListener('touchmove', onMove, { passive: true });
-            window.addEventListener('touchend', onUp);
-        };
-
-        const onMove = (e) => {
-            if (!dragging) return;
-            const pt = e.touches ? e.touches[0] : e;
-            const dx = pt.clientX - startX;
-            const dy = pt.clientY - startY;
-            if (!moved && Math.abs(dx) <= 4 && Math.abs(dy) <= 4) return;
-            moved = true;
-            const maxLeft = Math.max(0, window.innerWidth - targetEl.offsetWidth);
-            const maxTop = Math.max(0, window.innerHeight - 40);
-            targetEl.style.transform = 'none';
-            targetEl.style.left = Math.max(0, Math.min(maxLeft, initLeft + dx)) + 'px';
-            targetEl.style.top = Math.max(0, Math.min(maxTop, initTop + dy)) + 'px';
-        };
-
-        const onUp = () => {
-            if (!dragging) return;
-            dragging = false;
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onUp);
-            window.removeEventListener('touchmove', onMove);
-            window.removeEventListener('touchend', onUp);
-            if (!moved && typeof onClickWithoutDrag === 'function') {
-                onClickWithoutDrag();
-            }
-        };
-
-        handleEl.addEventListener('mousedown', onDown);
-        handleEl.addEventListener('touchstart', onDown, { passive: true });
-    }
-
-    addModuleTab(mod) {
-        if (!this.topBar) return;
-        if (!mod || mod.skipMenuTab || mod.id === 'ownership_source_finder') {
-            if (typeof this._refreshProExtraTools === 'function') this._refreshProExtraTools();
-            if (typeof this._refreshLevelUpTools === 'function') this._refreshLevelUpTools();
-            return;
-        }
-
-        // Tab Button (Inside dropdown)
-        const tab = document.createElement('div');
-        tab.className = 'sf-tab';
-        tab.id = `tab-${mod.id}`;
-        tab.innerHTML = `<span class="sf-tab-icon">${mod.icon}</span><span class="sf-tab-label">${mod.name}</span>`;
-        tab.onclick = () => {
-            // If already active and panel is open, close it
-            if (tab.classList.contains('active') && !this.app.classList.contains('sf-hidden')) {
-                this.app.classList.add('sf-hidden');
-                tab.classList.remove('active');
-            } else {
-                this.switchTab(mod.id);
-            }
-            this.dropdownMenu.classList.add('sf-hidden');
-            if (this._syncMenuBtnState) this._syncMenuBtnState();
-        };
-
-        this.dropdownMenu.insertBefore(tab, this.levelUpSection || this.proExtraSection || this.notifSection || null);
-
-        // Module Container inside Panel
-        const modContainer = document.createElement('div');
-        modContainer.className = 'sf-module';
-        modContainer.id = `mod-${mod.id}`;
-        this.contentArea.appendChild(modContainer);
-
-        // Initialize module HTML
-        mod.init(modContainer);
-    }
-
-    _refreshAdminTabs() {
-        // إعادة بناء تبويبات الأدمن عند تغيير حالة القفل
-        SF.modules.getModules().filter(m => m.adminOnly).forEach(mod => {
-            const existingTab = this.topBar.querySelector(`#tab-${mod.id}`);
-            if (SF._AdminGuard.isUnlocked() && !existingTab) {
-                // ظهر Tab جديد
-                const tab = document.createElement('div');
-                tab.className = 'sf-tab sf-tab-admin';
-                tab.id = `tab-${mod.id}`;
-                tab.innerHTML = `<span class="sf-tab-icon">${mod.icon}</span><span class="sf-tab-label">${mod.name}</span> <span style="font-size:9px;color:#e74c3c;margin-right:3px">🔴</span>`;
-                tab.onclick = () => {
-                    if (tab.classList.contains('active') && !this.app.classList.contains('sf-hidden')) {
-                        this.app.classList.add('sf-hidden');
-                        tab.classList.remove('active');
-                    } else { this.switchTab(mod.id); }
-                    this.dropdownMenu.classList.add('sf-hidden');
-                    if (this._syncMenuBtnState) this._syncMenuBtnState();
-                };
-                this.dropdownMenu.insertBefore(tab, this.levelUpSection || this.proExtraSection || this.notifSection || null);
-                // إظهار الـ container
-                const mc = this.contentArea.querySelector(`#mod-${mod.id}`);
-                if (mc) mc.style.display = '';
-            } else if (!SF._AdminGuard.isUnlocked() && existingTab) {
-                // إخفاء Tab
-                existingTab.remove();
-                const mc = this.contentArea.querySelector(`#mod-${mod.id}`);
-                if (mc) mc.style.display = 'none';
-            }
-        });
-    }
-
-    switchTab(moduleId) {
-        const tabs = this.topBar.querySelectorAll('.sf-tab');
-        const mods = this.app.querySelectorAll('.sf-module');
-
-        let activeMod = null;
-
-        tabs.forEach(tab => {
-            if (tab.id === `tab-${moduleId}`) tab.classList.add('active');
-            else tab.classList.remove('active');
-        });
-
-        mods.forEach(mod => {
-            if (mod.id === `mod-${moduleId}`) {
-                mod.classList.add('active');
-                activeMod = SF.modules.getModules().find(x => x.id === moduleId);
-                if (activeMod && activeMod.update) activeMod.update();
-            } else {
-                mod.classList.remove('active');
-            }
-        });
-
-        // Open the panel
-        this.app.classList.remove('sf-hidden');
-        if (activeMod) {
-            this.titleEl.innerHTML = `${activeMod.icon} ${activeMod.name}`;
-        }
-    }
-
-    /** Builds persisted on/off toggle switches inside an expandable notifications dropdown. */
-    _createNotificationToggles() {
-        const wrap = document.createElement('div');
-        wrap.className = 'sf-notif-dropdown-wrap';
-
-        const parentBtn = document.createElement('button');
-        parentBtn.type = 'button';
-        parentBtn.id = 'sf-notif-menu-btn';
-        parentBtn.className = 'sf-tab sf-notif-parent-btn';
-        parentBtn.innerHTML = `
-            <span class="sf-notif-parent-left">🔔 <span>إعدادات الإشعارات</span></span>
-            <span class="sf-notif-caret">▾</span>
-        `;
-
-        const subPanel = document.createElement('div');
-        subPanel.id = 'sf-notif-popover';
-        subPanel.className = 'sf-notif-popover sf-hidden';
-
-        const closePopover = () => {
-            subPanel.classList.add('sf-hidden');
-            parentBtn.classList.remove('sf-open');
-        };
-        this._closeNotifPopover = closePopover;
-
-        parentBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const willOpen = subPanel.classList.contains('sf-hidden');
-            if (willOpen && this._closeProExtraPopover) this._closeProExtraPopover();
-            if (willOpen && this._closeLevelUpPopover) this._closeLevelUpPopover();
-            subPanel.classList.toggle('sf-hidden', !willOpen);
-            parentBtn.classList.toggle('sf-open', willOpen);
-        });
-
-        subPanel.addEventListener('click', (e) => e.stopPropagation());
-
-        document.addEventListener('click', (e) => {
-            if (!subPanel.classList.contains('sf-hidden') && !wrap.contains(e.target)) {
-                closePopover();
-            }
-        });
-
-        const configs = [
-            {
-                id: 'sf-toggle-market-notifs',
-                label: '🔔 إشعارات التسوق / السوق',
-                storageKey: 'sf_market_notifs_enabled',
-                getter: () => (SF.isMarketNotifsEnabled ? SF.isMarketNotifsEnabled() : localStorage.getItem('sf_market_notifs_enabled') !== '0'),
-                setter: (val) => {
-                    if (typeof SF.setMarketNotifsEnabled === 'function') {
-                        SF.setMarketNotifsEnabled(val);
-                    } else {
-                        try { localStorage.setItem('sf_market_notifs_enabled', val ? '1' : '0'); } catch (e) {}
-                    }
-                }
-            },
-            {
-                id: 'sf-toggle-dhikr-notifs',
-                label: '📿 إشعارات الأدعية والأذكار',
-                storageKey: 'sf_dhikr_notifs_enabled',
-                getter: () => (SF.isDhikrNotifsEnabled ? SF.isDhikrNotifsEnabled() : localStorage.getItem('sf_dhikr_notifs_enabled') !== '0'),
-                setter: (val) => {
-                    if (typeof SF.setDhikrNotifsEnabled === 'function') {
-                        SF.setDhikrNotifsEnabled(val);
-                    } else {
-                        try { localStorage.setItem('sf_dhikr_notifs_enabled', val ? '1' : '0'); } catch (e) {}
-                    }
-                }
-            }
-        ];
-
-        const syncAll = () => {
-            configs.forEach(cfg => {
-                const inp = subPanel.querySelector('#' + cfg.id);
-                if (inp) inp.checked = cfg.getter();
-            });
-        };
-
-        configs.forEach(cfg => {
-            const row = document.createElement('label');
-            row.className = 'sf-notif-row';
-            row.innerHTML = `
-                <span>${cfg.label}</span>
-                <span class="sf-switch">
-                    <input type="checkbox" id="${cfg.id}" />
-                    <span class="sf-switch-slider"></span>
-                </span>
-            `;
-            const inp = row.querySelector('input');
-            inp.checked = cfg.getter();
-            inp.addEventListener('change', (e) => {
-                e.stopPropagation();
-                cfg.setter(inp.checked);
-            });
-            row.addEventListener('click', (e) => e.stopPropagation());
-            subPanel.appendChild(row);
-        });
-
-        window.addEventListener('sf:notif-settings-changed', syncAll);
-        wrap.appendChild(parentBtn);
-        wrap.appendChild(subPanel);
-        return wrap;
-    }
-
-    /** Builds a single expandable parent button listing the 11 Pro Extra Tools. */
-    _createProExtraToolsMenu() {
-        const wrap = document.createElement('div');
-        wrap.className = 'sf-pro-extra-wrap';
-
-        const parentBtn = document.createElement('button');
-        parentBtn.type = 'button';
-        parentBtn.id = 'sf-pro-extra-menu-btn';
-        parentBtn.className = 'sf-tab sf-pro-extra-parent-btn';
-        parentBtn.innerHTML = `
-            <span class="sf-pro-extra-parent-left">🧰 <span>أدوات برو المتقدمة</span></span>
-            <span class="sf-pro-extra-caret">▾</span>
-        `;
-
-        const subPanel = document.createElement('div');
-        subPanel.id = 'sf-pro-extra-popover';
-        subPanel.className = 'sf-pro-extra-popover sf-hidden';
-
-        const closePopover = () => {
-            subPanel.classList.add('sf-hidden');
-            parentBtn.classList.remove('sf-open');
-        };
-        this._closeProExtraPopover = closePopover;
-
-        parentBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const willOpen = subPanel.classList.contains('sf-hidden');
-            if (willOpen && this._closeNotifPopover) this._closeNotifPopover();
-            if (willOpen && this._closeLevelUpPopover) this._closeLevelUpPopover();
-            subPanel.classList.toggle('sf-hidden', !willOpen);
-            parentBtn.classList.toggle('sf-open', willOpen);
-        });
-
-        subPanel.addEventListener('click', (e) => e.stopPropagation());
-
-        document.addEventListener('click', (e) => {
-            if (!subPanel.classList.contains('sf-hidden') && !wrap.contains(e.target)) {
-                closePopover();
-            }
-        });
-
-        const populate = () => {
-            subPanel.innerHTML = '';
-            const mod = SF.proExtraTools || SF.modules.getModules().find(m => m.id === 'pro_extra_tools');
-            const tools = (mod && typeof mod.getToolsList === 'function') ? mod.getToolsList() : [];
-            tools.forEach(tool => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'sf-pro-extra-item';
-                btn.dataset.toolId = tool.id;
-                btn.innerHTML = `<span>${tool.icon}</span><span>${tool.label}</span>`;
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    closePopover();
-                    this.dropdownMenu.classList.add('sf-hidden');
-                    if (this._syncMenuBtnState) this._syncMenuBtnState();
-                    if (mod && typeof mod.runTool === 'function') {
-                        mod.runTool(tool.id);
-                    }
-                });
-                subPanel.appendChild(btn);
-            });
-        };
-
-        this._refreshProExtraTools = populate;
-        populate();
-
-        wrap.appendChild(parentBtn);
-        wrap.appendChild(subPanel);
-        return wrap;
-    }
-
-    /** Builds a single expandable parent button listing the 3 Level-Up Tools. */
-    _createLevelUpToolsMenu() {
-        const wrap = document.createElement('div');
-        wrap.className = 'sf-level-up-wrap';
-
-        const parentBtn = document.createElement('button');
-        parentBtn.type = 'button';
-        parentBtn.id = 'sf-level-up-menu-btn';
-        parentBtn.className = 'sf-tab sf-level-up-parent-btn';
-        parentBtn.innerHTML = `
-            <span class="sf-level-up-parent-left">📈 <span>رفع مستوى</span></span>
-            <span class="sf-level-up-caret">▾</span>
-        `;
-
-        const subPanel = document.createElement('div');
-        subPanel.id = 'sf-level-up-popover';
-        subPanel.className = 'sf-level-up-popover sf-hidden';
-
-        const closePopover = () => {
-            subPanel.classList.add('sf-hidden');
-            parentBtn.classList.remove('sf-open');
-        };
-        this._closeLevelUpPopover = closePopover;
-
-        parentBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const willOpen = subPanel.classList.contains('sf-hidden');
-            if (willOpen && this._closeNotifPopover) this._closeNotifPopover();
-            if (willOpen && this._closeProExtraPopover) this._closeProExtraPopover();
-            subPanel.classList.toggle('sf-hidden', !willOpen);
-            parentBtn.classList.toggle('sf-open', willOpen);
-        });
-
-        subPanel.addEventListener('click', (e) => e.stopPropagation());
-
-        document.addEventListener('click', (e) => {
-            if (!subPanel.classList.contains('sf-hidden') && !wrap.contains(e.target)) {
-                closePopover();
-            }
-        });
-
-        const populate = () => {
-            subPanel.innerHTML = '';
-            const mod = SF.levelUpTools || SF.modules.getModules().find(m => m.id === 'level_up_tools');
-            const tools = (mod && typeof mod.getToolsList === 'function')
-                ? mod.getToolsList()
-                : [
-                    { id: 'honor_points', icon: '🎖️', label: 'رفع نقاط الشرف' },
-                    { id: 'exp_level', icon: '⚡', label: 'رفع مستوى الخبرة' },
-                    { id: 'water_exp_level', icon: '🌊', label: 'رفع مستوى المزرعة المائية' },
-                    { id: 'auto_op', icon: '🤖', label: 'رفع تشغيل التلقائي' }
-                ];
-            tools.forEach(tool => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'sf-level-up-item';
-                btn.dataset.toolId = tool.id;
-                btn.innerHTML = `<span>${tool.icon}</span><span>${tool.label}</span>`;
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    closePopover();
-                    this.dropdownMenu.classList.add('sf-hidden');
-                    if (this._syncMenuBtnState) this._syncMenuBtnState();
-                    const activeMod = SF.levelUpTools || SF.modules.getModules().find(m => m.id === 'level_up_tools');
-                    if (activeMod && typeof activeMod.runTool === 'function') {
-                        activeMod.runTool(tool.id);
-                    }
-                });
-                subPanel.appendChild(btn);
-            });
-        };
-
-        this._refreshLevelUpTools = populate;
-        populate();
-
-        wrap.appendChild(parentBtn);
-        wrap.appendChild(subPanel);
-        return wrap;
-    }
-
-    /** Consolidates standalone floating tool launchers inside the unified أدوات SupremeFarm menu. */
-    _appendExternalLaunchers() {
-        const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
-        const launchers = [
-            {
-                id: 'sf-ext-truck',
-                badgeId: 'sf-ext-truck-badge',
-                icon: '🛻',
-                label: 'طلبات التسوق',
-                onClick: () => {
-                    const helper = uw.friendTruckHelper || window.friendTruckHelper;
-                    if (helper && typeof helper.toggle === 'function') helper.toggle();
-                    else if (helper && typeof helper.open === 'function') helper.open();
-                }
-            },
-            {
-                id: 'sf-ext-album',
-                badgeId: '',
-                icon: '📖',
-                label: 'ألبوم أوتو برو',
-                onClick: () => {
-                    const fn = uw.toggleAlbumDealsModal || window.toggleAlbumDealsModal || uw.openAlbumDealsModal || window.openAlbumDealsModal;
-                    if (typeof fn === 'function') fn();
-                }
-            },
-            {
-                id: 'sf-ext-craft',
-                badgeId: 'sf-ext-craft-badge',
-                icon: '⏱️',
-                label: 'جدولة المعامل',
-                onClick: () => {
-                    const fn = uw.craft_max_run || window.craft_max_run;
-                    if (typeof fn === 'function') fn(true);
-                }
-            }
-        ];
-
-        this._extBadges = this._extBadges || {};
-        launchers.forEach(item => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'sf-tab';
-            btn.id = item.id;
-            btn.innerHTML = `<span class="sf-tab-icon">${item.icon}</span><span class="sf-tab-label">${item.label}</span>${item.badgeId ? `<span class="sf-ext-badge" id="${item.badgeId}"></span>` : ''}`;
-            btn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.dropdownMenu.classList.add('sf-hidden');
-                if (this._syncMenuBtnState) this._syncMenuBtnState();
-                item.onClick();
-            });
-            this.dropdownMenu.appendChild(btn);
-            if (item.badgeId) {
-                this._extBadges[item.id] = btn.querySelector('#' + item.badgeId);
-            }
-        });
-        if (this._pendingExtBadges) {
-            for (const [k, args] of Object.entries(this._pendingExtBadges)) {
-                this.updateExternalBadge(k, ...args);
-            }
-            this._pendingExtBadges = null;
-        }
-    }
-
-    updateExternalBadge(key, count, isReady = false, isAlert = false, titleText = '') {
-        const map = { truck: 'sf-ext-truck', craft: 'sf-ext-craft' };
-        const btnId = map[key];
-        if (!btnId) return;
-        const badge = this._extBadges?.[btnId] || document.getElementById(key === 'truck' ? 'sf-ext-truck-badge' : 'sf-ext-craft-badge');
-        const btn = document.getElementById(btnId);
-        if (!badge || !btn) {
-            this._pendingExtBadges = this._pendingExtBadges || {};
-            this._pendingExtBadges[key] = [count, isReady, isAlert, titleText];
-            return;
-        }
-        const n = Number(count || 0);
-        if (badge) {
-            badge.classList.toggle('ready', Boolean(isReady));
-            badge.classList.toggle('alert', Boolean(isAlert));
-            if (n > 0) {
-                badge.textContent = n > 99 ? '99+' : String(n);
-                badge.style.display = 'inline-flex';
-            } else {
-                badge.textContent = '';
-                badge.style.display = 'none';
-            }
-        }
-        if (btn && titleText) btn.title = titleText;
-        if (key === 'truck') {
-            const sumBadge = document.getElementById('sf-menu-summary-badge');
-            if (sumBadge) {
-                sumBadge.classList.toggle('ready', Boolean(isReady));
-                if (n > 0) {
-                    sumBadge.textContent = n > 99 ? '99+' : String(n);
-                    sumBadge.style.display = 'inline-flex';
-                } else {
-                    sumBadge.textContent = '';
-                    sumBadge.style.display = 'none';
-                }
-            }
-        }
-    }
-};
-
-
-
-
-
-
-// --- File: src/config/MachineBuilderAccounts.js ---
-// --- File: config/MachineBuilderAccounts.js ---
-// ملف إعدادات حسابات بناء الآلات
-// انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
-// بدون أي علامات تنصيص، وبدون فواصل، وبدون أي أكواد إضافية.
-
-window.MachineBuilderAccounts = `
-2xlpe7xjvkr4vsojee7p0mq000005oau
-21i2wia9svcx428qvwiltw4k00005ob2
-21ni4y3ostq7gt0mhml4947y0000akng
-23lrcb1go4otqwqjzj1z9xh600005oas
-2z1p28a0eqlj64sduluz48qo0000aknl
-215b7lf2c9lg6wdmkqoai11t00005ob2
-2z1s8peimjigf2urqp11v9zc000058os
-22fbtk54k06ulm1cork1mel800005oba
-234ttcjzzijhs4qi4i0qsskq000099hg
-2vfpsebx0jo2yl37605v6nr400005lpp
-214femdu89etxgsscff07ksp00005obp
-22f1vq681lahza5k0u0t188v0000aku3
-233xklbtdj5y4zzirg12cw9k00005obq
-234ui55mmkql1glvba8m9hqm00009jmd
-234unq7yu65eqis026lgqal900007apk
-234uoue9slsyxafnt2vhxvr600005obd
-22epqj6cbi0qxjm50w2xircm0000aktr
-234uzuc0vlf30x3svajxjmow00005k54
-22h365bgvhhbnycqe0nk3tka00007aof
-211sqh2u8o6h2npgbp3bvla400005ob0
-21yedp4tfadrl2cc6icbx5xh00007anl
-2ypbc2gyyksfh5vz1z2gl6yj00005obx
-23lnq9e4jxysx7czmc3coe1z00005oat
-22isk8an9kgpminjfs4juam80000aktf
-234vcicowt1weuvtzjw36rgo00005kcu
-234vdm9eskeyerngr0hkbcia0000akt3
-211prm5suxegtg5z4x3mitu4000099w5
-211q9x114e3yzd82jcrkhkd40000akud
-211rro5j2yzs8kyrno95g8uz0000akut
-211sn81k8d0f3llmnd7v01jq0000ts3p
-211tai62ykcvjotaj5vtn7gb0000aktd
-211tr92udfho3ozcv7s3atsp0000aktb
-211u402x2ggnevxjboqrukmb0000akt9
-211v0g5bd90bqk2hdadjup690000aku8
-211vq22gmysjos0gtxq7etrb0000ts49
-212spx1r2gzrpqe1dhh6yx8n0000akt1
-`;
-
-
-
-// --- File: src/features/AlbumTrackerModule.js ---
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
 
@@ -3564,7 +1960,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-// --- File: src/features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -4283,7 +2678,6 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
 
-// --- File: src/features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
@@ -5466,7 +3860,6 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
-// --- File: src/features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6153,7 +4546,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: src/features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
 // - Interactive Visual Card Grid (66x88px, images, stars, owned badges)
@@ -8613,7 +7005,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: src/features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -9037,7 +7428,6 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
-// --- File: src/features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
     var _0x48b7 = function() { return ''; };
@@ -9089,7 +7479,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: src/features/BattlePassModule.js ---
 // --- File: features/BattlePassModule.js ---
 window.SF = window.SF || {};
 
@@ -9364,7 +7753,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: src/features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -9794,7 +8182,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: src/features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -9920,7 +8307,6 @@ new SF.CustomBackgroundModule();
 
 
 
-// --- File: src/features/DhikrNotificationsModule.js ---
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
     'use strict';
@@ -10182,7 +8568,6 @@ new SF.CustomBackgroundModule();
     }
 })();
 
-// --- File: src/features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -11493,7 +9878,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.EventsListModule());
 
-// --- File: src/features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
     'use strict';
@@ -16464,7 +14848,6 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
-// --- File: src/features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -16855,7 +15238,6 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
-// --- File: src/features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
 
@@ -18859,7 +17241,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
-// --- File: src/features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -19026,7 +17407,6 @@ SF.modules.register(new SF.GroupedHousesModule());
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
-// --- File: src/features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -19784,7 +18164,6 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
-// --- File: src/features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -20081,7 +18460,6 @@ SF.modules.register(new SF.IslandPointBuyerModule());
 
 
 
-// --- File: src/features/LevelUpToolsModule.js ---
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -21258,7 +19636,6 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
-// --- File: src/features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -22260,7 +20637,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: src/features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -22310,7 +20686,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 
-// --- File: src/features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
 (function() {
     'use strict';
@@ -23010,7 +21385,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: src/features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
 (function() {
@@ -24534,7 +22908,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-// --- File: src/features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -25069,7 +23442,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -25479,7 +23851,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: src/features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
 
@@ -26733,7 +25104,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
     }
 
     /** Renders multi-line source summary in a single reused GPU-lightweight toast node (zero reflow/blur). */
-    _showRichInfoToast(msg, duration = 4200) {
+    _showRichInfoToast(msg, duration = 1200) {
         try {
             if (!document.getElementById('sf-info-copy-toast-style')) {
                 const st = document.createElement('style');
@@ -26753,7 +25124,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             if (this._richToastTimer) clearTimeout(this._richToastTimer);
             this._richToastTimer = setTimeout(() => {
                 if (el) el.style.display = 'none';
-            }, Math.max(1500, duration));
+            }, Math.max(800, duration));
         } catch (e) {}
     }
 
@@ -26881,7 +25252,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             const msg = `✔️ تم النسخ \n المنتج : ${itemCfg.name}${sourceLine}${materialsLine} \n${line1} \n${line2} \n${priceLine} \n${expLine} ${lockLine} ${donorLine}`.trim();
 
             this._copyTextToClipboard(itemCfg.name);
-            this._showRichInfoToast(msg, 4200);
+            this._showRichInfoToast(msg, 1200);
         } catch (e) {}
     }
 
@@ -26944,7 +25315,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             try { if (uw.ViewConst?.InfoFrom !== undefined) vm?.close?.(uw.ViewConst.InfoFrom); } catch (e) {}
         } else if (this._isAutoCopyProductInfoOn() && itemCfg?.name) {
             this._copyTextToClipboard(itemCfg.name);
-            this._showRichInfoToast('✔️ تم النسخ \n🔘 أنت بحاجة لشراء مبنى الإنتاج !\nليعمل بشكل صحيح', 3800);
+            this._showRichInfoToast('✔️ تم النسخ \n🔘 أنت بحاجة لشراء مبنى الإنتاج !\nليعمل بشكل صحيح', 1200);
         }
         return true;
     }
@@ -31678,7 +30049,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-// --- File: src/features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -39694,7 +38064,6 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
-// --- File: src/features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -42811,7 +41180,6 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
-// --- File: src/features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -42970,7 +41338,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: src/features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
 // ==========================================
 // 🧠 Smart Match-3 Auto-Player (Lookahead Heuristic Solver)
@@ -44518,7 +42885,6 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
-// --- File: src/features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -44627,7 +42993,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: src/features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -44831,7 +43196,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: src/features/UnionMissionUnlockModule.js ---
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -45154,7 +43518,6 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
 
-// --- File: src/features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -45589,295 +43952,1886 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: src/99_init.js ---
-// --- System Initialization ---
-(function() {
-    'use strict';
-    console.log('[SupremeFarm Modular] Initializing System V2.0 (Cloud Bundle)...');
-    try {
-        if (typeof unsafeWindow !== 'undefined') { unsafeWindow.SF = window.SF; }
-    } catch(e) {}
-    console.log('%c[SupremeFarm Pro] 🚀 تم تحميل النظام والسحابة بنجاح! | ⛏️ المنجم | 🛻 الشاحنة | 🗺️ الخريطة', 'color:#00e676;font-size:13px;font-weight:bold;');
-    // إصلاح مشكلة تكرار خطأ error: 0 في GiftBoxModel الناتج عن تخزين محلي غير صالح
-    try {
-        const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        const patchGiftBoxModel = () => {
-            const gbm = uw.GiftBoxModel || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('GiftBoxModel'));
-            if (!gbm?.prototype) return false;
-            if (gbm.prototype.__sf_cleaned) return true;
-            gbm.prototype.__sf_cleaned = true;
-            const origGetLocalData = gbm.prototype.getLocalData;
-            gbm.prototype.getLocalData = function() {
-                const data = origGetLocalData.apply(this, arguments);
-                if (data) {
-                    if (data['0'] !== undefined) delete data['0'];
-                    if (data[0] !== undefined) delete data[0];
-                }
-                return data;
-            };
-            return true;
-        };
+// --- File: network/GameDataExtractor.js ---
+// --- network\GameDataExtractor.js ---
+window.SF = window.SF || {};
 
-        // كتم تحذيرات DragonBones للأنيميشن المفقود مثل BlackFridayBargainCart لمنع تهنيج المتصفح
-        const patchDragonBones = () => {
-            const animProto = uw.dragonBones?.Animation?.prototype;
-            if (!animProto) return false;
-            if (animProto.__sf_patched) return true;
-            animProto.__sf_patched = true;
-            const origPlay = animProto.play;
-            if (origPlay) {
-                animProto.play = function(animName) {
-                    if (animName && typeof this.hasAnimation === 'function' && !this.hasAnimation(animName)) {
-                        return null;
-                    }
-                    return origPlay.apply(this, arguments);
-                };
+SF.GameDataExtractor = class GameDataExtractor {
+    constructor() {
+        this.playerInfo = { snsId: 'غير معروف', level: 0, coins: 0, diamonds: 0 };
+
+        SF.bus.on('network:request', (req) => {
+            if (req.url && typeof req.url === 'string') {
+                const snsMatch = req.url.match(/snsid["']?\s*[:=]\s*["']?(\d+)/i);
+                if (snsMatch && snsMatch[1]) {
+                    this.playerInfo.snsId = snsMatch[1];
+                    SF.bus.emit('player:update', this.playerInfo);
+                }
             }
-            return true;
-        };
+        });
 
-        // إصلاح تعطل checkSkyAdventureState عند غياب أو تدمير skyAdventureArmature ومنع تكرار الخطأ في onEnterFrame/onTick (60fps)
-        const patchNpcHomeSkyAdventure = () => {
-            let patchedAny = false;
+        SF.bus.on('network:response', (res) => {
+            if (!res.isGame || !res.response) return;
             try {
-                const dbArmCls = uw.DragonBonesArmature || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('DragonBonesArmature'));
-                if (dbArmCls?.prototype) {
-                    if (!dbArmCls.prototype.__sf_getSlot_guarded) {
-                        dbArmCls.prototype.__sf_getSlot_guarded = true;
-                        const origGetSlot = dbArmCls.prototype.getSlot;
-                        if (typeof origGetSlot === 'function') {
-                            dbArmCls.prototype.getSlot = function(slotName) {
-                                if (!this || !this._armature) return null;
-                                try {
-                                    return origGetSlot.call(this, slotName);
-                                } catch (e) {
-                                    return null;
-                                }
-                            };
-                        }
+                if (typeof res.response === 'string' && res.response.length < 2097152 && res.response.startsWith('{') && res.response.includes('"player"')) {
+                    const data = JSON.parse(res.response);
+                    if (data.data && data.data.player) {
+                        if (data.data.player.level) this.playerInfo.level = data.data.player.level;
+                        if (data.data.player.coins) this.playerInfo.coins = data.data.player.coins;
+                        if (data.data.player.cash) this.playerInfo.diamonds = data.data.player.cash;
+                        SF.bus.emit('player:update', this.playerInfo);
                     }
-                    patchedAny = true;
                 }
-            } catch (e) {}
+            } catch(e) {}
+        });
+    }
+};
 
-            try {
-                const npcHomeCls = uw.NpcHome || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('NpcHome'));
-                if (npcHomeCls?.prototype) {
-                    if (!npcHomeCls.prototype.__sf_sky_guarded) {
-                        npcHomeCls.prototype.__sf_sky_guarded = true;
+// Auto-initialize
+SF.dataExtractor = new SF.GameDataExtractor();
 
-                        const origInitSky = npcHomeCls.prototype.initSkyAdventure;
-                        if (typeof origInitSky === 'function') {
-                            npcHomeCls.prototype.initSkyAdventure = function() {
-                                try {
-                                    return origInitSky.apply(this, arguments);
-                                } catch (e) {
-                                    return undefined;
-                                }
-                            };
-                        }
 
-                        const origCheckSky = npcHomeCls.prototype.checkSkyAdventureState;
-                        if (typeof origCheckSky === 'function') {
-                            npcHomeCls.prototype.checkSkyAdventureState = function() {
-                                if (!this || !this.skyAdventureArmature || typeof this.skyAdventureArmature.getSlot !== 'function' || !this.skyAdventureArmature._armature) {
-                                    return;
-                                }
-                                try {
-                                    const noticeSlot = this.skyAdventureArmature_noticeMC || this.skyAdventureArmature.getSlot('noticeMC');
-                                    const eventSlot = this.skyAdventureArmature_eventMC || this.skyAdventureArmature.getSlot('eventMc');
-                                    if (!noticeSlot || !eventSlot) return;
-                                    return origCheckSky.apply(this, arguments);
-                                } catch (e) {
-                                    return;
-                                }
-                            };
-                        }
-                    }
-                    return true;
-                }
-            } catch (e) {}
+
+
+
+// --- File: network/NetworkInterceptor.js ---
+// --- network\NetworkInterceptor.js ---
+window.SF = window.SF || {};
+
+SF.NetworkInterceptor = class NetworkInterceptor {
+    constructor() {
+        this.stats = { totalRequests: 0, totalBytes: 0, gameRequests: 0, startTime: Date.now() };
+        this.installed = false;
+    }
+
+    install() {
+        if (this.installed) return;
+        this.installed = true;
+        this._interceptXHR();
+        this._interceptFetch();
+        this._interceptWebSocket();
+        this._hookGameMessageCenter();
+        this._hookGameNetUtils();
+        console.log('[SupremeFarm Modular] Network interceptor installed (XHR/Fetch/WS/AMF)');
+    }
+
+    _isGameApi(url) {
+        if (!url) return false;
+        const urlStr = url.toString().toLowerCase();
+        // Exclude static CDN assets (bundles, configs, images, audio, manifests) so multi-MB resources aren't cloned/parsed
+        if (/\.(webp|png|jpg|jpeg|gif|bmp|svg|mp3|ogg|wav|fnt|atlas|js|css|zip|bin|config|thm\.json|res\.json)(\?|#|$)/i.test(urlStr)) {
             return false;
+        }
+        return urlStr.includes('gateway.php') ||
+               urlStr.includes('api.php') ||
+               urlStr.includes('index.php') ||
+               urlStr.includes('load_farm') ||
+               urlStr.includes('retrieve_data') ||
+               urlStr.includes('farm-us');
+    }
+
+    _interceptXHR() {
+        const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+        const originalXHR = uw.XMLHttpRequest || window.XMLHttpRequest;
+        if (!originalXHR) return;
+
+        const originalOpen = originalXHR.prototype.open;
+        const originalSend = originalXHR.prototype.send;
+        const self = this;
+
+        originalXHR.prototype.open = function(method, url) {
+            this._sf_method = method;
+            this._sf_url = url;
+            return originalOpen.apply(this, arguments);
         };
 
-        // حماية تغيير المشهد/المزرعة (onLoadFarmS2C / changeScene) عند زيارة مزرعة أخرى أو نقص كائن farm/uid
-        const patchFarmSceneChange = () => {
-            let lmDone = false;
-            let lcDone = false;
-            try {
-                const resolveSelfUid = (model) => {
+        originalXHR.prototype.send = function(body) {
+            const urlStr = (this._sf_url || '').toString().toLowerCase();
+
+            // Aggressive tracking/telemetry block at the network level
+            if (urlStr.match(/\b(log|track|analytic|report|metrics|adjust\.com|appsflyer|sentry|datadog|telemetry|pixel|bugsnag)\b/) && 
+                !urlStr.includes('login') && !urlStr.includes('dialog')) {
+                if (!urlStr.includes('gateway.php')) {
+                    // إكمال هادئ لتجنب إغراق كونسول المتصفح بآلاف أخطاء XHR 0 وتجميد خيط المعالجة الرئيسي
                     try {
-                        const platformUid = uw.App?.Platform?.snsID?.();
-                        if (platformUid !== undefined && platformUid !== null && platformUid !== '') return platformUid;
-                    } catch (_) {}
-                    return uw.snsid ?? model?._serverData?.data?.uid ?? uw.flashVars?.uid ?? null;
-                };
-
-                const normalizeFarmPayload = (payload, model) => {
-                    if (!payload || typeof payload !== 'object') return null;
-                    const unwrapped = (!payload.farm && payload.data && typeof payload.data === 'object')
-                        ? payload.data
-                        : payload;
-                    if (unwrapped.farm && typeof unwrapped.farm === 'object') {
-                        if (unwrapped === payload && unwrapped.farm.uid !== undefined) return payload;
-                        const selfUid = resolveSelfUid(model);
-                        const friendUid = uw.GF?.friendsController?.model?.friendHomeUser?.uid;
-                        const resolvedUid = unwrapped.farm.uid ?? unwrapped.user?.uid ?? unwrapped.uid ?? friendUid ?? selfUid;
-                        if (unwrapped === payload && unwrapped.farm.uid === resolvedUid) return payload;
-                        const safeFarm = resolvedUid !== undefined && resolvedUid !== null
-                            ? { ...unwrapped.farm, uid: resolvedUid }
-                            : { ...unwrapped.farm };
-                        return { ...unwrapped, farm: safeFarm };
-                    }
-                    const friendUid = uw.GF?.friendsController?.model?.friendHomeUser?.uid;
-                    const resolvedUid = unwrapped.user?.uid ?? unwrapped.uid ?? friendUid;
-                    const candidateFarm = {};
-                    if (resolvedUid !== undefined && resolvedUid !== null && resolvedUid !== '') {
-                        candidateFarm.uid = resolvedUid;
-                    }
-                    if (unwrapped.user?.farm_name) candidateFarm.farm_name = unwrapped.user.farm_name;
-                    if (unwrapped.user?.scene_select !== undefined) candidateFarm.scene_select = unwrapped.user.scene_select;
-                    return { ...unwrapped, farm: candidateFarm };
-                };
-
-                const lmCls = uw.LoginModel || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginModel'));
-                if (lmCls?.prototype) {
-                    if (!lmCls.prototype.__sf_changeScene_guarded && typeof lmCls.prototype.changeScene === 'function') {
-                        lmCls.prototype.__sf_changeScene_guarded = true;
-                        const origChangeScene = lmCls.prototype.changeScene;
-                        lmCls.prototype.changeScene = function(t) {
-                            if (!t || typeof t !== 'object') {
-                                try {
-                                    if (typeof this.dealDefaultProperty === 'function') this.dealDefaultProperty();
-                                    if (typeof this.deserializeServerData === 'function') this.deserializeServerData();
-                                    if (typeof this.dealDirtyData === 'function') this.dealDirtyData();
-                                } catch (_) {}
-                                return;
-                            }
-                            const safePayload = normalizeFarmPayload(t, this);
-                            if (!safePayload) return;
-                            return origChangeScene.call(this, safePayload);
-                        };
-                    }
-                    lmDone = true;
+                        Object.defineProperty(this, 'readyState', { value: 4, writable: true });
+                        Object.defineProperty(this, 'status', { value: 200, writable: true });
+                        Object.defineProperty(this, 'statusText', { value: 'OK', writable: true });
+                        Object.defineProperty(this, 'responseText', { value: '{}', writable: true });
+                        Object.defineProperty(this, 'response', { value: '{}', writable: true });
+                        if (typeof this.onreadystatechange === 'function') this.onreadystatechange();
+                        if (typeof this.onload === 'function') this.onload(new ProgressEvent('load'));
+                    } catch(e) {}
+                    return;
                 }
+            }
 
-                const lcCls = uw.LoginController || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('LoginController'));
-                if (lcCls?.prototype) {
-                    if (!lcCls.prototype.__sf_onLoadFarmS2C_guarded && typeof lcCls.prototype.onLoadFarmS2C === 'function') {
-                        lcCls.prototype.__sf_onLoadFarmS2C_guarded = true;
-                        const origOnLoadFarmS2C = lcCls.prototype.onLoadFarmS2C;
-                        lcCls.prototype.onLoadFarmS2C = function(t, e) {
-                            if (t && (!e || typeof e !== 'object')) {
-                                try {
-                                    if (this.loginModel) this.loginModel.isChangeSceneing = false;
-                                    uw.App?.EasyLoading?.hideLoading?.();
-                                    if (uw.GF?.friendsController?.model) uw.GF.friendsController.model.useSelfLoading = false;
-                                } catch (_) {}
-                                return;
-                            }
-                            const safeArg = (t && e && typeof e === 'object' && !e.farm && !e.fourthScene && e.data && typeof e.data === 'object')
-                                ? { ...e.data }
-                                : e;
-                            const res = origOnLoadFarmS2C.call(this, t, safeArg);
-                            try { window.SF?.ui?.unlockToolbar?.(); } catch (_) {}
-                            return res;
-                        };
-                    }
-                    lcDone = true;
-                }
+            // Passive once-listener for non-binary XHR responses (zero pool leaks, zero binary interference)
+            const isGame = self._isGameApi(this._sf_url);
+            if (isGame && this.responseType !== 'arraybuffer' && this.responseType !== 'blob') {
+                const reqTime = Date.now();
+                const reqUrl = this._sf_url;
+                this.addEventListener('load', function() {
+                    try {
+                        const rType = this.responseType;
+                        if (rType && rType !== 'text' && rType !== 'json') return;
+                        const text = rType === 'json' ? this.response : this.responseText;
+                        if (!text) return;
+                        self.stats.totalRequests++;
+                        self.stats.gameRequests++;
+                        SF.bus.emit('network:response', {
+                            url: reqUrl,
+                            status: this.status,
+                            response: text,
+                            responseType: rType || 'text',
+                            timestamp: Date.now(),
+                            duration: Date.now() - reqTime,
+                            isGame: true
+                        });
+                    } catch (e) {}
+                }, { once: true });
+            }
+
+            return originalSend.apply(this, arguments);
+        };
+    }
+
+    _interceptWebSocket() {
+        const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+        const OrigWS = uw.WebSocket || window.WebSocket;
+        if (!OrigWS || OrigWS.__sfWrapped) return;
+
+        const WrappedWS = function(url, protocols) {
+            const ws = protocols !== undefined ? new OrigWS(url, protocols) : new OrigWS(url);
+            try {
+                ws.addEventListener('message', (ev) => {
+                    try {
+                        SF.bus.emit('network:ws', { url, data: ev.data, timestamp: Date.now() });
+                    } catch (e) {}
+                });
             } catch (e) {}
-            return lmDone && lcDone;
+            return ws;
+        };
+        WrappedWS.prototype = OrigWS.prototype;
+        try { Object.setPrototypeOf(WrappedWS, OrigWS); } catch (e) {}
+        WrappedWS.__sfWrapped = true;
+        try {
+            uw.WebSocket = WrappedWS;
+            if (window !== uw) window.WebSocket = WrappedWS;
+        } catch (e) {}
+    }
+
+    _hookGameMessageCenter() {
+        const bindMC = () => {
+            const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+            const mc = uw.App && uw.App.MessageCenter;
+            if (!mc) return false;
+            if (typeof mc.dealMsg === 'function' && !mc.dealMsg.__sfCentralDealMsgHooked) {
+                const origDealMsg = mc.dealMsg;
+                const wrappedDealMsg = function(vo) {
+                    const typeStr = vo && vo.type ? String(vo.type) : '';
+                    const busEvents = SF.bus?.events;
+                    const needsSnap = Boolean(
+                        typeStr && busEvents && (
+                            typeStr === 'HTTP_SUCCESS' ||
+                            busEvents.dealmsg?.length > 0 ||
+                            busEvents[`dealmsg:${typeStr}`]?.length > 0
+                        )
+                    );
+                    const snap = needsSnap ? {
+                        type: typeStr,
+                        param: Array.isArray(vo.param) ? [...vo.param] : vo.param
+                    } : null;
+                    const res = origDealMsg.apply(this, arguments);
+                    if (snap) {
+                        try {
+                            if (busEvents.dealmsg?.length > 0) SF.bus.emit('dealmsg', snap);
+                            if (busEvents[`dealmsg:${typeStr}`]?.length > 0) SF.bus.emit(`dealmsg:${typeStr}`, snap);
+                            if (typeStr === 'HTTP_SUCCESS' && Array.isArray(snap.param)) {
+                                const [cmd, data, reqParams] = snap.param;
+                                if (cmd) {
+                                    if (busEvents['dealmsg:http']?.length > 0) SF.bus.emit('dealmsg:http', { cmd, data, params: reqParams });
+                                    if (busEvents[`dealmsg:cmd:${cmd}`]?.length > 0) SF.bus.emit(`dealmsg:cmd:${cmd}`, { cmd, data, params: reqParams });
+                                }
+                            }
+                        } catch (e) {}
+                    }
+                    return res;
+                };
+                wrappedDealMsg.__sfCentralDealMsgHooked = true;
+                mc.dealMsg = wrappedDealMsg;
+            }
+            if (typeof mc.addListener === 'function' && !mc.__sfNetAmfHooked) {
+                mc.__sfNetAmfHooked = true;
+                mc.addListener('HTTP_SUCCESS', (actionOrUrl, data, reqParams) => {
+                    this.stats.totalRequests++;
+                    this.stats.gameRequests++;
+                    SF.bus.emit('network:amf', {
+                        url: actionOrUrl,
+                        data,
+                        params: reqParams,
+                        timestamp: Date.now()
+                    });
+                }, this);
+            }
+            return Boolean(mc.__sfNetAmfHooked && mc.dealMsg?.__sfCentralDealMsgHooked);
         };
 
-        // كتم رفض Promise الخاص بمجموعة changeSceneLoadList الفارغة ('ignore this error' في EgretExpandUtils.hackLoadResGroup)
-        const patchResIgnoreError = () => {
-            if (!uw.__sf_unhandled_ignore_bound) {
-                uw.__sf_unhandled_ignore_bound = true;
-                window.addEventListener('unhandledrejection', (ev) => {
-                    const r = ev?.reason;
-                    if (r === 'ignore this error' || r?.error === 'ignore this error') {
-                        ev.preventDefault();
-                    }
-                });
-            }
-            const resObj = uw.RES;
-            if (!resObj) return false;
-            const wrapLoad = (target, key) => {
-                if (!target || typeof target[key] !== 'function' || target[key].__sf_ignoreResErr) return;
-                const origFn = target[key];
-                const wrapped = function() {
-                    const p = origFn.apply(this, arguments);
-                    if (p && typeof p.catch === 'function') {
-                        return p.catch((err) => {
-                            if (err === 'ignore this error' || err?.error === 'ignore this error') return;
-                            return Promise.reject(err);
-                        });
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(bindMC, () => {});
+        } else {
+            bindMC();
+        }
+    }
+
+    _hookGameNetUtils() {
+        const bindNet = () => {
+            const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+            const net = uw.NetUtils;
+            const nm = net && net.netManager;
+            if (!net || !nm) return false;
+
+            if (typeof nm.request === 'function' && !nm.request.__sfCentralNmReqHooked) {
+                const origNmReq = nm.request;
+                const wrappedNmReq = function(cmd, reqData) {
+                    const p = origNmReq.apply(this, arguments);
+                    if (p && typeof p.then === 'function') {
+                        p.then(
+                            (res) => {
+                                try {
+                                    const payload = { cmd, data: res, params: reqData, ok: true };
+                                    SF.bus.emit('rpc:response', payload);
+                                    if (cmd) SF.bus.emit(`rpc:${cmd}`, payload);
+                                } catch (e) {}
+                            },
+                            (err) => {
+                                try {
+                                    const payload = { cmd, error: err, params: reqData, ok: false };
+                                    SF.bus.emit('rpc:response', payload);
+                                    if (cmd) SF.bus.emit(`rpc:${cmd}`, payload);
+                                } catch (e) {}
+                            }
+                        );
                     }
                     return p;
                 };
-                wrapped.__sf_ignoreResErr = true;
-                target[key] = wrapped;
-            };
-            wrapLoad(resObj.Resource?.prototype, 'loadGroup');
-            wrapLoad(resObj, 'loadGroup');
-            return Boolean(resObj.loadGroup?.__sf_ignoreResErr || resObj.Resource?.prototype?.loadGroup?.__sf_ignoreResErr);
+                wrappedNmReq.__sfCentralNmReqHooked = true;
+                nm.request = wrappedNmReq;
+            }
+
+            if (typeof nm.loadUrl === 'function' && !nm.loadUrl.__sfCentralLoadHooked) {
+                const origLoad = nm.loadUrl;
+                const wrappedLoad = function(cmd, params) {
+                    const p = origLoad.apply(this, arguments);
+                    if (p && typeof p.then === 'function') {
+                        p.then(
+                            (resp) => {
+                                try {
+                                    const payload = { cmd, data: resp?.data || resp, raw: resp, params, ok: true };
+                                    SF.bus.emit('rpc:loadurl', payload);
+                                    if (cmd) SF.bus.emit(`rpc:loadurl:${cmd}`, payload);
+                                } catch (e) {}
+                            },
+                            () => {}
+                        );
+                    }
+                    return p;
+                };
+                wrappedLoad.__sfCentralLoadHooked = true;
+                nm.loadUrl = wrappedLoad;
+            }
+
+            return Boolean(nm.request?.__sfCentralNmReqHooked && nm.loadUrl?.__sfCentralLoadHooked);
         };
 
-        if (typeof window.SF?.whenReady === 'function') {
-            patchResIgnoreError();
-            window.SF.whenReady(patchResIgnoreError, () => {});
-            window.SF.whenReady(patchGiftBoxModel, () => {});
-            window.SF.whenReady(patchDragonBones, () => {});
-            window.SF.whenReady(patchNpcHomeSkyAdventure, () => {});
-            window.SF.whenReady(patchFarmSceneChange, () => {});
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(bindNet, () => {});
         } else {
-            patchResIgnoreError();
-            patchGiftBoxModel();
-            patchDragonBones();
-            patchNpcHomeSkyAdventure();
-            patchFarmSceneChange();
+            bindNet();
         }
-    } catch(e) {}
+    }
 
-    const initApp = () => {
-        if(!window.SF) window.SF = {};
-        if (!window.SF.ui && window.SF.UIManager) {
-            window.SF.ui = new window.SF.UIManager();
-        }
-        const removeInteractUnlock = () => {
-            window.removeEventListener('pointerdown', tryUnlockOnInteract, { capture: true });
-            window.removeEventListener('keydown', tryUnlockOnInteract, { capture: true });
-        };
-        const tryUnlockOnInteract = () => {
-            if (window.SF?.ui && !window.SF.ui._toolbarUnlocked && window.SF.ui._isFarmReady?.()) {
-                window.SF.ui.unlockToolbar();
-                removeInteractUnlock();
+    _interceptFetch() {
+        const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+        const originalFetch = uw.fetch || window.fetch;
+        if (!originalFetch) return;
+
+        const self = this;
+        uw.fetch = async function() {
+            const args = arguments;
+            const url = args[0] instanceof Request ? args[0].url : args[0];
+            const method = (args[1] && args[1].method) || 'GET';
+            const reqTime = Date.now();
+            const isGame = self._isGameApi(url);
+            const urlStr = (url || '').toString().toLowerCase();
+
+            if (urlStr.match(/\b(log|track|analytic|report|metrics|adjust\.com|appsflyer|sentry|datadog|telemetry|pixel|bugsnag)\b/) && 
+                !urlStr.includes('login') && !urlStr.includes('dialog')) {
+                if (!urlStr.includes('gateway.php')) {
+                    return Promise.resolve(new Response('{}', { status: 200, statusText: 'OK', headers: { 'Content-Type': 'application/json' } }));
+                }
+            }
+
+            self.stats.totalRequests++;
+            if (isGame) self.stats.gameRequests++;
+
+            SF.bus.emit('network:request', { url, method, timestamp: reqTime, isGame });
+
+            try {
+                const response = await originalFetch.apply(this, args);
+                const ct = (response.headers && response.headers.get && response.headers.get('content-type')) || '';
+                const isTextLike = isGame && (/json|text|xml/i.test(ct) || !ct);
+                if (isTextLike && !/^(image|audio|video|font)\//i.test(ct) && !ct.includes('octet-stream')) {
+                    const clone = response.clone();
+                    clone.text().then(text => {
+                        const duration = Date.now() - reqTime;
+                        self.stats.totalBytes += text.length;
+
+                        SF.bus.emit('network:response', {
+                            url,
+                            status: clone.status,
+                            response: text,
+                            responseType: 'text',
+                            timestamp: Date.now(),
+                            duration,
+                            size: text.length,
+                            isGame
+                        });
+                    }).catch(e => {});
+                }
+
+                return response;
+            } catch (error) {
+                throw error;
             }
         };
-        if (window.SF.bus?.on) {
-            const tryUnlockOnNet = () => {
-                if (!window.SF?.ui || window.SF.ui._toolbarUnlocked) return;
-                window.SF.ui.unlockToolbar();
-                removeInteractUnlock();
-            };
-            window.SF.bus.on('dealmsg:http', tryUnlockOnNet);
-            window.SF.bus.on('dealmsg:ws', tryUnlockOnNet);
-        }
-        window.addEventListener('pointerdown', tryUnlockOnInteract, { capture: true, passive: true });
-        window.addEventListener('keydown', tryUnlockOnInteract, { capture: true, passive: true });
-        if(window.SF.SplashScreen) {
-            const splash = new window.SF.SplashScreen();
-            splash.show(() => {});
-        }
-    };
-
-    if (document.readyState === 'complete' || document.readyState === 'interactive') {
-        initApp();
-    } else {
-        window.addEventListener('DOMContentLoaded', initApp);
     }
-})();
+
+    getStats() { return this.stats; }
+};
+
+// Auto-install upon load
+SF.netMonitor = new SF.NetworkInterceptor();
+SF.netMonitor.install();
+
+
+
+
+
+// --- File: ui/SplashScreen.js ---
+// --- ui\SplashScreen.js ---
+window.SF = window.SF || {};
+
+SF.SplashScreen = class SplashScreen {
+    constructor() {
+        this.container = null;
+        this.styleElement = null;
+        this.cssText = `
+            #sf-splash-screen {
+                position: fixed;
+                top: 0; left: 0; width: 100vw; height: 100vh;
+                background: radial-gradient(circle at center, #0d1117 0%, #000000 100%);
+                z-index: 2147483647;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                font-family: 'Tajawal', 'Cairo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                direction: rtl;
+                opacity: 1;
+            }
+
+            #sf-splash-screen.sf-fading-out {
+                transition: opacity 0.8s ease-in-out;
+                opacity: 0;
+            }
+
+            .sf-splash-glass {
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                box-shadow: 0 0 40px rgba(52, 152, 219, 0.2), inset 0 0 20px rgba(255, 255, 255, 0.02);
+                border-radius: 20px;
+                padding: 40px 60px;
+                text-align: center;
+                transform: translateY(30px) scale(0.95);
+                opacity: 0;
+                animation: sf-slide-up 1s cubic-bezier(0.16, 1, 0.3, 1) 0.2s forwards;
+            }
+
+            @keyframes sf-slide-up {
+                to { transform: translateY(0) scale(1); opacity: 1; }
+            }
+
+            .sf-splash-logo {
+                font-size: 65px;
+                filter: drop-shadow(0 0 15px rgba(241, 196, 15, 0.6));
+                animation: sf-bounce 2s infinite alternate ease-in-out;
+                display: flex;
+                gap: 20px;
+                justify-content: center;
+                margin-bottom: 10px;
+            }
+
+            .sf-splash-logo span {
+                display: inline-block;
+                animation: sf-float 3s infinite ease-in-out;
+            }
+            
+            .sf-splash-logo span:nth-child(2) { animation-delay: 0.5s; }
+            .sf-splash-logo span:nth-child(3) { animation-delay: 1s; }
+
+            @keyframes sf-bounce {
+                0% { filter: drop-shadow(0 0 15px rgba(241, 196, 15, 0.4)); }
+                100% { filter: drop-shadow(0 0 35px rgba(241, 196, 15, 1)); }
+            }
+
+            @keyframes sf-float {
+                0%, 100% { transform: translateY(0); }
+                50% { transform: translateY(-15px) scale(1.1); }
+            }
+
+            .sf-splash-title {
+                color: #fff;
+                font-size: 32px;
+                font-weight: 800;
+                margin-top: 20px;
+                letter-spacing: 2px;
+                text-transform: uppercase;
+                text-shadow: 0 0 20px rgba(52, 152, 219, 0.8);
+                background: linear-gradient(90deg, #3498db, #2ecc71, #3498db);
+                background-size: 200% auto;
+                color: transparent;
+                -webkit-background-clip: text;
+                animation: sf-shine 3s linear infinite;
+            }
+
+            @keyframes sf-shine {
+                to { background-position: 200% center; }
+            }
+
+            .sf-splash-subtitle {
+                color: #f1c40f;
+                font-size: 16px;
+                margin-top: 15px;
+                letter-spacing: 0px;
+                font-weight: bold;
+                text-shadow: 0 0 10px rgba(241, 196, 15, 0.5);
+            }
+
+            .sf-progress-bar {
+                width: 100%;
+                height: 4px;
+                background: rgba(255, 255, 255, 0.1);
+                border-radius: 2px;
+                margin-top: 30px;
+                overflow: hidden;
+                position: relative;
+            }
+
+            .sf-progress-fill {
+                height: 100%;
+                width: 0%;
+                background: #3498db;
+                box-shadow: 0 0 10px #3498db;
+                border-radius: 2px;
+                animation: sf-fill 2.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            }
+
+            @keyframes sf-fill {
+                0% { width: 0%; }
+                40% { width: 60%; }
+                80% { width: 90%; }
+                100% { width: 100%; }
+            }
+        `;
+    }
+
+    injectCSS() {
+        this.styleElement = document.createElement('style');
+        this.styleElement.textContent = this.cssText;
+        document.head.appendChild(this.styleElement);
+    }
+
+    createUI() {
+        this.container = document.createElement('div');
+        this.container.id = 'sf-splash-screen';
+        
+        // رسم الشعار كـ SVG معقد يعطي إيحاء الذكاء الاصطناعي والمزرعة
+        this.container.innerHTML = `
+            <div class="sf-splash-glass">
+                <div class="sf-splash-logo">
+                    <span>🐮</span>
+                    <span>🌾</span>
+                    <span>🚜</span>
+                </div>
+                <div class="sf-splash-title">حصاد مظبوط</div>
+                <div class="sf-splash-subtitle">هيثم كوتش يُرحب بكم في نظام المزرعة الذكي ✨</div>
+                <div class="sf-progress-bar">
+                    <div class="sf-progress-fill"></div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(this.container);
+    }
+
+    show(callback) {
+        this.injectCSS();
+        this.createUI();
+
+        let dismissed = false;
+        const dismiss = () => {
+            if (dismissed || !this.container) return;
+            dismissed = true;
+            this.container.classList.add('sf-fading-out');
+            setTimeout(() => {
+                this.destroy();
+                if (callback && typeof callback === 'function') callback();
+            }, 300);
+        };
+
+        // إمكانية الإغلاق الفوري بالضغط في أي مكان
+        this.container.style.cursor = 'pointer';
+        this.container.addEventListener('click', dismiss);
+
+        // إغلاق تلقائي سريع خلال 1.5 ثانية بدل 4 ثوانٍ لتسريع ظهور القوائم
+        setTimeout(dismiss, 1500);
+    }
+
+    destroy() {
+        if (this.container && this.container.parentNode) {
+            this.container.parentNode.removeChild(this.container);
+        }
+        if (this.styleElement && this.styleElement.parentNode) {
+            this.styleElement.parentNode.removeChild(this.styleElement);
+        }
+        // تفريغ الذاكرة (Garbage Collection)
+        this.container = null;
+        this.styleElement = null;
+    }
+};
+
+
+
+// --- File: ui/Styles.js ---
+// --- ui\Styles.js ---
+window.SF = window.SF || {};
+
+SF.Styles = `
+    :root {
+        --sf-bg: rgba(13, 17, 23, 0.98);
+        --sf-card: rgba(22, 27, 34, 0.8);
+        --sf-border: #444;
+        --sf-primary: #3498db;
+        --sf-primary-hover: #2980b9;
+        --sf-accent: #f1c40f;
+        --sf-success: #2ecc71;
+        --sf-error: #e74c3c;
+        --sf-text: #ecf0f1;
+        --sf-text-muted: #95a5a6;
+    }
+
+    /* Fixed Top Bar for Script Buttons */
+    #sf-top-bar {
+        position: fixed;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        z-index: 2147483647;
+        pointer-events: none;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    .sf-menu-btn {
+        pointer-events: auto;
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.96));
+        border: 1px solid rgba(56, 189, 248, 0.5);
+        border-top: none;
+        color: #f8fafc;
+        padding: 7px 20px;
+        border-bottom-left-radius: 12px;
+        border-bottom-right-radius: 12px;
+        cursor: pointer;
+        font-weight: 700;
+        font-size: 13px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        user-select: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        box-shadow: none;
+        transition: background 0.16s ease, border-color 0.16s ease;
+    }
+
+    .sf-menu-btn:hover {
+        background: linear-gradient(135deg, rgba(30, 41, 59, 0.98), rgba(15, 23, 42, 0.98));
+        border-color: rgba(56, 189, 248, 0.85);
+    }
+
+    .sf-menu-btn.sf-open {
+        border-color: rgba(56, 189, 248, 0.9);
+    }
+
+    @keyframes sf-menuIn {
+        from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .sf-dropdown-menu {
+        pointer-events: auto;
+        background: rgba(15, 20, 28, 0.96);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 12px;
+        padding: 10px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        align-content: start;
+        gap: 6px;
+        width: min(460px, 94vw);
+        height: auto;
+        max-height: 75vh;
+        overflow-y: auto;
+        margin-top: 6px;
+        direction: rtl;
+        box-shadow: none;
+    }
+
+    .sf-dropdown-menu::-webkit-scrollbar { width: 6px; }
+    .sf-dropdown-menu::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
+    .sf-dropdown-menu::-webkit-scrollbar-track { background: transparent; }
+
+    .sf-dropdown-menu.sf-hidden {
+        display: none !important;
+        pointer-events: none !important;
+    }
+
+    /* Top Bar Buttons */
+    .sf-tab {
+        background: rgba(30, 41, 59, 0.82);
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        color: #e2e8f0;
+        padding: 0 10px;
+        height: 34px;
+        line-height: 34px;
+        width: 100%;
+        box-sizing: border-box;
+        border-radius: 8px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        font-weight: 600;
+        font-size: 12px;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+
+    .sf-tab-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        line-height: 1;
+        flex-shrink: 0;
+    }
+
+    .sf-tab-label,
+    .sf-tab > span:not(.sf-tab-icon):not(.sf-notif-caret):not(.sf-pro-extra-caret):not(.sf-level-up-caret) {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .sf-tab:hover {
+        background: rgba(51, 65, 85, 0.94);
+        border-color: rgba(56, 189, 248, 0.55);
+        color: #ffffff;
+    }
+
+    .sf-tab:active {
+        opacity: 0.92;
+    }
+
+    .sf-tab.active {
+        background: linear-gradient(135deg, rgba(14, 165, 233, 0.92), rgba(37, 99, 235, 0.92));
+        border-color: rgba(125, 211, 252, 0.7);
+        color: #ffffff;
+    }
+
+    /* Main Application Panel (Fixed Center) */
+    #sf-app {
+        position: fixed;
+        top: 60px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 750px;
+        max-height: 85vh;
+        background: var(--sf-bg);
+        border: 2px solid var(--sf-primary);
+        border-radius: 12px;
+        box-shadow: none;
+        z-index: 2147483646;
+        display: flex;
+        flex-direction: column;
+        color: var(--sf-text);
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        direction: rtl;
+        overflow: hidden;
+    }
+
+    #sf-app.sf-hidden {
+        display: none !important;
+    }
+
+    /* Header */
+    .sf-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 15px;
+        background: linear-gradient(180deg, rgba(52, 152, 219, 0.2), rgba(0,0,0,0.4));
+        border-bottom: 1px solid var(--sf-border);
+    }
+
+    .sf-title {
+        font-size: 16px;
+        font-weight: bold;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--sf-primary);
+    }
+
+    .sf-controls button {
+        background: rgba(231, 76, 60, 0.2);
+        border: 1px solid var(--sf-error);
+        color: var(--sf-error);
+        cursor: pointer;
+        font-size: 14px;
+        padding: 4px 12px;
+        border-radius: 4px;
+        transition: all 0.2s;
+        font-weight: bold;
+    }
+    .sf-controls button:hover {
+        background: var(--sf-error);
+        color: white;
+    }
+
+    /* Content Area */
+    .sf-content {
+        flex: 1;
+        padding: 15px;
+        overflow-y: auto;
+        position: relative;
+    }
+    .sf-content::-webkit-scrollbar { width: 8px; }
+    .sf-content::-webkit-scrollbar-thumb { background: var(--sf-primary); border-radius: 4px; }
+    .sf-content::-webkit-scrollbar-track { background: rgba(0,0,0,0.3); }
+
+    /* Module Views */
+    .sf-module {
+        display: none;
+    }
+    .sf-module.active {
+        display: block;
+    }
+
+    @keyframes sf-fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Generic UI Components */
+    .sf-card {
+        background: var(--sf-card);
+        border: 1px solid var(--sf-border);
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 15px;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+    }
+    .sf-card-title {
+        margin: 0 0 15px 0;
+        font-size: 15px;
+        color: var(--sf-accent);
+        border-bottom: 1px solid var(--sf-border);
+        padding-bottom: 5px;
+    }
+
+    /* Standard Buttons */
+    .sf-btn {
+        background: linear-gradient(180deg, #34495e, #2c3e50);
+        border: 1px solid #1a252f;
+        color: white;
+        padding: 8px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 0.2s;
+        font-family: inherit;
+        font-weight: bold;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.1), 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .sf-btn:hover {
+        background: linear-gradient(180deg, #3d566e, #34495e);
+        transform: translateY(-1px);
+    }
+    .sf-btn:active {
+        transform: translateY(1px);
+        box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
+    }
+
+    .sf-btn-success { background: linear-gradient(180deg, #2ecc71, #27ae60); border-color: #219653; }
+    .sf-btn-success:hover { background: linear-gradient(180deg, #2ecc71, #2ecc71); }
+
+    .sf-btn-danger { background: linear-gradient(180deg, #e74c3c, #c0392b); border-color: #a93226; }
+    .sf-btn-danger:hover { background: linear-gradient(180deg, #e74c3c, #e74c3c); }
+
+    /* Grid layouts */
+    .sf-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+
+    .sf-stat {
+        background: rgba(0,0,0,0.4);
+        padding: 10px;
+        border-radius: 6px;
+        text-align: center;
+        border: 1px solid rgba(255,255,255,0.05);
+    }
+    .sf-stat-value {
+        font-size: 18px;
+        font-weight: bold;
+        color: var(--sf-success);
+        margin-top: 5px;
+    }
+    .sf-stat-label {
+        font-size: 11px;
+        color: var(--sf-text-muted);
+    }
+
+    /* Notification Dropdown inside Main Menu */
+    .sf-notif-dropdown-wrap {
+        grid-column: 1 / -1;
+        position: relative;
+        margin: 0;
+        padding-top: 6px;
+        border-top: 1px solid rgba(148, 163, 184, 0.16);
+        direction: rtl;
+        height: auto;
+    }
+    .sf-notif-parent-btn {
+        width: 100%;
+        justify-content: space-between;
+        font-family: inherit;
+    }
+    .sf-notif-parent-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .sf-notif-caret {
+        font-size: 11px;
+        color: #7dd3fc;
+        transition: transform 0.2s ease;
+        flex-shrink: 0;
+    }
+    .sf-notif-parent-btn.sf-open {
+        background: rgba(51, 65, 85, 0.92);
+        border-color: rgba(56, 189, 248, 0.55);
+        color: #ffffff;
+    }
+    .sf-notif-parent-btn.sf-open .sf-notif-caret {
+        transform: rotate(180deg);
+    }
+    .sf-notif-popover {
+        margin-top: 7px;
+        padding: 8px;
+        border-radius: 11px;
+        background: rgba(15, 20, 28, 0.96);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        box-shadow: none;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .sf-notif-popover.sf-hidden {
+        display: none !important;
+    }
+    .sf-notif-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: 9px;
+        background: rgba(15, 23, 42, 0.65);
+        border: 1px solid rgba(148, 163, 184, 0.14);
+        color: #cbd5e1;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+        transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+    }
+    .sf-notif-row:hover {
+        background: rgba(30, 41, 59, 0.85);
+        border-color: rgba(148, 163, 184, 0.3);
+        color: #f8fafc;
+    }
+    @media (max-width: 420px) {
+        .sf-dropdown-menu {
+            grid-template-columns: 1fr;
+        }
+    }
+    .sf-switch {
+        position: relative;
+        display: inline-block;
+        width: 36px;
+        height: 20px;
+        flex-shrink: 0;
+    }
+    .sf-switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
+    .sf-switch-slider {
+        position: absolute;
+        inset: 0;
+        background: #64748b;
+        border-radius: 20px;
+        transition: background 0.2s ease;
+    }
+    .sf-switch-slider::before {
+        content: '';
+        position: absolute;
+        width: 14px;
+        height: 14px;
+        left: 3px;
+        top: 3px;
+        background: #fff;
+        border-radius: 50%;
+        transition: transform 0.2s ease;
+    }
+    .sf-switch input:checked + .sf-switch-slider {
+        background: #2ecc71;
+    }
+    .sf-switch input:checked + .sf-switch-slider::before {
+        transform: translateX(16px);
+    }
+
+    /* Pro Extra Tools Expandable Dropdown inside Main Menu */
+    .sf-pro-extra-wrap {
+        grid-column: 1 / -1;
+        position: relative;
+        margin: 0;
+        padding-top: 6px;
+        border-top: 1px solid rgba(148, 163, 184, 0.16);
+        direction: rtl;
+        height: auto;
+    }
+    .sf-pro-extra-parent-btn {
+        width: 100%;
+        justify-content: space-between;
+        font-family: inherit;
+    }
+    .sf-pro-extra-parent-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .sf-pro-extra-caret {
+        font-size: 11px;
+        color: #7dd3fc;
+        transition: transform 0.2s ease;
+        flex-shrink: 0;
+    }
+    .sf-pro-extra-parent-btn.sf-open {
+        background: rgba(51, 65, 85, 0.92);
+        border-color: rgba(56, 189, 248, 0.55);
+        color: #ffffff;
+    }
+    .sf-pro-extra-parent-btn.sf-open .sf-pro-extra-caret {
+        transform: rotate(180deg);
+    }
+    .sf-pro-extra-popover {
+        margin-top: 6px;
+        padding: 8px;
+        border-radius: 10px;
+        max-height: 200px;
+        overflow-y: auto;
+        background: rgba(15, 20, 28, 0.96);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: 6px;
+    }
+    .sf-pro-extra-popover::-webkit-scrollbar { width: 5px; }
+    .sf-pro-extra-popover::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
+    .sf-pro-extra-popover::-webkit-scrollbar-track { background: transparent; }
+    .sf-pro-extra-popover.sf-hidden {
+        display: none !important;
+    }
+    .sf-pro-extra-item {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        width: 100%;
+        box-sizing: border-box;
+        height: 34px;
+        line-height: 34px;
+        padding: 0 10px;
+        border-radius: 8px;
+        background: rgba(15, 23, 42, 0.78);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        color: #cbd5e1;
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+        user-select: none;
+        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+    .sf-pro-extra-item:hover {
+        background: rgba(30, 41, 59, 0.94);
+        border-color: rgba(56, 189, 248, 0.52);
+        color: #f8fafc;
+    }
+
+    /* Level-Up Tools Expandable Dropdown inside Main Menu */
+    .sf-level-up-wrap {
+        grid-column: 1 / -1;
+        position: relative;
+        margin: 0;
+        padding-top: 6px;
+        border-top: 1px solid rgba(148, 163, 184, 0.16);
+        direction: rtl;
+        height: auto;
+    }
+    .sf-level-up-parent-btn {
+        width: 100%;
+        justify-content: space-between;
+        font-family: inherit;
+    }
+    .sf-level-up-parent-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .sf-level-up-caret {
+        font-size: 11px;
+        color: #7dd3fc;
+        transition: transform 0.2s ease;
+        flex-shrink: 0;
+    }
+    .sf-level-up-parent-btn.sf-open {
+        background: rgba(51, 65, 85, 0.92);
+        border-color: rgba(56, 189, 248, 0.55);
+        color: #ffffff;
+    }
+    .sf-level-up-parent-btn.sf-open .sf-level-up-caret {
+        transform: rotate(180deg);
+    }
+    .sf-level-up-popover {
+        margin-top: 6px;
+        padding: 8px;
+        border-radius: 10px;
+        background: rgba(15, 20, 28, 0.96);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: 6px;
+    }
+    .sf-level-up-popover.sf-hidden {
+        display: none !important;
+    }
+    .sf-level-up-item {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        width: 100%;
+        box-sizing: border-box;
+        height: 34px;
+        line-height: 34px;
+        padding: 0 10px;
+        border-radius: 8px;
+        background: rgba(15, 23, 42, 0.78);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        color: #cbd5e1;
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+        user-select: none;
+        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+    .sf-level-up-item:hover {
+        background: rgba(30, 41, 59, 0.94);
+        border-color: rgba(56, 189, 248, 0.52);
+        color: #f8fafc;
+    }
+    .sf-ext-badge {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: #0284c7;
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 800;
+        line-height: 18px;
+        flex-shrink: 0;
+    }
+    .sf-ext-badge.ready {
+        background: #10b981;
+    }
+    .sf-ext-badge.alert {
+        background: #e53935;
+    }
+`;
+
+
+
+
+
+// --- File: ui/UIManager.js ---
+// --- ui\UIManager.js ---
+window.SF = window.SF || {};
+
+// ── نظام الأدمن السري ──────────────────────────────────────────
+SF._AdminGuard = {
+    SECRET:    'sf-dev-2025',
+    _unlocked: false,
+    _buffer:   '',
+    _STORE_KEY: 'SF_AdminUnlocked',
+
+    init() {
+        this._unlocked = sessionStorage.getItem(this._STORE_KEY) === '1';
+        document.addEventListener('keydown', (e) => this._onKey(e));
+    },
+
+    isUnlocked() { return this._unlocked; },
+
+    _onKey(e) {
+        if (['INPUT','TEXTAREA'].includes(e.target.tagName)) return;
+        this._buffer += e.key.toLowerCase();
+        if (this._buffer.length > this.SECRET.length + 5)
+            this._buffer = this._buffer.slice(-this.SECRET.length - 5);
+        if (this._buffer.includes(this.SECRET)) {
+            this._buffer = '';
+            this._toggle();
+        }
+    },
+
+    _toggle() {
+        this._unlocked = !this._unlocked;
+        sessionStorage.setItem(this._STORE_KEY, this._unlocked ? '1' : '0');
+        if (window.SF && window.SF.ui) window.SF.ui._refreshAdminTabs();
+        this._toast(this._unlocked ? '🔓 وضع الأدمن مفعَّل' : '🔒 وضع الأدمن مُغلق');
+    },
+
+    _toast(msg) {
+        const t = document.createElement('div');
+        t.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#1a1a2e;color:#e74c3c;border:1px solid #e74c3c;padding:8px 20px;border-radius:20px;font-weight:bold;font-size:13px;z-index:999999;pointer-events:none;';
+        t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), 2500);
+    }
+};
+SF.UIManager = class UIManager {
+    constructor() {
+        this.app = null;
+        this.contentArea = null;
+        this.topBar = null;
+
+        this.injectCSS();
+        this.createLayout();
+        // تهيئة نظام الأدمن
+        SF._AdminGuard.init();
+
+
+        // Add modules that were already registered before UI was ready
+        SF.modules.getModules().forEach(mod => this.addModuleTab(mod));
+
+        // Select first tab by default
+        const firstMod = SF.modules.getModules().find(m => m && !m.skipMenuTab && m.id !== 'ownership_source_finder');
+        if (firstMod) {
+            this.switchTab(firstMod.id);
+            // Hide panel initially so it doesn't clutter the screen
+            this.app.classList.add('sf-hidden');
+        }
+    }
+
+    _isFarmReady() {
+        try {
+            const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+            const canvas = document.querySelector('canvas');
+            return Boolean(
+                (canvas && canvas.width > 400) ||
+                uw.egret ||
+                uw.Main ||
+                uw.GF
+            );
+        } catch (_) {
+            return false;
+        }
+    }
+
+    unlockToolbar() {
+        if (this._toolbarUnlocked) return;
+        this._toolbarUnlocked = true;
+        if (this.topBar) {
+            this.topBar.style.pointerEvents = 'auto';
+            this.topBar.style.opacity = '1';
+        }
+        const badge = this.mainMenuBtn?.querySelector('#sf-boot-lock-badge') || document.getElementById('sf-boot-lock-badge');
+        if (badge) badge.style.display = 'none';
+    }
+
+    injectCSS() {
+        const style = document.createElement('style');
+        style.textContent = SF.Styles;
+        document.head.appendChild(style);
+    }
+
+    createLayout() {
+        // 1. Fixed Top Bar (Holds the main button and dropdown)
+        this.topBar = document.createElement('div');
+        this.topBar.id = 'sf-top-bar';
+        this._toolbarUnlocked = false;
+        this.topBar.style.pointerEvents = 'none';
+        this.topBar.style.opacity = '0.65';
+
+        this.mainMenuBtn = document.createElement('div');
+        this.mainMenuBtn.className = 'sf-menu-btn';
+        this.mainMenuBtn.innerHTML = '<span class="sf-menu-label">🌾 أدوات SupremeFarm ⬇️</span><span id="sf-boot-lock-badge" title="اضغط لفك القفل يدوياً" style="margin-right:6px;font-size:11px;color:#f1c40f;pointer-events:auto;cursor:pointer;">⏳ جاري تهيئة اللعبة...</span><span id="sf-menu-summary-badge" class="sf-ext-badge"></span>';
+        const lockBadge = this.mainMenuBtn.querySelector('#sf-boot-lock-badge');
+        if (lockBadge) {
+            lockBadge.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.unlockToolbar();
+            });
+        }
+
+        this.dropdownMenu = document.createElement('div');
+        this.dropdownMenu.className = 'sf-dropdown-menu sf-hidden';
+
+        this._syncMenuBtnState = () => {
+            const isOpen = !this.dropdownMenu.classList.contains('sf-hidden');
+            this.mainMenuBtn.classList.toggle('sf-open', isOpen);
+            const lbl = this.mainMenuBtn.querySelector('.sf-menu-label');
+            if (lbl) lbl.textContent = isOpen ? '🌾 أدوات SupremeFarm ⬆️' : '🌾 أدوات SupremeFarm ⬇️';
+            if (!isOpen && this._closeNotifPopover) this._closeNotifPopover();
+            if (!isOpen && this._closeProExtraPopover) this._closeProExtraPopover();
+            if (!isOpen && this._closeLevelUpPopover) this._closeLevelUpPopover();
+        };
+
+        this._makeDraggable(this.topBar, this.mainMenuBtn, () => {
+            this.dropdownMenu.classList.toggle('sf-hidden');
+            this._syncMenuBtnState();
+        });
+
+        this.topBar.appendChild(this.mainMenuBtn);
+        this.topBar.appendChild(this.dropdownMenu);
+        this._appendExternalLaunchers();
+        this.levelUpSection = this._createLevelUpToolsMenu();
+        this.dropdownMenu.appendChild(this.levelUpSection);
+        this.proExtraSection = this._createProExtraToolsMenu();
+        this.dropdownMenu.appendChild(this.proExtraSection);
+        this.notifSection = this._createNotificationToggles();
+        this.dropdownMenu.appendChild(this.notifSection);
+        document.body.appendChild(this.topBar);
+
+        if (this._isFarmReady()) {
+            this.unlockToolbar();
+        }
+
+        // 2. Main App Panel (Fixed Center Modal)
+        this.app = document.createElement('div');
+        this.app.id = 'sf-app';
+
+        // Header of the Panel
+        const header = document.createElement('div');
+        header.className = 'sf-header';
+        header.style.cursor = 'move';
+
+        this.titleEl = document.createElement('div');
+        this.titleEl.className = 'sf-title';
+        this.titleEl.innerHTML = `🌾 Supreme Farm`;
+
+        const controls = document.createElement('div');
+        controls.className = 'sf-controls';
+
+        const closeBtn = document.createElement('button');
+        closeBtn.innerHTML = 'إغلاق النافذة ✖';
+        closeBtn.onclick = () => {
+            this.app.classList.add('sf-hidden');
+            // Remove active state from top buttons
+            this.topBar.querySelectorAll('.sf-tab').forEach(t => t.classList.remove('active'));
+        };
+
+        controls.appendChild(closeBtn);
+        header.appendChild(this.titleEl);
+        header.appendChild(controls);
+
+        // Content Area
+        this.contentArea = document.createElement('div');
+        this.contentArea.className = 'sf-content';
+
+        this.app.appendChild(header);
+        this.app.appendChild(this.contentArea);
+        document.body.appendChild(this.app);
+        this._makeDraggable(this.app, header, null, 'button, .sf-controls');
+    }
+
+    /** Makes a fixed container draggable by handleEl while preserving click-vs-drag behavior. */
+    _makeDraggable(targetEl, handleEl, onClickWithoutDrag, ignoreSelector) {
+        let dragging = false;
+        let moved = false;
+        let startX = 0, startY = 0, initLeft = 0, initTop = 0;
+
+        const onDown = (e) => {
+            if (ignoreSelector && e.target.closest(ignoreSelector)) return;
+            if (e.button !== undefined && e.button !== 0) return;
+            const pt = e.touches ? e.touches[0] : e;
+            dragging = true;
+            moved = false;
+            startX = pt.clientX;
+            startY = pt.clientY;
+            const rect = targetEl.getBoundingClientRect();
+            initLeft = rect.left;
+            initTop = rect.top;
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+            window.addEventListener('touchmove', onMove, { passive: true });
+            window.addEventListener('touchend', onUp);
+        };
+
+        const onMove = (e) => {
+            if (!dragging) return;
+            const pt = e.touches ? e.touches[0] : e;
+            const dx = pt.clientX - startX;
+            const dy = pt.clientY - startY;
+            if (!moved && Math.abs(dx) <= 4 && Math.abs(dy) <= 4) return;
+            moved = true;
+            const maxLeft = Math.max(0, window.innerWidth - targetEl.offsetWidth);
+            const maxTop = Math.max(0, window.innerHeight - 40);
+            targetEl.style.transform = 'none';
+            targetEl.style.left = Math.max(0, Math.min(maxLeft, initLeft + dx)) + 'px';
+            targetEl.style.top = Math.max(0, Math.min(maxTop, initTop + dy)) + 'px';
+        };
+
+        const onUp = () => {
+            if (!dragging) return;
+            dragging = false;
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            window.removeEventListener('touchmove', onMove);
+            window.removeEventListener('touchend', onUp);
+            if (!moved && typeof onClickWithoutDrag === 'function') {
+                onClickWithoutDrag();
+            }
+        };
+
+        handleEl.addEventListener('mousedown', onDown);
+        handleEl.addEventListener('touchstart', onDown, { passive: true });
+    }
+
+    addModuleTab(mod) {
+        if (!this.topBar) return;
+        if (!mod || mod.skipMenuTab || mod.id === 'ownership_source_finder') {
+            if (typeof this._refreshProExtraTools === 'function') this._refreshProExtraTools();
+            if (typeof this._refreshLevelUpTools === 'function') this._refreshLevelUpTools();
+            return;
+        }
+
+        // Tab Button (Inside dropdown)
+        const tab = document.createElement('div');
+        tab.className = 'sf-tab';
+        tab.id = `tab-${mod.id}`;
+        tab.innerHTML = `<span class="sf-tab-icon">${mod.icon}</span><span class="sf-tab-label">${mod.name}</span>`;
+        tab.onclick = () => {
+            // If already active and panel is open, close it
+            if (tab.classList.contains('active') && !this.app.classList.contains('sf-hidden')) {
+                this.app.classList.add('sf-hidden');
+                tab.classList.remove('active');
+            } else {
+                this.switchTab(mod.id);
+            }
+            this.dropdownMenu.classList.add('sf-hidden');
+            if (this._syncMenuBtnState) this._syncMenuBtnState();
+        };
+
+        this.dropdownMenu.insertBefore(tab, this.levelUpSection || this.proExtraSection || this.notifSection || null);
+
+        // Module Container inside Panel
+        const modContainer = document.createElement('div');
+        modContainer.className = 'sf-module';
+        modContainer.id = `mod-${mod.id}`;
+        this.contentArea.appendChild(modContainer);
+
+        // Initialize module HTML
+        mod.init(modContainer);
+    }
+
+    _refreshAdminTabs() {
+        // إعادة بناء تبويبات الأدمن عند تغيير حالة القفل
+        SF.modules.getModules().filter(m => m.adminOnly).forEach(mod => {
+            const existingTab = this.topBar.querySelector(`#tab-${mod.id}`);
+            if (SF._AdminGuard.isUnlocked() && !existingTab) {
+                // ظهر Tab جديد
+                const tab = document.createElement('div');
+                tab.className = 'sf-tab sf-tab-admin';
+                tab.id = `tab-${mod.id}`;
+                tab.innerHTML = `<span class="sf-tab-icon">${mod.icon}</span><span class="sf-tab-label">${mod.name}</span> <span style="font-size:9px;color:#e74c3c;margin-right:3px">🔴</span>`;
+                tab.onclick = () => {
+                    if (tab.classList.contains('active') && !this.app.classList.contains('sf-hidden')) {
+                        this.app.classList.add('sf-hidden');
+                        tab.classList.remove('active');
+                    } else { this.switchTab(mod.id); }
+                    this.dropdownMenu.classList.add('sf-hidden');
+                    if (this._syncMenuBtnState) this._syncMenuBtnState();
+                };
+                this.dropdownMenu.insertBefore(tab, this.levelUpSection || this.proExtraSection || this.notifSection || null);
+                // إظهار الـ container
+                const mc = this.contentArea.querySelector(`#mod-${mod.id}`);
+                if (mc) mc.style.display = '';
+            } else if (!SF._AdminGuard.isUnlocked() && existingTab) {
+                // إخفاء Tab
+                existingTab.remove();
+                const mc = this.contentArea.querySelector(`#mod-${mod.id}`);
+                if (mc) mc.style.display = 'none';
+            }
+        });
+    }
+
+    switchTab(moduleId) {
+        const tabs = this.topBar.querySelectorAll('.sf-tab');
+        const mods = this.app.querySelectorAll('.sf-module');
+
+        let activeMod = null;
+
+        tabs.forEach(tab => {
+            if (tab.id === `tab-${moduleId}`) tab.classList.add('active');
+            else tab.classList.remove('active');
+        });
+
+        mods.forEach(mod => {
+            if (mod.id === `mod-${moduleId}`) {
+                mod.classList.add('active');
+                activeMod = SF.modules.getModules().find(x => x.id === moduleId);
+                if (activeMod && activeMod.update) activeMod.update();
+            } else {
+                mod.classList.remove('active');
+            }
+        });
+
+        // Open the panel
+        this.app.classList.remove('sf-hidden');
+        if (activeMod) {
+            this.titleEl.innerHTML = `${activeMod.icon} ${activeMod.name}`;
+        }
+    }
+
+    /** Builds persisted on/off toggle switches inside an expandable notifications dropdown. */
+    _createNotificationToggles() {
+        const wrap = document.createElement('div');
+        wrap.className = 'sf-notif-dropdown-wrap';
+
+        const parentBtn = document.createElement('button');
+        parentBtn.type = 'button';
+        parentBtn.id = 'sf-notif-menu-btn';
+        parentBtn.className = 'sf-tab sf-notif-parent-btn';
+        parentBtn.innerHTML = `
+            <span class="sf-notif-parent-left">🔔 <span>إعدادات الإشعارات</span></span>
+            <span class="sf-notif-caret">▾</span>
+        `;
+
+        const subPanel = document.createElement('div');
+        subPanel.id = 'sf-notif-popover';
+        subPanel.className = 'sf-notif-popover sf-hidden';
+
+        const closePopover = () => {
+            subPanel.classList.add('sf-hidden');
+            parentBtn.classList.remove('sf-open');
+        };
+        this._closeNotifPopover = closePopover;
+
+        parentBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const willOpen = subPanel.classList.contains('sf-hidden');
+            if (willOpen && this._closeProExtraPopover) this._closeProExtraPopover();
+            if (willOpen && this._closeLevelUpPopover) this._closeLevelUpPopover();
+            subPanel.classList.toggle('sf-hidden', !willOpen);
+            parentBtn.classList.toggle('sf-open', willOpen);
+        });
+
+        subPanel.addEventListener('click', (e) => e.stopPropagation());
+
+        document.addEventListener('click', (e) => {
+            if (!subPanel.classList.contains('sf-hidden') && !wrap.contains(e.target)) {
+                closePopover();
+            }
+        });
+
+        const configs = [
+            {
+                id: 'sf-toggle-market-notifs',
+                label: '🔔 إشعارات التسوق / السوق',
+                storageKey: 'sf_market_notifs_enabled',
+                getter: () => (SF.isMarketNotifsEnabled ? SF.isMarketNotifsEnabled() : localStorage.getItem('sf_market_notifs_enabled') !== '0'),
+                setter: (val) => {
+                    if (typeof SF.setMarketNotifsEnabled === 'function') {
+                        SF.setMarketNotifsEnabled(val);
+                    } else {
+                        try { localStorage.setItem('sf_market_notifs_enabled', val ? '1' : '0'); } catch (e) {}
+                    }
+                }
+            },
+            {
+                id: 'sf-toggle-dhikr-notifs',
+                label: '📿 إشعارات الأدعية والأذكار',
+                storageKey: 'sf_dhikr_notifs_enabled',
+                getter: () => (SF.isDhikrNotifsEnabled ? SF.isDhikrNotifsEnabled() : localStorage.getItem('sf_dhikr_notifs_enabled') !== '0'),
+                setter: (val) => {
+                    if (typeof SF.setDhikrNotifsEnabled === 'function') {
+                        SF.setDhikrNotifsEnabled(val);
+                    } else {
+                        try { localStorage.setItem('sf_dhikr_notifs_enabled', val ? '1' : '0'); } catch (e) {}
+                    }
+                }
+            }
+        ];
+
+        const syncAll = () => {
+            configs.forEach(cfg => {
+                const inp = subPanel.querySelector('#' + cfg.id);
+                if (inp) inp.checked = cfg.getter();
+            });
+        };
+
+        configs.forEach(cfg => {
+            const row = document.createElement('label');
+            row.className = 'sf-notif-row';
+            row.innerHTML = `
+                <span>${cfg.label}</span>
+                <span class="sf-switch">
+                    <input type="checkbox" id="${cfg.id}" />
+                    <span class="sf-switch-slider"></span>
+                </span>
+            `;
+            const inp = row.querySelector('input');
+            inp.checked = cfg.getter();
+            inp.addEventListener('change', (e) => {
+                e.stopPropagation();
+                cfg.setter(inp.checked);
+            });
+            row.addEventListener('click', (e) => e.stopPropagation());
+            subPanel.appendChild(row);
+        });
+
+        window.addEventListener('sf:notif-settings-changed', syncAll);
+        wrap.appendChild(parentBtn);
+        wrap.appendChild(subPanel);
+        return wrap;
+    }
+
+    /** Builds a single expandable parent button listing the 11 Pro Extra Tools. */
+    _createProExtraToolsMenu() {
+        const wrap = document.createElement('div');
+        wrap.className = 'sf-pro-extra-wrap';
+
+        const parentBtn = document.createElement('button');
+        parentBtn.type = 'button';
+        parentBtn.id = 'sf-pro-extra-menu-btn';
+        parentBtn.className = 'sf-tab sf-pro-extra-parent-btn';
+        parentBtn.innerHTML = `
+            <span class="sf-pro-extra-parent-left">🧰 <span>أدوات برو المتقدمة</span></span>
+            <span class="sf-pro-extra-caret">▾</span>
+        `;
+
+        const subPanel = document.createElement('div');
+        subPanel.id = 'sf-pro-extra-popover';
+        subPanel.className = 'sf-pro-extra-popover sf-hidden';
+
+        const closePopover = () => {
+            subPanel.classList.add('sf-hidden');
+            parentBtn.classList.remove('sf-open');
+        };
+        this._closeProExtraPopover = closePopover;
+
+        parentBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const willOpen = subPanel.classList.contains('sf-hidden');
+            if (willOpen && this._closeNotifPopover) this._closeNotifPopover();
+            if (willOpen && this._closeLevelUpPopover) this._closeLevelUpPopover();
+            subPanel.classList.toggle('sf-hidden', !willOpen);
+            parentBtn.classList.toggle('sf-open', willOpen);
+        });
+
+        subPanel.addEventListener('click', (e) => e.stopPropagation());
+
+        document.addEventListener('click', (e) => {
+            if (!subPanel.classList.contains('sf-hidden') && !wrap.contains(e.target)) {
+                closePopover();
+            }
+        });
+
+        const populate = () => {
+            subPanel.innerHTML = '';
+            const mod = SF.proExtraTools || SF.modules.getModules().find(m => m.id === 'pro_extra_tools');
+            const tools = (mod && typeof mod.getToolsList === 'function') ? mod.getToolsList() : [];
+            tools.forEach(tool => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'sf-pro-extra-item';
+                btn.dataset.toolId = tool.id;
+                btn.innerHTML = `<span>${tool.icon}</span><span>${tool.label}</span>`;
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    closePopover();
+                    this.dropdownMenu.classList.add('sf-hidden');
+                    if (this._syncMenuBtnState) this._syncMenuBtnState();
+                    if (mod && typeof mod.runTool === 'function') {
+                        mod.runTool(tool.id);
+                    }
+                });
+                subPanel.appendChild(btn);
+            });
+        };
+
+        this._refreshProExtraTools = populate;
+        populate();
+
+        wrap.appendChild(parentBtn);
+        wrap.appendChild(subPanel);
+        return wrap;
+    }
+
+    /** Builds a single expandable parent button listing the 3 Level-Up Tools. */
+    _createLevelUpToolsMenu() {
+        const wrap = document.createElement('div');
+        wrap.className = 'sf-level-up-wrap';
+
+        const parentBtn = document.createElement('button');
+        parentBtn.type = 'button';
+        parentBtn.id = 'sf-level-up-menu-btn';
+        parentBtn.className = 'sf-tab sf-level-up-parent-btn';
+        parentBtn.innerHTML = `
+            <span class="sf-level-up-parent-left">📈 <span>رفع مستوى</span></span>
+            <span class="sf-level-up-caret">▾</span>
+        `;
+
+        const subPanel = document.createElement('div');
+        subPanel.id = 'sf-level-up-popover';
+        subPanel.className = 'sf-level-up-popover sf-hidden';
+
+        const closePopover = () => {
+            subPanel.classList.add('sf-hidden');
+            parentBtn.classList.remove('sf-open');
+        };
+        this._closeLevelUpPopover = closePopover;
+
+        parentBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const willOpen = subPanel.classList.contains('sf-hidden');
+            if (willOpen && this._closeNotifPopover) this._closeNotifPopover();
+            if (willOpen && this._closeProExtraPopover) this._closeProExtraPopover();
+            subPanel.classList.toggle('sf-hidden', !willOpen);
+            parentBtn.classList.toggle('sf-open', willOpen);
+        });
+
+        subPanel.addEventListener('click', (e) => e.stopPropagation());
+
+        document.addEventListener('click', (e) => {
+            if (!subPanel.classList.contains('sf-hidden') && !wrap.contains(e.target)) {
+                closePopover();
+            }
+        });
+
+        const populate = () => {
+            subPanel.innerHTML = '';
+            const mod = SF.levelUpTools || SF.modules.getModules().find(m => m.id === 'level_up_tools');
+            const tools = (mod && typeof mod.getToolsList === 'function')
+                ? mod.getToolsList()
+                : [
+                    { id: 'honor_points', icon: '🎖️', label: 'رفع نقاط الشرف' },
+                    { id: 'exp_level', icon: '⚡', label: 'رفع مستوى الخبرة' },
+                    { id: 'water_exp_level', icon: '🌊', label: 'رفع مستوى المزرعة المائية' },
+                    { id: 'auto_op', icon: '🤖', label: 'رفع تشغيل التلقائي' }
+                ];
+            tools.forEach(tool => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'sf-level-up-item';
+                btn.dataset.toolId = tool.id;
+                btn.innerHTML = `<span>${tool.icon}</span><span>${tool.label}</span>`;
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    closePopover();
+                    this.dropdownMenu.classList.add('sf-hidden');
+                    if (this._syncMenuBtnState) this._syncMenuBtnState();
+                    const activeMod = SF.levelUpTools || SF.modules.getModules().find(m => m.id === 'level_up_tools');
+                    if (activeMod && typeof activeMod.runTool === 'function') {
+                        activeMod.runTool(tool.id);
+                    }
+                });
+                subPanel.appendChild(btn);
+            });
+        };
+
+        this._refreshLevelUpTools = populate;
+        populate();
+
+        wrap.appendChild(parentBtn);
+        wrap.appendChild(subPanel);
+        return wrap;
+    }
+
+    /** Consolidates standalone floating tool launchers inside the unified أدوات SupremeFarm menu. */
+    _appendExternalLaunchers() {
+        const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+        const launchers = [
+            {
+                id: 'sf-ext-truck',
+                badgeId: 'sf-ext-truck-badge',
+                icon: '🛻',
+                label: 'طلبات التسوق',
+                onClick: () => {
+                    const helper = uw.friendTruckHelper || window.friendTruckHelper;
+                    if (helper && typeof helper.toggle === 'function') helper.toggle();
+                    else if (helper && typeof helper.open === 'function') helper.open();
+                }
+            },
+            {
+                id: 'sf-ext-album',
+                badgeId: '',
+                icon: '📖',
+                label: 'ألبوم أوتو برو',
+                onClick: () => {
+                    const fn = uw.toggleAlbumDealsModal || window.toggleAlbumDealsModal || uw.openAlbumDealsModal || window.openAlbumDealsModal;
+                    if (typeof fn === 'function') fn();
+                }
+            },
+            {
+                id: 'sf-ext-craft',
+                badgeId: 'sf-ext-craft-badge',
+                icon: '⏱️',
+                label: 'جدولة المعامل',
+                onClick: () => {
+                    const fn = uw.craft_max_run || window.craft_max_run;
+                    if (typeof fn === 'function') fn(true);
+                }
+            }
+        ];
+
+        this._extBadges = this._extBadges || {};
+        launchers.forEach(item => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sf-tab';
+            btn.id = item.id;
+            btn.innerHTML = `<span class="sf-tab-icon">${item.icon}</span><span class="sf-tab-label">${item.label}</span>${item.badgeId ? `<span class="sf-ext-badge" id="${item.badgeId}"></span>` : ''}`;
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.dropdownMenu.classList.add('sf-hidden');
+                if (this._syncMenuBtnState) this._syncMenuBtnState();
+                item.onClick();
+            });
+            this.dropdownMenu.appendChild(btn);
+            if (item.badgeId) {
+                this._extBadges[item.id] = btn.querySelector('#' + item.badgeId);
+            }
+        });
+        if (this._pendingExtBadges) {
+            for (const [k, args] of Object.entries(this._pendingExtBadges)) {
+                this.updateExternalBadge(k, ...args);
+            }
+            this._pendingExtBadges = null;
+        }
+    }
+
+    updateExternalBadge(key, count, isReady = false, isAlert = false, titleText = '') {
+        const map = { truck: 'sf-ext-truck', craft: 'sf-ext-craft' };
+        const btnId = map[key];
+        if (!btnId) return;
+        const badge = this._extBadges?.[btnId] || document.getElementById(key === 'truck' ? 'sf-ext-truck-badge' : 'sf-ext-craft-badge');
+        const btn = document.getElementById(btnId);
+        if (!badge || !btn) {
+            this._pendingExtBadges = this._pendingExtBadges || {};
+            this._pendingExtBadges[key] = [count, isReady, isAlert, titleText];
+            return;
+        }
+        const n = Number(count || 0);
+        if (badge) {
+            badge.classList.toggle('ready', Boolean(isReady));
+            badge.classList.toggle('alert', Boolean(isAlert));
+            if (n > 0) {
+                badge.textContent = n > 99 ? '99+' : String(n);
+                badge.style.display = 'inline-flex';
+            } else {
+                badge.textContent = '';
+                badge.style.display = 'none';
+            }
+        }
+        if (btn && titleText) btn.title = titleText;
+        if (key === 'truck') {
+            const sumBadge = document.getElementById('sf-menu-summary-badge');
+            if (sumBadge) {
+                sumBadge.classList.toggle('ready', Boolean(isReady));
+                if (n > 0) {
+                    sumBadge.textContent = n > 99 ? '99+' : String(n);
+                    sumBadge.style.display = 'inline-flex';
+                } else {
+                    sumBadge.textContent = '';
+                    sumBadge.style.display = 'none';
+                }
+            }
+        }
+    }
+};
+
 
 
 
