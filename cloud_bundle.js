@@ -1583,6 +1583,22 @@ SF.UIManager = class UIManager {
         }
     }
 
+    _isFarmReady() {
+        try {
+            const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+            return Boolean(
+                uw.GF?.loginController?.model?.farm ||
+                uw.GF?.loginController?.model?.isSelfFarmLoaded ||
+                uw.FarmModel ||
+                uw.UserModel ||
+                uw.GF?.farmController ||
+                uw.GF?.sceneController
+            );
+        } catch (_) {
+            return false;
+        }
+    }
+
     unlockToolbar() {
         if (this._toolbarUnlocked) return;
         this._toolbarUnlocked = true;
@@ -1610,7 +1626,14 @@ SF.UIManager = class UIManager {
 
         this.mainMenuBtn = document.createElement('div');
         this.mainMenuBtn.className = 'sf-menu-btn';
-        this.mainMenuBtn.innerHTML = '<span class="sf-menu-label">🌾 أدوات SupremeFarm ⬇️</span><span id="sf-boot-lock-badge" style="margin-right:6px;font-size:11px;color:#f1c40f;">⏳ جاري تهيئة اللعبة...</span><span id="sf-menu-summary-badge" class="sf-ext-badge"></span>';
+        this.mainMenuBtn.innerHTML = '<span class="sf-menu-label">🌾 أدوات SupremeFarm ⬇️</span><span id="sf-boot-lock-badge" title="اضغط لفك القفل يدوياً" style="margin-right:6px;font-size:11px;color:#f1c40f;pointer-events:auto;cursor:pointer;">⏳ جاري تهيئة اللعبة...</span><span id="sf-menu-summary-badge" class="sf-ext-badge"></span>';
+        const lockBadge = this.mainMenuBtn.querySelector('#sf-boot-lock-badge');
+        if (lockBadge) {
+            lockBadge.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.unlockToolbar();
+            });
+        }
 
         this.dropdownMenu = document.createElement('div');
         this.dropdownMenu.className = 'sf-dropdown-menu sf-hidden';
@@ -1641,12 +1664,9 @@ SF.UIManager = class UIManager {
         this.dropdownMenu.appendChild(this.notifSection);
         document.body.appendChild(this.topBar);
 
-        try {
-            const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-            if (uw.GF?.loginController?.model?.farm || uw.GF?.loginController?.model?.isSelfFarmLoaded) {
-                this.unlockToolbar();
-            }
-        } catch (_) {}
+        if (this._isFarmReady()) {
+            this.unlockToolbar();
+        }
 
         // 2. Main App Panel (Fixed Center Modal)
         this.app = document.createElement('div');
@@ -45661,13 +45681,23 @@ if (window.SF && window.SF.modules) {
             window.SF.ui = new window.SF.UIManager();
         }
         if (window.SF.bus?.on) {
-            window.SF.bus.on('dealmsg:http', (ev) => {
+            const tryUnlockOnNet = (ev) => {
+                if (!window.SF?.ui || window.SF.ui._toolbarUnlocked) return;
                 const cmd = ev?.cmd ? String(ev.cmd) : '';
-                if (cmd.includes('loadFarm') || cmd.includes('LoadFarm') || cmd.includes('init')) {
-                    window.SF?.ui?.unlockToolbar?.();
+                if (cmd.includes('loadFarm') || cmd.includes('LoadFarm') || cmd.includes('init') || window.SF.ui._isFarmReady?.()) {
+                    window.SF.ui.unlockToolbar();
                 }
-            });
+            };
+            window.SF.bus.on('dealmsg:http', tryUnlockOnNet);
+            window.SF.bus.on('dealmsg:ws', tryUnlockOnNet);
         }
+        const tryUnlockOnInteract = () => {
+            if (window.SF?.ui && !window.SF.ui._toolbarUnlocked && window.SF.ui._isFarmReady?.()) {
+                window.SF.ui.unlockToolbar();
+            }
+        };
+        window.addEventListener('pointerdown', tryUnlockOnInteract, { capture: true, passive: true, once: true });
+        window.addEventListener('mousemove', tryUnlockOnInteract, { capture: true, passive: true, once: true });
         if(window.SF.SplashScreen) {
             const splash = new window.SF.SplashScreen();
             splash.show(() => {});
