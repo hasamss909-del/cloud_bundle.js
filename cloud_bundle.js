@@ -26376,7 +26376,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             this._hookEgretClasses();
             this._hookNotifications();
             this._hookLoginModelInventory();
-            return this._hooksBound && this._notifBound && this._loginHooksBound;
+            return this._hooksBound && this._notifBound && this._loginHooksBound && this._pendingHookCheckCount === 0;
         };
 
         if (typeof SF.whenReady === 'function') {
@@ -26400,7 +26400,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 if (/(buy_?item|build|place|move_?item|sell_?item|storehouse|warehouse|house_?in|house_?out|expand|unlock_?scene|upgrade_?building|add_object|remove_object)/i.test(url)) {
                     this.invalidateOwnership();
                 }
-                if (!this._hooksBound || !this._notifBound || !this._loginHooksBound) tryBind();
+                if (!this._hooksBound || !this._notifBound || !this._loginHooksBound || this._pendingHookCheckCount > 0) tryBind();
             });
 
             // WebSocket packets (passive)
@@ -27057,9 +27057,39 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         const getDef = (name) => uw[name] || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(name));
         const self = this;
 
-        // 1. InfoController.onShowFrom + InfoConst.SHOW_FROM
+        // 1. InfoController.prototype + gf.infoController instance + InfoConst messages
         try {
+            const ICCls = getDef('InfoController');
+            const icProto = ICCls?.prototype;
             const ic = gf?.infoController;
+            const allCopyMethods = [
+                ['onShowFrom', uw.InfoConst?.SHOW_FROM],
+                ['onShowInfo', uw.InfoConst?.SHOW_INFO],
+                ['onShowFromBest', uw.InfoConst?.SHOW_FROM_BEST],
+                ['onShowIntro', uw.InfoConst?.SHOW_INTRO],
+                ['onShowIntroTree', uw.InfoConst?.SHOW_INTRO_TREE],
+                ['onShowIntroMaterials', uw.InfoConst?.SHOW_INTRO_MATERIALS],
+                ['onShowIntroDecroations', uw.InfoConst?.SHOW_INTRO_DECROATIONS],
+                ['onOpen', uw.InfoConst?.OPEN],
+                ['onOpenGear', uw.InfoConst?.OPEN_GEAR],
+                ['onShowDigMine', uw.InfoConst?.SHOW_DIG_MINE],
+                ['onShowGiftbox', uw.InfoConst?.SHOW_GIFTBOX],
+                ['onShowAnimalSkin', uw.InfoConst?.SHOW_ANIMAL_SKIN]
+            ];
+            if (icProto && !icProto.__sfUniversalCopyProtoHooked) {
+                icProto.__sfUniversalCopyProtoHooked = true;
+                for (const [methodName] of allCopyMethods) {
+                    if (typeof icProto[methodName] === 'function') {
+                        const origProtoFn = icProto[methodName];
+                        icProto[methodName] = function(param) {
+                            if (self._isAutoCopyProductInfoOn()) {
+                                self._copyAndShowProductSourceInfo(param);
+                            }
+                            return origProtoFn.apply(this, arguments);
+                        };
+                    }
+                }
+            }
             if (ic && typeof ic.onShowFrom === 'function' && !ic.__sfProT37ShowFromHooked) {
                 ic.__sfProT37ShowFromHooked = true;
                 const origShowFrom = ic.onShowFrom;
@@ -27090,19 +27120,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     ic._messages[uw.InfoConst.SHOW_FROM][0] = wrappedShowFrom;
                 }
             }
-            const universalCopyHooks = [
-                ['onShowInfo', uw.InfoConst?.SHOW_INFO],
-                ['onShowFromBest', uw.InfoConst?.SHOW_FROM_BEST],
-                ['onShowIntro', uw.InfoConst?.SHOW_INTRO],
-                ['onShowIntroTree', uw.InfoConst?.SHOW_INTRO_TREE],
-                ['onShowIntroMaterials', uw.InfoConst?.SHOW_INTRO_MATERIALS],
-                ['onShowIntroDecroations', uw.InfoConst?.SHOW_INTRO_DECROATIONS],
-                ['onOpen', uw.InfoConst?.OPEN],
-                ['onOpenGear', uw.InfoConst?.OPEN_GEAR],
-                ['onShowDigMine', uw.InfoConst?.SHOW_DIG_MINE],
-                ['onShowGiftbox', uw.InfoConst?.SHOW_GIFTBOX],
-                ['onShowAnimalSkin', uw.InfoConst?.SHOW_ANIMAL_SKIN]
-            ];
+            const universalCopyHooks = allCopyMethods.slice(1);
             for (const [methodName, msgConst] of universalCopyHooks) {
                 if (ic && typeof ic[methodName] === 'function' && !ic[`__sfUniversalCopy_${methodName}`]) {
                     ic[`__sfUniversalCopy_${methodName}`] = true;
@@ -27117,6 +27135,19 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     if (ic._messages && msgConst !== undefined && ic._messages[msgConst]) {
                         ic._messages[msgConst][0] = wrappedFn;
                     }
+                }
+            }
+            for (const vName of ['InfoFromView', 'InfoView', 'InfoGearView', 'InfoIntroView']) {
+                const VCls = getDef(vName);
+                if (VCls?.prototype && typeof VCls.prototype.open === 'function' && !VCls.prototype.__sfUniversalCopyViewHooked) {
+                    VCls.prototype.__sfUniversalCopyViewHooked = true;
+                    const origOpenV = VCls.prototype.open;
+                    VCls.prototype.open = function(param) {
+                        if (self._isAutoCopyProductInfoOn()) {
+                            self._copyAndShowProductSourceInfo(param);
+                        }
+                        return origOpenV.apply(this, arguments);
+                    };
                 }
             }
         } catch (e) {}
