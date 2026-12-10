@@ -26246,6 +26246,51 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             } catch (e) {}
             self._bindQuestIconTapCopy(inst?.orderIcon, orderItemId);
         });
+        runHook('cp:GasTankerOrderItem', 'GasTankerOrderItem', 'updateView', '__sfOwnCopyItem', (inst) => {
+            self._bindQuestIconTapCopy(inst?.imgIcon, inst?.itemData?.id);
+        });
+        runHook('cp:ShipOrderItem', 'ShipOrderItem', 'updateView', '__sfOwnCopyItem', (inst) => {
+            self._bindQuestIconTapCopy(inst?.imgIcon, inst?.itemData?.id);
+        });
+        const bindLuckyWheelIcons = (inst) => {
+            const raw = String(inst?.data?.item || '');
+            const parts = raw ? raw.split(',') : [];
+            for (let i = 0; i < 2; i++) {
+                const icon = inst?.[`icon${i}`];
+                const id = parts[i] ? Number(String(parts[i]).split(':')[0]) : 0;
+                self._bindQuestIconTapCopy(icon, id);
+            }
+        };
+        runHook('cp:LuckyWheelItem', 'LuckyWheelItem', 'updateView', '__sfOwnCopyItem', bindLuckyWheelIcons);
+        runHook('cp:LuckyWheelOrderView', 'LuckyWheelOrderView', 'updateView', '__sfOwnCopyItem', bindLuckyWheelIcons);
+        runHook('cp:CircleOfMachineItem', 'CircleOfMachineItem', 'update', '__sfOwnCopyItem', (inst) => {
+            let pid = Number(inst?.productId || 0);
+            if (!pid && inst?.czUsed) {
+                try { pid = Number(inst.model?.czModel?.getMachineChainPM?.(inst.itemData, false)?.out || 0); } catch (e) {}
+            }
+            self._bindQuestIconTapCopy(inst?.imgProduct, pid);
+        });
+        runHook('cp:CircleOfAnimalsItem', 'CircleOfAnimalsItem', 'update', '__sfOwnCopyItem', (inst) => {
+            self._bindQuestIconTapCopy(inst?.imgProduct, inst?.productId);
+        });
+        runHook('cp:CircleOfMachineFeedView', 'CircleOfMachineFeedView', 'updateInfo', '__sfOwnCopyItem', (inst) => {
+            const pid = getDef('CircleOfMachineFeedProduct')?.selectItem?.feedData?.getProduct?.()?.id || 0;
+            self._bindQuestIconTapCopy(inst?.imgProduct, pid);
+        });
+        runHook('cp:CircleOfMachineFeedCostItem', 'CircleOfMachineFeedCostItem', 'updateView', '__sfOwnCopyItem', (inst) => {
+            self._bindQuestIconTapCopy(inst?.imgIcon, inst?.itemData?.id);
+        });
+        runHook('cp:CircleOfAnimalsFeedView', 'CircleOfAnimalsFeedView', 'updateInfo', '__sfOwnCopyItem', (inst) => {
+            const fd = inst?.currentFeedData;
+            const pid = fd?.getProduct?.()?.id || 0;
+            const matId = fd?.getMaterials?.()?.[0]?.id || 0;
+            self._bindQuestIconTapCopy(inst?.imgProduct, pid);
+            self._bindQuestIconTapCopy(inst?.matImg1, matId);
+            self._bindQuestIconTapCopy(inst?.matImg2, matId);
+        });
+        runHook('cp:CommonShopView', 'CommonShopView', 'showItemInfo', '__sfOwnCopyItem', (inst, args) => {
+            self._bindQuestIconTapCopy(inst?.imgProductIcon, args?.[0]?.product);
+        });
 
         // 3. Native Quest Reward Item Renderers & Quest Window Reward Slots
         for (const clsName of ['TaskRewardItem', 'LimitmissionBonusShowItem', 'NewMisssionAwardItem', 'UnionMissionRewardItem']) {
@@ -26767,6 +26812,30 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         }
                         return origFn.apply(this, arguments);
                     };
+                }
+            }
+            if (icProto && typeof icProto.onShowInfo === 'function' && !icProto.__sfShowInfoCopyProtoHooked) {
+                icProto.__sfShowInfoCopyProtoHooked = true;
+                const origProtoShowInfo = icProto.onShowInfo;
+                icProto.onShowInfo = function(param) {
+                    if (self._isAutoCopyProductInfoOn() && !self._suppressNextInfoCopy) {
+                        self._copyAndShowProductSourceInfo(param);
+                    }
+                    return origProtoShowInfo.apply(this, arguments);
+                };
+            }
+            if (ic && typeof ic.onShowInfo === 'function' && !ic.__sfShowInfoCopyHooked) {
+                ic.__sfShowInfoCopyHooked = true;
+                const origShowInfo = ic.onShowInfo;
+                const wrappedShowInfo = function(param) {
+                    if (self._isAutoCopyProductInfoOn() && !self._suppressNextInfoCopy) {
+                        self._copyAndShowProductSourceInfo(param);
+                    }
+                    return origShowInfo.apply(this, arguments);
+                };
+                ic.onShowInfo = wrappedShowInfo;
+                if (ic._messages && uw.InfoConst?.SHOW_INFO !== undefined && ic._messages[uw.InfoConst.SHOW_INFO]) {
+                    ic._messages[uw.InfoConst.SHOW_INFO][0] = wrappedShowInfo;
                 }
             }
             if (icProto && typeof icProto.onShowFrom === 'function' && !icProto.__sfShowFromCopyProtoHooked) {
@@ -28231,6 +28300,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             rawId = renderer.data?.id || renderer.itemData?.id;
         }
         const itemId = this._parseStoreIdCandidate(rawId);
+        this._bindQuestIconTapCopy(renderer.imgIcon || renderer.icon || renderer.imgMat || renderer.itemIcon, itemId || 0);
         if (!itemId) {
             this._removeBuildMaterialInfoButton(renderer);
             return;
@@ -37881,6 +37951,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 rmImg.className = 'sf-ps-mat-img';
                 rmImg.alt = rmName;
                 this._applyItemImg(rmImg, rm.id, rmName);
+                rmImg.style.cursor = 'pointer';
+                rmImg.title = `نسخ معلومات ${rmName}`;
+                rmImg.onclick = (ev) => {
+                    ev.stopPropagation();
+                    this._copyProductInfo(rm.id);
+                };
 
                 const mSpan = document.createElement('span');
                 mSpan.className = 'sf-ps-mat-txt';
@@ -38318,6 +38394,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     pImg.className = 'sf-ps-qimg';
                     pImg.alt = prodName;
                     this._applyItemImg(pImg, prodId, prodName);
+                    pImg.style.cursor = 'pointer';
+                    pImg.title = `نسخ معلومات ${prodName}`;
+                    pImg.onclick = (ev) => {
+                        ev.stopPropagation();
+                        this._copyProductInfo(prodId);
+                    };
                     left.appendChild(pImg);
                 }
 
