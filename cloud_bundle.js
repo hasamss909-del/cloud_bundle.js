@@ -27515,40 +27515,70 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         } catch (e) {}
     }
 
-    /** Copies product name and displays producer shop availability & trait metadata (pro_t_38 / JID 38). */
+    /** Copies product info, ingredients, and producer metadata with 2s debounce (Universal Item Copy). */
     _copyAndShowProductSourceInfo(param) {
         try {
             const uw = this._uw();
-            const idNum = Number(param?.id || param || 0);
-            if (!idNum) return;
+            const rawId = (param && typeof param === 'object')
+                ? (param.itemId || param.id || param.cfgId || param.goodsId || 0)
+                : (param || 0);
+            const idNum = Number(rawId);
+            if (!idNum || !Number.isFinite(idNum)) return;
+
+            const now = Date.now();
+            if (this._lastCopiedItemId === idNum && (now - (this._lastCopiedAt || 0)) < 2000) return;
+
             const itemCfg = uw.Config?.Store_GetItemData?.(idNum);
-            const producerId = itemCfg?.producer || false;
-            if (!producerId) return;
-            const producerCfg = uw.Config?.Store_GetItemData?.(producerId);
-            if (!producerCfg) return;
+            if (!itemCfg || !itemCfg.name) return;
 
-            this._copyTextToClipboard(itemCfg.name);
+            this._lastCopiedItemId = idNum;
+            this._lastCopiedAt = now;
 
-            const voucherDot = (producerCfg.new_cash1 || producerCfg.new_cash2 || producerCfg.new_cash3) ? '🟢' : '🔴';
-            const guildDot = (producerCfg.purchaseChance || producerCfg.greenDiamondPrice || producerCfg.pinkDiamondPrice || producerCfg.goldenDiamondPrice || producerCfg.type === 'guildPackage') ? '🟢' : '🔴';
-            const zooDot = producerCfg.scene_5th_store ? '🟢' : '🔴';
+            const producerId = itemCfg.producer || 0;
+            const producerCfg = producerId ? uw.Config?.Store_GetItemData?.(producerId) : null;
+
+            let materialsLine = '';
+            const mats = Array.isArray(itemCfg.materials) ? itemCfg.materials : null;
+            if (mats && mats.length > 0) {
+                const parts = [];
+                for (let i = 0; i < mats.length; i++) {
+                    const m = mats[i];
+                    const mId = Number(m?.id || m?.itemId || m?.[0] || 0);
+                    const mQty = Number(m?.num || m?.count || m?.qty || m?.[1] || 1);
+                    if (!mId) continue;
+                    const mCfg = uw.Config?.Store_GetItemData?.(mId);
+                    const mName = mCfg?.name || `#${mId}`;
+                    parts.push(`${mName} (${mQty})`);
+                }
+                if (parts.length > 0) {
+                    materialsLine = `\n🧪 المكونات : ${parts.join(' + ')}`;
+                }
+            }
+
+            const metaCfg = producerCfg || itemCfg;
+            const voucherDot = (metaCfg.new_cash1 || metaCfg.new_cash2 || metaCfg.new_cash3) ? '🟢' : '🔴';
+            const guildDot = (metaCfg.purchaseChance || metaCfg.greenDiamondPrice || metaCfg.pinkDiamondPrice || metaCfg.goldenDiamondPrice || metaCfg.type === 'guildPackage') ? '🟢' : '🔴';
+            const zooDot = metaCfg.scene_5th_store ? '🟢' : '🔴';
             const islandScene = Number(uw.FarmScene?.SCENE4_ISLAND ?? 3);
-            const islandDot = (producerCfg.silver_coins || Number(producerCfg.only_scene) === islandScene) ? '🟢' : '🔴';
+            const islandDot = (metaCfg.silver_coins || Number(metaCfg.only_scene) === islandScene) ? '🟢' : '🔴';
 
-            const isLocked = Boolean(producerCfg.cannot_move || producerCfg.cannot_delete);
+            const isLocked = Boolean(metaCfg.cannot_move || metaCfg.cannot_delete);
             const lockLine = isLocked ? '\n ⚠️ لا يمكن حذفه أو بيعه أو تحريكه ' : '';
             let priceLine = '';
-            if (!isLocked && producerCfg.price) {
-                priceLine = '💰 سعـر الشراء : ' + producerCfg.price + ' ذهب ';
-            } else if (!isLocked && producerCfg.rp_price) {
-                priceLine = '💰 سعـر الشراء : ' + producerCfg.rp_price + ' دينار ';
+            if (!isLocked && metaCfg.price) {
+                priceLine = '💰 سعـر الشراء : ' + metaCfg.price + ' ذهب ';
+            } else if (!isLocked && metaCfg.rp_price) {
+                priceLine = '💰 سعـر الشراء : ' + metaCfg.rp_price + ' دينار ';
             }
-            const expLine = (!isLocked && producerCfg.exp) ? ('⭐ خـبـرة : ' + producerCfg.exp + ' ') : '';
-            const donorLine = (producerCfg.type === 'trees' && producerCfg.phases) ? '\n 🌴 شـجرة مـــــــــانحة + ' : '';
+            const expLine = (!isLocked && metaCfg.exp) ? ('⭐ خـبـرة : ' + metaCfg.exp + ' ') : '';
+            const donorLine = (metaCfg.type === 'trees' && metaCfg.phases) ? '\n 🌴 شـجرة مـــــــــانحة + ' : '';
 
+            const sourceLine = producerCfg?.name ? `\n المصدر : ${producerCfg.name}` : '';
             const line1 = `${voucherDot} متجر القسائم   -  متجر الفريق ${guildDot}`;
             const line2 = `${zooDot} متجر بلاد الامل  -  متجر الجزيرة ${islandDot}`;
-            const msg = `✔️ تم النسخ \n المنتج : ${itemCfg.name}\n المصدر : ${producerCfg.name} \n${line1} \n${line2} \n${priceLine} \n${expLine} ${lockLine} ${donorLine}`.trim();
+            const msg = `✔️ تم النسخ \n المنتج : ${itemCfg.name}${sourceLine}${materialsLine} \n${line1} \n${line2} \n${priceLine} \n${expLine} ${lockLine} ${donorLine}`.trim();
+
+            this._copyTextToClipboard(msg);
             this._showRichInfoToast(msg, 4200);
         } catch (e) {}
     }
@@ -27722,6 +27752,29 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     ic._messages[uw.InfoConst.SHOW_FROM][0] = wrappedShowFrom;
                 }
             }
+            const universalCopyHooks = [
+                ['onShowInfo', uw.InfoConst?.SHOW_INFO],
+                ['onShowFromBest', uw.InfoConst?.SHOW_FROM_BEST],
+                ['onShowIntro', uw.InfoConst?.SHOW_INTRO],
+                ['onShowIntroTree', uw.InfoConst?.SHOW_INTRO_TREE],
+                ['onShowIntroMaterials', uw.InfoConst?.SHOW_INTRO_MATERIALS]
+            ];
+            for (const [methodName, msgConst] of universalCopyHooks) {
+                if (ic && typeof ic[methodName] === 'function' && !ic[`__sfUniversalCopy_${methodName}`]) {
+                    ic[`__sfUniversalCopy_${methodName}`] = true;
+                    const origFn = ic[methodName];
+                    const wrappedFn = function(param) {
+                        if (self._isAutoCopyProductInfoOn()) {
+                            self._copyAndShowProductSourceInfo(param);
+                        }
+                        return origFn.apply(this, arguments);
+                    };
+                    ic[methodName] = wrappedFn;
+                    if (ic._messages && msgConst !== undefined && ic._messages[msgConst]) {
+                        ic._messages[msgConst][0] = wrappedFn;
+                    }
+                }
+            }
         } catch (e) {}
 
         // 2. TaskController.onSubTaskJump + TaskConst.SUB_TASK_JUMP
@@ -27731,6 +27784,9 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 tc.__sfProT37JumpHooked = true;
                 const origJump = tc.onSubTaskJump;
                 const wrappedJump = function(t, e, extra) {
+                    if (self._isAutoCopyProductInfoOn() && extra?.filter) {
+                        self._copyAndShowProductSourceInfo(extra.filter);
+                    }
                     if (self._isAutoProductSearchOn()) {
                         const JT = uw.SubTaskJumpType || {};
                         const allowedTypes = [JT.GotoFind ?? 5, JT.GotoCraft ?? 14];
