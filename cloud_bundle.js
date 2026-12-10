@@ -1654,14 +1654,26 @@ SF.UIManager = class UIManager {
 
         this.topBar.appendChild(this.mainMenuBtn);
         this.topBar.appendChild(this.dropdownMenu);
-        this._appendExternalLaunchers();
-        this.levelUpSection = this._createLevelUpToolsMenu();
-        this.dropdownMenu.appendChild(this.levelUpSection);
-        this.proExtraSection = this._createProExtraToolsMenu();
-        this.dropdownMenu.appendChild(this.proExtraSection);
-        this.notifSection = this._createNotificationToggles();
-        this.dropdownMenu.appendChild(this.notifSection);
-        document.body.appendChild(this.topBar);
+        try { this._appendExternalLaunchers(); } catch (e) { console.error('[UIManager] externalLaunchers:', e); }
+        try {
+            this.levelUpSection = this._createLevelUpToolsMenu();
+            this.dropdownMenu.appendChild(this.levelUpSection);
+        } catch (e) { console.error('[UIManager] levelUpSection:', e); }
+        try {
+            this.proExtraSection = this._createProExtraToolsMenu();
+            this.dropdownMenu.appendChild(this.proExtraSection);
+        } catch (e) { console.error('[UIManager] proExtraSection:', e); }
+        try {
+            this.notifSection = this._createNotificationToggles();
+            this.dropdownMenu.appendChild(this.notifSection);
+        } catch (e) { console.error('[UIManager] notifSection:', e); }
+        if (document.body) {
+            document.body.appendChild(this.topBar);
+        } else {
+            window.addEventListener('DOMContentLoaded', () => {
+                if (document.body && this.topBar && !this.topBar.parentNode) document.body.appendChild(this.topBar);
+            }, { once: true });
+        }
 
         if (this._isFarmReady()) {
             this.unlockToolbar();
@@ -45683,10 +45695,10 @@ if (window.SF && window.SF.modules) {
         }
     };
 
-    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+    if ((document.readyState === 'complete' || document.readyState === 'interactive') && document.body) {
         initApp();
     } else {
-        window.addEventListener('DOMContentLoaded', initApp);
+        window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
 
