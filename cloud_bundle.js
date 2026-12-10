@@ -1,3 +1,4 @@
+// --- File: 00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
 // Do NOT install this file directly in Tampermonkey.
@@ -10,6 +11,7 @@ _sf_target_win.SF = SF;
 
 
 
+// --- File: core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -169,6 +171,7 @@ SF.whenReady = function(checkFn, cb) {
 
 
 // --- File: core/ModuleBase.js ---
+// --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
 
@@ -203,6 +206,7 @@ SF.ModuleBase = class ModuleBase {
 
 
 
+// --- File: core/ModuleManager.js ---
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
 window.SF = window.SF || {};
@@ -246,6 +250,7 @@ SF.modules = new SF.ModuleManager();
 
 
 
+// --- File: core/StorageManager.js ---
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
 window.SF = window.SF || {};
@@ -322,6 +327,7 @@ SF.StorageManager = class StorageManager {
 
 
 
+// --- File: network/NetworkInterceptor.js ---
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
 window.SF = window.SF || {};
@@ -647,6 +653,7 @@ SF.netMonitor.install();
 
 
 // --- File: network/GameDataExtractor.js ---
+// --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
 
@@ -688,6 +695,7 @@ SF.dataExtractor = new SF.GameDataExtractor();
 
 
 
+// --- File: ui/Styles.js ---
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
 window.SF = window.SF || {};
@@ -1312,6 +1320,7 @@ SF.Styles = `
 
 
 // --- File: ui/SplashScreen.js ---
+// --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
 
@@ -1505,6 +1514,7 @@ SF.SplashScreen = class SplashScreen {
 
 
 
+// --- File: ui/UIManager.js ---
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
 window.SF = window.SF || {};
@@ -1965,9 +1975,23 @@ SF.UIManager = class UIManager {
         subPanel.id = 'sf-pro-extra-popover';
         subPanel.className = 'sf-pro-extra-popover sf-hidden';
 
+        let weeklyTimer = null;
+        const updateWeeklyBadge = () => {
+            const btn = subPanel.querySelector('[data-tool-id="weekly_refuel"]');
+            const badge = btn?.querySelector('.sf-weekly-refuel-badge');
+            const mod = SF.proExtraTools || SF.modules.getModules().find(m => m.id === 'pro_extra_tools');
+            if (!btn || !badge || !mod || typeof mod.getWeeklyRefuelStatus !== 'function') return;
+            const st = mod.getWeeklyRefuelStatus();
+            badge.textContent = st.text;
+            badge.style.color = st.available ? '#4ade80' : '#fbbf24';
+            btn.title = st.title;
+        };
+        this._refreshWeeklyRefuelBadge = updateWeeklyBadge;
+
         const closePopover = () => {
             subPanel.classList.add('sf-hidden');
             parentBtn.classList.remove('sf-open');
+            if (weeklyTimer) { clearInterval(weeklyTimer); weeklyTimer = null; }
         };
         this._closeProExtraPopover = closePopover;
 
@@ -1978,6 +2002,13 @@ SF.UIManager = class UIManager {
             if (willOpen && this._closeLevelUpPopover) this._closeLevelUpPopover();
             subPanel.classList.toggle('sf-hidden', !willOpen);
             parentBtn.classList.toggle('sf-open', willOpen);
+            if (willOpen) {
+                updateWeeklyBadge();
+                if (!weeklyTimer) weeklyTimer = setInterval(updateWeeklyBadge, 60000);
+            } else if (weeklyTimer) {
+                clearInterval(weeklyTimer);
+                weeklyTimer = null;
+            }
         });
 
         subPanel.addEventListener('click', (e) => e.stopPropagation());
@@ -1997,7 +2028,9 @@ SF.UIManager = class UIManager {
                 btn.type = 'button';
                 btn.className = 'sf-pro-extra-item';
                 btn.dataset.toolId = tool.id;
-                btn.innerHTML = `<span>${tool.icon}</span><span>${tool.label}</span>`;
+                btn.innerHTML = tool.id === 'weekly_refuel'
+                    ? `<span>${tool.icon}</span><span>${tool.label}</span><span class="sf-weekly-refuel-badge" style="margin-right:auto;font-size:10px;font-weight:600;opacity:.95;"></span>`
+                    : `<span>${tool.icon}</span><span>${tool.label}</span>`;
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     closePopover();
@@ -2009,6 +2042,7 @@ SF.UIManager = class UIManager {
                 });
                 subPanel.appendChild(btn);
             });
+            updateWeeklyBadge();
         };
 
         this._refreshProExtraTools = populate;
@@ -2076,7 +2110,9 @@ SF.UIManager = class UIManager {
                 btn.type = 'button';
                 btn.className = 'sf-level-up-item';
                 btn.dataset.toolId = tool.id;
-                btn.innerHTML = `<span>${tool.icon}</span><span>${tool.label}</span>`;
+                btn.innerHTML = tool.id === 'weekly_refuel'
+                    ? `<span>${tool.icon}</span><span>${tool.label}</span><span class="sf-weekly-refuel-badge" style="margin-right:auto;font-size:10px;font-weight:600;opacity:.95;"></span>`
+                    : `<span>${tool.icon}</span><span>${tool.label}</span>`;
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     closePopover();
@@ -2089,6 +2125,7 @@ SF.UIManager = class UIManager {
                 });
                 subPanel.appendChild(btn);
             });
+            updateWeeklyBadge();
         };
 
         this._refreshLevelUpTools = populate;
@@ -2208,6 +2245,7 @@ SF.UIManager = class UIManager {
 
 
 // --- File: config/MachineBuilderAccounts.js ---
+// --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
 // بدون أي علامات تنصيص، وبدون فواصل، وبدون أي أكواد إضافية.
@@ -2253,6 +2291,7 @@ window.MachineBuilderAccounts = `
 
 
 
+// --- File: features/AlbumTrackerModule.js ---
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
 
@@ -3552,6 +3591,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+// --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -4270,6 +4310,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
 
+// --- File: features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
@@ -5453,6 +5494,7 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 // --- File: features/AutoMegaHarvestModule.js ---
+// --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
 SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
@@ -6138,6 +6180,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
 // - Interactive Visual Card Grid (66x88px, images, stars, owned badges)
@@ -8597,6 +8640,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -9020,6 +9064,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
+// --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
     var _0x48b7 = function() { return ''; };
@@ -9071,6 +9116,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -9501,6 +9547,7 @@ if (window.SF && window.SF.modules) {
 
 
 // --- File: features/CustomBackgroundModule.js ---
+// --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
 
@@ -9625,6 +9672,7 @@ new SF.CustomBackgroundModule();
 
 
 
+// --- File: features/DhikrNotificationsModule.js ---
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
     'use strict';
@@ -9886,6 +9934,7 @@ new SF.CustomBackgroundModule();
     }
 })();
 
+// --- File: features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -11196,6 +11245,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.EventsListModule());
 
+// --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
     'use strict';
@@ -16167,6 +16217,7 @@ SF.modules.register(new SF.EventsListModule());
 // === END FRIEND TRUCK HELPER MODULE ===
 
 // --- File: features/GrandSpinAutoModule.js ---
+// --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
 SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
@@ -16556,6 +16607,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
+// --- File: features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
 
@@ -18559,6 +18611,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+// --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -18729,6 +18782,7 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
+// --- File: features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -19487,6 +19541,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
 // --- File: features/IslandPointBuyerModule.js ---
+// --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
 SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
@@ -19782,6 +19837,7 @@ SF.modules.register(new SF.IslandPointBuyerModule());
 
 
 
+// --- File: features/LevelUpToolsModule.js ---
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -20959,6 +21015,7 @@ SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
 // --- File: features/MachineBuilderModule.js ---
+// --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
 
@@ -21959,6 +22016,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+// --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -22008,6 +22066,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 
+// --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
 (function() {
     'use strict';
@@ -22708,6 +22767,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 // --- File: features/MiniSlot2AutoModule.js ---
+// --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
 // شريط تحكم ذكي للعب التلقائي بعدد محدد
@@ -23241,6 +23301,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+// --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
 (function() {
@@ -24765,6 +24826,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 // --- File: features/MonopolySmartHelper.js ---
+// --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
 // يظهر فقط كشريط علوي داخل الفعالية، قراءة دقيقة وتبديل دقيق
@@ -25173,6 +25235,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+// --- File: features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
 
@@ -31372,6 +31435,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
 // --- File: features/ProExtraToolsModule.js ---
+// --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
 SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
@@ -33603,10 +33667,65 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             }
             this._toast(`✅ تم استلام ${successCount} هدية بنجاح`, 'success');
         } else if (results.includes(404)) {
+            this._markWeeklyRefuelConsumed();
             await this._showAlertModal('التفويل الأسبوعي', '⚠️ لقد وصلت إلى الحد الأسبوعي من الروابط! عد الأسبوع القادم.');
         } else {
             this._toast('⚠️ لم يتم استلام أي هدايا (تحقق من الحد الأسبوعي)', 'warning');
         }
+        if (successCount > 0 && results.includes(404)) {
+            this._markWeeklyRefuelConsumed();
+        }
+        try { uw.SF?.ui?._refreshWeeklyRefuelBadge?.(); } catch (e) {}
+    }
+
+    /** Computes the next weekly reset Unix timestamp (Monday 00:00 in ServerTime) and persists it. */
+    _getNextWeeklyResetTs() {
+        const uw = this._uw;
+        const st = uw.ServerTime;
+        const nowSec = Number(st?.timestamp || Math.floor(Date.now() / 1000));
+        const offsetSec = Number(st?.timeOffset || 0);
+        const d = new Date((nowSec + offsetSec) * 1000);
+        const day = d.getUTCDay(); // 0=Sun .. 6=Sat
+        const daysUntilMon = (8 - day) % 7 || 7;
+        const nextMonLocalMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + daysUntilMon, 0, 0, 0);
+        return Math.floor(nextMonLocalMs / 1000) - offsetSec;
+    }
+
+    _markWeeklyRefuelConsumed() {
+        try {
+            const nextResetTs = this._getNextWeeklyResetTs();
+            localStorage.setItem('sf_weekly_refuel_reset_ts', String(nextResetTs));
+        } catch (e) {}
+    }
+
+    /** Returns current weekly refuel availability, countdown text, and exact reset date tooltip. */
+    getWeeklyRefuelStatus() {
+        const uw = this._uw;
+        const nowSec = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        let resetTs = 0;
+        try { resetTs = Number(localStorage.getItem('sf_weekly_refuel_reset_ts') || 0); } catch (e) {}
+        if (!resetTs || resetTs <= nowSec) {
+            if (resetTs > 0) {
+                try { localStorage.removeItem('sf_weekly_refuel_reset_ts'); } catch (e) {}
+            }
+            return { available: true, text: 'متاح الآن', title: 'التفويل الأسبوعي متاح الآن' };
+        }
+        const diff = resetTs - nowSec;
+        const days = Math.floor(diff / 86400);
+        const hours = Math.floor((diff % 86400) / 3600);
+        const mins = Math.floor((diff % 3600) / 60);
+        const parts = [];
+        if (days > 0) parts.push(`${days}ي`);
+        if (hours > 0 || days > 0) parts.push(`${hours}س`);
+        parts.push(`${mins}د`);
+        const exactDate = new Date(resetTs * 1000).toLocaleString('ar-EG', {
+            weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+        return {
+            available: false,
+            text: `يتجدد خلال: ${parts.join(' ')}`,
+            title: `موعد التجدد القادم: ${exactDate}`
+        };
     }
 
     // -------------------------------------------------------------------------
@@ -34487,6 +34606,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
+// --- File: features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -42503,6 +42623,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
 }
 
 // --- File: features/SessionExtractorModule.js ---
+// --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
 SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
@@ -42660,6 +42781,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
 // ==========================================
 // 🧠 Smart Match-3 Auto-Player (Lookahead Heuristic Solver)
@@ -44208,6 +44330,7 @@ if (window.SF && window.SF.modules) {
 })();
 
 // --- File: features/StoreFlipFixModule.js ---
+// --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
 
@@ -44315,6 +44438,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -44518,6 +44642,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: features/UnionMissionUnlockModule.js ---
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -44840,6 +44965,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
 
+// --- File: features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -45274,6 +45400,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
     'use strict';
