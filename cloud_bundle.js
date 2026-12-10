@@ -33171,12 +33171,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-pfilters { display:flex; gap:2px; background:#0f172a; padding:2px; border-radius:7px; border:1px solid #334155; flex-shrink:0; }
             .sf-ps-pfilter { padding:3px 6px; border:none; border-radius:5px; background:transparent; color:#94a3b8; font-size:10.5px; font-weight:700; cursor:pointer; white-space:nowrap; }
             .sf-ps-pfilter.active { background:#2563eb; color:#fff; }
-            .sf-ps-plist { max-height:68px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; margin-bottom:5px; padding:4px; background:#090f1b; border:1px solid #1e293b; border-radius:9px; }
-            .sf-ps-plist.sf-ps-plist-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); align-content:start; gap:4px; padding:4px; max-height:68px; overflow-y:auto; margin-bottom:5px; }
+            .sf-ps-plist { max-height:145px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; margin-bottom:6px; padding:6px; background:#090f1b; border:1px solid #1e293b; border-radius:9px; }
+            .sf-ps-plist.sf-ps-plist-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); align-content:start; gap:6px; padding:6px; max-height:145px; overflow-y:auto; margin-bottom:6px; }
             .sf-ps-plist.sf-ps-plist-grid .sf-ps-pempty { grid-column:1 / -1; }
-            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pitem { display:grid; grid-template-columns:38px minmax(0, 1fr); align-items:center; gap:4px 7px; padding:5px 7px; border-radius:8px; }
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pitem { display:grid; grid-template-columns:38px minmax(0, 1fr); align-items:center; gap:5px 8px; padding:8px 9px; min-height:62px; border-radius:8px; }
             .sf-ps-plist.sf-ps-plist-grid .sf-ps-pimg { width:38px; height:38px; border-radius:7px; padding:2px; box-sizing:border-box; }
-            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pname { font-size:11px; line-height:1.2; }
+            .sf-ps-plist.sf-ps-plist-grid .sf-ps-pname { font-size:12px; line-height:1.25; }
             .sf-ps-plist.sf-ps-plist-grid .sf-ps-pbadges { grid-column:1 / -1; justify-content:flex-start; gap:3px; }
             .sf-ps-plist.sf-ps-plist-grid .sf-ps-pstock,
             .sf-ps-plist.sf-ps-plist-grid .sf-ps-pready { font-size:9.5px; line-height:1.1; padding:1px 5px; border-radius:4px; gap:2px; }
