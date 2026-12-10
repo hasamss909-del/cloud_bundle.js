@@ -11,7 +11,7 @@ _sf_target_win.SF = SF;
 
 
 
-// --- File: core/EventBus.js ---
+
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -170,7 +170,7 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
-// --- File: core/ModuleBase.js ---
+
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -206,7 +206,7 @@ SF.ModuleBase = class ModuleBase {
 
 
 
-// --- File: core/ModuleManager.js ---
+
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
 window.SF = window.SF || {};
@@ -250,7 +250,7 @@ SF.modules = new SF.ModuleManager();
 
 
 
-// --- File: core/StorageManager.js ---
+
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
 window.SF = window.SF || {};
@@ -327,7 +327,7 @@ SF.StorageManager = class StorageManager {
 
 
 
-// --- File: network/NetworkInterceptor.js ---
+
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
 window.SF = window.SF || {};
@@ -652,7 +652,7 @@ SF.netMonitor.install();
 
 
 
-// --- File: network/GameDataExtractor.js ---
+
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -695,7 +695,7 @@ SF.dataExtractor = new SF.GameDataExtractor();
 
 
 
-// --- File: ui/Styles.js ---
+
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
 window.SF = window.SF || {};
@@ -1331,7 +1331,7 @@ SF.Styles = `
 
 
 
-// --- File: ui/SplashScreen.js ---
+
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1526,7 +1526,7 @@ SF.SplashScreen = class SplashScreen {
 
 
 
-// --- File: ui/UIManager.js ---
+
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
 window.SF = window.SF || {};
@@ -2268,7 +2268,7 @@ SF.UIManager = class UIManager {
 
 
 
-// --- File: config/MachineBuilderAccounts.js ---
+
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2315,7 +2315,7 @@ window.MachineBuilderAccounts = `
 
 
 
-// --- File: features/AlbumTrackerModule.js ---
+
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
 
@@ -3615,6 +3615,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4334,7 +4335,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
 
-// --- File: features/AutoFarmModule.js ---
+
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
@@ -5517,7 +5518,7 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
-// --- File: features/AutoMegaHarvestModule.js ---
+
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6201,6 +6202,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
 
 
 
@@ -8664,6 +8666,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -9088,6 +9091,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
+
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -9140,7 +9144,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/CropinatorModule.js ---
+
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -9570,7 +9574,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/CustomBackgroundModule.js ---
+
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -9696,7 +9700,7 @@ new SF.CustomBackgroundModule();
 
 
 
-// --- File: features/DhikrNotificationsModule.js ---
+
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
     'use strict';
@@ -9958,7 +9962,7 @@ new SF.CustomBackgroundModule();
     }
 })();
 
-// --- File: features/EventsListModule.js ---
+
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -11268,6 +11272,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -16240,7 +16245,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
-// --- File: features/GrandSpinAutoModule.js ---
+
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -16631,7 +16636,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
-// --- File: features/GroupedHousesModule.js ---
+
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
 
@@ -18635,6 +18640,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -18806,7 +18812,7 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
-// --- File: features/InactiveNeighborsManagerModule.js ---
+
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -19564,7 +19570,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
-// --- File: features/IslandPointBuyerModule.js ---
+
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -19861,7 +19867,7 @@ SF.modules.register(new SF.IslandPointBuyerModule());
 
 
 
-// --- File: features/LevelUpToolsModule.js ---
+
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -21038,7 +21044,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
-// --- File: features/MachineBuilderModule.js ---
+
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -22040,6 +22046,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -22088,6 +22095,7 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
 
 
 // --- File: features/MarketOrdersTruckModule.js ---
@@ -22790,7 +22798,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: features/MiniSlot2AutoModule.js ---
+
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -23322,6 +23330,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
+
 
 
 
@@ -24849,7 +24858,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-// --- File: features/MonopolySmartHelper.js ---
+
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -25259,7 +25268,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: features/OwnershipAndSourceFinderModule.js ---
+
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
 
@@ -26803,25 +26812,11 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         const getDef = (name) => uw[name] || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(name));
         const self = this;
 
-        // 1. InfoController.prototype + gf.infoController instance + InfoConst messages
+        // 1. Allow-List Copy Hooks: Blue (i) buttons, InfoFromView / onShowFrom (Quest & Order Requests)
         try {
             const ICCls = getDef('InfoController');
             const icProto = ICCls?.prototype;
             const ic = gf?.infoController;
-            const allCopyMethods = [
-                ['onShowFrom', uw.InfoConst?.SHOW_FROM],
-                ['onShowInfo', uw.InfoConst?.SHOW_INFO],
-                ['onShowFromBest', uw.InfoConst?.SHOW_FROM_BEST],
-                ['onShowIntro', uw.InfoConst?.SHOW_INTRO],
-                ['onShowIntroTree', uw.InfoConst?.SHOW_INTRO_TREE],
-                ['onShowIntroMaterials', uw.InfoConst?.SHOW_INTRO_MATERIALS],
-                ['onShowIntroDecroations', uw.InfoConst?.SHOW_INTRO_DECROATIONS],
-                ['onOpen', uw.InfoConst?.OPEN],
-                ['onOpenGear', uw.InfoConst?.OPEN_GEAR],
-                ['onShowDigMine', uw.InfoConst?.SHOW_DIG_MINE],
-                ['onShowGiftbox', uw.InfoConst?.SHOW_GIFTBOX],
-                ['onShowAnimalSkin', uw.InfoConst?.SHOW_ANIMAL_SKIN]
-            ];
             for (const infoClsName of ['BtnInfo', 'BtnInfoProxy']) {
                 const InfoBtnCls = getDef(infoClsName);
                 if (InfoBtnCls?.prototype && typeof InfoBtnCls.prototype.onTap === 'function' && !InfoBtnCls.prototype.__sfInfoCopyHooked) {
@@ -26835,19 +26830,35 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     };
                 }
             }
-            if (icProto && !icProto.__sfUniversalCopyProtoHooked) {
-                icProto.__sfUniversalCopyProtoHooked = true;
-                for (const [methodName] of allCopyMethods) {
-                    if (typeof icProto[methodName] === 'function') {
-                        const origProtoFn = icProto[methodName];
-                        icProto[methodName] = function(param) {
-                            if (self._isAutoCopyProductInfoOn() && !self._suppressNextInfoCopy) {
-                                self._copyAndShowProductSourceInfo(param);
-                            }
-                            return origProtoFn.apply(this, arguments);
-                        };
-                    }
+            const nativeInfoBtnHandlers = [
+                ['ShopItem', 'onInfo', (inst) => inst?.itemData?.id],
+                ['StoreHouseItem', 'onInfo', (inst) => inst?.itemId || inst?.itemConfig?.id],
+                ['ShipOrderTipsItem', 'onInfoTap', (inst) => inst?.data?.id],
+                ['ThemeParkReward', 'onShowInfo', (inst) => inst?._id]
+            ];
+            for (const [clsName, methodName, getIdFn] of nativeInfoBtnHandlers) {
+                const Cls = getDef(clsName);
+                if (Cls?.prototype && typeof Cls.prototype[methodName] === 'function' && !Cls.prototype.__sfInfoCopyHooked) {
+                    Cls.prototype.__sfInfoCopyHooked = true;
+                    const origFn = Cls.prototype[methodName];
+                    Cls.prototype[methodName] = function() {
+                        const id = getIdFn(this);
+                        if (self._isAutoCopyProductInfoOn() && id) {
+                            self._copyAndShowProductSourceInfo(id);
+                        }
+                        return origFn.apply(this, arguments);
+                    };
                 }
+            }
+            if (icProto && typeof icProto.onShowFrom === 'function' && !icProto.__sfShowFromCopyProtoHooked) {
+                icProto.__sfShowFromCopyProtoHooked = true;
+                const origProtoShowFrom = icProto.onShowFrom;
+                icProto.onShowFrom = function(param) {
+                    if (self._isAutoCopyProductInfoOn() && !self._suppressNextInfoCopy) {
+                        self._copyAndShowProductSourceInfo(param);
+                    }
+                    return origProtoShowFrom.apply(this, arguments);
+                };
             }
             if (ic && typeof ic.onShowFrom === 'function' && !ic.__sfProT37ShowFromHooked) {
                 ic.__sfProT37ShowFromHooked = true;
@@ -26879,35 +26890,16 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     ic._messages[uw.InfoConst.SHOW_FROM][0] = wrappedShowFrom;
                 }
             }
-            const universalCopyHooks = allCopyMethods.slice(1);
-            for (const [methodName, msgConst] of universalCopyHooks) {
-                if (ic && typeof ic[methodName] === 'function' && !ic[`__sfUniversalCopy_${methodName}`]) {
-                    ic[`__sfUniversalCopy_${methodName}`] = true;
-                    const origFn = ic[methodName];
-                    const wrappedFn = function(param) {
-                        if (self._isAutoCopyProductInfoOn() && !self._suppressNextInfoCopy) {
-                            self._copyAndShowProductSourceInfo(param);
-                        }
-                        return origFn.apply(this, arguments);
-                    };
-                    ic[methodName] = wrappedFn;
-                    if (ic._messages && msgConst !== undefined && ic._messages[msgConst]) {
-                        ic._messages[msgConst][0] = wrappedFn;
+            const IFV = getDef('InfoFromView');
+            if (IFV?.prototype && typeof IFV.prototype.open === 'function' && !IFV.prototype.__sfUniversalCopyViewHooked) {
+                IFV.prototype.__sfUniversalCopyViewHooked = true;
+                const origOpenV = IFV.prototype.open;
+                IFV.prototype.open = function(param) {
+                    if (self._isAutoCopyProductInfoOn() && !self._suppressNextInfoCopy) {
+                        self._copyAndShowProductSourceInfo(param);
                     }
-                }
-            }
-            for (const vName of ['InfoFromView', 'InfoView', 'InfoGearView', 'InfoIntroView']) {
-                const VCls = getDef(vName);
-                if (VCls?.prototype && typeof VCls.prototype.open === 'function' && !VCls.prototype.__sfUniversalCopyViewHooked) {
-                    VCls.prototype.__sfUniversalCopyViewHooked = true;
-                    const origOpenV = VCls.prototype.open;
-                    VCls.prototype.open = function(param) {
-                        if (self._isAutoCopyProductInfoOn() && !self._suppressNextInfoCopy) {
-                            self._copyAndShowProductSourceInfo(param);
-                        }
-                        return origOpenV.apply(this, arguments);
-                    };
-                }
+                    return origOpenV.apply(this, arguments);
+                };
             }
         } catch (e) {}
 
@@ -31481,7 +31473,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-// --- File: features/ProExtraToolsModule.js ---
+
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -34671,7 +34663,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
-// --- File: features/ProductionSchedulerModule.js ---
+
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -42739,7 +42731,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
-// --- File: features/SessionExtractorModule.js ---
+
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -42895,6 +42887,7 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
 
 
 
@@ -44446,7 +44439,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
-// --- File: features/StoreFlipFixModule.js ---
+
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -44555,7 +44548,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/StoreRevealModule.js ---
+
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -44759,7 +44752,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/UnionMissionUnlockModule.js ---
+
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -45082,7 +45075,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
 
-// --- File: features/ZeroGasModule.js ---
+
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -45514,6 +45507,7 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
+
 
 
 
