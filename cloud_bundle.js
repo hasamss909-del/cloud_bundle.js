@@ -10,6 +10,7 @@ _sf_target_win.SF = SF;
 
 
 
+
 // --- File: core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -169,6 +170,7 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
+
 // --- File: core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -200,6 +202,7 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
 
 
 
@@ -244,6 +247,7 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
 
 
 
@@ -321,6 +325,7 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
 
 
 
@@ -651,6 +656,7 @@ SF.netMonitor.install();
 
 
 
+
 // --- File: network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -689,6 +695,7 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
 
 
 
@@ -1330,6 +1337,7 @@ SF.Styles = `
 
 
 
+
 // --- File: ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
@@ -1522,6 +1530,7 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
 
 
 
@@ -2267,6 +2276,7 @@ SF.UIManager = class UIManager {
 
 
 
+
 // --- File: config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2311,6 +2321,7 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
 
 
 
@@ -3614,6 +3625,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -3626,7 +3638,10 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
     constructor() {
         super('autocdkey', 'استلام هدايا الأكواد التلقائي', '🎁');
 
-        this.API_URL = 'https://raw.githubusercontent.com/hasamss909-del/cloud_bundle.js/main/cdkeys.json';
+        this.SUPABASE_URL = 'https://gpoctnuyzlpjnubeduex.supabase.co';
+        this.SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdwb2N0bnV5emxwam51YmVkdWV4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3MDE4MTAxNjYsImV4cCI6MjAxNzM4NjE2Nn0.S0JNT-6q_HLgP2q6L1N-zGKb1GXPvu41idpDhZloYbU';
+        this.CFG_CID = 5;
+        this.API_URL = `${this.SUPABASE_URL}/rest/v1/cfg`;
         this.SETTINGS_KEY = 'sf_autocdkey_settings_v1';
         this.HISTORY_KEY = 'sf_autocdkey_history_v1';
 
@@ -3643,6 +3658,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
         this.isBusy = false;
         this.hookInstalled = false;
         this._internalRedeeming = new Set();
+        this._latestRemoteCode = null;
 
         this._initStorage();
     }
@@ -3782,6 +3798,8 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
     _headers(extra = {}) {
         return Object.assign({
+            'apikey': this.SUPABASE_KEY,
+            'Authorization': `Bearer ${this.SUPABASE_KEY}`,
             'Content-Type': 'application/json'
         }, extra);
     }
@@ -3809,11 +3827,8 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                             const uid = this._getUid();
                             this._markLocalRedeemed(uid, cleanCode);
                             this._recordHistory(cleanCode, res.data.reward, 'يدوي/مُلتقط');
-                            if (this.settings.autoShare) {
-                                this._shareCodeToRemote(cleanCode, res.data.reward)
-                                    .then(() => this._markRemoteRedeemed(cleanCode, uid));
-                            } else {
-                                this._markRemoteRedeemed(cleanCode, uid);
+                            if (this.settings.autoShare && cleanCode !== this._latestRemoteCode) {
+                                this._shareCodeToRemote(cleanCode, res.data.reward);
                             }
                         }
                     }
@@ -3824,90 +3839,113 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
     }
 
     /**
-     * حفظ أو تحديث الكود في قاعدة الأكواد (PHP API).
+     * حفظ أو تحديث الكود في قاعدة الأكواد السحابية الخاصة بـ Pro (Supabase cfg cid=5).
      */
     async _shareCodeToRemote(code, rewards) {
-        if (!this.API_URL || this.API_URL.endsWith('.json')) return false;
+        if (!code || !rewards) return false;
         try {
+            const uw = this._getUw();
             const cleanCode = this._normalizeCode(code);
-            const uid = this._getUid() || 'unknown';
-            const res = await fetch(`${this.API_URL}?action=share`, {
-                method: 'POST',
-                headers: this._headers(),
-                body: JSON.stringify({
-                    code: cleanCode,
-                    uid,
-                    rewards: rewards || null
-                })
+            if (cleanCode === this._latestRemoteCode) return true;
+
+            const uid = this._getUid();
+            const list = (Array.isArray(rewards) ? rewards : []).map((item) => {
+                const id = Array.isArray(item) ? item[0] : (item && item.id);
+                const qty = Array.isArray(item) ? item[1] : (item && item.qty);
+                let name = '';
+                try {
+                    const cfg = uw.Config && typeof uw.Config.Store_GetItemData === 'function'
+                        ? uw.Config.Store_GetItemData(id)
+                        : null;
+                    if (cfg && cfg.name) name = cfg.name;
+                } catch (e) {}
+                return { id, name, qty };
+            });
+
+            const userName = uw.GF?.loginModel?.AppData?.name
+                || uw.GF?.friendsModel?.nickname
+                || uw.flashVars?.name
+                || 'Admin';
+            const inviteToken = uw.GF?.friendsModel?.inviteToken || '';
+            const serverVer = uw.flashVars?.server || uw.flashVars?.gv || '';
+
+            const payload = {
+                code: cleanCode,
+                list,
+                user: userName,
+                userid: uid || null,
+                token: inviteToken,
+                ver: serverVer,
+                dead_line: Math.floor(Date.now() / 1000) + 7 * 86400
+            };
+
+            const res = await fetch(`${this.API_URL}?cid=eq.${this.CFG_CID}`, {
+                method: 'PATCH',
+                headers: this._headers({ 'Prefer': 'return=representation' }),
+                body: JSON.stringify({ data: payload })
             });
             if (!res.ok) {
-                this._log(`⚠️ فشل رفع الكود لقاعدة البيانات (HTTP ${res.status})`);
+                this._log(`⚠️ فشل رفع الكود لقاعدة Pro السحابية (HTTP ${res.status})`);
                 return false;
             }
-            const data = await res.json().catch(() => ({}));
-            if (!data || !data.ok) {
-                this._log(`⚠️ تعذر حفظ الكود في قاعدة البيانات: ${data?.error || 'خطأ غير معروف'}`);
-                return false;
-            }
-            this._log(`📤 تمت إضافة الكود ${cleanCode} إلى قاعدة الأكواد بنجاح.`);
+            this._latestRemoteCode = cleanCode;
+            this._log(`📤 تمت مشاركة الكود ${cleanCode} على سيرفر Pro بنجاح.`);
             return true;
         } catch (e) {
-            this._log(`⚠️ خطأ اتصال أثناء حفظ الكود: ${e.message}`);
+            this._log(`⚠️ خطأ اتصال أثناء مشاركة الكود: ${e.message}`);
             return false;
         }
     }
 
-    async _markRemoteRedeemed(code, uid) {
-        if (!uid || !this.API_URL || this.API_URL.endsWith('.json')) return;
-        try {
-            const cleanCode = this._normalizeCode(code);
-            await fetch(`${this.API_URL}?action=redeem`, {
-                method: 'POST',
-                headers: this._headers(),
-                body: JSON.stringify({
-                    code: cleanCode,
-                    uid: String(uid)
-                })
-            });
-        } catch (e) {}
+    async _markRemoteRedeemed() {
+        // تتبع الاستلام يتم محلياً في المتصفح (مطابق لآلية Auto Pro)
     }
 
     async _fetchAvailableCodes(uid) {
-        const res = await fetch(this.API_URL, { cache: 'no-store' });
+        const res = await fetch(`${this.API_URL}?cid=eq.${this.CFG_CID}&select=*`, {
+            method: 'GET',
+            headers: this._headers(),
+            cache: 'no-store'
+        });
         if (!res.ok) {
             if (res.status === 402) {
                 throw new Error('خدمة قاعدة بيانات الأكواد متوقفة مؤقتاً (تجاوزت الحد المجاني - HTTP 402). يمكنك الاستمرار في الاستلام اليدوي.');
             }
             throw new Error(`HTTP ${res.status}`);
         }
-        const payload = await res.json();
-        const rows = Array.isArray(payload) ? payload : (Array.isArray(payload?.codes) ? payload.codes : []);
-        if (!rows.length) return [];
 
-        const localRedeemed = this._getRedeemedSet(uid);
-        const seen = new Set();
-        const pending = [];
+        const rows = await res.json();
+        const row = Array.isArray(rows)
+            ? (rows.find(r => Number(r && r.cid) === this.CFG_CID) || rows[0])
+            : null;
+        const data = row && row.data ? row.data : null;
 
-        for (const row of rows) {
-            const cleanCode = this._normalizeCode(row.code);
-            if (!this._isValidCodeFormat(cleanCode) || seen.has(cleanCode)) continue;
-            seen.add(cleanCode);
-
-            const remoteRedeemed = Array.isArray(row.redeemed_by)
-                ? row.redeemed_by.map(String)
-                : (row.redeemed_by ? [String(row.redeemed_by)] : []);
-
-            const alreadyClaimed = localRedeemed.has(cleanCode) || (uid && remoteRedeemed.includes(uid));
-            pending.push({
-                id: row.id,
-                code: cleanCode,
-                rawCode: row.code,
-                rewards: row.rewards,
-                sharedBy: row.shared_by ? String(row.shared_by) : '',
-                createdAt: row.created_at,
-                alreadyClaimed
-            });
+        if (!data || !data.code) {
+            this.availableCodes = [];
+            return [];
         }
+
+        const cleanCode = this._normalizeCode(data.code);
+        if (!this._isValidCodeFormat(cleanCode)) {
+            this.availableCodes = [];
+            return [];
+        }
+
+        this._latestRemoteCode = cleanCode;
+        const localRedeemed = this._getRedeemedSet(uid);
+        const alreadyClaimed = localRedeemed.has(cleanCode);
+
+        const pending = [{
+            id: this.CFG_CID,
+            code: cleanCode,
+            rawCode: data.code,
+            rewards: Array.isArray(data.list) ? data.list : [],
+            sharedBy: data.userid ? String(data.userid) : '',
+            sharedByName: data.user ? String(data.user) : '',
+            deadLine: data.dead_line || null,
+            ver: data.ver || '',
+            alreadyClaimed
+        }];
 
         this.availableCodes = pending;
         return pending;
@@ -4024,11 +4062,11 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
         try {
             const allCodes = await this._fetchAvailableCodes(uid);
-            const cutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
+            const nowSec = Math.floor(Date.now() / 1000);
             const pending = allCodes.filter(c => {
-                if (c.alreadyClaimed || c.sharedBy === uid) return false;
-                const ts = c.createdAt ? Date.parse(c.createdAt) : NaN;
-                return Number.isNaN(ts) || ts >= cutoffMs;
+                if (c.alreadyClaimed || (c.sharedBy && c.sharedBy === uid)) return false;
+                if (c.deadLine && nowSec > Number(c.deadLine)) return false;
+                return true;
             });
 
             if (!pending.length) {
@@ -4332,6 +4370,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
+
 
 // --- File: features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
@@ -5516,6 +5555,7 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
+
 // --- File: features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6200,6 +6240,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
 
 
 
@@ -8663,6 +8704,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -9087,6 +9129,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
+
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -9134,6 +9177,7 @@ if (window.SF && window.SF.modules) {
         }
     } catch (e) {}
 })();
+
 
 
 
@@ -9569,6 +9613,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -9690,6 +9735,7 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
 
 
 
@@ -9956,6 +10002,7 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
 
 // --- File: features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
@@ -11267,6 +11314,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -16239,6 +16287,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
 // --- File: features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
@@ -16629,6 +16678,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
 
 // --- File: features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
@@ -18634,6 +18684,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -18803,6 +18854,7 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
     console.log('%c[SupremeFarm] 🏝️ تم دمج بوت الدمج الآلي لخريطة أيسلندا (Travel Island Merge Bot) من سكريبت ميجا بنجاح!', 'color:#0284c7;font-weight:bold;font-size:13px;');
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
+
 
 
 // --- File: features/InactiveNeighborsManagerModule.js ---
@@ -19563,6 +19615,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
 // --- File: features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
@@ -19857,6 +19910,7 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
 
 
 
@@ -21037,6 +21091,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
+
 // --- File: features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
@@ -22039,6 +22094,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -22087,6 +22143,7 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
 
 
 // --- File: features/MarketOrdersTruckModule.js ---
@@ -22789,6 +22846,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
 // --- File: features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
@@ -23321,6 +23379,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
+
 
 
 
@@ -24848,6 +24907,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+
 // --- File: features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -25255,6 +25315,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
 
 
 
@@ -31490,6 +31551,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
+
 // --- File: features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
@@ -34679,6 +34741,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
+
 
 // --- File: features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
@@ -42767,6 +42830,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
+
 // --- File: features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
@@ -42923,6 +42987,7 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
 
 
 
@@ -44474,6 +44539,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
 // --- File: features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
@@ -44580,6 +44646,7 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
+
 
 
 
@@ -44784,6 +44851,7 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
 
 
 
@@ -45109,6 +45177,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
+
 
 // --- File: features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
@@ -45542,6 +45611,7 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
+
 
 
 
