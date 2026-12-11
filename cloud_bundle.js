@@ -3658,7 +3658,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
         this.isBusy = false;
         this.hookInstalled = false;
         this._internalRedeeming = new Set();
-        this._latestRemoteCode = null;
+        this._remoteCodes = new Set();
 
         this._initStorage();
     }
@@ -3826,8 +3826,8 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                         if (res && Boolean(res.status) && Array.isArray(res.data?.reward) && res.data.reward.length > 0) {
                             const uid = this._getUid();
                             this._markLocalRedeemed(uid, cleanCode);
-                            this._recordHistory(cleanCode, res.data.reward, 'يدوي/مُلتقط');
-                            if (this.settings.autoShare && cleanCode !== this._latestRemoteCode) {
+                            this._recordHistory(cleanCode, res.data.reward, 'يدوي/مُلتقط', uid);
+                            if (this.settings.autoShare && !this._remoteCodes.has(cleanCode)) {
                                 this._shareCodeToRemote(cleanCode, res.data.reward);
                             }
                         }
@@ -3838,15 +3838,90 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
         return true;
     }
 
+    _extractRemoteEntries(data) {
+        if (!data) return [];
+        const rawList = [];
+        if (Array.isArray(data)) {
+            rawList.push(...data);
+        } else if (typeof data === 'object') {
+            if (Array.isArray(data.codes)) rawList.push(...data.codes);
+            if (data.code) rawList.push(data);
+        }
+
+        const byCode = new Map();
+        for (const item of rawList) {
+            if (!item || !item.code) continue;
+            const code = this._normalizeCode(item.code);
+            if (!this._isValidCodeFormat(code)) continue;
+            const rewards = Array.isArray(item.list)
+                ? item.list
+                : (Array.isArray(item.rewards) ? item.rewards : []);
+            const deadLine = item.dead_line != null ? Number(item.dead_line) : (item.deadLine != null ? Number(item.deadLine) : null);
+            const createdAt = item.created_at != null
+                ? Number(item.created_at)
+                : (item.createdAt != null ? Number(item.createdAt) : (deadLine ? deadLine - 7 * 86400 : 0));
+
+            const prev = byCode.get(code);
+            if (!prev) {
+                byCode.set(code, {
+                    code,
+                    list: rewards,
+                    user: item.user ? String(item.user) : (item.sharedByName ? String(item.sharedByName) : ''),
+                    userid: item.userid != null ? String(item.userid) : (item.sharedBy ? String(item.sharedBy) : null),
+                    token: item.token || '',
+                    ver: item.ver || '',
+                    created_at: createdAt,
+                    dead_line: deadLine
+                });
+            } else {
+                if ((!prev.list || !prev.list.length) && rewards.length) prev.list = rewards;
+                if (!prev.created_at && createdAt) prev.created_at = createdAt;
+                if (deadLine && (!prev.dead_line || deadLine > prev.dead_line)) prev.dead_line = deadLine;
+            }
+        }
+
+        return Array.from(byCode.values()).sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0));
+    }
+
+    _mergeRemoteEntries(existingEntries, newEntry) {
+        const byCode = new Map();
+        for (const entry of existingEntries) {
+            if (!entry || !entry.code) continue;
+            const code = this._normalizeCode(entry.code);
+            if (!this._isValidCodeFormat(code)) continue;
+            byCode.set(code, Object.assign({}, entry, { code }));
+        }
+
+        const newCode = this._normalizeCode(newEntry.code);
+        const existing = byCode.get(newCode);
+        if (existing) {
+            byCode.set(newCode, Object.assign({}, existing, {
+                code: newCode,
+                list: (Array.isArray(newEntry.list) && newEntry.list.length) ? newEntry.list : (existing.list || []),
+                user: existing.user || newEntry.user || '',
+                userid: existing.userid || newEntry.userid || null,
+                created_at: existing.created_at || newEntry.created_at,
+                dead_line: Math.max(Number(existing.dead_line) || 0, Number(newEntry.dead_line) || 0) || newEntry.dead_line
+            }));
+        } else {
+            byCode.set(newCode, Object.assign({}, newEntry, { code: newCode }));
+        }
+
+        return Array.from(byCode.values())
+            .sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0))
+            .slice(0, 200);
+    }
+
     /**
-     * حفظ أو تحديث الكود في قاعدة الأكواد السحابية الخاصة بـ Pro (Supabase cfg cid=5).
+     * حفظ أو تحديث الكود في قاعدة الأكواد السحابية الخاصة بـ Pro (Supabase cfg cid=5)
+     * مع جلب القائمة الحالية ودمجها ومعالجة التحديث المتزامن (Optimistic Concurrency).
      */
     async _shareCodeToRemote(code, rewards) {
         if (!code || !rewards) return false;
         try {
             const uw = this._getUw();
             const cleanCode = this._normalizeCode(code);
-            if (cleanCode === this._latestRemoteCode) return true;
+            if (!this._isValidCodeFormat(cleanCode)) return false;
 
             const uid = this._getUid();
             const list = (Array.isArray(rewards) ? rewards : []).map((item) => {
@@ -3868,29 +3943,91 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                 || 'Admin';
             const inviteToken = uw.GF?.friendsModel?.inviteToken || '';
             const serverVer = uw.flashVars?.server || uw.flashVars?.gv || '';
+            const nowSec = Math.floor(Date.now() / 1000);
 
-            const payload = {
+            const newEntry = {
                 code: cleanCode,
                 list,
                 user: userName,
                 userid: uid || null,
                 token: inviteToken,
                 ver: serverVer,
-                dead_line: Math.floor(Date.now() / 1000) + 7 * 86400
+                created_at: nowSec,
+                dead_line: nowSec + 7 * 86400
             };
 
-            const res = await fetch(`${this.API_URL}?cid=eq.${this.CFG_CID}`, {
-                method: 'PATCH',
-                headers: this._headers({ 'Prefer': 'return=representation' }),
-                body: JSON.stringify({ data: payload })
-            });
-            if (!res.ok) {
-                this._log(`⚠️ فشل رفع الكود لقاعدة Pro السحابية (HTTP ${res.status})`);
-                return false;
+            const maxAttempts = 3;
+            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+                const getRes = await fetch(`${this.API_URL}?cid=eq.${this.CFG_CID}&select=*`, {
+                    method: 'GET',
+                    headers: this._headers(),
+                    cache: 'no-store'
+                });
+                if (!getRes.ok) {
+                    this._log(`⚠️ فشل جلب القائمة الحالية قبل المشاركة (HTTP ${getRes.status})`);
+                    return false;
+                }
+
+                const rows = await getRes.json();
+                const row = Array.isArray(rows)
+                    ? (rows.find(r => Number(r && r.cid) === this.CFG_CID) || rows[0])
+                    : null;
+                const currentData = row && row.data ? row.data : null;
+                const existingEntries = this._extractRemoteEntries(currentData);
+
+                const alreadyExists = existingEntries.find(e => e.code === cleanCode);
+                if (alreadyExists && Array.isArray(alreadyExists.list) && alreadyExists.list.length > 0) {
+                    this._remoteCodes = new Set(existingEntries.map(e => e.code));
+                    return true;
+                }
+
+                const merged = this._mergeRemoteEntries(existingEntries, newEntry);
+                const prevRev = currentData && currentData.rev != null ? currentData.rev : null;
+                const nextRev = (Number(prevRev) || 0) + 1;
+                const latest = merged[0] || newEntry;
+
+                const payload = Object.assign({}, latest, {
+                    codes: merged,
+                    rev: nextRev,
+                    updated_at: nowSec
+                });
+
+                let patchUrl = `${this.API_URL}?cid=eq.${this.CFG_CID}`;
+                if (prevRev != null) {
+                    patchUrl += `&data->>rev=eq.${encodeURIComponent(String(prevRev))}`;
+                }
+
+                let patchRes = await fetch(patchUrl, {
+                    method: 'PATCH',
+                    headers: this._headers({ 'Prefer': 'return=representation' }),
+                    body: JSON.stringify({ data: payload })
+                });
+
+                if (patchRes.status === 400 && prevRev != null) {
+                    patchRes = await fetch(`${this.API_URL}?cid=eq.${this.CFG_CID}`, {
+                        method: 'PATCH',
+                        headers: this._headers({ 'Prefer': 'return=representation' }),
+                        body: JSON.stringify({ data: payload })
+                    });
+                }
+
+                if (!patchRes.ok) {
+                    this._log(`⚠️ فشل رفع الكود لقاعدة Pro السحابية (HTTP ${patchRes.status})`);
+                    return false;
+                }
+
+                const updatedRows = await patchRes.json().catch(() => []);
+                if (Array.isArray(updatedRows) && updatedRows.length === 0 && attempt < maxAttempts) {
+                    continue;
+                }
+
+                this._remoteCodes = new Set(merged.map(e => e.code));
+                this._log(`📤 تمت مشاركة الكود ${cleanCode} على سيرفر Pro بنجاح (الإجمالي: ${merged.length}).`);
+                return true;
             }
-            this._latestRemoteCode = cleanCode;
-            this._log(`📤 تمت مشاركة الكود ${cleanCode} على سيرفر Pro بنجاح.`);
-            return true;
+
+            this._log(`⚠️ تعذر حفظ الكود ${cleanCode} بسبب تضارب التحديث المتزامن.`);
+            return false;
         } catch (e) {
             this._log(`⚠️ خطأ اتصال أثناء مشاركة الكود: ${e.message}`);
             return false;
@@ -3920,32 +4057,28 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
             : null;
         const data = row && row.data ? row.data : null;
 
-        if (!data || !data.code) {
+        const entries = this._extractRemoteEntries(data);
+        if (!entries.length) {
             this.availableCodes = [];
+            this._remoteCodes = new Set();
             return [];
         }
 
-        const cleanCode = this._normalizeCode(data.code);
-        if (!this._isValidCodeFormat(cleanCode)) {
-            this.availableCodes = [];
-            return [];
-        }
-
-        this._latestRemoteCode = cleanCode;
+        this._remoteCodes = new Set(entries.map(e => e.code));
         const localRedeemed = this._getRedeemedSet(uid);
-        const alreadyClaimed = localRedeemed.has(cleanCode);
 
-        const pending = [{
+        const pending = entries.map((entry) => ({
             id: this.CFG_CID,
-            code: cleanCode,
-            rawCode: data.code,
-            rewards: Array.isArray(data.list) ? data.list : [],
-            sharedBy: data.userid ? String(data.userid) : '',
-            sharedByName: data.user ? String(data.user) : '',
-            deadLine: data.dead_line || null,
-            ver: data.ver || '',
-            alreadyClaimed
-        }];
+            code: entry.code,
+            rawCode: entry.code,
+            rewards: Array.isArray(entry.list) ? entry.list : [],
+            sharedBy: entry.userid ? String(entry.userid) : '',
+            sharedByName: entry.user ? String(entry.user) : '',
+            createdAt: entry.created_at || null,
+            deadLine: entry.dead_line || null,
+            ver: entry.ver || '',
+            alreadyClaimed: localRedeemed.has(entry.code)
+        }));
 
         this.availableCodes = pending;
         return pending;
@@ -3986,7 +4119,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                 const rewards = res.data.reward;
                 const summary = this._resolveRewardSummary(rewards);
                 this._markLocalRedeemed(uid, code);
-                this._recordHistory(code, rewards, isManual ? 'يدوي' : 'تلقائي');
+                this._recordHistory(code, rewards, isManual ? 'يدوي' : 'تلقائي', uid);
                 if (this.settings.autoShare) {
                     await this._shareCodeToRemote(code, rewards);
                 }
@@ -4074,8 +4207,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                 return;
             }
 
-            const batchLimit = manualTrigger ? 8 : 3;
-            const batch = pending.slice(0, batchLimit);
+            const batch = pending;
             this._log(`🎁 تم العثور على ${pending.length} كود جديد — جاري استلام ${batch.length}...`);
             let claimedCount = 0;
 
@@ -4104,15 +4236,31 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
         }
     }
 
-    _recordHistory(code, rewards, source) {
+    _getHistoryKey(uid) {
+        return uid ? `${this.HISTORY_KEY}_${uid}` : this.HISTORY_KEY;
+    }
+
+    _getHistory(uid) {
+        if (!SF.StorageManager) return this.history;
+        const targetUid = uid || this._getUid();
+        const arr = SF.StorageManager.get(this._getHistoryKey(targetUid), []);
+        return Array.isArray(arr) ? arr : [];
+    }
+
+    _recordHistory(code, rewards, source, uid = null) {
+        const targetUid = uid || this._getUid();
+        const current = this._getHistory(targetUid);
         const entry = {
             code,
             summary: this._resolveRewardSummary(rewards),
             source,
             at: new Date().toLocaleTimeString('ar-EG')
         };
-        this.history = [entry, ...this.history.filter(h => h.code !== code)].slice(0, 30);
-        SF.StorageManager.set(this.HISTORY_KEY, this.history);
+        const updated = [entry, ...current.filter(h => h.code !== code)].slice(0, 50);
+        if (SF.StorageManager) {
+            SF.StorageManager.set(this._getHistoryKey(targetUid), updated);
+        }
+        this.history = updated;
     }
 
     _showToast(msg) {
@@ -4313,8 +4461,9 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
         const logEl = this.container.querySelector('#sf-cdk-log-box');
 
         const uid = this._getUid();
+        const hist = this._getHistory(uid);
         if (uidEl) uidEl.textContent = uid || 'بانتظار اللعبة';
-        if (countEl) countEl.textContent = String(this.history.length);
+        if (countEl) countEl.textContent = String(hist.length);
         if (scanBtn) {
             scanBtn.disabled = this.isBusy;
             scanBtn.textContent = this.isBusy ? '⏳ جاري الفحص والاستلام...' : '⚡ فحص واستلام الهدايا الآن';
@@ -4322,7 +4471,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
         if (codesEl) {
             const frag = document.createDocumentFragment();
-            if (!this.availableCodes.length && !this.history.length) {
+            if (!this.availableCodes.length && !hist.length) {
                 const empty = document.createElement('div');
                 empty.style.color = '#95a5a6';
                 empty.textContent = 'اضغط "فحص واستلام الهدايا الآن" لجلب أحدث الأكواد.';
@@ -4333,7 +4482,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                 empty.textContent = 'لا توجد أكواد مسحوبة حالياً.';
                 frag.appendChild(empty);
             } else {
-                for (const c of this.availableCodes.slice(0, 10)) {
+                for (const c of this.availableCodes.slice(0, 20)) {
                     const row = document.createElement('div');
                     row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,0.06);';
                     const left = document.createElement('span');
