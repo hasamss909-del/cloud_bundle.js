@@ -8,6 +8,9 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
+
+
+// --- File: core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -162,6 +165,11 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
+
+
+
+
+// --- File: core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -193,6 +201,11 @@ SF.ModuleBase = class ModuleBase {
     update() {}
 };
 
+
+
+
+
+// --- File: core/ModuleManager.js ---
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
 window.SF = window.SF || {};
@@ -232,6 +245,11 @@ SF.ModuleManager = class ModuleManager {
 // Global instance
 SF.modules = new SF.ModuleManager();
 
+
+
+
+
+// --- File: core/StorageManager.js ---
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
 window.SF = window.SF || {};
@@ -304,6 +322,11 @@ SF.StorageManager = class StorageManager {
     }
 };
 
+
+
+
+
+// --- File: network/NetworkInterceptor.js ---
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
 window.SF = window.SF || {};
@@ -624,6 +647,11 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
+
+
+
+
+// --- File: network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -662,6 +690,11 @@ SF.GameDataExtractor = class GameDataExtractor {
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
 
+
+
+
+
+// --- File: ui/Styles.js ---
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
 window.SF = window.SF || {};
@@ -1293,6 +1326,11 @@ SF.Styles = `
     }
 `;
 
+
+
+
+
+// --- File: ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1485,6 +1523,9 @@ SF.SplashScreen = class SplashScreen {
     }
 };
 
+
+
+// --- File: ui/UIManager.js ---
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
 window.SF = window.SF || {};
@@ -2221,6 +2262,12 @@ SF.UIManager = class UIManager {
     }
 };
 
+
+
+
+
+
+// --- File: config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2265,6 +2312,9 @@ window.MachineBuilderAccounts = `
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
 
+
+
+// --- File: features/AlbumTrackerModule.js ---
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
 
@@ -4284,6 +4334,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 SF.modules.register(new SF.AutoCDKeyModule());
 
 // --- File: features/AutoFarmModule.js ---
+// --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
 
@@ -5460,6 +5511,12 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
+
+
+
+
+
+// --- File: features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6143,6 +6200,8 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
+
 
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -8601,6 +8660,9 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
+
+
+
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -9073,6 +9135,11 @@ if (window.SF && window.SF.modules) {
     } catch (e) {}
 })();
 
+
+
+
+
+// --- File: features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -9500,6 +9567,9 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
+
+
+// --- File: features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -9621,6 +9691,11 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 
 new SF.CustomBackgroundModule();
 
+
+
+
+
+// --- File: features/DhikrNotificationsModule.js ---
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
     'use strict';
@@ -9882,6 +9957,7 @@ new SF.CustomBackgroundModule();
     }
 })();
 
+// --- File: features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -16164,6 +16240,7 @@ SF.modules.register(new SF.EventsListModule());
 // === END FRIEND TRUCK HELPER MODULE ===
 
 // --- File: features/GrandSpinAutoModule.js ---
+// --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
 SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
@@ -16553,6 +16630,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
+// --- File: features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
 
@@ -18726,6 +18804,8 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
+
+// --- File: features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -19484,6 +19564,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
 // --- File: features/IslandPointBuyerModule.js ---
+// --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
 SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
@@ -19777,6 +19858,9 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.IslandPointBuyerModule());
 
+
+
+// --- File: features/LevelUpToolsModule.js ---
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -20954,6 +21038,7 @@ SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
 // --- File: features/MachineBuilderModule.js ---
+// --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
 
@@ -21952,6 +22037,8 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
+
+
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -22000,6 +22087,7 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
 
 // --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -22697,6 +22785,11 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
+
+
+
+
+// --- File: features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -23228,6 +23321,8 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
+
+
 
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -24754,6 +24849,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 // --- File: features/MonopolySmartHelper.js ---
+// --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
 // يظهر فقط كشريط علوي داخل الفعالية، قراءة دقيقة وتبديل دقيق
@@ -25160,6 +25256,9 @@ SF.modules.register(new SF.MachineBuilderModule());
     setupInterceptor();
 })();
 
+
+
+// --- File: features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
 
@@ -26357,6 +26456,37 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         } catch (e) {}
 
         try {
+            const RscCls = getDef('RefreshmentShopController');
+            if (RscCls?.prototype?.openUpgrade && !RscCls.prototype.__sfGuardOpenUpgrade) {
+                RscCls.prototype.__sfGuardOpenUpgrade = true;
+                const origOpenUpgrade = RscCls.prototype.openUpgrade;
+                RscCls.prototype.openUpgrade = function(t) {
+                    if (!t) return;
+                    return origOpenUpgrade.apply(this, arguments);
+                };
+            }
+            const RuvCls = getDef('RefreshmentShopUpgradeView');
+            if (RuvCls?.prototype?.open && !RuvCls.prototype.__sfGuardOpen) {
+                RuvCls.prototype.__sfGuardOpen = true;
+                const origRuvOpen = RuvCls.prototype.open;
+                RuvCls.prototype.open = function(e) {
+                    if (!e && !this.curData) return;
+                    return origRuvOpen.apply(this, arguments);
+                };
+            }
+            const RuiCls = getDef('RefreshmentShopUpgradeItem');
+            if (RuiCls?.prototype?.updateView && !RuiCls.prototype.__sfGuardUpdateView) {
+                RuiCls.prototype.__sfGuardUpdateView = true;
+                const origRuiUpdate = RuiCls.prototype.updateView;
+                RuiCls.prototype.updateView = function() {
+                    const id = this.data?.id;
+                    if (!id || !uw.Config?.Store_GetItemData?.(id)) return;
+                    return origRuiUpdate.apply(this, arguments);
+                };
+            }
+        } catch (e) {}
+
+        try {
             pendingHooks += Number(this._hookProAutoProductSearch() || 0);
         } catch (e) {}
 
@@ -26578,7 +26708,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             if (kind === 'CandyShop') {
                 const candyMo = uw.GameGridData?.getMOInAllSceneAndShopStreet?.(uw.SpecialMoId?.CandyShop);
                 if (!candyMo || !uw.GF?.candyShopController?.onOpen) return false;
-                uw.GF.candyShopController.onOpen(candyMo, itemCfg);
+                uw.GF.candyShopController.onOpen(candyMo, Number(itemCfg.id) || undefined);
                 return true;
             }
             const routeMap = {
@@ -31361,6 +31491,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
 // --- File: features/ProExtraToolsModule.js ---
+// --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
 SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
@@ -34549,6 +34680,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
+// --- File: features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -42636,6 +42768,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
 }
 
 // --- File: features/SessionExtractorModule.js ---
+// --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
 SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
@@ -42790,6 +42923,8 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
+
 
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
@@ -44340,6 +44475,7 @@ if (window.SF && window.SF.modules) {
 })();
 
 // --- File: features/StoreFlipFixModule.js ---
+// --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
 
@@ -44445,6 +44581,9 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
 
+
+
+// --- File: features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -44646,6 +44785,9 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
 
+
+
+// --- File: features/UnionMissionUnlockModule.js ---
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -44968,6 +45110,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
 
+// --- File: features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -45400,6 +45543,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
+
+
 // --- System Initialization ---
 (function() {
     'use strict';
@@ -45688,3 +45833,7 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
+
+
+
+
