@@ -3716,6 +3716,38 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
         return null;
     }
 
+    _getSenderInfo() {
+        const uw = this._getUw();
+        const senderUid = this._getUid() || '';
+        let senderName = '';
+        let senderAvatar = '';
+        try {
+            const lm = uw.GF && (uw.GF.loginModel || (uw.GF.loginController && typeof uw.GF.loginController.getModel === 'function' && uw.GF.loginController.getModel()));
+            const selfUser = uw.GF && uw.GF.friendsController && uw.GF.friendsController.model && uw.GF.friendsController.model.self;
+            senderName = String(
+                (selfUser && selfUser.name)
+                || (lm && lm.selfName)
+                || (lm && lm.AppData && (lm.AppData.nickname || lm.AppData.farm_name || lm.AppData.name))
+                || (uw.flashVars && uw.flashVars.name)
+                || senderUid
+                || 'مزارع'
+            ).trim();
+
+            let rawPic = selfUser && selfUser.pic ? String(selfUser.pic) : '';
+            if (!/^https?:\/\//i.test(rawPic) && lm && typeof lm.getMyPhoto === 'function') {
+                rawPic = String(lm.getMyPhoto(false) || '');
+            }
+            if (/^https?:\/\//i.test(rawPic)) {
+                senderAvatar = rawPic;
+            }
+        } catch (e) {}
+        return {
+            senderUid,
+            senderName: senderName || senderUid || 'مزارع',
+            senderAvatar
+        };
+    }
+
     /**
      * التحقق من اكتمال جلسة الدخول وتحميل البيانات (data_hash + iq + neighbors)
      * لتفادي إرسال طلبات قبل استقرار الجلسة.
@@ -3854,29 +3886,51 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
             if (!item || !item.code) continue;
             const code = this._normalizeCode(item.code);
             if (!this._isValidCodeFormat(code)) continue;
-            const rewards = Array.isArray(item.list)
-                ? item.list
-                : (Array.isArray(item.rewards) ? item.rewards : []);
+            const rewards = Array.isArray(item.reward)
+                ? item.reward
+                : (Array.isArray(item.list) ? item.list : (Array.isArray(item.rewards) ? item.rewards : []));
             const deadLine = item.dead_line != null ? Number(item.dead_line) : (item.deadLine != null ? Number(item.deadLine) : null);
+            const tsVal = item.ts != null ? Number(item.ts) : null;
             const createdAt = item.created_at != null
                 ? Number(item.created_at)
-                : (item.createdAt != null ? Number(item.createdAt) : (deadLine ? deadLine - 7 * 86400 : 0));
+                : (item.createdAt != null ? Number(item.createdAt) : (tsVal != null ? tsVal : (deadLine ? deadLine - 7 * 86400 : 0)));
+            const senderName = item.senderName ? String(item.senderName) : (item.user ? String(item.user) : (item.sharedByName ? String(item.sharedByName) : ''));
+            const senderAvatar = item.senderAvatar ? String(item.senderAvatar) : (item.avatar ? String(item.avatar) : '');
+            const senderUid = item.senderUid != null ? String(item.senderUid) : (item.userid != null ? String(item.userid) : (item.sharedBy ? String(item.sharedBy) : ''));
 
             const prev = byCode.get(code);
             if (!prev) {
                 byCode.set(code, {
                     code,
+                    reward: rewards,
                     list: rewards,
-                    user: item.user ? String(item.user) : (item.sharedByName ? String(item.sharedByName) : ''),
-                    userid: item.userid != null ? String(item.userid) : (item.sharedBy ? String(item.sharedBy) : null),
+                    senderName,
+                    senderAvatar,
+                    senderUid,
+                    ts: tsVal != null ? tsVal : createdAt,
+                    user: senderName,
+                    userid: senderUid || null,
                     token: item.token || '',
                     ver: item.ver || '',
                     created_at: createdAt,
                     dead_line: deadLine
                 });
             } else {
-                if ((!prev.list || !prev.list.length) && rewards.length) prev.list = rewards;
+                if ((!prev.list || !prev.list.length) && rewards.length) {
+                    prev.list = rewards;
+                    prev.reward = rewards;
+                }
+                if (!prev.senderName && senderName) {
+                    prev.senderName = senderName;
+                    prev.user = senderName;
+                }
+                if (!prev.senderAvatar && senderAvatar) prev.senderAvatar = senderAvatar;
+                if (!prev.senderUid && senderUid) {
+                    prev.senderUid = senderUid;
+                    prev.userid = senderUid;
+                }
                 if (!prev.created_at && createdAt) prev.created_at = createdAt;
+                if (!prev.ts && (tsVal != null || createdAt)) prev.ts = tsVal != null ? tsVal : createdAt;
                 if (deadLine && (!prev.dead_line || deadLine > prev.dead_line)) prev.dead_line = deadLine;
             }
         }
@@ -3896,11 +3950,17 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
         const newCode = this._normalizeCode(newEntry.code);
         const existing = byCode.get(newCode);
         if (existing) {
+            const mergedRewards = (Array.isArray(newEntry.list) && newEntry.list.length) ? newEntry.list : (existing.list || []);
             byCode.set(newCode, Object.assign({}, existing, {
                 code: newCode,
-                list: (Array.isArray(newEntry.list) && newEntry.list.length) ? newEntry.list : (existing.list || []),
-                user: existing.user || newEntry.user || '',
-                userid: existing.userid || newEntry.userid || null,
+                reward: mergedRewards,
+                list: mergedRewards,
+                senderName: existing.senderName || newEntry.senderName || existing.user || newEntry.user || '',
+                senderAvatar: existing.senderAvatar || newEntry.senderAvatar || '',
+                senderUid: existing.senderUid || newEntry.senderUid || existing.userid || newEntry.userid || '',
+                ts: existing.ts || newEntry.ts || existing.created_at || newEntry.created_at,
+                user: existing.user || newEntry.user || existing.senderName || '',
+                userid: existing.userid || newEntry.userid || existing.senderUid || null,
                 created_at: existing.created_at || newEntry.created_at,
                 dead_line: Math.max(Number(existing.dead_line) || 0, Number(newEntry.dead_line) || 0) || newEntry.dead_line
             }));
@@ -3909,8 +3969,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
         }
 
         return Array.from(byCode.values())
-            .sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0))
-            .slice(0, 200);
+            .sort((a, b) => (Number(b.created_at || b.ts) || 0) - (Number(a.created_at || a.ts) || 0));
     }
 
     /**
@@ -3924,7 +3983,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
             const cleanCode = this._normalizeCode(code);
             if (!this._isValidCodeFormat(cleanCode)) return false;
 
-            const uid = this._getUid();
+            const { senderUid, senderName, senderAvatar } = this._getSenderInfo();
             const list = (Array.isArray(rewards) ? rewards : []).map((item) => {
                 const id = Array.isArray(item) ? item[0] : (item && item.id);
                 const qty = Array.isArray(item) ? item[1] : (item && item.qty);
@@ -3938,19 +3997,20 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                 return { id, name, qty };
             });
 
-            const userName = uw.GF?.loginModel?.AppData?.name
-                || uw.GF?.friendsModel?.nickname
-                || uw.flashVars?.name
-                || 'Admin';
             const inviteToken = uw.GF?.friendsModel?.inviteToken || '';
             const serverVer = uw.flashVars?.server || uw.flashVars?.gv || '';
             const nowSec = Math.floor(Date.now() / 1000);
 
             const newEntry = {
                 code: cleanCode,
+                reward: list,
                 list,
-                user: userName,
-                userid: uid || null,
+                senderName,
+                senderAvatar,
+                senderUid,
+                ts: nowSec,
+                user: senderName,
+                userid: senderUid || null,
                 token: inviteToken,
                 ver: serverVer,
                 created_at: nowSec,
@@ -3977,9 +4037,10 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                 const currentData = row && row.data ? row.data : null;
                 const existingEntries = this._extractRemoteEntries(currentData);
 
-                const alreadyExists = existingEntries.find(e => e.code === cleanCode);
-                if (alreadyExists && Array.isArray(alreadyExists.list) && alreadyExists.list.length > 0) {
+                const alreadyExists = existingEntries.some(e => this._normalizeCode(e.code) === cleanCode);
+                if (alreadyExists) {
                     this._remoteCodes = new Set(existingEntries.map(e => e.code));
+                    this._log(`ℹ️ الكود ${cleanCode} مرفوع مسبقاً على السيرفر — تم إلغاء الرفع لمنع التكرار.`);
                     return true;
                 }
 
@@ -3999,18 +4060,16 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                     patchUrl += `&data->>rev=eq.${encodeURIComponent(String(prevRev))}`;
                 }
 
-                let patchRes = await fetch(patchUrl, {
+                const patchRes = await fetch(patchUrl, {
                     method: 'PATCH',
                     headers: this._headers({ 'Prefer': 'return=representation' }),
                     body: JSON.stringify({ data: payload })
                 });
 
-                if (patchRes.status === 400 && prevRev != null) {
-                    patchRes = await fetch(`${this.API_URL}?cid=eq.${this.CFG_CID}`, {
-                        method: 'PATCH',
-                        headers: this._headers({ 'Prefer': 'return=representation' }),
-                        body: JSON.stringify({ data: payload })
-                    });
+                if (patchRes.status === 409 || patchRes.status === 412) {
+                    if (attempt < maxAttempts) continue;
+                    this._log(`⚠️ تعذر حفظ الكود ${cleanCode} بسبب تضارب التحديث المتزامن (HTTP ${patchRes.status}).`);
+                    return false;
                 }
 
                 if (!patchRes.ok) {
@@ -4024,7 +4083,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                     if (attempt < maxAttempts) {
                         continue;
                     }
-                    this._log(`⚠️ فشل رفع الكود ${cleanCode}: السيرفر أعاد 0 صفوف محدثة (HTTP ${patchRes.status}).`);
+                    this._log(`⚠️ فشل رفع الكود ${cleanCode}: السيرفر أعاد 0 صفوف محدثة بعد ${maxAttempts} محاولات (تعارض rev).`);
                     return false;
                 }
 
@@ -4078,9 +4137,13 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
             id: this.CFG_CID,
             code: entry.code,
             rawCode: entry.code,
-            rewards: Array.isArray(entry.list) ? entry.list : [],
-            sharedBy: entry.userid ? String(entry.userid) : '',
-            sharedByName: entry.user ? String(entry.user) : '',
+            rewards: Array.isArray(entry.reward) ? entry.reward : (Array.isArray(entry.list) ? entry.list : []),
+            senderName: entry.senderName ? String(entry.senderName) : (entry.user ? String(entry.user) : ''),
+            senderAvatar: entry.senderAvatar ? String(entry.senderAvatar) : '',
+            senderUid: entry.senderUid ? String(entry.senderUid) : (entry.userid ? String(entry.userid) : ''),
+            ts: entry.ts || entry.created_at || null,
+            sharedBy: entry.senderUid ? String(entry.senderUid) : (entry.userid ? String(entry.userid) : ''),
+            sharedByName: entry.senderName ? String(entry.senderName) : (entry.user ? String(entry.user) : ''),
             createdAt: entry.created_at || null,
             deadLine: entry.dead_line || null,
             ver: entry.ver || '',
@@ -4318,9 +4381,17 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                 .sf-cdk-sub { font-size:11px; color:var(--sf-text-muted); margin-top:2px; }
                 .sf-cdk-input { flex:1; background:rgba(0,0,0,0.45); border:1px solid var(--sf-border); color:#fff; padding:8px 10px; border-radius:6px; font-size:13px; direction:ltr; text-align:center; text-transform:uppercase; }
                 .sf-cdk-box { background:rgba(0,0,0,0.38); border:1px solid rgba(255,255,255,0.08); border-radius:6px; padding:8px 10px; max-height:130px; overflow-y:auto; font-size:11.5px; line-height:1.6; }
-                .sf-cdk-badge { display:inline-block; padding:2px 7px; border-radius:10px; font-size:10.5px; font-weight:bold; }
+                .sf-cdk-badge { display:inline-block; padding:2px 7px; border-radius:10px; font-size:10.5px; font-weight:bold; flex-shrink:0; }
                 .sf-cdk-badge-ok { background:rgba(46,204,113,0.2); color:#2ecc71; border:1px solid rgba(46,204,113,0.4); }
                 .sf-cdk-badge-wait { background:rgba(241,196,15,0.2); color:#f1c40f; border:1px solid rgba(241,196,15,0.4); }
+                .sf-cdk-gift-card { display:flex; align-items:center; gap:10px; padding:8px 10px; margin-bottom:6px; border-radius:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); }
+                .sf-cdk-gift-card:last-child { margin-bottom:0; }
+                .sf-cdk-avatar { width:36px; height:36px; border-radius:50%; object-fit:cover; flex-shrink:0; border:1px solid rgba(255,255,255,0.22); background:rgba(0,0,0,0.4); }
+                .sf-cdk-card-body { flex:1; min-width:0; }
+                .sf-cdk-card-top { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px; }
+                .sf-cdk-card-sender { font-size:11.5px; font-weight:700; color:#ecf0f1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:140px; }
+                .sf-cdk-card-code { font-family:monospace; font-size:11.5px; font-weight:700; color:#f1c40f; background:rgba(241,196,15,0.12); padding:1px 6px; border-radius:4px; direction:ltr; }
+                .sf-cdk-card-reward { font-size:11px; color:#bdc3c7; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
             </style>
 
             <div class="sf-card">
@@ -4375,7 +4446,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
             <div class="sf-card">
                 <h4 class="sf-card-title">📦 أحدث الأكواد المتاحة وسجل الاستلام</h4>
-                <div id="sf-cdk-codes-list" class="sf-cdk-box" style="margin-bottom:10px;">لا توجد بيانات بعد...</div>
+                <div id="sf-cdk-codes-list" class="sf-cdk-box" style="margin-bottom:10px;max-height:240px;">لا توجد بيانات بعد...</div>
                 <div id="sf-cdk-log-box" class="sf-cdk-box" style="color:#a4b0be;">جاهز للعمل...</div>
             </div>
         `;
@@ -4489,20 +4560,53 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                 empty.textContent = 'لا توجد أكواد مسحوبة حالياً.';
                 frag.appendChild(empty);
             } else {
+                const defaultAvatar = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="18" fill="#2c3e50"/><text x="18" y="23" text-anchor="middle" font-size="18">🎁</text></svg>');
                 for (const c of this.availableCodes.slice(0, 20)) {
-                    const row = document.createElement('div');
-                    row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,0.06);';
-                    const left = document.createElement('span');
-                    const bold = document.createElement('b');
-                    bold.textContent = c.code;
-                    left.appendChild(bold);
-                    left.appendChild(document.createTextNode(` — ${this._resolveRewardSummary(c.rewards)}`));
+                    const card = document.createElement('div');
+                    card.className = 'sf-cdk-gift-card';
+
+                    const avatar = document.createElement('img');
+                    avatar.className = 'sf-cdk-avatar';
+                    avatar.alt = c.senderName || 'مزارع';
+                    const hasHttpAvatar = typeof c.senderAvatar === 'string' && /^https?:\/\//i.test(c.senderAvatar);
+                    avatar.src = hasHttpAvatar ? c.senderAvatar : defaultAvatar;
+                    avatar.onerror = function() {
+                        this.onerror = null;
+                        this.src = defaultAvatar;
+                    };
+
+                    const body = document.createElement('div');
+                    body.className = 'sf-cdk-card-body';
+
+                    const top = document.createElement('div');
+                    top.className = 'sf-cdk-card-top';
+
+                    const senderEl = document.createElement('span');
+                    senderEl.className = 'sf-cdk-card-sender';
+                    senderEl.textContent = c.senderName || c.sharedByName || 'مزارع';
+
+                    const codeEl = document.createElement('span');
+                    codeEl.className = 'sf-cdk-card-code';
+                    codeEl.textContent = c.code;
+
+                    top.appendChild(senderEl);
+                    top.appendChild(codeEl);
+
+                    const rewardEl = document.createElement('div');
+                    rewardEl.className = 'sf-cdk-card-reward';
+                    rewardEl.textContent = `🎁 ${this._resolveRewardSummary(c.rewards)}`;
+
+                    body.appendChild(top);
+                    body.appendChild(rewardEl);
+
                     const badge = document.createElement('span');
                     badge.className = c.alreadyClaimed ? 'sf-cdk-badge sf-cdk-badge-ok' : 'sf-cdk-badge sf-cdk-badge-wait';
                     badge.textContent = c.alreadyClaimed ? 'تم الاستلام' : 'متاح';
-                    row.appendChild(left);
-                    row.appendChild(badge);
-                    frag.appendChild(row);
+
+                    card.appendChild(avatar);
+                    card.appendChild(body);
+                    card.appendChild(badge);
+                    frag.appendChild(card);
                 }
             }
             codesEl.replaceChildren(frag);
@@ -46060,7 +46164,6 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
-
 
 
 
