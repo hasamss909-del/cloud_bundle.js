@@ -1,3 +1,4 @@
+// --- File: 00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
 // Do NOT install this file directly in Tampermonkey.
@@ -3964,7 +3965,8 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                     cache: 'no-store'
                 });
                 if (!getRes.ok) {
-                    this._log(`⚠️ فشل جلب القائمة الحالية قبل المشاركة (HTTP ${getRes.status})`);
+                    const errText = await getRes.text().catch(() => '');
+                    this._log(`⚠️ فشل جلب القائمة الحالية قبل المشاركة (HTTP ${getRes.status})${errText ? ': ' + errText.slice(0, 140) : ''}`);
                     return false;
                 }
 
@@ -4012,13 +4014,18 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
                 }
 
                 if (!patchRes.ok) {
-                    this._log(`⚠️ فشل رفع الكود لقاعدة Pro السحابية (HTTP ${patchRes.status})`);
+                    const errText = await patchRes.text().catch(() => '');
+                    this._log(`⚠️ فشل رفع الكود لقاعدة Pro السحابية (HTTP ${patchRes.status})${errText ? ': ' + errText.slice(0, 140) : ''}`);
                     return false;
                 }
 
-                const updatedRows = await patchRes.json().catch(() => []);
-                if (Array.isArray(updatedRows) && updatedRows.length === 0 && attempt < maxAttempts) {
-                    continue;
+                const updatedRows = await patchRes.json().catch(() => null);
+                if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+                    if (attempt < maxAttempts) {
+                        continue;
+                    }
+                    this._log(`⚠️ فشل رفع الكود ${cleanCode}: السيرفر أعاد 0 صفوف محدثة (HTTP ${patchRes.status}).`);
+                    return false;
                 }
 
                 this._remoteCodes = new Set(merged.map(e => e.code));
@@ -45764,6 +45771,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
     'use strict';
@@ -46052,6 +46060,7 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
+
 
 
 
