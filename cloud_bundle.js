@@ -19043,7 +19043,10 @@ function _0x24aae9(){const _0x235775=_0x2a8a45,_0x4f6bb3=_0x1f756b;try{const _gf
       }
     }catch(_0x5b9fbb){}
     const _0x1b2912=Date["now"]()-_0x1d5db9;
-    if(_0x1b2912<_0x1ee9d8["ACTION_DELAY"]){
+    // Clouds (merge) is reply-bound by the _sfNetBusy/isSendMessage guards above
+    // plus its 55ms caller/wake; ACTION gate here quantized 55ms to 55+50=105ms
+    // via _0x5efecc Math.max(0x32) floor. Orders/both keep the gate unchanged.
+    if(_0x4c65d1!=='merge'&&_0x1b2912<_0x1ee9d8["ACTION_DELAY"]){
       _0x5efecc(_0x1ee9d8["ACTION_DELAY"]-_0x1b2912);
       return;
     }
@@ -19554,11 +19557,12 @@ function _sfCloudUseMaker(_sfLockedId){
     // (local place + callServerProduction enqueue), so skip the shared _0x3bd02c
     // setTimeout(ACTION_DELAY) settle here. Next tap is reply-bound via the existing
     // HTTP_SUCCESS wake (55ms in merge mode) + caller 0x37=55ms; _sfNetBusy polls
-    // until dealMsg updates boardData. Orders mode (_0x3bd02c) untouched.
+    // until dealMsg updates boardData. Orders mode (_0x3bd02c) untouched; no fallback
+    // to its 60ms timer here (retry next reply-bound tick instead).
     var _sfTapped=![];
     try{
       var _sfView=_0x4b8c48();
-      if(!_sfView||!_sfBest["item"]||typeof _sfView["setSelectItem"]!=="function"||typeof _sfView["addNewItem"]!=="function")return!!_0x3bd02c(_sfBest,_sfLockedId);
+      if(!_sfView||!_sfBest["item"]||typeof _sfView["setSelectItem"]!=="function"||typeof _sfView["addNewItem"]!=="function")return![];
       var _sfEnergy=_0x1a1334();
       if(_sfEnergy!==null&&_sfEnergy<=_sfEnergyLimitVal)return![];
       if(_0x145775){clearTimeout(_0x145775);_0x145775=null;}
@@ -19580,7 +19584,7 @@ function _sfCloudUseMaker(_sfLockedId){
       return!![];
     }catch(_sfTapErr){
       if(_sfTapped)return!![];
-      return!!_0x3bd02c(_sfBest,_sfLockedId);
+      return![];
     }
   }catch(_sfE){
     return![];
