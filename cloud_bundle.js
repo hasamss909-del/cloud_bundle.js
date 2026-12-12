@@ -19550,7 +19550,38 @@ function _sfCloudUseMaker(_sfLockedId){
       var _sfModel=_0x446410();
       if(_sfModel&&_sfModel["getEmptyGrid"]&&!_sfModel["getEmptyGrid"]())return![];
     }catch(_sfE){}
-    return!!_0x3bd02c(_sfBest,_sfLockedId);
+    // Cloud-only fast native tap: v1.0.692 setSelectItem/addNewItem are synchronous
+    // (local place + callServerProduction enqueue), so skip the shared _0x3bd02c
+    // setTimeout(ACTION_DELAY) settle here. Next tap is reply-bound via the existing
+    // HTTP_SUCCESS wake (55ms in merge mode) + caller 0x37=55ms; _sfNetBusy polls
+    // until dealMsg updates boardData. Orders mode (_0x3bd02c) untouched.
+    var _sfTapped=![];
+    try{
+      var _sfView=_0x4b8c48();
+      if(!_sfView||!_sfBest["item"]||typeof _sfView["setSelectItem"]!=="function"||typeof _sfView["addNewItem"]!=="function")return!!_0x3bd02c(_sfBest,_sfLockedId);
+      var _sfEnergy=_0x1a1334();
+      if(_sfEnergy!==null&&_sfEnergy<=_sfEnergyLimitVal)return![];
+      if(_0x145775){clearTimeout(_0x145775);_0x145775=null;}
+      _0x4e59f5={'makerId':_sfBest["id"],'target':_sfLockedId,'distance':_sfBestDist};
+      _sfView["setSelectItem"](_sfBest["item"],!![]);
+      if(_sfView["currSelectItem"]!==_sfBest["item"]||!_sfBest["item"]["canOutput"]())return![];
+      var _sfEnergy2=_0x1a1334();
+      if(_sfEnergy2!==null&&_sfEnergy2<=_sfEnergyLimitVal)return![];
+      if(typeof _sfBest["item"]["isNoEnergyOut"]==="function"&&_sfBest["item"]["isNoEnergyOut"]())_sfView["addNewItemNoEnergy"]();
+      else _sfView["addNewItem"]();
+      _sfTapped=!![];
+      _0xa050be();_0x5c2988=null;
+      try{
+        var _sfBd=_sfModel&&_sfModel["boardData"]?_sfModel["boardData"][_sfBest["key"]]:null;
+        if(_sfBd&&_sfBd["ts"])_0x1bbc4d[_sfBest["key"]+'_'+String(_sfBest["id"])]=(Number(_sfBd["ts"])-Number(ServerTime["timestamp"]))*0x3e8+Date["now"]();
+      }catch(_sfE2){}
+      try{_0x926693("☁️ توليد ميكر "+_sfBest["id"]+" نحو الغيمة "+_sfLockedId,"maker");}catch(_sfE3){}
+      _0x1d5db9=Date["now"]();
+      return!![];
+    }catch(_sfTapErr){
+      if(_sfTapped)return!![];
+      return!!_0x3bd02c(_sfBest,_sfLockedId);
+    }
   }catch(_sfE){
     return![];
   }
