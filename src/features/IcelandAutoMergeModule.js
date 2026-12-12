@@ -613,7 +613,7 @@ function _sfCloudChainMerge(_sfLockedId){
 function _sfCloudUseMaker(_sfLockedId){
   try{
     if(!_sfLockedId)return![];
-    var _sfMakers=_0x3b22f4(),_sfBest=null,_sfBestDist=0x270f,_sfBestReady=![],_sfBestLevel=-0x1;
+    var _sfMakers=_0x3b22f4(),_sfBest=null,_sfBestDist=0x270f,_sfBestReady=![],_sfBestLevel=-0x1,_sfBestOut=0x0;
     for(var _sfI=0x0;_sfI<_sfMakers["length"];_sfI++){
       var _sfMk=_sfMakers[_sfI];
       if(!_sfMk["canOutput"]||!_sfMk["hasQty"])continue;
@@ -621,7 +621,7 @@ function _sfCloudUseMaker(_sfLockedId){
       for(var _sfJ=0x0;_sfJ<_sfOuts["length"];_sfJ++){
         if(!_0xacacdb(_sfOuts[_sfJ],_sfLockedId))continue;
         var _sfD=_0x577852(_sfOuts[_sfJ],_sfLockedId),_sfReady=!!_sfMk["isReady"],_sfLevel=Number(_sfMk["level"]||0x0);
-        if(!_sfBest||(_sfReady&&!_sfBestReady)||(_sfReady===_sfBestReady&&(_sfD<_sfBestDist||(_sfD===_sfBestDist&&_sfLevel>_sfBestLevel)))){_sfBest=_sfMk;_sfBestDist=_sfD;_sfBestReady=_sfReady;_sfBestLevel=_sfLevel;}
+        if(!_sfBest||(_sfReady&&!_sfBestReady)||(_sfReady===_sfBestReady&&(_sfD<_sfBestDist||(_sfD===_sfBestDist&&_sfLevel>_sfBestLevel)))){_sfBest=_sfMk;_sfBestDist=_sfD;_sfBestReady=_sfReady;_sfBestLevel=_sfLevel;_sfBestOut=Number(_sfOuts[_sfJ]);}
         break;
       }
     }
@@ -630,37 +630,111 @@ function _sfCloudUseMaker(_sfLockedId){
       var _sfModel=_0x446410();
       if(_sfModel&&_sfModel["getEmptyGrid"]&&!_sfModel["getEmptyGrid"]())return![];
     }catch(_sfE){}
-    // Cloud-only fast native tap: v1.0.692 setSelectItem/addNewItem are synchronous
-    // (local place + callServerProduction enqueue), so skip the shared _0x3bd02c
-    // setTimeout(ACTION_DELAY) settle here. Next tap is reply-bound via the existing
-    // HTTP_SUCCESS wake (55ms in merge mode) + caller 0x37=55ms; _sfNetBusy polls
-    // until dealMsg updates boardData. Orders mode (_0x3bd02c) untouched; no fallback
-    // to its 60ms timer here (retry next reply-bound tick instead).
-    var _sfTapped=![];
+    // Cloud-only burst producer tap (same native calls as the _0x3bd02c inner
+    // callback, but synchronous): v1.0.692 setSelectItem assigns
+    // currSelectItem synchronously and addNewItem places locally +
+    // NetUtils.enqueue(ACTIVE_PRODUCTION) per tap (no isSendMessage lock), so
+    // burst taps enqueue into one batch. Burst = min(neededTaps, emptySlots,
+    // energyAboveLimit/cost, live maker qty), rechecked live per tap. Next
+    // tick is reply-bound (HTTP_SUCCESS wake 55ms in merge mode) and runs
+    // _sfCloudChainMerge first. Orders mode (_0x3bd02c) untouched.
+    var _sfTappedCount=0x0;
     try{
       var _sfView=_0x4b8c48();
       if(!_sfView||!_sfBest["item"]||typeof _sfView["setSelectItem"]!=="function"||typeof _sfView["addNewItem"]!=="function")return![];
       var _sfEnergy=_0x1a1334();
       if(_sfEnergy!==null&&_sfEnergy<=_sfEnergyLimitVal)return![];
       if(_0x145775){clearTimeout(_0x145775);_0x145775=null;}
+      // neededCount: base-unit deficit to the locked level divided by the
+      // chain value of the best maker's output (same pools as _sfPickNearestCloud)
+      var _sfNeededTaps=0x1;
+      try{
+        var _sfTgtIdx=_0x25462e(_sfLockedId),_sfOutIdx=_sfBestOut?_0x25462e(_sfBestOut):-0x1;
+        if(_sfTgtIdx>=0x0&&_sfOutIdx>=0x0){
+          var _sfNeedVal=Math["pow"](0x2,_sfTgtIdx),_sfHaveVal=0x0,_sfSeenN=Object["create"](null),_sfFreeN=Object["create"](null);
+          var _sfBoardN=_0x3e3489();
+          for(var _sfKN in _sfBoardN){
+            var _sfCellN=_sfBoardN[_sfKN];
+            if(!_sfCellN||!_sfCellN["id"]||!_0x3ab612(_sfCellN))continue;
+            var _sfViewN=_0x82e08f(_sfKN);
+            if(!_sfViewN)continue;
+            try{
+              if(_sfViewN["isDeepLocked"]()||_sfViewN["isLocked"]())continue;
+              if(_sfViewN["canMove"]()&&_sfViewN["canMerge"]()&&!(_sfViewN["isBubbleItem"]&&_sfViewN["isBubbleItem"]())&&!(_sfViewN["isMixItem"]&&_sfViewN["isMixItem"]()))_sfFreeN[Number(_sfCellN["id"])]=(_sfFreeN[Number(_sfCellN["id"])]||0x0)+0x1;
+            }catch(_sfEN){}
+          }
+          for(var _sfPid in _sfFreeN){
+            var _sfPidN=Number(_sfPid);
+            if(_sfSeenN[_sfPidN])continue;
+            _sfSeenN[_sfPidN]=!![];
+            if(!_0xacacdb(_sfPidN,_sfLockedId))continue;
+            var _sfIxN=_0x25462e(_sfPidN);
+            if(_sfIxN>=0x0&&_sfIxN<=_sfTgtIdx)_sfHaveVal+=Math["pow"](0x2,_sfIxN)*_sfFreeN[_sfPid];
+          }
+          var _sfStorN=_sfCloudStorageCounts(_sfModel);
+          for(var _sfSidN in _sfStorN){
+            var _sfSidNm=Number(_sfSidN);
+            if(_sfSeenN[_sfSidNm])continue;
+            _sfSeenN[_sfSidNm]=!![];
+            if(!_0xacacdb(_sfSidNm,_sfLockedId))continue;
+            var _sfSIxN=_0x25462e(_sfSidNm);
+            if(_sfSIxN>=0x0&&_sfSIxN<=_sfTgtIdx)_sfHaveVal+=Math["pow"](0x2,_sfSIxN)*_sfStorN[_sfSidN];
+          }
+          var _sfDeficit=Math["max"](0x0,_sfNeedVal-_sfHaveVal);
+          _sfNeededTaps=_sfDeficit>0x0?Math["ceil"](_sfDeficit/Math["pow"](0x2,_sfOutIdx)):0x0;
+        }
+      }catch(_sfNeedErr){_sfNeededTaps=0x1;}
+      if(!_sfNeededTaps)return![];
+      // budgets: empty slots (7x9 board), energy above limit, live maker qty
+      var _sfMakerType=String((_sfBest["conf"]&&_sfBest["conf"]["type"])||'');
+      var _sfNoEnergyTap=typeof _sfBest["item"]["isNoEnergyOut"]==="function"&&_sfBest["item"]["isNoEnergyOut"]();
+      var _sfTapCost=_sfMakerType==="maker_once"?0x1:Number(_sfModel&&_sfModel["power_boost"]||0x1);
+      if(!(_sfTapCost>0x0))_sfTapCost=0x1;
+      var _sfEmptySlots=0x3f;
+      try{
+        var _sfCtor=_sfModel&&_sfModel["constructor"];
+        var _sfTotalCells=Number(_sfCtor&&_sfCtor["H_MAX"]||0x7)*Number(_sfCtor&&_sfCtor["L_MAX"]||0x9);
+        var _sfOcc=0x0,_sfBdAll=_sfModel&&_sfModel["boardData"];
+        if(_sfBdAll)for(var _sfKK in _sfBdAll){if(_sfBdAll[_sfKK]&&_sfBdAll[_sfKK]["id"])_sfOcc++;}
+        _sfEmptySlots=Math["max"](0x0,_sfTotalCells-_sfOcc);
+      }catch(_sfEmptyErr){}
+      var _sfEnergyTaps=_sfNoEnergyTap||_sfEnergy===null?_sfNeededTaps:Math["floor"](Math["max"](0x0,_sfEnergy-_sfEnergyLimitVal)/_sfTapCost);
+      var _sfLiveQty0=0x0;
+      try{
+        var _sfBd0=_sfModel&&_sfModel["boardData"]?_sfModel["boardData"][_sfBest["key"]]:null;
+        _sfLiveQty0=_sfBd0?Number(_sfBd0["qty"]||0x0):0x0;
+      }catch(_sfQErr){}
+      var _sfBurst=Math["min"](_sfNeededTaps,_sfEmptySlots,_sfEnergyTaps);
+      if(_sfLiveQty0>0x0)_sfBurst=Math["min"](_sfBurst,_sfLiveQty0);
       _0x4e59f5={'makerId':_sfBest["id"],'target':_sfLockedId,'distance':_sfBestDist};
       _sfView["setSelectItem"](_sfBest["item"],!![]);
       if(_sfView["currSelectItem"]!==_sfBest["item"]||!_sfBest["item"]["canOutput"]())return![];
-      var _sfEnergy2=_0x1a1334();
-      if(_sfEnergy2!==null&&_sfEnergy2<=_sfEnergyLimitVal)return![];
-      if(typeof _sfBest["item"]["isNoEnergyOut"]==="function"&&_sfBest["item"]["isNoEnergyOut"]())_sfView["addNewItemNoEnergy"]();
-      else _sfView["addNewItem"]();
-      _sfTapped=!![];
+      for(var _sfB=0x0;_sfB<_sfBurst;_sfB++){
+        if(_sfView["currSelectItem"]!==_sfBest["item"])break;
+        try{if(!_sfBest["item"]["canOutput"]())break;}catch(_sfCanErr){break;}
+        var _sfLiveBd=_sfModel&&_sfModel["boardData"]?_sfModel["boardData"][_sfBest["key"]]:null;
+        if(!_sfLiveBd||Number(_sfLiveBd["id"])!==Number(_sfBest["id"])||!(Number(_sfLiveBd["qty"]||0x0)>0x0))break;
+        var _sfLiveNoEnergy=typeof _sfBest["item"]["isNoEnergyOut"]==="function"&&_sfBest["item"]["isNoEnergyOut"]();
+        if(!_sfLiveNoEnergy){
+          var _sfLiveEnergy=_0x1a1334();
+          if(_sfLiveEnergy!==null&&_sfLiveEnergy<=_sfEnergyLimitVal)break;
+        }
+        try{if(_sfModel&&_sfModel["getEmptyGrid"]&&!_sfModel["getEmptyGrid"]())break;}catch(_sfGridErr){break;}
+        if(_sfLiveNoEnergy)_sfView["addNewItemNoEnergy"]();
+        else _sfView["addNewItem"]();
+        _sfTappedCount++;
+      }
+      if(!_sfTappedCount)return![];
       _0xa050be();_0x5c2988=null;
       try{
         var _sfBd=_sfModel&&_sfModel["boardData"]?_sfModel["boardData"][_sfBest["key"]]:null;
         if(_sfBd&&_sfBd["ts"])_0x1bbc4d[_sfBest["key"]+'_'+String(_sfBest["id"])]=(Number(_sfBd["ts"])-Number(ServerTime["timestamp"]))*0x3e8+Date["now"]();
       }catch(_sfE2){}
-      try{_0x926693("☁️ توليد ميكر "+_sfBest["id"]+" نحو الغيمة "+_sfLockedId,"maker");}catch(_sfE3){}
+      try{_0x926693("☁️ توليد ميكر "+_sfBest["id"]+" نحو الغيمة "+_sfLockedId+" (دفعة "+_sfTappedCount+")","maker");}catch(_sfE3){}
       _0x1d5db9=Date["now"]();
       return!![];
     }catch(_sfTapErr){
-      if(_sfTapped)return!![];
+      if(_sfTappedCount>0x0){try{_0xa050be();_0x5c2988=null;}catch(_sfCE){}return!![];}
       return![];
     }
   }catch(_sfE){
