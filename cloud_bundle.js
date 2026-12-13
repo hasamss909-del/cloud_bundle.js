@@ -23907,541 +23907,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: src/features/MiniSlot2AutoModule.js ---
-// --- File: features/MiniSlot2AutoModule.js ---
-// ==========================================
-// 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
-// شريط تحكم ذكي للعب التلقائي بعدد محدد
-// ==========================================
-(function() {
-    'use strict';
-
-    let topBarUI = null;
-    let isPlaying = false;
-    let spinTimeout = null;
-    let currentFreeSpins = 0;
-    let currentTokens = 0;
-    let todaySpinTimes = 0;
-    let targetSpins = 0;
-    let completedSpins = 0;
-    let totalRewards = {};
-    let spinLock = false; // قفل لمنع إرسال أكثر من spin في نفس الوقت
-
-    const CMD = '/Activity/MiniSlot2.save_data';
-    const TOKEN_ID = 225463; // عملة سلوت الخاصة بـ MiniSlot2
-
-    let isUIHidden = false; // لمنع إعادة الفتح التلقائي بعد الإغلاق
-
-    // ==========================================
-    // 1. نظام كشف الفعالية (Auto-Detect)
-    // ==========================================
-    function setupInterceptor() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        if (SF.bus && typeof SF.bus.on === 'function' && !setupInterceptor.__sfBusBound) {
-            setupInterceptor.__sfBusBound = true;
-            SF.bus.on('rpc:response', ({ cmd, data: res, params: data, ok }) => {
-                if (!ok || !cmd || !String(cmd).includes('MiniSlot2')) return;
-                let resData = res && res.data ? res.data : res;
-                if (resData) {
-                    if (cmd === CMD) {
-                        onMiniSlot2Response(gw, resData, data);
-                    } else {
-                        setTimeout(() => refreshFreeSpins(gw), 500);
-                    }
-                }
-            });
-        }
-
-        const tryInit = () => {
-            if (!gw.GF?.loginModel?.AppData) return false;
-            readInitialData(gw);
-            console.log('[MiniSlot2Auto] ✅ تم تفعيل مستمع SF.bus للشبكة.');
-            return true;
-        };
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(tryInit, () => {});
-        } else {
-            tryInit();
-        }
-    }
-
-    // ==========================================
-    // 2. قراءة البيانات الحية (Live Data Reading)
-    // ==========================================
-    function readInitialData(gw) {
-        try {
-            refreshFreeSpins(gw);
-            if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.AppData) {
-                let appData = gw.GF.loginModel.AppData;
-                if (appData.miniSlot2Data) {
-                    todaySpinTimes = appData.miniSlot2Data.todaySpinTimes || 0;
-                }
-            }
-        } catch (e) {
-            console.warn('[MiniSlot2Auto] خطأ في قراءة البيانات:', e);
-        }
-    }
-
-    function refreshFreeSpins(gw) {
-        try {
-            currentFreeSpins = 0;
-            currentTokens = 0;
-            
-            if (gw.GF && gw.GF.loginModel) {
-                if (gw.GF.loginModel.AppData) {
-                    currentFreeSpins = gw.GF.loginModel.AppData.free_spins || 0;
-                }
-                
-                // البحث عن معرف العملة الديناميكي من الإعدادات بدلاً من الاعتماد على رقم ثابت
-                let activeTokenID = TOKEN_ID;
-                try {
-                    let cfg = gw.Config.GetData('MiniSlot2') || gw.Config.GetData('minislot2');
-                    if (cfg && cfg.item_id) {
-                        activeTokenID = Number(cfg.item_id);
-                    }
-                } catch(e) {}
-
-                // الطريقة الأصلية والمضمونة للعبة
-                if (typeof gw.GF.loginModel.get_gifts_num_by_id === 'function') {
-                    currentTokens = gw.GF.loginModel.get_gifts_num_by_id(activeTokenID) || 0;
-                }
-                
-                // قراءة احتياطية مباشرة من الذاكرة إذا فشلت الطريقة الأولى
-                if (currentTokens === 0 && gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.gifts) {
-                    let gifts = gw.GF.loginModel.AppData.gifts;
-                    if (gifts && gifts[String(activeTokenID)] !== undefined) {
-                        currentTokens = Number(gifts[String(activeTokenID)]);
-                    }
-                }
-            }
-        } catch (e) {
-            console.error("[MiniSlot2Auto] خطأ في قراءة الرصيد:", e);
-        }
-        
-        // مهم جداً: تحديث الواجهة فوراً بعد قراءة الرقم الجديد
-        updateUIData();
-    }
-
-    function onMiniSlot2Response(gw, data, requestData) {
-        // تحديث من رد السيرفر مباشرة
-        if (data.load) {
-            todaySpinTimes = data.load.todaySpinTimes || 0;
-        }
-        if (data.spin) {
-            todaySpinTimes = data.spin.todaySpinTimes || todaySpinTimes;
-            
-            // استخراج وصف الجائزة
-            let rewards = data.spin.rewards || [];
-            let rewardDesc = rewards.map(r => {
-                let name = r.id;
-                try {
-                    let item = gw.Config.Store_GetItemData(Number(r.id));
-                    if (item && item.name) name = item.name;
-                } catch(e) {}
-                return name + ' x' + r.qty;
-            }).join(', ');
-            
-            // تحديث سجل اللعب الفعلي
-            if (isPlaying) {
-                completedSpins++; // زيادة العداد فقط عند التأكد من نجاح الدورة من السيرفر
-                logMessage('🎁 (' + completedSpins + '/' + targetSpins + ') النتيجة: ' + (rewardDesc || 'لا شيء'), true);
-                
-                if (completedSpins >= targetSpins) {
-                    logMessage('✅ اكتملت الدفعة (' + completedSpins + ') بنجاح!', true);
-                    stopAutoSpin();
-                }
-            }
-        }
-
-        // تحديث الذاكرة بعد تأخير قصير جداً لضمان تحديث الـ Bag
-        setTimeout(() => {
-            refreshFreeSpins(gw);
-            updateUIData();
-        }, 300);
-    }
-
-    // ==========================================
-    // 3. تصميم الشريط العلوي الاحترافي
-    // ==========================================
-    function showTopBarUI() {
-        if (topBarUI) {
-            updateUIData();
-            topBarUI.style.display = 'flex';
-            return;
-        }
-
-        topBarUI = document.createElement('div');
-        topBarUI.id = 'sf-minislot2-topbar';
-
-        topBarUI.innerHTML = `
-            <style>
-                #sf-minislot2-topbar {
-                    position: absolute;
-                    top: 43%; /* تم التنزيل قليلاً ليكون فوق الشريط الأسود مباشرة */
-                    left: 50%;
-                    transform: translate(-50%, -50%);
-                    background: rgba(0, 0, 0, 0.85);
-                    border: 1px solid #737373;
-                    border-radius: 8px;
-                    padding: 3px 8px;
-                    display: flex;
-                    flex-direction: row;
-                    align-items: center;
-                    justify-content: space-between;
-                    color: #fff;
-                    font-family: 'Segoe UI', Tahoma, sans-serif;
-                    z-index: 9999999;
-                    direction: rtl;
-                    gap: 8px;
-                    width: 220px; /* أصغر جداً */
-                    height: 30px; /* أنحف */
-                    box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 2px 10px rgba(0,0,0,0.5);
-                }
-                .sf-ms-item {
-                    display: flex; align-items: center; gap: 3px;
-                }
-                .sf-ms-label { font-size: 10px; color: #d4b896; }
-                .sf-ms-value { font-size: 12px; font-weight: bold; color: #fbbf24; }
-                .sf-ms-input {
-                    background: rgba(255,255,255,0.1); border: 1px solid #f59e0b;
-                    color: #fff; padding: 1px 3px; border-radius: 3px;
-                    width: 30px; text-align: center; font-weight: bold; font-size: 11px;
-                }
-                .sf-ms-btn-play {
-                    background: linear-gradient(180deg, #10b981, #059669);
-                    color: white; border: 1px solid #047857; border-radius: 6px;
-                    padding: 2px 8px; font-weight: bold; cursor: pointer;
-                    font-size: 10px; transition: 0.2s;
-                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-                }
-                .sf-ms-btn-play.stop { background: linear-gradient(180deg, #ef4444, #b91c1c); border-color: #991b1b; }
-                .sf-ms-btn-play:hover { transform: scale(1.05); }
-                .sf-ms-close {
-                    background: rgba(239, 68, 68, 0.8); color: white; border: 1px solid #fff;
-                    border-radius: 50%; width: 20px; height: 20px; line-height: 18px;
-                    font-size: 10px; cursor: pointer; text-align: center;
-                    position: absolute; left: -8px; top: -8px;
-                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-                }
-                #sf-ms-reward-box {
-                    position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%);
-                    font-size: 13px; color: #a7f3d0; background: rgba(16, 185, 129, 0.85);
-                    padding: 5px 15px; border-radius: 8px; white-space: nowrap;
-                    display: none; border: 1px solid #10b981; font-weight: bold;
-                }
-                #sf-ms-log {
-                    position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%);
-                    font-size: 11px; color: #fca5a5; background: rgba(0,0,0,0.8);
-                    padding: 3px 8px; border-radius: 4px; display: none; white-space: nowrap;
-                }
-                #sf-ms-log.show { display: block; }
-            </style>
-
-            <div class="sf-ms-close" id="sf-ms-hide-btn">✖</div>
-
-            <div class="sf-ms-item">
-                <span class="sf-ms-label">🎰 رصيد:</span>
-                <span class="sf-ms-value" id="sf-ms-free-val">0</span>
-            </div>
-
-            <div class="sf-ms-item">
-                <span class="sf-ms-label">🔢 ألعب:</span>
-                <input type="number" id="sf-ms-count-input" class="sf-ms-input" value="1" min="1" max="999">
-            </div>
-
-            <button id="sf-ms-play-btn" class="sf-ms-btn-play">▶️ تشغيل</button>
-
-            <div id="sf-ms-log"></div>
-        `;
-
-        document.body.appendChild(topBarUI);
-
-        // ربط الأحداث
-        document.getElementById('sf-ms-hide-btn').onclick = () => {
-            topBarUI.style.display = 'none';
-            isUIHidden = true; // نمنع ظهورها مجدداً حتى يتم إعادة تحميل الصفحة
-            stopAutoSpin();
-            logMessage('تم إخفاء الواجهة وإيقاف اللعب.', true);
-        };
-
-        document.getElementById('sf-ms-play-btn').onclick = () => {
-            if (isPlaying) {
-                stopAutoSpin();
-            } else {
-                startAutoSpin();
-            }
-        };
-
-        updateUIData();
-    }
-
-    function updateUIData() {
-        if (!topBarUI) return;
-        let freeEl = document.getElementById('sf-ms-free-val');
-        let progressEl = document.getElementById('sf-ms-progress');
-
-        // عرض رصيد العملات الحقيقي ليتطابق مع اللعبة 100%
-        if (freeEl) freeEl.innerText = currentTokens;
-        
-        if (progressEl && isPlaying) {
-            progressEl.innerText = `(${completedSpins}/${targetSpins})`;
-        } else if (progressEl) {
-            progressEl.innerText = '';
-        }
-    }
-
-    function logMessage(msg, keep) {
-        if (keep === undefined) keep = false;
-        console.log('[MiniSlot2Auto] ' + msg);
-        let logEl = document.getElementById('sf-ms-log');
-        if (logEl) {
-            logEl.innerText = msg;
-            logEl.classList.add('show');
-            if (!keep) {
-                setTimeout(() => logEl.classList.remove('show'), 4000);
-            }
-        }
-    }
-
-    // ==========================================
-    // 4. محرك اللعب التلقائي (Auto-Spin Engine)
-    // ==========================================
-    function startAutoSpin() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        refreshFreeSpins(gw);
-
-        let countInput = document.getElementById('sf-ms-count-input');
-        targetSpins = parseInt(countInput.value) || 1;
-
-        if (targetSpins <= 0) {
-            logMessage('⚠️ أدخل عدد دورات صحيح!');
-            return;
-        }
-
-        if ((currentFreeSpins + currentTokens) <= 0) {
-            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!');
-            return;
-        }
-
-        isPlaying = true;
-        completedSpins = 0;
-        totalRewards = {};
-        
-        // إخفاء صندوق الجائزة السابق
-        let rewardBox = document.getElementById('sf-ms-reward-box');
-        if (rewardBox) rewardBox.style.display = 'none';
-
-        let playBtn = document.getElementById('sf-ms-play-btn');
-        playBtn.innerText = '⏸️ إيقاف';
-        playBtn.classList.add('stop');
-        countInput.disabled = true;
-
-        logMessage('▶️ جاري اللعب التلقائي... (0/' + targetSpins + ')', true);
-        updateUIData();
-        executeSpinCycle();
-    }
-
-    function stopAutoSpin() {
-        isPlaying = false;
-        if (spinTimeout) {
-            clearTimeout(spinTimeout);
-            spinTimeout = null;
-        }
-        spinLock = false;
-
-        let playBtn = document.getElementById('sf-ms-play-btn');
-        let countInput = document.getElementById('sf-ms-count-input');
-        if (playBtn) {
-            playBtn.innerText = '▶️ تشغيل';
-            playBtn.classList.remove('stop');
-        }
-        if (countInput) countInput.disabled = false;
-
-        // ملخص النتائج
-        if (completedSpins > 0) {
-            let summary = '⏸️ انتهى! ' + completedSpins + ' دورة';
-            let rewardList = Object.keys(totalRewards);
-            if (rewardList.length > 0) {
-                let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-                let names = rewardList.map(id => {
-                    let name = id;
-                    try {
-                        let item = gw.Config.Store_GetItemData(Number(id));
-                        if (item && item.name) name = item.name;
-                    } catch(e) { /* fallback to id */ }
-                    return name + ' x' + totalRewards[id];
-                });
-                summary += ' | 🎁 ' + names.join(', ');
-            }
-            logMessage(summary, true);
-        } else {
-            logMessage('⏸️ تم الإيقاف.');
-        }
-
-        updateUIData();
-    }
-
-    async function executeSpinCycle() {
-        if (!isPlaying) return;
-        if (spinLock) return;
-
-        let inputEl = document.getElementById('sf-ms-count-input');
-        let targetSpins = inputEl ? Number(inputEl.value) : 1;
-        if (isNaN(targetSpins) || targetSpins <= 0) targetSpins = 99999;
-
-        if (completedSpins >= targetSpins) {
-            logMessage('✅ اكتملت جميع الدورات! (' + completedSpins + ')', true);
-            stopAutoSpin();
-            return;
-        }
-
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        refreshFreeSpins(gw);
-
-        if ((currentFreeSpins + currentTokens) <= 0) {
-            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!', true);
-            stopAutoSpin();
-            return;
-        }
-
-        spinLock = true;
-
-        try {
-            // البحث عن اللوحة والزر
-            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
-            let slotPanel = null;
-            for (let i = 0; i < popups.length; i++) {
-                let skin = popups[i].skinName || '';
-                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
-                    slotPanel = popups[i];
-                    break;
-                }
-            }
-
-            if (slotPanel && slotPanel.btnSpin) {
-                // التحقق من حالة الزر الطبيعية (لا يمكننا تخطي الأنميشن لأن السيرفر يحظر السرعة العالية)
-                let isLocked = (slotPanel.btnSpin.touchEnabled === false) || (slotPanel.btnSpin.enabled === false) || slotPanel.isSpinning;
-                
-                if (isLocked) {
-                    spinLock = false;
-                    spinTimeout = setTimeout(executeSpinCycle, 500); // انتظر حتى يفك السيرفر واللعبة القفل طبيعياً
-                    return;
-                }
-
-                // محاكاة النقر البشري الطبيعي
-                slotPanel.btnSpin.dispatchEventWith("touchTap");
-                
-                // ننتظر 1.5 ثانية. إذا كانت الضغطة حقيقية، سيتم قفل الزر تلقائياً.
-                // وإذا كانت مجرد إغلاق لنافذة جائزة، سيبقى مفتوحاً وسنضغط مجدداً بسرعة!
-                spinLock = false;
-                spinTimeout = setTimeout(executeSpinCycle, 1500);
-
-            } else {
-                spinLock = false;
-                logMessage('⚠️ تعذر العثور على زر التشغيل الأصلي!', true);
-                stopAutoSpin();
-            }
-
-        } catch (e) {
-            spinLock = false;
-            console.error("[MiniSlot2Auto]", e);
-            logMessage('⚠️ حدث خطأ غير متوقع.', true);
-            stopAutoSpin();
-        }
-    }
-
-    // ==========================================
-    // 5. نظام رصد النوافذ الدقيق (Native Panel Detection)
-    // ==========================================
-    function setupPanelDetector() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-
-        function checkSlotPanelState() {
-            if (!gw.LayerManager || !gw.LayerManager.UI_Popup) return;
-            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
-            let isSlotOpen = false;
-
-            for (let i = 0; i < popups.length; i++) {
-                let skin = popups[i].skinName || '';
-                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
-                    isSlotOpen = true;
-                    break;
-                }
-            }
-
-            if (isSlotOpen) {
-                if (!isUIHidden && (!topBarUI || topBarUI.style.display === 'none')) {
-                    refreshFreeSpins(gw);
-                    showTopBarUI();
-                }
-            } else {
-                if (topBarUI && topBarUI.style.display !== 'none') {
-                    topBarUI.style.display = 'none';
-                    isUIHidden = false;
-                    if (typeof stopAutoSpin === 'function') stopAutoSpin();
-                }
-            }
-        }
-
-        function bindEventHooks() {
-            let hooked = false;
-            try {
-                const nc = gw.App && gw.App.NotificationCenter;
-                const NC = gw.NotificationConst || {};
-                if (nc && typeof nc.addListener === 'function' && !nc.__sfMiniSlotHooked) {
-                    nc.__sfMiniSlotHooked = true;
-                    const schedule = () => setTimeout(checkSlotPanelState, 120);
-                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', schedule, null);
-                    nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, null);
-                    hooked = true;
-                }
-                const BaseView = gw.BaseGameEuiView || (gw.egret?.getDefinitionByName && gw.egret.getDefinitionByName('BaseGameEuiView'));
-                if (BaseView && BaseView.prototype && !BaseView.prototype.__sfMiniSlotHooked) {
-                    BaseView.prototype.__sfMiniSlotHooked = true;
-                    const origOpen = BaseView.prototype.open;
-                    const origClose = BaseView.prototype.close;
-                    if (typeof origOpen === 'function') {
-                        BaseView.prototype.open = function() {
-                            const res = origOpen.apply(this, arguments);
-                            setTimeout(checkSlotPanelState, 120);
-                            return res;
-                        };
-                    }
-                    if (typeof origClose === 'function') {
-                        BaseView.prototype.close = function() {
-                            const res = origClose.apply(this, arguments);
-                            setTimeout(checkSlotPanelState, 80);
-                            return res;
-                        };
-                    }
-                    hooked = true;
-                }
-            } catch(e) {}
-            return hooked;
-        }
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(bindEventHooks, () => checkSlotPanelState());
-        } else if (bindEventHooks()) {
-            checkSlotPanelState();
-        }
-
-        console.log('[MiniSlot2Auto] ✅ تم تفعيل رصد النوافذ الداخلي بدقة بدون استطلاع مستمر.');
-    }
-
-    // ==========================================
-    // 6. التشغيل الأساسي
-    // ==========================================
-    setupInterceptor();
-    setupPanelDetector();
-
-    console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
-
-})();
-
-
-
 // --- File: src/features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
@@ -25965,6 +25430,541 @@ SF.modules.register(new SF.MachineBuilderModule());
         console.error('[SupremeFarm] Mining Assistant Error:', errMiner);
     }
 })();
+
+// --- File: src/features/MiniSlot2AutoModule.js ---
+// --- File: features/MiniSlot2AutoModule.js ---
+// ==========================================
+// 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
+// شريط تحكم ذكي للعب التلقائي بعدد محدد
+// ==========================================
+(function() {
+    'use strict';
+
+    let topBarUI = null;
+    let isPlaying = false;
+    let spinTimeout = null;
+    let currentFreeSpins = 0;
+    let currentTokens = 0;
+    let todaySpinTimes = 0;
+    let targetSpins = 0;
+    let completedSpins = 0;
+    let totalRewards = {};
+    let spinLock = false; // قفل لمنع إرسال أكثر من spin في نفس الوقت
+
+    const CMD = '/Activity/MiniSlot2.save_data';
+    const TOKEN_ID = 225463; // عملة سلوت الخاصة بـ MiniSlot2
+
+    let isUIHidden = false; // لمنع إعادة الفتح التلقائي بعد الإغلاق
+
+    // ==========================================
+    // 1. نظام كشف الفعالية (Auto-Detect)
+    // ==========================================
+    function setupInterceptor() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        if (SF.bus && typeof SF.bus.on === 'function' && !setupInterceptor.__sfBusBound) {
+            setupInterceptor.__sfBusBound = true;
+            SF.bus.on('rpc:response', ({ cmd, data: res, params: data, ok }) => {
+                if (!ok || !cmd || !String(cmd).includes('MiniSlot2')) return;
+                let resData = res && res.data ? res.data : res;
+                if (resData) {
+                    if (cmd === CMD) {
+                        onMiniSlot2Response(gw, resData, data);
+                    } else {
+                        setTimeout(() => refreshFreeSpins(gw), 500);
+                    }
+                }
+            });
+        }
+
+        const tryInit = () => {
+            if (!gw.GF?.loginModel?.AppData) return false;
+            readInitialData(gw);
+            console.log('[MiniSlot2Auto] ✅ تم تفعيل مستمع SF.bus للشبكة.');
+            return true;
+        };
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(tryInit, () => {});
+        } else {
+            tryInit();
+        }
+    }
+
+    // ==========================================
+    // 2. قراءة البيانات الحية (Live Data Reading)
+    // ==========================================
+    function readInitialData(gw) {
+        try {
+            refreshFreeSpins(gw);
+            if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.AppData) {
+                let appData = gw.GF.loginModel.AppData;
+                if (appData.miniSlot2Data) {
+                    todaySpinTimes = appData.miniSlot2Data.todaySpinTimes || 0;
+                }
+            }
+        } catch (e) {
+            console.warn('[MiniSlot2Auto] خطأ في قراءة البيانات:', e);
+        }
+    }
+
+    function refreshFreeSpins(gw) {
+        try {
+            currentFreeSpins = 0;
+            currentTokens = 0;
+            
+            if (gw.GF && gw.GF.loginModel) {
+                if (gw.GF.loginModel.AppData) {
+                    currentFreeSpins = gw.GF.loginModel.AppData.free_spins || 0;
+                }
+                
+                // البحث عن معرف العملة الديناميكي من الإعدادات بدلاً من الاعتماد على رقم ثابت
+                let activeTokenID = TOKEN_ID;
+                try {
+                    let cfg = gw.Config.GetData('MiniSlot2') || gw.Config.GetData('minislot2');
+                    if (cfg && cfg.item_id) {
+                        activeTokenID = Number(cfg.item_id);
+                    }
+                } catch(e) {}
+
+                // الطريقة الأصلية والمضمونة للعبة
+                if (typeof gw.GF.loginModel.get_gifts_num_by_id === 'function') {
+                    currentTokens = gw.GF.loginModel.get_gifts_num_by_id(activeTokenID) || 0;
+                }
+                
+                // قراءة احتياطية مباشرة من الذاكرة إذا فشلت الطريقة الأولى
+                if (currentTokens === 0 && gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.gifts) {
+                    let gifts = gw.GF.loginModel.AppData.gifts;
+                    if (gifts && gifts[String(activeTokenID)] !== undefined) {
+                        currentTokens = Number(gifts[String(activeTokenID)]);
+                    }
+                }
+            }
+        } catch (e) {
+            console.error("[MiniSlot2Auto] خطأ في قراءة الرصيد:", e);
+        }
+        
+        // مهم جداً: تحديث الواجهة فوراً بعد قراءة الرقم الجديد
+        updateUIData();
+    }
+
+    function onMiniSlot2Response(gw, data, requestData) {
+        // تحديث من رد السيرفر مباشرة
+        if (data.load) {
+            todaySpinTimes = data.load.todaySpinTimes || 0;
+        }
+        if (data.spin) {
+            todaySpinTimes = data.spin.todaySpinTimes || todaySpinTimes;
+            
+            // استخراج وصف الجائزة
+            let rewards = data.spin.rewards || [];
+            let rewardDesc = rewards.map(r => {
+                let name = r.id;
+                try {
+                    let item = gw.Config.Store_GetItemData(Number(r.id));
+                    if (item && item.name) name = item.name;
+                } catch(e) {}
+                return name + ' x' + r.qty;
+            }).join(', ');
+            
+            // تحديث سجل اللعب الفعلي
+            if (isPlaying) {
+                completedSpins++; // زيادة العداد فقط عند التأكد من نجاح الدورة من السيرفر
+                logMessage('🎁 (' + completedSpins + '/' + targetSpins + ') النتيجة: ' + (rewardDesc || 'لا شيء'), true);
+                
+                if (completedSpins >= targetSpins) {
+                    logMessage('✅ اكتملت الدفعة (' + completedSpins + ') بنجاح!', true);
+                    stopAutoSpin();
+                }
+            }
+        }
+
+        // تحديث الذاكرة بعد تأخير قصير جداً لضمان تحديث الـ Bag
+        setTimeout(() => {
+            refreshFreeSpins(gw);
+            updateUIData();
+        }, 300);
+    }
+
+    // ==========================================
+    // 3. تصميم الشريط العلوي الاحترافي
+    // ==========================================
+    function showTopBarUI() {
+        if (topBarUI) {
+            updateUIData();
+            topBarUI.style.display = 'flex';
+            return;
+        }
+
+        topBarUI = document.createElement('div');
+        topBarUI.id = 'sf-minislot2-topbar';
+
+        topBarUI.innerHTML = `
+            <style>
+                #sf-minislot2-topbar {
+                    position: absolute;
+                    top: 43%; /* تم التنزيل قليلاً ليكون فوق الشريط الأسود مباشرة */
+                    left: 50%;
+                    transform: translate(-50%, -50%);
+                    background: rgba(0, 0, 0, 0.85);
+                    border: 1px solid #737373;
+                    border-radius: 8px;
+                    padding: 3px 8px;
+                    display: flex;
+                    flex-direction: row;
+                    align-items: center;
+                    justify-content: space-between;
+                    color: #fff;
+                    font-family: 'Segoe UI', Tahoma, sans-serif;
+                    z-index: 9999999;
+                    direction: rtl;
+                    gap: 8px;
+                    width: 220px; /* أصغر جداً */
+                    height: 30px; /* أنحف */
+                    box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 2px 10px rgba(0,0,0,0.5);
+                }
+                .sf-ms-item {
+                    display: flex; align-items: center; gap: 3px;
+                }
+                .sf-ms-label { font-size: 10px; color: #d4b896; }
+                .sf-ms-value { font-size: 12px; font-weight: bold; color: #fbbf24; }
+                .sf-ms-input {
+                    background: rgba(255,255,255,0.1); border: 1px solid #f59e0b;
+                    color: #fff; padding: 1px 3px; border-radius: 3px;
+                    width: 30px; text-align: center; font-weight: bold; font-size: 11px;
+                }
+                .sf-ms-btn-play {
+                    background: linear-gradient(180deg, #10b981, #059669);
+                    color: white; border: 1px solid #047857; border-radius: 6px;
+                    padding: 2px 8px; font-weight: bold; cursor: pointer;
+                    font-size: 10px; transition: 0.2s;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+                }
+                .sf-ms-btn-play.stop { background: linear-gradient(180deg, #ef4444, #b91c1c); border-color: #991b1b; }
+                .sf-ms-btn-play:hover { transform: scale(1.05); }
+                .sf-ms-close {
+                    background: rgba(239, 68, 68, 0.8); color: white; border: 1px solid #fff;
+                    border-radius: 50%; width: 20px; height: 20px; line-height: 18px;
+                    font-size: 10px; cursor: pointer; text-align: center;
+                    position: absolute; left: -8px; top: -8px;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+                }
+                #sf-ms-reward-box {
+                    position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%);
+                    font-size: 13px; color: #a7f3d0; background: rgba(16, 185, 129, 0.85);
+                    padding: 5px 15px; border-radius: 8px; white-space: nowrap;
+                    display: none; border: 1px solid #10b981; font-weight: bold;
+                }
+                #sf-ms-log {
+                    position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%);
+                    font-size: 11px; color: #fca5a5; background: rgba(0,0,0,0.8);
+                    padding: 3px 8px; border-radius: 4px; display: none; white-space: nowrap;
+                }
+                #sf-ms-log.show { display: block; }
+            </style>
+
+            <div class="sf-ms-close" id="sf-ms-hide-btn">✖</div>
+
+            <div class="sf-ms-item">
+                <span class="sf-ms-label">🎰 رصيد:</span>
+                <span class="sf-ms-value" id="sf-ms-free-val">0</span>
+            </div>
+
+            <div class="sf-ms-item">
+                <span class="sf-ms-label">🔢 ألعب:</span>
+                <input type="number" id="sf-ms-count-input" class="sf-ms-input" value="1" min="1" max="999">
+            </div>
+
+            <button id="sf-ms-play-btn" class="sf-ms-btn-play">▶️ تشغيل</button>
+
+            <div id="sf-ms-log"></div>
+        `;
+
+        document.body.appendChild(topBarUI);
+
+        // ربط الأحداث
+        document.getElementById('sf-ms-hide-btn').onclick = () => {
+            topBarUI.style.display = 'none';
+            isUIHidden = true; // نمنع ظهورها مجدداً حتى يتم إعادة تحميل الصفحة
+            stopAutoSpin();
+            logMessage('تم إخفاء الواجهة وإيقاف اللعب.', true);
+        };
+
+        document.getElementById('sf-ms-play-btn').onclick = () => {
+            if (isPlaying) {
+                stopAutoSpin();
+            } else {
+                startAutoSpin();
+            }
+        };
+
+        updateUIData();
+    }
+
+    function updateUIData() {
+        if (!topBarUI) return;
+        let freeEl = document.getElementById('sf-ms-free-val');
+        let progressEl = document.getElementById('sf-ms-progress');
+
+        // عرض رصيد العملات الحقيقي ليتطابق مع اللعبة 100%
+        if (freeEl) freeEl.innerText = currentTokens;
+        
+        if (progressEl && isPlaying) {
+            progressEl.innerText = `(${completedSpins}/${targetSpins})`;
+        } else if (progressEl) {
+            progressEl.innerText = '';
+        }
+    }
+
+    function logMessage(msg, keep) {
+        if (keep === undefined) keep = false;
+        console.log('[MiniSlot2Auto] ' + msg);
+        let logEl = document.getElementById('sf-ms-log');
+        if (logEl) {
+            logEl.innerText = msg;
+            logEl.classList.add('show');
+            if (!keep) {
+                setTimeout(() => logEl.classList.remove('show'), 4000);
+            }
+        }
+    }
+
+    // ==========================================
+    // 4. محرك اللعب التلقائي (Auto-Spin Engine)
+    // ==========================================
+    function startAutoSpin() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        refreshFreeSpins(gw);
+
+        let countInput = document.getElementById('sf-ms-count-input');
+        targetSpins = parseInt(countInput.value) || 1;
+
+        if (targetSpins <= 0) {
+            logMessage('⚠️ أدخل عدد دورات صحيح!');
+            return;
+        }
+
+        if ((currentFreeSpins + currentTokens) <= 0) {
+            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!');
+            return;
+        }
+
+        isPlaying = true;
+        completedSpins = 0;
+        totalRewards = {};
+        
+        // إخفاء صندوق الجائزة السابق
+        let rewardBox = document.getElementById('sf-ms-reward-box');
+        if (rewardBox) rewardBox.style.display = 'none';
+
+        let playBtn = document.getElementById('sf-ms-play-btn');
+        playBtn.innerText = '⏸️ إيقاف';
+        playBtn.classList.add('stop');
+        countInput.disabled = true;
+
+        logMessage('▶️ جاري اللعب التلقائي... (0/' + targetSpins + ')', true);
+        updateUIData();
+        executeSpinCycle();
+    }
+
+    function stopAutoSpin() {
+        isPlaying = false;
+        if (spinTimeout) {
+            clearTimeout(spinTimeout);
+            spinTimeout = null;
+        }
+        spinLock = false;
+
+        let playBtn = document.getElementById('sf-ms-play-btn');
+        let countInput = document.getElementById('sf-ms-count-input');
+        if (playBtn) {
+            playBtn.innerText = '▶️ تشغيل';
+            playBtn.classList.remove('stop');
+        }
+        if (countInput) countInput.disabled = false;
+
+        // ملخص النتائج
+        if (completedSpins > 0) {
+            let summary = '⏸️ انتهى! ' + completedSpins + ' دورة';
+            let rewardList = Object.keys(totalRewards);
+            if (rewardList.length > 0) {
+                let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+                let names = rewardList.map(id => {
+                    let name = id;
+                    try {
+                        let item = gw.Config.Store_GetItemData(Number(id));
+                        if (item && item.name) name = item.name;
+                    } catch(e) { /* fallback to id */ }
+                    return name + ' x' + totalRewards[id];
+                });
+                summary += ' | 🎁 ' + names.join(', ');
+            }
+            logMessage(summary, true);
+        } else {
+            logMessage('⏸️ تم الإيقاف.');
+        }
+
+        updateUIData();
+    }
+
+    async function executeSpinCycle() {
+        if (!isPlaying) return;
+        if (spinLock) return;
+
+        let inputEl = document.getElementById('sf-ms-count-input');
+        let targetSpins = inputEl ? Number(inputEl.value) : 1;
+        if (isNaN(targetSpins) || targetSpins <= 0) targetSpins = 99999;
+
+        if (completedSpins >= targetSpins) {
+            logMessage('✅ اكتملت جميع الدورات! (' + completedSpins + ')', true);
+            stopAutoSpin();
+            return;
+        }
+
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        refreshFreeSpins(gw);
+
+        if ((currentFreeSpins + currentTokens) <= 0) {
+            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!', true);
+            stopAutoSpin();
+            return;
+        }
+
+        spinLock = true;
+
+        try {
+            // البحث عن اللوحة والزر
+            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
+            let slotPanel = null;
+            for (let i = 0; i < popups.length; i++) {
+                let skin = popups[i].skinName || '';
+                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
+                    slotPanel = popups[i];
+                    break;
+                }
+            }
+
+            if (slotPanel && slotPanel.btnSpin) {
+                // التحقق من حالة الزر الطبيعية (لا يمكننا تخطي الأنميشن لأن السيرفر يحظر السرعة العالية)
+                let isLocked = (slotPanel.btnSpin.touchEnabled === false) || (slotPanel.btnSpin.enabled === false) || slotPanel.isSpinning;
+                
+                if (isLocked) {
+                    spinLock = false;
+                    spinTimeout = setTimeout(executeSpinCycle, 500); // انتظر حتى يفك السيرفر واللعبة القفل طبيعياً
+                    return;
+                }
+
+                // محاكاة النقر البشري الطبيعي
+                slotPanel.btnSpin.dispatchEventWith("touchTap");
+                
+                // ننتظر 1.5 ثانية. إذا كانت الضغطة حقيقية، سيتم قفل الزر تلقائياً.
+                // وإذا كانت مجرد إغلاق لنافذة جائزة، سيبقى مفتوحاً وسنضغط مجدداً بسرعة!
+                spinLock = false;
+                spinTimeout = setTimeout(executeSpinCycle, 1500);
+
+            } else {
+                spinLock = false;
+                logMessage('⚠️ تعذر العثور على زر التشغيل الأصلي!', true);
+                stopAutoSpin();
+            }
+
+        } catch (e) {
+            spinLock = false;
+            console.error("[MiniSlot2Auto]", e);
+            logMessage('⚠️ حدث خطأ غير متوقع.', true);
+            stopAutoSpin();
+        }
+    }
+
+    // ==========================================
+    // 5. نظام رصد النوافذ الدقيق (Native Panel Detection)
+    // ==========================================
+    function setupPanelDetector() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
+        function checkSlotPanelState() {
+            if (!gw.LayerManager || !gw.LayerManager.UI_Popup) return;
+            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
+            let isSlotOpen = false;
+
+            for (let i = 0; i < popups.length; i++) {
+                let skin = popups[i].skinName || '';
+                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
+                    isSlotOpen = true;
+                    break;
+                }
+            }
+
+            if (isSlotOpen) {
+                if (!isUIHidden && (!topBarUI || topBarUI.style.display === 'none')) {
+                    refreshFreeSpins(gw);
+                    showTopBarUI();
+                }
+            } else {
+                if (topBarUI && topBarUI.style.display !== 'none') {
+                    topBarUI.style.display = 'none';
+                    isUIHidden = false;
+                    if (typeof stopAutoSpin === 'function') stopAutoSpin();
+                }
+            }
+        }
+
+        function bindEventHooks() {
+            let hooked = false;
+            try {
+                const nc = gw.App && gw.App.NotificationCenter;
+                const NC = gw.NotificationConst || {};
+                if (nc && typeof nc.addListener === 'function' && !nc.__sfMiniSlotHooked) {
+                    nc.__sfMiniSlotHooked = true;
+                    const schedule = () => setTimeout(checkSlotPanelState, 120);
+                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', schedule, null);
+                    nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, null);
+                    hooked = true;
+                }
+                const BaseView = gw.BaseGameEuiView || (gw.egret?.getDefinitionByName && gw.egret.getDefinitionByName('BaseGameEuiView'));
+                if (BaseView && BaseView.prototype && !BaseView.prototype.__sfMiniSlotHooked) {
+                    BaseView.prototype.__sfMiniSlotHooked = true;
+                    const origOpen = BaseView.prototype.open;
+                    const origClose = BaseView.prototype.close;
+                    if (typeof origOpen === 'function') {
+                        BaseView.prototype.open = function() {
+                            const res = origOpen.apply(this, arguments);
+                            setTimeout(checkSlotPanelState, 120);
+                            return res;
+                        };
+                    }
+                    if (typeof origClose === 'function') {
+                        BaseView.prototype.close = function() {
+                            const res = origClose.apply(this, arguments);
+                            setTimeout(checkSlotPanelState, 80);
+                            return res;
+                        };
+                    }
+                    hooked = true;
+                }
+            } catch(e) {}
+            return hooked;
+        }
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(bindEventHooks, () => checkSlotPanelState());
+        } else if (bindEventHooks()) {
+            checkSlotPanelState();
+        }
+
+        console.log('[MiniSlot2Auto] ✅ تم تفعيل رصد النوافذ الداخلي بدقة بدون استطلاع مستمر.');
+    }
+
+    // ==========================================
+    // 6. التشغيل الأساسي
+    // ==========================================
+    setupInterceptor();
+    setupPanelDetector();
+
+    console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
+
+})();
+
+
 
 // --- File: src/features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
@@ -46663,6 +46663,401 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: src/features/CombinationExpertModule.js ---
+// --- File: features/CombinationExpertModule.js ---
+window.SF = window.SF || {};
+
+/**
+ * وحدة مستقلة: زر "إنهاء جميع المراحل واستلام الهدايا" داخل نافذة "الردود والهدايا" فقط.
+ * المرجع الحرفي v1.0.692:
+ *  - CombinationExpertController (registerView: CombinationExpertView / ViewConst.CombinationExpert)
+ *  - CombinationExpertModel: ACTIVE_CMD="Activity/CombinationExpert",
+ *    actions: loadData / rating / save / shop, taskTypeArr=["easy","normal","hard"], selectArr[6]
+ *  - CombinationExpertView.open()/close() عبر BaseGameEuiView + App.ViewManager
+ * الربط: Hook على دورة حياة النافذة فقط (open/close) — بدون أي Polling أو setInterval.
+ * الشبكة: NetUtils.request بنفس حمولات الـ Model الأصلية وتحديثات حالته حرفياً.
+ */
+SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase {
+    constructor() {
+        super('combination_expert_solver', 'الردود والهدايا — إنهاء المراحل', '✨');
+        this.skipMenuTab = true;
+
+        this._viewHooked = false;
+        this._notifBound = false;
+        this._running = false;
+        this._activeView = null;
+        this._wrapEl = null;
+        this._btn = null;
+        this._statusEl = null;
+
+        this._bindLifecycleHooks();
+    }
+
+    _uw() {
+        try { return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window; } catch (e) { return window; }
+    }
+
+    _resolveClass(name) {
+        const uw = this._uw();
+        try {
+            return uw[name] || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(name)) || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    _bindLifecycleHooks() {
+        const tryBind = () => this._hookView();
+        tryBind();
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', tryBind, { once: true });
+        }
+        try { window.addEventListener('load', tryBind, { once: true }); } catch (e) {}
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(() => Boolean(this._resolveClass('CombinationExpertView')), () => this._hookView());
+        }
+
+        const uw = this._uw();
+        const bus = uw.SF?.bus || window.SF?.bus;
+        if (bus && typeof bus.on === 'function' && !bus.__sfCombExpertBusBound) {
+            bus.__sfCombExpertBusBound = true;
+            bus.on('network:response', () => {
+                if (!this._viewHooked) tryBind();
+            });
+        }
+
+        const nc = uw.App?.NotificationCenter;
+        if (nc && typeof nc.addListener === 'function' && !nc.__sfCombExpertNotifHooked) {
+            nc.__sfCombExpertNotifHooked = true;
+            const NC = uw.NotificationConst || {};
+            nc.addListener(NC.GAME_UI_VIEW_INIT || 'gameUIViewInit', () => this._hookView(), this);
+            nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
+                if (!this._viewHooked) this._hookView();
+            }, this);
+            this._notifBound = true;
+        }
+    }
+
+    _hookView() {
+        const View = this._resolveClass('CombinationExpertView');
+        if (!View || !View.prototype) return;
+        if (View.prototype.__sfCombExpertHooked) { this._viewHooked = true; return; }
+
+        const origOpen = View.prototype.open;
+        const origClose = View.prototype.close;
+        if (typeof origOpen !== 'function' || typeof origClose !== 'function') return;
+
+        View.prototype.__sfCombExpertHooked = true;
+        const self = this;
+
+        View.prototype.open = function() {
+            const res = origOpen.apply(this, arguments);
+            try { self._onViewOpen(this); } catch (e) {}
+            return res;
+        };
+
+        View.prototype.close = function() {
+            try { self._onViewClose(this); } catch (e) {}
+            return origClose.apply(this, arguments);
+        };
+
+        this._viewHooked = true;
+
+        // إذا كانت النافذة مفتوحة أصلاً وقت تركيب الـ Hook، أظهر الزر فوراً
+        try {
+            const v = this._uw().GF?.combinationExpertController?.combinationExpertView;
+            if (v && typeof v.isShow === 'function' && v.isShow()) this._onViewOpen(v);
+        } catch (e) {}
+    }
+
+    _onViewOpen(view) {
+        this._activeView = view;
+        this._ensureDom();
+        if (this._wrapEl) this._wrapEl.style.display = 'block';
+        this._position();
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => this._position());
+        }
+    }
+
+    _onViewClose(view) {
+        if (this._activeView === view) {
+            this._activeView = null;
+            if (this._wrapEl) this._wrapEl.style.display = 'none';
+        }
+    }
+
+    _ensureDom() {
+        if (this._wrapEl) return;
+        const doc = document;
+        if (!doc.body) return;
+
+        const wrap = doc.createElement('div');
+        wrap.id = 'sf-comb-expert-wrap';
+        wrap.style.cssText = 'position:fixed;z-index:99999;display:none;text-align:center;font-family:Tahoma,Arial,sans-serif;';
+
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '✨ إنهاء جميع المراحل واستلام الهدايا';
+        btn.style.cssText = 'background:#2e7d32;color:#fff;border:2px solid #a5d6a7;border-radius:10px;padding:8px 16px;font-size:15px;font-weight:bold;cursor:pointer;';
+        btn.addEventListener('click', () => { this._run(); });
+
+        const st = doc.createElement('div');
+        st.style.cssText = 'margin-top:4px;background:rgba(0,0,0,.65);color:#fff;border-radius:6px;padding:3px 10px;font-size:12px;display:none;';
+
+        wrap.appendChild(btn);
+        wrap.appendChild(st);
+        doc.body.appendChild(wrap);
+
+        this._wrapEl = wrap;
+        this._btn = btn;
+        this._statusEl = st;
+
+        window.addEventListener('resize', () => {
+            if (this._activeView) this._position();
+        });
+    }
+
+    _position() {
+        const view = this._activeView;
+        const wrap = this._wrapEl;
+        if (!view || !wrap) return;
+        try {
+            const uw = this._uw();
+            const target = view.groupContent || view;
+            const pt = { x: 0, y: 0 };
+            const g = target.localToGlobal(0, 0, pt);
+            const gx = (g && typeof g.x === 'number') ? g.x : pt.x;
+            const gy = (g && typeof g.y === 'number') ? g.y : pt.y;
+            const w = Number(target.width) || 1000;
+
+            let left = gx + w / 2;
+            let top = gy + 6;
+
+            const canvas = document.querySelector('canvas');
+            const stageW = Number(uw.App?.StageUtils?.getWidth?.()) || 0;
+            const stageH = Number(uw.App?.StageUtils?.getHeight?.()) || 0;
+            if (canvas && stageW > 0 && stageH > 0) {
+                const r = canvas.getBoundingClientRect();
+                const sx = r.width / stageW;
+                const sy = r.height / stageH;
+                left = r.left + gx * sx + (w * sx) / 2;
+                top = r.top + gy * sy + 6;
+            }
+
+            wrap.style.left = left + 'px';
+            wrap.style.top = top + 'px';
+            wrap.style.transform = 'translateX(-50%)';
+        } catch (e) {}
+    }
+
+    _setStatus(text) {
+        const el = this._statusEl;
+        if (!el) return;
+        if (el.textContent !== text) el.textContent = text;
+        el.style.display = text ? 'block' : 'none';
+    }
+
+    // نفس حمولة CombinationExpertModel.callServerLoadData حرفياً
+    _loadData(model) {
+        const uw = this._uw();
+        const NetUtils = uw.NetUtils;
+        if (!NetUtils || typeof NetUtils.request !== 'function') return Promise.resolve(false);
+        model.isSendMessage = true;
+        return NetUtils.request(model.ACTIVE_CMD || 'Activity/CombinationExpert', {
+            action: model.ACTIVE_LOAD_DATA || 'loadData'
+        }).then((resp) => {
+            model.isSendMessage = false;
+            if (resp && resp.status) {
+                try { model.initData(resp.data); } catch (e) {}
+                return true;
+            }
+            return false;
+        }).catch(() => {
+            model.isSendMessage = false;
+            return false;
+        });
+    }
+
+    // نفس بناء choice وتحديثات الحالة في CombinationExpertModel.callServerRating حرفياً
+    // (بدون فتح CombinationExpertRatingView حتى لا ينقطع التسلسل)
+    _rating(model) {
+        const uw = this._uw();
+        const NetUtils = uw.NetUtils;
+        if (!NetUtils || typeof NetUtils.request !== 'function') return Promise.resolve(false);
+
+        const types = model.taskTypeArr || ['easy', 'normal', 'hard'];
+        const choice = [];
+        for (let n = 0; n < model.selectArr.length; n++) {
+            if (model.selectArr[n] !== 0) {
+                const t = types[model.selectArr[n] - 1];
+                const conf = model.taskMissionConf[t + '' + Number(n + 1)];
+                choice.push((conf && conf.attributes && conf.attributes.story_type) || '');
+            } else {
+                choice.push('');
+            }
+        }
+        if (model.data) model.data.choice = choice;
+
+        model.isSendMessage = true;
+        return NetUtils.request(model.ACTIVE_CMD || 'Activity/CombinationExpert', {
+            action: model.ACTIVE_RATING || 'rating',
+            choice: choice
+        }).then((resp) => {
+            model.isSendMessage = false;
+            if (!resp || !resp.status) return false;
+            const d = resp.data || {};
+            if (d.id) {
+                if (!model.data) model.data = {};
+                model.data.reward = model.data.reward || [];
+                model.data.reward.push(d.id);
+                model.playId = d.id;
+            }
+            if (d.reward) {
+                const p = String(d.reward).split(':');
+                try { uw.GF?.loginModel?.addGift(Number(p[0]), Number(p[1])); } catch (e) {}
+                model.playReward = d.reward;
+            }
+            if (d.final_reward) {
+                const p = String(d.final_reward).split(':');
+                try { uw.GF?.loginModel?.addGift(Number(p[0]), Number(p[1])); } catch (e) {}
+                model.playFinalReward = d.final_reward;
+            }
+            return true;
+        }).catch(() => {
+            model.isSendMessage = false;
+            return false;
+        });
+    }
+
+    // نفس عرض مكافأة CombinationExpertRatingView.onClose حرفياً
+    _showRewardPopup(model) {
+        try {
+            const uw = this._uw();
+            if (!model.playReward || !model.playReward.length) return;
+            const rwd = [];
+            const p = String(model.playReward).split(':');
+            rwd.push({ id: Number(p[0]), qty: Number(p[1]) });
+            if (model.playFinalReward && model.playFinalReward.length) {
+                const f = String(model.playFinalReward).split(':');
+                rwd.push({ id: Number(f[0]), qty: Number(f[1]) });
+            }
+            const ctrl = uw.GF?.mysticTreasureHuntController;
+            if (ctrl && typeof ctrl.openBpRewardView === 'function') {
+                ctrl.openBpRewardView({
+                    rwd: rwd,
+                    add: false,
+                    fun: function() {
+                        model.playReward = '';
+                        model.playFinalReward = '';
+                    }
+                });
+            }
+        } catch (e) {}
+    }
+
+    async _run() {
+        if (this._running) return;
+        const uw = this._uw();
+        const model = uw.GF?.combinationExpertModel;
+        const view = this._activeView;
+        if (!model || !view || !this._btn) return;
+
+        this._running = true;
+        this._btn.disabled = true;
+        try {
+            this._setStatus('جارٍ تحديث بيانات الفعالية...');
+            const loaded = await this._loadData(model);
+            if (!loaded) {
+                this._setStatus('تعذّر تحديث البيانات — حاول مجدداً');
+                return;
+            }
+
+            if (typeof model.checkMission === 'function') {
+                try { model.checkMission(); } catch (e) {}
+            }
+
+            if (typeof model.isAllRewardClaim === 'function' && model.isAllRewardClaim()) {
+                this._setStatus('تم استلام جميع الهدايا مسبقاً ✓');
+                return;
+            }
+
+            const taskModel = uw.GF?.taskModel;
+            const allConf = (typeof model.getAllTaskConf === 'function') ? model.getAllTaskConf() : null;
+            if (!allConf || !taskModel || typeof taskModel.checkCompleteMission !== 'function') {
+                this._setStatus('بيانات المهام غير جاهزة بعد');
+                return;
+            }
+
+            const total = allConf.length;
+            for (let s = 1; s <= total; s++) {
+                if (this._activeView !== view) return; // أُغلقت النافذة أثناء التنفيذ
+
+                const opts = allConf[s - 1] || [];
+                let chosen = 0;
+                // نفس فحص الاكتمال في CombinationExpertView.showTaskTips:
+                // GF.taskModel.checkCompleteMission(story_type) — نفضّل الأصعب المكتمل عند التعدد
+                for (let o = opts.length - 1; o >= 0; o--) {
+                    const conf = opts[o];
+                    const storyType = conf && conf.attributes && conf.attributes.story_type;
+                    if (storyType && taskModel.checkCompleteMission(storyType)) {
+                        chosen = o + 1;
+                        break;
+                    }
+                }
+                if (!chosen) {
+                    this._setStatus('المرحلة ' + s + '/' + total + ' غير مكتملة — أكمل مهمتها أولاً ثم حاول مجدداً');
+                    return;
+                }
+
+                model.selectArr[s - 1] = chosen;
+                if (typeof model.callServerSave === 'function') model.callServerSave();
+                this._setStatus('المرحلة ' + s + '/' + total + ': تم اختيار الرد المكتمل ✓');
+            }
+
+            if (typeof model.isCanRating === 'function' && !model.isCanRating()) {
+                this._setStatus('لم تكتمل جميع المراحل بعد');
+                return;
+            }
+
+            this._setStatus('تم اختيار جميع المراحل — جارٍ إرسال التقييم واستلام الهدية...');
+            const ok = await this._rating(model);
+            if (!ok) {
+                this._setStatus('تعذّر إرسال التقييم — حاول مجدداً');
+                return;
+            }
+
+            const finalReward = model.playFinalReward;
+            const playId = model.playId;
+
+            // نفس تنظيف CombinationExpertRatingView.onClose: تصفير الاختيارات + save
+            model.selectArr = [0, 0, 0, 0, 0, 0];
+            if (typeof model.callServerSave === 'function') model.callServerSave();
+            try {
+                if (typeof view.updateView === 'function' && typeof view.isShow === 'function' && view.isShow()) {
+                    view.updateView();
+                }
+            } catch (e) {}
+
+            this._showRewardPopup(model);
+
+            let msg = 'تم استلام الهدية ✓';
+            if (playId > 0) msg += ' (مكافأة ' + playId + ')';
+            if (finalReward) msg += ' + الجائزة النهائية الكبرى 🎁';
+            this._setStatus(msg);
+        } catch (e) {
+            this._setStatus('حدث خطأ غير متوقع');
+        } finally {
+            this._running = false;
+            this._btn.disabled = false;
+        }
+    }
+};
+
+SF.modules.register(new SF.CombinationExpertModule());
+
 // --- File: src/99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -46952,6 +47347,7 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
+
 
 
 
