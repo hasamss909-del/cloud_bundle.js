@@ -36514,20 +36514,34 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             })
             : null;
 
+        const BATCH_SIZE = 10;
         let completed = 0;
         try {
             while (!this._progressCancel) {
                 completed++;
-                lblEl.textContent = `التكرار #${completed} — المستوى الثابت: ${fixedTargetMx} (الأصلي: ${startMx})`;
+                lblEl.textContent = `الدفعة #${completed} (Mine/Load ← 10× Mine/SetPos) — المستوى الثابت: ${fixedTargetMx}`;
 
-                const setPosPayload = {
+                const batchLoadRes = await uw.NetUtils.request('Mine/Load', {});
+                const batchLoadData = (batchLoadRes && typeof batchLoadRes === 'object' && batchLoadRes.data && typeof batchLoadRes.data === 'object')
+                    ? batchLoadRes.data
+                    : batchLoadRes;
+                this._extractMineRewards(batchLoadRes, rewardMap);
+                if (batchLoadData !== batchLoadRes) this._extractMineRewards(batchLoadData, rewardMap);
+
+                if (this._progressCancel) break;
+
+                const makeSetPosPayload = () => ({
                     mx: String(fixedTargetMx),
                     port: portStr,
                     needResponse: 'Mine/SetPos',
                     cur_sceneid: sceneId,
                     achievement_add: 'mining_16618_7700'
-                };
-                const res = await uw.NetUtils.request('Mine/SetPos', setPosPayload);
+                });
+
+                for (let k = 0; k < BATCH_SIZE - 1; k++) {
+                    uw.NetUtils.enqueue('Mine/SetPos', makeSetPosPayload());
+                }
+                const res = await uw.NetUtils.request('Mine/SetPos', makeSetPosPayload());
                 const resData = (res && typeof res === 'object' && res.data && typeof res.data === 'object')
                     ? res.data
                     : res;
@@ -36542,15 +36556,15 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
                 let respText = '';
                 try { respText = JSON.stringify(resData ?? res ?? {}); } catch (e) { respText = String(resData); }
-                appendLog(`#${completed} [mx: "${fixedTargetMx}"] ${respText}`);
+                appendLog(`#${completed} [Load -> ${BATCH_SIZE}x SetPos mx:"${fixedTargetMx}"] ${respText}`);
 
-                numEl.textContent = `التكرار: ${completed} | المستوى الثابت: ${fixedTargetMx}`;
+                numEl.textContent = `الدفعات: ${completed} (${completed * BATCH_SIZE} طلب) | المستوى الثابت: ${fixedTargetMx}`;
 
                 if (!this._progressCancel) {
                     await this._sleep(180);
                 }
             }
-            lblEl.textContent = `⏹️ تم الإيقاف عند التكرار #${completed} (المستوى الثابت: ${fixedTargetMx})`;
+            lblEl.textContent = `⏹️ تم الإيقاف عند الدفعة #${completed} (المستوى الثابت: ${fixedTargetMx})`;
         } catch (err) {
             appendLog(`❌ Error: ${err?.message || err}`);
             lblEl.textContent = `⚠️ توقف بسبب خطأ عند التكرار #${completed}`;
