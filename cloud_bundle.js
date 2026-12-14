@@ -10,6 +10,7 @@ _sf_target_win.SF = SF;
 
 
 
+
 // --- File: core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -169,6 +170,7 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
+
 // --- File: core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -200,6 +202,7 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
 
 
 
@@ -244,6 +247,7 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
 
 
 
@@ -321,6 +325,7 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
 
 
 
@@ -651,6 +656,7 @@ SF.netMonitor.install();
 
 
 
+
 // --- File: network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -689,6 +695,7 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
 
 
 
@@ -1330,6 +1337,7 @@ SF.Styles = `
 
 
 
+
 // --- File: ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
@@ -1522,6 +1530,7 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
 
 
 
@@ -2267,6 +2276,7 @@ SF.UIManager = class UIManager {
 
 
 
+
 // --- File: config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2311,6 +2321,7 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
 
 
 
@@ -3614,6 +3625,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4617,6 +4629,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
+
 
 // --- File: features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
@@ -5801,6 +5814,7 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
+
 // --- File: features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6485,6 +6499,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
 
 
 
@@ -8948,6 +8963,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -9372,6 +9388,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
+
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -9388,7 +9405,1363 @@ if (window.SF && window.SF.modules) {
 
     // --- Engine Core: SkyAdventure Balloon Engine (Mod #107) ---
     try {
-        (function(){'use strict';const _0x1374c3=_0x33f3a0,_0x5fc140=_0x13ae06;var _0x11e6f3=typeof unsafeWindow!=="undefined"?unsafeWindow:window,_0x552aba="SA_AutoPlay_Advanced_v37";if(_0x11e6f3['__'+_0x552aba])return;_0x11e6f3['__'+_0x552aba]=!![];function _0x57277b(_0x1af2e6){return new Promise(function(_0x59dc73){setTimeout(_0x59dc73,_0x1af2e6);});}function _0x150e03(){const _0x4f38dc=_0x5fc140,_0x4efe3c=_0x4e21;try{return _0x11e6f3['GF']["skyAdventureController"];}catch(_0x4af939){return null;}}function _0x2230ef(){const _0x485261=_0x5fc140;var _0x1f67ec=_0x150e03();return _0x1f67ec?_0x1f67ec["skyAdventureView"]:null;}function _0x590f95(){const _0x22a018=_0x5fc140,_0x2cfdd1=_0x4e21;var _0x5c5f82=_0x150e03();return _0x5c5f82?_0x5c5f82["skyAdventureModel"]:null;}var _0x48fd06="__sa_ap_pref_v36",_0x2d91ad="both";try{var _0x840043=_0x11e6f3["localStorage"]["getItem"](_0x48fd06);if(_0x840043==="hearts"||_0x840043==='tokens'||_0x840043==='both')_0x2d91ad=_0x840043;}catch(_0x5a1cb4){}var _0x2cb7e5="__sa_ap_priority_v1",_0x17df1f={'free_heart':!![],'rocket':!![],'small_target':!![],'large_target':![],'token':!![],'heart_frag':!![]},_0x5e7b8d=!![];try{var _0x5293bb=JSON["parse"](_0x11e6f3['localStorage']["getItem"](_0x2cb7e5)||"null");if(_0x5293bb)Object["keys"](_0x17df1f)["forEach"](function(_0x3960ce){if(typeof _0x5293bb[_0x3960ce]==='boolean')_0x17df1f[_0x3960ce]=_0x5293bb[_0x3960ce];});}catch(_0x2c838f){}var _0x33cf6f=[{'id':'free_heart','text':"قلب مجاني (1X)",'asset':0x334d8,'weight':0x64},{'id':"rocket",'text':"مساعدة / صاروخ",'asset':0x33132,'weight':0x5a},{'id':'small_target','text':"مفتاح / صندوق صغير",'asset':0x3315f,'weight':0x55},{'id':'large_target','text':"مفتاح / صندوق كبير",'asset':0x33135,'weight':0x32},{'id':"token",'text':"عملة جوية",'asset':0x3312c,'weight':0x46},{'id':"heart_frag",'text':"شظايا القلوب",'asset':0x3312f,'weight':0x3c}];function _0x3ace92(_0x2b90e7){const _0x251cbe=_0x1374c3,_0x4f878a=_0x5fc140;try{if(_0x11e6f3["Url"]&&typeof _0x11e6f3["Url"]["Store_GetUrl_75"]==="function"){var _0x21a48c=_0x11e6f3["Url"]["Store_GetUrl_75"](_0x2b90e7);if(_0x21a48c&&String(_0x21a48c)["indexOf"]("http")!==-0x1)return _0x21a48c;}var _0x1fde30=_0x11e6f3["Config"]&&typeof _0x11e6f3['Config']["Store_GetItemData"]==="function"?_0x11e6f3["Config"]["Store_GetItemData"](_0x2b90e7):null;if(_0x1fde30&&_0x1fde30['url'])return"https://ffh5.akamaized.net/static/v3/resource/assets/Module/images_75/"+_0x1fde30["url"]+".webp";return "https://ffh5.akamaized.net/static/v3/resource/assets/Module/images_75/"+_0x2b90e7+'.webp';}catch(_0x558760){return'';}}function _0x38349d(_0x612e9c){const _0x5cde1c=_0x5fc140,_0xcd22dd=_0x1374c3;if(!_0x612e9c)return "empty";var _0x5942a6=String(_0x612e9c["name"]||'')["toLowerCase"](),_0x4526da=_0x612e9c["reward"]||{};if(_0x5942a6==='lm'||_0x5942a6==='la'||_0x4526da["lamp"]||_0x4526da["SkyAdventureLamp"])return'lamp';if((_0x5942a6==='ht'||_0x4526da['heart'])&&Number(_0x612e9c["left"])===0x1)return "free_heart";if(_0x5942a6==='ro'||_0x4526da['rocket']||_0x4526da["SkyAdventureRocket"])return "rocket";if(_0x5942a6==='chest'||_0x5942a6==='ch'||_0x5942a6==='lc'||_0x4526da==="ChestRewardList"||_0x4526da["chest"]||_0x4526da["magicChest"]||_0x4526da["SkyAdventureChest"])return "chest";if(_0x5942a6==="key"||_0x5942a6==='k'||_0x5942a6==='lk'||_0x4526da["key"]||_0x4526da["magicKey"]||_0x4526da["SkyAdventureKey"])return "key";if(_0x5942a6==='co'||_0x4526da["coins"])return "coins";if(_0x5942a6==='tk'||_0x4526da["token"]||_0x4526da["SkyAdventureToken"])return "token";if(_0x5942a6==='hf'||_0x4526da["heart_fragment"]||_0x4526da["SkyAdventureHeartFragment"])return "heart_frag";if(_0x5942a6==='op'||_0x4526da['op'])return'op';if(_0x5942a6==='ht'||_0x4526da["heart"])return "heart";if(String(_0x612e9c["type"]||'')["toLowerCase"]()==="monster"||_0x5942a6==='mo')return'monster';if(_0x5942a6["charAt"](0x0)==='l'||typeof _0x4526da==="string"||Object['keys'](_0x4526da)["some"](function(_0x540c6f){return!isNaN(parseInt(_0x540c6f,0xa));}))return'crop';return Number(_0x612e9c["left"])>0x0?"ordinary":"empty";}function _0x1774fc(_0x288d1d,_0x57d087){const _0x2edc03=_0x1374c3,_0x6fb41e=_0x5fc140;if(_0x288d1d&&(_0x288d1d["isSpecialSizeState"]||_0x288d1d["onwerRow"]!==undefined))return!![];if(_0x288d1d&&_0x288d1d["mapSize"]&&(_0x288d1d['mapSize'][0x0]>0x1||_0x288d1d["mapSize"][0x1]>0x1))return!![];return!!(_0x57d087&&_0x57d087["size"]&&(_0x57d087["size"][0x0]>0x1||_0x57d087["size"][0x1]>0x1));}function _0x523cd9(_0x18f9b1,_0x3a560f,_0x44990a){const _0x5930c6=_0x5fc140,_0x36e129=_0x1374c3;return[_0x18f9b1&&_0x18f9b1["onwerRow"]!==undefined?_0x18f9b1["onwerRow"]:_0x3a560f,_0x18f9b1&&_0x18f9b1["onwerCol"]!==undefined?_0x18f9b1["onwerCol"]:_0x44990a];}function _0x59fc36(_0x3004eb,_0x5b8999,_0xc56d38,_0x4a0d06){const _0x21aadc=_0x1374c3,_0x2c8c33=_0x5fc140;var _0x19dbc6=_0x50946d(_0x3004eb,_0xc56d38,_0x4a0d06),_0xa2430b=_0x5b8999[_0xc56d38]&&_0x5b8999[_0xc56d38][_0x4a0d06];if(!_0xa2430b)return null;var _0x391ce5=_0x523cd9(_0x19dbc6,_0xc56d38,_0x4a0d06),_0x401a74=_0x5b8999[_0x391ce5[0x0]]&&_0x5b8999[_0x391ce5[0x0]][_0x391ce5[0x1]]||_0xa2430b,_0x5859cb=_0x50946d(_0x3004eb,_0x391ce5[0x0],_0x391ce5[0x1])||_0x19dbc6,_0x11e4dd=_0x1774fc(_0x5859cb,_0x401a74),_0x36dfe9=_0x11e4dd?[[_0x391ce5[0x0],_0x391ce5[0x1]],[_0x391ce5[0x0],_0x391ce5[0x1]+0x1],[_0x391ce5[0x0]+0x1,_0x391ce5[0x1]],[_0x391ce5[0x0]+0x1,_0x391ce5[0x1]+0x1]]:[[_0x391ce5[0x0],_0x391ce5[0x1]]],_0x5ac777=0x0,_0x1cd31b=0x0,_0xba80fe=[];_0x36dfe9["forEach"](function(_0x54afcc){const _0x24928e=_0x4e21,_0xf73245=_0x2c8c33;var _0x365f81=_0x5b8999[_0x54afcc[0x0]]&&_0x5b8999[_0x54afcc[0x0]][_0x54afcc[0x1]],_0x707e03=_0x50946d(_0x3004eb,_0x54afcc[0x0],_0x54afcc[0x1]);if(!_0x365f81)return;if(Number(_0x365f81["left"])>0x0){_0x5ac777+=Number(_0x365f81['left']);if(_0x707e03)_0xba80fe["push"]({'item':_0x707e03,'cell':_0x365f81,'row':_0x54afcc[0x0],'col':_0x54afcc[0x1]});}else _0x1cd31b++;});var _0x5c05f8=Math["max"](0x0,Number(_0x401a74["monsterHP"]||0x0)-Number(_0x401a74["currentHP"]||0x0));return{'ownerItem':_0x5859cb,'ownerCell':_0x401a74,'ownerRow':_0x391ce5[0x0],'ownerCol':_0x391ce5[0x1],'isLarge':_0x11e4dd,'cloudsLeft':_0x5ac777,'cloudsOpened':_0x1cd31b,'unopened':_0xba80fe,'hpNeeded':_0x5c05f8,'isRescued':_0x5c05f8===0x0};}function _0x8c57ed(_0xb5077e,_0x27cd71){const _0xee9322=_0x1374c3,_0x433577=_0x5fc140;if(_0xb5077e==="chest"||_0xb5077e==='key'){var _0x23e008=_0x27cd71&&_0x27cd71["reward"]||{};return Number(_0x23e008["chest"]||_0x23e008['key']||0x1)>0x1?"large_target":'small_target';}return _0xb5077e;}function _0x2073d8(_0x4d8d05){const _0x31142e=_0x1374c3,_0x4122aa=_0x5fc140;var _0x4388ab={'hearts':0x0,'tokens':0x0,'any':0x0};if(!_0x4d8d05||typeof _0x4d8d05!=="object")return _0x4388ab;for(var _0x5e8586 in _0x4d8d05){var _0x4f8345=Number(_0x4d8d05[_0x5e8586])||0x0;if(_0x4f8345<=0x0)continue;_0x4388ab["any"]+=_0x4f8345;var _0x3e0981=String(_0x5e8586)["toLowerCase"]();if(_0x3e0981==="heart"||_0x3e0981==="heart_fragment"||_0x3e0981==="skyadventureheartfragment")_0x4388ab['hearts']+=_0x4f8345;else{if(_0x3e0981==="token"||_0x3e0981==="skyadventuretoken")_0x4388ab["tokens"]+=_0x4f8345;}}return _0x4388ab;}function _0x175018(_0x43b2d6){const _0x50dda4=_0x5fc140,_0x128fdf=_0x1374c3;var _0x43c6ef=_0x2073d8(_0x43b2d6);if(_0x2d91ad==="hearts")return _0x43c6ef["hearts"]>0x0;if(_0x2d91ad==="tokens")return _0x43c6ef["tokens"]>0x0;return _0x43c6ef["hearts"]>0x0||_0x43c6ef["tokens"]>0x0;}function _0xdfe541(_0x5a2188){return _0x5a2188&&Number(_0x5a2188['left'])<=0x0;}function _0x11c08f(_0x13b4da){const _0x45cd2e=_0x5fc140;if(!_0x13b4da||!_0x13b4da['reward'])return![];if(Number(_0x13b4da["left"])<=0x0)return![];return _0x175018(_0x13b4da['reward']);}function _0x187ea7(_0xad09e9){return _0xad09e9&&Number(_0xad09e9['left'])>0x0&&!_0x11c08f(_0xad09e9);}function _0x50946d(_0x40ebf4,_0x26713a,_0x1e5da5){const _0x48f14d=_0x5fc140,_0x2aa3b5=_0x1374c3;if(!_0x40ebf4)return null;try{if(typeof _0x40ebf4["getSkyAdventureItem"]==="function"){var _0x1c3802=_0x40ebf4["getSkyAdventureItem"](_0x26713a,_0x1e5da5);if(_0x1c3802)return _0x1c3802;}}catch(_0xfe84d1){}try{if(_0x40ebf4["itemDic"]){var _0x4791e8=_0x40ebf4["itemDic"][String(_0x26713a)+'_'+String(_0x1e5da5)]||_0x40ebf4["itemDic"][_0x26713a+','+_0x1e5da5];if(_0x4791e8)return _0x4791e8;}}catch(_0x261ef6){}if(!_0x40ebf4["list"])return null;for(var _0x1a3891=0x0;_0x1a3891<_0x40ebf4['list']["numChildren"];_0x1a3891++){var _0x3b4638=_0x40ebf4['list']['getChildAt'](_0x1a3891);if(_0x3b4638&&_0x3b4638["row"]===_0x26713a&&_0x3b4638['col']===_0x1e5da5)return _0x3b4638;}return null;}function _0x4ed67f(_0x1631a1,_0x14883f){const _0x4597f4=_0x1374c3,_0x5b31b6=_0x5fc140;var _0x389ea9=_0x1631a1["length"],_0x47dc87=_0x389ea9?_0x1631a1[0x0]["length"]:0x0;if(!_0x389ea9||!_0x47dc87)return null;var _0x5d1f03=Number(_0x14883f[0x0]),_0x4ef305=Number(_0x14883f[0x1]);if(isNaN(_0x5d1f03)||isNaN(_0x4ef305)||_0x5d1f03<0x0||_0x5d1f03>=_0x389ea9||_0x4ef305<0x0||_0x4ef305>=_0x47dc87)return null;var _0x16ec4d={},_0x3b8cb6={},_0x3365bd=[],_0x2b5e8f=_0x5d1f03+','+_0x4ef305;_0x16ec4d[_0x2b5e8f]=0x0,_0x3b8cb6[_0x2b5e8f]=null,_0x3365bd['push']({'r':_0x5d1f03,'c':_0x4ef305,'d':0x0});var _0x4fd7f3=null,_0x311740=null,_0x3ffd3d=Infinity,_0x3d5f55=[[-0x1,0x0],[0x1,0x0],[0x0,-0x1],[0x0,0x1]];while(_0x3365bd['length']){_0x3365bd['sort'](function(_0xe17058,_0x23a651){return _0xe17058['d']-_0x23a651['d'];});var _0x24328d=_0x3365bd['shift'](),_0xc5dda3=_0x24328d['r'],_0x54cc4b=_0x24328d['c'],_0x2c5237=_0xc5dda3+','+_0x54cc4b;if(_0x16ec4d[_0x2c5237]!==_0x24328d['d'])continue;var _0x2126c8=_0x1631a1[_0xc5dda3][_0x54cc4b];_0x11c08f(_0x2126c8)&&_0x24328d['d']<_0x3ffd3d&&(_0x4fd7f3={'r':_0xc5dda3,'c':_0x54cc4b},_0x311740=_0x3b8cb6[_0x2c5237],_0x3ffd3d=_0x24328d['d']);for(var _0x3977ae=0x0;_0x3977ae<_0x3d5f55['length'];_0x3977ae++){var _0x25115d=_0xc5dda3+_0x3d5f55[_0x3977ae][0x0],_0x3a28de=_0x54cc4b+_0x3d5f55[_0x3977ae][0x1];if(_0x25115d<0x0||_0x25115d>=_0x389ea9||_0x3a28de<0x0||_0x3a28de>=_0x47dc87)continue;var _0x34da87=_0x1631a1[_0x25115d][_0x3a28de];if(!_0x34da87||_0x34da87['type']==="exit")continue;var _0x457f59;if(_0xdfe541(_0x34da87))_0x457f59=0x0;else{if(_0x11c08f(_0x34da87))_0x457f59=0x0;else{if(_0x187ea7(_0x34da87))_0x457f59=0x1;else continue;}}var _0x1cf5e7=_0x24328d['d']+_0x457f59,_0x399faa=_0x25115d+','+_0x3a28de;if(_0x16ec4d[_0x399faa]===undefined||_0x1cf5e7<_0x16ec4d[_0x399faa]){_0x16ec4d[_0x399faa]=_0x1cf5e7;var _0x33bd3a=_0x3b8cb6[_0x2c5237];if(!_0x33bd3a&&_0x457f59===0x1)_0x33bd3a={'r':_0x25115d,'c':_0x3a28de};_0x3b8cb6[_0x399faa]=_0x33bd3a,_0x3365bd["push"]({'r':_0x25115d,'c':_0x3a28de,'d':_0x1cf5e7});}}}if(!_0x4fd7f3)return null;return{'target':_0x4fd7f3,'firstObstacle':_0x311740,'cost':_0x3ffd3d};}function _0x490d12(){const _0x425f19=_0x1374c3,_0xf52cb9=_0x5fc140;var _0x26ca8e=_0x2230ef(),_0x19a73e=_0x590f95();if(!_0x26ca8e||!_0x19a73e||!_0x19a73e["data"]||!_0x19a73e['data']['mapData'])return null;var _0x163f03=_0x19a73e["data"]["mapData"],_0x111297=_0x19a73e["data"]['npcPosition']||[0x0,0x0],_0x43a065=[],_0x3e243f=Object["create"](null);for(var _0x380738=0x0;_0x380738<_0x163f03["length"];_0x380738++){for(var _0x43d147=0x0;_0x43d147<(_0x163f03[_0x380738]||[])['length'];_0x43d147++){var _0xe1d146=_0x163f03[_0x380738][_0x43d147];if(!_0xe1d146||_0xe1d146["type"]==="entry")continue;var _0x3e2983=_0x50946d(_0x26ca8e,_0x380738,_0x43d147);if(!_0x3e2983)continue;if(_0xe1d146['type']==="monster"||_0x38349d(_0xe1d146)==="monster"){var _0x4311b8=_0x59fc36(_0x26ca8e,_0x163f03,_0x380738,_0x43d147);if(!_0x4311b8||_0x4311b8["isRescued"])continue;var _0x4a75a4=_0x4311b8["ownerRow"]+','+_0x4311b8["ownerCol"];if(_0x3e243f[_0x4a75a4])continue;_0x3e243f[_0x4a75a4]=!![];var _0x3ae9e9=_0x4311b8["isLarge"]?"large_target":'small_target';if(!_0x17df1f[_0x3ae9e9]||![]&&_0x4311b8["isLarge"])continue;var _0x2ab761=_0x4311b8["cloudsLeft"]>0x0?_0x4311b8["unopened"][0x0]:null;!_0x2ab761&&_0x4311b8["hpNeeded"]>0x0&&(_0x2ab761={'item':_0x4311b8["ownerItem"],'cell':_0x4311b8["ownerCell"],'isRescue':!![],'row':_0x4311b8['ownerRow'],'col':_0x4311b8["ownerCol"]});_0x2ab761&&_0x43a065['push']({'kind':"monster",'item':_0x2ab761["item"],'cell':_0x2ab761["cell"],'isRescue':!!_0x2ab761["isRescue"],'weight':_0x4311b8["isLarge"]?0x32:0x55,'distance':Math["abs"](_0x4311b8["ownerRow"]-Number(_0x111297[0x0]||0x0))+Math["abs"](_0x4311b8["ownerCol"]-Number(_0x111297[0x1]||0x0))});continue;}if(Number(_0xe1d146["left"])<=0x0||_0x3e2983["haveOpened"])continue;var _0x365f50=_0x523cd9(_0x3e2983,_0x380738,_0x43d147),_0x2083aa=_0x365f50[0x0]+','+_0x365f50[0x1],_0x50bd8d=_0x1774fc(_0x3e2983,_0xe1d146);if(_0x50bd8d){if(_0x3e243f[_0x2083aa])continue;_0x3e243f[_0x2083aa]=!![];if(!_0x17df1f['large_target'])continue;var _0x297525=[[_0x365f50[0x0],_0x365f50[0x1]],[_0x365f50[0x0],_0x365f50[0x1]+0x1],[_0x365f50[0x0]+0x1,_0x365f50[0x1]],[_0x365f50[0x0]+0x1,_0x365f50[0x1]+0x1]],_0x83426b=null;for(var _0x2e4bea=0x0;_0x2e4bea<_0x297525["length"];_0x2e4bea++){var _0x5794a6=_0x297525[_0x2e4bea][0x0],_0x5cc458=_0x297525[_0x2e4bea][0x1],_0x11a372=_0x163f03[_0x5794a6]&&_0x163f03[_0x5794a6][_0x5cc458],_0x1be145=_0x50946d(_0x26ca8e,_0x5794a6,_0x5cc458);if(_0x11a372&&Number(_0x11a372["left"])>0x0&&_0x1be145&&!_0x1be145["haveOpened"]){_0x83426b={'item':_0x1be145,'cell':_0x11a372};break;}}if(_0x83426b)_0x43a065["push"]({'kind':'large_target','item':_0x83426b["item"],'cell':_0x83426b["cell"],'weight':0x32,'distance':Math["abs"](_0x365f50[0x0]-Number(_0x111297[0x0]||0x0))+Math['abs'](_0x365f50[0x1]-Number(_0x111297[0x1]||0x0))});continue;}var _0x5c8c06=_0x38349d(_0xe1d146),_0x4f4464=_0x8c57ed(_0x5c8c06,_0xe1d146);if(!_0x17df1f[_0x4f4464])continue;var _0x1b570f=_0x33cf6f["find"](function(_0x203c26){return _0x203c26['id']===_0x4f4464;});if(!_0x1b570f)continue;try{if(typeof _0x3e2983["checkCanOpen"]==='function'&&!_0x3e2983['checkCanOpen']())continue;}catch(_0x2493ca){continue;}_0x43a065["push"]({'kind':_0x4f4464,'item':_0x3e2983,'cell':_0xe1d146,'weight':_0x1b570f['weight'],'distance':Math["abs"](_0x380738-Number(_0x111297[0x0]||0x0))+Math["abs"](_0x43d147-Number(_0x111297[0x1]||0x0))});}}if(!_0x43a065['length'])return null;_0x43a065["sort"](function(_0x1b9c0e,_0x286f2f){const _0x34692e=_0xf52cb9,_0x2ae02d=_0x425f19;return _0x286f2f["weight"]-_0x1b9c0e["weight"]||_0x286f2f["distance"]-_0x1b9c0e["distance"];});var _0x5b10e2=_0x43a065[0x0];return{'kind':"tap",'item':_0x5b10e2["item"],'cell':_0x5b10e2["cell"],'isRescue':!!_0x5b10e2["isRescue"],'priority':_0x5b10e2["kind"]};}function _0x2d00cc(){const _0x1e3106=_0x1374c3,_0x55272b=_0x5fc140;try{var _0x2a7dc8=_0x2230ef(),_0x31e3e0=_0x590f95();if(!_0x2a7dc8||!_0x31e3e0||!_0x31e3e0["data"]||!_0x2a7dc8["list"])return;var _0x4adf3d=_0x31e3e0["data"]["npcPosition"]||[0x0,0x0],_0x15bf95=_0x4adf3d[0x0];for(var _0x2d494b=0x0;_0x2d494b<_0x2a7dc8['list']['numChildren'];_0x2d494b++){var _0x589fb8=_0x2a7dc8["list"]["getChildAt"](_0x2d494b);if(_0x589fb8&&_0x589fb8["row"]===_0x15bf95){var _0x2e1faf=_0x2a7dc8["scrollerList"]||_0x2a7dc8['_scrollList']||_0x2a7dc8["scrollList"];if(_0x2e1faf){if(typeof _0x2e1faf["scrollToView"]==='function')_0x2e1faf["scrollToView"](_0x589fb8);else{if(typeof _0x2e1faf["scrollTo"]==="function")_0x2e1faf["scrollTo"](_0x589fb8['y']);else _0x2e1faf["_scroller"]&&typeof _0x2e1faf["_scroller"]["scrollTo"]==='function'&&_0x2e1faf["_scroller"]["scrollTo"](0x0,_0x589fb8['y']);}}break;}}}catch(_0x21ef81){}}function _0x4a79cf(_0xf4989e){const _0x192321=_0x5fc140,_0x585ae8=_0x1374c3;var _0x5e68f9=_0x11e6f3["ServerTime"]&&_0x11e6f3["ServerTime"]["timestamp"]||Math['floor'](Date["now"]()/0x3e8);return!!(_0xf4989e&&_0xf4989e['rocketTimeTo']&&Number(_0xf4989e["rocketTimeTo"])-_0x5e68f9>0x0);}function _0x187f17(_0x2d8767,_0x2356bc){const _0x3c3e2a=_0x1374c3,_0x286938=_0x5fc140;var _0x5a3eaf=_0x2230ef(),_0x29a54a=_0x590f95();if(!_0x5a3eaf||!_0x29a54a||!_0x29a54a["data"]||!_0x29a54a["data"]["mapData"])return null;var _0x4492c4=_0x29a54a["data"]["mapData"],_0x27da19=[],_0x5038cd=[[-0x1,0x0],[0x1,0x0],[0x0,-0x1],[0x0,0x1]],_0x390784=_0x1774fc(_0x2d8767,_0x2356bc),_0x3505e7=_0x523cd9(_0x2d8767,_0x2d8767["row"],_0x2d8767["col"]);for(var _0x262d8c=0x0;_0x262d8c<_0x5038cd['length'];_0x262d8c++){var _0x283b67=_0x2d8767["row"]+_0x5038cd[_0x262d8c][0x0],_0xfa905a=_0x2d8767["col"]+_0x5038cd[_0x262d8c][0x1];if(_0x283b67<0x0||_0x283b67>=_0x4492c4["length"]||_0xfa905a<0x0||_0xfa905a>=(_0x4492c4[_0x283b67]||[])["length"])continue;var _0x23c33f=_0x4492c4[_0x283b67][_0xfa905a],_0x21db55=_0x50946d(_0x5a3eaf,_0x283b67,_0xfa905a);if(!_0x23c33f||Number(_0x23c33f["left"])<=0x0||!_0x21db55||_0x21db55['isExit']||_0x23c33f['type']==="entry")continue;var _0x380308=_0x523cd9(_0x21db55,_0x283b67,_0xfa905a),_0x49a757=0xa,_0x3c630e=_0x38349d(_0x23c33f);if(_0x390784&&_0x380308[0x0]===_0x3505e7[0x0]&&_0x380308[0x1]===_0x3505e7[0x1])_0x49a757=0x3e8;else{if(_0x3c630e==="free_heart"&&_0x17df1f['free_heart'])_0x49a757=0x384;else{if(_0x3c630e==="rocket"&&_0x17df1f["rocket"])_0x49a757=0x320;else{if((_0x3c630e==='chest'||_0x3c630e==="key")&&(_0x17df1f["small_target"]||_0x17df1f["large_target"]))_0x49a757=0x2bc;else{if(_0x3c630e==="monster"&&(_0x17df1f["small_target"]||_0x17df1f["large_target"]))_0x49a757=0x28a;else{if(_0x3c630e==='token'&&_0x17df1f["token"])_0x49a757=0x258;else{if(_0x3c630e==='heart_frag'&&_0x17df1f["heart_frag"])_0x49a757=0x1f4;else{if(_0x3c630e!=="empty")_0x49a757=0x64;}}}}}}}_0x27da19["push"]({'item':_0x21db55,'cell':_0x23c33f,'score':_0x49a757});}return _0x27da19["sort"](function(_0x2560e9,_0x4d42b0){const _0x1ad568=_0x286938;return _0x4d42b0["score"]-_0x2560e9["score"];}),_0x27da19["length"]?_0x27da19[0x0]["item"]:null;}async function _0x507d6a(_0x20b4c4){const _0x4efd06=_0x1374c3,_0xcb9232=_0x5fc140;try{var _0x175a0b=_0x150e03(),_0x18bfd5=_0x2230ef(),_0x5d39d1=_0x590f95(),_0x165bbd=_0x20b4c4&&_0x20b4c4["item"]?_0x20b4c4["item"]:_0x20b4c4;if(!_0x175a0b||!_0x18bfd5||!_0x5d39d1||!_0x165bbd)return![];await _0x57277b(0xfa);var _0x5c7820=_0x165bbd;_0x165bbd["onwerRow"]!==undefined&&_0x165bbd["onwerCol"]!==undefined&&(_0x5c7820=_0x50946d(_0x18bfd5,_0x165bbd['onwerRow'],_0x165bbd["onwerCol"])||_0x165bbd);var _0x1631c0=_0x5c7820["mapData"]||_0x165bbd["mapData"],_0x2723f2=!!(_0x20b4c4&&_0x20b4c4["isRescue"])||_0x1631c0&&_0x1631c0["type"]==="monster"&&_0x1631c0['left']<=0x0&&Number(_0x1631c0["currentHP"]||0x0)<Number(_0x1631c0['monsterHP']||0x0);if(_0x2723f2&&typeof _0x175a0b["onRescueMonster"]==="function")_0x4a440d(_0x175a0b,_0x5c7820);else{var _0x1aac2a=_0x5d39d1["data"]||{};if(_0x4a79cf(_0x1aac2a)){var _0x15e261=_0x187f17(_0x165bbd,_0x165bbd["mapData"]||_0x1631c0);if(_0x15e261){try{_0x11e6f3["Effects"]&&typeof _0x11e6f3["Effects"]["addColorRing"]==="function"&&(_0x11e6f3['Effects']["addColorRing"](_0x165bbd),_0x11e6f3["Effects"]["addColorRing"](_0x15e261));}catch(_0x519ed5){}try{_0x1aac2a["rocketTargetItem"]=_0x15e261;}catch(_0x28e01d){}var _0x22f8a9=_0x1aac2a["mapData"]&&_0x1aac2a["mapData"][_0x15e261["row"]]&&_0x1aac2a['mapData'][_0x15e261["row"]][_0x15e261["col"]];if(_0x22f8a9&&Number(_0x22f8a9["left"])>0x0)_0x22f8a9["left"]--;_0x175a0b['onOpenOneMap'](_0x165bbd,!![],!![]);try{_0x11e6f3['Effects']&&typeof _0x11e6f3["Effects"]["removeColorRing"]==="function"&&(_0x11e6f3["Effects"]["removeColorRing"](_0x165bbd),_0x11e6f3["Effects"]["removeColorRing"](_0x15e261));}catch(_0x3f26ce){}if(_0x22f8a9&&_0x22f8a9["left"]<=0x0&&_0x22f8a9['reward']&&typeof _0x175a0b["addReward"]==='function'){var _0x4e5031=_0x22f8a9["reward"];_0x22f8a9["reward"]=null,_0x175a0b["addReward"](_0x4e5031);}if(_0x15e261["updateView"])_0x15e261["updateView"]();}else _0x175a0b["onOpenOneMap"](_0x165bbd);}else _0x175a0b["onOpenOneMap"](_0x165bbd);}return await _0x57277b(0x1f4),_0x2d00cc(),!![];}catch(_0x1f73ea){return![];}}async function _0x666907(){const _0x13052c=_0x1374c3,_0x1b6568=_0x5fc140;try{var _0x530923=_0x150e03(),_0x57a24f=_0x2230ef(),_0x3db10d=_0x590f95();if(!_0x530923||!_0x57a24f||!_0x3db10d||!_0x3db10d["data"]||!_0x3db10d["data"]["mapData"])return![];var _0x12a13a=_0x57a24f["exitItem"];if(!_0x12a13a)return![];var _0x19446c=_0x3db10d["data"]["mapData"],_0x2e159a=_0x19446c["length"],_0xe8e07e=_0x2e159a?_0x19446c[0x0]["length"]:0x0,_0x48f0eb=[],_0xafc747=[[0x0,-0x1],[0x0,0x1],[-0x1,0x0],[0x1,0x0]];for(var _0x11dcaa=0x0;_0x11dcaa<_0xafc747['length'];_0x11dcaa++){var _0x2d89db=_0x12a13a["row"]+_0xafc747[_0x11dcaa][0x0],_0x5c067a=_0x12a13a["col"]+_0xafc747[_0x11dcaa][0x1];if(_0x2d89db>=0x0&&_0x2d89db<_0x2e159a&&_0x5c067a>=0x0&&_0x5c067a<_0xe8e07e){var _0x4e5375=_0x19446c[_0x2d89db][_0x5c067a];_0x4e5375&&_0x4e5375["type"]!=='exit'&&_0x48f0eb["push"]({'r':_0x2d89db,'c':_0x5c067a});}}if(!_0x48f0eb["length"])return![];var _0x50eb7a=null;for(var _0x5bd5cb=0x0;_0x5bd5cb<_0x48f0eb['length'];_0x5bd5cb++){if(_0x48f0eb[_0x5bd5cb]['r']===0x0){_0x50eb7a=_0x48f0eb[_0x5bd5cb];break;}}if(!_0x50eb7a)_0x50eb7a=_0x48f0eb[0x0];var _0x385894=_0x50946d(_0x57a24f,_0x50eb7a['r'],_0x50eb7a['c']),_0x2034ec=0x0;while(_0x2034ec<0x2&&_0x385894&&!_0x385894["haveOpened"]){await _0x507d6a(_0x385894),_0x2034ec++;var _0x21ffc3=0x0;while(_0x21ffc3<0x5dc){await _0x57277b(0x96),_0x21ffc3+=0x96;if(!_0x57a24f["_toolBusy"]&&!_0x57a24f["isPlaying"]){await _0x57277b(0x190);break;}}_0x385894=_0x50946d(_0x57a24f,_0x50eb7a['r'],_0x50eb7a['c']);}await _0x57277b(0x1f4);var _0xe37aed=_0x3db10d["data"]["npcPosition"]||[0x0,0x0];if(Number(_0xe37aed[0x0])!==_0x50eb7a['r']||Number(_0xe37aed[0x1])!==_0x50eb7a['c'])for(var _0x33808f=0x0;_0x33808f<_0x48f0eb["length"];_0x33808f++){var _0x11dfb5=_0x48f0eb[_0x33808f];if(_0x11dfb5['r']===_0x50eb7a['r']&&_0x11dfb5['c']===_0x50eb7a['c'])continue;var _0x2a8ca9=_0x50946d(_0x57a24f,_0x11dfb5['r'],_0x11dfb5['c']);if(_0x2a8ca9&&!_0x2a8ca9['haveOpened']){await _0x507d6a(_0x2a8ca9);var _0x188d85=0x0;while(_0x188d85<0x5dc){await _0x57277b(0x96),_0x188d85+=0x96;if(!_0x57a24f["_toolBusy"]&&!_0x57a24f['isPlaying']){await _0x57277b(0x190);break;}}}}return await _0x57277b(0x1f4),_0x2d00cc(),!![];}catch(_0x9380f0){return![];}}async function _0x1372aa(){const _0x1cc447=_0x1374c3,_0x84dbd=_0x5fc140;try{var _0x41ce89=_0x150e03(),_0x241eb4=_0x2230ef(),_0x438e0c=_0x590f95();if(!_0x41ce89||!_0x241eb4||!_0x438e0c)return![];var _0x48ea6a=Date['now']();while(Date["now"]()-_0x48ea6a<0x9c4){if(!_0x241eb4["_toolBusy"]&&!_0x241eb4["isPlaying"])break;await _0x57277b(0x96);}await _0x57277b(0x190);if(typeof _0x41ce89["_onEnterNextLevel"]==="function")_0x41ce89["_onEnterNextLevel"]();else _0x41ce89["onEnterNextLevel"]();var _0x19395a=Date["now"]();while(Date['now']()-_0x19395a<0xfa0){await _0x57277b(0x96);if(!_0x241eb4["_toolBusy"]&&!_0x241eb4["isPlaying"])return await _0x57277b(0x1f4),!![];}return!![];}catch(_0x22387c){return![];}}var _0x5a8ff2=![],_0xdc6d4c=![],_0x5839db=0x1,_0x15ad88=0x0,_0x3c4d72={'opened':0x0,'hearts':0x0,'tokens':0x0};function _0x476c34(){const _0x157307=_0x1374c3,_0x1d39c6=_0x5fc140;var _0x35824c=_0x2230ef(),_0x230c82=_0x35824c&&_0x35824c["__saAutoBtn"];if(!_0x230c82||!_0x230c82['__textField']||!_0x230c82["__bg"])return;try{var _0x2b3bec=_0x5a8ff2?"⏹️ إيقاف (❤️"+(_0x3c4d72['heartsSpent']||0x0)+" 🪙"+_0x3c4d72["tokens"]+')':"🎈 تشغيل تلقائي ميجا";_0x230c82['__textField']["text"]=_0x2b3bec,_0x230c82["__bg"]["graphics"]['clear'](),_0x230c82["__bg"]["graphics"]["beginFill"](_0x5a8ff2?0xe74c3c:0x2e86c1,0x1),_0x230c82["__bg"]["graphics"]['drawRoundRect'](0x0,0x0,_0x230c82["width"],_0x230c82["height"],0xa),_0x230c82["__bg"]["graphics"]['endFill'](),_0x230c82["__bg"]["graphics"]["lineStyle"](2.5,0xffffff,0.95),_0x230c82["__bg"]["graphics"]["drawRoundRect"](1.25,1.25,_0x230c82["width"]-2.5,_0x230c82['height']-2.5,0xa);}catch(_0x2956ac){}}async function _0x25c019(){const _0x4eae19=_0x5fc140,_0xb30a4d=_0x1374c3;if(_0x5a8ff2)return;_0x5a8ff2=!![],_0xdc6d4c=![],_0x15ad88=0x1,_0x3c4d72={'opened':0x0,'hearts':0x0,'tokens':0x0,'heartsSpent':0x0};var _0x5ceb48=_0x590f95(),_0x171a4e=_0x5ceb48&&_0x5ceb48["data"]?Number(_0x5ceb48["data"]["heart"]||0x0):0x0;_0x476c34();var _0x1d5fab=![];while(!_0xdc6d4c){try{var _0x6d9063=_0x150e03(),_0x213e68=_0x2230ef(),_0x26f4c9=_0x590f95();if(!_0x6d9063||!_0x213e68||!_0x26f4c9||!_0x26f4c9["data"]||!_0x26f4c9["data"]['mapData']){await _0x57277b(0x1f4);continue;}var _0x5172b9=Number(_0x26f4c9["data"]["heart"]||0x0);if(_0x5172b9<_0x171a4e)_0x3c4d72["heartsSpent"]+=_0x171a4e-_0x5172b9,_0x171a4e=_0x5172b9,_0x476c34();else _0x171a4e=_0x5172b9;if(_0x5172b9<0x1){try{_0x11e6f3["TipView"]&&_0x11e6f3["TipView"]["showMsg"]&&_0x11e6f3['TipView']["showMsg"]("نفدت القلوب!",_0x11e6f3["TipColorType"]?_0x11e6f3["TipColorType"]['Red']:0x0);}catch(_0x3ca5ef){}_0xdc6d4c=!![];break;}if(_0x213e68["_toolBusy"]||_0x213e68["isPlaying"]){await _0x57277b(0xc8);continue;}var _0x32497e=_0x490d12();if(_0x32497e){var _0xff9bb5=_0x32497e["cell"]&&_0x32497e["cell"]["reward"],_0x1da4f0=_0x2073d8(_0xff9bb5),_0x21f2dc=Number(_0x26f4c9["data"]["heart"]||0x0),_0x8c2579=await _0x507d6a(_0x32497e);if(_0x8c2579)_0x3c4d72["opened"]++;_0x3c4d72["hearts"]+=_0x1da4f0["hearts"],_0x3c4d72["tokens"]+=_0x1da4f0["tokens"],_0x476c34();var _0x1abdc4=0x0;while(_0x1abdc4<0xdac&&!_0xdc6d4c){await _0x57277b(0x96),_0x1abdc4+=0x96;if(!_0x213e68["_toolBusy"]&&!_0x213e68["isPlaying"]){await _0x57277b(0x12c);break;}}var _0x548d24=_0x590f95(),_0x3ee7f5=_0x548d24&&_0x548d24["data"]?Number(_0x548d24["data"]["heart"]||0x0):_0x21f2dc;if(_0x3ee7f5<_0x21f2dc)_0x3c4d72["heartsSpent"]+=_0x21f2dc-_0x3ee7f5;_0x171a4e=_0x3ee7f5,_0x476c34();continue;}if(_0x15ad88>=_0x5839db){try{_0x11e6f3['TipView']&&_0x11e6f3["TipView"]["showMsg"]&&_0x11e6f3['TipView']["showMsg"]("تم الانتهاء من العدد المطلوب!",_0x11e6f3['TipColorType']?_0x11e6f3["TipColorType"]["Green"]:0x0);}catch(_0x474482){}_0xdc6d4c=!![];break;}if(!_0x5e7b8d){try{_0x11e6f3["TipView"]&&_0x11e6f3['TipView']['showMsg']&&_0x11e6f3["TipView"]['showMsg']("انتهت الأهداف المحددة، والانتقال التلقائي متوقف.",_0x11e6f3["TipColorType"]?_0x11e6f3["TipColorType"]["Green"]:0x0);}catch(_0x5b898c){}_0xdc6d4c=!![];break;}!_0x1d5fab&&(await _0x666907(),await _0x57277b(0x1f4),_0x1d5fab=!![]);var _0x14d336=_0x26f4c9["data"]["stage"],_0x114ab0=_0x26f4c9["data"]['level'],_0x1f1822=await _0x1372aa(),_0xd29e09=_0x590f95();if(_0x1f1822&&_0xd29e09&&_0xd29e09['data']&&(_0xd29e09["data"]["stage"]!==_0x14d336||_0xd29e09["data"]["level"]!==_0x114ab0)){_0x15ad88++,await _0x57277b(0x4b0),_0x1d5fab=![],_0x171a4e=Number(_0xd29e09["data"]["heart"]||0x0);continue;}_0xdc6d4c=!![];break;}catch(_0x34d464){await _0x57277b(0x190);}}_0x5a8ff2=![],_0xdc6d4c=![],_0x476c34();}function _0x4a440d(_0x4299bc,_0x846126){const _0x4b1682=_0x1374c3,_0x39f5b0=_0x5fc140;var _0x25d3c8=_0x11e6f3["SelectOperView"],_0x470699=_0x25d3c8&&_0x25d3c8['Show'];if(!_0x4299bc||typeof _0x4299bc["onRescueMonster"]!=="function")return![];if(!_0x25d3c8||typeof _0x470699!=="function")return _0x4299bc["onRescueMonster"](_0x846126),!![];var _0x2d89b9=![];_0x25d3c8["Show"]=function(_0xa45d5,_0x305896,_0x3c4795){const _0x346bdb=_0x4e21,_0x38d048=_0x39f5b0;if(!_0x2d89b9&&typeof _0x305896==="function")return _0x2d89b9=!![],_0x305896["call"](_0x3c4795);return _0x470699["apply"](this,arguments);};try{_0x4299bc["onRescueMonster"](_0x846126);}finally{_0x25d3c8["Show"]=_0x470699;}return _0x2d89b9;}function _0x428faa(_0x3db72e,_0x18fb42,_0x5db27e,_0x5c6642,_0x254a7f){const _0x1acd16=_0x1374c3,_0x4fbd4e=_0x5fc140;var _0x1bf1c3=_0x5db27e||0xbe,_0x331450=0x2d,_0x1baec7=0xa,_0x2084ca=new _0x11e6f3[("egret")][("Sprite")]();_0x2084ca['width']=_0x1bf1c3,_0x2084ca["height"]=_0x331450,_0x2084ca['touchEnabled']=!![],_0x2084ca["touchChildren"]=![];var _0x58eca3=new _0x11e6f3['egret'][("Shape")]();_0x58eca3["graphics"]["beginFill"](_0x18fb42,0x1),_0x58eca3["graphics"]['drawRoundRect'](0x0,0x0,_0x1bf1c3,_0x331450,_0x1baec7),_0x58eca3["graphics"]["endFill"](),_0x58eca3["graphics"]["lineStyle"](2.5,0xffffff,0.95),_0x58eca3["graphics"]["drawRoundRect"](1.25,1.25,_0x1bf1c3-2.5,_0x331450-2.5,_0x1baec7),_0x58eca3["graphics"]["endFill"](),_0x2084ca['addChild'](_0x58eca3);var _0x257397=new _0x11e6f3[("egret")][("TextField")]();_0x257397["text"]=_0x3db72e,_0x257397["size"]=0x10,_0x257397["textColor"]=0xffffff,_0x257397["bold"]=!![],_0x257397['width']=_0x1bf1c3,_0x257397["height"]=_0x331450,_0x257397['textAlign']="center",_0x257397["verticalAlign"]='middle',_0x257397["touchEnabled"]=![],_0x2084ca["addChild"](_0x257397),_0x2084ca["__bg"]=_0x58eca3,_0x2084ca["__textField"]=_0x257397;try{if(_0x11e6f3["App"]&&_0x11e6f3['App']["TipsManager"])_0x11e6f3['App']['TipsManager']["add"](_0x2084ca,_0x11e6f3["TipsConst"]?_0x11e6f3['TipsConst']['NORMAL']:0x0,_0x254a7f||_0x3db72e);}catch(_0x340096){}return _0x2084ca["addEventListener"](_0x11e6f3['egret']["TouchEvent"]['TOUCH_TAP'],function(_0x2b6af3){const _0x418ba3=_0x1acd16;_0x2b6af3["stopPropagation"]();try{_0x2b6af3["stopImmediatePropagation"]();}catch(_0x12aba2){}_0x5c6642();}),_0x2084ca;}function _0x4253c9(_0x10bb4e){const _0x2e94e4=_0x1374c3,_0x2f2703=_0x5fc140;try{if(!_0x10bb4e||!_0x10bb4e["stage"]||_0x10bb4e['__saAutoBtn']&&_0x10bb4e['__saAutoBtn']['parent'])return!![];var _0xf17a17=_0x10bb4e["helpBtn"]||_0x10bb4e["btnHelp"]||_0x10bb4e["btnClose"]||_0x10bb4e['shopBtn']||_0x10bb4e["btnShop"];if(!_0xf17a17||!_0xf17a17['parent'])return![];var _0x4d6dd5=_0xf17a17["parent"],_0x4ea9ea=_0x428faa("🎈 تشغيل تلقائي ميجا",0x2e86c1,0xbe,function(){if(_0x5a8ff2){_0xdc6d4c=!![];return;}_0x3b4288();},"ابدأ جمع القلوب والعملات");_0x4ea9ea['name']="__sa_auto_btn",_0x4ea9ea['x']=_0xf17a17['x'],_0x4ea9ea['y']=_0xf17a17['y']+(_0xf17a17["height"]||0x28)-0xa;var _0xda9a40=_0x10bb4e['height']||0x258;if(_0x4ea9ea['y']+_0x4ea9ea["height"]>_0xda9a40-0x5)_0x4ea9ea['y']=_0xf17a17['y']-_0x4ea9ea["height"]-0xa;if(_0x4ea9ea['x']<0x5)_0x4ea9ea['x']=0x5;_0x4d6dd5["addChild"](_0x4ea9ea);try{_0x4d6dd5['setChildIndex'](_0x4ea9ea,_0x4d6dd5['numChildren']-0x1);}catch(_0x1e6c99){}_0x10bb4e["__saAutoBtn"]=_0x4ea9ea;if(_0x5a8ff2)_0x476c34();return!![];}catch(_0x35541b){return![];}}function _0x29541c(){const _0x5b7283=_0x5fc140,_0x393977=_0x1374c3;try{var _0x8e6655=_0x11e6f3["SkyAdventureItem"]||_0x11e6f3["egret"]&&_0x11e6f3["egret"]["getDefinitionByName"]&&_0x11e6f3["egret"]["getDefinitionByName"]("SkyAdventureItem");if(!_0x8e6655||!_0x8e6655["prototype"]||_0x8e6655["prototype"]["__saRewardImagesHooked"])return;_0x8e6655["prototype"]["__saRewardImagesHooked"]=!![];var _0x1cb958=_0x8e6655['prototype']["setRewardAction"];if(typeof _0x1cb958!=="function")return;_0x8e6655["prototype"]["setRewardAction"]=function(){const _0x32d8b8=_0x5b7283,_0x5b59d8=_0x393977;if(typeof this["mapData"]?.["reward"]==="string"){var _0x3e598c=this["reward"]&&this['reward']["getSubArmature"]&&this['reward']["getSubArmature"]("图层 1");if(_0x3e598c){if(_0x3e598c["display"])_0x3e598c["display"]['visible']=!![];if(this["gpItem"])this["gpItem"]["visible"]=![];var _0x772af5=this["mapData"]['reward'],_0x1f7522=this['mapData']['name'],_0x5a6185=_0x772af5==="ChestRewardList"||_0x1f7522==='ch'||_0x1f7522==='chest'||_0x1f7522==='lc'?"chest_"+(this["mapSize"]&&this["mapSize"][0x0]||0x1)+'_'+(this["mapSize"]&&this["mapSize"][0x1]||0x1):_0x3e598c["animation"]&&_0x3e598c["animation"]["hasAnimation"]&&(_0x3e598c["animation"]['hasAnimation'](_0x1f7522)?_0x1f7522:_0x3e598c["animation"]['hasAnimation'](_0x772af5)?_0x772af5:null)||_0x1f7522||_0x772af5;if(typeof this['gotoAndStop']==="function")this["gotoAndStop"](_0x3e598c,_0x5a6185);}return;}return _0x1cb958['apply'](this,arguments);};}catch(_0x1f12b7){}}function _0x5d0e0a(_0xcac5b5){const _0x4d888c=_0x1374c3,_0x3799ff=_0x5fc140;_0x29541c();if(!_0xcac5b5||_0xcac5b5["__saInstHooked"])return!!(_0xcac5b5&&_0xcac5b5["__saInstHooked"]);_0xcac5b5["__saInstHooked"]=!![];var _0x33f520=_0xcac5b5["isShow"];typeof _0x33f520==="function"&&(_0xcac5b5["isShow"]=function(){const _0x41edda=_0x3799ff;var _0x191066=_0x33f520["apply"](this,arguments);if(_0x191066)try{_0x4253c9(this);}catch(_0x2bf865){}return _0x191066;});var _0x17bbec=_0xcac5b5["open"];typeof _0x17bbec==="function"&&(_0xcac5b5["open"]=function(){const _0x551894=_0x4d888c;var _0x3c36e6=_0x17bbec['apply'](this,arguments);return setTimeout(function(){_0x4253c9(this);}["bind"](this),0x32),_0x3c36e6;});var _0x53e168=_0xcac5b5['initUI'];typeof _0x53e168==="function"&&(_0xcac5b5["initUI"]=function(){var _0x55d962=_0x53e168['apply'](this,arguments);return setTimeout(function(){_0x4253c9(this);}['bind'](this),0x0),_0x55d962;});var _0x136e2c=_0xcac5b5["updateItemListNewView"];return typeof _0x136e2c==="function"&&(_0xcac5b5["updateItemListNewView"]=function(){var _0x32cbbb=_0x136e2c['apply'](this,arguments);return setTimeout(function(){},0x0),_0x32cbbb;}),!![];}function _0x55aaeb(){const _0x197049=_0x1374c3,_0x4c7370=_0x5fc140;try{var _0xb6bc6f=_0x150e03(),_0x133db2=_0xb6bc6f&&_0xb6bc6f["skyAdventureView"];if(_0x133db2){_0x5d0e0a(_0x133db2);var _0xf5865f=typeof _0x133db2["isShow"]==="function"?_0x133db2["isShow"]():!![];if(_0xf5865f&&!_0x133db2["__saAutoBtn"])_0x4253c9(_0x133db2);if(_0x133db2['__saAutoBtn'])_0x476c34();}}catch(_0x72728f){}}function _0x61f189(_0x303d11){const _0xchk=function(){return Boolean(_0x11e6f3['App']&&_0x11e6f3['GF']&&_0x11e6f3["egret"]&&_0x11e6f3['GF']["skyAdventureController"]);};if(typeof SF!=="undefined"&&typeof SF["whenReady"]==="function"){SF["whenReady"](_0xchk,_0x303d11);}else if(_0xchk()){_0x303d11();}else{try{window["addEventListener"]("load",function(){if(_0xchk())_0x303d11();},{"once":!![]});}catch(_0xe){}}}function _0x38cc00(){_0x11e6f3['SAAutoPlay']={'VERSION':_0x552aba,'start':function(){if(!_0x5a8ff2)_0x25c019();},'stop':function(){_0xdc6d4c=!![];},'isRunning':function(){return _0x5a8ff2;},'stats':function(){const _0xb49539=_0x48b7;return JSON["parse"](JSON["stringify"](_0x3c4d72));},'inject':function(){return _0x4253c9(_0x2230ef());},'setPref':function(_0x55c02c){const _0xc5d42c=_0x4e21,_0x36cd9b=_0x48b7;if(_0x55c02c==="hearts"||_0x55c02c==="tokens"||_0x55c02c==="both"){_0x2d91ad=_0x55c02c;try{_0x11e6f3["localStorage"]["setItem"](_0x48fd06,_0x55c02c);}catch(_0x570a7e){}}},'setPriority':function(_0x7dcf88,_0x109bb1){const _0x255bda=_0x4e21,_0x21345a=_0x48b7;if(Object["prototype"]["hasOwnProperty"]["call"](_0x17df1f,_0x7dcf88)){_0x17df1f[_0x7dcf88]=!!_0x109bb1;try{_0x11e6f3["localStorage"]["setItem"](_0x2cb7e5,JSON['stringify'](_0x17df1f));}catch(_0x5a4163){}return!![];}return![];},'setAutoExit':function(_0x3d5cf1){return _0x5e7b8d=!!_0x3d5cf1,!![];},'settings':function(){const _0x436131=_0x48b7;return{'priorities':Object["assign"]({},_0x17df1f),'autoExit':_0x5e7b8d,'targetLevels':_0x5839db};}};}function _0x3b4288(){const _0x3d6ba2=_0x1374c3,_0x45d113=_0x5fc140;var _0x56a18c=document["getElementById"]("__sa_ap_pick");if(_0x56a18c)_0x56a18c["remove"]();var _0x5d16c5=document["createElement"]("div");_0x5d16c5['id']="__sa_ap_pick",_0x5d16c5['style']["cssText"]="position:fixed;inset:0;z-index:2147483647;background:rgba(18,24,34,.72);display:flex;align-items:center;justify-content:center;font-family:Cairo,Tahoma,Arial,sans-serif;direction:rtl;padding:12px;box-sizing:border-box;";var _0x12bacc=document["createElement"]('div');_0x12bacc["style"]["cssText"]="width:min(520px,97vw);max-height:94vh;overflow:auto;background:linear-gradient(160deg,#fffdf6,#f3e3bd);color:#49320f;border:2px solid #d9b66c;border-radius:18px;padding:16px;box-shadow:none;box-sizing:border-box;";function _0x1348a7(_0x44343e,_0x20268b,_0x4b0942){const _0x575a90=_0x45d113,_0x4dec50=_0x3d6ba2;var _0x353e2b=document["createElement"](_0x44343e);if(_0x20268b)_0x353e2b["style"]["cssText"]=_0x20268b;if(_0x4b0942!==undefined)_0x353e2b["textContent"]=_0x4b0942;return _0x353e2b;}var _0x148867=_0x1348a7('div',"display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;"),_0x45bc80=_0x1348a7("div","font-size:19px;font-weight:900;text-align:center;color:#7a4b0b;flex:1;","☁️ المغامرة الجوية — إعدادات اللعب"),_0x4386fd=_0x1348a7('button',"width:34px;height:34px;flex:0 0 34px;border:1px solid #b97862;border-radius:9px;background:#ffe2d9;color:#9b2c16;font-size:20px;font-weight:900;line-height:1;cursor:pointer;",'×');_0x4386fd["type"]='button',_0x4386fd["title"]="إغلاق النافذة",_0x4386fd["onclick"]=function(){const _0x2f490d=_0x45d113;_0x5d16c5["remove"]();},_0x148867["appendChild"](_0x45bc80),_0x148867['appendChild'](_0x4386fd),_0x12bacc['appendChild'](_0x148867);var _0x7d1bb4=_0x1348a7('div',"display:flex;gap:6px;justify-content:space-between;flex-wrap:wrap;background:#fff;padding:8px 10px;border-radius:10px;border:1px solid #e4d4ad;font-size:12px;font-weight:bold;margin-bottom:12px;"),_0x4fbc87=_0x590f95(),_0xfc016d=_0x4fbc87&&_0x4fbc87["data"];_0x7d1bb4["appendChild"](_0x1348a7("span",'',_0xfc016d?"المرحلة: "+_0xfc016d['stage']+'-'+_0xfc016d['level']:"المرحلة: --")),_0x7d1bb4["appendChild"](_0x1348a7('span','',_0xfc016d?"❤️ القلوب: "+_0xfc016d['heart']+'/'+_0xfc016d["heartMax"]:"❤️ القلوب: --")),_0x12bacc["appendChild"](_0x7d1bb4);function _0x2ce32f(_0x4a3922){const _0x156e52=_0x45d113,_0x5e189b=_0x3d6ba2;var _0x1f0c04=_0x1348a7('section',"background:rgba(255,255,255,.72);border:1px solid #dfc990;border-radius:13px;padding:10px;margin:10px 0;");return _0x1f0c04["appendChild"](_0x1348a7("div","font-size:14px;font-weight:900;color:#805016;margin-bottom:8px;",_0x4a3922)),_0x12bacc["appendChild"](_0x1f0c04),_0x1f0c04;}function _0x1896d6(_0x11b2d9,_0x373679,_0x16a83a){const _0x44713c=_0x45d113,_0x169d6f=_0x3d6ba2;var _0x3a176b=_0x1348a7("div","display:flex;align-items:center;gap:9px;min-height:46px;padding:6px 9px;border:1.5px solid "+(_0x17df1f[_0x373679['id']]?"#c79b35":'#e5dcc8')+(";border-radius:10px;background:")+(_0x17df1f[_0x373679['id']]?"#fff4cf":'#fff')+(";cursor:pointer;box-sizing:border-box;")),_0x35721f=_0x1348a7("img","width:34px;height:34px;object-fit:contain;flex:0 0 34px;border-radius:7px;background:#fff;border:1px solid #eee;padding:2px;box-sizing:border-box;"),_0x93b6=_0x3ace92(_0x373679["asset"]);if(_0x93b6)_0x35721f['src']=_0x93b6,_0x35721f['onerror']=function(){const _0x4cbd09=_0x44713c,_0x46d28c=_0x169d6f;_0x35721f["style"]["display"]="none",_0x5c6654["style"]["display"]="inline-block";};else _0x35721f["style"]["display"]='none';var _0x5c6654=_0x1348a7("span","font-size:21px;width:30px;text-align:center;",_0x373679['id']==="free_heart"?'❤️':_0x373679['id']==='rocket'?'🚀':_0x373679['id']==="token"?'🪙':_0x373679['id']==="heart_frag"?'💗':'🎁');if(_0x93b6)_0x5c6654["style"]['display']="none";var _0x63e94d=_0x1348a7("span","font-size:12px;font-weight:700;flex:1;",_0x373679["text"]),_0x3f9167=_0x1348a7("input","width:18px;height:18px;accent-color:#a45a12;flex:0 0 18px;");_0x3f9167['type']="checkbox",_0x3f9167["checked"]=!!_0x17df1f[_0x373679['id']],_0x3a176b["appendChild"](_0x35721f),_0x3a176b["appendChild"](_0x5c6654),_0x3a176b['appendChild'](_0x63e94d),_0x3a176b["appendChild"](_0x3f9167),_0x3a176b["onclick"]=function(_0x3726e1){const _0x106357=_0x44713c,_0x2ca365=_0x169d6f;if(_0x3726e1['target']!==_0x3f9167)_0x3f9167["checked"]=!_0x3f9167["checked"];_0x17df1f[_0x373679['id']]=_0x3f9167["checked"],_0x3a176b["style"]["borderColor"]=_0x3f9167["checked"]?"#c79b35":'#e5dcc8',_0x3a176b["style"]['background']=_0x3f9167['checked']?"#fff4cf":"#fff";},_0x3f9167["onchange"]=function(){const _0x32057d=_0x44713c,_0x13b59d=_0x169d6f;_0x17df1f[_0x373679['id']]=_0x3f9167["checked"],_0x3a176b["style"]["borderColor"]=_0x3f9167['checked']?"#c79b35":"#e5dcc8",_0x3a176b["style"]['background']=_0x3f9167["checked"]?'#fff4cf':'#fff';},_0x11b2d9['appendChild'](_0x3a176b);}var _0x42588e=_0x2ce32f("🎯 أولويات الاستهداف والجمع"),_0x3130e2=_0x1348a7('div',"display:grid;grid-template-columns:1fr 1fr;gap:7px;");_0x33cf6f["forEach"](function(_0x2766b6){_0x1896d6(_0x3130e2,_0x2766b6,'priority');}),_0x42588e["appendChild"](_0x3130e2);var _0x29ea23=_0x1348a7('div',"display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 2px;");_0x29ea23["appendChild"](_0x1348a7("span","font-size:13px;font-weight:800;","🧭 عدد المراحل المطلوب"));var _0x155a58=_0x1348a7("input","width:76px;padding:7px;border:1.5px solid #c99c39;border-radius:8px;text-align:center;font-weight:bold;font-size:14px;");_0x155a58['type']="number",_0x155a58["min"]='1',_0x155a58['max']='100',_0x155a58["value"]=String(_0x5839db),_0x29ea23["appendChild"](_0x155a58),_0x12bacc['appendChild'](_0x29ea23);var _0x37e73e=_0x1348a7('div',"display:flex;align-items:center;gap:9px;padding:10px;border:1.5px solid #dfc990;border-radius:10px;background:#fff;margin:10px 0;"),_0x4a419e=_0x1348a7("input","width:18px;height:18px;accent-color:#a45a12;");_0x4a419e['type']="checkbox",_0x4a419e["checked"]=_0x5e7b8d,_0x37e73e['appendChild'](_0x4a419e),_0x37e73e["appendChild"](_0x1348a7('span',"font-size:13px;font-weight:800;","الانتقال تلقائياً للمرحلة التالية بعد انتهاء الأهداف")),_0x37e73e['onclick']=function(_0x59cc19){const _0x88a27=_0x45d113;if(_0x59cc19['target']!==_0x4a419e)_0x4a419e["checked"]=!_0x4a419e['checked'];_0x5e7b8d=_0x4a419e['checked'];},_0x4a419e["onchange"]=function(){const _0x10434d=_0x3d6ba2;_0x5e7b8d=_0x4a419e["checked"];},_0x12bacc['appendChild'](_0x37e73e);var _0x4bfaf0=_0x1348a7('div',"font-size:11px;line-height:1.6;color:#765d34;margin:8px 2px;","ملاحظة: يستمر اللعب حتى إكمال عدد المراحل المحدد أو نفاد القلوب. ترتيب الأهداف يعتمد على الأولوية، وعند تساويها يفضّل الهدف الأبعد.");_0x12bacc['appendChild'](_0x4bfaf0);var _0x1bf0ce=_0x1348a7("div","display:flex;gap:8px;margin-top:12px;");function _0x393232(_0x27e7d3,_0x482b76,_0x4323f3){const _0x37803a=_0x3d6ba2,_0x78b1ce=_0x45d113;var _0x2d9eef=_0x1348a7('button',"flex:1;padding:12px 8px;border:0;border-radius:11px;background:"+_0x482b76+(";color:#fff;font-weight:900;font-size:14px;cursor:pointer;"),_0x27e7d3);_0x2d9eef["onclick"]=_0x4323f3,_0x1bf0ce["appendChild"](_0x2d9eef);}_0x393232('▶️\x20ابدأ\x20اللعب',"linear-gradient(180deg,#35b968,#218b45)",function(){const _0x4a81c5=_0x3d6ba2,_0x4cf709=_0x45d113;var _0x5b2c45=parseInt(_0x155a58["value"],0xa);if(!Number["isFinite"](_0x5b2c45)||_0x5b2c45<0x1)_0x5b2c45=0x1;_0x5839db=Math["min"](0x64,_0x5b2c45),_0x5e7b8d=_0x4a419e["checked"];try{_0x11e6f3['localStorage']["setItem"](_0x2cb7e5,JSON["stringify"](_0x17df1f));}catch(_0x29b8b2){}_0x5d16c5["remove"](),_0x25c019();}),_0x393232("إغلاق","linear-gradient(180deg,#a99d88,#766b58)",function(){const _0xf93601=_0x3d6ba2;_0x5d16c5["remove"]();}),_0x12bacc["appendChild"](_0x1bf0ce),_0x5d16c5["appendChild"](_0x12bacc),document["body"]["appendChild"](_0x5d16c5);}_0x61f189(function(){_0x38cc00();_0x55aaeb();const _0xhookSaOpen=function(){try{const _0xsaViewCls=_0x11e6f3["SkyAdventureView"]||(_0x11e6f3["egret"]?.["getDefinitionByName"]&&_0x11e6f3["egret"]["getDefinitionByName"]("SkyAdventureView"));if(_0xsaViewCls?.["prototype"]&&!_0xsaViewCls["prototype"]["__sfSaBootHooked"]){_0xsaViewCls["prototype"]["__sfSaBootHooked"]=!![];const _0xorigOpen=_0xsaViewCls["prototype"]["open"];if(typeof _0xorigOpen==="function"){_0xsaViewCls["prototype"]["open"]=function(){const _0xres=_0xorigOpen["apply"](this,arguments);queueMicrotask(_0x55aaeb);return _0xres;};}}const _0xsaCtrlCls=_0x11e6f3["SkyAdventureController"]||(_0x11e6f3["egret"]?.["getDefinitionByName"]&&_0x11e6f3["egret"]["getDefinitionByName"]("SkyAdventureController"));if(_0xsaCtrlCls?.["prototype"]&&!_0xsaCtrlCls["prototype"]["__sfSaCtrlHooked"]){_0xsaCtrlCls["prototype"]["__sfSaCtrlHooked"]=!![];const _0xorigOnOpen=_0xsaCtrlCls["prototype"]["onOpen"];if(typeof _0xorigOnOpen==="function"){_0xsaCtrlCls["prototype"]["onOpen"]=function(){const _0xres=_0xorigOnOpen["apply"](this,arguments);queueMicrotask(_0x55aaeb);return _0xres;};}}return Boolean(_0xsaViewCls?.["prototype"]?.["__sfSaBootHooked"]); }catch(_0xe){return ![];}};if(typeof SF!=="undefined"&&typeof SF["whenReady"]==="function"){SF["whenReady"](_0xhookSaOpen,()=>{});}else{_0xhookSaOpen();}try{const _0xncSa=_0x11e6f3["App"]?.["NotificationCenter"];if(_0xncSa&&typeof _0xncSa["addListener"]==="function"&&!_0xncSa["__sfSaNotifHooked"]){_0xncSa["__sfSaNotifHooked"]=!![];_0xncSa["addListener"](_0x11e6f3["NotificationConst"]?.["OPEN_VIEW"]||"OPEN_VIEW",function(){_0xhookSaOpen();_0x55aaeb();},null);}}catch(_0xe){}});}());
+        (function() {
+            'use strict';
+            const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+            const ENGINE_KEY = 'SA_AutoPlay_Advanced_v38';
+            if (uw['__' + ENGINE_KEY]) return;
+            uw['__' + ENGINE_KEY] = true;
+
+            const STORAGE_KEY_V2 = '__sa_ap_settings_v2';
+            const STORAGE_KEY_PREF = '__sa_ap_pref_v36';
+            const STORAGE_KEY_PRIO = '__sa_ap_priority_v1';
+
+            const PRIORITY_ITEMS = [
+                { id: 'free_heart', text: 'قلب مجاني (1X)', asset: 0x334d8, weight: 100 },
+                { id: 'rocket', text: 'مساعدة / صاروخ', asset: 0x33132, weight: 90 },
+                { id: 'small_target', text: 'مفتاح / صندوق صغير', asset: 0x3315f, weight: 85 },
+                { id: 'large_target', text: 'مفتاح / صندوق كبير', asset: 0x33135, weight: 55 },
+                { id: 'token', text: 'عملة جوية', asset: 0x3312c, weight: 70 },
+                { id: 'heart_frag', text: 'شظايا القلوب', asset: 0x3312f, weight: 60 }
+            ];
+
+            const DEFAULT_PRIORITIES = {
+                free_heart: true,
+                rocket: true,
+                small_target: true,
+                large_target: false,
+                token: true,
+                heart_frag: true
+            };
+
+            const state = {
+                playAllEnergy: true,
+                targetLevels: 1,
+                autoNextLevel: true,
+                smartPathfinding: true,
+                autoRefill: true,
+                pref: 'both',
+                priorities: Object.assign({}, DEFAULT_PRIORITIES)
+            };
+
+            function loadSettings() {
+                try {
+                    const oldPref = uw.localStorage?.getItem(STORAGE_KEY_PREF);
+                    if (oldPref === 'hearts' || oldPref === 'tokens' || oldPref === 'both') state.pref = oldPref;
+                } catch (e) {}
+                try {
+                    const oldPrio = JSON.parse(uw.localStorage?.getItem(STORAGE_KEY_PRIO) || 'null');
+                    if (oldPrio && typeof oldPrio === 'object') {
+                        Object.keys(DEFAULT_PRIORITIES).forEach(k => {
+                            if (typeof oldPrio[k] === 'boolean') state.priorities[k] = oldPrio[k];
+                        });
+                    }
+                } catch (e) {}
+                try {
+                    const saved = JSON.parse(uw.localStorage?.getItem(STORAGE_KEY_V2) || 'null');
+                    if (saved && typeof saved === 'object') {
+                        if (typeof saved.playAllEnergy === 'boolean') state.playAllEnergy = saved.playAllEnergy;
+                        if (Number.isFinite(Number(saved.targetLevels)) && Number(saved.targetLevels) >= 1) {
+                            state.targetLevels = Math.min(100, Math.floor(Number(saved.targetLevels)));
+                        }
+                        if (typeof saved.autoNextLevel === 'boolean') state.autoNextLevel = saved.autoNextLevel;
+                        if (typeof saved.smartPathfinding === 'boolean') state.smartPathfinding = saved.smartPathfinding;
+                        if (typeof saved.autoRefill === 'boolean') state.autoRefill = saved.autoRefill;
+                        if (saved.priorities && typeof saved.priorities === 'object') {
+                            Object.keys(DEFAULT_PRIORITIES).forEach(k => {
+                                if (typeof saved.priorities[k] === 'boolean') state.priorities[k] = saved.priorities[k];
+                            });
+                        }
+                    }
+                } catch (e) {}
+                normalizeSettings();
+            }
+
+            function normalizeSettings() {
+                if (!Number.isFinite(state.targetLevels) || state.targetLevels < 1) state.targetLevels = 1;
+                if (state.targetLevels > 100) state.targetLevels = 100;
+                if (state.playAllEnergy) {
+                    state.autoNextLevel = true;
+                } else if (state.targetLevels > 1 && !state.autoNextLevel) {
+                    state.autoNextLevel = true;
+                }
+            }
+
+            function saveSettings() {
+                normalizeSettings();
+                try {
+                    uw.localStorage?.setItem(STORAGE_KEY_PRIO, JSON.stringify(state.priorities));
+                    uw.localStorage?.setItem(STORAGE_KEY_V2, JSON.stringify({
+                        playAllEnergy: state.playAllEnergy,
+                        targetLevels: state.targetLevels,
+                        autoNextLevel: state.autoNextLevel,
+                        smartPathfinding: state.smartPathfinding,
+                        autoRefill: state.autoRefill,
+                        priorities: state.priorities
+                    }));
+                } catch (e) {}
+            }
+
+            loadSettings();
+
+            function sleep(ms) {
+                return new Promise(resolve => setTimeout(resolve, ms));
+            }
+
+            function getCtrl() {
+                try { return uw.GF?.skyAdventureController || null; } catch (e) { return null; }
+            }
+
+            function getView() {
+                const ctrl = getCtrl();
+                return ctrl ? ctrl.skyAdventureView : null;
+            }
+
+            function getModel() {
+                const ctrl = getCtrl();
+                return ctrl ? ctrl.skyAdventureModel : null;
+            }
+
+            function getNowSec() {
+                return (uw.ServerTime && uw.ServerTime.timestamp) ? Number(uw.ServerTime.timestamp) : Math.floor(Date.now() / 1000);
+            }
+
+            function getEnergyInfo() {
+                const data = getModel()?.data;
+                if (!data) {
+                    return { ready: false, heart: 0, heartMax: 0, heartFragment: 0, heartFragmentNeed: 0, vipHeart: false, stage: 0, level: 0, locked: false, rocketSec: 0, lampSec: 0 };
+                }
+                const now = getNowSec();
+                return {
+                    ready: true,
+                    heart: Math.max(0, Number(data.heart || 0)),
+                    heartMax: Math.max(0, Number(data.heartMax || 0)),
+                    heartFragment: Math.max(0, Number(data.heartFragment || 0)),
+                    heartFragmentNeed: Math.max(0, Number(data.heartFragmentNeed || 0)),
+                    vipHeart: Boolean(data.vip_heart),
+                    stage: Number(data.stage || 0),
+                    level: Number(data.level || 0),
+                    locked: Boolean(data.locked || data.levelLocked),
+                    rocketSec: Math.max(0, Number(data.rocketTimeTo || 0) - now),
+                    lampSec: Math.max(0, Number(data.lampTimeTo || 0) - now)
+                };
+            }
+
+            function getAssetUrl(itemId) {
+                try {
+                    if (uw.Url && typeof uw.Url.Store_GetUrl_75 === 'function') {
+                        const u = uw.Url.Store_GetUrl_75(itemId);
+                        if (u && String(u).indexOf('http') !== -1) return u;
+                    }
+                    const cfg = uw.Config && typeof uw.Config.Store_GetItemData === 'function' ? uw.Config.Store_GetItemData(itemId) : null;
+                    if (cfg && cfg.url) return 'https://ffh5.akamaized.net/static/v3/resource/assets/Module/images_75/' + cfg.url + '.webp';
+                    return 'https://ffh5.akamaized.net/static/v3/resource/assets/Module/images_75/' + itemId + '.webp';
+                } catch (e) {
+                    return '';
+                }
+            }
+
+            function classifyCell(cell) {
+                if (!cell) return 'empty';
+                const name = String(cell.name || '').toLowerCase();
+                const reward = cell.reward || {};
+                if (name === 'lm' || name === 'la' || reward.lamp || reward.SkyAdventureLamp) return 'lamp';
+                if ((name === 'ht' || reward.heart) && Number(cell.left) === 1) return 'free_heart';
+                if (name === 'ro' || reward.rocket || reward.SkyAdventureRocket) return 'rocket';
+                if (name === 'chest' || name === 'ch' || name === 'lc' || reward === 'ChestRewardList' || reward.chest || reward.magicChest || reward.SkyAdventureChest) return 'chest';
+                if (name === 'key' || name === 'k' || name === 'lk' || reward.key || reward.magicKey || reward.SkyAdventureKey) return 'key';
+                if (name === 'co' || reward.coins) return 'coins';
+                if (name === 'tk' || reward.token || reward.SkyAdventureToken) return 'token';
+                if (name === 'hf' || reward.heart_fragment || reward.SkyAdventureHeartFragment) return 'heart_frag';
+                if (name === 'op' || reward.op) return 'op';
+                if (name === 'ht' || reward.heart) return 'heart';
+                if (String(cell.type || '').toLowerCase() === 'monster' || name === 'mo') return 'monster';
+                if (name.charAt(0) === 'l' || typeof reward === 'string' || Object.keys(reward).some(k => !isNaN(parseInt(k, 10)))) return 'crop';
+                return Number(cell.left) > 0 ? 'ordinary' : 'empty';
+            }
+
+            function getPriorityCategory(kind, cell) {
+                if (kind === 'chest' || kind === 'key') {
+                    const rw = cell && cell.reward || {};
+                    const count = Number(rw.chest || rw.key || 1);
+                    return count > 1 ? 'large_target' : 'small_target';
+                }
+                return kind;
+            }
+
+            function isSpecialSize(item, cell) {
+                if (item && (item.isSpecialSizeState || item.onwerRow !== undefined)) return true;
+                if (item && item.mapSize && (item.mapSize[0] > 1 || item.mapSize[1] > 1)) return true;
+                return Boolean(cell && cell.size && (cell.size[0] > 1 || cell.size[1] > 1));
+            }
+
+            function getOwnerCoords(item, r, c) {
+                return [
+                    item && item.onwerRow !== undefined ? item.onwerRow : r,
+                    item && item.onwerCol !== undefined ? item.onwerCol : c
+                ];
+            }
+
+            function getGridItem(view, r, c) {
+                if (!view) return null;
+                try {
+                    if (typeof view.getSkyAdventureItem === 'function') {
+                        const it = view.getSkyAdventureItem(r, c);
+                        if (it) return it;
+                    }
+                } catch (e) {}
+                try {
+                    if (view.itemDic) {
+                        const it = view.itemDic[r + '_' + c] || view.itemDic[r + ',' + c];
+                        if (it) return it;
+                    }
+                } catch (e) {}
+                if (!view.list) return null;
+                for (let i = 0; i < view.list.numChildren; i++) {
+                    const ch = view.list.getChildAt(i);
+                    if (ch && ch.row === r && ch.col === c) return ch;
+                }
+                return null;
+            }
+
+            function isExitCell(data, r, c) {
+                return r === 0 && c === Number(data.mapExit);
+            }
+
+            function isViewBusy(view) {
+                if (!view) return true;
+                if (runtime.viewLocked) return true;
+                if (view._toolBusy || view.isPlaying) return true;
+                try {
+                    if (view.list && view.list.numChildren > 0) {
+                        const first = view.list.getChildAt(0);
+                        if (first && first.touchEnabled === false) return true;
+                    }
+                } catch (e) {}
+                return false;
+            }
+
+            function countRewardStats(reward) {
+                const res = { hearts: 0, tokens: 0 };
+                if (!reward || typeof reward !== 'object') return res;
+                for (const k in reward) {
+                    const v = Number(reward[k]) || 0;
+                    if (v <= 0) continue;
+                    const kl = String(k).toLowerCase();
+                    if (kl === 'heart' || kl === 'skyadventureenergy') res.hearts += v;
+                    else if (kl === 'token' || kl === 'skyadventuretoken') res.tokens += v;
+                }
+                return res;
+            }
+
+            // Multi-source Dijkstra from all opened cells (left <= 0)
+            function buildDijkstraMap(data) {
+                const mapData = data.mapData;
+                const rows = mapData.length;
+                const cols = rows ? (mapData[0] || []).length : 0;
+                const dist = Array.from({ length: rows }, () => new Array(cols).fill(Infinity));
+                const firstStep = Array.from({ length: rows }, () => new Array(cols).fill(null));
+                const queue = [];
+
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        const cell = mapData[r]?.[c];
+                        if (!cell) continue;
+                        if (Number(cell.left) <= 0 && !isExitCell(data, r, c)) {
+                            dist[r][c] = 0;
+                            queue.push({ r, c, d: 0 });
+                        }
+                    }
+                }
+
+                const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+                while (queue.length > 0) {
+                    queue.sort((a, b) => a.d - b.d);
+                    const cur = queue.shift();
+                    if (cur.d !== dist[cur.r][cur.c]) continue;
+
+                    for (let i = 0; i < 4; i++) {
+                        const nr = cur.r + dirs[i][0];
+                        const nc = cur.c + dirs[i][1];
+                        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+                        if (isExitCell(data, nr, nc)) continue;
+                        const nCell = mapData[nr]?.[nc];
+                        if (!nCell) continue;
+                        const stepCost = Math.max(0, Number(nCell.left || 0));
+                        const nd = cur.d + stepCost;
+                        if (nd < dist[nr][nc]) {
+                            dist[nr][nc] = nd;
+                            firstStep[nr][nc] = firstStep[cur.r][cur.c] || (stepCost > 0 ? { r: nr, c: nc } : null);
+                            queue.push({ r: nr, c: nc, d: nd });
+                        }
+                    }
+                }
+                return { dist, firstStep, rows, cols };
+            }
+
+            function selectBestRocketNeighbor(view, data, primaryItem) {
+                const mapData = data.mapData;
+                const rows = mapData.length;
+                const cols = rows ? (mapData[0] || []).length : 0;
+                const pOwner = getOwnerCoords(primaryItem, primaryItem.row, primaryItem.col);
+                const pLarge = isSpecialSize(primaryItem, primaryItem.mapData);
+                const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+                let best = null;
+
+                for (let i = 0; i < 4; i++) {
+                    const nr = primaryItem.row + dirs[i][0];
+                    const nc = primaryItem.col + dirs[i][1];
+                    if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+                    if (isExitCell(data, nr, nc)) continue;
+                    const nCell = mapData[nr]?.[nc];
+                    if (!nCell || Number(nCell.left) <= 0 || nCell.type === 'entry') continue;
+                    const nItem = getGridItem(view, nr, nc);
+                    if (!nItem || nItem.haveOpened) continue;
+
+                    const nOwner = getOwnerCoords(nItem, nr, nc);
+                    const kind = classifyCell(nCell);
+                    let score = 10;
+
+                    if (pLarge && nOwner[0] === pOwner[0] && nOwner[1] === pOwner[1]) {
+                        score = 1000;
+                    } else if (kind === 'free_heart' && state.priorities.free_heart) {
+                        score = 920;
+                    } else if (kind === 'rocket' && state.priorities.rocket) {
+                        score = 840;
+                    } else if ((kind === 'chest' || kind === 'key') && (state.priorities.small_target || state.priorities.large_target)) {
+                        score = Number(nCell.left) === 1 ? 760 : 700;
+                    } else if (kind === 'monster' && (state.priorities.small_target || state.priorities.large_target)) {
+                        score = 680;
+                    } else if (kind === 'token' && state.priorities.token) {
+                        score = 620;
+                    } else if (kind === 'heart_frag' && state.priorities.heart_frag) {
+                        score = 520;
+                    } else if (Number(nCell.left) === 1) {
+                        score = 120;
+                    } else if (Number(nCell.left) >= 2) {
+                        score = 90;
+                    }
+
+                    if (!best || score > best.score) {
+                        best = { item: nItem, score };
+                    }
+                }
+                return best ? best.item : null;
+            }
+
+            function chooseBestAction() {
+                const view = getView();
+                const model = getModel();
+                const data = model?.data;
+                if (!view || !data || !data.mapData) return null;
+
+                const mapData = data.mapData;
+                const energy = Math.max(0, Number(data.heart || 0));
+                if (energy < 1) return null;
+
+                const { dist, firstStep, rows, cols } = buildDijkstraMap(data);
+                const seenOwners = Object.create(null);
+                const candidates = [];
+                const weightMap = Object.create(null);
+                PRIORITY_ITEMS.forEach(p => { weightMap[p.id] = p.weight; });
+
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        const cell = mapData[r]?.[c];
+                        if (!cell || cell.type === 'entry' || isExitCell(data, r, c)) continue;
+                        const item = getGridItem(view, r, c);
+                        if (!item) continue;
+
+                        if (cell.type === 'monster' || classifyCell(cell) === 'monster') {
+                            const owner = getOwnerCoords(item, r, c);
+                            const oKey = owner[0] + ',' + owner[1];
+                            if (seenOwners[oKey]) continue;
+                            seenOwners[oKey] = true;
+
+                            const ownerCell = mapData[owner[0]]?.[owner[1]] || cell;
+                            const ownerItem = getGridItem(view, owner[0], owner[1]) || item;
+                            const large = isSpecialSize(ownerItem, ownerCell);
+                            const prioKey = large ? 'large_target' : 'small_target';
+                            if (!state.priorities[prioKey]) continue;
+
+                            const hpNeeded = Math.max(0, Number(ownerCell.monsterHP || 0) - Number(ownerCell.currentHP || 0));
+                            if (hpNeeded <= 0) continue;
+
+                            const cells = large
+                                ? [[owner[0], owner[1]], [owner[0], owner[1] + 1], [owner[0] + 1, owner[1]], [owner[0] + 1, owner[1] + 1]]
+                                : [[owner[0], owner[1]]];
+
+                            let cloudsLeft = 0;
+                            let cloudsOpened = 0;
+                            let bestCellDist = Infinity;
+                            let bestFirst = null;
+                            let totalCloudCost = 0;
+
+                            for (const [cr, cc] of cells) {
+                                const mCell = mapData[cr]?.[cc];
+                                if (!mCell) continue;
+                                const l = Number(mCell.left || 0);
+                                if (l > 0) {
+                                    cloudsLeft += l;
+                                    totalCloudCost += l;
+                                    if (dist[cr][cc] < bestCellDist) {
+                                        bestCellDist = dist[cr][cc];
+                                        bestFirst = firstStep[cr][cc];
+                                    }
+                                } else {
+                                    cloudsOpened++;
+                                }
+                            }
+
+                            if (cloudsLeft === 0) {
+                                // Ready to rescue!
+                                const canFinish = hpNeeded <= energy;
+                                const partialDamage = Number(ownerCell.currentHP || 0) > 0;
+                                if (!canFinish && !partialDamage && !state.playAllEnergy) continue;
+                                const baseW = weightMap[prioKey] || 60;
+                                const score = baseW * 10 + (canFinish ? 150 : 20) + (partialDamage ? 120 : 0) - Math.min(hpNeeded, energy) * 8;
+                                candidates.push({
+                                    type: 'rescue',
+                                    item: ownerItem,
+                                    cell: ownerCell,
+                                    cost: Math.min(hpNeeded, energy),
+                                    score
+                                });
+                            } else if (bestFirst && Number.isFinite(bestCellDist)) {
+                                if (!state.smartPathfinding && bestCellDist > Number(mapData[bestFirst.r][bestFirst.c].left || 1)) continue;
+                                const totalNeeded = bestCellDist + (cloudsLeft - Number(mapData[bestFirst.r][bestFirst.c].left || 0)) + hpNeeded;
+                                if (state.smartPathfinding && totalNeeded > energy && !state.playAllEnergy) continue;
+                                const firstItem = getGridItem(view, bestFirst.r, bestFirst.c);
+                                const firstCell = mapData[bestFirst.r]?.[bestFirst.c];
+                                if (firstItem && firstCell && firstItem.checkCanOpen?.()) {
+                                    const baseW = weightMap[prioKey] || 60;
+                                    const score = baseW * 10 + (cloudsOpened * 110) - (bestCellDist * 14) - (hpNeeded * 4);
+                                    candidates.push({
+                                        type: 'open',
+                                        item: firstItem,
+                                        cell: firstCell,
+                                        targetCell: ownerCell,
+                                        cost: bestCellDist,
+                                        score
+                                    });
+                                }
+                            }
+                            continue;
+                        }
+
+                        if (Number(cell.left) <= 0 || item.haveOpened) continue;
+
+                        if (isSpecialSize(item, cell)) {
+                            const owner = getOwnerCoords(item, r, c);
+                            const oKey = owner[0] + ',' + owner[1];
+                            if (seenOwners[oKey]) continue;
+                            seenOwners[oKey] = true;
+                            if (!state.priorities.large_target) continue;
+
+                            const cells = [[owner[0], owner[1]], [owner[0], owner[1] + 1], [owner[0] + 1, owner[1]], [owner[0] + 1, owner[1] + 1]];
+                            let bestCellDist = Infinity;
+                            let bestFirst = null;
+                            let remainingCost = 0;
+                            let cloudsOpened = 0;
+
+                            for (const [cr, cc] of cells) {
+                                const mCell = mapData[cr]?.[cc];
+                                if (!mCell) continue;
+                                const l = Number(mCell.left || 0);
+                                if (l > 0) {
+                                    remainingCost += l;
+                                    if (dist[cr][cc] < bestCellDist) {
+                                        bestCellDist = dist[cr][cc];
+                                        bestFirst = firstStep[cr][cc];
+                                    }
+                                } else {
+                                    cloudsOpened++;
+                                }
+                            }
+
+                            if (bestFirst && Number.isFinite(bestCellDist)) {
+                                if (!state.smartPathfinding && bestCellDist > Number(mapData[bestFirst.r][bestFirst.c].left || 1)) continue;
+                                const totalNeeded = bestCellDist + Math.max(0, remainingCost - Number(mapData[bestFirst.r][bestFirst.c].left || 0));
+                                if (totalNeeded > energy && !state.playAllEnergy) continue;
+                                const firstItem = getGridItem(view, bestFirst.r, bestFirst.c);
+                                const firstCell = mapData[bestFirst.r]?.[bestFirst.c];
+                                if (firstItem && firstCell && firstItem.checkCanOpen?.()) {
+                                    const score = (weightMap.large_target || 55) * 10 + (cloudsOpened * 130) - (bestCellDist * 14);
+                                    candidates.push({
+                                        type: 'open',
+                                        item: firstItem,
+                                        cell: firstCell,
+                                        targetCell: cell,
+                                        cost: bestCellDist,
+                                        score
+                                    });
+                                }
+                            }
+                            continue;
+                        }
+
+                        const rawKind = classifyCell(cell);
+                        const prioKey = getPriorityCategory(rawKind, cell);
+                        if (!state.priorities[prioKey]) continue;
+
+                        const d = dist[r][c];
+                        const fs = firstStep[r][c];
+                        if (!fs || !Number.isFinite(d)) continue;
+                        if (!state.smartPathfinding && d > Number(cell.left || 1)) continue;
+
+                        let gainedHearts = 0;
+                        if (prioKey === 'free_heart') {
+                            gainedHearts = countRewardStats(cell.reward).hearts || 1;
+                            if (d > energy) continue;
+                        } else if (d > energy) {
+                            continue;
+                        }
+
+                        const firstItem = getGridItem(view, fs.r, fs.c);
+                        const firstCell = mapData[fs.r]?.[fs.c];
+                        if (!firstItem || !firstCell || !firstItem.checkCanOpen?.()) continue;
+
+                        const baseW = weightMap[prioKey] || 50;
+                        const netCost = Math.max(0, d - gainedHearts);
+                        const score = baseW * 10 + (gainedHearts * 120) - (netCost * 15) + (d === Number(cell.left) ? 35 : 0);
+
+                        candidates.push({
+                            type: 'open',
+                            item: firstItem,
+                            cell: firstCell,
+                            targetCell: cell,
+                            cost: d,
+                            score
+                        });
+                    }
+                }
+
+                if (candidates.length > 0) {
+                    candidates.sort((a, b) => b.score - a.score || a.cost - b.cost);
+                    return candidates[0];
+                }
+                return null;
+            }
+
+            function findExitStep(data, view, dist, firstStep) {
+                const exitCol = Number(data.mapExit);
+                const dirs = [[0, -1], [0, 1], [1, 0]];
+                let best = null;
+                for (const [dr, dc] of dirs) {
+                    const nr = 0 + dr;
+                    const nc = exitCol + dc;
+                    if (nr < 0 || nr >= dist.length || nc < 0 || nc >= (dist[0]?.length || 0)) continue;
+                    const d = dist[nr][nc];
+                    if (d === 0) return { ready: true };
+                    if (Number.isFinite(d) && firstStep[nr][nc]) {
+                        if (!best || d < best.cost) {
+                            const f = firstStep[nr][nc];
+                            const item = getGridItem(view, f.r, f.c);
+                            if (item && item.checkCanOpen?.()) {
+                                best = { ready: false, cost: d, item };
+                            }
+                        }
+                    }
+                }
+                return best;
+            }
+
+            const runtime = {
+                running: false,
+                stopRequested: false,
+                viewLocked: false,
+                unlockWaiter: null,
+                loadWaiter: null,
+                levelsCompleted: 0,
+                stats: { opened: 0, heartsGained: 0, tokensGained: 0, heartsSpent: 0 }
+            };
+
+            function waitForUnlockOrTimeout(ms) {
+                const view = getView();
+                if (!isViewBusy(view)) return Promise.resolve();
+                return new Promise(resolve => {
+                    let done = false;
+                    const finish = () => {
+                        if (done) return;
+                        done = true;
+                        if (runtime.unlockWaiter === finish) runtime.unlockWaiter = null;
+                        clearTimeout(tid);
+                        resolve();
+                    };
+                    runtime.unlockWaiter = finish;
+                    const tid = setTimeout(finish, ms || 4000);
+                });
+            }
+
+            function waitForLevelLoadOrTimeout(prevStage, prevLevel, ms) {
+                return new Promise(resolve => {
+                    let done = false;
+                    const finish = () => {
+                        if (done) return;
+                        done = true;
+                        if (runtime.loadWaiter === finish) runtime.loadWaiter = null;
+                        clearTimeout(tid);
+                        resolve();
+                    };
+                    runtime.loadWaiter = finish;
+                    const tid = setTimeout(finish, ms || 4000);
+                    const d = getModel()?.data;
+                    if (d && (Number(d.stage) !== prevStage || Number(d.level) !== prevLevel)) finish();
+                });
+            }
+
+            function syncLiveEnergyUI() {
+                const info = getEnergyInfo();
+                const view = getView();
+                const btn = view && view.__saAutoBtn;
+                if (btn && btn.__textField && btn.__bg) {
+                    try {
+                        const label = runtime.running
+                            ? '⏹️ إيقاف (⚡' + info.heart + '/' + info.heartMax + ' | 🪙' + runtime.stats.tokensGained + ')'
+                            : '🎈 تشغيل تلقائي (⚡' + info.heart + '/' + info.heartMax + ')';
+                        btn.__textField.text = label;
+                        btn.__bg.graphics.clear();
+                        btn.__bg.graphics.beginFill(runtime.running ? 0xe74c3c : 0x2e86c1, 1);
+                        btn.__bg.graphics.drawRoundRect(0, 0, btn.width, btn.height, 10);
+                        btn.__bg.graphics.endFill();
+                        btn.__bg.graphics.lineStyle(2.5, 0xffffff, 0.95);
+                        btn.__bg.graphics.drawRoundRect(1.25, 1.25, btn.width - 2.5, btn.height - 2.5, 10);
+                    } catch (e) {}
+                }
+
+                const modalEnergy = document.getElementById('__sa_ap_live_energy');
+                if (modalEnergy) {
+                    const txt = info.ready ? ('⚡ الطاقة: ' + info.heart + ' / ' + info.heartMax) : '⚡ الطاقة: --';
+                    if (modalEnergy.textContent !== txt) modalEnergy.textContent = txt;
+                }
+                const modalStage = document.getElementById('__sa_ap_live_stage');
+                if (modalStage) {
+                    const txt = info.ready ? ('المرحلة: ' + info.stage + '-' + info.level) : 'المرحلة: --';
+                    if (modalStage.textContent !== txt) modalStage.textContent = txt;
+                }
+                const modalBuffs = document.getElementById('__sa_ap_live_buffs');
+                if (modalBuffs) {
+                    const parts = [];
+                    if (info.rocketSec > 0) parts.push('🚀 ' + info.rocketSec + 'ث');
+                    if (info.lampSec > 0) parts.push('🏮 ' + info.lampSec + 'ث');
+                    if (info.vipHeart) parts.push('👑 VIP جاهز');
+                    const txt = parts.length ? parts.join(' | ') : 'بدون إضافات نشطة';
+                    if (modalBuffs.textContent !== txt) modalBuffs.textContent = txt;
+                }
+            }
+
+            function executeRescueOfficial(ctrl, ownerItem) {
+                const SOV = uw.SelectOperView;
+                const origShow = SOV && SOV.Show;
+                if (!ctrl || typeof ctrl.onRescueMonster !== 'function') return false;
+                if (!SOV || typeof origShow !== 'function') {
+                    ctrl.onRescueMonster(ownerItem);
+                    return true;
+                }
+                let confirmed = false;
+                SOV.Show = function(msg, cb, ctx) {
+                    if (!confirmed && typeof cb === 'function') {
+                        confirmed = true;
+                        cb.call(ctx);
+                        return;
+                    }
+                    return origShow.apply(this, arguments);
+                };
+                try {
+                    ctrl.onRescueMonster(ownerItem);
+                } finally {
+                    SOV.Show = origShow;
+                }
+                return confirmed;
+            }
+
+            function scrollToNpcRow() {
+                try {
+                    const view = getView();
+                    const data = getModel()?.data;
+                    if (!view || !data || !view.list) return;
+                    const npcRow = Number((data.npcPosition && data.npcPosition[0]) || 0);
+                    for (let i = 0; i < view.list.numChildren; i++) {
+                        const ch = view.list.getChildAt(i);
+                        if (ch && ch.row === npcRow) {
+                            const sc = view.scrollerList || view._scrollList || view.scrollList;
+                            if (sc) {
+                                if (typeof sc.scrollToView === 'function') sc.scrollToView(ch);
+                                else if (typeof sc.scrollTo === 'function') sc.scrollTo(ch.y);
+                                else if (sc._scroller && typeof sc._scroller.scrollTo === 'function') sc._scroller.scrollTo(0, ch.y);
+                            }
+                            break;
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            function showTip(msg, isRed) {
+                try {
+                    if (uw.TipView && typeof uw.TipView.showMsg === 'function') {
+                        const color = uw.TipColorType ? (isRed ? uw.TipColorType.Red : uw.TipColorType.Green) : 0;
+                        uw.TipView.showMsg(msg, color);
+                    }
+                } catch (e) {}
+            }
+
+            function tryAutoRefill(ctrl, model) {
+                if (!state.autoRefill || !ctrl || !model || !model.data) return false;
+                const d = model.data;
+                let acted = false;
+                try {
+                    if (d.vip_heart && typeof ctrl.onGetVipPower === 'function') {
+                        const vipLv = Number(uw.GF?.vipController?.model?.vip_level || 0);
+                        const vipGain = typeof model.getVipPowerNum === 'function' ? model.getVipPowerNum(vipLv) : 0;
+                        if (vipGain > 0) {
+                            ctrl.onGetVipPower();
+                            acted = true;
+                        }
+                    }
+                } catch (e) {}
+                try {
+                    if (d.heartFragment >= d.heartFragmentNeed && d.heartFragmentNeed > 0 && typeof ctrl.onUpgradeHeart === 'function') {
+                        const nextCfg = uw.Config?.SkyAdventure?.setting?.heartFragment?.[d.heartMax + 1];
+                        if (nextCfg) {
+                            ctrl.onUpgradeHeart();
+                            acted = true;
+                        }
+                    }
+                } catch (e) {}
+                if (acted) syncLiveEnergyUI();
+                return acted;
+            }
+
+            async function runEngine() {
+                if (runtime.running) return;
+                runtime.running = true;
+                runtime.stopRequested = false;
+                runtime.levelsCompleted = 0;
+                runtime.stats = { opened: 0, heartsGained: 0, tokensGained: 0, heartsSpent: 0 };
+                syncLiveEnergyUI();
+
+                while (!runtime.stopRequested) {
+                    try {
+                        const ctrl = getCtrl();
+                        const view = getView();
+                        const model = getModel();
+                        const data = model?.data;
+
+                        if (!ctrl || !view || !data || !data.mapData) {
+                            await sleep(300);
+                            continue;
+                        }
+
+                        if (ctrl.skyAdventureRewardView && typeof ctrl.skyAdventureRewardView.isShow === 'function' && ctrl.skyAdventureRewardView.isShow()) {
+                            try { ctrl.onCloseSkyAdventureReward(); } catch (e) {}
+                            await sleep(150);
+                        }
+
+                        if (data.locked || data.levelLocked) {
+                            showTip('المرحلة مقفلة، يرجى فتحها أولاً!', true);
+                            runtime.stopRequested = true;
+                            break;
+                        }
+
+                        if (isViewBusy(view)) {
+                            await waitForUnlockOrTimeout(3500);
+                            continue;
+                        }
+
+                        tryAutoRefill(ctrl, model);
+
+                        const energyBefore = Math.max(0, Number(data.heart || 0));
+                        if (energyBefore < 1) {
+                            showTip('نفدت الطاقة!', true);
+                            runtime.stopRequested = true;
+                            break;
+                        }
+
+                        const action = chooseBestAction();
+                        if (action) {
+                            if (action.type === 'rescue') {
+                                executeRescueOfficial(ctrl, action.item);
+                            } else {
+                                if (getNowSec() < Number(data.rocketTimeTo || 0)) {
+                                    const rocketNeighbor = selectBestRocketNeighbor(view, data, action.item);
+                                    if (rocketNeighbor) {
+                                        model.rocketTargetItem = rocketNeighbor;
+                                    }
+                                }
+                                const rw = action.cell && action.cell.reward;
+                                const rwStats = countRewardStats(rw);
+                                ctrl.onOpenOneMap(action.item, true, true);
+                                runtime.stats.opened++;
+                                runtime.stats.heartsGained += rwStats.hearts;
+                                runtime.stats.tokensGained += rwStats.tokens;
+                            }
+
+                            await sleep(80);
+                            await waitForUnlockOrTimeout(4500);
+                            const energyAfter = Math.max(0, Number(data.heart || 0));
+                            if (energyAfter < energyBefore) {
+                                runtime.stats.heartsSpent += (energyBefore - energyAfter);
+                            }
+                            syncLiveEnergyUI();
+                            scrollToNpcRow();
+                            await sleep(120);
+                            continue;
+                        }
+
+                        // No affordable targets left on current map
+                        if (!state.playAllEnergy) {
+                            const completedNow = runtime.levelsCompleted + 1;
+                            if (completedNow >= state.targetLevels) {
+                                showTip('تم إكمال عدد المراحل المطلوب بنجاح!', false);
+                                runtime.stopRequested = true;
+                                break;
+                            }
+                            if (!state.autoNextLevel) {
+                                showTip('انتهت أهداف المرحلة الحالية، والانتقال التلقائي متوقف.', false);
+                                runtime.stopRequested = true;
+                                break;
+                            }
+                        }
+
+                        // Navigate to exit or advance to next level
+                        const canExitNow = Boolean(view.exitItem && typeof view.exitItem.checkCanExit === 'function' && view.exitItem.checkCanExit());
+                        if (!canExitNow) {
+                            const { dist, firstStep } = buildDijkstraMap(data);
+                            const exitStep = findExitStep(data, view, dist, firstStep);
+                            if (exitStep && !exitStep.ready && exitStep.item && exitStep.cost <= energyBefore) {
+                                if (getNowSec() < Number(data.rocketTimeTo || 0)) {
+                                    const rn = selectBestRocketNeighbor(view, data, exitStep.item);
+                                    if (rn) model.rocketTargetItem = rn;
+                                }
+                                ctrl.onOpenOneMap(exitStep.item, true, true);
+                                runtime.stats.opened++;
+                                await sleep(80);
+                                await waitForUnlockOrTimeout(4500);
+                                syncLiveEnergyUI();
+                                scrollToNpcRow();
+                                await sleep(120);
+                                continue;
+                            }
+                            showTip('لا توجد أهداف متاحة أو الطاقة لا تكفي للوصول للمخرج.', true);
+                            runtime.stopRequested = true;
+                            break;
+                        }
+
+                        // Exit is unlocked: check if there is a next level/stage
+                        const curStage = Number(data.stage);
+                        const curLevel = Number(data.level);
+                        const maxLevel = typeof uw.Config?.SkyAdventure_GetStageMaxLevel === 'function' ? uw.Config.SkyAdventure_GetStageMaxLevel(curStage) : curLevel;
+                        if (curLevel >= maxLevel && !uw.Config?.SkyAdventure?.stages?.[curStage + 1]) {
+                            showTip('تم الوصول لنهاية جميع المراحل المتاحة!', false);
+                            runtime.stopRequested = true;
+                            break;
+                        }
+
+                        try { ctrl.onOpenSkyAdventureReward(); } catch (e) {}
+                        await sleep(120);
+                        if (ctrl.skyAdventureRewardView && typeof ctrl.skyAdventureRewardView.isShow === 'function' && ctrl.skyAdventureRewardView.isShow()) {
+                            try { ctrl.onCloseSkyAdventureReward(); } catch (e) {}
+                        }
+
+                        if (typeof ctrl._onEnterNextLevel === 'function') ctrl._onEnterNextLevel();
+                        else if (typeof ctrl.onEnterNextLevel === 'function') ctrl.onEnterNextLevel();
+
+                        await waitForLevelLoadOrTimeout(curStage, curLevel, 4500);
+                        const nextData = getModel()?.data;
+                        if (nextData && (Number(nextData.stage) !== curStage || Number(nextData.level) !== curLevel)) {
+                            runtime.levelsCompleted++;
+                            syncLiveEnergyUI();
+                            await sleep(350);
+                            continue;
+                        }
+
+                        runtime.stopRequested = true;
+                        break;
+                    } catch (err) {
+                        await sleep(300);
+                    }
+                }
+
+                runtime.running = false;
+                runtime.stopRequested = false;
+                syncLiveEnergyUI();
+            }
+
+            function createEgretButton(label, color, width, onClick, tip) {
+                const w = width || 205;
+                const h = 44;
+                const r = 10;
+                const sp = new uw.egret.Sprite();
+                sp.width = w;
+                sp.height = h;
+                sp.touchEnabled = true;
+                sp.touchChildren = false;
+
+                const bg = new uw.egret.Shape();
+                bg.graphics.beginFill(color, 1);
+                bg.graphics.drawRoundRect(0, 0, w, h, r);
+                bg.graphics.endFill();
+                bg.graphics.lineStyle(2.5, 0xffffff, 0.95);
+                bg.graphics.drawRoundRect(1.25, 1.25, w - 2.5, h - 2.5, r);
+                bg.graphics.endFill();
+                sp.addChild(bg);
+
+                const tf = new uw.egret.TextField();
+                tf.text = label;
+                tf.size = 15;
+                tf.textColor = 0xffffff;
+                tf.bold = true;
+                tf.width = w;
+                tf.height = h;
+                tf.textAlign = 'center';
+                tf.verticalAlign = 'middle';
+                tf.touchEnabled = false;
+                sp.addChild(tf);
+
+                sp.__bg = bg;
+                sp.__textField = tf;
+
+                try {
+                    if (uw.App && uw.App.TipsManager) {
+                        uw.App.TipsManager.add(sp, uw.TipsConst ? uw.TipsConst.NORMAL : 0, tip || label);
+                    }
+                } catch (e) {}
+
+                sp.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, function(ev) {
+                    ev.stopPropagation();
+                    try { ev.stopImmediatePropagation(); } catch (e) {}
+                    onClick();
+                });
+
+                return sp;
+            }
+
+            function injectButton(view) {
+                try {
+                    if (!view || !view.stage || (view.__saAutoBtn && view.__saAutoBtn.parent)) return true;
+                    const anchor = view.helpBtn || view.btnHelp || view.btnClose || view.shopBtn || view.btnShop;
+                    if (!anchor || !anchor.parent) return false;
+                    const parent = anchor.parent;
+                    const info = getEnergyInfo();
+                    const btn = createEgretButton(
+                        '🎈 تشغيل تلقائي (⚡' + info.heart + '/' + info.heartMax + ')',
+                        0x2e86c1,
+                        205,
+                        function() {
+                            if (runtime.running) {
+                                runtime.stopRequested = true;
+                                return;
+                            }
+                            openSettingsModal();
+                        },
+                        'إعدادات وتشغيل المغامرة الجوية الذكي'
+                    );
+                    btn.name = '__sa_auto_btn';
+                    btn.x = anchor.x;
+                    btn.y = anchor.y + (anchor.height || 40) - 10;
+                    const maxH = view.height || 600;
+                    if (btn.y + btn.height > maxH - 5) btn.y = anchor.y - btn.height - 10;
+                    if (btn.x < 5) btn.x = 5;
+                    parent.addChild(btn);
+                    try { parent.setChildIndex(btn, parent.numChildren - 1); } catch (e) {}
+                    view.__saAutoBtn = btn;
+                    syncLiveEnergyUI();
+                    return true;
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            function openSettingsModal() {
+                const existing = document.getElementById('__sa_ap_pick');
+                if (existing) existing.remove();
+
+                const overlay = document.createElement('div');
+                overlay.id = '__sa_ap_pick';
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(18,24,34,.72);display:flex;align-items:center;justify-content:center;font-family:Cairo,Tahoma,Arial,sans-serif;direction:rtl;padding:12px;box-sizing:border-box;';
+
+                const card = document.createElement('div');
+                card.style.cssText = 'width:min(520px,97vw);max-height:94vh;overflow:auto;background:linear-gradient(160deg,#fffdf6,#f3e3bd);color:#49320f;border:2px solid #d9b66c;border-radius:18px;padding:16px;box-shadow:none;box-sizing:border-box;';
+
+                function el(tag, css, text) {
+                    const node = document.createElement(tag);
+                    if (css) node.style.cssText = css;
+                    if (text !== undefined) node.textContent = text;
+                    return node;
+                }
+
+                // Header
+                const header = el('div', 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;');
+                const title = el('div', 'font-size:19px;font-weight:900;text-align:center;color:#7a4b0b;flex:1;', '☁️ المغامرة الجوية — إعدادات اللعب');
+                const closeX = el('button', 'width:34px;height:34px;flex:0 0 34px;border:1px solid #b97862;border-radius:9px;background:#ffe2d9;color:#9b2c16;font-size:20px;font-weight:900;line-height:1;cursor:pointer;', '×');
+                closeX.type = 'button';
+                closeX.title = 'إغلاق النافذة';
+                closeX.onclick = () => overlay.remove();
+                header.appendChild(title);
+                header.appendChild(closeX);
+                card.appendChild(header);
+
+                // Live Status Bar
+                const info = getEnergyInfo();
+                const statusBar = el('div', 'display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;background:#fff;padding:8px 10px;border-radius:10px;border:1px solid #e4d4ad;font-size:12px;font-weight:bold;margin-bottom:12px;');
+                const stageSpan = el('span', 'color:#6e4710;', info.ready ? ('المرحلة: ' + info.stage + '-' + info.level) : 'المرحلة: --');
+                stageSpan.id = '__sa_ap_live_stage';
+                const energySpan = el('span', 'color:#b42318;', info.ready ? ('⚡ الطاقة: ' + info.heart + ' / ' + info.heartMax) : '⚡ الطاقة: --');
+                energySpan.id = '__sa_ap_live_energy';
+                const buffSpan = el('span', 'color:#1d6f42;', '');
+                buffSpan.id = '__sa_ap_live_buffs';
+                statusBar.appendChild(stageSpan);
+                statusBar.appendChild(energySpan);
+                statusBar.appendChild(buffSpan);
+                card.appendChild(statusBar);
+
+                function makeSection(secTitle) {
+                    const sec = el('section', 'background:rgba(255,255,255,.72);border:1px solid #dfc990;border-radius:13px;padding:10px;margin:10px 0;');
+                    sec.appendChild(el('div', 'font-size:14px;font-weight:900;color:#805016;margin-bottom:8px;', secTitle));
+                    card.appendChild(sec);
+                    return sec;
+                }
+
+                // Priorities Section
+                const prioSec = makeSection('🎯 أولويات الاستهداف والجمع');
+                const grid = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:7px;');
+                PRIORITY_ITEMS.forEach(item => {
+                    const checked = Boolean(state.priorities[item.id]);
+                    const row = el('div', 'display:flex;align-items:center;gap:9px;min-height:46px;padding:6px 9px;border:1.5px solid ' + (checked ? '#c79b35' : '#e5dcc8') + ';border-radius:10px;background:' + (checked ? '#fff4cf' : '#fff') + ';cursor:pointer;box-sizing:border-box;');
+                    const img = el('img', 'width:34px;height:34px;object-fit:contain;flex:0 0 34px;border-radius:7px;background:#fff;border:1px solid #eee;padding:2px;box-sizing:border-box;');
+                    const fallback = el('span', 'font-size:21px;width:30px;text-align:center;', item.id === 'free_heart' ? '❤️' : item.id === 'rocket' ? '🚀' : item.id === 'token' ? '🪙' : item.id === 'heart_frag' ? '💗' : '🎁');
+                    const url = getAssetUrl(item.asset);
+                    if (url) {
+                        img.src = url;
+                        fallback.style.display = 'none';
+                        img.onerror = () => { img.style.display = 'none'; fallback.style.display = 'inline-block'; };
+                    } else {
+                        img.style.display = 'none';
+                    }
+                    const lbl = el('span', 'font-size:12px;font-weight:700;flex:1;', item.text);
+                    const cb = el('input', 'width:18px;height:18px;accent-color:#a45a12;flex:0 0 18px;');
+                    cb.type = 'checkbox';
+                    cb.checked = checked;
+                    const syncRow = () => {
+                        state.priorities[item.id] = cb.checked;
+                        row.style.borderColor = cb.checked ? '#c79b35' : '#e5dcc8';
+                        row.style.background = cb.checked ? '#fff4cf' : '#fff';
+                    };
+                    row.onclick = (ev) => { if (ev.target !== cb) cb.checked = !cb.checked; syncRow(); };
+                    cb.onchange = syncRow;
+                    row.appendChild(img);
+                    row.appendChild(fallback);
+                    row.appendChild(lbl);
+                    row.appendChild(cb);
+                    grid.appendChild(row);
+                });
+                prioSec.appendChild(grid);
+
+                // Play Mode & Energy Options Section
+                const modeSec = makeSection('⚡ نظام الطاقة والمراحل');
+
+                function makeToggleRow(labelText, initialVal, onChange) {
+                    const wrap = el('div', 'display:flex;align-items:center;gap:9px;padding:8px 10px;border:1.5px solid #dfc990;border-radius:10px;background:#fff;margin-bottom:8px;cursor:pointer;');
+                    const cb = el('input', 'width:18px;height:18px;accent-color:#a45a12;flex:0 0 18px;');
+                    cb.type = 'checkbox';
+                    cb.checked = initialVal;
+                    const span = el('span', 'font-size:12.5px;font-weight:800;flex:1;', labelText);
+                    wrap.onclick = (ev) => { if (cb.disabled) return; if (ev.target !== cb) cb.checked = !cb.checked; onChange(cb.checked); };
+                    cb.onchange = () => onChange(cb.checked);
+                    wrap.appendChild(cb);
+                    wrap.appendChild(span);
+                    modeSec.appendChild(wrap);
+                    return { wrap, cb, span };
+                }
+
+                const levelsRow = el('div', 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 2px;');
+                const levelsLbl = el('span', 'font-size:13px;font-weight:800;', '🧭 عدد المراحل المطلوب');
+                const levelsInput = el('input', 'width:76px;padding:7px;border:1.5px solid #c99c39;border-radius:8px;text-align:center;font-weight:bold;font-size:14px;background:#fff;');
+                levelsInput.type = 'number';
+                levelsInput.min = '1';
+                levelsInput.max = '100';
+                levelsInput.value = String(state.targetLevels);
+                levelsRow.appendChild(levelsLbl);
+                levelsRow.appendChild(levelsInput);
+
+                let autoNextCtrl;
+                const allEnergyCtrl = makeToggleRow('⚡ لعب جميع الطاقة المتاحة (حتى نفاد القلوب)', state.playAllEnergy, (val) => {
+                    state.playAllEnergy = val;
+                    syncModeControls();
+                });
+
+                modeSec.appendChild(levelsRow);
+
+                autoNextCtrl = makeToggleRow('الانتقال تلقائياً للمرحلة التالية بعد انتهاء الأهداف', state.autoNextLevel, (val) => {
+                    state.autoNextLevel = val;
+                    if (!val && state.targetLevels > 1) {
+                        state.targetLevels = 1;
+                        levelsInput.value = '1';
+                    }
+                    syncModeControls();
+                });
+
+                levelsInput.onchange = () => {
+                    let v = parseInt(levelsInput.value, 10);
+                    if (!Number.isFinite(v) || v < 1) v = 1;
+                    if (v > 100) v = 100;
+                    state.targetLevels = v;
+                    levelsInput.value = String(v);
+                    if (v > 1 && !state.autoNextLevel) {
+                        state.autoNextLevel = true;
+                        autoNextCtrl.cb.checked = true;
+                    }
+                    syncModeControls();
+                };
+
+                makeToggleRow('🧠 اللعب الذكي (فتح السحب للوصول للأهداف والمخرج بأقل طاقة)', state.smartPathfinding, (val) => {
+                    state.smartPathfinding = val;
+                });
+
+                makeToggleRow('💖 استلام طاقة VIP وترقية القلوب بالشظايا تلقائياً', state.autoRefill, (val) => {
+                    state.autoRefill = val;
+                });
+
+                function syncModeControls() {
+                    if (state.playAllEnergy) {
+                        levelsInput.disabled = true;
+                        levelsRow.style.opacity = '0.5';
+                        autoNextCtrl.cb.checked = true;
+                        autoNextCtrl.cb.disabled = true;
+                        autoNextCtrl.wrap.style.opacity = '0.65';
+                    } else {
+                        levelsInput.disabled = false;
+                        levelsRow.style.opacity = '1';
+                        autoNextCtrl.cb.disabled = false;
+                        autoNextCtrl.wrap.style.opacity = '1';
+                        autoNextCtrl.cb.checked = state.autoNextLevel;
+                    }
+                }
+                syncModeControls();
+
+                const note = el('div', 'font-size:11px;line-height:1.6;color:#765d34;margin:8px 2px;', 'ملاحظة: يقرأ المحرك الطاقة الفعلية مباشرة من اللعبة، ويستخدم خوارزمية أقصر مسار وأفضل استغلال للصاروخ والمصباح.');
+                card.appendChild(note);
+
+                const btnRow = el('div', 'display:flex;gap:8px;margin-top:12px;');
+                function makeActionBtn(txt, bg, onClick) {
+                    const b = el('button', 'flex:1;padding:12px 8px;border:0;border-radius:11px;background:' + bg + ';color:#fff;font-weight:900;font-size:14px;cursor:pointer;', txt);
+                    b.onclick = onClick;
+                    btnRow.appendChild(b);
+                }
+
+                makeActionBtn('▶️ ابدأ اللعب', 'linear-gradient(180deg,#35b968,#218b45)', () => {
+                    saveSettings();
+                    overlay.remove();
+                    runEngine();
+                });
+                makeActionBtn('إغلاق', 'linear-gradient(180deg,#a99d88,#766b58)', () => {
+                    saveSettings();
+                    overlay.remove();
+                });
+
+                card.appendChild(btnRow);
+                overlay.appendChild(card);
+                document.body.appendChild(overlay);
+                syncLiveEnergyUI();
+            }
+
+            function hookSkyViewInstance(view) {
+                if (!view || view.__saInstHooked) return;
+                view.__saInstHooked = true;
+                ['isShow', 'open', 'initUI', 'updateView', 'updateAttView', 'updateGpPowerView'].forEach(fn => {
+                    const orig = view[fn];
+                    if (typeof orig === 'function') {
+                        view[fn] = function() {
+                            const res = orig.apply(this, arguments);
+                            if (fn === 'open' || fn === 'initUI' || fn === 'isShow') {
+                                queueMicrotask(() => injectButton(this));
+                            }
+                            if (fn === 'updateGpPowerView' || fn === 'updateAttView' || fn === 'updateView' || fn === 'open') {
+                                queueMicrotask(syncLiveEnergyUI);
+                            }
+                            return res;
+                        };
+                    }
+                });
+            }
+
+            function installGameHooks() {
+                try {
+                    const viewCls = uw.SkyAdventureView || uw.egret?.getDefinitionByName?.('SkyAdventureView');
+                    if (viewCls?.prototype && !viewCls.prototype.__sfSaBootHooked) {
+                        viewCls.prototype.__sfSaBootHooked = true;
+                        const origOpen = viewCls.prototype.open;
+                        if (typeof origOpen === 'function') {
+                            viewCls.prototype.open = function() {
+                                const res = origOpen.apply(this, arguments);
+                                queueMicrotask(() => {
+                                    hookSkyViewInstance(this);
+                                    injectButton(this);
+                                    syncLiveEnergyUI();
+                                });
+                                return res;
+                            };
+                        }
+                        const origLock = viewCls.prototype.lockSkyAdventureItems;
+                        if (typeof origLock === 'function') {
+                            viewCls.prototype.lockSkyAdventureItems = function(locked) {
+                                runtime.viewLocked = Boolean(locked);
+                                const res = origLock.apply(this, arguments);
+                                if (!locked && typeof runtime.unlockWaiter === 'function') {
+                                    const w = runtime.unlockWaiter;
+                                    runtime.unlockWaiter = null;
+                                    queueMicrotask(w);
+                                }
+                                return res;
+                            };
+                        }
+                        const origPower = viewCls.prototype.updateGpPowerView;
+                        if (typeof origPower === 'function') {
+                            viewCls.prototype.updateGpPowerView = function() {
+                                const res = origPower.apply(this, arguments);
+                                queueMicrotask(syncLiveEnergyUI);
+                                return res;
+                            };
+                        }
+                    }
+
+                    const ctrlCls = uw.SkyAdventureController || uw.egret?.getDefinitionByName?.('SkyAdventureController');
+                    if (ctrlCls?.prototype && !ctrlCls.prototype.__sfSaCtrlHooked) {
+                        ctrlCls.prototype.__sfSaCtrlHooked = true;
+                        const origOnOpen = ctrlCls.prototype.onOpen;
+                        if (typeof origOnOpen === 'function') {
+                            ctrlCls.prototype.onOpen = function() {
+                                const res = origOnOpen.apply(this, arguments);
+                                queueMicrotask(() => {
+                                    const v = getView();
+                                    if (v) { hookSkyViewInstance(v); injectButton(v); }
+                                    syncLiveEnergyUI();
+                                });
+                                return res;
+                            };
+                        }
+                        const origLoad = ctrlCls.prototype.onLoadSkyAdventureS2C;
+                        if (typeof origLoad === 'function') {
+                            ctrlCls.prototype.onLoadSkyAdventureS2C = function() {
+                                const res = origLoad.apply(this, arguments);
+                                queueMicrotask(() => {
+                                    syncLiveEnergyUI();
+                                    if (typeof runtime.loadWaiter === 'function') {
+                                        const w = runtime.loadWaiter;
+                                        runtime.loadWaiter = null;
+                                        w();
+                                    }
+                                });
+                                return res;
+                            };
+                        }
+                        ['addReward', 'onOpenOneMap', 'onRescueMonster', 'onUpgradeHeart', 'onGetVipPower'].forEach(fn => {
+                            const orig = ctrlCls.prototype[fn];
+                            if (typeof orig === 'function') {
+                                ctrlCls.prototype[fn] = function() {
+                                    const res = orig.apply(this, arguments);
+                                    queueMicrotask(syncLiveEnergyUI);
+                                    return res;
+                                };
+                            }
+                        });
+                    }
+
+                    const v = getView();
+                    if (v) {
+                        hookSkyViewInstance(v);
+                        if (typeof v.isShow === 'function' ? v.isShow() : true) injectButton(v);
+                    }
+                    return Boolean(viewCls?.prototype?.__sfSaBootHooked);
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            function exposeAPI() {
+                uw.SAAutoPlay = {
+                    VERSION: ENGINE_KEY,
+                    start: () => { if (!runtime.running) runEngine(); },
+                    stop: () => { runtime.stopRequested = true; },
+                    isRunning: () => runtime.running,
+                    stats: () => JSON.parse(JSON.stringify(runtime.stats)),
+                    getEnergy: () => getEnergyInfo(),
+                    inject: () => injectButton(getView()),
+                    openSettings: () => openSettingsModal(),
+                    setPref: (p) => {
+                        if (p === 'hearts' || p === 'tokens' || p === 'both') {
+                            state.pref = p;
+                            try { uw.localStorage?.setItem(STORAGE_KEY_PREF, p); } catch (e) {}
+                        }
+                    },
+                    setPriority: (k, v) => {
+                        if (Object.prototype.hasOwnProperty.call(state.priorities, k)) {
+                            state.priorities[k] = Boolean(v);
+                            saveSettings();
+                            return true;
+                        }
+                        return false;
+                    },
+                    setAutoExit: (v) => {
+                        state.autoNextLevel = Boolean(v);
+                        saveSettings();
+                        return true;
+                    },
+                    setPlayAllEnergy: (v) => {
+                        state.playAllEnergy = Boolean(v);
+                        saveSettings();
+                        return true;
+                    },
+                    settings: () => ({
+                        priorities: Object.assign({}, state.priorities),
+                        autoExit: state.autoNextLevel,
+                        targetLevels: state.targetLevels,
+                        playAllEnergy: state.playAllEnergy,
+                        smartPathfinding: state.smartPathfinding,
+                        autoRefill: state.autoRefill
+                    })
+                };
+            }
+
+            function boot() {
+                exposeAPI();
+                installGameHooks();
+                if (typeof SF !== 'undefined' && typeof SF.whenReady === 'function') {
+                    SF.whenReady(installGameHooks, () => {});
+                }
+                const bus = uw.SF?.bus || window.SF?.bus;
+                if (bus && typeof bus.on === 'function' && !bus.__sfSaEnergyBound) {
+                    bus.__sfSaEnergyBound = true;
+                    bus.on('dealmsg', (snap) => {
+                        try {
+                            const t = String(snap?.type || '');
+                            if (t.startsWith('SkyAdventure/') || (t === 'HTTP_SUCCESS' && String(snap?.param?.[0] || '').startsWith('SkyAdventure/'))) {
+                                queueMicrotask(syncLiveEnergyUI);
+                            }
+                        } catch (e) {}
+                    });
+                }
+                try {
+                    const nc = uw.App?.NotificationCenter;
+                    if (nc && typeof nc.addListener === 'function' && !nc.__sfSaNotifHooked) {
+                        nc.__sfSaNotifHooked = true;
+                        nc.addListener(uw.NotificationConst?.OPEN_VIEW || 'OPEN_VIEW', () => {
+                            installGameHooks();
+                            syncLiveEnergyUI();
+                        }, null);
+                    }
+                } catch (e) {}
+            }
+
+            const isReady = () => Boolean(uw.App && uw.GF && uw.egret && uw.GF.skyAdventureController);
+            if (typeof SF !== 'undefined' && typeof SF.whenReady === 'function') {
+                SF.whenReady(isReady, boot);
+            } else if (isReady()) {
+                boot();
+            } else {
+                window.addEventListener('load', () => { if (isReady()) boot(); }, { once: true });
+            }
+        })();
     } catch(err107) {
         console.error("[SupremeFarm] SkyAdventure Engine Error:", err107);
     }
@@ -9419,6 +10792,7 @@ if (window.SF && window.SF.modules) {
         }
     } catch (e) {}
 })();
+
 
 
 
@@ -9975,6 +11349,7 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
+
 // --- File: features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
@@ -10405,6 +11780,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -10526,6 +11902,7 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
 
 
 
@@ -10792,6 +12169,7 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
 
 // --- File: features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
@@ -12103,6 +13481,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -17075,6 +18454,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
 // --- File: features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
@@ -17465,6 +18845,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
 
 // --- File: features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
@@ -19470,6 +20851,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -20518,6 +21900,7 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
+
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
@@ -21276,6 +22659,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
 // --- File: features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
@@ -21570,6 +22954,7 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
 
 
 
@@ -22750,6 +24135,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
+
 // --- File: features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
@@ -23752,6 +25138,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -23800,6 +25187,7 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
 
 
 // --- File: features/MarketOrdersTruckModule.js ---
@@ -24502,6 +25890,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
 // --- File: features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
@@ -25034,6 +26423,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
+
 
 
 
@@ -26561,6 +27951,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+
 // --- File: features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
@@ -26968,6 +28359,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
 
 
 
@@ -33203,6 +34595,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
+
 // --- File: features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
@@ -36808,6 +38201,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
+
 
 // --- File: features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
@@ -44896,6 +46290,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
+
 // --- File: features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
@@ -45052,6 +46447,7 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
 
 
 
@@ -46603,6 +47999,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
 // --- File: features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
@@ -46709,6 +48106,7 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
+
 
 
 
@@ -46913,6 +48311,7 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
 
 
 
@@ -47238,6 +48637,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
+
 
 // --- File: features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
@@ -47671,6 +49071,7 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
+
 
 
 
