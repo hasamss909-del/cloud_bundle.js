@@ -175,12 +175,42 @@ function _0x24aae9(){const _0x235775=_0x2a8a45,_0x4f6bb3=_0x1f756b;try{const _gf
         return;
       }
       const _0xc1b41d=_0x2e386a();
+      if(_0x4c65d1==="both"){
+        try{
+          const _sfCloudBoth=_sfPickNearestCloud();
+          if(_sfCloudBoth){
+            if(_sfCloudBoth["immediate"]&&_sfCloudBoth["source"]&&_0x359517(_sfCloudBoth["source"],_sfCloudBoth["target"],!![])){
+              _0x926693(("🔓 فتح غيمة ")["concat"](_sfCloudBoth["target"]," → ")["concat"](_0x4c904b(_sfCloudBoth["lockedId"])),"merge"),_0x5efecc(0x37);
+              return;
+            }
+            if(_sfCloudChainMerge(_sfCloudBoth["lockedId"])){
+              _0x5efecc(0x37);
+              return;
+            }
+            if(Number(_sfCloudBoth["deficit"]||0x0)<=0x4){
+              if(_sfCloudWithdrawForLock(_sfCloudBoth["lockedId"])||_sfCloudUseMaker(_sfCloudBoth["lockedId"])){
+                _0x5efecc(0x37);
+                return;
+              }
+            }
+          }
+        }catch(_sfCloudBothErr){}
+      }
       if(!_0xc1b41d){
+        if(_0x4c65d1==="both"){
+          try{
+            const _sfCb=_sfPickNearestCloud();
+            if(_sfCb&&(_sfCloudWithdrawForLock(_sfCb["lockedId"])||_sfCloudUseMaker(_sfCb["lockedId"]))){
+              _0x5efecc(0x37);
+              return;
+            }
+          }catch(_e){}
+        }
         _0x5efecc(_0x1ee9d8["LOOP_DELAY"]);
         return;
       }
       const _0x10f06c=_0x3d5900(_0xc1b41d);
-      if(_0x10f06c&&(_0x10f06c["useful"]||(_0x4c65d1==="both"&&!_sfHasEmpty()))&&_0x359517(_0x10f06c["source"],_0x10f06c["target"],!![])){
+      if(_0x10f06c&&(_0x4c65d1==="both"||_0x10f06c["useful"])&&_0x359517(_0x10f06c["source"],_0x10f06c["target"],!![])){
         _0x926693(("🔓 فتح خانة مقفولة ")['concat'](_0x10f06c["target"],'\x20→\x20')['concat'](_0x10f06c["nextId"]),"merge"),_0x5efecc(_0x1ee9d8["ACTION_DELAY"]+0x0a);
         return;
       }
@@ -268,6 +298,15 @@ function _0x24aae9(){const _0x235775=_0x2a8a45,_0x4f6bb3=_0x1f756b;try{const _gf
           _0x5efecc(_0x1ee9d8["LOOP_DELAY"]);
           return;
         }
+      }
+      if(_0x4c65d1==="both"){
+        try{
+          const _sfCloudIdle=_sfPickNearestCloud();
+          if(_sfCloudIdle&&(_sfCloudChainMerge(_sfCloudIdle["lockedId"])||_sfCloudWithdrawForLock(_sfCloudIdle["lockedId"])||_sfCloudUseMaker(_sfCloudIdle["lockedId"]))){
+            _0x5efecc(0x37);
+            return;
+          }
+        }catch(_sfIdleErr){}
       }
       _0x23e460=null;if(_0x33c9bf(_0x4d77e9)){_0x5efecc(0x3c);return;}_0x2f558b("no-maker|"+_0x4d77e9+'|'+_0x47fd54['join'](','),"⏸️ الطلب #"["concat"](_0x4d77e9,": لا يوجد Maker مناسب حاليًا")),_0x5efecc(_0x1ee9d8["LOOP_DELAY"]);
     }catch(_0x334207){
@@ -522,7 +561,7 @@ function _sfPickNearestCloud(){
         if(_sfLocked[_sfPi]["key"]===_sfLockedTargetCloud["key"]&&_sfLocked[_sfPi]["id"]===_sfLockedTargetCloud["id"]){
           _sfPinnedFound=!![];
           _sfCloudFocusId=_sfLockedTargetCloud["id"];
-          return{'lockedId':_sfLockedTargetCloud["id"],'target':_sfLockedTargetCloud["key"],'immediate':![],'source':null,'deficit':0x0};
+          break;
         }
       }
       if(!_sfPinnedFound)_sfLockedTargetCloud=null;
@@ -624,6 +663,15 @@ function _sfCloudUseMaker(_sfLockedId){
         if(!_sfBest||(_sfReady&&!_sfBestReady)||(_sfReady===_sfBestReady&&(_sfD<_sfBestDist||(_sfD===_sfBestDist&&_sfLevel>_sfBestLevel)))){_sfBest=_sfMk;_sfBestDist=_sfD;_sfBestReady=_sfReady;_sfBestLevel=_sfLevel;_sfBestOut=Number(_sfOuts[_sfJ]);}
         break;
       }
+    }
+    if(!_sfBest||!_sfBestReady){
+      try{
+        const _sfDeepCk=_0x1e6a60(_sfLockedId);
+        if(_sfDeepCk&&_sfDeepCk["maker"]&&_sfDeepCk["maker"]["isReady"]&&_sfDeepCk["maker"]["canOutput"]&&_sfDeepCk["maker"]["hasQty"]){
+          _sfBest=_sfDeepCk["maker"];_sfBestReady=!![];_sfBestDist=Number(_sfDeepCk["depth"]||0x1)*0x64;
+          const _sfDO=_0x5ebff1(_sfBest["id"]);_sfBestOut=Number(_sfDO[0x0]||0x0);
+        }
+      }catch(_sfDE){}
     }
     if(!_sfBest||!_sfBestReady)return![];
     try{
