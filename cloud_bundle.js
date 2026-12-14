@@ -36413,6 +36413,19 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         if (root.coins != null) addReward('coins', root.coins);
         if (root.rc != null) addReward('rc', root.rc);
         if (root.exp != null) addReward('exp', root.exp);
+
+        const ce = root.ChallengeEvent;
+        if (ce && typeof ce === 'object') {
+            [ce.reward, ce.bonus].forEach((ceMap) => {
+                if (!ceMap || typeof ceMap !== 'object') return;
+                for (const val of Object.values(ceMap)) {
+                    if (typeof val === 'string' && val.includes(':')) {
+                        const [idStr, qtyStr] = val.split(':');
+                        addReward(idStr.trim(), qtyStr.trim());
+                    }
+                }
+            });
+        }
     }
 
     async _toolMineLevelMissions() {
@@ -36422,68 +36435,65 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
         }
 
-        let loadData;
-        try {
-            const loadRes = await uw.NetUtils.request('Mine/Load', {});
-            loadData = (loadRes && typeof loadRes === 'object' && loadRes.data && typeof loadRes.data === 'object')
-                ? loadRes.data
-                : loadRes;
-            if (loadData && typeof loadData === 'object' && Array.isArray(loadData.levelData)) {
-                try { gf.digMiningModel?.mineDataReady?.(loadData); } catch (e) {}
-            }
-        } catch (e) {
-            return this._showAlertModal('خطأ', '⚠️ تعذر الاتصال بالسيرفر لقراءة مستوى المنجم!');
+        const existing = document.getElementById('sf-mine-mission-win');
+        if (existing) {
+            existing.remove();
         }
-
-        if (!loadData || typeof loadData !== 'object') {
-            return this._showAlertModal('تنبيه', '⚠️ تعذر قراءة بيانات المنجم من السيرفر!');
-        }
-
-        let startMx = Number(loadData.mx ?? gf.digMiningModel?.getCurrDepth?.() ?? 0);
-        if (!Number.isFinite(startMx)) startMx = 0;
-        const fixedTargetMx = startMx + 5;
-        const portArr = gf.digMiningModel?.getCurrPort?.();
-        const portStr = String(loadData.port || (Array.isArray(portArr) ? portArr.join('_') : '') || '1_1_0_1_1_1_1');
-        const sceneId = Number(uw.NetUtils?.netManager?.sceneId ?? gf.loginModel?.AppData?.scene_select ?? 2) || 2;
 
         this._ensureModalStyles();
-        this._progressCancel = false;
+        const ceModel = gf.challengeEventModel;
+        const ceOpen = Boolean(ceModel?.isOpen?.());
+
         const overlay = document.createElement('div');
+        overlay.id = 'sf-mine-mission-win';
         overlay.style.cssText = 'position:fixed;top:72px;left:16px;z-index:2147483647;direction:rtl;font-family:"Segoe UI",Tahoma,Geneva,Verdana,sans-serif;';
         overlay.innerHTML = `
-            <div class="sf-pet-modal" style="width:min(380px,92vw);max-height:78vh;box-shadow:0 10px 28px rgba(2,6,23,0.65);">
-                <div class="sf-pet-head" style="cursor:move;user-select:none;">
-                    <div class="sf-pet-title">⛏️ إنهاء مهمات رفع مستوى المنجم (+5)</div>
-                    <button type="button" class="sf-pet-close" data-act="close" style="display:none;">إغلاق ✖</button>
+            <div class="sf-pet-modal" style="width:min(330px,92vw);box-shadow:0 10px 28px rgba(2,6,23,0.65);">
+                <div class="sf-pet-head" style="cursor:move;user-select:none;padding:9px 12px;">
+                    <div class="sf-pet-title" style="font-size:13px;">⛏️ مهمات المنجم (+5 × 99 + الأصل)</div>
+                    <button type="button" class="sf-pet-close" data-act="close">✖</button>
                 </div>
-                <div class="sf-pet-body">
-                    <div class="sf-pet-prog-lbl" style="font-weight:700;color:#e2e8f0;">المستوى الأصلي: ${startMx} ← المستوى الثابت: ${fixedTargetMx} (+5)</div>
-                    <div class="sf-pet-bar-bg"><div class="sf-pet-bar-fill" style="width:100%;"></div></div>
-                    <div class="sf-pet-prog-num" style="text-align:center;font-size:12px;color:#7dd3fc;font-weight:700;">التكرار: 0 | قيد التشغيل...</div>
-                    <div style="font-size:12px;font-weight:700;color:#4ade80;">🎁 الجوائز المستلمة:</div>
-                    <div class="sf-pet-msg sf-mine-rewards" style="max-height:110px;overflow-y:auto;color:#bbf7d0;">لا توجد جوائز مسجلة بعد...</div>
-                    <div style="font-size:12px;font-weight:700;color:#38bdf8;">📡 رد السيرفر:</div>
-                    <div class="sf-pet-msg sf-mine-log" style="max-height:170px;overflow-y:auto;direction:ltr;text-align:left;font-family:Consolas,monospace;font-size:11.5px;"></div>
+                <div class="sf-pet-body" style="padding:10px 12px;gap:8px;font-size:12px;">
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+                            <input type="radio" name="sf-mine-mode" value="inf" checked>
+                            <span>♾️ إلى ما لا نهاية</span>
+                        </label>
+                        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+                            <input type="radio" name="sf-mine-mode" value="count">
+                            <span>🔢 عدد معين:</span>
+                        </label>
+                        <input type="number" class="sf-pet-input" data-act="count" min="1" value="5" disabled style="width:68px;padding:4px 6px;font-size:12px;text-align:center;">
+                    </div>
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:${ceOpen ? '#fde047' : '#94a3b8'};">
+                        <input type="checkbox" data-act="ce-link" ${ceOpen ? 'checked' : 'disabled'}>
+                        <span>🏆 ربط بـ ChallengeEvent ${ceOpen ? '(متاح — جمع الجوائز)' : '(غير متاح حالياً)'}</span>
+                    </label>
+                    <div class="sf-pet-prog-lbl" style="font-weight:700;color:#e2e8f0;">جاهز للتشغيل...</div>
+                    <div class="sf-pet-msg sf-mine-rewards" style="padding:6px 8px;font-size:11.5px;max-height:72px;overflow-y:auto;color:#bbf7d0;">🎁 الجوائز: لا توجد بعد</div>
+                    <div class="sf-pet-msg sf-mine-last" style="padding:5px 8px;font-size:11px;direction:ltr;text-align:left;font-family:Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#7dd3fc;">📡 آخر رد: -</div>
                 </div>
-                <div class="sf-pet-foot">
-                    <button type="button" class="sf-pet-btn sf-pet-btn-danger" data-act="stop">إيقاف ⏹️</button>
-                    <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="done" style="display:none;">حسناً</button>
+                <div class="sf-pet-foot" style="padding:8px 12px;justify-content:center;">
+                    <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="toggle" style="width:100%;">▶️ تشغيل</button>
                 </div>
             </div>
         `;
 
         const lblEl = overlay.querySelector('.sf-pet-prog-lbl');
-        const numEl = overlay.querySelector('.sf-pet-prog-num');
         const rewardsEl = overlay.querySelector('.sf-mine-rewards');
-        const logEl = overlay.querySelector('.sf-mine-log');
-        const stopBtn = overlay.querySelector('[data-act="stop"]');
-        const doneBtn = overlay.querySelector('[data-act="done"]');
+        const lastEl = overlay.querySelector('.sf-mine-last');
+        const toggleBtn = overlay.querySelector('[data-act="toggle"]');
         const closeBtn = overlay.querySelector('[data-act="close"]');
+        const countInput = overlay.querySelector('[data-act="count"]');
+        const ceCheck = overlay.querySelector('[data-act="ce-link"]');
+        const modeRadios = overlay.querySelectorAll('input[name="sf-mine-mode"]');
 
-        stopBtn.onclick = () => { this._progressCancel = true; };
-        const closeModal = () => overlay.remove();
-        doneBtn.onclick = closeModal;
-        closeBtn.onclick = closeModal;
+        modeRadios.forEach((r) => {
+            r.addEventListener('change', () => {
+                countInput.disabled = r.value !== 'count' || !r.checked;
+            });
+        });
+
         const headEl = overlay.querySelector('.sf-pet-head');
         headEl.addEventListener('mousedown', (ev) => {
             if (ev.target.closest('button')) return;
@@ -36501,98 +36511,153 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             document.addEventListener('mousemove', onMove);
             document.addEventListener('mouseup', onUp);
         });
+
         document.body.appendChild(overlay);
 
+        let isRunning = false;
+        let stopRequested = false;
         const rewardMap = new Map();
+
         const renderRewards = () => {
             if (rewardMap.size === 0) return;
-            const lines = [];
-            rewardMap.forEach((r) => lines.push(`• ${r.name} × ${r.qty}`));
-            rewardsEl.textContent = lines.join('\n');
-        };
-        const appendLog = (line) => {
-            const div = document.createElement('div');
-            div.style.borderBottom = '1px solid rgba(148,163,184,0.12)';
-            div.style.padding = '3px 0';
-            div.textContent = line;
-            logEl.appendChild(div);
-            if (logEl.childElementCount > 60) {
-                logEl.removeChild(logEl.firstElementChild);
-            }
-            logEl.scrollTop = logEl.scrollHeight;
+            const parts = [];
+            rewardMap.forEach((r) => parts.push(`${r.name} ×${r.qty}`));
+            rewardsEl.textContent = `🎁 الجوائز: ${parts.join(' | ')}`;
         };
 
-        const bus = window.SF?.bus || uw.SF?.bus;
-        const unsubBus = (bus && typeof bus.on === 'function')
-            ? bus.on('dealmsg:http', (msg) => {
-                if (!msg || typeof msg !== 'object') return;
-                this._extractMineRewards(msg.data, rewardMap);
-                renderRewards();
-            })
-            : null;
-
-        const BATCH_SIZE = 10;
-        let completed = 0;
-        try {
-            while (!this._progressCancel) {
-                completed++;
-                lblEl.textContent = `الدفعة #${completed} (Mine/Load ← 10× Mine/SetPos) — المستوى الثابت: ${fixedTargetMx}`;
-
-                const batchLoadRes = await uw.NetUtils.request('Mine/Load', {});
-                const batchLoadData = (batchLoadRes && typeof batchLoadRes === 'object' && batchLoadRes.data && typeof batchLoadRes.data === 'object')
-                    ? batchLoadRes.data
-                    : batchLoadRes;
-                this._extractMineRewards(batchLoadRes, rewardMap);
-                if (batchLoadData !== batchLoadRes) this._extractMineRewards(batchLoadData, rewardMap);
-
-                if (this._progressCancel) break;
-
-                const makeSetPosPayload = () => ({
-                    mx: String(fixedTargetMx),
-                    port: portStr,
-                    needResponse: 'Mine/SetPos',
-                    cur_sceneid: sceneId,
-                    achievement_add: 'mining_16618_7700'
-                });
-
-                for (let k = 0; k < BATCH_SIZE - 1; k++) {
-                    uw.NetUtils.enqueue('Mine/SetPos', makeSetPosPayload());
-                }
-                const res = await uw.NetUtils.request('Mine/SetPos', makeSetPosPayload());
-                const resData = (res && typeof res === 'object' && res.data && typeof res.data === 'object')
-                    ? res.data
-                    : res;
-
-                this._extractMineRewards(res, rewardMap);
-                if (resData !== res) this._extractMineRewards(resData, rewardMap);
-                renderRewards();
-
-                try {
-                    if (gf.digMiningModel) gf.digMiningModel._currDepth = fixedTargetMx;
-                } catch (e) {}
-
-                let respText = '';
-                try { respText = JSON.stringify(resData ?? res ?? {}); } catch (e) { respText = String(resData); }
-                appendLog(`#${completed} [Load -> ${BATCH_SIZE}x SetPos mx:"${fixedTargetMx}"] ${respText}`);
-
-                numEl.textContent = `الدفعات: ${completed} (${completed * BATCH_SIZE} طلب) | المستوى الثابت: ${fixedTargetMx}`;
-
-                if (!this._progressCancel) {
-                    await this._sleep(180);
-                }
+        const setRunningUI = (running) => {
+            isRunning = running;
+            toggleBtn.textContent = running ? '⏹️ إيقاف' : '▶️ تشغيل';
+            toggleBtn.className = running ? 'sf-pet-btn sf-pet-btn-danger' : 'sf-pet-btn sf-pet-btn-primary';
+            modeRadios.forEach((r) => { r.disabled = running; });
+            if (running) {
+                countInput.disabled = true;
+            } else {
+                const isCountMode = overlay.querySelector('input[name="sf-mine-mode"]:checked')?.value === 'count';
+                countInput.disabled = !isCountMode;
             }
-            lblEl.textContent = `⏹️ تم الإيقاف عند الدفعة #${completed} (المستوى الثابت: ${fixedTargetMx})`;
-        } catch (err) {
-            appendLog(`❌ Error: ${err?.message || err}`);
-            lblEl.textContent = `⚠️ توقف بسبب خطأ عند التكرار #${completed}`;
-        } finally {
-            if (typeof unsubBus === 'function') {
-                try { unsubBus(); } catch (e) {}
+        };
+
+        closeBtn.onclick = () => {
+            stopRequested = true;
+            overlay.remove();
+        };
+
+        toggleBtn.onclick = async () => {
+            if (isRunning) {
+                stopRequested = true;
+                toggleBtn.textContent = '⏳ جاري الإيقاف...';
+                return;
             }
-            stopBtn.style.display = 'none';
-            doneBtn.style.display = '';
-            closeBtn.style.display = '';
-        }
+
+            const mode = overlay.querySelector('input[name="sf-mine-mode"]:checked')?.value || 'inf';
+            const maxBatches = mode === 'count' ? Math.max(1, parseInt(countInput.value, 10) || 1) : Infinity;
+            const linkCE = Boolean(ceCheck.checked && gf.challengeEventModel?.isOpen?.());
+
+            stopRequested = false;
+            setRunningUI(true);
+
+            const bus = window.SF?.bus || uw.SF?.bus;
+            const unsubBus = (bus && typeof bus.on === 'function')
+                ? bus.on('dealmsg:http', (msg) => {
+                    if (!msg || typeof msg !== 'object') return;
+                    this._extractMineRewards(msg.data, rewardMap);
+                    renderRewards();
+                })
+                : null;
+
+            const BATCH_SIZE = 100;
+            const sceneId = Number(uw.NetUtils?.netManager?.sceneId ?? gf.loginModel?.AppData?.scene_select ?? 2) || 2;
+            let completed = 0;
+
+            try {
+                while (!stopRequested && completed < maxBatches) {
+                    if (linkCE && gf.challengeEventModel?.allComplete?.()) {
+                        lblEl.textContent = '🏆 اكتمل ChallengeEvent بالكامل!';
+                        break;
+                    }
+
+                    const loadRes = await uw.NetUtils.request('Mine/Load', {});
+                    const loadData = (loadRes && typeof loadRes === 'object' && loadRes.data && typeof loadRes.data === 'object')
+                        ? loadRes.data
+                        : loadRes;
+                    this._extractMineRewards(loadRes, rewardMap);
+                    if (loadData !== loadRes) this._extractMineRewards(loadData, rewardMap);
+
+                    if (!loadData || typeof loadData !== 'object') {
+                        lblEl.textContent = '⚠️ فشل قراءة المستوى من Mine/Load';
+                        break;
+                    }
+                    if (Array.isArray(loadData.levelData)) {
+                        try { gf.digMiningModel?.mineDataReady?.(loadData); } catch (e) {}
+                    }
+
+                    if (stopRequested) break;
+
+                    const baseMx = Number(loadData.mx ?? gf.digMiningModel?.getCurrDepth?.() ?? 0) || 0;
+                    const plus5Mx = baseMx + 5;
+                    const portArr = gf.digMiningModel?.getCurrPort?.();
+                    const portStr = String(loadData.port || (Array.isArray(portArr) ? portArr.join('_') : '') || '1_1_0_1_1_1_1');
+
+                    completed++;
+                    const ceScoreTxt = (gf.challengeEventModel?.isOpen?.())
+                        ? ` | 🏆 ${gf.challengeEventModel.getScore?.() ?? 0}`
+                        : '';
+                    lblEl.textContent = `دفعة #${completed}${maxBatches < Infinity ? '/' + maxBatches : ''} | 99×(${plus5Mx}) + 1×(${baseMx})${ceScoreTxt}`;
+
+                    const makePayload = (mxVal) => ({
+                        mx: String(mxVal),
+                        port: portStr,
+                        needResponse: 'Mine/SetPos',
+                        cur_sceneid: sceneId,
+                        achievement_add: 'mining_16618_7700'
+                    });
+
+                    for (let k = 0; k < BATCH_SIZE - 1; k++) {
+                        uw.NetUtils.enqueue('Mine/SetPos', makePayload(plus5Mx));
+                    }
+                    const res = await uw.NetUtils.request('Mine/SetPos', makePayload(baseMx));
+                    const resData = (res && typeof res === 'object' && res.data && typeof res.data === 'object')
+                        ? res.data
+                        : res;
+
+                    this._extractMineRewards(res, rewardMap);
+                    if (resData !== res) this._extractMineRewards(resData, rewardMap);
+                    renderRewards();
+
+                    try {
+                        if (gf.digMiningModel) gf.digMiningModel._currDepth = baseMx;
+                    } catch (e) {}
+
+                    let respText = '';
+                    try { respText = JSON.stringify(resData ?? res ?? {}); } catch (e) { respText = String(resData); }
+                    lastEl.textContent = `📡 #${completed}: ${respText}`;
+
+                    if (linkCE && gf.challengeEventModel?.allComplete?.()) {
+                        lblEl.textContent = `🏆 اكتمل ChallengeEvent! (دفعة #${completed})`;
+                        break;
+                    }
+
+                    if (!stopRequested && completed < maxBatches) {
+                        await this._sleep(180);
+                    }
+                }
+
+                if (stopRequested) {
+                    lblEl.textContent = `⏹️ متوقف عند الدفعة #${completed}`;
+                } else if (completed >= maxBatches && maxBatches < Infinity) {
+                    lblEl.textContent = `✅ اكتمل ${completed} / ${maxBatches}`;
+                }
+            } catch (err) {
+                lastEl.textContent = `❌ ${err?.message || err}`;
+                lblEl.textContent = `⚠️ توقف عند الدفعة #${completed}`;
+            } finally {
+                if (typeof unsubBus === 'function') {
+                    try { unsubBus(); } catch (e) {}
+                }
+                setRunningUI(false);
+            }
+        };
     }
 };
 
