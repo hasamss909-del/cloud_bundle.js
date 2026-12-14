@@ -35209,7 +35209,6 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
     // -------------------------------------------------------------------------
     /** Executes a user-triggered weekly feed gift claim batch and syncs native giftbox state. */
     async _claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog, diagOut) {
-        const concurrency = 10;
         const results = [];
         const baseTime = Date.now() - 600000;
         const runSalt = Math.floor(1000 + Math.random() * 9000);
@@ -35299,55 +35298,39 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         };
 
         let successCount = 0;
-        const probeCount = Math.min(5, qty);
-        if (probeCount > 0) {
-            prog.update(0, qty, 'بحث 🔎 : تفويل أسبوعي');
-            let probe = await Promise.all(Array.from({ length: probeCount }, () => sendOne(buildUrl())));
-            results.push(...probe);
-            if (!probe.includes(200) && !probe.includes(404) && probe.includes(0) && !prog.isCancelled()) {
-                await new Promise(r => setTimeout(r, 350));
-                probe = await Promise.all(Array.from({ length: probeCount }, () => sendOne(buildUrl())));
-                results.push(...probe);
-            }
-            successCount += results.filter(s => s === 200).length;
-            prog.update(Math.min(successCount, qty), qty, `تجميع 🧺 | ${successCount} / ${qty}`);
-            if (successCount === 0) return results;
-        }
-
         let consecutiveLimit = 0;
         let consecutiveRedir = 0;
         let consecutiveErrors = 0;
 
+        prog.update(0, qty, 'بحث 🔎 : تفويل أسبوعي');
+
+        // Strictly sequential (1-by-1) to eliminate server-side lost-update race conditions on giftbox writes
         while (successCount < qty && !prog.isCancelled()) {
-            const waveSize = Math.min(concurrency, qty - successCount);
-            const batch = await Promise.all(
-                Array.from({ length: waveSize }, () => sendOne(buildUrl()))
-            );
-            results.push(...batch);
+            const st = await sendOne(buildUrl());
+            results.push(st);
 
-            const okCnt = batch.filter(s => s === 200).length;
-            const limCnt = batch.filter(s => s === 404).length;
-            const redirCnt = batch.filter(s => s === -1).length;
-            const errCnt = batch.filter(s => s === 0).length;
-
-            successCount += okCnt;
-            if (okCnt > 0) {
+            if (st === 200) {
+                successCount++;
                 consecutiveLimit = 0;
                 consecutiveRedir = 0;
                 consecutiveErrors = 0;
+                if (successCount === 1 || successCount % 5 === 0 || successCount === qty) {
+                    prog.update(successCount, qty, `تجميع 🧺 | ${successCount} / ${qty}`);
+                }
+            } else if (st === 404) {
+                consecutiveLimit++;
+                if (consecutiveLimit >= 3) break;
+            } else if (st === -1) {
+                consecutiveRedir++;
+                if (consecutiveRedir >= 3) break;
             } else {
-                consecutiveLimit += limCnt;
-                consecutiveRedir += redirCnt;
-                consecutiveErrors += errCnt;
-            }
-
-            prog.update(Math.min(successCount, qty), qty, `تجميع 🧺 | ${successCount} / ${qty}`);
-
-            if (consecutiveLimit >= 5 || consecutiveRedir >= 10 || consecutiveErrors >= 25) break;
-            if (errCnt > 0 && successCount < qty && !prog.isCancelled()) {
-                await new Promise(r => setTimeout(r, 300));
+                consecutiveErrors++;
+                if (consecutiveErrors >= 15) break;
+                await new Promise(r => setTimeout(r, 250));
             }
         }
+
+        prog.update(Math.min(successCount, qty), qty, `تجميع 🧺 | ${successCount} / ${qty}`);
         return results;
     }
 
@@ -35373,7 +35356,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
         const qtyRaw = await this._showInputModal('🎁 التفويل الأسبوعي', 'أضف العدد المطلوب (يتوقف تلقائياً عند حد السيرفر):', [100, 300, 500, 710, 1000], '1000');
         const qty = parseInt(qtyRaw, 10) || 0;
-        if (qty <= 0 || qty > 2000) return;
+        if (qty <= 0) return;
 
         const vm = uw.App?.VersionManager;
         const server = gf.loginModel?._serverData?.gameVersion
@@ -35407,7 +35390,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                 await this._showAlertModal('التفويل الأسبوعي', `✅ تم استلام ${successCount} هدية (محاصيل / أشجار) بنجاح!`);
             }
             this._toast(`✅ تم استلام ${successCount} هدية بنجاح`, 'success');
-        } else if (results.includes(404)) {
+        } else if (results.includes(404) || results.includes(-1)) {
             this._markWeeklyRefuelConsumed();
             const st = this.getWeeklyRefuelStatus();
             const msg = st && !st.available
@@ -35416,14 +35399,11 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             this._toast(st && !st.available ? `⚠️ تم الوصول للحد الأسبوعي — ${st.text}` : '⚠️ تم الوصول للحد الأسبوعي', 'warning');
             await this._showAlertModal('التفويل الأسبوعي', msg);
         } else if (results.length > 0) {
-            const isRedirect = results.includes(-1) && !results.includes(0);
-            const msg = isRedirect
-                ? `⚠️ جلسة farm.centurygames.com غير مسجّلة أو منتهية — افتح اللعبة عبر farm.centurygames.com/play وأعد المحاولة.${diag.reason ? `\n(${diag.reason})` : ''}`
-                : `⚠️ تعذر الاتصال بالخادم أو انتهت الجلسة، حاول مرة أخرى.${diag.reason ? `\n(${diag.reason})` : ''}`;
-            this._toast(isRedirect ? '⚠️ جلسة farm.centurygames.com غير نشطة' : '⚠️ تعذر الاتصال بالخادم — حاول مرة أخرى', 'warning');
-            await this._showAlertModal('التفويل الأسبوعي', msg);
+            this._toast('⚠️ تعذر الاتصال بالخادم — حاول مرة أخرى', 'warning');
+            const detail = diag.reason ? `\n(${diag.reason})` : '';
+            await this._showAlertModal('التفويل الأسبوعي', `⚠️ تعذر الاتصال بالخادم، حاول مرة أخرى.${detail}`);
         }
-        if (successCount > 0 && results.includes(404)) {
+        if (successCount > 0 && (results.includes(404) || results.includes(-1))) {
             this._markWeeklyRefuelConsumed();
         }
         try { uw.SF?.ui?._refreshWeeklyRefuelBadge?.(); } catch (e) {}
