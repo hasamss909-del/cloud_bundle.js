@@ -36449,10 +36449,10 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         this._ensureModalStyles();
         this._progressCancel = false;
         const overlay = document.createElement('div');
-        overlay.className = 'sf-pet-overlay';
+        overlay.style.cssText = 'position:fixed;top:72px;left:16px;z-index:2147483647;direction:rtl;font-family:"Segoe UI",Tahoma,Geneva,Verdana,sans-serif;';
         overlay.innerHTML = `
-            <div class="sf-pet-modal" style="width:min(540px,96vw);">
-                <div class="sf-pet-head">
+            <div class="sf-pet-modal" style="width:min(380px,92vw);max-height:78vh;box-shadow:0 10px 28px rgba(2,6,23,0.65);">
+                <div class="sf-pet-head" style="cursor:move;user-select:none;">
                     <div class="sf-pet-title">⛏️ إنهاء مهمات رفع مستوى المنجم (+5)</div>
                     <button type="button" class="sf-pet-close" data-act="close" style="display:none;">إغلاق ✖</button>
                 </div>
@@ -36484,6 +36484,23 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         const closeModal = () => overlay.remove();
         doneBtn.onclick = closeModal;
         closeBtn.onclick = closeModal;
+        const headEl = overlay.querySelector('.sf-pet-head');
+        headEl.addEventListener('mousedown', (ev) => {
+            if (ev.target.closest('button')) return;
+            const rect = overlay.getBoundingClientRect();
+            const offX = ev.clientX - rect.left;
+            const offY = ev.clientY - rect.top;
+            const onMove = (m) => {
+                overlay.style.left = `${Math.max(4, m.clientX - offX)}px`;
+                overlay.style.top = `${Math.max(4, m.clientY - offY)}px`;
+            };
+            const onUp = () => {
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+            };
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
         document.body.appendChild(overlay);
 
         const rewardMap = new Map();
