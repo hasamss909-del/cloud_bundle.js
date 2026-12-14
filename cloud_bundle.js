@@ -36442,7 +36442,12 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
         this._ensureModalStyles();
         const ceModel = gf.challengeEventModel;
-        const ceOpen = Boolean(ceModel?.isOpen?.());
+        let ceOpen = false;
+        let ceAlreadyDone = false;
+        try {
+            ceOpen = Boolean(ceModel?.isOpen?.());
+            ceAlreadyDone = Boolean(ceOpen && ceModel?.milestoneArr?.length && ceModel.allComplete?.());
+        } catch (e) {}
 
         const overlay = document.createElement('div');
         overlay.id = 'sf-mine-mission-win';
@@ -36466,8 +36471,8 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                         <input type="number" class="sf-pet-input" data-act="count" min="1" value="5" disabled style="width:68px;padding:4px 6px;font-size:12px;text-align:center;">
                     </div>
                     <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:${ceOpen ? '#fde047' : '#94a3b8'};">
-                        <input type="checkbox" data-act="ce-link" ${ceOpen ? 'checked' : 'disabled'}>
-                        <span>🏆 ربط بـ ChallengeEvent ${ceOpen ? '(متاح — جمع الجوائز)' : '(غير متاح حالياً)'}</span>
+                        <input type="checkbox" data-act="ce-link" ${(ceOpen && !ceAlreadyDone) ? 'checked' : ''} ${ceOpen ? '' : 'disabled'}>
+                        <span>🏆 ربط بـ ChallengeEvent ${ceOpen ? (ceAlreadyDone ? '(مكتمل حالياً)' : '(متاح — جمع الجوائز)') : '(غير متاح حالياً)'}</span>
                     </label>
                     <div class="sf-pet-prog-lbl" style="font-weight:700;color:#e2e8f0;">جاهز للتشغيل...</div>
                     <div class="sf-pet-msg sf-mine-rewards" style="padding:6px 8px;font-size:11.5px;max-height:72px;overflow-y:auto;color:#bbf7d0;">🎁 الجوائز: لا توجد بعد</div>
@@ -36570,13 +36575,20 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             const sceneId = Number(uw.NetUtils?.netManager?.sceneId ?? gf.loginModel?.AppData?.scene_select ?? 2) || 2;
             let completed = 0;
 
+            const isCeComplete = () => {
+                try {
+                    return Boolean(gf.challengeEventModel?.milestoneArr?.length && gf.challengeEventModel.allComplete?.());
+                } catch (e) { return false; }
+            };
+
             try {
                 while (!stopRequested && completed < maxBatches) {
-                    if (linkCE && gf.challengeEventModel?.allComplete?.()) {
+                    if (linkCE && completed > 0 && isCeComplete()) {
                         lblEl.textContent = '🏆 اكتمل ChallengeEvent بالكامل!';
                         break;
                     }
 
+                    await this._flushNet();
                     const loadRes = await uw.NetUtils.request('Mine/Load', {});
                     const loadData = (loadRes && typeof loadRes === 'object' && loadRes.data && typeof loadRes.data === 'object')
                         ? loadRes.data
@@ -36613,10 +36625,32 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                         achievement_add: 'mining_16618_7700'
                     });
 
+                    await this._flushNet();
+                    const nm = uw.NetUtils.netManager;
                     for (let k = 0; k < BATCH_SIZE - 1; k++) {
                         uw.NetUtils.enqueue('Mine/SetPos', makePayload(plus5Mx));
                     }
-                    const res = await uw.NetUtils.request('Mine/SetPos', makePayload(baseMx));
+                    const lastPayload = makePayload(baseMx);
+                    if (nm && typeof nm.enqueue === 'function') {
+                        nm.enqueue('Mine/SetPos', lastPayload, false);
+                        try { uw.NetUtils.dealTaskAndAchievement?.('Mine/SetPos', lastPayload); } catch (e) {}
+                    } else {
+                        uw.NetUtils.enqueue('Mine/SetPos', lastPayload);
+                    }
+
+                    const res = await new Promise((resolve) => {
+                        let settled = false;
+                        const timer = setTimeout(() => {
+                            if (!settled) { settled = true; resolve({ timeout: true }); }
+                        }, 15000);
+                        uw.NetUtils.flush((resp) => {
+                            if (!settled) {
+                                settled = true;
+                                clearTimeout(timer);
+                                resolve(resp);
+                            }
+                        });
+                    });
                     const resData = (res && typeof res === 'object' && res.data && typeof res.data === 'object')
                         ? res.data
                         : res;
@@ -36633,7 +36667,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                     try { respText = JSON.stringify(resData ?? res ?? {}); } catch (e) { respText = String(resData); }
                     lastEl.textContent = `📡 #${completed}: ${respText}`;
 
-                    if (linkCE && gf.challengeEventModel?.allComplete?.()) {
+                    if (linkCE && isCeComplete()) {
                         lblEl.textContent = `🏆 اكتمل ChallengeEvent! (دفعة #${completed})`;
                         break;
                     }
