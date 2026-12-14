@@ -35208,12 +35208,15 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
     // 12. 🎁 التفويل الأسبوعي (×700)
     // -------------------------------------------------------------------------
     /** Executes a user-triggered weekly feed gift claim batch and syncs native giftbox state. */
-    async _claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog) {
+    async _claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog, diagOut) {
         const concurrency = 10;
         const results = [];
         const baseTime = Date.now() - 600000;
         const runSalt = Math.floor(1000 + Math.random() * 9000);
         let seq = 0;
+        const uw = this._uw;
+        const sameOrigin = (uw.location?.hostname || location.hostname) === 'farm.centurygames.com';
+        const hasGmXhr = typeof GM_xmlhttpRequest === 'function';
 
         const buildUrl = () => {
             const id = seq++;
@@ -35223,26 +35226,80 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             return `https://farm.centurygames.com/getCoins/?s=${time}&key=${key}&uid=${uid}&type=${type}&gv=${encodeURIComponent(server)}&ref=feed`;
         };
 
+        const classifyText = (text) => {
+            if (!text) return 0;
+            if (text.includes('better') || (isWeb && text.includes('images_75'))) return 200;
+            if (text.includes('accepted')) return 404;
+            return 0;
+        };
+
+        const sendViaGm = (url) => new Promise((resolve) => {
+            try {
+                GM_xmlhttpRequest({
+                    method: 'GET',
+                    url,
+                    timeout: 12000,
+                    onload: (res) => {
+                        const finalUrl = res.finalUrl || url;
+                        if (finalUrl && !finalUrl.includes('/getCoins/')) {
+                            if (diagOut && !diagOut.reason) diagOut.reason = `redirect -> ${finalUrl.slice(0, 80)}`;
+                            return resolve(-1);
+                        }
+                        if (res.status === 200) {
+                            const code = classifyText(res.responseText || '');
+                            if (code === 0 && diagOut && !diagOut.reason) {
+                                diagOut.reason = `http=200 body=${String(res.responseText || '').replace(/\s+/g, ' ').slice(0, 80)}`;
+                            }
+                            return resolve(code);
+                        }
+                        if (diagOut && !diagOut.reason) diagOut.reason = `http=${res.status}`;
+                        resolve(0);
+                    },
+                    onerror: () => {
+                        if (diagOut && !diagOut.reason) diagOut.reason = 'gm_xhr error';
+                        resolve(0);
+                    },
+                    ontimeout: () => {
+                        if (diagOut && !diagOut.reason) diagOut.reason = 'timeout';
+                        resolve(0);
+                    }
+                });
+            } catch (e) {
+                if (diagOut && !diagOut.reason) diagOut.reason = `gm_ex=${e?.message || e}`;
+                resolve(0);
+            }
+        });
+
         const sendOne = async (url) => {
+            if (!sameOrigin && hasGmXhr) return sendViaGm(url);
             const ctrl = new AbortController();
             const timer = setTimeout(() => ctrl.abort(), 12000);
             try {
                 const res = await fetch(url, { signal: ctrl.signal, credentials: 'include' });
                 clearTimeout(timer);
-                if (res.redirected) return -1;
+                if (res.redirected) {
+                    if (diagOut && !diagOut.reason) diagOut.reason = `redirect -> ${String(res.url || '').slice(0, 80)}`;
+                    return -1;
+                }
                 if (res.status === 200) {
                     const text = await res.text();
-                    if (text.includes('better') || (isWeb && text.includes('images_75'))) return 200;
-                    if (text.includes('accepted')) return 404;
+                    const code = classifyText(text);
+                    if (code === 0 && diagOut && !diagOut.reason) {
+                        diagOut.reason = `http=200 body=${text.replace(/\s+/g, ' ').slice(0, 80)}`;
+                    }
+                    return code;
                 }
+                if (diagOut && !diagOut.reason) diagOut.reason = `http=${res.status}`;
             } catch (e) {
                 clearTimeout(timer);
+                if (hasGmXhr) return sendViaGm(url);
+                if (diagOut && !diagOut.reason) diagOut.reason = `fetch=${e?.message || e}`;
             }
             return 0;
         };
 
         let successCount = 0;
-        const probeCount = Math.min(3, qty);
+        const probeCount = Math.min(5, qty);
         if (probeCount > 0) {
             prog.update(0, qty, 'بحث 🔎 : تفويل أسبوعي');
             let probe = await Promise.all(Array.from({ length: probeCount }, () => sendOne(buildUrl())));
@@ -35326,9 +35383,10 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
         const iconMap = { normalfertilizer: 10000, normalcan: 10004, freegifts: 29999 };
         const prog = this._createProgress('🎁 التفويل الأسبوعي', 'جاري التحضير...', this._getItemIcon(iconMap[type]));
+        const diag = { reason: '' };
         let results = [];
         try {
-            results = await this._claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog);
+            results = await this._claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog, diag);
         } finally {
             prog.close();
         }
@@ -35359,7 +35417,8 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             await this._showAlertModal('التفويل الأسبوعي', msg);
         } else if (results.length > 0) {
             this._toast('⚠️ تعذر الاتصال بالخادم — حاول مرة أخرى', 'warning');
-            await this._showAlertModal('التفويل الأسبوعي', '⚠️ تعذر الاتصال بالخادم أو انتهت الجلسة، حاول مرة أخرى.');
+            const detail = diag.reason ? `\n(${diag.reason})` : '';
+            await this._showAlertModal('التفويل الأسبوعي', `⚠️ تعذر الاتصال بالخادم أو انتهت الجلسة، حاول مرة أخرى.${detail}`);
         }
         if (successCount > 0 && results.includes(404)) {
             this._markWeeklyRefuelConsumed();
