@@ -35416,9 +35416,12 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             this._toast(st && !st.available ? `⚠️ تم الوصول للحد الأسبوعي — ${st.text}` : '⚠️ تم الوصول للحد الأسبوعي', 'warning');
             await this._showAlertModal('التفويل الأسبوعي', msg);
         } else if (results.length > 0) {
-            this._toast('⚠️ تعذر الاتصال بالخادم — حاول مرة أخرى', 'warning');
-            const detail = diag.reason ? `\n(${diag.reason})` : '';
-            await this._showAlertModal('التفويل الأسبوعي', `⚠️ تعذر الاتصال بالخادم أو انتهت الجلسة، حاول مرة أخرى.${detail}`);
+            const isRedirect = results.includes(-1) && !results.includes(0);
+            const msg = isRedirect
+                ? `⚠️ جلسة farm.centurygames.com غير مسجّلة أو منتهية — افتح اللعبة عبر farm.centurygames.com/play وأعد المحاولة.${diag.reason ? `\n(${diag.reason})` : ''}`
+                : `⚠️ تعذر الاتصال بالخادم أو انتهت الجلسة، حاول مرة أخرى.${diag.reason ? `\n(${diag.reason})` : ''}`;
+            this._toast(isRedirect ? '⚠️ جلسة farm.centurygames.com غير نشطة' : '⚠️ تعذر الاتصال بالخادم — حاول مرة أخرى', 'warning');
+            await this._showAlertModal('التفويل الأسبوعي', msg);
         }
         if (successCount > 0 && results.includes(404)) {
             this._markWeeklyRefuelConsumed();
