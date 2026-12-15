@@ -32894,14 +32894,17 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     if (gs.special_reward?.attributes) {
                         const items = [];
                         this._parseIdQtyList(gs.special_reward.attributes.items || gs.special_reward.attributes.select_items, items);
-                        const isStoryAct = Boolean(gs.in_history || gf?.taskModel?.toutMission?.[stKey]);
+                        const tm = gf?.taskModel;
+                        const isDone = Boolean(tm?.checkCompleteMission?.(stKey));
+                        const isPast = Boolean(tm?.checkIsPastDue?.(stKey)) || (gs.accept_endtime && Number(gs.in_history) !== 1 && nowSec > Number(gs.accept_endtime));
+                        const isStoryAct = !isDone && (Boolean(tm?.toutMission?.[stKey]) || (Number(gs.in_history) === 1 && !isPast));
                         for (const it of items) {
                             this._addSource(map, it.id, {
-                                type: 'quest',
+                                type: isStoryAct ? 'quest' : 'archived',
                                 title: `مكافأة مهمة: ${label}`,
-                                cost: gs.in_history ? 'المهام الكلاسيكية / السلسلة' : 'مهمة / فعالية',
+                                cost: Number(gs.in_history) === 1 ? 'المهام الكلاسيكية / السلسلة' : 'مهمة / فعالية',
                                 active: isStoryAct,
-                                action: isStoryAct ? { kind: 'quest', storyType: stKey, inHistory: Boolean(gs.in_history) } : null
+                                action: isStoryAct ? { kind: 'quest', storyType: stKey, inHistory: Number(gs.in_history) === 1 } : null
                             });
                         }
                     }
@@ -32914,10 +32917,14 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     if (!st || !st.rewards) continue;
                     const stType = st.attributes?.story_type || '';
                     const missionTitle = st.attributes?.title || storyTitleByType[stType] || (stType ? `مهمة ${stType}` : `مهمة #${sid}`);
-                    const isClassicOrActive = Boolean(
-                        (stType && Config.GalaStorySetting?.[stType]?.in_history) ||
-                        (stType && gf?.taskModel?.activityDataByName?.(stType)) ||
-                        gf?.taskModel?.tasks?.[sid]
+                    const tm = gf?.taskModel;
+                    const gs = stType ? Config.GalaStorySetting?.[stType] : null;
+                    const isDone = Boolean(stType && tm?.checkCompleteMission?.(stType));
+                    const isPast = Boolean(stType && tm?.checkIsPastDue?.(stType)) || Boolean(gs?.accept_endtime && Number(gs.in_history) !== 1 && nowSec > Number(gs.accept_endtime));
+                    const isClassicOrActive = !isDone && Boolean(
+                        tm?.tasks?.[sid] ||
+                        (stType && tm?.toutMission?.[stType]) ||
+                        (gs && Number(gs.in_history) === 1 && !isPast)
                     );
 
                     const rwdItems = [];
@@ -32944,7 +32951,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             title: `مكافأة مهمة: ${missionTitle}`,
                             cost: it.qty > 1 ? `الكمية ×${it.qty}` : 'مكافأة مرحلة/مهمة',
                             active: isClassicOrActive,
-                            action: isClassicOrActive ? { kind: 'quest', storyType: stType, taskId: Number(sid || 0), inHistory: Boolean(stType && Config.GalaStorySetting?.[stType]?.in_history) } : null
+                            action: isClassicOrActive ? { kind: 'quest', storyType: stType, taskId: Number(sid || 0), inHistory: Boolean(gs && Number(gs.in_history) === 1) } : null
                         });
                     }
                 }
@@ -33811,7 +33818,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         const activeSources = sources.filter(s => s.active);
         const archivedSources = sources.filter(s => !s.active);
         const displaySources = activeSources.length > 0
-            ? [...activeSources.slice(0, 8), ...archivedSources.slice(0, 2)]
+            ? activeSources.slice(0, 8)
             : archivedSources.slice(0, 5);
 
         for (const src of displaySources) {
