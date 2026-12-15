@@ -25205,22 +25205,23 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
     }
 
     _stopCountdownLoop() {
-        if (this._cdTimer) {
-            clearInterval(this._cdTimer);
-            this._cdTimer = null;
+        const uw = this._uw();
+        if (this._cdTimer && uw.App?.TimerManager?.remove) {
+            try { uw.App.TimerManager.remove(this._cdTimer, this); } catch (e) {}
         }
+        this._cdTimer = null;
     }
 
     _syncCountdownLoop() {
         const uw = this._uw();
         const root = this._rootEl;
         const cds = root ? root.querySelectorAll('.sf-lp-cd[data-end]') : [];
-        if (!cds || cds.length === 0 || !this._isUiVisible()) {
+        if (!cds || cds.length === 0 || !this._isUiVisible() || !uw.App?.TimerManager?.loopTimer) {
             this._stopCountdownLoop();
             return;
         }
         if (this._cdTimer) return;
-        this._cdTimer = setInterval(() => {
+        this._cdTimer = () => {
             if (!this._isUiVisible() || !this._rootEl) {
                 this._stopCountdownLoop();
                 return;
@@ -25238,7 +25239,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 const txt = rem > 0 ? ` (${this._formatCountdown(rem)})` : ' (جاهز!)';
                 if (el.textContent !== txt) el.textContent = txt;
             }
-        }, 1000);
+        };
+        uw.App.TimerManager.loopTimer(1000, this._cdTimer, this);
     }
 
     _goToItemOrMachine(itemId) {
@@ -25602,7 +25604,15 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             }, orderView);
 
             btnSync.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                this._loadServerData();
+                const lpModel = uw.GF?.luckyPlantModel;
+                if (lpModel && typeof lpModel.callServerLoadData === 'function' && !lpModel.isSendMessage) {
+                    lpModel.callServerLoadData(() => {
+                        this._syncGameUI();
+                        this.update(true);
+                    }, this);
+                } else {
+                    this._loadServerData();
+                }
             }, orderView);
 
             orderView.__sf_tickBar = () => {
@@ -25634,12 +25644,16 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         let prepReadyCount = 0;
         let soonestEndTs = 0;
         let soonestPlace = '';
+        let pctSum = 0;
+        let orderCount = 0;
         const missingIds = new Set();
 
         for (let i = 0; i < orders.length; i++) {
             const ord = orders[i];
             if (!ord) continue;
+            orderCount++;
             const ev = this._evaluateOrder(ord, model, login);
+            pctSum += this._calcOrderProgress(uw, ev.reqs);
             if (ev.canDeliver) {
                 readyCount++;
                 continue;
@@ -25677,15 +25691,16 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         }
         orderView.__sf_soonestEndTs = soonestEndTs;
 
+        const avgPct = orderCount > 0 ? Math.floor(pctSum / orderCount) : 0;
         const lbl = orderView.__sf_lblSummary;
         if (readyCount === orders.length && orders.length > 0) {
-            lbl.text = `✅ كل الطلبات (${readyCount}) جاهزة للتسليم`;
+            lbl.text = `✅ 100% كل الطلبات (${readyCount}) جاهزة للتسليم`;
             lbl.textColor = 0x4ade80;
         } else if (prepReadyCount > 0) {
-            lbl.text = `📦 ${prepReadyCount} جاهز للجمع | ✅ ${readyCount} للتسليم`;
+            lbl.text = `📦 ${prepReadyCount} جاهز للجمع | ✅ ${readyCount} (${avgPct}%)`;
             lbl.textColor = 0x4ade80;
         } else if (soonestEndTs > 0) {
-            orderView.__sf_barBaseTxt = `${soonestPlace}${readyCount > 0 ? ` • ✅ ${readyCount}` : ''}`;
+            orderView.__sf_barBaseTxt = `${soonestPlace} • ${avgPct}%${readyCount > 0 ? ` • ✅ ${readyCount}` : ''}`;
             lbl.textColor = 0x7dd3fc;
             orderView.__sf_tickBar();
             if (uw.App?.TimerManager?.loopTimer) {
@@ -25693,12 +25708,28 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 orderView.__sf_barTimerBound = true;
             }
         } else if (missingIds.size > 0) {
-            lbl.text = `📋 ينقص: ${missingIds.size} صنف${readyCount > 0 ? ` • ✅ ${readyCount}` : ''}`;
+            lbl.text = `📊 ${avgPct}% • ينقص ${missingIds.size} صنف${readyCount > 0 ? ` • ✅ ${readyCount}` : ''}`;
             lbl.textColor = 0xfbbf24;
         } else {
             lbl.text = '🌱 جاري انتظار الطلبات...';
             lbl.textColor = 0x94a3b8;
         }
+    }
+
+    _calcOrderProgress(uw, reqs) {
+        if (!Array.isArray(reqs) || reqs.length === 0) return 0;
+        const login = uw.GF?.loginModel;
+        let totalNeed = 0;
+        let totalHave = 0;
+        for (let i = 0; i < reqs.length; i++) {
+            const need = Math.max(1, Number(reqs[i].qty || 0));
+            const have = typeof reqs[i].have === 'number'
+                ? reqs[i].have
+                : Number(login?.getStorageQtyById?.(reqs[i].id) || 0);
+            totalNeed += need;
+            totalHave += Math.min(need, Math.max(0, have));
+        }
+        return totalNeed > 0 ? Math.min(100, Math.floor((totalHave / totalNeed) * 100)) : 0;
     }
 
     _decorateNativeOrderItem(itemComp) {
@@ -25707,6 +25738,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const reqs = this._parseOrderRequirements(itemComp.data.item);
         const mainReq = reqs[0];
         if (!mainReq) return;
+        const pct = itemComp.isEnough ? 100 : this._calcOrderProgress(uw, reqs);
 
         if (!itemComp.__sf_statusGroup) {
             const grp = new uw.eui.Group();
@@ -25721,12 +25753,23 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             bg.percentWidth = 100;
             bg.percentHeight = 100;
             bg.fillColor = 0x0f172a;
-            bg.fillAlpha = 0.9;
+            bg.fillAlpha = 0.92;
             bg.ellipseWidth = 8;
             bg.ellipseHeight = 8;
             bg.strokeWeight = 1;
             bg.strokeColor = 0x38bdf8;
             grp.addChild(bg);
+
+            const fill = new uw.eui.Rect();
+            fill.x = 1;
+            fill.y = 1;
+            fill.width = 0;
+            fill.height = 22;
+            fill.fillColor = 0x16a34a;
+            fill.fillAlpha = 0.42;
+            fill.ellipseWidth = 7;
+            fill.ellipseHeight = 7;
+            grp.addChild(fill);
 
             const lbl = new uw.eui.Label();
             lbl.percentWidth = 100;
@@ -25746,15 +25789,17 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             (itemComp.contentGroup || itemComp).addChild(grp);
             itemComp.__sf_statusGroup = grp;
             itemComp.__sf_statusBg = bg;
+            itemComp.__sf_progFill = fill;
             itemComp.__sf_statusLbl = lbl;
             itemComp.__sf_tickPrep = () => {
                 const endTs = Number(itemComp.__sf_endTs || 0);
                 if (!endTs) return;
                 const now = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
                 const rem = endTs - now;
+                const p = Number(itemComp.__sf_pct || 0);
                 if (rem <= 0) {
                     itemComp.__sf_endTs = 0;
-                    itemComp.__sf_statusLbl.text = '📦 جاهز للجمع الآن!';
+                    itemComp.__sf_statusLbl.text = `📦 ${p}% جاهز للجمع الآن!`;
                     itemComp.__sf_statusLbl.textColor = 0x4ade80;
                     itemComp.__sf_statusBg.strokeColor = 0x22c55e;
                     if (itemComp.__sf_prepTimerBound && uw.App?.TimerManager?.remove) {
@@ -25762,7 +25807,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         itemComp.__sf_prepTimerBound = false;
                     }
                 } else {
-                    itemComp.__sf_statusLbl.text = `⏳ ${this._formatCountdown(rem)} | ${itemComp.__sf_srcName || 'تحضير'}`;
+                    itemComp.__sf_statusLbl.text = `⏳ ${p}% • ${this._formatCountdown(rem)} | ${itemComp.__sf_srcName || 'تحضير'}`;
                 }
             };
         }
@@ -25771,7 +25816,14 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const prep = this._getItemPrepStatus(uw, mainReq.id, info.sourceIds);
         const lbl = itemComp.__sf_statusLbl;
         const bg = itemComp.__sf_statusBg;
+        const fill = itemComp.__sf_progFill;
+        itemComp.__sf_pct = pct;
         itemComp.__sf_srcName = prep?.placeLabel ? `${prep.placeLabel}${info.source ? ` • ${info.source}` : ''}` : (info.source || '');
+
+        if (fill) {
+            fill.width = pct > 0 ? Math.max(6, Math.round((184 * pct) / 100)) : 0;
+            fill.fillColor = itemComp.isEnough ? 0x16a34a : (prep ? 0x0284c7 : 0xd97706);
+        }
 
         if (itemComp.__sf_prepTimerBound && uw.App?.TimerManager?.remove) {
             uw.App.TimerManager.remove(itemComp.__sf_tickPrep, itemComp);
@@ -25780,11 +25832,11 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         itemComp.__sf_endTs = 0;
 
         if (itemComp.isEnough) {
-            lbl.text = '✅ جاهز للتسليم';
+            lbl.text = `✅ ${pct}% جاهز للتسليم`;
             lbl.textColor = 0x4ade80;
             bg.strokeColor = 0x22c55e;
         } else if (prep?.collectReady) {
-            lbl.text = `📦 جاهز للجمع | ${info.source || '🎯'}`;
+            lbl.text = `📦 ${pct}% جاهز للجمع | ${info.source || '🎯'}`;
             lbl.textColor = 0x4ade80;
             bg.strokeColor = 0x22c55e;
         } else if (prep && prep.endTs > 0) {
@@ -25797,11 +25849,11 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 itemComp.__sf_prepTimerBound = true;
             }
         } else if (prep) {
-            lbl.text = `${prep.text} | ${info.source || '🎯'}`;
+            lbl.text = `${prep.text} (${pct}%) | ${info.source || '🎯'}`;
             lbl.textColor = 0x7dd3fc;
             bg.strokeColor = 0x38bdf8;
         } else {
-            lbl.text = info.source ? `🎯 ${info.source}` : '🎯 اضغط للانتقال';
+            lbl.text = info.source ? `🎯 ${pct}% | ${info.source}` : `🎯 ${pct}% | اضغط للانتقال`;
             lbl.textColor = 0xfbbf24;
             bg.strokeColor = 0xf59e0b;
         }
