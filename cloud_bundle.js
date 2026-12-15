@@ -9408,24 +9408,61 @@ if (window.SF && window.SF.modules) {
         (function() {
             'use strict';
             const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-            const ENGINE_KEY = 'SA_AutoPlay_Advanced_v38';
-            if (uw['__' + ENGINE_KEY]) return;
-            uw['__' + ENGINE_KEY] = true;
+            const GF = uw.GF;
+            if (!GF) return;
+            if (uw.__SKY_ADVENTURE_AUTOPRO__) return;
+            uw.__SKY_ADVENTURE_AUTOPRO__ = true;
 
-            const STORAGE_KEY_V2 = '__sa_ap_settings_v2';
-            const STORAGE_KEY_PREF = '__sa_ap_pref_v36';
-            const STORAGE_KEY_PRIO = '__sa_ap_priority_v1';
+            const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-            const PRIORITY_ITEMS = [
-                { id: 'free_heart', text: 'قلب مجاني (1X)', asset: 0x334d8, weight: 100 },
-                { id: 'rocket', text: 'مساعدة / صاروخ', asset: 0x33132, weight: 90 },
-                { id: 'small_target', text: 'مفتاح / صندوق صغير', asset: 0x3315f, weight: 85 },
-                { id: 'large_target', text: 'مفتاح / صندوق كبير', asset: 0x33135, weight: 55 },
-                { id: 'token', text: 'عملة جوية', asset: 0x3312c, weight: 70 },
-                { id: 'heart_frag', text: 'شظايا القلوب', asset: 0x3312f, weight: 60 }
-            ];
+            function showToast(msg, type) {
+                try {
+                    if (uw.TipView && typeof uw.TipView.showMsg === 'function') {
+                        const c = uw.TipColorType
+                            ? (type === 'warning' ? uw.TipColorType.Red : uw.TipColorType.Green)
+                            : 0;
+                        uw.TipView.showMsg(msg, c);
+                    }
+                } catch (e) {}
+            }
 
-            const DEFAULT_PRIORITIES = {
+            const ASSET_IDS = {
+                free_heart: 0x334d8,
+                rocket: 0x33132,
+                small_target: 0x3315f,
+                large_target: 0x33135,
+                token: 0x3312c,
+                heart_frag: 0x3312f
+            };
+
+            function getAssetIcon(key) {
+                const id = ASSET_IDS[key];
+                if (!id) return '';
+                try {
+                    if (uw.Url && typeof uw.Url.Store_GetUrl_75 === 'function') {
+                        const u = uw.Url.Store_GetUrl_75(id);
+                        if (u && String(u).indexOf('http') !== -1) return u;
+                    }
+                    const cfg = uw.Config && typeof uw.Config.Store_GetItemData === 'function'
+                        ? uw.Config.Store_GetItemData(id)
+                        : null;
+                    if (cfg && cfg.url) {
+                        return 'https://ffh5.akamaized.net/static/v3/resource/assets/Module/images_75/' + cfg.url + '.webp';
+                    }
+                    return 'https://ffh5.akamaized.net/static/v3/resource/assets/Module/images_75/' + id + '.webp';
+                } catch (e) {
+                    return '';
+                }
+            }
+
+            const filterState = {
+                hideCrops: false,
+                hideLarge: false,
+                hideCoinsOp: false,
+                hideEmpty: false
+            };
+
+            const prioritiesState = {
                 free_heart: true,
                 rocket: true,
                 small_target: true,
@@ -9434,195 +9471,131 @@ if (window.SF && window.SF.modules) {
                 heart_frag: true
             };
 
-            const state = {
-                playAllEnergy: true,
-                targetLevels: 1,
-                autoNextLevel: true,
-                smartPathfinding: true,
-                autoRefill: true,
-                pref: 'both',
-                priorities: Object.assign({}, DEFAULT_PRIORITIES)
+            const SkyAdventureAuto = {
+                isRunning: false,
+                autoExit: false,
+                heartsToPlay: 5,
+                heartsSpent: 0,
+                filter: filterState,
+                priorities: prioritiesState
             };
+            uw.SkyAdventureAuto = SkyAdventureAuto;
 
-            function loadSettings() {
-                try {
-                    const oldPref = uw.localStorage?.getItem(STORAGE_KEY_PREF);
-                    if (oldPref === 'hearts' || oldPref === 'tokens' || oldPref === 'both') state.pref = oldPref;
-                } catch (e) {}
-                try {
-                    const oldPrio = JSON.parse(uw.localStorage?.getItem(STORAGE_KEY_PRIO) || 'null');
-                    if (oldPrio && typeof oldPrio === 'object') {
-                        Object.keys(DEFAULT_PRIORITIES).forEach(k => {
-                            if (typeof oldPrio[k] === 'boolean') state.priorities[k] = oldPrio[k];
-                        });
-                    }
-                } catch (e) {}
-                try {
-                    const saved = JSON.parse(uw.localStorage?.getItem(STORAGE_KEY_V2) || 'null');
-                    if (saved && typeof saved === 'object') {
-                        if (typeof saved.playAllEnergy === 'boolean') state.playAllEnergy = saved.playAllEnergy;
-                        if (Number.isFinite(Number(saved.targetLevels)) && Number(saved.targetLevels) >= 1) {
-                            state.targetLevels = Math.min(100, Math.floor(Number(saved.targetLevels)));
-                        }
-                        if (typeof saved.autoNextLevel === 'boolean') state.autoNextLevel = saved.autoNextLevel;
-                        if (typeof saved.smartPathfinding === 'boolean') state.smartPathfinding = saved.smartPathfinding;
-                        if (typeof saved.autoRefill === 'boolean') state.autoRefill = saved.autoRefill;
-                        if (saved.priorities && typeof saved.priorities === 'object') {
-                            Object.keys(DEFAULT_PRIORITIES).forEach(k => {
-                                if (typeof saved.priorities[k] === 'boolean') state.priorities[k] = saved.priorities[k];
-                            });
-                        }
-                    }
-                } catch (e) {}
-                normalizeSettings();
-            }
-
-            function normalizeSettings() {
-                if (!Number.isFinite(state.targetLevels) || state.targetLevels < 1) state.targetLevels = 1;
-                if (state.targetLevels > 100) state.targetLevels = 100;
-                if (state.playAllEnergy) {
-                    state.autoNextLevel = true;
-                } else if (state.targetLevels > 1 && !state.autoNextLevel) {
-                    state.autoNextLevel = true;
+            const CSS_TEXT = `
+                #sky-auto-panel {
+                    position: fixed; top: 80px; left: 20px; z-index: 999999;
+                    width: 315px; background: #fff9e6; border: 2px solid #d4a359;
+                    border-radius: 12px; box-shadow: none;
+                    font-family: Tahoma, Arial, sans-serif; direction: rtl;
+                    color: #4a3519; overflow: hidden; display: none; flex-direction: column;
                 }
-            }
-
-            function saveSettings() {
-                normalizeSettings();
-                try {
-                    uw.localStorage?.setItem(STORAGE_KEY_PRIO, JSON.stringify(state.priorities));
-                    uw.localStorage?.setItem(STORAGE_KEY_V2, JSON.stringify({
-                        playAllEnergy: state.playAllEnergy,
-                        targetLevels: state.targetLevels,
-                        autoNextLevel: state.autoNextLevel,
-                        smartPathfinding: state.smartPathfinding,
-                        autoRefill: state.autoRefill,
-                        priorities: state.priorities
-                    }));
-                } catch (e) {}
-            }
-
-            loadSettings();
-
-            function sleep(ms) {
-                return new Promise(resolve => setTimeout(resolve, ms));
-            }
-
-            function getCtrl() {
-                try { return uw.GF?.skyAdventureController || null; } catch (e) { return null; }
-            }
-
-            function getView() {
-                const ctrl = getCtrl();
-                return ctrl ? ctrl.skyAdventureView : null;
-            }
-
-            function getModel() {
-                const ctrl = getCtrl();
-                return ctrl ? ctrl.skyAdventureModel : null;
-            }
-
-            function getNowSec() {
-                return (uw.ServerTime && uw.ServerTime.timestamp) ? Number(uw.ServerTime.timestamp) : Math.floor(Date.now() / 1000);
-            }
-
-            function getEnergyInfo() {
-                const data = getModel()?.data;
-                if (!data) {
-                    return { ready: false, heart: 0, heartMax: 0, heartFragment: 0, heartFragmentNeed: 0, vipHeart: false, stage: 0, level: 0, locked: false, rocketSec: 0, lampSec: 0 };
+                #sky-auto-header {
+                    background: linear-gradient(180deg, #fce39f, #eab95b);
+                    padding: 8px 12px; display: flex; justify-content: space-between; align-items: center;
+                    border-bottom: 2px solid #c99038; cursor: grab; user-select: none;
                 }
-                const now = getNowSec();
-                return {
-                    ready: true,
-                    heart: Math.max(0, Number(data.heart || 0)),
-                    heartMax: Math.max(0, Number(data.heartMax || 0)),
-                    heartFragment: Math.max(0, Number(data.heartFragment || 0)),
-                    heartFragmentNeed: Math.max(0, Number(data.heartFragmentNeed || 0)),
-                    vipHeart: Boolean(data.vip_heart),
-                    stage: Number(data.stage || 0),
-                    level: Number(data.level || 0),
-                    locked: Boolean(data.locked),
-                    rocketSec: Math.max(0, Number(data.rocketTimeTo || 0) - now),
-                    lampSec: Math.max(0, Number(data.lampTimeTo || 0) - now)
-                };
-            }
-
-            function getAssetUrl(itemId) {
-                try {
-                    if (uw.Url && typeof uw.Url.Store_GetUrl_75 === 'function') {
-                        const u = uw.Url.Store_GetUrl_75(itemId);
-                        if (u && String(u).indexOf('http') !== -1) return u;
-                    }
-                    const cfg = uw.Config && typeof uw.Config.Store_GetItemData === 'function' ? uw.Config.Store_GetItemData(itemId) : null;
-                    if (cfg && cfg.url) return 'https://ffh5.akamaized.net/static/v3/resource/assets/Module/images_75/' + cfg.url + '.webp';
-                    return 'https://ffh5.akamaized.net/static/v3/resource/assets/Module/images_75/' + itemId + '.webp';
-                } catch (e) {
-                    return '';
+                #sky-auto-header .sky-title {
+                    color: #972b00; font-size: 16px; font-weight: 700; pointer-events: none;
                 }
-            }
+                .sky-header-actions { display: flex; gap: 6px; align-items: center; }
+                #sky-auto-drag {
+                    font-size: 12px; color: #7a4b10; cursor: grab; padding: 2px 6px;
+                    background: rgba(255,255,255,0.55); border-radius: 5px; font-weight: 700;
+                }
+                #sky-auto-drag:hover { background: rgba(255,255,255,0.85); }
+                #sky-auto-close {
+                    background: #e11d48; color: #fff; border: none; border-radius: 6px;
+                    width: 24px; height: 24px; font-weight: 700; cursor: pointer; line-height: 24px;
+                }
+                #sky-auto-close:hover { background: #be123c; }
+                #sky-auto-body { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+                .sky-status {
+                    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+                    background: #fff; border: 1px solid #e6cfa3; border-radius: 8px;
+                    padding: 6px 8px; font-size: 11px; font-weight: 700;
+                }
+                .sky-box {
+                    background: rgba(255,255,255,0.75); border: 1px solid #e2c58e;
+                    border-radius: 9px; padding: 8px;
+                }
+                .sky-box-title {
+                    font-size: 12px; font-weight: 700; color: #8c5012; margin-bottom: 6px;
+                }
+                .sky-grid-btns {
+                    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+                }
+                .sky-toggle-btn {
+                    display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+                    background: #fff; border: 1.5px solid #decba4; border-radius: 8px;
+                    font-size: 11px; font-weight: 700; color: #4a3519; cursor: pointer;
+                    text-align: right; position: relative;
+                }
+                .sky-toggle-btn:hover { background: #fff6db; }
+                .sky-toggle-btn.active.filter-btn {
+                    background: #fee2e2; border-color: #ef4444; color: #991b1b;
+                }
+                .sky-toggle-btn.active.prio-btn {
+                    background: #dcfce7; border-color: #22c55e; color: #166534;
+                }
+                .sky-toggle-btn.active::after {
+                    content: '✔'; position: absolute; left: 6px; font-size: 11px;
+                }
+                .sky-prio-icon { width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; }
+                .sky-hearts-row {
+                    display: flex; justify-content: space-between; align-items: center;
+                    font-size: 12px; font-weight: 700; background: #fff;
+                    border: 1px solid #e6cfa3; border-radius: 8px; padding: 6px 8px;
+                }
+                .sky-input-num {
+                    width: 50px; text-align: center; padding: 4px; border: 1.5px solid #c99038;
+                    border-radius: 6px; font-weight: 700; font-size: 12px;
+                }
+                .sky-quick-nums { display: flex; gap: 4px; }
+                .sky-btn-num {
+                    background: #fef3c7; border: 1px solid #d97706; border-radius: 5px;
+                    padding: 3px 7px; font-size: 11px; font-weight: 700; cursor: pointer; color: #92400e;
+                }
+                .sky-btn-num:hover { background: #fde68a; }
+                .sky-actions { display: flex; gap: 6px; }
+                .sky-btn {
+                    flex: 1; padding: 8px 6px; border: none; border-radius: 8px;
+                    font-weight: 700; font-size: 12px; cursor: pointer; color: #fff;
+                }
+                .sky-btn-start { background: linear-gradient(180deg, #22c55e, #16a34a); }
+                .sky-btn-stop { background: linear-gradient(180deg, #ef4444, #dc2626); }
+                .sky-btn-stop:hover { background: #b91c1c; }
+                .sky-btn-auto-exit { background: #94a3b8; }
+                .sky-btn-auto-exit:hover { background: #64748b; }
+                .sky-btn-auto-exit.active { background: linear-gradient(180deg, #3b82f6, #2563eb); }
+            `;
 
-            function getStoreItemCfg(itemId) {
-                try {
-                    return uw.Config && typeof uw.Config.Store_GetItemData === 'function'
-                        ? uw.Config.Store_GetItemData(Number(itemId))
-                        : null;
-                } catch (e) {
-                    return null;
+            function ensureStyles() {
+                let st = document.getElementById('sky-auto-styles');
+                if (!st) {
+                    st = document.createElement('style');
+                    st.id = 'sky-auto-styles';
+                    st.textContent = CSS_TEXT;
+                    document.head.appendChild(st);
                 }
             }
 
             function classifyCell(cell) {
                 if (!cell) return 'empty';
-                const name = String(cell.name || '').toLowerCase();
-                const reward = cell.reward;
-                if (String(cell.type || '').toLowerCase() === 'monster' || name === 'mo') return 'monster';
-
-                if (reward && typeof reward === 'object') {
-                    for (const k in reward) {
-                        const kl = String(k).toLowerCase();
-                        if (isNaN(parseInt(k, 10))) {
-                            if (kl === 'lamp') return 'lamp';
-                            if (kl === 'heart') return Number(cell.left) === 1 ? 'free_heart' : 'heart';
-                            if (kl === 'rocket') return 'rocket';
-                            if (kl === 'chest') return 'chest';
-                            if (kl === 'key') return 'key';
-                            if (kl === 'token') return 'token';
-                            if (kl === 'heart_fragment') return 'heart_frag';
-                            if (kl === 'coins') return 'coins';
-                            if (kl === 'op') return 'op';
-                        } else {
-                            const cfg = getStoreItemCfg(k);
-                            if (cfg) {
-                                if (cfg.SkyAdventureEnergy) return Number(cell.left) === 1 ? 'free_heart' : 'heart';
-                                if (cfg.SkyAdventureRocket) return 'rocket';
-                                if (cfg.SkyAdventureChest) return 'chest';
-                                if (cfg.SkyAdventureKey) return 'key';
-                                if (cfg.SkyAdventureToken) return 'token';
-                                if (cfg.SkyAdventureHeartFragment) return 'heart_frag';
-                                if (cfg.SkyAdventureLamp) return 'lamp';
-                            }
-                        }
-                    }
-                }
-
-                if (name === 'lm' || name === 'la') return 'lamp';
-                if (name === 'ht') return Number(cell.left) === 1 ? 'free_heart' : 'heart';
-                if (name === 'ro') return 'rocket';
-                if (name === 'chest' || name === 'ch' || name === 'lc' || reward === 'ChestRewardList') return 'chest';
-                if (name === 'key' || name === 'k' || name === 'lk') return 'key';
-                if (name === 'co') return 'coins';
-                if (name === 'tk') return 'token';
-                if (name === 'hf') return 'heart_frag';
-                if (name === 'op') return 'op';
-                if (name.charAt(0) === 'l' || typeof reward === 'string' || (reward && typeof reward === 'object' && Object.keys(reward).some(k => !isNaN(parseInt(k, 10))))) return 'crop';
-                return Number(cell.left) > 0 ? 'ordinary' : 'empty';
-            }
-
-            function getPriorityCategory(kind, cell, item) {
-                if (kind === 'chest' || kind === 'key' || kind === 'monster') {
-                    return isSpecialSize(item, cell) ? 'large_target' : 'small_target';
-                }
-                return kind;
+                const name = (cell.name || '').toLowerCase();
+                const reward = cell.reward || {};
+                if (name === 'lm' || name === 'la' || reward.lamp || reward.SkyAdventureLamp) return 'lamp';
+                if ((name === 'ht' || reward.heart) && cell.left === 1) return 'free_heart';
+                if (name === 'ro' || reward.rocket || reward.SkyAdventureRocket) return 'rocket';
+                if (name === 'chest' || name === 'ch' || name === 'lc' || reward === 'ChestRewardList' || reward.chest || reward.magicChest || reward.SkyAdventureChest) return 'chest';
+                if (name === 'key' || name === 'k' || name === 'lk' || reward.key || reward.magicKey || reward.SkyAdventureKey) return 'key';
+                if (name === 'co' || reward.coins) return 'coins';
+                if (name === 'tk' || reward.token || reward.SkyAdventureToken) return 'token';
+                if (name === 'hf' || reward.heart_fragment || reward.SkyAdventureHeartFragment) return 'heart_frag';
+                if (name === 'op' || reward.op) return 'op';
+                if (name === 'ht' || reward.heart) return 'heart';
+                if ((cell.type || '').toLowerCase() === 'monster' || name === 'mo') return 'monster';
+                if (name.startsWith('l') || typeof reward === 'string' || Object.keys(reward).some(k => !isNaN(parseInt(k, 10)))) return 'crop';
+                return 'empty';
             }
 
             function isSpecialSize(item, cell) {
@@ -9632,1188 +9605,754 @@ if (window.SF && window.SF.modules) {
             }
 
             function getOwnerCoords(item, r, c) {
-                return [
-                    item && item.onwerRow !== undefined ? item.onwerRow : r,
-                    item && item.onwerCol !== undefined ? item.onwerCol : c
-                ];
+                const or = item && item.onwerRow !== undefined ? item.onwerRow : r;
+                const oc = item && item.onwerCol !== undefined ? item.onwerCol : c;
+                return [or, oc];
             }
 
-            function getGridItem(view, r, c) {
-                if (!view) return null;
-                try {
-                    if (typeof view.getSkyAdventureItem === 'function') {
-                        const it = view.getSkyAdventureItem(r, c);
-                        if (it) return it;
+            function get2x2Cells(r, c) {
+                return [[r, c], [r, c + 1], [r + 1, c], [r + 1, c + 1]];
+            }
+
+            function checkExitAvailable(data) {
+                if (!data || !data.mapData || !data.mapData[0]) return false;
+                const mapData = data.mapData;
+                const exitCol = data.mapExit;
+                return [[0, exitCol - 1], [0, exitCol + 1], [1, exitCol]].some(([r, c]) => {
+                    const cell = mapData[r]?.[c];
+                    return cell && cell.left <= 0;
+                });
+            }
+
+            function findExitAdjacent(view, data) {
+                if (!data || !data.mapData || !data.mapData[0] || !view) return null;
+                const mapData = data.mapData;
+                const exitCol = data.mapExit;
+                for (const [r, c] of [[0, exitCol - 1], [0, exitCol + 1], [1, exitCol]]) {
+                    const cell = mapData[r]?.[c];
+                    const item = view.getSkyAdventureItem(r, c);
+                    if (cell && cell.left > 0 && item) {
+                        return { item, cell, isRescue: false };
                     }
-                } catch (e) {}
-                try {
-                    if (view.itemDic) {
-                        const it = view.itemDic[r + '_' + c] || view.itemDic[r + ',' + c];
-                        if (it) return it;
-                    }
-                } catch (e) {}
-                if (!view.list) return null;
-                for (let i = 0; i < view.list.numChildren; i++) {
-                    const ch = view.list.getChildAt(i);
-                    if (ch && ch.row === r && ch.col === c) return ch;
                 }
                 return null;
             }
 
-            function isExitCell(data, r, c) {
-                return r === 0 && c === Number(data.mapExit);
-            }
-
-            function isViewBusy(view) {
-                if (!view) return true;
-                if (runtime.viewLocked) return true;
-                if (view._toolBusy || view.isPlaying) return true;
-                try {
-                    if (view.list && view.list.numChildren > 0) {
-                        const first = view.list.getChildAt(0);
-                        if (first && first.touchEnabled === false) return true;
-                    }
-                } catch (e) {}
+            function isFilteredOut(kind, isLarge) {
+                if (kind === 'lamp') return true;
+                if (SkyAdventureAuto.filter.hideCoinsOp && (kind === 'coins' || kind === 'op')) return true;
+                if (SkyAdventureAuto.filter.hideCrops && kind === 'crop') return true;
+                if (SkyAdventureAuto.filter.hideEmpty && kind === 'empty') return true;
+                if (SkyAdventureAuto.filter.hideLarge && isLarge) return true;
                 return false;
             }
 
-            function countRewardStats(reward) {
-                const res = { hearts: 0, tokens: 0 };
-                if (!reward || typeof reward !== 'object') return res;
-                for (const k in reward) {
-                    const v = Number(reward[k]) || 0;
-                    if (v <= 0) continue;
-                    const kl = String(k).toLowerCase();
-                    if (kl === 'heart') res.hearts += v;
-                    else if (kl === 'token') res.tokens += v;
-                    else if (!isNaN(parseInt(k, 10))) {
-                        const cfg = getStoreItemCfg(k);
-                        if (cfg?.SkyAdventureEnergy) res.hearts += Number(cfg.SkyAdventureEnergy) * v;
-                        else if (cfg?.SkyAdventureToken) res.tokens += Number(cfg.SkyAdventureToken) * v;
+            function applyMapFilter() {
+                const view = GF.skyAdventureController?.skyAdventureView;
+                if (!view || !view.itemDic) return;
+                const npcPos = view.skyAdventureModel?.data?.npcPosition;
+                for (const k in view.itemDic) {
+                    const item = view.itemDic[k];
+                    if (!item || !item.mapData) continue;
+                    if (
+                        item.haveOpened ||
+                        (npcPos && item.row === npcPos[0] && item.col === npcPos[1]) ||
+                        (item.contains && view.npc && item.contains(view.npc))
+                    ) {
+                        item.alpha = 1;
+                        item.touchEnabled = true;
+                        if (item.updateView) item.updateView();
+                        continue;
+                    }
+                    const [or, oc] = getOwnerCoords(item, item.row, item.col);
+                    const cell = view.skyAdventureModel?.data?.mapData?.[or]?.[oc] || item.mapData;
+                    const ownerItem = (or === item.row && oc === item.col)
+                        ? item
+                        : (view.getSkyAdventureItem ? view.getSkyAdventureItem(or, oc) : view.itemDic[or + '_' + oc]) || item;
+                    const kind = classifyCell(cell);
+                    const large = isSpecialSize(ownerItem, cell);
+                    if (isFilteredOut(kind, large)) {
+                        item.alpha = 0.08;
+                        item.touchEnabled = false;
+                        if (item.reward) item.reward.visible = false;
+                        if (item.gpItem) item.gpItem.visible = false;
+                        if (item.gpBlood) item.gpBlood.visible = false;
+                        if (item.cloud) item.cloud.alpha = 1;
+                    } else {
+                        item.alpha = 1;
+                        item.touchEnabled = true;
+                        if (item.updateView) item.updateView();
                     }
                 }
-                return res;
+                if (view.updateSpecialSize) view.updateSpecialSize();
+                if (view.updateNpcPos) view.updateNpcPos();
             }
 
-            // Multi-source Dijkstra from all opened cells (left <= 0)
-            function buildDijkstraMap(data) {
-                const mapData = data.mapData;
-                const rows = mapData.length;
-                const cols = rows ? (mapData[0] || []).length : 0;
-                const dist = Array.from({ length: rows }, () => new Array(cols).fill(Infinity));
-                const firstStep = Array.from({ length: rows }, () => new Array(cols).fill(null));
-                const queue = [];
-
-                for (let r = 0; r < rows; r++) {
-                    for (let c = 0; c < cols; c++) {
-                        const cell = mapData[r]?.[c];
-                        if (!cell) continue;
-                        if (Number(cell.left) <= 0 && !isExitCell(data, r, c)) {
-                            dist[r][c] = 0;
-                            queue.push({ r, c, d: 0 });
-                        }
+            function getMonsterInfo(view, mapData, r, c) {
+                const item = view.getSkyAdventureItem(r, c);
+                const cell = mapData[r]?.[c];
+                if (!cell) return null;
+                const [or, oc] = getOwnerCoords(item, r, c);
+                const ownerCell = mapData[or]?.[oc] || cell;
+                const ownerItem = view.getSkyAdventureItem(or, oc) || item;
+                const is2x2 = isSpecialSize(ownerItem, ownerCell);
+                const cells = is2x2 ? get2x2Cells(or, oc) : [[or, oc]];
+                let cloudsLeft = 0;
+                let cloudsOpened = 0;
+                const unopenedCells = [];
+                for (const [cr, cc] of cells) {
+                    const mc = mapData[cr]?.[cc];
+                    const mi = view.getSkyAdventureItem(cr, cc);
+                    if (!mc) continue;
+                    if (mc.left > 0) {
+                        cloudsLeft += mc.left;
+                        if (mi) unopenedCells.push({ r: cr, c: cc, item: mi, cell: mc });
+                    } else {
+                        cloudsOpened++;
                     }
                 }
-
-                const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-                while (queue.length > 0) {
-                    queue.sort((a, b) => a.d - b.d);
-                    const cur = queue.shift();
-                    if (cur.d !== dist[cur.r][cur.c]) continue;
-
-                    for (let i = 0; i < 4; i++) {
-                        const nr = cur.r + dirs[i][0];
-                        const nc = cur.c + dirs[i][1];
-                        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
-                        if (isExitCell(data, nr, nc)) continue;
-                        const nCell = mapData[nr]?.[nc];
-                        if (!nCell) continue;
-                        const stepCost = Math.max(0, Number(nCell.left || 0));
-                        const nd = cur.d + stepCost;
-                        if (nd < dist[nr][nc]) {
-                            dist[nr][nc] = nd;
-                            firstStep[nr][nc] = firstStep[cur.r][cur.c] || (stepCost > 0 ? { r: nr, c: nc } : null);
-                            queue.push({ r: nr, c: nc, d: nd });
-                        }
-                    }
-                }
-                return { dist, firstStep, rows, cols };
+                const hpNeeded = Math.max(0, (ownerCell.monsterHP || 0) - (ownerCell.currentHP || 0));
+                return {
+                    is2x2,
+                    ownerR: or,
+                    ownerC: oc,
+                    ownerItem,
+                    ownerCell,
+                    cloudsLeft,
+                    cloudsOpened,
+                    hpNeeded,
+                    totalCost: cloudsLeft + hpNeeded,
+                    unopenedCells,
+                    isAllCloudsOpened: cloudsLeft === 0,
+                    isRescued: hpNeeded === 0
+                };
             }
 
-            function selectBestRocketNeighbor(view, data, primaryItem) {
-                const mapData = data.mapData;
-                const rows = mapData.length;
-                const cols = rows ? (mapData[0] || []).length : 0;
-                const pOwner = getOwnerCoords(primaryItem, primaryItem.row, primaryItem.col);
-                const pLarge = isSpecialSize(primaryItem, primaryItem.mapData);
-                const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-                let best = null;
-
-                for (let i = 0; i < 4; i++) {
-                    const nr = primaryItem.row + dirs[i][0];
-                    const nc = primaryItem.col + dirs[i][1];
-                    if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
-                    if (isExitCell(data, nr, nc)) continue;
-                    const nCell = mapData[nr]?.[nc];
-                    if (!nCell || Number(nCell.left) <= 0 || nCell.type === 'entry') continue;
-                    const nItem = getGridItem(view, nr, nc);
-                    if (!nItem || nItem.haveOpened) continue;
-
-                    const nOwner = getOwnerCoords(nItem, nr, nc);
-                    const kind = classifyCell(nCell);
-                    let score = 10;
-
-                    if (pLarge && nOwner[0] === pOwner[0] && nOwner[1] === pOwner[1]) {
-                        score = 1000;
-                    } else if (kind === 'free_heart' && state.priorities.free_heart) {
-                        score = 920;
-                    } else if (kind === 'rocket' && state.priorities.rocket) {
-                        score = 840;
-                    } else if ((kind === 'chest' || kind === 'key') && (state.priorities.small_target || state.priorities.large_target)) {
-                        score = Number(nCell.left) === 1 ? 760 : 700;
-                    } else if (kind === 'monster' && (state.priorities.small_target || state.priorities.large_target)) {
-                        score = 680;
-                    } else if (kind === 'token' && state.priorities.token) {
-                        score = 620;
-                    } else if (kind === 'heart_frag' && state.priorities.heart_frag) {
-                        score = 520;
-                    } else if (Number(nCell.left) === 1) {
-                        score = 120;
-                    } else if (Number(nCell.left) >= 2) {
-                        score = 90;
-                    }
-
-                    if (!best || score > best.score) {
-                        best = { item: nItem, score };
-                    }
-                }
-                return best ? best.item : null;
-            }
-
-            function chooseBestAction() {
-                const view = getView();
-                const model = getModel();
-                const data = model?.data;
-                if (!view || !data || !data.mapData) return null;
-
-                const mapData = data.mapData;
-                const energy = Math.max(0, Number(data.heart || 0));
-                if (energy < 1) return null;
-
-                const { dist, firstStep, rows, cols } = buildDijkstraMap(data);
-                const seenOwners = Object.create(null);
-                const candidates = [];
-                const weightMap = Object.create(null);
-                PRIORITY_ITEMS.forEach(p => { weightMap[p.id] = p.weight; });
-
-                for (let r = 0; r < rows; r++) {
-                    for (let c = 0; c < cols; c++) {
-                        const cell = mapData[r]?.[c];
-                        if (!cell || cell.type === 'entry' || isExitCell(data, r, c)) continue;
-                        const item = getGridItem(view, r, c);
-                        if (!item) continue;
-
-                        if (cell.type === 'monster' || classifyCell(cell) === 'monster') {
-                            const owner = getOwnerCoords(item, r, c);
-                            const oKey = owner[0] + ',' + owner[1];
-                            if (seenOwners[oKey]) continue;
-                            seenOwners[oKey] = true;
-
-                            const ownerCell = mapData[owner[0]]?.[owner[1]] || cell;
-                            const ownerItem = getGridItem(view, owner[0], owner[1]) || item;
-                            const large = isSpecialSize(ownerItem, ownerCell);
-                            const prioKey = large ? 'large_target' : 'small_target';
-                            if (!state.priorities[prioKey]) continue;
-
-                            const hpNeeded = Math.max(0, Number(ownerCell.monsterHP || 0) - Number(ownerCell.currentHP || 0));
-                            if (hpNeeded <= 0) continue;
-
-                            const cells = large
-                                ? [[owner[0], owner[1]], [owner[0], owner[1] + 1], [owner[0] + 1, owner[1]], [owner[0] + 1, owner[1] + 1]]
-                                : [[owner[0], owner[1]]];
-
-                            let cloudsLeft = 0;
-                            let cloudsOpened = 0;
-                            let bestCellDist = Infinity;
-                            let bestFirst = null;
-                            let totalCloudCost = 0;
-
-                            for (const [cr, cc] of cells) {
-                                const mCell = mapData[cr]?.[cc];
-                                if (!mCell) continue;
-                                const l = Number(mCell.left || 0);
-                                if (l > 0) {
-                                    cloudsLeft += l;
-                                    totalCloudCost += l;
-                                    if (dist[cr][cc] < bestCellDist) {
-                                        bestCellDist = dist[cr][cc];
-                                        bestFirst = firstStep[cr][cc];
-                                    }
-                                } else {
-                                    cloudsOpened++;
-                                }
-                            }
-
-                            if (cloudsLeft === 0) {
-                                // Ready to rescue!
-                                const canFinish = hpNeeded <= energy;
-                                const partialDamage = Number(ownerCell.currentHP || 0) > 0;
-                                if (!canFinish && !partialDamage && !state.playAllEnergy) continue;
-                                const baseW = weightMap[prioKey] || 60;
-                                candidates.push({
-                                    type: 'rescue',
-                                    item: ownerItem,
-                                    cell: ownerCell,
-                                    immediate: true,
-                                    cost: Math.min(hpNeeded, energy),
-                                    weight: baseW + (partialDamage ? 50 : 0)
-                                });
-                            } else if (bestFirst && Number.isFinite(bestCellDist)) {
-                                const firstCell = mapData[bestFirst.r]?.[bestFirst.c];
-                                const firstLeft = Number(firstCell?.left || 1);
-                                const isImm = bestCellDist <= firstLeft && cloudsOpened > 0;
-                                if (!state.smartPathfinding && bestCellDist > firstLeft) continue;
-                                const totalNeeded = bestCellDist + (cloudsLeft - firstLeft) + hpNeeded;
-                                if (state.smartPathfinding && totalNeeded > energy && !state.playAllEnergy) continue;
-                                const firstItem = getGridItem(view, bestFirst.r, bestFirst.c);
-                                if (firstItem && firstCell && firstItem.checkCanOpen?.()) {
-                                    const baseW = weightMap[prioKey] || 60;
-                                    candidates.push({
-                                        type: 'open',
-                                        item: firstItem,
-                                        cell: firstCell,
-                                        targetCell: ownerCell,
-                                        immediate: isImm,
-                                        cost: bestCellDist,
-                                        weight: baseW + (cloudsOpened * 30)
-                                    });
-                                }
-                            }
-                            continue;
-                        }
-
-                        if (Number(cell.left) <= 0 || item.haveOpened) continue;
-
-                        if (isSpecialSize(item, cell)) {
-                            const owner = getOwnerCoords(item, r, c);
-                            const oKey = owner[0] + ',' + owner[1];
-                            if (seenOwners[oKey]) continue;
-                            seenOwners[oKey] = true;
-                            if (!state.priorities.large_target) continue;
-
-                            const cells = [[owner[0], owner[1]], [owner[0], owner[1] + 1], [owner[0] + 1, owner[1]], [owner[0] + 1, owner[1] + 1]];
-                            let bestCellDist = Infinity;
-                            let bestFirst = null;
-                            let remainingCost = 0;
-                            let cloudsOpened = 0;
-
-                            for (const [cr, cc] of cells) {
-                                const mCell = mapData[cr]?.[cc];
-                                if (!mCell) continue;
-                                const l = Number(mCell.left || 0);
-                                if (l > 0) {
-                                    remainingCost += l;
-                                    if (dist[cr][cc] < bestCellDist) {
-                                        bestCellDist = dist[cr][cc];
-                                        bestFirst = firstStep[cr][cc];
-                                    }
-                                } else {
-                                    cloudsOpened++;
-                                }
-                            }
-
-                            if (bestFirst && Number.isFinite(bestCellDist)) {
-                                const firstCell = mapData[bestFirst.r]?.[bestFirst.c];
-                                const firstLeft = Number(firstCell?.left || 1);
-                                const isImm = bestCellDist <= firstLeft && cloudsOpened > 0;
-                                if (!state.smartPathfinding && bestCellDist > firstLeft) continue;
-                                const totalNeeded = bestCellDist + Math.max(0, remainingCost - firstLeft);
-                                if (totalNeeded > energy && !state.playAllEnergy) continue;
-                                const firstItem = getGridItem(view, bestFirst.r, bestFirst.c);
-                                if (firstItem && firstCell && firstItem.checkCanOpen?.()) {
-                                    candidates.push({
-                                        type: 'open',
-                                        item: firstItem,
-                                        cell: firstCell,
-                                        targetCell: cell,
-                                        immediate: isImm,
-                                        cost: bestCellDist,
-                                        weight: (weightMap.large_target || 55) + (cloudsOpened * 35)
-                                    });
-                                }
-                            }
-                            continue;
-                        }
-
-                        const rawKind = classifyCell(cell);
-                        const prioKey = getPriorityCategory(rawKind, cell, item);
-                        if (!state.priorities[prioKey]) continue;
-
-                        const d = dist[r][c];
-                        const fs = firstStep[r][c];
-                        if (!fs || !Number.isFinite(d)) continue;
-                        const cellLeft = Number(cell.left || 1);
-                        const isImm = (d === cellLeft);
-                        if (!state.smartPathfinding && !isImm) continue;
-                        if (d > energy) continue;
-
-                        if (prioKey === 'free_heart') {
-                            const gainedHearts = countRewardStats(cell.reward).hearts || 1;
-                            if (d > gainedHearts) continue;
-                        }
-
-                        const intermediateClouds = Math.max(0, d - cellLeft);
-                        if (!isImm && intermediateClouds > 3) continue;
-
-                        const firstItem = getGridItem(view, fs.r, fs.c);
-                        const firstCell = mapData[fs.r]?.[fs.c];
-                        if (!firstItem || !firstCell || !firstItem.checkCanOpen?.()) continue;
-
-                        const baseW = weightMap[prioKey] || 50;
-                        const netScore = baseW - (intermediateClouds * 18);
-                        if (!isImm && netScore <= 0) continue;
-
-                        candidates.push({
-                            type: 'open',
-                            item: firstItem,
-                            cell: firstCell,
-                            targetCell: cell,
-                            immediate: isImm,
-                            cost: d,
-                            weight: baseW,
-                            netScore
-                        });
-                    }
-                }
-
-                if (candidates.length > 0) {
-                    candidates.sort((a, b) => {
-                        if (a.immediate !== b.immediate) return a.immediate ? -1 : 1;
-                        if (a.immediate) return b.weight - a.weight || a.cost - b.cost;
-                        return (b.netScore ?? b.weight) - (a.netScore ?? a.weight) || a.cost - b.cost;
-                    });
-                    return candidates[0];
-                }
-                return null;
-            }
-
-            function findExitStep(data, view, dist, firstStep) {
-                const exitCol = Number(data.mapExit);
-                const dirs = [[0, -1], [0, 1], [1, 0]];
-                let best = null;
-                for (const [dr, dc] of dirs) {
-                    const nr = 0 + dr;
-                    const nc = exitCol + dc;
-                    if (nr < 0 || nr >= dist.length || nc < 0 || nc >= (dist[0]?.length || 0)) continue;
-                    const d = dist[nr][nc];
-                    if (d === 0) return { ready: true };
-                    if (Number.isFinite(d) && firstStep[nr][nc]) {
-                        if (!best || d < best.cost) {
-                            const f = firstStep[nr][nc];
-                            const item = getGridItem(view, f.r, f.c);
-                            if (item && item.checkCanOpen?.()) {
-                                best = { ready: false, cost: d, item };
-                            }
-                        }
-                    }
-                }
-                return best;
-            }
-
-            const runtime = {
-                running: false,
-                stopRequested: false,
-                viewLocked: false,
-                unlockWaiter: null,
-                loadWaiter: null,
-                levelsCompleted: 0,
-                stats: { opened: 0, heartsGained: 0, tokensGained: 0, heartsSpent: 0 }
+            const WEIGHTS = {
+                free_heart: 100,
+                rocket: 90,
+                small_target: 85,
+                token: 70,
+                heart_frag: 60,
+                large_target: 50
             };
 
-            function waitForUnlockOrTimeout(ms) {
-                const view = getView();
-                if (!isViewBusy(view)) return Promise.resolve();
+            function toPriorityKey(kind, cell) {
+                if (kind === 'chest' || kind === 'key') {
+                    return cell.reward && (cell.reward.chest > 1 || cell.reward.key > 1)
+                        ? 'large_target'
+                        : 'small_target';
+                }
+                return kind;
+            }
+
+            function findBestTarget(view, data, checkOnly) {
+                const mapData = data.mapData;
+                if (!mapData) return checkOnly ? false : null;
+                if (!checkOnly) {
+                    const avail = Math.min(data.heart, SkyAdventureAuto.heartsToPlay - SkyAdventureAuto.heartsSpent);
+                    if (avail < 1) return null;
+                }
+
+                const candidates = [];
+                const seenOwners = new Set();
+
+                // Prioritize partially opened or damaged monsters first
+                if (!checkOnly) {
+                    for (let r = 0; r < mapData.length; r++) {
+                        for (let c = 0; c < mapData[r].length; c++) {
+                            const cell = mapData[r][c];
+                            if (!cell || cell.type !== 'monster') continue;
+                            const mInfo = getMonsterInfo(view, mapData, r, c);
+                            if (mInfo && !mInfo.isRescued && (mInfo.cloudsOpened > 0 || (mInfo.ownerCell.currentHP || 0) > 0)) {
+                                const pk = mInfo.is2x2 ? 'large_target' : 'small_target';
+                                if (!SkyAdventureAuto.priorities[pk]) continue;
+                                if (mInfo.isAllCloudsOpened) {
+                                    return { item: mInfo.ownerItem, cell: mInfo.ownerCell, isRescue: true };
+                                }
+                                if (mInfo.unopenedCells.length > 0) {
+                                    return { item: mInfo.unopenedCells[0].item, cell: mInfo.unopenedCells[0].cell, isRescue: false };
+                                }
+                            }
+                        }
+                    }
+                }
+
+                for (let r = 0; r < mapData.length; r++) {
+                    for (let c = 0; c < mapData[r].length; c++) {
+                        const cell = mapData[r][c];
+                        if (!cell || cell.type === 'entry') continue;
+                        const item = view.getSkyAdventureItem(r, c);
+
+                        if (cell.type === 'monster') {
+                            const mInfo = view ? getMonsterInfo(view, mapData, r, c) : null;
+                            if (!mInfo || mInfo.isRescued) continue;
+                            const oKey = mInfo.ownerR + ',' + mInfo.ownerC;
+                            if (seenOwners.has(oKey)) continue;
+                            seenOwners.add(oKey);
+                            if (SkyAdventureAuto.filter.hideLarge && mInfo.is2x2) continue;
+                            const pk = mInfo.is2x2 ? 'large_target' : 'small_target';
+                            if (!SkyAdventureAuto.priorities[pk]) continue;
+                            if (checkOnly) return true;
+                            const w = WEIGHTS[pk] || 0;
+                            const distFromNpc = Math.abs(mInfo.ownerR - (data.npcPosition?.[0] || 0))
+                                + Math.abs(mInfo.ownerC - (data.npcPosition?.[1] || 0));
+                            if (mInfo.isAllCloudsOpened) {
+                                candidates.push({ item: mInfo.ownerItem, cell: mInfo.ownerCell, weight: w, distFromNpc, isRescue: true });
+                            } else if (mInfo.unopenedCells.length > 0) {
+                                candidates.push({ item: mInfo.unopenedCells[0].item, cell: mInfo.unopenedCells[0].cell, weight: w, distFromNpc, isRescue: false });
+                            }
+                            continue;
+                        }
+
+                        if (!item) continue;
+                        const large = isSpecialSize(item, cell);
+                        if (large) {
+                            const [or, oc] = getOwnerCoords(item, r, c);
+                            const oKey = or + ',' + oc;
+                            if (seenOwners.has(oKey)) continue;
+                            seenOwners.add(oKey);
+                            if (SkyAdventureAuto.filter.hideLarge || !SkyAdventureAuto.priorities.large_target) continue;
+                            const cells2x2 = get2x2Cells(or, oc);
+                            let picked = null;
+                            for (const [cr, cc] of cells2x2) {
+                                const mc = mapData[cr]?.[cc];
+                                const mi = view.getSkyAdventureItem(cr, cc);
+                                if (mc && mc.left > 0 && mi) {
+                                    picked = { item: mi, cell: mc };
+                                    break;
+                                }
+                            }
+                            if (picked) {
+                                if (checkOnly) return true;
+                                const distFromNpc = Math.abs(or - (data.npcPosition?.[0] || 0))
+                                    + Math.abs(oc - (data.npcPosition?.[1] || 0));
+                                candidates.push({ item: picked.item, cell: picked.cell, weight: WEIGHTS.large_target, distFromNpc, isRescue: false });
+                            }
+                            continue;
+                        }
+
+                        if (cell.left <= 0) continue;
+                        const kind = classifyCell(cell);
+                        if (isFilteredOut(kind, false)) continue;
+                        const pk = toPriorityKey(kind, cell);
+                        if (!SkyAdventureAuto.priorities[pk]) continue;
+                        if (checkOnly) return true;
+                        const w = WEIGHTS[pk] || 0;
+                        const distFromNpc = Math.abs(r - (data.npcPosition?.[0] || 0))
+                            + Math.abs(c - (data.npcPosition?.[1] || 0));
+                        candidates.push({ item, cell, weight: w, distFromNpc, isRescue: false });
+                    }
+                }
+
+                if (checkOnly) return false;
+                if (candidates.length === 0) return null;
+                candidates.sort((a, b) => b.weight !== a.weight ? b.weight - a.weight : a.distFromNpc - b.distFromNpc);
+                return { item: candidates[0].item, cell: candidates[0].cell, isRescue: candidates[0].isRescue };
+            }
+
+            function flushNet(timeoutMs = 1500) {
+                if (!uw.NetUtils?.flush) return sleep(200);
                 return new Promise(resolve => {
                     let done = false;
-                    const finish = () => {
-                        if (done) return;
-                        done = true;
-                        if (runtime.unlockWaiter === finish) runtime.unlockWaiter = null;
-                        clearTimeout(tid);
-                        resolve();
-                    };
-                    runtime.unlockWaiter = finish;
-                    const tid = setTimeout(finish, ms || 4000);
+                    const tid = setTimeout(() => {
+                        if (!done) { done = true; resolve(); }
+                    }, timeoutMs);
+                    uw.NetUtils.flush(() => {
+                        if (!done) { done = true; clearTimeout(tid); resolve(); }
+                    });
                 });
             }
 
-            function waitForLevelLoadOrTimeout(prevStage, prevLevel, ms) {
-                return new Promise(resolve => {
-                    let done = false;
-                    const finish = () => {
-                        if (done) return;
-                        done = true;
-                        if (runtime.loadWaiter === finish) runtime.loadWaiter = null;
-                        clearTimeout(tid);
-                        resolve();
-                    };
-                    runtime.loadWaiter = finish;
-                    const tid = setTimeout(finish, ms || 4000);
-                    const d = getModel()?.data;
-                    if (d && (Number(d.stage) !== prevStage || Number(d.level) !== prevLevel)) finish();
-                });
-            }
-
-            function syncLiveEnergyUI() {
-                const info = getEnergyInfo();
-                const view = getView();
-                const btn = view && view.__saAutoBtn;
-                if (btn && btn.__textField && btn.__bg) {
-                    try {
-                        const label = runtime.running
-                            ? '⏹️ إيقاف (⚡' + info.heart + '/' + info.heartMax + ' | 🪙' + runtime.stats.tokensGained + ')'
-                            : '🎈 تشغيل تلقائي (⚡' + info.heart + '/' + info.heartMax + ')';
-                        btn.__textField.text = label;
-                        btn.__bg.graphics.clear();
-                        btn.__bg.graphics.beginFill(runtime.running ? 0xe74c3c : 0x2e86c1, 1);
-                        btn.__bg.graphics.drawRoundRect(0, 0, btn.width, btn.height, 10);
-                        btn.__bg.graphics.endFill();
-                        btn.__bg.graphics.lineStyle(2.5, 0xffffff, 0.95);
-                        btn.__bg.graphics.drawRoundRect(1.25, 1.25, btn.width - 2.5, btn.height - 2.5, 10);
-                    } catch (e) {}
-                }
-
-                const modalEnergy = document.getElementById('__sa_ap_live_energy');
-                if (modalEnergy) {
-                    const txt = info.ready ? ('⚡ الطاقة: ' + info.heart + ' / ' + info.heartMax) : '⚡ الطاقة: --';
-                    if (modalEnergy.textContent !== txt) modalEnergy.textContent = txt;
-                }
-                const modalStage = document.getElementById('__sa_ap_live_stage');
-                if (modalStage) {
-                    const txt = info.ready ? ('المرحلة: ' + info.stage + '-' + info.level) : 'المرحلة: --';
-                    if (modalStage.textContent !== txt) modalStage.textContent = txt;
-                }
-                const modalBuffs = document.getElementById('__sa_ap_live_buffs');
-                if (modalBuffs) {
-                    const parts = [];
-                    if (info.rocketSec > 0) parts.push('🚀 ' + info.rocketSec + 'ث');
-                    if (info.lampSec > 0) parts.push('🏮 ' + info.lampSec + 'ث');
-                    if (info.vipHeart) parts.push('👑 VIP جاهز');
-                    const txt = parts.length ? parts.join(' | ') : 'بدون إضافات نشطة';
-                    if (modalBuffs.textContent !== txt) modalBuffs.textContent = txt;
+            async function enterNextLevel(ctrl) {
+                const prevLv = GF.skyAdventureModel?.data?.level;
+                const prevStage = GF.skyAdventureModel?.data?.stage;
+                if (ctrl._onEnterNextLevel) ctrl._onEnterNextLevel();
+                else if (ctrl.onEnterNextLevel) ctrl.onEnterNextLevel();
+                await flushNet(2500);
+                let elapsed = 0;
+                while (elapsed < 3500) {
+                    const d = GF.skyAdventureModel?.data;
+                    if (d && (d.level !== prevLv || d.stage !== prevStage)) break;
+                    await sleep(150);
+                    elapsed += 150;
                 }
             }
 
-            function executeRescueOfficial(ctrl, ownerItem) {
-                const SOV = uw.SelectOperView;
-                const origShow = SOV && SOV.Show;
-                if (!ctrl || typeof ctrl.onRescueMonster !== 'function') return false;
-                if (!SOV || typeof origShow !== 'function') {
-                    ctrl.onRescueMonster(ownerItem);
-                    return true;
-                }
-                let confirmed = false;
-                SOV.Show = function(msg, cb, ctx) {
-                    if (!confirmed && typeof cb === 'function') {
-                        confirmed = true;
-                        cb.call(ctx);
-                        return;
+            function selectRocketNeighbor(item, cell, view, data) {
+                if (!data || !data.mapData || !view) return null;
+                const mapData = data.mapData;
+                const rows = mapData.length;
+                const cols = mapData[0].length;
+                const r = item.row;
+                const c = item.col;
+                const [or, oc] = getOwnerCoords(item, r, c);
+                const large = isSpecialSize(item, cell);
+                const list = [];
+
+                for (const [nr, nc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) {
+                    if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+                    const nCell = mapData[nr]?.[nc];
+                    const nItem = view.getSkyAdventureItem(nr, nc);
+                    if (!nCell || nCell.left <= 0 || !nItem || nItem.isExit || nCell.type === 'entry') continue;
+                    let score = 10;
+                    const [nor, noc] = getOwnerCoords(nItem, nr, nc);
+                    if (large && nor === or && noc === oc) score = 1000;
+                    else {
+                        const kind = classifyCell(nCell);
+                        if (kind === 'free_heart' && SkyAdventureAuto.priorities.free_heart) score = 900;
+                        else if (kind === 'rocket' && SkyAdventureAuto.priorities.rocket) score = 800;
+                        else if ((kind === 'chest' || kind === 'key') && (SkyAdventureAuto.priorities.small_target || SkyAdventureAuto.priorities.large_target)) score = 700;
+                        else if (kind === 'monster' && (SkyAdventureAuto.priorities.small_target || SkyAdventureAuto.priorities.large_target)) score = 650;
+                        else if (kind === 'token' && SkyAdventureAuto.priorities.token) score = 600;
+                        else if (kind === 'heart_frag' && SkyAdventureAuto.priorities.heart_frag) score = 500;
+                        else if (kind !== 'empty') score = 100;
                     }
-                    return origShow.apply(this, arguments);
-                };
-                try {
-                    ctrl.onRescueMonster(ownerItem);
-                } finally {
-                    SOV.Show = origShow;
+                    list.push({ item: nItem, score });
                 }
-                return confirmed;
+
+                if (list.length === 0) return null;
+                list.sort((a, b) => b.score - a.score);
+                return list[0].item;
             }
 
-            function scrollToNpcRow() {
-                try {
-                    const view = getView();
-                    const data = getModel()?.data;
-                    if (!view || !data || !view.list) return;
-                    const npcRow = Number((data.npcPosition && data.npcPosition[0]) || 0);
-                    for (let i = 0; i < view.list.numChildren; i++) {
-                        const ch = view.list.getChildAt(i);
-                        if (ch && ch.row === npcRow) {
-                            const sc = view.scrollerList || view._scrollList || view.scrollList;
-                            if (sc) {
-                                if (typeof sc.scrollToView === 'function') sc.scrollToView(ch);
-                                else if (typeof sc.scrollTo === 'function') sc.scrollTo(ch.y);
-                                else if (sc._scroller && typeof sc._scroller.scrollTo === 'function') sc._scroller.scrollTo(0, ch.y);
+            async function executeAction(ctrl, target) {
+                const view = ctrl.skyAdventureView;
+                const model = ctrl.skyAdventureModel;
+                const data = model?.data;
+                if (!data) return;
+
+                const rawItem = target.item;
+                const rawCell = target.cell;
+                const ownerItem = (rawItem.onwerRow !== undefined && rawItem.onwerCol !== undefined && view)
+                    ? (view.getSkyAdventureItem(rawItem.onwerRow, rawItem.onwerCol) || rawItem)
+                    : rawItem;
+                const ownerCell = (ownerItem.mapData && ownerItem.mapData.type === 'monster') ? ownerItem.mapData : rawCell;
+                const isRescue = target.isRescue || (ownerCell.type === 'monster' && (ownerCell.currentHP || 0) < (ownerCell.monsterHP || 0) && ownerCell.left <= 0);
+
+                if (isRescue && data.heart >= 1) {
+                    const hpNeed = (ownerCell.monsterHP || 0) - (ownerCell.currentHP || 0);
+                    const spend = Math.min(hpNeed, data.heart, Math.max(0, SkyAdventureAuto.heartsToPlay - SkyAdventureAuto.heartsSpent));
+                    if (spend > 0) {
+                        ownerCell.currentHP = (ownerCell.currentHP || 0) + spend;
+                        data.heart -= spend;
+                        SkyAdventureAuto.heartsSpent += spend;
+                        const stillAlive = ownerCell.currentHP < ownerCell.monsterHP;
+                        if (ctrl.applyControllerFunc && uw.ControllerConst && uw.LoginConst) {
+                            ctrl.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.SKY_ADVENTURE_FIGHT_C2S, ownerItem.row, ownerItem.col, stillAlive);
+                        }
+                        if (ownerItem.updateMonsterHp) ownerItem.updateMonsterHp();
+                        if (view?.updateAttView) view.updateAttView();
+                        if (view?.lockSkyAdventureItems) view.lockSkyAdventureItems(false);
+                        if (!stillAlive) {
+                            if (ownerCell.reward && ctrl.addReward) {
+                                const rw = ownerCell.reward;
+                                ownerCell.reward = null;
+                                ctrl.addReward(rw);
                             }
-                            break;
+                            if (ownerItem.showMonsterDieView) {
+                                ownerItem.showMonsterDieView(() => {
+                                    if (view?.updateAttView) view.updateAttView();
+                                });
+                            }
+                            if (view?.updateAttView) view.updateAttView();
                         }
                     }
-                } catch (e) {}
-            }
-
-            function showTip(msg, isRed) {
-                try {
-                    if (uw.TipView && typeof uw.TipView.showMsg === 'function') {
-                        const color = uw.TipColorType ? (isRed ? uw.TipColorType.Red : uw.TipColorType.Green) : 0;
-                        uw.TipView.showMsg(msg, color);
-                    }
-                } catch (e) {}
-            }
-
-            function tryAutoRefill(ctrl, model) {
-                if (!state.autoRefill || !ctrl || !model || !model.data) return false;
-                const d = model.data;
-                let acted = false;
-                try {
-                    if (d.vip_heart && typeof ctrl.onGetVipPower === 'function') {
-                        const vipLv = Number(uw.GF?.vipController?.model?.vip_level || 0);
-                        const vipGain = typeof model.getVipPowerNum === 'function' ? model.getVipPowerNum(vipLv) : 0;
-                        if (vipGain > 0) {
-                            ctrl.onGetVipPower();
-                            acted = true;
+                } else {
+                    const nowSec = (uw.ServerTime && uw.ServerTime.timestamp) ? uw.ServerTime.timestamp : Math.floor(Date.now() / 1000);
+                    const hasRocket = Boolean(data.rocketTimeTo && data.rocketTimeTo - nowSec > 0);
+                    let rocketItem = null;
+                    let rocketCell = null;
+                    if (hasRocket && model) {
+                        rocketItem = selectRocketNeighbor(rawItem, rawCell, view, data);
+                        if (rocketItem) {
+                            rocketCell = data.mapData?.[rocketItem.row]?.[rocketItem.col] || rocketItem.mapData;
+                            if (uw.Effects?.addColorRing) {
+                                uw.Effects.addColorRing(rawItem);
+                                uw.Effects.addColorRing(rocketItem);
+                            }
                         }
+                        model.rocketTargetItem = rocketItem;
+                        if (rocketCell && rocketCell.left > 0) rocketCell.left--;
                     }
-                } catch (e) {}
-                try {
-                    if (d.heartFragment >= d.heartFragmentNeed && d.heartFragmentNeed > 0 && typeof ctrl.onUpgradeHeart === 'function') {
-                        const nextCfg = uw.Config?.SkyAdventure?.setting?.heartFragment?.[d.heartMax + 1];
-                        if (nextCfg) {
-                            ctrl.onUpgradeHeart();
-                            acted = true;
+                    ctrl.onOpenOneMap(rawItem, true, true);
+                    SkyAdventureAuto.heartsSpent++;
+                    if (uw.Effects?.removeColorRing) {
+                        uw.Effects.removeColorRing(rawItem);
+                        if (rocketItem) uw.Effects.removeColorRing(rocketItem);
+                    }
+                    if (rocketCell) {
+                        if (rocketItem.updateView) rocketItem.updateView();
+                        if (rocketCell.left <= 0 && rocketCell.reward && ctrl.addReward) {
+                            const rw = rocketCell.reward;
+                            rocketCell.reward = null;
+                            ctrl.addReward(rw);
                         }
                     }
-                } catch (e) {}
-                if (acted) syncLiveEnergyUI();
-                return acted;
+                    if (rawCell.left <= 0 && rawCell.reward && ctrl.addReward) {
+                        const rw = rawCell.reward;
+                        rawCell.reward = null;
+                        ctrl.addReward(rw);
+                    }
+                    if (view?.updateAttView) view.updateAttView();
+                    if (view?.updateGpPowerView) view.updateGpPowerView();
+                    if (view?.lockSkyAdventureItems) view.lockSkyAdventureItems(false);
+                }
+                updatePanelUI();
+                applyMapFilter();
+                await flushNet(800);
+                await sleep(100);
             }
 
-            async function runEngine() {
-                if (runtime.running) return;
-                runtime.running = true;
-                runtime.stopRequested = false;
-                runtime.levelsCompleted = 0;
-                runtime.stats = { opened: 0, heartsGained: 0, tokensGained: 0, heartsSpent: 0 };
-                syncLiveEnergyUI();
+            async function startLoop() {
+                if (SkyAdventureAuto.isRunning) return;
+                const inp = document.getElementById('sky-input-hearts');
+                const hearts = inp ? (parseInt(inp.value, 10) || 1) : SkyAdventureAuto.heartsToPlay;
+                SkyAdventureAuto.heartsToPlay = hearts;
+                SkyAdventureAuto.heartsSpent = 0;
+                SkyAdventureAuto.isRunning = true;
+                updatePanelUI();
+                showToast('بدء اللعب بـ ' + hearts + ' قلوب ⚡', 'success');
 
-                while (!runtime.stopRequested) {
-                    try {
-                        const ctrl = getCtrl();
-                        const view = getView();
-                        const model = getModel();
-                        const data = model?.data;
-
-                        if (!ctrl || !view || !data || !data.mapData) {
-                            await sleep(300);
-                            continue;
-                        }
-
-                        if (ctrl.skyAdventureRewardView && typeof ctrl.skyAdventureRewardView.isShow === 'function' && ctrl.skyAdventureRewardView.isShow()) {
-                            try { ctrl.onCloseSkyAdventureReward(); } catch (e) {}
-                            await sleep(150);
-                        }
-
-                        if (data.locked || (view.gpUnlock && view.gpUnlock.visible)) {
-                            showTip('المرحلة مقفلة، يرجى فتحها أولاً!', true);
-                            runtime.stopRequested = true;
-                            break;
-                        }
-
-                        if (isViewBusy(view)) {
-                            await waitForUnlockOrTimeout(3500);
-                            continue;
-                        }
-
-                        tryAutoRefill(ctrl, model);
-
-                        const energyBefore = Math.max(0, Number(data.heart || 0));
-                        if (energyBefore < 1) {
-                            showTip('نفدت الطاقة!', true);
-                            runtime.stopRequested = true;
-                            break;
-                        }
-
-                        const action = chooseBestAction();
-                        if (action) {
-                            if (action.type === 'rescue') {
-                                executeRescueOfficial(ctrl, action.item);
-                            } else {
-                                if (getNowSec() < Number(data.rocketTimeTo || 0)) {
-                                    const rocketNeighbor = selectBestRocketNeighbor(view, data, action.item);
-                                    if (rocketNeighbor) {
-                                        model.rocketTargetItem = rocketNeighbor;
-                                    }
-                                }
-                                const rw = action.cell && action.cell.reward;
-                                const rwStats = countRewardStats(rw);
-                                ctrl.onOpenOneMap(action.item, true, true);
-                                runtime.stats.opened++;
-                                runtime.stats.heartsGained += rwStats.hearts;
-                                runtime.stats.tokensGained += rwStats.tokens;
-                            }
-
-                            await sleep(80);
-                            await waitForUnlockOrTimeout(4500);
-                            const energyAfter = Math.max(0, Number(data.heart || 0));
-                            if (energyAfter < energyBefore) {
-                                runtime.stats.heartsSpent += (energyBefore - energyAfter);
-                            }
-                            syncLiveEnergyUI();
-                            scrollToNpcRow();
-                            await sleep(120);
-                            continue;
-                        }
-
-                        // No affordable targets left on current map
-                        if (!state.playAllEnergy) {
-                            const completedNow = runtime.levelsCompleted + 1;
-                            if (completedNow >= state.targetLevels) {
-                                showTip('تم إكمال عدد المراحل المطلوب بنجاح!', false);
-                                runtime.stopRequested = true;
-                                break;
-                            }
-                            if (!state.autoNextLevel) {
-                                showTip('انتهت أهداف المرحلة الحالية، والانتقال التلقائي متوقف.', false);
-                                runtime.stopRequested = true;
-                                break;
-                            }
-                        }
-
-                        // Navigate to exit or advance to next level
-                        const canExitNow = Boolean(view.exitItem && typeof view.exitItem.checkCanExit === 'function' && view.exitItem.checkCanExit());
-                        if (!canExitNow) {
-                            const { dist, firstStep } = buildDijkstraMap(data);
-                            const exitStep = findExitStep(data, view, dist, firstStep);
-                            if (exitStep && !exitStep.ready && exitStep.item && exitStep.cost <= energyBefore) {
-                                if (getNowSec() < Number(data.rocketTimeTo || 0)) {
-                                    const rn = selectBestRocketNeighbor(view, data, exitStep.item);
-                                    if (rn) model.rocketTargetItem = rn;
-                                }
-                                ctrl.onOpenOneMap(exitStep.item, true, true);
-                                runtime.stats.opened++;
-                                await sleep(80);
-                                await waitForUnlockOrTimeout(4500);
-                                syncLiveEnergyUI();
-                                scrollToNpcRow();
-                                await sleep(120);
-                                continue;
-                            }
-                            showTip('لا توجد أهداف متاحة أو الطاقة لا تكفي للوصول للمخرج.', true);
-                            runtime.stopRequested = true;
-                            break;
-                        }
-
-                        // Exit is unlocked: check if there is a next level/stage
-                        const curStage = Number(data.stage);
-                        const curLevel = Number(data.level);
-                        const maxLevel = typeof uw.Config?.SkyAdventure_GetStageMaxLevel === 'function' ? uw.Config.SkyAdventure_GetStageMaxLevel(curStage) : curLevel;
-                        if (curLevel >= maxLevel && !uw.Config?.SkyAdventure?.stages?.[curStage + 1]) {
-                            showTip('تم الوصول لنهاية جميع المراحل المتاحة!', false);
-                            runtime.stopRequested = true;
-                            break;
-                        }
-
-                        try { ctrl.onOpenSkyAdventureReward(); } catch (e) {}
-                        await sleep(120);
-                        if (ctrl.skyAdventureRewardView && typeof ctrl.skyAdventureRewardView.isShow === 'function' && ctrl.skyAdventureRewardView.isShow()) {
-                            try { ctrl.onCloseSkyAdventureReward(); } catch (e) {}
-                        }
-
-                        if (typeof ctrl._onEnterNextLevel === 'function') ctrl._onEnterNextLevel();
-                        else if (typeof ctrl.onEnterNextLevel === 'function') ctrl.onEnterNextLevel();
-
-                        await waitForLevelLoadOrTimeout(curStage, curLevel, 4500);
-                        const nextData = getModel()?.data;
-                        if (nextData && (Number(nextData.stage) !== curStage || Number(nextData.level) !== curLevel)) {
-                            runtime.levelsCompleted++;
-                            syncLiveEnergyUI();
-                            await sleep(350);
-                            continue;
-                        }
-
-                        runtime.stopRequested = true;
+                while (SkyAdventureAuto.isRunning && SkyAdventureAuto.heartsSpent < SkyAdventureAuto.heartsToPlay) {
+                    const ctrl = GF.skyAdventureController;
+                    const model = GF.skyAdventureModel;
+                    const view = ctrl?.skyAdventureView;
+                    if (!ctrl || !model || !model.data || !view) {
+                        showToast('يرجى فتح نافذة المغامرة الجوية أولاً!', 'warning');
                         break;
-                    } catch (err) {
-                        await sleep(300);
+                    }
+                    const data = model.data;
+                    if (data.heart < 1) {
+                        showToast('نفدت القلوب المتاحة في اللعبة!', 'warning');
+                        break;
+                    }
+                    const exitAvail = checkExitAvailable(data);
+                    const hasMore = findBestTarget(view, data, true);
+                    if (SkyAdventureAuto.autoExit && exitAvail && !hasMore) {
+                        showToast('اكتملت جميع الأولويات والمخرج متاح! جاري إنهاء المرحلة...', 'success');
+                        await enterNextLevel(ctrl);
+                        continue;
+                    }
+                    let target = findBestTarget(view, data, false);
+                    if (!target && SkyAdventureAuto.autoExit && !exitAvail) {
+                        target = findExitAdjacent(view, data);
+                        if (target) showToast('فتح خانة ملاصقة للمخرج لتمكين إنهاء المرحلة 🚪', 'info');
+                    }
+                    if (!target) {
+                        if (SkyAdventureAuto.autoExit && exitAvail) {
+                            showToast('لم يتبق أهداف والمخرج متاح، جاري إنهاء المرحلة...', 'success');
+                            await enterNextLevel(ctrl);
+                            continue;
+                        }
+                        showToast('لا توجد خانات أولوية متاحة للفتح حالياً!', 'warning');
+                        break;
+                    }
+                    await executeAction(ctrl, target);
+                }
+
+                SkyAdventureAuto.isRunning = false;
+                updatePanelUI();
+                showToast('اكتمل التجميع! تم استهلاك ' + SkyAdventureAuto.heartsSpent + ' قلوب ✔️', 'success');
+            }
+
+            function stopLoop() {
+                SkyAdventureAuto.isRunning = false;
+                updatePanelUI();
+                showToast('تم إيقاف اللعب الآلي ⏹️', 'warning');
+            }
+
+            function makeDraggable(panel, handle) {
+                let sx = 0, sy = 0, sl = 0, st = 0;
+                function onDown(ev) {
+                    if (ev.target.closest('button')) return;
+                    sx = ev.clientX;
+                    sy = ev.clientY;
+                    const rect = panel.getBoundingClientRect();
+                    sl = rect.left;
+                    st = rect.top;
+                    function onMove(mv) {
+                        panel.style.left = Math.max(0, Math.min(window.innerWidth - panel.offsetWidth, sl + (mv.clientX - sx))) + 'px';
+                        panel.style.top = Math.max(0, Math.min(window.innerHeight - panel.offsetHeight, st + (mv.clientY - sy))) + 'px';
+                    }
+                    function onUp() {
+                        document.removeEventListener('pointermove', onMove);
+                        document.removeEventListener('pointerup', onUp);
+                        document.removeEventListener('pointercancel', onUp);
+                    }
+                    document.addEventListener('pointermove', onMove);
+                    document.addEventListener('pointerup', onUp);
+                    document.addEventListener('pointercancel', onUp);
+                }
+                handle.addEventListener('pointerdown', onDown);
+                document.getElementById('sky-auto-header').addEventListener('pointerdown', onDown);
+            }
+
+            let panelEl = null;
+            const FILTER_ITEMS = [
+                ['hideCrops', 'المحاصيل'],
+                ['hideLarge', 'مفتاح / صندوق كبير'],
+                ['hideCoinsOp', 'العملات والتشغيل'],
+                ['hideEmpty', 'الغيوم الفارغة']
+            ];
+            const PRIO_ITEMS = [
+                ['free_heart', 'قلب مجاني (1X)'],
+                ['rocket', 'مساعدة / صاروخ '],
+                ['small_target', 'مفتاح / صندوق صغير'],
+                ['large_target', 'مفتاح / صندوق كبير'],
+                ['token', 'عملة جوية'],
+                ['heart_frag', 'شظايا القلوب']
+            ];
+
+            function renderButtons(items, group, stateObj) {
+                return items.map(([key, label]) => {
+                    const active = stateObj[key] ? 'active' : '';
+                    const attr = group === 'filter' ? `data-filter="${key}"` : `data-prio="${key}"`;
+                    return `<button class="sky-toggle-btn ${group}-btn ${active}" ${attr}><img class="sky-prio-icon" src="${getAssetIcon(key)}" onerror="this.style.display='none'" /><span>${label}</span></button>`;
+                }).join('');
+            }
+
+            function buildPanel() {
+                if (panelEl) return;
+                ensureStyles();
+                panelEl = document.createElement('div');
+                panelEl.id = 'sky-auto-panel';
+                panelEl.style.display = 'none';
+                panelEl.innerHTML = `
+                    <div id="sky-auto-header">
+                        <span class="sky-title">☁️ المغامرة الجوية</span>
+                        <div class="sky-header-actions">
+                            <span id="sky-auto-drag" title="سحب لتحريك النافذة">∷ تحريك</span>
+                            <button id="sky-auto-close" title="إغلاق">X</button>
+                        </div>
+                    </div>
+                    <div id="sky-auto-body">
+                        <div class="sky-status">
+                            <span id="sky-lbl-stage">المرحلة: --</span>
+                            <span id="sky-lbl-hearts">القلوب: --</span>
+                            <span id="sky-lbl-exit">المخرج: مغطى 🔒</span>
+                        </div>
+                        <div class="sky-box">
+                            <div class="sky-box-title"><span> حجب عناصر الخريطة ( حقن ) </span></div>
+                            <div class="sky-grid-btns">${renderButtons(FILTER_ITEMS, 'filter', SkyAdventureAuto.filter)}</div>
+                        </div>
+                        <div class="sky-box">
+                            <div class="sky-box-title"><span>⚡ أولويات الاستهداف والجمع</span></div>
+                            <div class="sky-grid-btns">${renderButtons(PRIO_ITEMS, 'prio', SkyAdventureAuto.priorities)}</div>
+                        </div>
+                        <div class="sky-hearts-row">
+                            <span>القلوب المطلوبة :</span>
+                            <div style="display:flex;align-items:center;gap:6px;">
+                                <input id="sky-input-hearts" class="sky-input-num" type="number" min="1" max="50" value="${SkyAdventureAuto.heartsToPlay}" />
+                                <div class="sky-quick-nums">
+                                    <button class="sky-btn-num" data-val="1">1</button>
+                                    <button class="sky-btn-num" data-val="3">3</button>
+                                    <button class="sky-btn-num" data-val="5">5</button>
+                                    <button class="sky-btn-num" data-val="all">الكل</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="sky-actions">
+                            <button id="sky-btn-toggle" class="sky-btn sky-btn-start"> ▶ بدء اللعب </button>
+                            <button id="sky-btn-auto-exit" class="sky-btn sky-btn-auto-exit ${SkyAdventureAuto.autoExit ? 'active' : ''}"> إنهاء المرحلة </button>
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(panelEl);
+                makeDraggable(panelEl, document.getElementById('sky-auto-drag'));
+                document.getElementById('sky-auto-close').onclick = toggleUI;
+                document.getElementById('sky-btn-toggle').onclick = () => (SkyAdventureAuto.isRunning ? stopLoop() : startLoop());
+
+                panelEl.querySelectorAll('.filter-btn').forEach(btn => {
+                    btn.onclick = () => {
+                        const k = btn.getAttribute('data-filter');
+                        btn.classList.toggle('active');
+                        SkyAdventureAuto.filter[k] = btn.classList.contains('active');
+                        applyMapFilter();
+                    };
+                });
+
+                panelEl.querySelectorAll('.prio-btn').forEach(btn => {
+                    btn.onclick = () => {
+                        const k = btn.getAttribute('data-prio');
+                        btn.classList.toggle('active');
+                        SkyAdventureAuto.priorities[k] = btn.classList.contains('active');
+                    };
+                });
+
+                panelEl.querySelectorAll('.sky-btn-num').forEach(btn => {
+                    btn.onclick = () => {
+                        const v = btn.getAttribute('data-val');
+                        const num = v === 'all' ? (GF.skyAdventureModel?.data?.heart || 1) : parseInt(v, 10);
+                        document.getElementById('sky-input-hearts').value = num;
+                        SkyAdventureAuto.heartsToPlay = num;
+                    };
+                });
+
+                document.getElementById('sky-btn-auto-exit').onclick = () => {
+                    SkyAdventureAuto.autoExit = !SkyAdventureAuto.autoExit;
+                    document.getElementById('sky-btn-auto-exit').classList.toggle('active', SkyAdventureAuto.autoExit);
+                    showToast(
+                        SkyAdventureAuto.autoExit ? 'تم تفعيل إنهاء المرحلة تلقائياً ✔️' : 'تم إلغاء إنهاء المرحلة تلقائياً ❌',
+                        'info'
+                    );
+                };
+            }
+
+            function updatePanelUI() {
+                if (!panelEl || panelEl.style.display === 'none') return;
+                const data = GF.skyAdventureModel?.data;
+                const lblStage = document.getElementById('sky-lbl-stage');
+                const lblHearts = document.getElementById('sky-lbl-hearts');
+                const lblExit = document.getElementById('sky-lbl-exit');
+                const btnToggle = document.getElementById('sky-btn-toggle');
+
+                if (data) {
+                    let clouds = 0;
+                    if (data.mapData) {
+                        for (let r = 0; r < data.mapData.length; r++) {
+                            for (let c = 0; c < data.mapData[r].length; c++) {
+                                if (data.mapData[r][c] && data.mapData[r][c].left > 0) clouds++;
+                            }
+                        }
+                    }
+                    const nowSec = (uw.ServerTime && uw.ServerTime.timestamp) ? uw.ServerTime.timestamp : Math.floor(Date.now() / 1000);
+                    const hasRocket = Boolean(data.rocketTimeTo && data.rocketTimeTo - nowSec > 0);
+                    if (lblStage) lblStage.textContent = `المرحلة: ${data.stage}-${data.level} (غيوم: ${clouds})${hasRocket ? ' 🚀' : ''}`;
+                    if (lblHearts) lblHearts.textContent = `القلوب: ${data.heart}/${data.heartMax} `;
+                    const ex = checkExitAvailable(data);
+                    if (lblExit) {
+                        lblExit.textContent = ex ? 'المخرج: متاح 🔓' : 'المخرج: مغطى 🔒';
+                        lblExit.style.color = ex ? '#16a34a' : '#dc2626';
+                    }
+                    const btnExit = document.getElementById('sky-btn-auto-exit');
+                    if (btnExit) btnExit.classList.toggle('active', SkyAdventureAuto.autoExit);
+                }
+
+                if (btnToggle) {
+                    if (SkyAdventureAuto.isRunning) {
+                        btnToggle.className = 'sky-btn sky-btn-stop';
+                        btnToggle.innerHTML = `⏹ إيقاف (${SkyAdventureAuto.heartsSpent}/${SkyAdventureAuto.heartsToPlay})`;
+                    } else {
+                        btnToggle.className = 'sky-btn sky-btn-start';
+                        btnToggle.innerHTML = ' ▶ بدء اللعب ';
                     }
                 }
 
-                runtime.running = false;
-                runtime.stopRequested = false;
-                syncLiveEnergyUI();
-            }
-
-            function createEgretButton(label, color, width, onClick, tip) {
-                const w = width || 205;
-                const h = 44;
-                const r = 10;
-                const sp = new uw.egret.Sprite();
-                sp.width = w;
-                sp.height = h;
-                sp.touchEnabled = true;
-                sp.touchChildren = false;
-
-                const bg = new uw.egret.Shape();
-                bg.graphics.beginFill(color, 1);
-                bg.graphics.drawRoundRect(0, 0, w, h, r);
-                bg.graphics.endFill();
-                bg.graphics.lineStyle(2.5, 0xffffff, 0.95);
-                bg.graphics.drawRoundRect(1.25, 1.25, w - 2.5, h - 2.5, r);
-                bg.graphics.endFill();
-                sp.addChild(bg);
-
-                const tf = new uw.egret.TextField();
-                tf.text = label;
-                tf.size = 15;
-                tf.textColor = 0xffffff;
-                tf.bold = true;
-                tf.width = w;
-                tf.height = h;
-                tf.textAlign = 'center';
-                tf.verticalAlign = 'middle';
-                tf.touchEnabled = false;
-                sp.addChild(tf);
-
-                sp.__bg = bg;
-                sp.__textField = tf;
-
-                try {
-                    if (uw.App && uw.App.TipsManager) {
-                        uw.App.TipsManager.add(sp, uw.TipsConst ? uw.TipsConst.NORMAL : 0, tip || label);
+                panelEl.querySelectorAll('.sky-prio-icon').forEach(img => {
+                    const key = img.parentElement?.getAttribute('data-prio') || img.parentElement?.getAttribute('data-filter');
+                    if (key && (!img.src || img.style.display === 'none')) {
+                        const url = getAssetIcon(key);
+                        if (url && img.src !== url) {
+                            img.src = url;
+                            img.style.display = '';
+                        }
                     }
-                } catch (e) {}
-
-                sp.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, function(ev) {
-                    ev.stopPropagation();
-                    try { ev.stopImmediatePropagation(); } catch (e) {}
-                    onClick();
                 });
-
-                return sp;
             }
+
+            function toggleUI() {
+                buildPanel();
+                const show = panelEl.style.display === 'none';
+                panelEl.style.display = show ? 'flex' : 'none';
+                if (show) {
+                    updatePanelUI();
+                    applyMapFilter();
+                }
+            }
+            SkyAdventureAuto.toggleUI = toggleUI;
 
             function injectButton(view) {
-                try {
-                    if (!view || !view.stage || (view.__saAutoBtn && view.__saAutoBtn.parent)) return true;
-                    const anchor = view.helpBtn || view.btnHelp || view.btnClose || view.shopBtn || view.btnShop;
-                    if (!anchor || !anchor.parent) return false;
-                    const parent = anchor.parent;
-                    const info = getEnergyInfo();
-                    const btn = createEgretButton(
-                        '🎈 تشغيل تلقائي (⚡' + info.heart + '/' + info.heartMax + ')',
-                        0x2e86c1,
-                        205,
-                        function() {
-                            if (runtime.running) {
-                                runtime.stopRequested = true;
+                if (!view || !view.groupContent || view.btnSkyAuto) return;
+                const egret = uw.egret;
+                if (!egret || !uw.State4Button) return;
+                const btn = new uw.State4Button();
+                btn.name = 'btnSkyAuto';
+                btn.skinName = 'BtnBlueSkin';
+                btn.width = 110;
+                btn.height = 42;
+                btn.label = '⚡ مساعد';
+                const bx = view.btnClose ? view.btnClose.x : 780;
+                const by = view.btnClose ? view.btnClose.y : 20;
+                btn.x = bx - btn.width - 10;
+                btn.y = by + 2;
+                btn.addEventListener(egret.TouchEvent.TOUCH_TAP, () => SkyAdventureAuto.toggleUI(), view);
+                view.groupContent.addChild(btn);
+                view.btnSkyAuto = btn;
+                if (uw.App?.TipsManager && uw.TipsConst) {
+                    uw.App.TipsManager.add(btn, uw.TipsConst.NORMAL, 'المغامرة الجوية - التحكم والحجب');
+                }
+            }
+
+            function installHooks() {
+                const viewCls = uw.SkyAdventureView || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('SkyAdventureView'));
+                if (!viewCls || viewCls.prototype._hookedSkyAuto) return Boolean(viewCls);
+                viewCls.prototype._hookedSkyAuto = true;
+
+                const hookItemCls = () => {
+                    const itemCls = uw.SkyAdventureItem || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('SkyAdventureItem'));
+                    if (itemCls && itemCls.prototype && !itemCls.prototype._hookedSkyPreview) {
+                        itemCls.prototype._hookedSkyPreview = true;
+                        itemCls.prototype.checkIsPreview = function() {
+                            return (uw.ServerTime && uw.ServerTime.timestamp) || Date.now();
+                        };
+                        itemCls.prototype.checkCanOpen = function() {
+                            return true;
+                        };
+                        const origSetReward = itemCls.prototype.setRewardAction;
+                        itemCls.prototype.setRewardAction = function() {
+                            if (typeof this.mapData?.reward === 'string') {
+                                const sub = this.reward?.getSubArmature('图层 1');
+                                if (sub) {
+                                    if (sub.display) sub.display.visible = true;
+                                    if (this.gpItem) this.gpItem.visible = false;
+                                    const rw = this.mapData.reward;
+                                    const nm = this.mapData.name;
+                                    const anim = (rw === 'ChestRewardList' || nm === 'ch' || nm === 'chest' || nm === 'lc')
+                                        ? ('chest_' + this.mapSize[0] + '_' + this.mapSize[1])
+                                        : (sub.animation?.hasAnimation && (sub.animation.hasAnimation(nm) ? nm : sub.animation.hasAnimation(rw) ? rw : null)) || nm || rw;
+                                    this.gotoAndStop(sub, anim);
+                                }
                                 return;
                             }
-                            openSettingsModal();
-                        },
-                        'إعدادات وتشغيل المغامرة الجوية الذكي'
-                    );
-                    btn.name = '__sa_auto_btn';
-                    btn.x = anchor.x;
-                    btn.y = anchor.y + (anchor.height || 40) - 10;
-                    const maxH = view.height || 600;
-                    if (btn.y + btn.height > maxH - 5) btn.y = anchor.y - btn.height - 10;
-                    if (btn.x < 5) btn.x = 5;
-                    parent.addChild(btn);
-                    try { parent.setChildIndex(btn, parent.numChildren - 1); } catch (e) {}
-                    view.__saAutoBtn = btn;
-                    syncLiveEnergyUI();
-                    return true;
-                } catch (e) {
-                    return false;
-                }
-            }
-
-            function openSettingsModal() {
-                const existing = document.getElementById('__sa_ap_pick');
-                if (existing) existing.remove();
-
-                const overlay = document.createElement('div');
-                overlay.id = '__sa_ap_pick';
-                overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(18,24,34,.72);display:flex;align-items:center;justify-content:center;font-family:Cairo,Tahoma,Arial,sans-serif;direction:rtl;padding:12px;box-sizing:border-box;';
-
-                const card = document.createElement('div');
-                card.style.cssText = 'width:min(520px,97vw);max-height:94vh;overflow:auto;background:linear-gradient(160deg,#fffdf6,#f3e3bd);color:#49320f;border:2px solid #d9b66c;border-radius:18px;padding:16px;box-shadow:none;box-sizing:border-box;';
-
-                function el(tag, css, text) {
-                    const node = document.createElement(tag);
-                    if (css) node.style.cssText = css;
-                    if (text !== undefined) node.textContent = text;
-                    return node;
-                }
-
-                // Header
-                const header = el('div', 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;');
-                const title = el('div', 'font-size:19px;font-weight:900;text-align:center;color:#7a4b0b;flex:1;', '☁️ المغامرة الجوية — إعدادات اللعب');
-                const closeX = el('button', 'width:34px;height:34px;flex:0 0 34px;border:1px solid #b97862;border-radius:9px;background:#ffe2d9;color:#9b2c16;font-size:20px;font-weight:900;line-height:1;cursor:pointer;', '×');
-                closeX.type = 'button';
-                closeX.title = 'إغلاق النافذة';
-                closeX.onclick = () => overlay.remove();
-                header.appendChild(title);
-                header.appendChild(closeX);
-                card.appendChild(header);
-
-                // Live Status Bar
-                const info = getEnergyInfo();
-                const statusBar = el('div', 'display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;background:#fff;padding:8px 10px;border-radius:10px;border:1px solid #e4d4ad;font-size:12px;font-weight:bold;margin-bottom:12px;');
-                const stageSpan = el('span', 'color:#6e4710;', info.ready ? ('المرحلة: ' + info.stage + '-' + info.level) : 'المرحلة: --');
-                stageSpan.id = '__sa_ap_live_stage';
-                const energySpan = el('span', 'color:#b42318;', info.ready ? ('⚡ الطاقة: ' + info.heart + ' / ' + info.heartMax) : '⚡ الطاقة: --');
-                energySpan.id = '__sa_ap_live_energy';
-                const buffSpan = el('span', 'color:#1d6f42;', '');
-                buffSpan.id = '__sa_ap_live_buffs';
-                statusBar.appendChild(stageSpan);
-                statusBar.appendChild(energySpan);
-                statusBar.appendChild(buffSpan);
-                card.appendChild(statusBar);
-
-                function makeSection(secTitle) {
-                    const sec = el('section', 'background:rgba(255,255,255,.72);border:1px solid #dfc990;border-radius:13px;padding:10px;margin:10px 0;');
-                    sec.appendChild(el('div', 'font-size:14px;font-weight:900;color:#805016;margin-bottom:8px;', secTitle));
-                    card.appendChild(sec);
-                    return sec;
-                }
-
-                // Priorities Section
-                const prioSec = makeSection('🎯 أولويات الاستهداف والجمع');
-                const grid = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:7px;');
-                PRIORITY_ITEMS.forEach(item => {
-                    const checked = Boolean(state.priorities[item.id]);
-                    const row = el('div', 'display:flex;align-items:center;gap:9px;min-height:46px;padding:6px 9px;border:1.5px solid ' + (checked ? '#c79b35' : '#e5dcc8') + ';border-radius:10px;background:' + (checked ? '#fff4cf' : '#fff') + ';cursor:pointer;box-sizing:border-box;');
-                    const img = el('img', 'width:34px;height:34px;object-fit:contain;flex:0 0 34px;border-radius:7px;background:#fff;border:1px solid #eee;padding:2px;box-sizing:border-box;');
-                    const fallback = el('span', 'font-size:21px;width:30px;text-align:center;', item.id === 'free_heart' ? '❤️' : item.id === 'rocket' ? '🚀' : item.id === 'token' ? '🪙' : item.id === 'heart_frag' ? '💗' : '🎁');
-                    const url = getAssetUrl(item.asset);
-                    if (url) {
-                        img.src = url;
-                        fallback.style.display = 'none';
-                        img.onerror = () => { img.style.display = 'none'; fallback.style.display = 'inline-block'; };
-                    } else {
-                        img.style.display = 'none';
-                    }
-                    const lbl = el('span', 'font-size:12px;font-weight:700;flex:1;', item.text);
-                    const cb = el('input', 'width:18px;height:18px;accent-color:#a45a12;flex:0 0 18px;');
-                    cb.type = 'checkbox';
-                    cb.checked = checked;
-                    const syncRow = () => {
-                        state.priorities[item.id] = cb.checked;
-                        row.style.borderColor = cb.checked ? '#c79b35' : '#e5dcc8';
-                        row.style.background = cb.checked ? '#fff4cf' : '#fff';
-                    };
-                    row.onclick = (ev) => { if (ev.target !== cb) cb.checked = !cb.checked; syncRow(); };
-                    cb.onchange = syncRow;
-                    row.appendChild(img);
-                    row.appendChild(fallback);
-                    row.appendChild(lbl);
-                    row.appendChild(cb);
-                    grid.appendChild(row);
-                });
-                prioSec.appendChild(grid);
-
-                // Play Mode & Energy Options Section
-                const modeSec = makeSection('⚡ نظام الطاقة والمراحل');
-
-                function makeToggleRow(labelText, initialVal, onChange) {
-                    const wrap = el('div', 'display:flex;align-items:center;gap:9px;padding:8px 10px;border:1.5px solid #dfc990;border-radius:10px;background:#fff;margin-bottom:8px;cursor:pointer;');
-                    const cb = el('input', 'width:18px;height:18px;accent-color:#a45a12;flex:0 0 18px;');
-                    cb.type = 'checkbox';
-                    cb.checked = initialVal;
-                    const span = el('span', 'font-size:12.5px;font-weight:800;flex:1;', labelText);
-                    wrap.onclick = (ev) => { if (cb.disabled) return; if (ev.target !== cb) cb.checked = !cb.checked; onChange(cb.checked); };
-                    cb.onchange = () => onChange(cb.checked);
-                    wrap.appendChild(cb);
-                    wrap.appendChild(span);
-                    modeSec.appendChild(wrap);
-                    return { wrap, cb, span };
-                }
-
-                const levelsRow = el('div', 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 2px;');
-                const levelsLbl = el('span', 'font-size:13px;font-weight:800;', '🧭 عدد المراحل المطلوب');
-                const levelsInput = el('input', 'width:76px;padding:7px;border:1.5px solid #c99c39;border-radius:8px;text-align:center;font-weight:bold;font-size:14px;background:#fff;');
-                levelsInput.type = 'number';
-                levelsInput.min = '1';
-                levelsInput.max = '100';
-                levelsInput.value = String(state.targetLevels);
-                levelsRow.appendChild(levelsLbl);
-                levelsRow.appendChild(levelsInput);
-
-                let autoNextCtrl;
-                const allEnergyCtrl = makeToggleRow('⚡ لعب جميع الطاقة المتاحة (حتى نفاد القلوب)', state.playAllEnergy, (val) => {
-                    state.playAllEnergy = val;
-                    syncModeControls();
-                });
-
-                modeSec.appendChild(levelsRow);
-
-                autoNextCtrl = makeToggleRow('الانتقال تلقائياً للمرحلة التالية بعد انتهاء الأهداف', state.autoNextLevel, (val) => {
-                    state.autoNextLevel = val;
-                    if (!val && state.targetLevels > 1) {
-                        state.targetLevels = 1;
-                        levelsInput.value = '1';
-                    }
-                    syncModeControls();
-                });
-
-                levelsInput.onchange = () => {
-                    let v = parseInt(levelsInput.value, 10);
-                    if (!Number.isFinite(v) || v < 1) v = 1;
-                    if (v > 100) v = 100;
-                    state.targetLevels = v;
-                    levelsInput.value = String(v);
-                    if (v > 1 && !state.autoNextLevel) {
-                        state.autoNextLevel = true;
-                        autoNextCtrl.cb.checked = true;
-                    }
-                    syncModeControls();
-                };
-
-                makeToggleRow('🧠 اللعب الذكي (فتح السحب للوصول للأهداف والمخرج بأقل طاقة)', state.smartPathfinding, (val) => {
-                    state.smartPathfinding = val;
-                });
-
-                makeToggleRow('💖 استلام طاقة VIP وترقية القلوب بالشظايا تلقائياً', state.autoRefill, (val) => {
-                    state.autoRefill = val;
-                });
-
-                function syncModeControls() {
-                    if (state.playAllEnergy) {
-                        levelsInput.disabled = true;
-                        levelsRow.style.opacity = '0.5';
-                        autoNextCtrl.cb.checked = true;
-                        autoNextCtrl.cb.disabled = true;
-                        autoNextCtrl.wrap.style.opacity = '0.65';
-                    } else {
-                        levelsInput.disabled = false;
-                        levelsRow.style.opacity = '1';
-                        autoNextCtrl.cb.disabled = false;
-                        autoNextCtrl.wrap.style.opacity = '1';
-                        autoNextCtrl.cb.checked = state.autoNextLevel;
-                    }
-                }
-                syncModeControls();
-
-                const note = el('div', 'font-size:11px;line-height:1.6;color:#765d34;margin:8px 2px;', 'ملاحظة: يقرأ المحرك الطاقة الفعلية مباشرة من اللعبة، ويستخدم خوارزمية أقصر مسار وأفضل استغلال للصاروخ والمصباح.');
-                card.appendChild(note);
-
-                const btnRow = el('div', 'display:flex;gap:8px;margin-top:12px;');
-                function makeActionBtn(txt, bg, onClick) {
-                    const b = el('button', 'flex:1;padding:12px 8px;border:0;border-radius:11px;background:' + bg + ';color:#fff;font-weight:900;font-size:14px;cursor:pointer;', txt);
-                    b.onclick = onClick;
-                    btnRow.appendChild(b);
-                }
-
-                makeActionBtn('▶️ ابدأ اللعب', 'linear-gradient(180deg,#35b968,#218b45)', () => {
-                    saveSettings();
-                    overlay.remove();
-                    runEngine();
-                });
-                makeActionBtn('إغلاق', 'linear-gradient(180deg,#a99d88,#766b58)', () => {
-                    saveSettings();
-                    overlay.remove();
-                });
-
-                card.appendChild(btnRow);
-                overlay.appendChild(card);
-                document.body.appendChild(overlay);
-                syncLiveEnergyUI();
-            }
-
-            function hookSkyViewInstance(view) {
-                if (!view || view.__saInstHooked) return;
-                view.__saInstHooked = true;
-                ['isShow', 'open', 'initUI', 'updateView', 'updateAttView', 'updateGpPowerView'].forEach(fn => {
-                    const orig = view[fn];
-                    if (typeof orig === 'function') {
-                        view[fn] = function() {
-                            const res = orig.apply(this, arguments);
-                            if (fn === 'open' || fn === 'initUI' || fn === 'isShow') {
-                                queueMicrotask(() => injectButton(this));
-                            }
-                            if (fn === 'updateGpPowerView' || fn === 'updateAttView' || fn === 'updateView' || fn === 'open') {
-                                queueMicrotask(syncLiveEnergyUI);
-                            }
-                            return res;
+                            origSetReward.call(this);
                         };
                     }
-                });
-            }
-
-            function installGameHooks() {
-                try {
-                    const viewCls = uw.SkyAdventureView || uw.egret?.getDefinitionByName?.('SkyAdventureView');
-                    if (viewCls?.prototype && !viewCls.prototype.__sfSaBootHooked) {
-                        viewCls.prototype.__sfSaBootHooked = true;
-                        const origOpen = viewCls.prototype.open;
-                        if (typeof origOpen === 'function') {
-                            viewCls.prototype.open = function() {
-                                const res = origOpen.apply(this, arguments);
-                                queueMicrotask(() => {
-                                    hookSkyViewInstance(this);
-                                    injectButton(this);
-                                    syncLiveEnergyUI();
-                                });
-                                return res;
-                            };
-                        }
-                        const origLock = viewCls.prototype.lockSkyAdventureItems;
-                        if (typeof origLock === 'function') {
-                            viewCls.prototype.lockSkyAdventureItems = function(locked) {
-                                runtime.viewLocked = Boolean(locked);
-                                const res = origLock.apply(this, arguments);
-                                if (!locked && typeof runtime.unlockWaiter === 'function') {
-                                    const w = runtime.unlockWaiter;
-                                    runtime.unlockWaiter = null;
-                                    queueMicrotask(w);
-                                }
-                                return res;
-                            };
-                        }
-                        const origPower = viewCls.prototype.updateGpPowerView;
-                        if (typeof origPower === 'function') {
-                            viewCls.prototype.updateGpPowerView = function() {
-                                const res = origPower.apply(this, arguments);
-                                queueMicrotask(syncLiveEnergyUI);
-                                return res;
-                            };
-                        }
-                    }
-
-                    const ctrlCls = uw.SkyAdventureController || uw.egret?.getDefinitionByName?.('SkyAdventureController');
-                    if (ctrlCls?.prototype && !ctrlCls.prototype.__sfSaCtrlHooked) {
-                        ctrlCls.prototype.__sfSaCtrlHooked = true;
-                        const origOnOpen = ctrlCls.prototype.onOpen;
-                        if (typeof origOnOpen === 'function') {
-                            ctrlCls.prototype.onOpen = function() {
-                                const res = origOnOpen.apply(this, arguments);
-                                queueMicrotask(() => {
-                                    const v = getView();
-                                    if (v) { hookSkyViewInstance(v); injectButton(v); }
-                                    syncLiveEnergyUI();
-                                });
-                                return res;
-                            };
-                        }
-                        const origLoad = ctrlCls.prototype.onLoadSkyAdventureS2C;
-                        if (typeof origLoad === 'function') {
-                            ctrlCls.prototype.onLoadSkyAdventureS2C = function() {
-                                const res = origLoad.apply(this, arguments);
-                                queueMicrotask(() => {
-                                    syncLiveEnergyUI();
-                                    if (typeof runtime.loadWaiter === 'function') {
-                                        const w = runtime.loadWaiter;
-                                        runtime.loadWaiter = null;
-                                        w();
-                                    }
-                                });
-                                return res;
-                            };
-                        }
-                        ['addReward', 'onOpenOneMap', 'onRescueMonster', 'onUpgradeHeart', 'onGetVipPower'].forEach(fn => {
-                            const orig = ctrlCls.prototype[fn];
-                            if (typeof orig === 'function') {
-                                ctrlCls.prototype[fn] = function() {
-                                    const res = orig.apply(this, arguments);
-                                    queueMicrotask(syncLiveEnergyUI);
-                                    return res;
-                                };
-                            }
-                        });
-                    }
-
-                    const v = getView();
-                    if (v) {
-                        hookSkyViewInstance(v);
-                        if (typeof v.isShow === 'function' ? v.isShow() : true) injectButton(v);
-                    }
-                    return Boolean(viewCls?.prototype?.__sfSaBootHooked);
-                } catch (e) {
-                    return false;
-                }
-            }
-
-            function exposeAPI() {
-                uw.SAAutoPlay = {
-                    VERSION: ENGINE_KEY,
-                    start: () => { if (!runtime.running) runEngine(); },
-                    stop: () => { runtime.stopRequested = true; },
-                    isRunning: () => runtime.running,
-                    stats: () => JSON.parse(JSON.stringify(runtime.stats)),
-                    getEnergy: () => getEnergyInfo(),
-                    inject: () => injectButton(getView()),
-                    openSettings: () => openSettingsModal(),
-                    setPref: (p) => {
-                        if (p === 'hearts' || p === 'tokens' || p === 'both') {
-                            state.pref = p;
-                            try { uw.localStorage?.setItem(STORAGE_KEY_PREF, p); } catch (e) {}
-                        }
-                    },
-                    setPriority: (k, v) => {
-                        if (Object.prototype.hasOwnProperty.call(state.priorities, k)) {
-                            state.priorities[k] = Boolean(v);
-                            saveSettings();
-                            return true;
-                        }
-                        return false;
-                    },
-                    setAutoExit: (v) => {
-                        state.autoNextLevel = Boolean(v);
-                        saveSettings();
-                        return true;
-                    },
-                    setPlayAllEnergy: (v) => {
-                        state.playAllEnergy = Boolean(v);
-                        saveSettings();
-                        return true;
-                    },
-                    settings: () => ({
-                        priorities: Object.assign({}, state.priorities),
-                        autoExit: state.autoNextLevel,
-                        targetLevels: state.targetLevels,
-                        playAllEnergy: state.playAllEnergy,
-                        smartPathfinding: state.smartPathfinding,
-                        autoRefill: state.autoRefill
-                    })
                 };
+                hookItemCls();
+
+                const origInitUI = viewCls.prototype.initUI;
+                viewCls.prototype.initUI = function() {
+                    origInitUI.call(this);
+                    injectButton(this);
+                };
+
+                const origOpen = viewCls.prototype.open;
+                viewCls.prototype.open = function() {
+                    origOpen.call(this);
+                    hookItemCls();
+                    injectButton(this);
+                    applyMapFilter();
+                };
+
+                const origUpdate = viewCls.prototype.updateItemListNewView;
+                viewCls.prototype.updateItemListNewView = function() {
+                    origUpdate.call(this);
+                    applyMapFilter();
+                };
+
+                const curView = GF.skyAdventureController?.skyAdventureView;
+                if (curView && curView.groupContent) {
+                    injectButton(curView);
+                    applyMapFilter();
+                }
+                return true;
             }
 
-            function boot() {
-                exposeAPI();
-                installGameHooks();
-                if (typeof SF !== 'undefined' && typeof SF.whenReady === 'function') {
-                    SF.whenReady(installGameHooks, () => {});
-                }
-                const bus = uw.SF?.bus || window.SF?.bus;
-                if (bus && typeof bus.on === 'function' && !bus.__sfSaEnergyBound) {
-                    bus.__sfSaEnergyBound = true;
-                    bus.on('dealmsg', (snap) => {
-                        try {
-                            const t = String(snap?.type || '');
-                            if (t.startsWith('SkyAdventure/') || (t === 'HTTP_SUCCESS' && String(snap?.param?.[0] || '').startsWith('SkyAdventure/'))) {
-                                queueMicrotask(syncLiveEnergyUI);
-                            }
-                        } catch (e) {}
-                    });
-                }
-                try {
-                    const nc = uw.App?.NotificationCenter;
-                    if (nc && typeof nc.addListener === 'function' && !nc.__sfSaNotifHooked) {
-                        nc.__sfSaNotifHooked = true;
-                        nc.addListener(uw.NotificationConst?.OPEN_VIEW || 'OPEN_VIEW', () => {
-                            installGameHooks();
-                            syncLiveEnergyUI();
-                        }, null);
-                    }
-                } catch (e) {}
-            }
-
-            const isReady = () => Boolean(uw.App && uw.GF && uw.egret && uw.GF.skyAdventureController);
             if (typeof SF !== 'undefined' && typeof SF.whenReady === 'function') {
-                SF.whenReady(isReady, boot);
-            } else if (isReady()) {
-                boot();
+                SF.whenReady(() => Boolean(uw.App && uw.GF && uw.egret && (uw.SkyAdventureView || uw.egret?.getDefinitionByName?.('SkyAdventureView'))), installHooks);
             } else {
-                window.addEventListener('load', () => { if (isReady()) boot(); }, { once: true });
+                installHooks();
             }
         })();
     } catch(err107) {
