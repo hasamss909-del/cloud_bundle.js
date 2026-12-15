@@ -10,6 +10,7 @@ _sf_target_win.SF = SF;
 
 
 
+
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -168,6 +169,7 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
+
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -198,6 +200,7 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
 
 
 
@@ -241,6 +244,7 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
 
 
 
@@ -317,6 +321,7 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
 
 
 
@@ -646,6 +651,7 @@ SF.netMonitor.install();
 
 
 
+
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -683,6 +689,7 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
 
 
 
@@ -1323,6 +1330,7 @@ SF.Styles = `
 
 
 
+
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1514,6 +1522,7 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
 
 
 
@@ -2258,6 +2267,7 @@ SF.UIManager = class UIManager {
 
 
 
+
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2301,6 +2311,7 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
 
 
 
@@ -3603,6 +3614,8 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
+// --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -4605,6 +4618,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
+
 
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
@@ -5788,6 +5802,7 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
+
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6474,6 +6489,8 @@ if (window.SF && window.SF.modules) {
 
 
 
+
+// --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
 // - Interactive Visual Card Grid (66x88px, images, stars, owned badges)
@@ -8933,6 +8950,8 @@ if (window.SF && window.SF.modules) {
 
 
 
+
+// --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -9356,6 +9375,8 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
+
+// --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
     var _0x48b7 = function() { return ''; };
@@ -10356,6 +10377,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -10906,6 +10928,7 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
+
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -11335,6 +11358,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -11455,6 +11479,7 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
 
 
 
@@ -11720,6 +11745,7 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
 
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
@@ -13031,6 +13057,8 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.EventsListModule());
 
+
+// --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
     'use strict';
@@ -18001,6 +18029,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -18390,6 +18419,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
 
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
@@ -20394,6 +20424,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
+// --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -21441,6 +21473,7 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
+
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -22198,6 +22231,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -22491,6 +22525,7 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
 
 
 
@@ -23670,6 +23705,560 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
+
+// --- File: features/LuckyPlantAutoModule.js ---
+window.SF = window.SF || {};
+
+SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
+    constructor() {
+        super('lucky_plant_auto', 'شجرة الحظ', '🌱');
+        this._running = false;
+        this._stopRequested = false;
+        this._busBound = false;
+        this._minReserve = 0;
+        this._reserveTokens = 0;
+        this._autoOrders = true;
+        this._autoSpin = true;
+        this._autoBp = true;
+        this._logs = [];
+        this._els = null;
+
+        this._loadSettings();
+        this._bindEventsBus();
+        window.SF.luckyPlantAuto = this;
+    }
+
+    _uw() {
+        return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+    }
+
+    _loadSettings() {
+        try {
+            const raw = localStorage.getItem('sf_lucky_plant_cfg');
+            if (!raw) return;
+            const cfg = JSON.parse(raw);
+            if (typeof cfg.minReserve === 'number') this._minReserve = Math.max(0, cfg.minReserve);
+            if (typeof cfg.reserveTokens === 'number') this._reserveTokens = Math.max(0, cfg.reserveTokens);
+            if (typeof cfg.autoOrders === 'boolean') this._autoOrders = cfg.autoOrders;
+            if (typeof cfg.autoSpin === 'boolean') this._autoSpin = cfg.autoSpin;
+            if (typeof cfg.autoBp === 'boolean') this._autoBp = cfg.autoBp;
+        } catch (e) {}
+    }
+
+    _saveSettings() {
+        try {
+            localStorage.setItem('sf_lucky_plant_cfg', JSON.stringify({
+                minReserve: this._minReserve,
+                reserveTokens: this._reserveTokens,
+                autoOrders: this._autoOrders,
+                autoSpin: this._autoSpin,
+                autoBp: this._autoBp
+            }));
+        } catch (e) {}
+    }
+
+    _bindEventsBus() {
+        if (this._busBound) return;
+        this._busBound = true;
+        if (SF.bus && typeof SF.bus.on === 'function') {
+            SF.bus.on('rpc:Activity/LuckyPlant', ({ ok }) => {
+                if (ok && this.container && !this._running) {
+                    this.update();
+                }
+            });
+        }
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(() => {
+                if (this.container) this.update();
+                return true;
+            }, () => {});
+        }
+    }
+
+    _injectStyles() {
+        if (document.getElementById('sf-lp-style')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-lp-style';
+        style.textContent = `
+            .sf-lp-wrap { display:flex; flex-direction:column; gap:10px; color:#e2e8f0; font-size:13px; }
+            .sf-lp-card { background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.22); border-radius:10px; padding:10px 12px; }
+            .sf-lp-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+            .sf-lp-stat { background:rgba(30,41,59,0.7); border-radius:8px; padding:8px; text-align:center; }
+            .sf-lp-stat-lbl { font-size:11px; color:#94a3b8; margin-bottom:2px; }
+            .sf-lp-stat-val { font-size:15px; font-weight:700; color:#38bdf8; }
+            .sf-lp-row { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+            .sf-lp-orders { display:flex; flex-direction:column; gap:6px; margin-top:6px; }
+            .sf-lp-order-item { display:flex; align-items:center; justify-content:space-between; background:rgba(30,41,59,0.65); border-radius:8px; padding:7px 10px; border-right:3px solid #475569; }
+            .sf-lp-order-item.is-ready { border-right-color:#22c55e; }
+            .sf-lp-order-item.is-short { border-right-color:#ef4444; }
+            .sf-lp-badge { font-size:11px; font-weight:600; padding:2px 7px; border-radius:6px; background:rgba(51,65,85,0.9); }
+            .sf-lp-badge.ok { color:#4ade80; background:rgba(22,101,52,0.4); }
+            .sf-lp-badge.no { color:#fca5a5; background:rgba(127,29,29,0.4); }
+            .sf-lp-btn { border:none; border-radius:8px; padding:8px 12px; font-weight:700; cursor:pointer; color:#fff; background:#0284c7; font-size:12px; }
+            .sf-lp-btn:disabled { opacity:0.5; cursor:not-allowed; }
+            .sf-lp-btn.primary { background:#16a34a; flex:1; }
+            .sf-lp-btn.danger { background:#dc2626; }
+            .sf-lp-btn.secondary { background:#334155; }
+            .sf-lp-input { width:68px; background:#0f172a; color:#f8fafc; border:1px solid #334155; border-radius:6px; padding:4px 6px; text-align:center; font-size:12px; }
+            .sf-lp-log { max-height:110px; overflow-y:auto; font-size:11px; color:#cbd5e1; background:#020617; border-radius:8px; padding:8px; line-height:1.5; white-space:pre-line; }
+        `;
+        document.head.appendChild(style);
+    }
+
+    render() {
+        this._injectStyles();
+        return `
+            <div class="sf-lp-wrap">
+                <div class="sf-lp-card">
+                    <div class="sf-lp-row" style="margin-bottom:8px;">
+                        <strong style="color:#4ade80;">🌱 شجرة الحظ (LuckyPlant)</strong>
+                        <span id="sf-lp-status" class="sf-lp-badge">جاهز</span>
+                    </div>
+                    <div class="sf-lp-grid">
+                        <div class="sf-lp-stat">
+                            <div class="sf-lp-stat-lbl">التوكن</div>
+                            <div id="sf-lp-tokens" class="sf-lp-stat-val">-</div>
+                        </div>
+                        <div class="sf-lp-stat">
+                            <div class="sf-lp-stat-lbl">النقاط</div>
+                            <div id="sf-lp-score" class="sf-lp-stat-val">-</div>
+                        </div>
+                        <div class="sf-lp-stat">
+                            <div class="sf-lp-stat-lbl">جوائز BP</div>
+                            <div id="sf-lp-bp" class="sf-lp-stat-val">-</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sf-lp-card">
+                    <div class="sf-lp-row">
+                        <strong>📦 الطلبات الحالية (تسليم مخزون فقط)</strong>
+                        <button id="sf-lp-refresh" class="sf-lp-btn secondary" type="button">تحديث</button>
+                    </div>
+                    <div id="sf-lp-orders" class="sf-lp-orders"></div>
+                </div>
+
+                <div class="sf-lp-card" style="display:flex; flex-direction:column; gap:8px;">
+                    <div class="sf-lp-row">
+                        <label><input id="sf-lp-chk-orders" type="checkbox"> تسليم المتوفر تلقائياً</label>
+                        <label>احتياطي المخزون: <input id="sf-lp-min-res" class="sf-lp-input" type="number" min="0" step="1"></label>
+                    </div>
+                    <div class="sf-lp-row">
+                        <label><input id="sf-lp-chk-spin" type="checkbox"> سحب 5x/1x تلقائي</label>
+                        <label>حفظ توكن: <input id="sf-lp-res-tok" class="sf-lp-input" type="number" min="0" step="10"></label>
+                    </div>
+                    <div class="sf-lp-row">
+                        <label><input id="sf-lp-chk-bp" type="checkbox"> استلام جوائز BP تلقائياً</label>
+                    </div>
+                    <div class="sf-lp-row" style="margin-top:4px;">
+                        <button id="sf-lp-run" class="sf-lp-btn primary" type="button">⚡ تشغيل الدورة الذكية</button>
+                        <button id="sf-lp-stop" class="sf-lp-btn danger" type="button" disabled>إيقاف</button>
+                    </div>
+                    <div class="sf-lp-row">
+                        <button id="sf-lp-btn-orders" class="sf-lp-btn secondary" type="button">تسليم المتاح فقط</button>
+                        <button id="sf-lp-btn-spin" class="sf-lp-btn secondary" type="button">سحب فقط</button>
+                        <button id="sf-lp-btn-bp" class="sf-lp-btn secondary" type="button">استلام BP فقط</button>
+                    </div>
+                </div>
+
+                <div id="sf-lp-log" class="sf-lp-log">سجل العمليات سيظهر هنا...</div>
+            </div>
+        `;
+    }
+
+    bindEvents() {
+        if (!this.container) return;
+        const q = (sel) => this.container.querySelector(sel);
+        this._els = {
+            status: q('#sf-lp-status'),
+            tokens: q('#sf-lp-tokens'),
+            score: q('#sf-lp-score'),
+            bp: q('#sf-lp-bp'),
+            orders: q('#sf-lp-orders'),
+            chkOrders: q('#sf-lp-chk-orders'),
+            chkSpin: q('#sf-lp-chk-spin'),
+            chkBp: q('#sf-lp-chk-bp'),
+            minRes: q('#sf-lp-min-res'),
+            resTok: q('#sf-lp-res-tok'),
+            btnRefresh: q('#sf-lp-refresh'),
+            btnRun: q('#sf-lp-run'),
+            btnStop: q('#sf-lp-stop'),
+            btnOrders: q('#sf-lp-btn-orders'),
+            btnSpin: q('#sf-lp-btn-spin'),
+            btnBp: q('#sf-lp-btn-bp'),
+            log: q('#sf-lp-log')
+        };
+
+        this._els.chkOrders.checked = this._autoOrders;
+        this._els.chkSpin.checked = this._autoSpin;
+        this._els.chkBp.checked = this._autoBp;
+        this._els.minRes.value = String(this._minReserve);
+        this._els.resTok.value = String(this._reserveTokens);
+
+        const syncCfg = () => {
+            this._autoOrders = this._els.chkOrders.checked;
+            this._autoSpin = this._els.chkSpin.checked;
+            this._autoBp = this._els.chkBp.checked;
+            this._minReserve = Math.max(0, parseInt(this._els.minRes.value, 10) || 0);
+            this._reserveTokens = Math.max(0, parseInt(this._els.resTok.value, 10) || 0);
+            this._saveSettings();
+            this.update();
+        };
+
+        this._els.chkOrders.addEventListener('change', syncCfg);
+        this._els.chkSpin.addEventListener('change', syncCfg);
+        this._els.chkBp.addEventListener('change', syncCfg);
+        this._els.minRes.addEventListener('change', syncCfg);
+        this._els.resTok.addEventListener('change', syncCfg);
+
+        this._els.btnRefresh.addEventListener('click', () => this._loadServerData());
+        this._els.btnRun.addEventListener('click', () => this.runCycle({ orders: this._autoOrders, spin: this._autoSpin, bp: this._autoBp }));
+        this._els.btnStop.addEventListener('click', () => { this._stopRequested = true; });
+        this._els.btnOrders.addEventListener('click', () => this.runCycle({ orders: true, spin: false, bp: false }));
+        this._els.btnSpin.addEventListener('click', () => this.runCycle({ orders: false, spin: true, bp: false }));
+        this._els.btnBp.addEventListener('click', () => this.runCycle({ orders: false, spin: false, bp: true }));
+
+        this.update();
+    }
+
+    _log(msg) {
+        const ts = new Date().toLocaleTimeString('en-GB', { hour12: false });
+        this._logs.unshift(`[${ts}] ${msg}`);
+        if (this._logs.length > 25) this._logs.length = 25;
+        if (this._els?.log) this._els.log.textContent = this._logs.join('\n');
+    }
+
+    _getModel() {
+        const uw = this._uw();
+        return { uw, model: uw.GF?.luckyPlantModel, login: uw.GF?.loginModel, ctrl: uw.GF?.luckyPlantController };
+    }
+
+    _getTokens(model, login) {
+        if (!model || !login) return 0;
+        if (typeof login.get_gifts_num_by_id === 'function') return Number(login.get_gifts_num_by_id(model.tokenId) || 0);
+        if (typeof login.getGiftsNumById === 'function') return Number(login.getGiftsNumById(model.tokenId) || 0);
+        return Number(login.AppData?.gifts?.[model.tokenId] || 0);
+    }
+
+    _getClaimableBpKeys(model) {
+        if (!model?.activeData || !Array.isArray(model.milestoneData)) return [];
+        const score = Number(model.activeData.score || 0);
+        const isVip = Boolean(model.isBPVip?.());
+        const keys = [];
+        for (let i = 0; i < model.milestoneData.length; i++) {
+            const m = model.milestoneData[i];
+            if (score < Number(m.score)) continue;
+            const k0 = `${m.id}_0`;
+            if (!model.isBPReward(k0)) keys.push({ key: k0, reward: m.reward });
+            if (isVip) {
+                const k1 = `${m.id}_1`;
+                if (!model.isBPReward(k1)) keys.push({ key: k1, reward: m[`vip_reward_${model.bpGroupId}`] });
+            }
+        }
+        return keys;
+    }
+
+    _setBusy(busy, label) {
+        this._running = busy;
+        if (!this._els) return;
+        this._els.btnRun.disabled = busy;
+        this._els.btnOrders.disabled = busy;
+        this._els.btnSpin.disabled = busy;
+        this._els.btnBp.disabled = busy;
+        this._els.btnRefresh.disabled = busy;
+        this._els.btnStop.disabled = !busy;
+        this._els.status.textContent = label || (busy ? 'جاري التنفيذ...' : 'جاهز');
+        this._els.status.className = `sf-lp-badge ${busy ? 'ok' : ''}`;
+    }
+
+    async _ensureLoaded() {
+        const { uw, model } = this._getModel();
+        if (!model) throw new Error('موديل شجرة الحظ غير متاح');
+        if (!model.isVisible()) throw new Error('الحدث غير نشط حالياً (يتطلب مستوى 25 أو خارج الوقت)');
+        if (!model.activeData) {
+            const res = await uw.NetUtils.request(model.ACTIVE_CMD, { action: model.ACTIVE_LOAD_DATA });
+            if (!res?.status || !res.data) throw new Error('فشل تحميل بيانات الحدث من الخادم');
+            model.initData(res.data);
+        }
+        return model;
+    }
+
+    async _loadServerData() {
+        if (this._running) return;
+        this._setBusy(true, 'جاري التحديث...');
+        try {
+            const { uw, model } = this._getModel();
+            if (!model) throw new Error('موديل شجرة الحظ غير متاح');
+            const res = await uw.NetUtils.request(model.ACTIVE_CMD, { action: model.ACTIVE_LOAD_DATA });
+            if (res?.status && res.data) {
+                model.initData(res.data);
+                this._syncGameUI();
+                this._log('تم تحديث بيانات شجرة الحظ من الخادم.');
+            } else {
+                this._log('لم يُعد الخادم بيانات صالحة.');
+            }
+        } catch (err) {
+            this._log(`خطأ التحديث: ${err.message || err}`);
+        } finally {
+            this._setBusy(false, 'جاهز');
+            this.update();
+        }
+    }
+
+    _syncGameUI() {
+        const { ctrl } = this._getModel();
+        if (!ctrl) return;
+        try { ctrl.updateTokenNum?.(); } catch (e) {}
+        try { ctrl.updateOrderView?.(); } catch (e) {}
+        try { ctrl.updateSpinScore?.(); } catch (e) {}
+        try { ctrl.udpateBP?.(); } catch (e) {}
+        try { ctrl.updateTipView?.(); } catch (e) {}
+    }
+
+    async _deliverAvailableOrders(uw, model, login) {
+        let delivered = 0;
+        const MAX_STEPS = 30;
+        for (let step = 0; step < MAX_STEPS && !this._stopRequested; step++) {
+            const orders = model.activeData?.order;
+            if (!Array.isArray(orders)) break;
+            let targetPos = -1;
+            let targetOrder = null;
+            let reqId = 0;
+            let reqQty = 0;
+
+            for (let pos = 0; pos < orders.length; pos++) {
+                const ord = orders[pos];
+                if (!ord?.item) continue;
+                const parts = String(ord.item).split(':');
+                const id = Number(parts[0]);
+                const qty = Number(parts[1] || 0);
+                if (!id || qty <= 0) continue;
+                const have = Number(login.getStorageQtyById?.(id) || 0);
+                if (have - qty >= this._minReserve) {
+                    targetPos = pos;
+                    targetOrder = ord;
+                    reqId = id;
+                    reqQty = qty;
+                    break;
+                }
+            }
+
+            if (targetPos === -1) break;
+
+            const res = await uw.NetUtils.request(model.ACTIVE_CMD, {
+                action: model.ACTIVE_ORDER,
+                rc: 0,
+                pos: targetPos
+            });
+            if (!res?.status) {
+                this._log(`توقف تسليم الطلب #${targetPos + 1} (رفض الخادم).`);
+                break;
+            }
+
+            try { login.useStorageItem?.(reqId, reqQty); } catch (e) {}
+            try {
+                if (targetOrder.exp) login.addTreasure?.(uw.TreasureType.Exp, Number(targetOrder.exp));
+                if (targetOrder.coins) login.addTreasure?.(uw.TreasureType.Coins, Number(targetOrder.coins));
+                if (targetOrder.reward) {
+                    String(targetOrder.reward).split(';').forEach((entry) => {
+                        const [rId, rQty] = entry.split(':').map(Number);
+                        if (rId && rQty) login.addGift?.(rId, rQty);
+                    });
+                }
+                const gsQty = Number(uw.GF?.grandSpinModel?.getJoinEventReward?.('LuckyPlant') || 0);
+                if (gsQty > 0) login.addGift?.(uw.GF.grandSpinModel.tokenId, gsQty);
+            } catch (e) {}
+
+            if (res.data?.new) {
+                const rPos = typeof res.data.pos === 'number' ? res.data.pos : targetPos;
+                model.activeData.order[rPos] = res.data.new;
+            }
+            delivered++;
+            const itemName = uw.Config?.GetName_Auto?.(reqId) || `#${reqId}`;
+            this._log(`تم تسليم: ${itemName} x${reqQty} (خانة ${targetPos + 1})`);
+            this.update();
+        }
+        return delivered;
+    }
+
+    async _claimBpRewards(uw, model, login) {
+        const claimables = this._getClaimableBpKeys(model);
+        if (claimables.length === 0) return 0;
+
+        const keys = claimables.map((c) => c.key);
+        const res = await uw.NetUtils.request(model.ACTIVE_CMD, {
+            action: model.ACTIVE_BP_REWARD,
+            list: keys
+        });
+        if (!res?.status) {
+            this._log('فشل استلام جوائز BP من الخادم.');
+            return 0;
+        }
+
+        if (!Array.isArray(model.activeData.bp_reward)) model.activeData.bp_reward = [];
+        model.activeData.bp_reward = model.activeData.bp_reward.concat(keys);
+
+        for (let i = 0; i < claimables.length; i++) {
+            const rw = claimables[i].reward;
+            if (!rw || !String(rw).includes(':')) continue;
+            const [rId, rQty] = String(rw).split(':').map(Number);
+            if (rId && rQty) {
+                try { login.addGift?.(rId, rQty); } catch (e) {}
+            }
+        }
+        this._log(`تم استلام ${keys.length} جائزة من مسار BP.`);
+        this.update();
+        return keys.length;
+    }
+
+    async _spinAvailable(uw, model, login) {
+        let spinsDone = 0;
+        const unitCost = Number(model.tokenQty || 10);
+        const MAX_SPINS = 200;
+
+        for (let i = 0; i < MAX_SPINS && !this._stopRequested; i++) {
+            const tokens = this._getTokens(model, login);
+            const usable = tokens - this._reserveTokens;
+            if (usable < unitCost) break;
+
+            const multi = usable >= 5 * unitCost ? 1 : 0;
+            const cost = multi ? 5 * unitCost : unitCost;
+
+            const res = await uw.NetUtils.request(model.ACTIVE_CMD, {
+                action: model.ACTIVE_SPIN,
+                multi
+            });
+            if (!res?.status || !res.data) {
+                this._log('توقف السحب (استجابة غير صالحة من الخادم).');
+                break;
+            }
+
+            try { login.useGift?.(model.tokenId, cost); } catch (e) {}
+
+            const results = String(res.data.result || '').split(',');
+            for (let j = 0; j < results.length; j++) {
+                const slot = model.spinData?.[Number(results[j]) - 1];
+                if (slot?.reward && String(slot.reward).includes(':')) {
+                    const [rId, rQty] = String(slot.reward).split(':').map(Number);
+                    if (rId && rQty) {
+                        try { login.addGift?.(rId, rQty); } catch (e) {}
+                    }
+                }
+            }
+
+            if (res.data.score !== undefined) {
+                const nextScore = Number(res.data.score);
+                model.tureScore = nextScore;
+                if (model.activeData) model.activeData.score = nextScore;
+            }
+
+            spinsDone += multi ? 5 : 1;
+            this._log(`سحب ${multi ? '5x' : '1x'} ← النقاط: ${model.activeData?.score ?? '-'}`);
+            this.update();
+        }
+        return spinsDone;
+    }
+
+    async runCycle(opts = { orders: true, spin: true, bp: true }) {
+        if (this._running) return;
+        this._stopRequested = false;
+        this._setBusy(true, 'جاري التشغيل...');
+
+        try {
+            const { uw, login } = this._getModel();
+            const model = await this._ensureLoaded();
+
+            let ordersCount = 0;
+            let bpCount = 0;
+            let spinCount = 0;
+
+            if (opts.orders) ordersCount += await this._deliverAvailableOrders(uw, model, login);
+            if (opts.bp) bpCount += await this._claimBpRewards(uw, model, login);
+            if (opts.spin) {
+                spinCount += await this._spinAvailable(uw, model, login);
+                if (opts.bp && spinCount > 0) {
+                    const extraBp = await this._claimBpRewards(uw, model, login);
+                    bpCount += extraBp;
+                    if (extraBp > 0 && !this._stopRequested) {
+                        spinCount += await this._spinAvailable(uw, model, login);
+                    }
+                }
+            }
+
+            this._syncGameUI();
+            this._log(`انتهت الدورة: طلبات (${ordersCount}) | لفات (${spinCount}) | جوائز BP (${bpCount})`);
+        } catch (err) {
+            this._log(`خطأ: ${err.message || err}`);
+        } finally {
+            this._stopRequested = false;
+            this._setBusy(false, 'جاهز');
+            this.update();
+        }
+    }
+
+    update() {
+        if (!this.container || !this._els) return;
+        const { uw, model, login } = this._getModel();
+
+        if (!model) {
+            this._els.tokens.textContent = '-';
+            this._els.score.textContent = '-';
+            this._els.bp.textContent = '-';
+            return;
+        }
+
+        const tokens = this._getTokens(model, login);
+        const score = model.activeData ? Number(model.activeData.score || 0) : '-';
+        const claimableCount = model.activeData ? this._getClaimableBpKeys(model).length : 0;
+
+        this._els.tokens.textContent = String(tokens);
+        this._els.score.textContent = String(score);
+        this._els.bp.textContent = String(claimableCount);
+
+        const ordersWrap = this._els.orders;
+        ordersWrap.textContent = '';
+
+        const orders = model.activeData?.order;
+        if (!Array.isArray(orders) || orders.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'sf-lp-stat-lbl';
+            empty.textContent = model.isVisible() ? 'اضغط "تحديث" أو افتح الحدث لتحميل الطلبات.' : 'الحدث غير نشط حالياً.';
+            ordersWrap.appendChild(empty);
+            return;
+        }
+
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < orders.length; i++) {
+            const ord = orders[i];
+            if (!ord?.item) continue;
+            const [idStr, qtyStr] = String(ord.item).split(':');
+            const itemId = Number(idStr);
+            const reqQty = Number(qtyStr || 0);
+            const haveQty = Number(login?.getStorageQtyById?.(itemId) || 0);
+            const ready = haveQty - reqQty >= this._minReserve;
+            const itemName = uw.Config?.GetName_Auto?.(itemId) || `#${itemId}`;
+
+            const row = document.createElement('div');
+            row.className = `sf-lp-order-item ${ready ? 'is-ready' : 'is-short'}`;
+
+            const left = document.createElement('span');
+            left.textContent = `${i + 1}. ${itemName} (${haveQty}/${reqQty})`;
+
+            const right = document.createElement('span');
+            right.className = `sf-lp-badge ${ready ? 'ok' : 'no'}`;
+            right.textContent = ready ? 'جاهز' : 'ناقص';
+
+            row.appendChild(left);
+            row.appendChild(right);
+            frag.appendChild(row);
+        }
+        ordersWrap.appendChild(frag);
+    }
+};
+
+SF.modules.register(new SF.LuckyPlantAutoModule());
+
+
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -24671,6 +25260,8 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
+// --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -24720,6 +25311,8 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 
+
+// --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
 (function() {
     'use strict';
@@ -25419,6 +26012,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -25953,6 +26547,8 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
+// --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
 (function() {
@@ -27507,6 +28103,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -27913,6 +28510,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
 
 
 
@@ -34246,6 +34844,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
+
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -37850,6 +38449,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
+
 
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -45937,6 +46537,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
+
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -46095,6 +46696,8 @@ if (window.SF && window.SF.modules) {
 
 
 
+
+// --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
 // ==========================================
 // 🧠 Smart Match-3 Auto-Player (Lookahead Heuristic Solver)
@@ -47642,6 +48245,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -47747,6 +48351,7 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
+
 
 
 
@@ -47950,6 +48555,7 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
 
 
 
@@ -48274,6 +48880,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
+
 
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
@@ -48706,6 +49313,7 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
+
 
 
 
