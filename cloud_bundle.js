@@ -32358,12 +32358,13 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             if (!item || !item.id) continue;
             const id = Number(item.id);
             const name = Config.Store_GetName?.(item) || item.name || `#${id}`;
+            const cat = this.classifyItem(id, item);
 
             catalog.push({
                 id,
                 name,
                 nameLower: String(name).toLowerCase(),
-                cat: null,
+                cat,
                 item
             });
 
