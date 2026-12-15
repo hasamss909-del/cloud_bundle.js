@@ -23713,12 +23713,15 @@ window.SF = window.SF || {};
 SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
     constructor() {
         super('lucky_plant_auto', 'شجرة الحظ', '🌱');
-        this.skipMenuTab = true;
         this._running = false;
         this._stopRequested = false;
         this._busBound = false;
         this._hooksBound = false;
         this._panelEl = null;
+        this._panelBody = null;
+        this._tabContainer = null;
+        this._rootEl = null;
+        this._loadingOnTab = false;
         this._collapsed = false;
         this._minReserve = 0;
         this._reserveTokens = 0;
@@ -23730,6 +23733,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._autoPilot = false;
         this._blacklist = new Set();
         this._watchedItemIds = new Set();
+        this._craftCache = new Map();
         this._refreshQueued = false;
         this._queuedForceOrders = false;
         this._notifBound = false;
@@ -23815,16 +23819,22 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return false;
     }
 
+    _isUiVisible() {
+        const floatOpen = Boolean(this._panelEl && this._panelEl.style.display !== 'none');
+        const tabOpen = Boolean(this._tabContainer?.classList.contains('active') && !window.SF?.ui?.app?.classList.contains('sf-hidden'));
+        return floatOpen || tabOpen;
+    }
+
     _scheduleInstantRefresh(forceOrders = false) {
         if (forceOrders) this._queuedForceOrders = true;
-        if (this._refreshQueued || !this.container || !this._els || this._running) return;
-        if (this._panelEl && this._panelEl.style.display === 'none') return;
+        if (this._refreshQueued || !this._els || this._running) return;
+        if (!this._isUiVisible()) return;
         this._refreshQueued = true;
         queueMicrotask(() => {
             const force = this._queuedForceOrders;
             this._refreshQueued = false;
             this._queuedForceOrders = false;
-            if (!this._running && this.container && this._els) {
+            if (!this._running && this._els) {
                 this.update(force);
             }
         });
@@ -23979,7 +23989,13 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
         this._bindPanelDrag(panel, head);
         this._panelEl = panel;
-        this.init(body);
+        this._panelBody = body;
+        if (!this._rootEl) {
+            this.init(body);
+        } else if (this._rootEl.parentElement !== body) {
+            body.appendChild(this._rootEl);
+            this.container = body;
+        }
         return panel;
     }
 
@@ -24018,11 +24034,19 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const open = this._isMissionOpen();
         if (open) {
             const panel = this._ensurePanel();
+            if (this._panelBody && this._rootEl && this._rootEl.parentElement !== this._panelBody) {
+                this._panelBody.appendChild(this._rootEl);
+                this.container = this._panelBody;
+            }
             if (panel.style.display !== 'block') panel.style.display = 'block';
             this.update();
         } else {
             if (this._panelEl && this._panelEl.style.display !== 'none') {
                 this._panelEl.style.display = 'none';
+            }
+            if (this._tabContainer && this._rootEl && this._rootEl.parentElement !== this._tabContainer) {
+                this._tabContainer.appendChild(this._rootEl);
+                this.container = this._tabContainer;
             }
             if (this._running) this._stopRequested = true;
         }
@@ -24046,10 +24070,24 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-stat-lbl { font-size:11px; color:#94a3b8; margin-bottom:2px; }
             .sf-lp-stat-val { font-size:15px; font-weight:700; color:#38bdf8; }
             .sf-lp-row { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-            .sf-lp-orders { display:flex; flex-direction:column; gap:6px; margin-top:6px; }
-            .sf-lp-order-item { display:flex; align-items:center; justify-content:space-between; background:rgba(30,41,59,0.65); border-radius:8px; padding:7px 10px; border-right:3px solid #475569; }
+            .sf-lp-orders { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+            .sf-lp-missing-box { background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.35); border-radius:8px; padding:7px 9px; font-size:11.5px; color:#fde68a; display:flex; flex-direction:column; gap:3px; }
+            .sf-lp-missing-box.all-ok { background:rgba(34,197,94,0.12); border-color:rgba(34,197,94,0.35); color:#86efac; }
+            .sf-lp-order-item { display:flex; flex-direction:column; gap:5px; background:rgba(30,41,59,0.72); border-radius:9px; padding:8px 10px; border-right:3px solid #475569; }
             .sf-lp-order-item.is-ready { border-right-color:#22c55e; }
             .sf-lp-order-item.is-short { border-right-color:#ef4444; }
+            .sf-lp-ord-head { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+            .sf-lp-ord-title { font-size:12px; font-weight:700; color:#f8fafc; display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+            .sf-lp-rwd-pill { font-size:10.5px; font-weight:600; padding:1px 6px; border-radius:999px; background:rgba(56,189,248,0.14); color:#7dd3fc; }
+            .sf-lp-ord-reqs { display:flex; flex-direction:column; gap:4px; }
+            .sf-lp-req-row { display:flex; flex-direction:column; gap:2px; background:rgba(15,23,42,0.55); border-radius:6px; padding:5px 7px; }
+            .sf-lp-req-top { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12px; }
+            .sf-lp-req-name { color:#e2e8f0; font-weight:600; }
+            .sf-lp-req-qty { font-size:11.5px; font-weight:700; }
+            .sf-lp-req-qty.ok { color:#4ade80; }
+            .sf-lp-req-qty.warn { color:#fbbf24; }
+            .sf-lp-req-qty.short { color:#f87171; }
+            .sf-lp-req-src { font-size:10.5px; color:#94a3b8; line-height:1.35; }
             .sf-lp-badge { font-size:11px; font-weight:600; padding:2px 7px; border-radius:6px; background:rgba(51,65,85,0.9); }
             .sf-lp-badge.ok { color:#4ade80; background:rgba(22,101,52,0.4); }
             .sf-lp-badge.no { color:#fca5a5; background:rgba(127,29,29,0.4); }
@@ -24071,6 +24109,22 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-log { max-height:110px; overflow-y:auto; font-size:11px; color:#cbd5e1; background:#020617; border-radius:8px; padding:8px; line-height:1.5; white-space:pre-line; }
         `;
         document.head.appendChild(style);
+    }
+
+    init(container) {
+        if (container && container !== this._panelBody) {
+            this._tabContainer = container;
+        }
+        if (this._rootEl) {
+            this.container = container;
+            if (this._rootEl.parentElement !== container) {
+                container.appendChild(this._rootEl);
+            }
+            this.update();
+            return;
+        }
+        super.init(container);
+        this._rootEl = this.container?.querySelector('.sf-lp-wrap') || this.container?.firstElementChild || null;
     }
 
     render() {
@@ -24693,7 +24747,18 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
     }
 
     update(forceOrders = false) {
-        if (!this.container || !this._els) return;
+        if (this._tabContainer?.classList.contains('active') && !this._isMissionOpen() && this._rootEl && this._rootEl.parentElement !== this._tabContainer) {
+            this._tabContainer.appendChild(this._rootEl);
+            this.container = this._tabContainer;
+        }
+        if (!this._els) return;
+        if (this._tabContainer?.classList.contains('active') && !this._loadingOnTab) {
+            const { model } = this._getModel();
+            if (model && !model.activeData && model.isVisible?.() && typeof model.callServerLoadData === 'function') {
+                this._loadingOnTab = true;
+                try { model.callServerLoadData(() => { this._loadingOnTab = false; }, this); } catch (e) { this._loadingOnTab = false; }
+            }
+        }
         this._updateStats();
         this._updateOrders(forceOrders);
     }
@@ -24772,24 +24837,51 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
         ordersWrap.textContent = '';
         const frag = document.createDocumentFragment();
+        const missingTotals = new Map();
+        const cardEls = [];
+        const gsQty = Number(uw.GF?.grandSpinModel?.getJoinEventReward?.('LuckyPlant') || 0);
+
         for (let i = 0; i < orders.length; i++) {
             const ord = orders[i];
             const ev = this._evaluateOrder(ord, model, login);
             if (ev.reqs.length === 0) continue;
 
-            const desc = ev.reqs
-                .map((r) => {
-                    const name = uw.Config?.GetName_Auto?.(r.id) || `#${r.id}`;
-                    const have = Number(login?.getStorageQtyById?.(r.id) || 0);
-                    return `${name} (${have}/${r.qty})`;
-                })
-                .join(' + ');
+            const card = document.createElement('div');
+            card.className = `sf-lp-order-item ${ev.ready ? 'is-ready' : 'is-short'}`;
 
-            const row = document.createElement('div');
-            row.className = `sf-lp-order-item ${ev.ready ? 'is-ready' : 'is-short'}`;
+            const head = document.createElement('div');
+            head.className = 'sf-lp-ord-head';
 
-            const left = document.createElement('span');
-            left.textContent = `${i + 1}. ${desc}${ev.tokenReward > 0 ? ` [🪙${ev.tokenReward}]` : ''}`;
+            const titleWrap = document.createElement('div');
+            titleWrap.className = 'sf-lp-ord-title';
+            const slotLbl = document.createElement('span');
+            slotLbl.textContent = `الطلب #${i + 1}`;
+            titleWrap.appendChild(slotLbl);
+
+            if (ev.tokenReward > 0) {
+                const tokPill = document.createElement('span');
+                tokPill.className = 'sf-lp-rwd-pill';
+                tokPill.textContent = `🪙 +${ev.tokenReward}`;
+                titleWrap.appendChild(tokPill);
+            }
+            if (Number(ord.coins) > 0) {
+                const cPill = document.createElement('span');
+                cPill.className = 'sf-lp-rwd-pill';
+                cPill.textContent = `💰 +${ord.coins}`;
+                titleWrap.appendChild(cPill);
+            }
+            if (Number(ord.exp) > 0) {
+                const ePill = document.createElement('span');
+                ePill.className = 'sf-lp-rwd-pill';
+                ePill.textContent = `⭐ +${ord.exp}`;
+                titleWrap.appendChild(ePill);
+            }
+            if (gsQty > 0) {
+                const gsPill = document.createElement('span');
+                gsPill.className = 'sf-lp-rwd-pill';
+                gsPill.textContent = `🎡 +${gsQty}`;
+                titleWrap.appendChild(gsPill);
+            }
 
             const rightWrap = document.createElement('div');
             rightWrap.style.cssText = 'display:flex; align-items:center; gap:4px; flex-shrink:0;';
@@ -24803,18 +24895,145 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 const btnOne = document.createElement('button');
                 btnOne.type = 'button';
                 btnOne.className = 'sf-lp-mini-btn';
-                btnOne.textContent = '✓';
+                btnOne.textContent = '✓ تسليم';
                 btnOne.title = `تسليم الخانة ${i + 1}`;
                 btnOne.disabled = this._running;
                 btnOne.addEventListener('click', () => this._deliverSingleOrder(i));
                 rightWrap.appendChild(btnOne);
             }
 
-            row.appendChild(left);
-            row.appendChild(rightWrap);
-            frag.appendChild(row);
+            head.appendChild(titleWrap);
+            head.appendChild(rightWrap);
+            card.appendChild(head);
+
+            const reqsList = document.createElement('div');
+            reqsList.className = 'sf-lp-ord-reqs';
+
+            for (let j = 0; j < ev.reqs.length; j++) {
+                const r = ev.reqs[j];
+                const have = Number(login?.getStorageQtyById?.(r.id) || 0);
+                const neededWithRes = r.qty + this._minReserve;
+                const deficit = Math.max(0, r.qty - have);
+                const info = this._getItemCraftInfo(uw, r.id);
+
+                if (!ev.blacklisted && deficit > 0) {
+                    missingTotals.set(r.id, (missingTotals.get(r.id) || 0) + deficit);
+                }
+
+                const reqRow = document.createElement('div');
+                reqRow.className = 'sf-lp-req-row';
+
+                const reqTop = document.createElement('div');
+                reqTop.className = 'sf-lp-req-top';
+
+                const reqName = document.createElement('span');
+                reqName.className = 'sf-lp-req-name';
+                reqName.textContent = info.name;
+
+                const reqQty = document.createElement('span');
+                if (have >= neededWithRes) {
+                    reqQty.className = 'sf-lp-req-qty ok';
+                    reqQty.textContent = `${have} / ${r.qty} ✓`;
+                } else if (have >= r.qty) {
+                    reqQty.className = 'sf-lp-req-qty warn';
+                    reqQty.textContent = `${have} / ${r.qty} (احتياطي)`;
+                } else {
+                    reqQty.className = 'sf-lp-req-qty short';
+                    reqQty.textContent = `${have} / ${r.qty} (ناقص ${deficit})`;
+                }
+
+                reqTop.appendChild(reqName);
+                reqTop.appendChild(reqQty);
+                reqRow.appendChild(reqTop);
+
+                if (info.source || info.materials) {
+                    const reqSrc = document.createElement('div');
+                    reqSrc.className = 'sf-lp-req-src';
+                    const parts = [];
+                    if (info.source) parts.push(`🏭 ${info.source}`);
+                    if (info.materials) parts.push(`🧪 ${info.materials}`);
+                    reqSrc.textContent = parts.join(' • ');
+                    reqRow.appendChild(reqSrc);
+                }
+
+                reqsList.appendChild(reqRow);
+            }
+
+            card.appendChild(reqsList);
+            cardEls.push(card);
         }
+
+        const sumBox = document.createElement('div');
+        if (missingTotals.size === 0) {
+            sumBox.className = 'sf-lp-missing-box all-ok';
+            const okTitle = document.createElement('strong');
+            okTitle.textContent = '✅ كل الطلبات المتاحة جاهزة للتسليم الآن';
+            sumBox.appendChild(okTitle);
+        } else {
+            sumBox.className = 'sf-lp-missing-box';
+            const mTitle = document.createElement('strong');
+            mTitle.textContent = `📋 المطلوب تصنيعه/جمعه (${missingTotals.size} صنف):`;
+            sumBox.appendChild(mTitle);
+            missingTotals.forEach((totalMissing, itemId) => {
+                const info = this._getItemCraftInfo(uw, itemId);
+                const line = document.createElement('div');
+                line.textContent = `• ${info.name} ×${totalMissing}${info.source ? ` — (${info.source})` : ''}`;
+                sumBox.appendChild(line);
+            });
+        }
+
+        frag.appendChild(sumBox);
+        for (let i = 0; i < cardEls.length; i++) frag.appendChild(cardEls[i]);
         ordersWrap.appendChild(frag);
+    }
+
+    _getItemCraftInfo(uw, itemId) {
+        const idNum = Number(itemId);
+        if (this._craftCache.has(idNum)) return this._craftCache.get(idNum);
+
+        const cfg = uw.Config?.Store_GetItemData?.(idNum) || null;
+        const name = uw.Config?.GetName_Auto?.(idNum) || cfg?.name || `#${idNum}`;
+        let source = '';
+        let materials = '';
+
+        if (cfg) {
+            const pId = Number(cfg.producer || 0);
+            const pCfg = pId ? uw.Config?.Store_GetItemData?.(pId) : null;
+            if (pCfg?.name) {
+                source = pCfg.name;
+            } else {
+                try {
+                    const machines = uw.GF?.infoModel?.getAllMachines?.(cfg, false);
+                    if (Array.isArray(machines) && machines[0]?.name) source = machines[0].name;
+                } catch (e) {}
+            }
+
+            const mats = cfg.materials;
+            const matList = [];
+            if (Array.isArray(mats)) {
+                for (let i = 0; i < mats.length; i++) {
+                    const m = mats[i];
+                    const mId = Number(m?.id || m?.itemId || m?.[0] || 0);
+                    const mQty = Number(m?.num || m?.count || m?.qty || m?.[1] || 1);
+                    if (!mId) continue;
+                    const mName = uw.Config?.GetName_Auto?.(mId) || uw.Config?.Store_GetItemData?.(mId)?.name || `#${mId}`;
+                    matList.push(`${mName}×${mQty}`);
+                }
+            } else if (mats && typeof mats === 'object') {
+                for (const [k, v] of Object.entries(mats)) {
+                    const mId = Number(k);
+                    const mQty = Number(v?.num || v?.count || v || 1);
+                    if (!mId) continue;
+                    const mName = uw.Config?.GetName_Auto?.(mId) || uw.Config?.Store_GetItemData?.(mId)?.name || `#${mId}`;
+                    matList.push(`${mName}×${mQty}`);
+                }
+            }
+            if (matList.length > 0) materials = matList.join(' + ');
+        }
+
+        const res = { name, source, materials };
+        this._craftCache.set(idNum, res);
+        return res;
     }
 };
 
