@@ -9541,7 +9541,7 @@ if (window.SF && window.SF.modules) {
                     vipHeart: Boolean(data.vip_heart),
                     stage: Number(data.stage || 0),
                     level: Number(data.level || 0),
-                    locked: Boolean(data.locked || data.levelLocked),
+                    locked: Boolean(data.locked),
                     rocketSec: Math.max(0, Number(data.rocketTimeTo || 0) - now),
                     lampSec: Math.max(0, Number(data.lampTimeTo || 0) - now)
                 };
@@ -10157,7 +10157,7 @@ if (window.SF && window.SF.modules) {
                             await sleep(150);
                         }
 
-                        if (data.locked || data.levelLocked) {
+                        if (data.locked || (view.gpUnlock && view.gpUnlock.visible)) {
                             showTip('المرحلة مقفلة، يرجى فتحها أولاً!', true);
                             runtime.stopRequested = true;
                             break;
