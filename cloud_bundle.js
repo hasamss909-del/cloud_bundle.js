@@ -1,3 +1,4 @@
+// --- File: 00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
 // Do NOT install this file directly in Tampermonkey.
@@ -3615,6 +3616,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 SF.modules.register(new SF.AlbumTrackerModule());
 
 
+// --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -6489,6 +6491,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
 // - Interactive Visual Card Grid (66x88px, images, stars, owned badges)
@@ -8949,6 +8952,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -9373,6 +9377,7 @@ if (window.SF && window.SF.modules) {
 })();
 
 
+// --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
     var _0x48b7 = function() { return ''; };
@@ -13054,6 +13059,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 SF.modules.register(new SF.EventsListModule());
 
 
+// --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
     'use strict';
@@ -20420,6 +20426,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 SF.modules.register(new SF.GroupedHousesModule());
 
 
+// --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -23722,6 +23729,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._stopAtMaxBp = false;
         this._autoPilot = false;
         this._blacklist = new Set();
+        this._watchedItemIds = new Set();
+        this._refreshQueued = false;
+        this._queuedForceOrders = false;
+        this._notifBound = false;
         this._lastOrdersSig = '';
         this._lastCycleEnd = 0;
         this._logs = [];
@@ -23804,14 +23815,33 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return false;
     }
 
+    _scheduleInstantRefresh(forceOrders = false) {
+        if (forceOrders) this._queuedForceOrders = true;
+        if (this._refreshQueued || !this.container || !this._els || this._running) return;
+        if (this._panelEl && this._panelEl.style.display === 'none') return;
+        this._refreshQueued = true;
+        queueMicrotask(() => {
+            const force = this._queuedForceOrders;
+            this._refreshQueued = false;
+            this._queuedForceOrders = false;
+            if (!this._running && this.container && this._els) {
+                this.update(force);
+            }
+        });
+    }
+
     _installViewHooks() {
         if (this._hooksBound) return true;
         const uw = this._uw();
         const viewCls = uw.LuckyPlantView || uw.egret?.getDefinitionByName?.('LuckyPlantView');
         const ctrlCls = uw.LuckyPlantController || uw.egret?.getDefinitionByName?.('LuckyPlantController');
+        const modelCls = uw.LuckyPlantModel || uw.egret?.getDefinitionByName?.('LuckyPlantModel');
         if (!viewCls?.prototype && !ctrlCls?.prototype) return false;
 
         const sync = () => queueMicrotask(() => this._syncVisibility());
+        const refreshOrders = () => this._scheduleInstantRefresh(true);
+        const refreshStats = () => this._scheduleInstantRefresh(false);
+
         if (typeof SF.hookMethod === 'function') {
             if (viewCls?.prototype) {
                 SF.hookMethod(viewCls.prototype, 'open', '__sf_lp_viewOpen', (orig) => function() {
@@ -23836,7 +23866,57 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     sync();
                     return res;
                 });
+                SF.hookMethod(ctrlCls.prototype, 'updateOrderView', '__sf_lp_updOrder', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    refreshOrders();
+                    return res;
+                });
+                SF.hookMethod(ctrlCls.prototype, 'updateTokenNum', '__sf_lp_updTok', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    refreshStats();
+                    return res;
+                });
+                SF.hookMethod(ctrlCls.prototype, 'updateSpinScore', '__sf_lp_updScore', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    refreshStats();
+                    return res;
+                });
+                SF.hookMethod(ctrlCls.prototype, 'udpateBP', '__sf_lp_updBp', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    refreshStats();
+                    return res;
+                });
             }
+            if (modelCls?.prototype) {
+                SF.hookMethod(modelCls.prototype, 'initData', '__sf_lp_initData', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    refreshOrders();
+                    return res;
+                });
+            }
+        }
+
+        if (!this._notifBound && uw.App?.NotificationCenter?.addListener && uw.NotificationConst) {
+            const nc = uw.App.NotificationCenter;
+            const NC = uw.NotificationConst;
+            if (NC.STORAGE_NUM_CHANGED) {
+                nc.addListener(NC.STORAGE_NUM_CHANGED, (itemId) => {
+                    if (this._watchedItemIds.has(Number(itemId))) {
+                        this._scheduleInstantRefresh(true);
+                    }
+                }, this);
+            }
+            if (NC.GIFT_BOX_NUM_CHANGED) {
+                nc.addListener(NC.GIFT_BOX_NUM_CHANGED, (giftId) => {
+                    const { model } = this._getModel();
+                    const gsId = uw.GF?.grandSpinModel?.tokenId;
+                    const id = Number(giftId);
+                    if ((model && id === Number(model.tokenId)) || (gsId && id === Number(gsId))) {
+                        this._scheduleInstantRefresh(false);
+                    }
+                }, this);
+            }
+            this._notifBound = true;
         }
 
         this._hooksBound = true;
@@ -24663,6 +24743,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const ordersWrap = this._els.orders;
 
         if (!model || !Array.isArray(model.activeData?.order) || model.activeData.order.length === 0) {
+            this._watchedItemIds.clear();
             if (this._lastOrdersSig === '__empty__' && !force) return;
             this._lastOrdersSig = '__empty__';
             ordersWrap.textContent = '';
@@ -24676,12 +24757,15 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const orders = model.activeData.order;
         const blKey = Array.from(this._blacklist).sort((a, b) => a - b).join(',');
         const sigParts = [String(this._minReserve), blKey];
+        const watchedIds = new Set();
         for (let i = 0; i < orders.length; i++) {
             const ord = orders[i];
             const reqs = this._parseOrderRequirements(ord?.item);
+            for (let j = 0; j < reqs.length; j++) watchedIds.add(reqs[j].id);
             const stockKey = reqs.map((r) => `${r.id}:${r.qty}:${Number(login?.getStorageQtyById?.(r.id) || 0)}`).join(',');
             sigParts.push(`${i}=${stockKey}|${ord?.reward || ''}`);
         }
+        this._watchedItemIds = watchedIds;
         const sig = sigParts.join(';');
         if (!force && sig === this._lastOrdersSig) return;
         this._lastOrdersSig = sig;
@@ -25739,6 +25823,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+// --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -25789,6 +25874,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+// --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
 (function() {
     'use strict';
@@ -27024,6 +27110,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+// --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
 (function() {
@@ -47172,6 +47259,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
 // ==========================================
 // 🧠 Smart Match-3 Auto-Player (Lookahead Heuristic Solver)
@@ -49791,6 +49879,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+// --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
     'use strict';
