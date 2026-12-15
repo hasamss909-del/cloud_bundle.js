@@ -23716,6 +23716,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._minReserve = 0;
         this._reserveTokens = 0;
         this._autoOrders = true;
+        this._autoOrdersOnly = false;
         this._autoSpin = true;
         this._autoBp = true;
         this._stopAtMaxBp = false;
@@ -23743,6 +23744,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             if (typeof cfg.minReserve === 'number') this._minReserve = Math.max(0, cfg.minReserve);
             if (typeof cfg.reserveTokens === 'number') this._reserveTokens = Math.max(0, cfg.reserveTokens);
             if (typeof cfg.autoOrders === 'boolean') this._autoOrders = cfg.autoOrders;
+            if (typeof cfg.autoOrdersOnly === 'boolean') this._autoOrdersOnly = cfg.autoOrdersOnly;
             if (typeof cfg.autoSpin === 'boolean') this._autoSpin = cfg.autoSpin;
             if (typeof cfg.autoBp === 'boolean') this._autoBp = cfg.autoBp;
             if (typeof cfg.stopAtMaxBp === 'boolean') this._stopAtMaxBp = cfg.stopAtMaxBp;
@@ -23759,6 +23761,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 minReserve: this._minReserve,
                 reserveTokens: this._reserveTokens,
                 autoOrders: this._autoOrders,
+                autoOrdersOnly: this._autoOrdersOnly,
                 autoSpin: this._autoSpin,
                 autoBp: this._autoBp,
                 stopAtMaxBp: this._stopAtMaxBp,
@@ -23777,7 +23780,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 if (this.container && !this._running) {
                     this.update();
                 }
-                if (this._autoPilot && !this._running && this._isMissionOpen() && (Date.now() - this._lastCycleEnd > 1500)) {
+                if ((this._autoPilot || this._autoOrdersOnly) && !this._running && this._isMissionOpen() && (Date.now() - this._lastCycleEnd > 1500)) {
                     queueMicrotask(() => this._maybeRunAutoPilot());
                 }
             });
@@ -23975,6 +23978,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-btn.primary { background:#16a34a; flex:1; }
             .sf-lp-btn.danger { background:#dc2626; }
             .sf-lp-btn.secondary { background:#334155; }
+            .sf-lp-mini-btn { border:none; border-radius:6px; padding:3px 8px; font-weight:700; cursor:pointer; color:#fff; background:#16a34a; font-size:11px; }
+            .sf-lp-mini-btn:disabled { opacity:0.5; cursor:not-allowed; }
+            .sf-lp-sep { border-top:1px solid rgba(56,189,248,0.16); margin:8px 0; padding-top:8px; display:flex; flex-direction:column; gap:6px; }
             .sf-lp-input { width:68px; background:#0f172a; color:#f8fafc; border:1px solid #334155; border-radius:6px; padding:4px 6px; text-align:center; font-size:12px; }
             .sf-lp-input.wide { width:128px; text-align:left; direction:ltr; }
             .sf-lp-prog-wrap { margin-top:8px; background:rgba(30,41,59,0.7); border-radius:8px; padding:6px 8px; }
@@ -23994,7 +24000,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 <div class="sf-lp-card">
                     <div class="sf-lp-row" style="margin-bottom:8px;">
                         <strong style="color:#4ade80;">🌱 شجرة الحظ (LuckyPlant)</strong>
-                        <span id="sf-lp-status" class="sf-lp-badge">جاهز</span>
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <button id="sf-lp-rank" class="sf-lp-btn secondary" type="button" style="padding:4px 8px; font-size:11px;">🏆 الترتيب</button>
+                            <span id="sf-lp-status" class="sf-lp-badge">جاهز</span>
+                        </div>
                     </div>
                     <div class="sf-lp-grid">
                         <div class="sf-lp-stat">
@@ -24022,40 +24031,43 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
                 <div class="sf-lp-card">
                     <div class="sf-lp-row">
-                        <strong>📦 الطلبات الحالية (تسليم ذكي)</strong>
-                        <div style="display:flex; gap:4px;">
-                            <button id="sf-lp-rank" class="sf-lp-btn secondary" type="button">🏆 الترتيب</button>
-                            <button id="sf-lp-refresh" class="sf-lp-btn secondary" type="button">تحديث</button>
-                        </div>
+                        <strong>📦 الطلبات (قسم مستقل)</strong>
+                        <button id="sf-lp-refresh" class="sf-lp-btn secondary" type="button" style="padding:5px 10px;">تحديث</button>
                     </div>
                     <div id="sf-lp-orders" class="sf-lp-orders"></div>
+                    <div class="sf-lp-sep">
+                        <div class="sf-lp-row">
+                            <label>احتياطي: <input id="sf-lp-min-res" class="sf-lp-input" type="number" min="0" step="1"></label>
+                            <label>استثناء IDs: <input id="sf-lp-blacklist" class="sf-lp-input wide" type="text" placeholder="101,202"></label>
+                        </div>
+                        <div class="sf-lp-row">
+                            <label><input id="sf-lp-chk-orders-auto" type="checkbox"> تسليم الطلبات فقط تلقائياً</label>
+                            <button id="sf-lp-btn-orders" class="sf-lp-btn primary" type="button" style="flex:0 0 auto;">⚡ تسليم الطلبات فقط</button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="sf-lp-card" style="display:flex; flex-direction:column; gap:8px;">
+                    <strong>🎡 العجلة وجوائز BP</strong>
                     <div class="sf-lp-row">
-                        <label><input id="sf-lp-chk-orders" type="checkbox"> تسليم المتوفر تلقائياً</label>
-                        <label>احتياطي: <input id="sf-lp-min-res" class="sf-lp-input" type="number" min="0" step="1"></label>
+                        <label><input id="sf-lp-chk-orders" type="checkbox"> تضمين الطلبات بالدورة</label>
+                        <label><input id="sf-lp-chk-bp" type="checkbox"> استلام BP تلقائياً</label>
                     </div>
                     <div class="sf-lp-row">
                         <label><input id="sf-lp-chk-spin" type="checkbox"> سحب 5x/1x تلقائي</label>
                         <label>حفظ توكن: <input id="sf-lp-res-tok" class="sf-lp-input" type="number" min="0" step="10"></label>
                     </div>
                     <div class="sf-lp-row">
-                        <label><input id="sf-lp-chk-bp" type="checkbox"> استلام جوائز BP تلقائياً</label>
                         <label><input id="sf-lp-chk-maxbp" type="checkbox"> إيقاف عند آخر BP</label>
-                    </div>
-                    <div class="sf-lp-row">
-                        <label><input id="sf-lp-chk-pilot" type="checkbox"> تشغيل تلقائي مع الحدث</label>
-                        <label>استثناء IDs: <input id="sf-lp-blacklist" class="sf-lp-input wide" type="text" placeholder="101,202"></label>
+                        <label><input id="sf-lp-chk-pilot" type="checkbox"> تشغيل الدورة مع الحدث</label>
                     </div>
                     <div class="sf-lp-row" style="margin-top:4px;">
                         <button id="sf-lp-run" class="sf-lp-btn primary" type="button">⚡ تشغيل الدورة الذكية</button>
                         <button id="sf-lp-stop" class="sf-lp-btn danger" type="button" disabled>إيقاف</button>
                     </div>
                     <div class="sf-lp-row">
-                        <button id="sf-lp-btn-orders" class="sf-lp-btn secondary" type="button">تسليم المتاح فقط</button>
-                        <button id="sf-lp-btn-spin" class="sf-lp-btn secondary" type="button">سحب فقط</button>
-                        <button id="sf-lp-btn-bp" class="sf-lp-btn secondary" type="button">استلام BP فقط</button>
+                        <button id="sf-lp-btn-spin" class="sf-lp-btn secondary" type="button" style="flex:1;">سحب فقط</button>
+                        <button id="sf-lp-btn-bp" class="sf-lp-btn secondary" type="button" style="flex:1;">استلام BP فقط</button>
                     </div>
                 </div>
 
@@ -24078,6 +24090,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             rankInfo: q('#sf-lp-rank-info'),
             orders: q('#sf-lp-orders'),
             chkOrders: q('#sf-lp-chk-orders'),
+            chkOrdersAuto: q('#sf-lp-chk-orders-auto'),
             chkSpin: q('#sf-lp-chk-spin'),
             chkBp: q('#sf-lp-chk-bp'),
             chkMaxBp: q('#sf-lp-chk-maxbp'),
@@ -24096,6 +24109,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         };
 
         this._els.chkOrders.checked = this._autoOrders;
+        this._els.chkOrdersAuto.checked = this._autoOrdersOnly;
         this._els.chkSpin.checked = this._autoSpin;
         this._els.chkBp.checked = this._autoBp;
         this._els.chkMaxBp.checked = this._stopAtMaxBp;
@@ -24106,6 +24120,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
         const syncCfg = () => {
             this._autoOrders = this._els.chkOrders.checked;
+            this._autoOrdersOnly = this._els.chkOrdersAuto.checked;
             this._autoSpin = this._els.chkSpin.checked;
             this._autoBp = this._els.chkBp.checked;
             this._stopAtMaxBp = this._els.chkMaxBp.checked;
@@ -24119,6 +24134,12 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         };
 
         this._els.chkOrders.addEventListener('change', syncCfg);
+        this._els.chkOrdersAuto.addEventListener('change', () => {
+            syncCfg();
+            if (this._autoOrdersOnly && !this._running) {
+                this._maybeRunAutoPilot();
+            }
+        });
         this._els.chkSpin.addEventListener('change', syncCfg);
         this._els.chkBp.addEventListener('change', syncCfg);
         this._els.chkMaxBp.addEventListener('change', syncCfg);
@@ -24254,14 +24275,21 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
     }
 
     _maybeRunAutoPilot() {
-        if (!this._autoPilot || this._running || !this._isMissionOpen()) return;
+        if ((!this._autoPilot && !this._autoOrdersOnly) || this._running || !this._isMissionOpen()) return;
         const { model, login } = this._getModel();
         if (!model?.activeData || model.isSendMessage || !model.isVisible?.()) return;
 
-        let hasWork = false;
-        if (this._autoOrders && Array.isArray(model.activeData.order)) {
-            hasWork = model.activeData.order.some((ord) => this._evaluateOrder(ord, model, login).ready);
+        const hasReadyOrder = Array.isArray(model.activeData.order)
+            && model.activeData.order.some((ord) => this._evaluateOrder(ord, model, login).ready);
+
+        if (this._autoOrdersOnly && !this._autoPilot) {
+            if (hasReadyOrder) {
+                this.runCycle({ orders: true, spin: false, bp: false });
+            }
+            return;
         }
+
+        let hasWork = this._autoOrders && hasReadyOrder;
         if (!hasWork && this._autoBp && this._getClaimableBpKeys(model).length > 0) {
             hasWork = true;
         }
@@ -24353,6 +24381,65 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         try { ctrl.updateTipView?.(); } catch (e) {}
     }
 
+    async _deliverOrderSlot(uw, model, login, pos, ord, ev) {
+        const res = await this._requestWithLock(uw, model, {
+            action: model.ACTIVE_ORDER,
+            rc: 0,
+            pos
+        });
+        if (!res?.status) return false;
+
+        for (let i = 0; i < ev.reqs.length; i++) {
+            const { id, qty } = ev.reqs[i];
+            try { login.useStorageItem?.(id, qty); } catch (e) {}
+        }
+        try {
+            if (ord.exp) login.addTreasure?.(uw.TreasureType.Exp, Number(ord.exp));
+            if (ord.coins) login.addTreasure?.(uw.TreasureType.Coins, Number(ord.coins));
+            if (ord.reward) {
+                String(ord.reward).split(';').forEach((entry) => {
+                    const [rId, rQty] = entry.split(':').map(Number);
+                    if (rId && rQty) login.addGift?.(rId, rQty);
+                });
+            }
+            const gsQty = Number(uw.GF?.grandSpinModel?.getJoinEventReward?.('LuckyPlant') || 0);
+            if (gsQty > 0) login.addGift?.(uw.GF.grandSpinModel.tokenId, gsQty);
+        } catch (e) {}
+
+        if (res.data?.new) {
+            const rPos = typeof res.data.pos === 'number' ? res.data.pos : pos;
+            model.activeData.order[rPos] = res.data.new;
+        }
+        const summary = ev.reqs.map((r) => `${uw.Config?.GetName_Auto?.(r.id) || `#${r.id}`} x${r.qty}`).join(' + ');
+        this._log(`تم تسليم (خانة ${pos + 1}): ${summary}`);
+        return true;
+    }
+
+    async _deliverSingleOrder(pos) {
+        if (this._running) return;
+        this._stopRequested = false;
+        this._setBusy(true, `تسليم خانة ${pos + 1}...`);
+        try {
+            const { uw, login } = this._getModel();
+            const model = await this._ensureLoaded();
+            const ord = model.activeData?.order?.[pos];
+            const ev = this._evaluateOrder(ord, model, login);
+            if (!ev.ready) {
+                this._log(`الخانة #${pos + 1} غير جاهزة للتسليم.`);
+                return;
+            }
+            const ok = await this._deliverOrderSlot(uw, model, login, pos, ord, ev);
+            if (!ok) this._log(`توقف تسليم الطلب #${pos + 1} (رفض الخادم).`);
+            this._syncGameUI();
+        } catch (err) {
+            this._log(`خطأ: ${err.message || err}`);
+        } finally {
+            this._lastCycleEnd = Date.now();
+            this._setBusy(false, 'جاهز');
+            this.update(true);
+        }
+    }
+
     async _deliverAvailableOrders(uw, model, login) {
         let delivered = 0;
         const MAX_STEPS = 30;
@@ -24376,40 +24463,12 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
             if (bestPos === -1) break;
 
-            const res = await this._requestWithLock(uw, model, {
-                action: model.ACTIVE_ORDER,
-                rc: 0,
-                pos: bestPos
-            });
-            if (!res?.status) {
+            const ok = await this._deliverOrderSlot(uw, model, login, bestPos, bestOrder, bestEval);
+            if (!ok) {
                 this._log(`توقف تسليم الطلب #${bestPos + 1} (رفض الخادم).`);
                 break;
             }
-
-            for (let i = 0; i < bestEval.reqs.length; i++) {
-                const { id, qty } = bestEval.reqs[i];
-                try { login.useStorageItem?.(id, qty); } catch (e) {}
-            }
-            try {
-                if (bestOrder.exp) login.addTreasure?.(uw.TreasureType.Exp, Number(bestOrder.exp));
-                if (bestOrder.coins) login.addTreasure?.(uw.TreasureType.Coins, Number(bestOrder.coins));
-                if (bestOrder.reward) {
-                    String(bestOrder.reward).split(';').forEach((entry) => {
-                        const [rId, rQty] = entry.split(':').map(Number);
-                        if (rId && rQty) login.addGift?.(rId, rQty);
-                    });
-                }
-                const gsQty = Number(uw.GF?.grandSpinModel?.getJoinEventReward?.('LuckyPlant') || 0);
-                if (gsQty > 0) login.addGift?.(uw.GF.grandSpinModel.tokenId, gsQty);
-            } catch (e) {}
-
-            if (res.data?.new) {
-                const rPos = typeof res.data.pos === 'number' ? res.data.pos : bestPos;
-                model.activeData.order[rPos] = res.data.new;
-            }
             delivered++;
-            const summary = bestEval.reqs.map((r) => `${uw.Config?.GetName_Auto?.(r.id) || `#${r.id}`} x${r.qty}`).join(' + ');
-            this._log(`تم تسليم (خانة ${bestPos + 1}): ${summary}`);
             this.update(true);
         }
         return delivered;
@@ -24648,12 +24707,27 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             const left = document.createElement('span');
             left.textContent = `${i + 1}. ${desc}${ev.tokenReward > 0 ? ` [🪙${ev.tokenReward}]` : ''}`;
 
+            const rightWrap = document.createElement('div');
+            rightWrap.style.cssText = 'display:flex; align-items:center; gap:4px; flex-shrink:0;';
+
             const right = document.createElement('span');
             right.className = `sf-lp-badge ${ev.ready ? 'ok' : 'no'}`;
             right.textContent = ev.blacklisted ? 'مستثنى' : (ev.ready ? 'جاهز' : 'ناقص');
+            rightWrap.appendChild(right);
+
+            if (ev.ready) {
+                const btnOne = document.createElement('button');
+                btnOne.type = 'button';
+                btnOne.className = 'sf-lp-mini-btn';
+                btnOne.textContent = '✓';
+                btnOne.title = `تسليم الخانة ${i + 1}`;
+                btnOne.disabled = this._running;
+                btnOne.addEventListener('click', () => this._deliverSingleOrder(i));
+                rightWrap.appendChild(btnOne);
+            }
 
             row.appendChild(left);
-            row.appendChild(right);
+            row.appendChild(rightWrap);
             frag.appendChild(row);
         }
         ordersWrap.appendChild(frag);
