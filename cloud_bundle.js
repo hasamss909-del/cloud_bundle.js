@@ -23795,7 +23795,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 if (this.container && !this._running) {
                     this.update();
                 }
-                if ((this._autoPilot || this._autoOrdersOnly) && !this._running && this._isMissionOpen() && (Date.now() - this._lastCycleEnd > 1500)) {
+                if ((this._autoOrdersOnly || (this._autoPilot && this._isMissionOpen())) && !this._running && (Date.now() - this._lastCycleEnd > 1500)) {
                     queueMicrotask(() => this._maybeRunAutoPilot());
                 }
             });
@@ -23913,6 +23913,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 nc.addListener(NC.STORAGE_NUM_CHANGED, (itemId) => {
                     if (this._watchedItemIds.has(Number(itemId))) {
                         this._scheduleInstantRefresh(true);
+                        if (this._autoOrdersOnly && !this._running && (Date.now() - this._lastCycleEnd > 800)) {
+                            queueMicrotask(() => this._maybeRunAutoPilot());
+                        }
                     }
                 }, this);
             }
@@ -24048,7 +24051,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 this._tabContainer.appendChild(this._rootEl);
                 this.container = this._tabContainer;
             }
-            if (this._running) this._stopRequested = true;
+            if (this._running && !this._autoOrdersOnly) this._stopRequested = true;
         }
     }
 
@@ -24063,14 +24066,19 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-panel-actions { display:flex; align-items:center; gap:4px; }
             .sf-lp-panel-icon { border:none; border-radius:6px; width:22px; height:22px; line-height:22px; text-align:center; background:#1e293b; color:#cbd5e1; cursor:pointer; font-size:12px; padding:0; }
             .sf-lp-panel-icon:hover { background:#334155; color:#fff; }
-            .sf-lp-wrap { display:flex; flex-direction:column; gap:10px; color:#e2e8f0; font-size:13px; }
-            .sf-lp-card { background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.22); border-radius:10px; padding:10px 12px; }
-            .sf-lp-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-            .sf-lp-stat { background:rgba(30,41,59,0.7); border-radius:8px; padding:8px; text-align:center; }
-            .sf-lp-stat-lbl { font-size:11px; color:#94a3b8; margin-bottom:2px; }
-            .sf-lp-stat-val { font-size:15px; font-weight:700; color:#38bdf8; }
-            .sf-lp-row { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-            .sf-lp-orders { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+            .sf-lp-wrap { display:flex; flex-direction:column; gap:7px; color:#e2e8f0; font-size:12.5px; }
+            .sf-lp-card { background:rgba(15,23,42,0.82); border:1px solid rgba(56,189,248,0.22); border-radius:10px; padding:8px 10px; }
+            .sf-lp-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+            .sf-lp-stat { background:rgba(30,41,59,0.75); border-radius:7px; padding:5px 6px; text-align:center; }
+            .sf-lp-stat-lbl { font-size:10.5px; color:#94a3b8; margin-bottom:1px; }
+            .sf-lp-stat-val { font-size:14px; font-weight:700; color:#38bdf8; }
+            .sf-lp-row { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+            .sf-lp-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; background:rgba(15,23,42,0.9); padding:4px; border-radius:9px; border:1px solid rgba(56,189,248,0.2); }
+            .sf-lp-tab-btn { border:none; border-radius:6px; padding:6px 8px; font-size:12px; font-weight:700; cursor:pointer; background:transparent; color:#94a3b8; transition:background 0.15s, color 0.15s; }
+            .sf-lp-tab-btn.active { background:#0284c7; color:#ffffff; }
+            .sf-lp-tab-pane { display:none; flex-direction:column; gap:7px; }
+            .sf-lp-tab-pane.active { display:flex; }
+            .sf-lp-orders { display:flex; flex-direction:column; gap:6px; margin-top:6px; max-height:290px; overflow-y:auto; padding-left:2px; }
             .sf-lp-missing-box { background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.35); border-radius:8px; padding:7px 9px; font-size:11.5px; color:#fde68a; display:flex; flex-direction:column; gap:3px; }
             .sf-lp-missing-box.all-ok { background:rgba(34,197,94,0.12); border-color:rgba(34,197,94,0.35); color:#86efac; }
             .sf-lp-order-item { display:flex; flex-direction:column; gap:5px; background:rgba(30,41,59,0.72); border-radius:9px; padding:8px 10px; border-right:3px solid #475569; }
@@ -24088,6 +24096,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-req-qty.warn { color:#fbbf24; }
             .sf-lp-req-qty.short { color:#f87171; }
             .sf-lp-req-src { font-size:10.5px; color:#94a3b8; line-height:1.35; }
+            .sf-lp-go-btn { border:1px solid rgba(56,189,248,0.35); background:rgba(2,132,199,0.22); color:#7dd3fc; border-radius:5px; padding:1px 6px; font-size:10.5px; font-weight:700; cursor:pointer; flex-shrink:0; }
+            .sf-lp-go-btn:hover { background:#0284c7; color:#fff; }
+            .sf-lp-missing-row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
             .sf-lp-badge { font-size:11px; font-weight:600; padding:2px 7px; border-radius:6px; background:rgba(51,65,85,0.9); }
             .sf-lp-badge.ok { color:#4ade80; background:rgba(22,101,52,0.4); }
             .sf-lp-badge.no { color:#fca5a5; background:rgba(127,29,29,0.4); }
@@ -24163,49 +24174,54 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     <div id="sf-lp-rank-info" class="sf-lp-rank-line"></div>
                 </div>
 
-                <div class="sf-lp-card">
-                    <div class="sf-lp-row">
-                        <strong>📦 الطلبات (قسم مستقل)</strong>
-                        <button id="sf-lp-refresh" class="sf-lp-btn secondary" type="button" style="padding:5px 10px;">تحديث</button>
-                    </div>
-                    <div id="sf-lp-orders" class="sf-lp-orders"></div>
-                    <div class="sf-lp-sep">
+                <div class="sf-lp-tabs">
+                    <button id="sf-lp-tab-btn-orders" class="sf-lp-tab-btn active" type="button">📦 الطلبات</button>
+                    <button id="sf-lp-tab-btn-spin" class="sf-lp-tab-btn" type="button">🎡 التدوير و BP</button>
+                </div>
+
+                <div id="sf-lp-pane-orders" class="sf-lp-tab-pane active">
+                    <div class="sf-lp-card" style="display:flex; flex-direction:column; gap:6px;">
                         <div class="sf-lp-row">
+                            <label style="color:#4ade80; font-weight:700;"><input id="sf-lp-chk-orders-auto" type="checkbox"> تسليم أي طلب مكتمل لحظياً</label>
+                            <div style="display:flex; gap:5px;">
+                                <button id="sf-lp-refresh" class="sf-lp-btn secondary" type="button" style="padding:4px 9px; font-size:11.5px;">تحديث</button>
+                                <button id="sf-lp-btn-orders" class="sf-lp-btn primary" type="button" style="padding:4px 10px; font-size:11.5px;">⚡ تسليم الجاهز</button>
+                            </div>
+                        </div>
+                        <div class="sf-lp-row" style="font-size:11.5px;">
                             <label>احتياطي: <input id="sf-lp-min-res" class="sf-lp-input" type="number" min="0" step="1"></label>
                             <label>استثناء IDs: <input id="sf-lp-blacklist" class="sf-lp-input wide" type="text" placeholder="101,202"></label>
                         </div>
+                        <div id="sf-lp-orders" class="sf-lp-orders"></div>
+                    </div>
+                </div>
+
+                <div id="sf-lp-pane-spin" class="sf-lp-tab-pane">
+                    <div class="sf-lp-card" style="display:flex; flex-direction:column; gap:7px;">
                         <div class="sf-lp-row">
-                            <label><input id="sf-lp-chk-orders-auto" type="checkbox"> تسليم الطلبات فقط تلقائياً</label>
-                            <button id="sf-lp-btn-orders" class="sf-lp-btn primary" type="button" style="flex:0 0 auto;">⚡ تسليم الطلبات فقط</button>
+                            <label><input id="sf-lp-chk-orders" type="checkbox"> تضمين الطلبات بالدورة</label>
+                            <label><input id="sf-lp-chk-bp" type="checkbox"> استلام BP تلقائياً</label>
+                        </div>
+                        <div class="sf-lp-row">
+                            <label><input id="sf-lp-chk-spin" type="checkbox"> سحب 5x/1x تلقائي</label>
+                            <label>حفظ توكن: <input id="sf-lp-res-tok" class="sf-lp-input" type="number" min="0" step="10"></label>
+                        </div>
+                        <div class="sf-lp-row">
+                            <label><input id="sf-lp-chk-maxbp" type="checkbox"> إيقاف عند آخر BP</label>
+                            <label><input id="sf-lp-chk-pilot" type="checkbox"> تشغيل الدورة مع الحدث</label>
+                        </div>
+                        <div class="sf-lp-row" style="margin-top:2px;">
+                            <button id="sf-lp-run" class="sf-lp-btn primary" type="button">⚡ تشغيل الدورة الذكية</button>
+                            <button id="sf-lp-stop" class="sf-lp-btn danger" type="button" disabled>إيقاف</button>
+                        </div>
+                        <div class="sf-lp-row">
+                            <button id="sf-lp-btn-spin" class="sf-lp-btn secondary" type="button" style="flex:1;">سحب فقط</button>
+                            <button id="sf-lp-btn-bp" class="sf-lp-btn secondary" type="button" style="flex:1;">استلام BP فقط</button>
                         </div>
                     </div>
-                </div>
 
-                <div class="sf-lp-card" style="display:flex; flex-direction:column; gap:8px;">
-                    <strong>🎡 العجلة وجوائز BP</strong>
-                    <div class="sf-lp-row">
-                        <label><input id="sf-lp-chk-orders" type="checkbox"> تضمين الطلبات بالدورة</label>
-                        <label><input id="sf-lp-chk-bp" type="checkbox"> استلام BP تلقائياً</label>
-                    </div>
-                    <div class="sf-lp-row">
-                        <label><input id="sf-lp-chk-spin" type="checkbox"> سحب 5x/1x تلقائي</label>
-                        <label>حفظ توكن: <input id="sf-lp-res-tok" class="sf-lp-input" type="number" min="0" step="10"></label>
-                    </div>
-                    <div class="sf-lp-row">
-                        <label><input id="sf-lp-chk-maxbp" type="checkbox"> إيقاف عند آخر BP</label>
-                        <label><input id="sf-lp-chk-pilot" type="checkbox"> تشغيل الدورة مع الحدث</label>
-                    </div>
-                    <div class="sf-lp-row" style="margin-top:4px;">
-                        <button id="sf-lp-run" class="sf-lp-btn primary" type="button">⚡ تشغيل الدورة الذكية</button>
-                        <button id="sf-lp-stop" class="sf-lp-btn danger" type="button" disabled>إيقاف</button>
-                    </div>
-                    <div class="sf-lp-row">
-                        <button id="sf-lp-btn-spin" class="sf-lp-btn secondary" type="button" style="flex:1;">سحب فقط</button>
-                        <button id="sf-lp-btn-bp" class="sf-lp-btn secondary" type="button" style="flex:1;">استلام BP فقط</button>
-                    </div>
+                    <div id="sf-lp-log" class="sf-lp-log">سجل العمليات سيظهر هنا...</div>
                 </div>
-
-                <div id="sf-lp-log" class="sf-lp-log">سجل العمليات سيظهر هنا...</div>
             </div>
         `;
     }
@@ -24239,8 +24255,22 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             btnOrders: q('#sf-lp-btn-orders'),
             btnSpin: q('#sf-lp-btn-spin'),
             btnBp: q('#sf-lp-btn-bp'),
+            tabBtnOrders: q('#sf-lp-tab-btn-orders'),
+            tabBtnSpin: q('#sf-lp-tab-btn-spin'),
+            paneOrders: q('#sf-lp-pane-orders'),
+            paneSpin: q('#sf-lp-pane-spin'),
             log: q('#sf-lp-log')
         };
+
+        const switchSubTab = (tab) => {
+            const isOrders = tab === 'orders';
+            this._els.tabBtnOrders?.classList.toggle('active', isOrders);
+            this._els.tabBtnSpin?.classList.toggle('active', !isOrders);
+            this._els.paneOrders?.classList.toggle('active', isOrders);
+            this._els.paneSpin?.classList.toggle('active', !isOrders);
+        };
+        this._els.tabBtnOrders?.addEventListener('click', () => switchSubTab('orders'));
+        this._els.tabBtnSpin?.addEventListener('click', () => switchSubTab('spin'));
 
         this._els.chkOrders.checked = this._autoOrders;
         this._els.chkOrdersAuto.checked = this._autoOrdersOnly;
@@ -24409,7 +24439,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
     }
 
     _maybeRunAutoPilot() {
-        if ((!this._autoPilot && !this._autoOrdersOnly) || this._running || !this._isMissionOpen()) return;
+        if ((!this._autoPilot && !this._autoOrdersOnly) || this._running) return;
+        if (this._autoPilot && !this._autoOrdersOnly && !this._isMissionOpen()) return;
         const { model, login } = this._getModel();
         if (!model?.activeData || model.isSendMessage || !model.isVisible?.()) return;
 
@@ -24900,6 +24931,17 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 btnOne.disabled = this._running;
                 btnOne.addEventListener('click', () => this._deliverSingleOrder(i));
                 rightWrap.appendChild(btnOne);
+            } else {
+                const firstMissing = ev.reqs.find((r) => Number(login?.getStorageQtyById?.(r.id) || 0) < r.qty) || ev.reqs[0];
+                if (firstMissing) {
+                    const btnGoOrd = document.createElement('button');
+                    btnGoOrd.type = 'button';
+                    btnGoOrd.className = 'sf-lp-go-btn';
+                    btnGoOrd.textContent = '🎯 للآلة';
+                    btnGoOrd.title = 'الانتقال لأول صنف ناقص في هذا الطلب';
+                    btnGoOrd.addEventListener('click', () => this._goToItemOrMachine(firstMissing.id));
+                    rightWrap.appendChild(btnGoOrd);
+                }
             }
 
             head.appendChild(titleWrap);
@@ -24942,8 +24984,20 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     reqQty.textContent = `${have} / ${r.qty} (ناقص ${deficit})`;
                 }
 
+                const reqRight = document.createElement('div');
+                reqRight.style.cssText = 'display:flex; align-items:center; gap:5px; flex-shrink:0;';
+                reqRight.appendChild(reqQty);
+
+                const btnGoItem = document.createElement('button');
+                btnGoItem.type = 'button';
+                btnGoItem.className = 'sf-lp-go-btn';
+                btnGoItem.textContent = '🎯';
+                btnGoItem.title = `الانتقال إلى ${info.source || info.name}`;
+                btnGoItem.addEventListener('click', () => this._goToItemOrMachine(r.id));
+                reqRight.appendChild(btnGoItem);
+
                 reqTop.appendChild(reqName);
-                reqTop.appendChild(reqQty);
+                reqTop.appendChild(reqRight);
                 reqRow.appendChild(reqTop);
 
                 if (info.source || info.materials) {
@@ -24977,7 +25031,17 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             missingTotals.forEach((totalMissing, itemId) => {
                 const info = this._getItemCraftInfo(uw, itemId);
                 const line = document.createElement('div');
-                line.textContent = `• ${info.name} ×${totalMissing}${info.source ? ` — (${info.source})` : ''}`;
+                line.className = 'sf-lp-missing-row';
+                const txt = document.createElement('span');
+                txt.textContent = `• ${info.name} ×${totalMissing}${info.source ? ` — (${info.source})` : ''}`;
+                const btnGo = document.createElement('button');
+                btnGo.type = 'button';
+                btnGo.className = 'sf-lp-go-btn';
+                btnGo.textContent = '🎯 انتقل';
+                btnGo.title = `الانتقال إلى ${info.source || info.name}`;
+                btnGo.addEventListener('click', () => this._goToItemOrMachine(itemId));
+                line.appendChild(txt);
+                line.appendChild(btnGo);
                 sumBox.appendChild(line);
             });
         }
@@ -24985,6 +25049,32 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         frag.appendChild(sumBox);
         for (let i = 0; i < cardEls.length; i++) frag.appendChild(cardEls[i]);
         ordersWrap.appendChild(frag);
+    }
+
+    _goToItemOrMachine(itemId) {
+        const uw = this._uw();
+        const idNum = Number(itemId);
+        if (!idNum) return false;
+        const info = this._getItemCraftInfo(uw, idNum);
+        const cfg = uw.Config?.Store_GetItemData?.(idNum) || null;
+        const finder = window.SF?.ownershipFinder || uw.SF?.ownershipFinder;
+        if (finder && typeof finder.locateItemSource === 'function') {
+            const ok = finder.locateItemSource(idNum, info.name, cfg);
+            this._log(`🎯 الانتقال إلى: ${info.source || info.name}`);
+            return ok;
+        }
+        try {
+            if (uw.CraftUtils?.canBeCraft?.(cfg) && uw.CraftUtils?.craftHandler) {
+                uw.CraftUtils.craftHandler(idNum);
+                this._log(`🏭 فتح التصنيع: ${info.name}`);
+                return true;
+            }
+            if (uw.App?.ControllerManager && uw.ControllerConst?.Shop !== undefined && uw.ShopConst?.OPEN !== undefined) {
+                uw.App.ControllerManager.applyFunc(uw.ControllerConst.Shop, uw.ShopConst.OPEN, { id: idNum });
+                return true;
+            }
+        } catch (e) {}
+        return false;
     }
 
     _getItemCraftInfo(uw, itemId) {
