@@ -32897,7 +32897,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         const tm = gf?.taskModel;
                         const isDone = Boolean(tm?.checkCompleteMission?.(stKey));
                         const isPast = Boolean(tm?.checkIsPastDue?.(stKey)) || (gs.accept_endtime && Number(gs.in_history) !== 1 && nowSec > Number(gs.accept_endtime));
-                        const isStoryAct = !isDone && (Boolean(tm?.toutMission?.[stKey]) || (Number(gs.in_history) === 1 && !isPast));
+                        const isStoryAct = !isDone && (Boolean(tm?.toutMission?.[stKey]?.isActive) || (Number(gs.in_history) === 1 && !isPast));
                         for (const it of items) {
                             this._addSource(map, it.id, {
                                 type: isStoryAct ? 'quest' : 'archived',
@@ -32923,7 +32923,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     const isPast = Boolean(stType && tm?.checkIsPastDue?.(stType)) || Boolean(gs?.accept_endtime && Number(gs.in_history) !== 1 && nowSec > Number(gs.accept_endtime));
                     const isClassicOrActive = !isDone && Boolean(
                         tm?.tasks?.[sid] ||
-                        (stType && tm?.toutMission?.[stType]) ||
+                        (stType && tm?.toutMission?.[stType]?.isActive) ||
                         (gs && Number(gs.in_history) === 1 && !isPast)
                     );
 
