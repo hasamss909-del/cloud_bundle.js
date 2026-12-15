@@ -1,4 +1,3 @@
-// --- File: 00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
 // Do NOT install this file directly in Tampermonkey.
@@ -3604,7 +3603,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-// --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -6476,7 +6474,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
 // - Interactive Visual Card Grid (66x88px, images, stars, owned badges)
@@ -8936,7 +8933,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -9360,7 +9356,6 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
-// --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
     var _0x48b7 = function() { return ''; };
@@ -13036,7 +13031,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.EventsListModule());
 
-// --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
     'use strict';
@@ -20400,7 +20394,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
-// --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -24678,7 +24671,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -24728,7 +24720,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 
-// --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
 (function() {
     'use strict';
@@ -25962,7 +25953,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
 (function() {
@@ -29112,8 +29102,11 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             if (Array.isArray(params) && params.length > 0) {
                                 let minP = 9999;
                                 for (const p of params) {
-                                    if (p && p.type !== uw.InfoGoToType?.NoJump && Number(p.priority) < minP) {
-                                        minP = Number(p.priority);
+                                    if (!p || p.type === uw.InfoGoToType?.NoJump) continue;
+                                    let pr = Number(p.priority);
+                                    if (p.type === uw.InfoGoToType?.Gift && (!Number.isFinite(pr) || pr >= 30)) pr = 28;
+                                    if (Number.isFinite(pr) && pr < minP) {
+                                        minP = pr;
                                     }
                                 }
                                 if (minP < 9999) return minP;
@@ -31898,6 +31891,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         const gf = this._gf();
         const jumpType = uw.InfoGoToType || {};
         const findLabel = this._lang('go_to_find_it_button', 'اذهب للعثور عليه');
+        const giftLabel = this._lang('guideToGifts', 'صندوق الهدايا');
         const voucherLabel = this._lang('go_to_voucher_shop_button', 'متجر القسائم');
         const shopLabel = this._lang('go_to_shop_button', 'متجر اللعبة');
         const curScene = Number(gf?.loginModel?.AppData?.scene_select ?? -1);
@@ -31923,20 +31917,36 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
             if (!cachedEntry || cachedEntry.scene !== curScene || cachedEntry.epoch !== epoch || (now - cachedEntry.ts) >= 2000) {
                 const best = this._getBestPlacement(nid, true);
                 let bestFind = null;
-                if (best && (best.tier === 'current_map' || best.tier === 'current_house' || best.tier === 'other_map' || best.tier === 'other_house')) {
+                let bestGift = null;
+                if (best) {
                     const targetObjId = Number(best.id || nid);
-                    bestFind = {
-                        targetObjId,
-                        prio: best.prio,
-                        onCurrentFarm: Boolean(best.onCurrentFarm),
-                        navParam: best.navParam || { id: targetObjId, where: best.where, sceneId: best.sceneId, data: best.mo ? { id: targetObjId, x: best.mo.grid_x, y: best.mo.grid_y } : undefined }
-                    };
+                    if (best.tier === 'current_map' || best.tier === 'current_house' || best.tier === 'other_map' || best.tier === 'other_house') {
+                        bestFind = {
+                            targetObjId,
+                            prio: best.prio,
+                            onCurrentFarm: Boolean(best.onCurrentFarm),
+                            navParam: best.navParam || { id: targetObjId, where: best.where, sceneId: best.sceneId, data: best.mo ? { id: targetObjId, x: best.mo.grid_x, y: best.mo.grid_y } : undefined }
+                        };
+                    } else if (best.tier === 'warehouse' || best.tier === 'treehouse') {
+                        bestFind = {
+                            targetObjId,
+                            prio: best.sceneId === curScene ? 26 : 27,
+                            onCurrentFarm: best.sceneId === curScene,
+                            navParam: best.navParam || { id: targetObjId, where: 'treeHouse', sceneId: best.sceneId, houseData: { id: uw.SpecialMoId?.TreeStoreHouse || 200988 } }
+                        };
+                    } else if (best.tier === 'giftbox') {
+                        bestGift = {
+                            targetObjId,
+                            prio: 28
+                        };
+                    }
                 }
                 cachedEntry = {
                     scene: curScene,
                     epoch,
                     ts: now,
                     bestFind,
+                    bestGift,
                     hasShop: jumpType.Shop !== undefined && Boolean(uw.GameUtils?.isShopSaleItem?.(nid)),
                     hasVoucherShop: jumpType.VoucherShop !== undefined && this._isVoucherShopItem(nid, m)
                 };
@@ -31961,6 +31971,23 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         btnLabel: findLabel,
                         priority: bf.prio,
                         otherParam: bf.navParam
+                    });
+                }
+            }
+            if (jumpType.Gift !== undefined) {
+                const bg = cachedEntry.bestGift;
+                const existingGift = params.find(p => p && p.type === jumpType.Gift);
+                if (existingGift) {
+                    if (!Number.isFinite(Number(existingGift.priority)) || Number(existingGift.priority) >= 30) {
+                        existingGift.priority = 28;
+                    }
+                    if (bg && !existingGift.id) existingGift.id = bg.targetObjId;
+                } else if (bg) {
+                    params.unshift({
+                        id: bg.targetObjId,
+                        type: jumpType.Gift,
+                        btnLabel: giftLabel,
+                        priority: bg.prio
                     });
                 }
             }
@@ -46068,7 +46095,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
 // ==========================================
 // 🧠 Smart Match-3 Auto-Player (Lookahead Heuristic Solver)
@@ -48683,7 +48709,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
     'use strict';
