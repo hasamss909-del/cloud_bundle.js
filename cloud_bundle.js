@@ -31915,7 +31915,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
             let cachedEntry = this._goToEnhancedCache.get(nid);
             if (!cachedEntry || cachedEntry.scene !== curScene || cachedEntry.epoch !== epoch || (now - cachedEntry.ts) >= 2000) {
-                const best = this._getBestPlacement(nid, true);
+                const best = this._getBestPlacement(nid, false);
                 let bestFind = null;
                 let bestGift = null;
                 if (best) {
