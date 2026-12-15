@@ -23738,6 +23738,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._refreshQueued = false;
         this._queuedForceOrders = false;
         this._notifBound = false;
+        this._cdTimer = null;
         this._lastOrdersSig = '';
         this._lastCycleEnd = 0;
         this._logs = [];
@@ -24066,6 +24067,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             if (this._panelEl && this._panelEl.style.display !== 'none') {
                 this._panelEl.style.display = 'none';
             }
+            this._stopCountdownLoop();
             if (this._tabContainer && this._rootEl && this._rootEl.parentElement !== this._tabContainer) {
                 this._tabContainer.appendChild(this._rootEl);
                 this.container = this._tabContainer;
@@ -24079,9 +24081,16 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const style = document.createElement('style');
         style.id = 'sf-lp-style';
         style.textContent = `
-            #sf-lp-panel { position:fixed; top:40px; left:50%; transform:translateX(-50%); right:auto; width:min(94vw, 820px); max-height:48vh; overflow-y:auto; z-index:99990; background:#0f172a; border:1px solid rgba(56,189,248,0.4); border-radius:12px; padding:8px 10px; display:none; color:#e2e8f0; font-family:inherit; }
-            #sf-lp-panel .sf-lp-orders { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:7px; max-height:220px; overflow-y:auto; }
-            #sf-lp-panel .sf-lp-missing-box { grid-column:1 / -1; }
+            #sf-lp-panel { position:fixed; top:28px; left:50%; transform:translateX(-50%); right:auto; width:min(96vw, 880px); max-height:42vh; overflow-y:auto; z-index:99990; background:rgba(15,23,42,0.94); border:1px solid rgba(56,189,248,0.45); border-radius:10px; padding:6px 8px; display:none; color:#e2e8f0; font-family:inherit; }
+            #sf-lp-panel .sf-lp-panel-head { padding-bottom:4px; margin-bottom:5px; }
+            #sf-lp-panel .sf-lp-stats-card { display:none; }
+            #sf-lp-panel .sf-lp-tabs { padding:2px; gap:4px; }
+            #sf-lp-panel .sf-lp-tab-btn { padding:3px 6px; font-size:11px; }
+            #sf-lp-panel .sf-lp-orders { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; max-height:165px; overflow-y:auto; margin-top:4px; }
+            #sf-lp-panel .sf-lp-missing-box { display:none; }
+            #sf-lp-panel .sf-lp-order-item { padding:5px 7px; gap:3px; }
+            #sf-lp-panel .sf-lp-req-row { padding:3px 5px; }
+            #sf-lp-panel .sf-lp-card { padding:5px 7px; }
             .sf-lp-panel-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-bottom:8px; margin-bottom:8px; border-bottom:1px solid rgba(56,189,248,0.2); cursor:move; user-select:none; }
             .sf-lp-panel-title { font-size:13px; font-weight:700; color:#4ade80; }
             .sf-lp-panel-actions { display:flex; align-items:center; gap:4px; }
@@ -24168,7 +24177,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._injectStyles();
         return `
             <div class="sf-lp-wrap">
-                <div class="sf-lp-card">
+                <div class="sf-lp-card sf-lp-stats-card">
                     <div class="sf-lp-row" style="margin-bottom:8px;">
                         <strong style="color:#4ade80;">🌱 شجرة الحظ (LuckyPlant)</strong>
                         <div style="display:flex; align-items:center; gap:6px;">
@@ -24991,7 +25000,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     const prep = this._getItemPrepStatus(uw, r.id, info.sourceIds);
                     if (prep) {
                         if (prep.collectReady) hasReadyCollect = true;
-                        prepLabels.push(`${info.name}: ${prep.text}`);
+                        prepLabels.push({ label: `${info.name}: ${prep.text}`, endTs: prep.endTs || 0 });
                     }
                 }
 
@@ -25056,7 +25065,20 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             if (prepLabels.length > 0) {
                 const prepBanner = document.createElement('div');
                 prepBanner.className = hasReadyCollect ? 'sf-lp-prep-banner ready-collect' : 'sf-lp-prep-banner';
-                prepBanner.textContent = prepLabels.join(' | ');
+                for (let k = 0; k < prepLabels.length; k++) {
+                    if (k > 0) prepBanner.appendChild(document.createTextNode(' | '));
+                    const pl = prepLabels[k];
+                    const txtSpan = document.createElement('span');
+                    txtSpan.textContent = pl.label;
+                    prepBanner.appendChild(txtSpan);
+                    if (pl.endTs > 0) {
+                        const cdSpan = document.createElement('span');
+                        cdSpan.className = 'sf-lp-cd';
+                        cdSpan.dataset.end = String(pl.endTs);
+                        cdSpan.textContent = this._formatCountdown(pl.endTs - Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000)));
+                        prepBanner.appendChild(cdSpan);
+                    }
+                }
                 card.appendChild(prepBanner);
             }
             cardEls.push(card);
@@ -25099,6 +25121,55 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         frag.appendChild(sumBox);
         for (let i = 0; i < cardEls.length; i++) frag.appendChild(cardEls[i]);
         ordersWrap.appendChild(frag);
+        this._syncCountdownLoop();
+    }
+
+    _formatCountdown(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        if (s <= 0) return '00:00';
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        const mm = String(m).padStart(2, '0');
+        const rr = String(r).padStart(2, '0');
+        return h > 0 ? `${h}:${mm}:${rr}` : `${mm}:${rr}`;
+    }
+
+    _stopCountdownLoop() {
+        if (this._cdTimer) {
+            clearInterval(this._cdTimer);
+            this._cdTimer = null;
+        }
+    }
+
+    _syncCountdownLoop() {
+        const uw = this._uw();
+        const root = this._rootEl;
+        const cds = root ? root.querySelectorAll('.sf-lp-cd[data-end]') : [];
+        if (!cds || cds.length === 0 || !this._isUiVisible()) {
+            this._stopCountdownLoop();
+            return;
+        }
+        if (this._cdTimer) return;
+        this._cdTimer = setInterval(() => {
+            if (!this._isUiVisible() || !this._rootEl) {
+                this._stopCountdownLoop();
+                return;
+            }
+            const nodes = this._rootEl.querySelectorAll('.sf-lp-cd[data-end]');
+            if (!nodes || nodes.length === 0) {
+                this._stopCountdownLoop();
+                return;
+            }
+            const now = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+            for (let i = 0; i < nodes.length; i++) {
+                const el = nodes[i];
+                const endTs = Number(el.dataset.end || 0);
+                const rem = Math.max(0, endTs - now);
+                const txt = rem > 0 ? ` (${this._formatCountdown(rem)})` : ' (جاهز!)';
+                if (el.textContent !== txt) el.textContent = txt;
+            }
+        }, 1000);
     }
 
     _goToItemOrMachine(itemId) {
@@ -25187,7 +25258,33 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
     _getItemPrepStatus(uw, itemId, sourceIds = []) {
         const idNum = Number(itemId);
         if (!idNum) return null;
+        const now = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
 
+        // 1. Check CandyShop & RefreshmentShop craft queues (CraftData.work)
+        try {
+            const shopModels = [
+                uw.GF?.candyShopController?.refreshmentShopModel,
+                uw.GF?.refreshmentShopController?.refreshmentShopModel
+            ];
+            for (let mIdx = 0; mIdx < shopModels.length; mIdx++) {
+                const sm = shopModels[mIdx];
+                const work = sm?.CraftData?.work;
+                if (!work) continue;
+                for (const k in work) {
+                    const o = work[k];
+                    if (!o || !(Number(o.ts) > 0)) continue;
+                    const cfg = sm.getCraftItemConfig?.(o.itemId);
+                    if (!cfg || Number(cfg.product) !== idNum) continue;
+                    const endTs = Number(o.ts) + Number(cfg.collectIn || 0);
+                    if (endTs <= now) {
+                        return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في المتجر' };
+                    }
+                    return { collectReady: false, endTs, text: '⏳ يتم تحضيره' };
+                }
+            }
+        } catch (e) {}
+
+        // 2. Check placed Machines / Animals on current farm
         try {
             if (Array.isArray(sourceIds) && uw.GameGridData?.getMOList) {
                 for (let i = 0; i < sourceIds.length; i++) {
@@ -25199,16 +25296,45 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         const prodNow = Number(mo.getProductIdNow?.() || mo.getLastProductId?.() || 0);
                         const readyQty = Number(mo.getProducts?.() || 0);
                         if (readyQty > 0 && prodNow === idNum) {
-                            return { collectReady: true, text: '📦 جاهز للجمع في الآلة' };
+                            return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في الآلة' };
                         }
                         if (mo.is_working && prodNow === idNum) {
-                            return { collectReady: false, text: '⏳ يتم تحضيره الآن' };
+                            const endTs = (Number(mo.start_time || 0) > 0 && Number(mo.collect_in || 0) > 0)
+                                ? Number(mo.start_time) + Number(mo._collTime || 0) + Number(mo.collect_in)
+                                : 0;
+                            return { collectReady: false, endTs, text: '⏳ يتم تحضيره' };
                         }
                     }
                 }
             }
         } catch (e) {}
 
+        // 3. Check Machines/Animals inside Warehouses (machineHouse / animalHouse) & other scenes
+        try {
+            if (Array.isArray(sourceIds) && uw.NewObjectInfoManager?.getAllObjectInfo) {
+                for (let i = 0; i < sourceIds.length; i++) {
+                    const sid = sourceIds[i];
+                    const objInfo = uw.NewObjectInfoManager.getAllObjectInfo(sid);
+                    const allEntries = [...(objInfo?.current || []), ...(objInfo?.others || [])];
+                    const mCfg = uw.Config?.Store_GetItemData?.(sid);
+                    const collectIn = Number(mCfg?.collect_in || 0);
+                    for (let j = 0; j < allEntries.length; j++) {
+                        const d = allEntries[j]?.data;
+                        if (!d || !(Number(d.start_time) > 0)) continue;
+                        const pid = Number(d.last_product || d.product_id || 0);
+                        if (pid && pid !== idNum) continue;
+                        if (!pid && mCfg?.product && Number(mCfg.product) !== idNum) continue;
+                        const endTs = collectIn > 0 ? Number(d.start_time) + collectIn : 0;
+                        if (endTs > 0 && endTs <= now) {
+                            return { collectReady: true, endTs: 0, text: '📦 جاهز في المخزن' };
+                        }
+                        return { collectReady: false, endTs, text: '⏳ في المخزن' };
+                    }
+                }
+            }
+        } catch (e) {}
+
+        // 4. Check ProductionSchedulerModule active schedules
         try {
             const ps = window.SF?.modules?.get?.('production_scheduler') || uw.SF?.modules?.get?.('production_scheduler');
             if (ps?.schedules && typeof ps._isScheduleActive === 'function') {
@@ -25216,7 +25342,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 for (let i = 0; i < keys.length; i++) {
                     const s = ps.schedules[keys[i]];
                     if (s && Number(s.productId) === idNum && ps._isScheduleActive(s)) {
-                        return { collectReady: false, text: '🗓️ مجدول في الإنتاج' };
+                        return { collectReady: false, endTs: 0, text: '🗓️ مجدول في الإنتاج' };
                     }
                 }
             }
