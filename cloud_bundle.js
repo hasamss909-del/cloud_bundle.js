@@ -23803,7 +23803,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             });
             SF.bus.on('rpc:response', ({ cmd, ok }) => {
                 if (!ok || !cmd) return;
-                if (cmd.indexOf('Candy') !== -1 || cmd.indexOf('Refreshment') !== -1 || cmd.indexOf('Craft') !== -1 || cmd.indexOf('Warehouse') !== -1 || cmd.indexOf('Machine') !== -1) {
+                const c = String(cmd).toLowerCase();
+                if (c.indexOf('candy') !== -1 || c.indexOf('refreshment') !== -1 || c.indexOf('craft') !== -1 || c.indexOf('warehouse') !== -1 || c.indexOf('machine') !== -1 || c.indexOf('animal') !== -1 || c.indexOf('beauty') !== -1 || c.indexOf('doll') !== -1 || c.indexOf('collect_') !== -1 || c.indexOf('feed_') !== -1) {
                     this._scheduleInstantRefresh(true);
                 }
             });
@@ -23830,20 +23831,30 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
     _isUiVisible() {
         const floatOpen = Boolean(this._panelEl && this._panelEl.style.display !== 'none');
         const tabOpen = Boolean(this._tabContainer?.classList.contains('active') && !window.SF?.ui?.app?.classList.contains('sf-hidden'));
-        return floatOpen || tabOpen;
+        const nativeOrdersOpen = Boolean(this._isMissionOpen() && Number(this._uw().GF?.luckyPlantController?.luckyPlantView?.tab?.selectedValue ?? 0) === 1);
+        return floatOpen || tabOpen || nativeOrdersOpen;
     }
 
     _scheduleInstantRefresh(forceOrders = false) {
         if (forceOrders) this._queuedForceOrders = true;
-        if (this._refreshQueued || !this._els || this._running) return;
+        if (this._refreshQueued || this._running) return;
         if (!this._isUiVisible()) return;
         this._refreshQueued = true;
         queueMicrotask(() => {
             const force = this._queuedForceOrders;
             this._refreshQueued = false;
             this._queuedForceOrders = false;
-            if (!this._running && this._els) {
-                this.update(force);
+            if (!this._running) {
+                if (this._els) this.update(force);
+                if (this._isMissionOpen() && Number(this._uw().GF?.luckyPlantController?.luckyPlantView?.tab?.selectedValue ?? 0) === 1) {
+                    const ov = this._uw().GF?.luckyPlantController?.luckyPlantView?.orderView;
+                    if (ov) {
+                        [ov.orderItem0, ov.orderItem1, ov.orderItem2].forEach((it) => {
+                            if (it) try { this._decorateNativeOrderItem(it); } catch (e) {}
+                        });
+                        try { this._syncNativeOrderBar(ov); } catch (e) {}
+                    }
+                }
             }
         });
     }
@@ -23933,6 +23944,24 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         return res;
                     });
                 }
+            }
+            const orderCls = uw.LuckyPlantOrder || uw.egret?.getDefinitionByName?.('LuckyPlantOrder');
+            if (orderCls?.prototype) {
+                const selfMod = this;
+                SF.hookMethod(orderCls.prototype, 'updateView', '__sf_lp_ovUpd', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    try { selfMod._syncNativeOrderBar(this); } catch (e) {}
+                    return res;
+                });
+                SF.hookMethod(orderCls.prototype, '$onRemoveFromStage', '__sf_lp_ovRem', (orig) => function() {
+                    try {
+                        if (this.__sf_barTimerBound && uw.App?.TimerManager?.remove && this.__sf_tickBar) {
+                            uw.App.TimerManager.remove(this.__sf_tickBar, this);
+                            this.__sf_barTimerBound = false;
+                        }
+                    } catch (e) {}
+                    return orig.apply(this, arguments);
+                });
             }
             const orderItemCls = uw.LuckyPlantOrderItem || uw.egret?.getDefinitionByName?.('LuckyPlantOrderItem');
             if (orderItemCls?.prototype) {
@@ -24085,8 +24114,17 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
     _syncVisibility() {
         const open = this._isMissionOpen();
         const uw = this._uw();
-        const activeTab = Number(uw.GF?.luckyPlantController?.luckyPlantView?.tab?.selectedValue ?? 0);
-        if (open && activeTab !== 1) {
+        const view = uw.GF?.luckyPlantController?.luckyPlantView;
+        const activeTab = Number(view?.tab?.selectedValue ?? 0);
+        if (open && activeTab === 1) {
+            if (this._panelEl && this._panelEl.style.display !== 'none') {
+                this._panelEl.style.display = 'none';
+            }
+            this._stopCountdownLoop();
+            if (view?.orderView) {
+                try { this._syncNativeOrderBar(view.orderView); } catch (e) {}
+            }
+        } else if (open && activeTab !== 1) {
             const panel = this._ensurePanel();
             if (this._panelBody && this._rootEl && this._rootEl.parentElement !== this._panelBody) {
                 this._panelBody.appendChild(this._rootEl);
@@ -25290,15 +25328,26 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const idNum = Number(itemId);
         if (!idNum) return null;
         const now = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        let soonest = null;
+        const recordPending = (endTs, text, placeLabel) => {
+            if (!(endTs > 0)) {
+                if (!soonest) soonest = { collectReady: false, endTs: 0, text, placeLabel };
+                return;
+            }
+            if (!soonest || soonest.endTs === 0 || endTs < soonest.endTs) {
+                soonest = { collectReady: false, endTs, text, placeLabel };
+            }
+        };
 
-        // 1. Check CandyShop & RefreshmentShop craft queues (CraftData.work)
+        // 1. Check Shops: CandyShop, RefreshmentBar, AnimalWorkshop, BeautyShop/NewBeautyShop, DollShop
         try {
-            const shopModels = [
-                { sm: uw.GF?.candyShopController?.refreshmentShopModel, work: uw.GF?.loginModel?.AppData?.CandyShop?.craft?.work, cfgRoot: uw.Config?.CandyShop?.craft },
-                { sm: uw.GF?.refreshmentShopController?.refreshmentShopModel, work: uw.GF?.loginModel?.AppData?.RefreshmentBar?.craft?.work || uw.GF?.loginModel?.AppData?.RefreshmentShop?.craft?.work, cfgRoot: uw.Config?.RefreshmentBar?.craft }
+            const workShops = [
+                { sm: uw.GF?.candyShopController?.refreshmentShopModel, work: uw.GF?.loginModel?.AppData?.CandyShop?.craft?.work, cfgItems: uw.Config?.CandyShop?.craft?.items },
+                { sm: uw.GF?.refreshmentShopController?.refreshmentShopModel, work: uw.GF?.loginModel?.AppData?.RefreshmentBar?.craft?.work || uw.GF?.loginModel?.AppData?.RefreshmentShop?.craft?.work, cfgItems: uw.Config?.RefreshmentBar?.craft?.items },
+                { sm: null, work: uw.GF?.loginModel?.AppData?.AnimalWorkshop?.work, cfgItems: uw.Config?.AnimalWorkShop?.items }
             ];
-            for (let mIdx = 0; mIdx < shopModels.length; mIdx++) {
-                const { sm, work: appWork, cfgRoot } = shopModels[mIdx];
+            for (let mIdx = 0; mIdx < workShops.length; mIdx++) {
+                const { sm, work: appWork, cfgItems } = workShops[mIdx];
                 if (sm && !sm.config && typeof sm.init === 'function') {
                     try { sm.init(); } catch (e) {}
                 }
@@ -25308,15 +25357,64 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     const o = work[k];
                     if (!o || !(Number(o.ts) > 0)) continue;
                     let cfg = sm?.getCraftItemConfig?.(o.itemId);
-                    if (!cfg && cfgRoot?.items) {
-                        cfg = cfgRoot.items[o.itemId] || Object.values(cfgRoot.items).find((x) => Number(x?.id) === Number(o.itemId));
+                    if (!cfg && cfgItems) {
+                        cfg = cfgItems[o.itemId] || Object.values(cfgItems).find((x) => Number(x?.id) === Number(o.itemId));
                     }
                     if (!cfg || Number(cfg.product) !== idNum) continue;
-                    const endTs = Number(o.ts) + Number(cfg.collectIn || 0);
-                    if (endTs <= now) {
-                        return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في المتجر' };
+                    const dur = Number(cfg.collectIn || cfg.time || 0);
+                    const endTs = dur > 0 ? Number(o.ts) + dur : 0;
+                    if (endTs > 0 && endTs <= now) {
+                        return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في المتجر', placeLabel: 'المتجر' };
                     }
-                    return { collectReady: false, endTs, text: '⏳ يتم تحضيره' };
+                    recordPending(endTs, '⏳ يتم تحضيره في المتجر', 'المتجر');
+                }
+            }
+
+            // BeautyShop & NewBeautyShop (allnewbeauty_data / beauty_data)
+            const loginApp = uw.GF?.loginModel?.AppData;
+            const beautyEntries = [
+                ...(Array.isArray(loginApp?.allnewbeauty_data) ? loginApp.allnewbeauty_data : []),
+                ...(Array.isArray(loginApp?.beauty_data) ? loginApp.beauty_data : [])
+            ];
+            if (beautyEntries.length > 0) {
+                const bCfgs = [uw.Config?.NewBeautyShop, uw.Config?.BeautyShop];
+                for (let i = 0; i < beautyEntries.length; i++) {
+                    const entry = beautyEntries[i];
+                    const mk = Number(entry?.maketime || 0);
+                    if (!(mk > 0)) continue;
+                    const iid = Number(entry.itemid || 0);
+                    let cfg = null;
+                    for (let cIdx = 0; cIdx < bCfgs.length && !cfg; cIdx++) {
+                        const root = bCfgs[cIdx];
+                        if (!root) continue;
+                        const map = root.items || root;
+                        cfg = map[iid] || Object.values(map).find((x) => Number(x?.id) === iid);
+                    }
+                    if (!cfg || Number(cfg.product) !== idNum) continue;
+                    const dur = Number(cfg.time || cfg.collectIn || 0);
+                    const endTs = dur > 0 ? mk + dur : 0;
+                    if (endTs > 0 && endTs <= now) {
+                        return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في المتجر', placeLabel: 'المتجر' };
+                    }
+                    recordPending(endTs, '⏳ يتم تحضيره في المتجر', 'المتجر');
+                }
+            }
+
+            // DollShop (AppData.dollShop.work)
+            const dollWork = loginApp?.dollShop?.work;
+            const dollCfg = uw.Config?.DollShop?.items || uw.Config?.DollShop;
+            if (dollWork && dollCfg) {
+                for (const k in dollWork) {
+                    const w = dollWork[k];
+                    const endTs = Number(w?.endTime || 0);
+                    if (!(endTs > 0)) continue;
+                    const iid = Number(w.itemId || w.id || 0);
+                    const cfg = dollCfg[iid] || Object.values(dollCfg).find((x) => Number(x?.id) === iid);
+                    if (!cfg || Number(cfg.product) !== idNum) continue;
+                    if (endTs <= now) {
+                        return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في المتجر', placeLabel: 'المتجر' };
+                    }
+                    recordPending(endTs, '⏳ يتم تحضيره في المتجر', 'المتجر');
                 }
             }
         } catch (e) {}
@@ -25333,43 +25431,72 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         const prodNow = Number(mo.getProductIdNow?.() || mo.getLastProductId?.() || 0);
                         const readyQty = Number(mo.getProducts?.() || 0);
                         if (readyQty > 0 && prodNow === idNum) {
-                            return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في الآلة' };
+                            return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في الآلة', placeLabel: 'الآلة' };
                         }
                         if (mo.is_working && prodNow === idNum) {
                             const endTs = (Number(mo.start_time || 0) > 0 && Number(mo.collect_in || 0) > 0)
                                 ? Number(mo.start_time) + Number(mo._collTime || 0) + Number(mo.collect_in)
                                 : 0;
-                            return { collectReady: false, endTs, text: '⏳ يتم تحضيره' };
+                            recordPending(endTs, '⏳ يتم تحضيره', 'الآلة');
                         }
                     }
                 }
             }
         } catch (e) {}
 
-        // 3. Check Machines/Animals inside Warehouses (machineHouse / animalHouse) & other scenes
+        // 3. Check Machines/Animals inside Warehouses (machineHouse / animalHouse / birdHouse) & other scenes
         try {
             if (Array.isArray(sourceIds) && uw.NewObjectInfoManager?.getAllObjectInfo) {
+                const animalModel = uw.GF?.circleOfAnimalsModel;
                 for (let i = 0; i < sourceIds.length; i++) {
                     const sid = sourceIds[i];
                     const objInfo = uw.NewObjectInfoManager.getAllObjectInfo(sid);
                     const allEntries = [...(objInfo?.current || []), ...(objInfo?.others || [])];
                     const mCfg = uw.Config?.Store_GetItemData?.(sid);
-                    const collectIn = Number(mCfg?.collect_in || 0);
+                    const baseCollectIn = Number(mCfg?.collect_in || 0);
                     for (let j = 0; j < allEntries.length; j++) {
-                        const d = allEntries[j]?.data;
+                        const entry = allEntries[j];
+                        const d = entry?.data;
                         if (!d || !(Number(d.start_time) > 0)) continue;
-                        const pid = Number(d.last_product || d.product_id || 0);
-                        if (pid && pid !== idNum) continue;
-                        if (!pid && mCfg?.product && Number(mCfg.product) !== idNum) continue;
-                        const endTs = collectIn > 0 ? Number(d.start_time) + collectIn : 0;
-                        if (endTs > 0 && endTs <= now) {
-                            return { collectReady: true, endTs: 0, text: '📦 جاهز في المخزن' };
+                        const where = entry.where || '';
+                        let qty = 0;
+                        let pid = 0;
+                        let cIn = baseCollectIn;
+
+                        if (where === 'machineHouse') {
+                            qty = Number(d.qty || 0);
+                            if (!(qty > 0)) continue;
+                            pid = Number(
+                                (d.raw_material_id && uw.MachineFeedData?.getProduct?.(mCfg, d.raw_material_id))
+                                || d.last_product || d.product_id || mCfg?.product || 0
+                            );
+                        } else if (where === 'animalHouse' || where === 'birdHouse') {
+                            qty = Number(d.raw_materials || 0);
+                            if (!(qty > 0)) continue;
+                            pid = Number(d.selected_product || d.last_product || d.product_id || mCfg?.product || 0);
+                            if (animalModel && typeof animalModel.getCollect_in === 'function') {
+                                try { cIn = Number(animalModel.getCollect_in(d) || baseCollectIn); } catch (e) {}
+                            }
+                        } else {
+                            qty = Number(d.qty || d.raw_materials || 1);
+                            pid = Number(d.last_product || d.product_id || mCfg?.product || 0);
                         }
-                        return { collectReady: false, endTs, text: '⏳ في المخزن' };
+
+                        if (pid !== idNum) continue;
+                        const totalSec = cIn > 0 ? Math.ceil(qty * cIn) : 0;
+                        const endTs = totalSec > 0 ? Number(d.start_time) + totalSec : 0;
+                        if (endTs > 0 && endTs <= now) {
+                            return { collectReady: true, endTs: 0, text: '📦 جاهز في المخزن', placeLabel: 'المخزن' };
+                        }
+                        if (endTs > 0) {
+                            recordPending(endTs, '⏳ في المخزن', 'المخزن');
+                        }
                     }
                 }
             }
         } catch (e) {}
+
+        if (soonest) return soonest;
 
         // 4. Check ProductionSchedulerModule active schedules
         try {
@@ -25379,13 +25506,199 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 for (let i = 0; i < keys.length; i++) {
                     const s = ps.schedules[keys[i]];
                     if (s && Number(s.productId) === idNum && ps._isScheduleActive(s)) {
-                        return { collectReady: false, endTs: 0, text: '🗓️ مجدول في الإنتاج' };
+                        return { collectReady: false, endTs: 0, text: '🗓️ مجدول في الإنتاج', placeLabel: 'مجدول' };
                     }
                 }
             }
         } catch (e) {}
 
         return null;
+    }
+
+    _syncNativeOrderBar(orderView) {
+        const uw = this._uw();
+        if (!orderView || !uw.eui?.Group || !uw.eui?.Rect || !uw.eui?.Label) return;
+        const parent = orderView.contentGroup || orderView;
+
+        if (!orderView.__sf_orderBar) {
+            const bar = new uw.eui.Group();
+            bar.width = 586;
+            bar.height = 38;
+            bar.horizontalCenter = 7;
+            bar.y = 356;
+
+            const bg = new uw.eui.Rect();
+            bg.percentWidth = 100;
+            bg.percentHeight = 100;
+            bg.fillColor = 0x132219;
+            bg.fillAlpha = 0.94;
+            bg.ellipseWidth = 10;
+            bg.ellipseHeight = 10;
+            bg.strokeWeight = 1.5;
+            bg.strokeColor = 0x4ade80;
+            bar.addChild(bg);
+
+            const makeBtn = (x, w, fill, stroke, textColor) => {
+                const btn = new uw.eui.Group();
+                btn.x = x;
+                btn.y = 5;
+                btn.width = w;
+                btn.height = 28;
+                btn.touchEnabled = true;
+                btn.touchChildren = false;
+                const r = new uw.eui.Rect();
+                r.percentWidth = 100;
+                r.percentHeight = 100;
+                r.fillColor = fill;
+                r.ellipseWidth = 7;
+                r.ellipseHeight = 7;
+                r.strokeWeight = 1;
+                r.strokeColor = stroke;
+                btn.addChild(r);
+                const l = new uw.eui.Label();
+                l.percentWidth = 100;
+                l.percentHeight = 100;
+                l.size = 12;
+                l.bold = true;
+                l.textAlign = 'center';
+                l.verticalAlign = 'middle';
+                l.textColor = textColor;
+                btn.addChild(l);
+                return { btn, rect: r, lbl: l };
+            };
+
+            const btnDeliver = makeBtn(8, 134, 0x166534, 0x4ade80, 0xffffff);
+            const btnAuto = makeBtn(148, 134, 0x1e293b, 0x64748b, 0xcbd5e1);
+            const btnSync = makeBtn(288, 36, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
+            btnSync.lbl.text = '🔄';
+
+            const lblSummary = new uw.eui.Label();
+            lblSummary.x = 330;
+            lblSummary.y = 0;
+            lblSummary.width = 248;
+            lblSummary.height = 38;
+            lblSummary.size = 12;
+            lblSummary.bold = true;
+            lblSummary.textAlign = 'right';
+            lblSummary.verticalAlign = 'middle';
+            lblSummary.textColor = 0xe2e8f0;
+
+            bar.addChild(btnDeliver.btn);
+            bar.addChild(btnAuto.btn);
+            bar.addChild(btnSync.btn);
+            bar.addChild(lblSummary);
+            parent.addChild(bar);
+
+            btnDeliver.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                if (!this._running) this.runCycle({ orders: true, spin: false, bp: false });
+            }, orderView);
+
+            btnAuto.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                this._autoOrdersOnly = !this._autoOrdersOnly;
+                if (this._els?.chkOrdersAuto) this._els.chkOrdersAuto.checked = this._autoOrdersOnly;
+                this._saveSettings();
+                this._syncNativeOrderBar(orderView);
+                if (this._autoOrdersOnly && !this._running) this._maybeRunAutoPilot();
+            }, orderView);
+
+            btnSync.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                this._loadServerData();
+            }, orderView);
+
+            orderView.__sf_tickBar = () => {
+                const endTs = Number(orderView.__sf_soonestEndTs || 0);
+                if (!endTs) return;
+                const now = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                const rem = endTs - now;
+                if (rem <= 0) {
+                    orderView.__sf_soonestEndTs = 0;
+                    if (orderView.__sf_barTimerBound && uw.App?.TimerManager?.remove) {
+                        uw.App.TimerManager.remove(orderView.__sf_tickBar, orderView);
+                        orderView.__sf_barTimerBound = false;
+                    }
+                    this._syncNativeOrderBar(orderView);
+                } else {
+                    lblSummary.text = `⏳ ${this._formatCountdown(rem)} | ${orderView.__sf_barBaseTxt || 'تحضير'}`;
+                }
+            };
+
+            orderView.__sf_orderBar = bar;
+            orderView.__sf_btnDeliver = btnDeliver;
+            orderView.__sf_btnAuto = btnAuto;
+            orderView.__sf_lblSummary = lblSummary;
+        }
+
+        const { model, login } = this._getModel();
+        const orders = model?.activeData?.order || [];
+        let readyCount = 0;
+        let prepReadyCount = 0;
+        let soonestEndTs = 0;
+        let soonestPlace = '';
+        const missingIds = new Set();
+
+        for (let i = 0; i < orders.length; i++) {
+            const ord = orders[i];
+            if (!ord) continue;
+            const ev = this._evaluateOrder(ord, model, login);
+            if (ev.canDeliver) {
+                readyCount++;
+                continue;
+            }
+            for (let j = 0; j < ev.reqs.length; j++) {
+                const r = ev.reqs[j];
+                if (r.have >= r.qty) continue;
+                missingIds.add(r.id);
+                const info = this._getItemCraftInfo(uw, r.id);
+                const prep = this._getItemPrepStatus(uw, r.id, info.sourceIds);
+                if (prep?.collectReady) {
+                    prepReadyCount++;
+                } else if (prep && prep.endTs > 0 && (!soonestEndTs || prep.endTs < soonestEndTs)) {
+                    soonestEndTs = prep.endTs;
+                    soonestPlace = prep.placeLabel || info.source || 'تحضير';
+                }
+            }
+        }
+
+        const btnDeliver = orderView.__sf_btnDeliver;
+        btnDeliver.lbl.text = `⚡ تسليم الجاهز (${readyCount})`;
+        btnDeliver.rect.fillColor = readyCount > 0 ? 0x166534 : 0x1e293b;
+        btnDeliver.rect.strokeColor = readyCount > 0 ? 0x4ade80 : 0x475569;
+        btnDeliver.lbl.textColor = readyCount > 0 ? 0xffffff : 0x94a3b8;
+
+        const btnAuto = orderView.__sf_btnAuto;
+        btnAuto.lbl.text = this._autoOrdersOnly ? '🤖 تلقائي: مفعّل' : '🤖 تلقائي: معطّل';
+        btnAuto.rect.fillColor = this._autoOrdersOnly ? 0x065f46 : 0x1e293b;
+        btnAuto.rect.strokeColor = this._autoOrdersOnly ? 0x34d399 : 0x64748b;
+        btnAuto.lbl.textColor = this._autoOrdersOnly ? 0xecfdf5 : 0xcbd5e1;
+
+        if (orderView.__sf_barTimerBound && uw.App?.TimerManager?.remove) {
+            uw.App.TimerManager.remove(orderView.__sf_tickBar, orderView);
+            orderView.__sf_barTimerBound = false;
+        }
+        orderView.__sf_soonestEndTs = soonestEndTs;
+
+        const lbl = orderView.__sf_lblSummary;
+        if (readyCount === orders.length && orders.length > 0) {
+            lbl.text = `✅ كل الطلبات (${readyCount}) جاهزة للتسليم`;
+            lbl.textColor = 0x4ade80;
+        } else if (prepReadyCount > 0) {
+            lbl.text = `📦 ${prepReadyCount} جاهز للجمع | ✅ ${readyCount} للتسليم`;
+            lbl.textColor = 0x4ade80;
+        } else if (soonestEndTs > 0) {
+            orderView.__sf_barBaseTxt = `${soonestPlace}${readyCount > 0 ? ` • ✅ ${readyCount}` : ''}`;
+            lbl.textColor = 0x7dd3fc;
+            orderView.__sf_tickBar();
+            if (uw.App?.TimerManager?.loopTimer) {
+                uw.App.TimerManager.loopTimer(1000, orderView.__sf_tickBar, orderView);
+                orderView.__sf_barTimerBound = true;
+            }
+        } else if (missingIds.size > 0) {
+            lbl.text = `📋 ينقص: ${missingIds.size} صنف${readyCount > 0 ? ` • ✅ ${readyCount}` : ''}`;
+            lbl.textColor = 0xfbbf24;
+        } else {
+            lbl.text = '🌱 جاري انتظار الطلبات...';
+            lbl.textColor = 0x94a3b8;
+        }
     }
 
     _decorateNativeOrderItem(itemComp) {
@@ -25458,7 +25771,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const prep = this._getItemPrepStatus(uw, mainReq.id, info.sourceIds);
         const lbl = itemComp.__sf_statusLbl;
         const bg = itemComp.__sf_statusBg;
-        itemComp.__sf_srcName = info.source || '';
+        itemComp.__sf_srcName = prep?.placeLabel ? `${prep.placeLabel}${info.source ? ` • ${info.source}` : ''}` : (info.source || '');
 
         if (itemComp.__sf_prepTimerBound && uw.App?.TimerManager?.remove) {
             uw.App.TimerManager.remove(itemComp.__sf_tickPrep, itemComp);
