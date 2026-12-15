@@ -9957,11 +9957,22 @@ if (window.SF && window.SF.modules) {
                         if (!state.smartPathfinding && !isImm) continue;
                         if (d > energy) continue;
 
+                        if (prioKey === 'free_heart') {
+                            const gainedHearts = countRewardStats(cell.reward).hearts || 1;
+                            if (d > gainedHearts) continue;
+                        }
+
+                        const intermediateClouds = Math.max(0, d - cellLeft);
+                        if (!isImm && intermediateClouds > 3) continue;
+
                         const firstItem = getGridItem(view, fs.r, fs.c);
                         const firstCell = mapData[fs.r]?.[fs.c];
                         if (!firstItem || !firstCell || !firstItem.checkCanOpen?.()) continue;
 
                         const baseW = weightMap[prioKey] || 50;
+                        const netScore = baseW - (intermediateClouds * 18);
+                        if (!isImm && netScore <= 0) continue;
+
                         candidates.push({
                             type: 'open',
                             item: firstItem,
@@ -9969,7 +9980,8 @@ if (window.SF && window.SF.modules) {
                             targetCell: cell,
                             immediate: isImm,
                             cost: d,
-                            weight: baseW
+                            weight: baseW,
+                            netScore
                         });
                     }
                 }
@@ -9978,7 +9990,7 @@ if (window.SF && window.SF.modules) {
                     candidates.sort((a, b) => {
                         if (a.immediate !== b.immediate) return a.immediate ? -1 : 1;
                         if (a.immediate) return b.weight - a.weight || a.cost - b.cost;
-                        return a.cost - b.cost || b.weight - a.weight;
+                        return (b.netScore ?? b.weight) - (a.netScore ?? a.weight) || a.cost - b.cost;
                     });
                     return candidates[0];
                 }
