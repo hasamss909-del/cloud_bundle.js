@@ -1,4 +1,3 @@
-// --- File: 00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
 // Do NOT install this file directly in Tampermonkey.
@@ -8,7 +7,6 @@ var _sf_target_win = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? uns
 var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
-
 
 
 
@@ -170,7 +168,6 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
-
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -201,7 +198,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
 
 
 
@@ -245,7 +241,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
 
 
 
@@ -322,7 +317,6 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
-
 
 
 
@@ -652,7 +646,6 @@ SF.netMonitor.install();
 
 
 
-
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -690,7 +683,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
 
 
 
@@ -1331,7 +1323,6 @@ SF.Styles = `
 
 
 
-
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1523,7 +1514,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
 
 
 
@@ -2268,7 +2258,6 @@ SF.UIManager = class UIManager {
 
 
 
-
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2312,7 +2301,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
 
 
 
@@ -3615,8 +3603,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-
-// --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -4619,7 +4605,6 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
-
 
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
@@ -5803,7 +5788,6 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
-
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6490,8 +6474,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
-// --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
 // - Interactive Visual Card Grid (66x88px, images, stars, owned badges)
@@ -8951,8 +8933,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
-// --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -9376,8 +9356,6 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
-
-// --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
     var _0x48b7 = function() { return ''; };
@@ -10378,7 +10356,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -10929,7 +10906,6 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
-
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -11359,7 +11335,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -11480,7 +11455,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
 
 
 
@@ -11746,7 +11720,6 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
-
 
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
@@ -13058,8 +13031,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.EventsListModule());
 
-
-// --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
     'use strict';
@@ -18030,7 +18001,6 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
-
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -18420,7 +18390,6 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
-
 
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
@@ -20425,8 +20394,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
-
-// --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -21474,7 +21441,6 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
-
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -22232,7 +22198,6 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
-
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -22526,7 +22491,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
 
 
 
@@ -23706,7 +23670,6 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
-
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -23830,10 +23793,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
     }
 
     _isUiVisible() {
-        const floatOpen = Boolean(this._panelEl && this._panelEl.style.display !== 'none');
         const tabOpen = Boolean(this._tabContainer?.classList.contains('active') && !window.SF?.ui?.app?.classList.contains('sf-hidden'));
-        const nativeOrdersOpen = Boolean(this._isMissionOpen() && Number(this._uw().GF?.luckyPlantController?.luckyPlantView?.tab?.selectedValue ?? 0) === 1);
-        return floatOpen || tabOpen || nativeOrdersOpen;
+        return tabOpen || this._isMissionOpen();
     }
 
     _scheduleInstantRefresh(forceOrders = false) {
@@ -23847,13 +23808,19 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             this._queuedForceOrders = false;
             if (!this._running) {
                 if (this._els) this.update(force);
-                if (this._isMissionOpen() && Number(this._uw().GF?.luckyPlantController?.luckyPlantView?.tab?.selectedValue ?? 0) === 1) {
-                    const ov = this._uw().GF?.luckyPlantController?.luckyPlantView?.orderView;
-                    if (ov) {
+                if (this._isMissionOpen()) {
+                    const view = this._uw().GF?.luckyPlantController?.luckyPlantView;
+                    const activeTab = Number(view?.tab?.selectedValue ?? 0);
+                    if (activeTab === 0 && view?.spinView) {
+                        try { this._syncNativeSpinBar(view.spinView); } catch (e) {}
+                    } else if (activeTab === 1 && view?.orderView) {
+                        const ov = view.orderView;
                         [ov.orderItem0, ov.orderItem1, ov.orderItem2].forEach((it) => {
                             if (it) try { this._decorateNativeOrderItem(it); } catch (e) {}
                         });
                         try { this._syncNativeOrderBar(ov); } catch (e) {}
+                    } else if (activeTab === 2 && view?.milestoneView) {
+                        try { this._syncNativeMilestoneBar(view.milestoneView); } catch (e) {}
                     }
                 }
             }
@@ -23945,6 +23912,34 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         return res;
                     });
                 }
+            }
+            const spinCls = uw.LuckyPlantSpin || uw.egret?.getDefinitionByName?.('LuckyPlantSpin');
+            if (spinCls?.prototype) {
+                const selfMod = this;
+                SF.hookMethod(spinCls.prototype, 'updateView', '__sf_lp_svUpd', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    try { selfMod._syncNativeSpinBar(this); } catch (e) {}
+                    return res;
+                });
+                SF.hookMethod(spinCls.prototype, 'show', '__sf_lp_svShow', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    try { selfMod._syncNativeSpinBar(this); } catch (e) {}
+                    return res;
+                });
+            }
+            const milestoneCls = uw.LuckyPlantMilestone || uw.egret?.getDefinitionByName?.('LuckyPlantMilestone');
+            if (milestoneCls?.prototype) {
+                const selfMod = this;
+                SF.hookMethod(milestoneCls.prototype, 'updateView', '__sf_lp_mvUpd', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    try { selfMod._syncNativeMilestoneBar(this); } catch (e) {}
+                    return res;
+                });
+                SF.hookMethod(milestoneCls.prototype, 'show', '__sf_lp_mvShow', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    try { selfMod._syncNativeMilestoneBar(this); } catch (e) {}
+                    return res;
+                });
             }
             const orderCls = uw.LuckyPlantOrder || uw.egret?.getDefinitionByName?.('LuckyPlantOrder');
             if (orderCls?.prototype) {
@@ -24117,32 +24112,26 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const uw = this._uw();
         const view = uw.GF?.luckyPlantController?.luckyPlantView;
         const activeTab = Number(view?.tab?.selectedValue ?? 0);
-        if (open && activeTab === 1) {
-            if (this._panelEl && this._panelEl.style.display !== 'none') {
-                this._panelEl.style.display = 'none';
-            }
-            this._stopCountdownLoop();
-            if (view?.orderView) {
+
+        if (this._panelEl && this._panelEl.style.display !== 'none') {
+            this._panelEl.style.display = 'none';
+        }
+        this._stopCountdownLoop();
+        if (this._tabContainer && this._rootEl && this._rootEl.parentElement !== this._tabContainer) {
+            this._tabContainer.appendChild(this._rootEl);
+            this.container = this._tabContainer;
+        }
+
+        if (open && view) {
+            if (activeTab === 0 && view.spinView) {
+                try { this._syncNativeSpinBar(view.spinView); } catch (e) {}
+            } else if (activeTab === 1 && view.orderView) {
                 try { this._syncNativeOrderBar(view.orderView); } catch (e) {}
+            } else if (activeTab === 2 && view.milestoneView) {
+                try { this._syncNativeMilestoneBar(view.milestoneView); } catch (e) {}
             }
-        } else if (open && activeTab !== 1) {
-            const panel = this._ensurePanel();
-            if (this._panelBody && this._rootEl && this._rootEl.parentElement !== this._panelBody) {
-                this._panelBody.appendChild(this._rootEl);
-                this.container = this._panelBody;
-            }
-            if (panel.style.display !== 'block') panel.style.display = 'block';
-            this.update();
-        } else {
-            if (this._panelEl && this._panelEl.style.display !== 'none') {
-                this._panelEl.style.display = 'none';
-            }
-            this._stopCountdownLoop();
-            if (!open && this._tabContainer && this._rootEl && this._rootEl.parentElement !== this._tabContainer) {
-                this._tabContainer.appendChild(this._rootEl);
-                this.container = this._tabContainer;
-            }
-            if (!open && this._running && !this._autoOrdersOnly) this._stopRequested = true;
+        } else if (!open && this._running && !this._autoOrdersOnly) {
+            this._stopRequested = true;
         }
     }
 
@@ -24897,6 +24886,17 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         }
         this._updateStats();
         this._updateOrders(forceOrders);
+        if (this._isMissionOpen()) {
+            const view = this._uw().GF?.luckyPlantController?.luckyPlantView;
+            const activeTab = Number(view?.tab?.selectedValue ?? 0);
+            if (activeTab === 0 && view?.spinView) {
+                try { this._syncNativeSpinBar(view.spinView); } catch (e) {}
+            } else if (activeTab === 1 && view?.orderView) {
+                try { this._syncNativeOrderBar(view.orderView); } catch (e) {}
+            } else if (activeTab === 2 && view?.milestoneView) {
+                try { this._syncNativeMilestoneBar(view.milestoneView); } catch (e) {}
+            }
+        }
     }
 
     _updateStats() {
@@ -25526,6 +25526,251 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return null;
     }
 
+    _makeNativeBtn(uw, x, y, w, h, fill, stroke, textColor) {
+        const btn = new uw.eui.Group();
+        btn.x = x;
+        btn.y = y;
+        btn.width = w;
+        btn.height = h;
+        btn.touchEnabled = true;
+        btn.touchChildren = false;
+        const r = new uw.eui.Rect();
+        r.percentWidth = 100;
+        r.percentHeight = 100;
+        r.fillColor = fill;
+        r.ellipseWidth = 7;
+        r.ellipseHeight = 7;
+        r.strokeWeight = 1;
+        r.strokeColor = stroke;
+        btn.addChild(r);
+        const l = new uw.eui.Label();
+        l.percentWidth = 100;
+        l.percentHeight = 100;
+        l.size = 11;
+        l.bold = true;
+        l.textAlign = 'center';
+        l.verticalAlign = 'middle';
+        l.textColor = textColor;
+        btn.addChild(l);
+        return { btn, rect: r, lbl: l };
+    }
+
+    _syncNativeSpinBar(spinView) {
+        const uw = this._uw();
+        if (!spinView || spinView.__sf_syncingBar || !uw.eui?.Group || !uw.eui?.Rect || !uw.eui?.Label) return;
+        spinView.__sf_syncingBar = true;
+        try {
+            const parent = spinView.contentGroup || spinView;
+            if (!spinView.__sf_spinBar) {
+                const bar = new uw.eui.Group();
+                bar.width = 420;
+                bar.height = 34;
+                bar.x = 290;
+                bar.y = 316;
+
+                const bg = new uw.eui.Rect();
+                bg.percentWidth = 100;
+                bg.percentHeight = 100;
+                bg.fillColor = 0x132219;
+                bg.fillAlpha = 0.94;
+                bg.ellipseWidth = 10;
+                bg.ellipseHeight = 10;
+                bg.strokeWeight = 1.5;
+                bg.strokeColor = 0x4ade80;
+                bar.addChild(bg);
+
+                const btnAutoSpin = this._makeNativeBtn(uw, 6, 4, 114, 26, 0x1e293b, 0x64748b, 0xcbd5e1);
+                const btnSpinNow = this._makeNativeBtn(uw, 124, 4, 90, 26, 0x166534, 0x4ade80, 0xffffff);
+                const btnResTok = this._makeNativeBtn(uw, 218, 4, 100, 26, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
+
+                const lblInfo = new uw.eui.Label();
+                lblInfo.x = 322;
+                lblInfo.y = 0;
+                lblInfo.width = 92;
+                lblInfo.height = 34;
+                lblInfo.size = 11;
+                lblInfo.bold = true;
+                lblInfo.textAlign = 'right';
+                lblInfo.verticalAlign = 'middle';
+                lblInfo.textColor = 0xfef08a;
+
+                bar.addChild(btnAutoSpin.btn);
+                bar.addChild(btnSpinNow.btn);
+                bar.addChild(btnResTok.btn);
+                bar.addChild(lblInfo);
+                parent.addChild(bar);
+
+                btnAutoSpin.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                    this._autoSpin = !this._autoSpin;
+                    if (this._els?.chkSpin) this._els.chkSpin.checked = this._autoSpin;
+                    this._saveSettings();
+                    this._syncNativeSpinBar(spinView);
+                }, spinView);
+
+                btnSpinNow.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                    if (!this._running) this.runCycle({ orders: false, spin: true, bp: this._autoBp });
+                }, spinView);
+
+                btnResTok.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                    const val = window.prompt('احتياطي التوكن (لا يصرف أقل منه):', String(this._reserveTokens));
+                    if (val === null) return;
+                    const num = Math.max(0, parseInt(val, 10) || 0);
+                    this._reserveTokens = num;
+                    if (this._els?.resTok) this._els.resTok.value = String(num);
+                    this._saveSettings();
+                    this._syncNativeSpinBar(spinView);
+                }, spinView);
+
+                spinView.__sf_spinBar = bar;
+                spinView.__sf_btnAutoSpin = btnAutoSpin;
+                spinView.__sf_btnSpinNow = btnSpinNow;
+                spinView.__sf_btnResTok = btnResTok;
+                spinView.__sf_lblInfo = lblInfo;
+            }
+
+            const { model, login } = this._getModel();
+            const tokens = this._getTokens(model, login);
+            const unitCost = Math.max(1, Number(model?.tokenQty || 10));
+            const usable = Math.max(0, tokens - this._reserveTokens);
+            const score = Number(model?.activeData?.score || 0);
+            const maxBp = this._getMaxBpScore(model);
+            const hitMaxBp = Boolean(this._stopAtMaxBp && maxBp > 0 && score >= maxBp);
+            const canSpin = usable >= unitCost && !hitMaxBp;
+
+            const bAuto = spinView.__sf_btnAutoSpin;
+            bAuto.lbl.text = this._autoSpin ? '🎡 تدوير: مفعّل' : '🎡 تدوير: معطّل';
+            bAuto.rect.fillColor = this._autoSpin ? 0x065f46 : 0x1e293b;
+            bAuto.rect.strokeColor = this._autoSpin ? 0x34d399 : 0x64748b;
+            bAuto.lbl.textColor = this._autoSpin ? 0xecfdf5 : 0xcbd5e1;
+
+            const bNow = spinView.__sf_btnSpinNow;
+            bNow.lbl.text = this._running ? '⏳ جاري...' : '⚡ دوّر الآن';
+            bNow.rect.fillColor = canSpin ? 0x166534 : 0x1e293b;
+            bNow.rect.strokeColor = canSpin ? 0x4ade80 : 0x475569;
+            bNow.lbl.textColor = canSpin ? 0xffffff : 0x94a3b8;
+
+            const bRes = spinView.__sf_btnResTok;
+            bRes.lbl.text = `🛡 احتياطي: ${this._reserveTokens}`;
+
+            const lbl = spinView.__sf_lblInfo;
+            if (hitMaxBp) {
+                lbl.text = '🛑 أقصى BP';
+                lbl.textColor = 0xfbbf24;
+            } else {
+                lbl.text = `🌱 ${usable}/${tokens}`;
+                lbl.textColor = canSpin ? 0x4ade80 : 0x94a3b8;
+            }
+        } finally {
+            spinView.__sf_syncingBar = false;
+        }
+    }
+
+    _syncNativeMilestoneBar(milestoneView) {
+        const uw = this._uw();
+        if (!milestoneView || milestoneView.__sf_syncingBar || !uw.eui?.Group || !uw.eui?.Rect || !uw.eui?.Label) return;
+        milestoneView.__sf_syncingBar = true;
+        try {
+            const parent = milestoneView.contentGroup || milestoneView;
+            if (!milestoneView.__sf_bpBar) {
+                const bar = new uw.eui.Group();
+                bar.width = 506;
+                bar.height = 34;
+                bar.x = 38;
+                bar.y = 356;
+
+                const bg = new uw.eui.Rect();
+                bg.percentWidth = 100;
+                bg.percentHeight = 100;
+                bg.fillColor = 0x132219;
+                bg.fillAlpha = 0.94;
+                bg.ellipseWidth = 10;
+                bg.ellipseHeight = 10;
+                bg.strokeWeight = 1.5;
+                bg.strokeColor = 0x4ade80;
+                bar.addChild(bg);
+
+                const btnClaimAll = this._makeNativeBtn(uw, 6, 4, 134, 26, 0x166534, 0x4ade80, 0xffffff);
+                const btnAutoBp = this._makeNativeBtn(uw, 144, 4, 118, 26, 0x1e293b, 0x64748b, 0xcbd5e1);
+                const btnMaxBp = this._makeNativeBtn(uw, 266, 4, 112, 26, 0x1e293b, 0x64748b, 0xcbd5e1);
+
+                const lblInfo = new uw.eui.Label();
+                lblInfo.x = 382;
+                lblInfo.y = 0;
+                lblInfo.width = 116;
+                lblInfo.height = 34;
+                lblInfo.size = 11;
+                lblInfo.bold = true;
+                lblInfo.textAlign = 'right';
+                lblInfo.verticalAlign = 'middle';
+                lblInfo.textColor = 0xfef08a;
+
+                bar.addChild(btnClaimAll.btn);
+                bar.addChild(btnAutoBp.btn);
+                bar.addChild(btnMaxBp.btn);
+                bar.addChild(lblInfo);
+                parent.addChild(bar);
+
+                btnClaimAll.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                    if (!this._running) this.runCycle({ orders: false, spin: false, bp: true });
+                }, milestoneView);
+
+                btnAutoBp.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                    this._autoBp = !this._autoBp;
+                    if (this._els?.chkBp) this._els.chkBp.checked = this._autoBp;
+                    this._saveSettings();
+                    this._syncNativeMilestoneBar(milestoneView);
+                }, milestoneView);
+
+                btnMaxBp.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                    this._stopAtMaxBp = !this._stopAtMaxBp;
+                    if (this._els?.chkMaxBp) this._els.chkMaxBp.checked = this._stopAtMaxBp;
+                    this._saveSettings();
+                    this._syncNativeMilestoneBar(milestoneView);
+                }, milestoneView);
+
+                milestoneView.__sf_bpBar = bar;
+                milestoneView.__sf_btnClaimAll = btnClaimAll;
+                milestoneView.__sf_btnAutoBp = btnAutoBp;
+                milestoneView.__sf_btnMaxBp = btnMaxBp;
+                milestoneView.__sf_lblInfo = lblInfo;
+            }
+
+            const { model } = this._getModel();
+            const claimable = this._getClaimableBpKeys(model).length;
+            const score = Number(model?.activeData?.score || 0);
+            const maxBp = this._getMaxBpScore(model);
+
+            const bClaim = milestoneView.__sf_btnClaimAll;
+            bClaim.lbl.text = `🎁 استلام الكل (${claimable})`;
+            bClaim.rect.fillColor = claimable > 0 ? 0x166534 : 0x1e293b;
+            bClaim.rect.strokeColor = claimable > 0 ? 0x4ade80 : 0x475569;
+            bClaim.lbl.textColor = claimable > 0 ? 0xffffff : 0x94a3b8;
+
+            const bAuto = milestoneView.__sf_btnAutoBp;
+            bAuto.lbl.text = this._autoBp ? '🤖 تلقائي: مفعّل' : '🤖 تلقائي: معطّل';
+            bAuto.rect.fillColor = this._autoBp ? 0x065f46 : 0x1e293b;
+            bAuto.rect.strokeColor = this._autoBp ? 0x34d399 : 0x64748b;
+            bAuto.lbl.textColor = this._autoBp ? 0xecfdf5 : 0xcbd5e1;
+
+            const bMax = milestoneView.__sf_btnMaxBp;
+            bMax.lbl.text = this._stopAtMaxBp ? '🛑 حد أقصى: مفعّل' : '🛑 حد أقصى: معطّل';
+            bMax.rect.fillColor = this._stopAtMaxBp ? 0x7c2d12 : 0x1e293b;
+            bMax.rect.strokeColor = this._stopAtMaxBp ? 0xfb923c : 0x64748b;
+            bMax.lbl.textColor = this._stopAtMaxBp ? 0xffedd5 : 0xcbd5e1;
+
+            const lbl = milestoneView.__sf_lblInfo;
+            if (maxBp > 0 && score >= maxBp) {
+                lbl.text = `✅ ${score}/${maxBp}`;
+                lbl.textColor = 0x4ade80;
+            } else {
+                lbl.text = maxBp > 0 ? `⭐ ${score}/${maxBp}` : `⭐ ${score}`;
+                lbl.textColor = 0xfef08a;
+            }
+        } finally {
+            milestoneView.__sf_syncingBar = false;
+        }
+    }
+
     _syncNativeOrderBar(orderView) {
         const uw = this._uw();
         if (!orderView || orderView.__sf_syncingBar || !uw.eui?.Group || !uw.eui?.Rect || !uw.eui?.Label) return;
@@ -25551,44 +25796,16 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             bg.strokeColor = 0x4ade80;
             bar.addChild(bg);
 
-            const makeBtn = (x, w, fill, stroke, textColor) => {
-                const btn = new uw.eui.Group();
-                btn.x = x;
-                btn.y = 5;
-                btn.width = w;
-                btn.height = 28;
-                btn.touchEnabled = true;
-                btn.touchChildren = false;
-                const r = new uw.eui.Rect();
-                r.percentWidth = 100;
-                r.percentHeight = 100;
-                r.fillColor = fill;
-                r.ellipseWidth = 7;
-                r.ellipseHeight = 7;
-                r.strokeWeight = 1;
-                r.strokeColor = stroke;
-                btn.addChild(r);
-                const l = new uw.eui.Label();
-                l.percentWidth = 100;
-                l.percentHeight = 100;
-                l.size = 12;
-                l.bold = true;
-                l.textAlign = 'center';
-                l.verticalAlign = 'middle';
-                l.textColor = textColor;
-                btn.addChild(l);
-                return { btn, rect: r, lbl: l };
-            };
-
-            const btnDeliver = makeBtn(8, 134, 0x166534, 0x4ade80, 0xffffff);
-            const btnAuto = makeBtn(148, 134, 0x1e293b, 0x64748b, 0xcbd5e1);
-            const btnSync = makeBtn(288, 36, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
+            const btnDeliver = this._makeNativeBtn(uw, 8, 5, 118, 28, 0x166534, 0x4ade80, 0xffffff);
+            const btnAuto = this._makeNativeBtn(uw, 130, 5, 112, 28, 0x1e293b, 0x64748b, 0xcbd5e1);
+            const btnRes = this._makeNativeBtn(uw, 246, 5, 86, 28, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
+            const btnSync = this._makeNativeBtn(uw, 336, 5, 32, 28, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
             btnSync.lbl.text = '🔄';
 
             const lblSummary = new uw.eui.Label();
-            lblSummary.x = 330;
+            lblSummary.x = 374;
             lblSummary.y = 0;
-            lblSummary.width = 248;
+            lblSummary.width = 204;
             lblSummary.height = 38;
             lblSummary.size = 12;
             lblSummary.bold = true;
@@ -25598,6 +25815,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
             bar.addChild(btnDeliver.btn);
             bar.addChild(btnAuto.btn);
+            bar.addChild(btnRes.btn);
             bar.addChild(btnSync.btn);
             bar.addChild(lblSummary);
             parent.addChild(bar);
@@ -25612,6 +25830,16 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 this._saveSettings();
                 this._syncNativeOrderBar(orderView);
                 if (this._autoOrdersOnly && !this._running) this._maybeRunAutoPilot();
+            }, orderView);
+
+            btnRes.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                const val = window.prompt('الحد الأدنى للاحتياطي في المخزن:', String(this._minReserve));
+                if (val === null) return;
+                const num = Math.max(0, parseInt(val, 10) || 0);
+                this._minReserve = num;
+                if (this._els?.minRes) this._els.minRes.value = String(num);
+                this._saveSettings();
+                this._syncNativeOrderBar(orderView);
             }, orderView);
 
             btnSync.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
@@ -25646,6 +25874,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             orderView.__sf_orderBar = bar;
             orderView.__sf_btnDeliver = btnDeliver;
             orderView.__sf_btnAuto = btnAuto;
+            orderView.__sf_btnRes = btnRes;
             orderView.__sf_lblSummary = lblSummary;
         }
 
@@ -25695,6 +25924,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         btnAuto.rect.fillColor = this._autoOrdersOnly ? 0x065f46 : 0x1e293b;
         btnAuto.rect.strokeColor = this._autoOrdersOnly ? 0x34d399 : 0x64748b;
         btnAuto.lbl.textColor = this._autoOrdersOnly ? 0xecfdf5 : 0xcbd5e1;
+
+        if (orderView.__sf_btnRes) {
+            orderView.__sf_btnRes.lbl.text = `🛡 احتياطي: ${this._minReserve}`;
+        }
 
         if (orderView.__sf_barTimerBound && uw.App?.TimerManager?.remove) {
             uw.App.TimerManager.remove(orderView.__sf_tickBar, orderView);
@@ -25968,7 +26201,6 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
-
 
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
@@ -26971,8 +27203,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
-// --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -27022,8 +27252,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 
-
-// --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
 (function() {
     'use strict';
@@ -27723,7 +27951,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -28258,8 +28485,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
-// --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
 (function() {
@@ -29814,7 +30039,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -30221,7 +30445,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
 
 
 
@@ -36555,7 +36778,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -40160,7 +40382,6 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
-
 
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -48248,7 +48469,6 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
-
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -48407,8 +48627,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
-// --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
 // ==========================================
 // 🧠 Smart Match-3 Auto-Player (Lookahead Heuristic Solver)
@@ -49956,7 +50174,6 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
-
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -50062,7 +50279,6 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
-
 
 
 
@@ -50266,7 +50482,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
 
 
 
@@ -50591,7 +50806,6 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
-
 
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
@@ -51027,8 +51241,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
-// --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
     'use strict';
