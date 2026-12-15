@@ -23905,6 +23905,23 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     return res;
                 });
             }
+            const machineCls = uw.Machine || uw.egret?.getDefinitionByName?.('Machine');
+            if (machineCls?.prototype) {
+                if (typeof machineCls.prototype.produce === 'function') {
+                    SF.hookMethod(machineCls.prototype, 'produce', '__sf_lp_mProd', (orig) => function() {
+                        const res = orig.apply(this, arguments);
+                        refreshOrders();
+                        return res;
+                    });
+                }
+                if (typeof machineCls.prototype.startTimer === 'function') {
+                    SF.hookMethod(machineCls.prototype, 'startTimer', '__sf_lp_mTimer', (orig) => function() {
+                        const res = orig.apply(this, arguments);
+                        refreshOrders();
+                        return res;
+                    });
+                }
+            }
         }
 
         if (!this._notifBound && uw.App?.NotificationCenter?.addListener && uw.NotificationConst) {
@@ -24013,6 +24030,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             sy = e.clientY;
             ox = rect.left;
             oy = rect.top;
+            panel.style.transform = 'none';
             panel.style.right = 'auto';
             panel.style.left = `${ox}px`;
             panel.style.top = `${oy}px`;
@@ -24061,7 +24079,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const style = document.createElement('style');
         style.id = 'sf-lp-style';
         style.textContent = `
-            #sf-lp-panel { position:fixed; top:76px; right:16px; width:320px; max-height:82vh; overflow-y:auto; z-index:99990; background:#0f172a; border:1px solid rgba(56,189,248,0.35); border-radius:12px; padding:10px; display:none; color:#e2e8f0; font-family:inherit; }
+            #sf-lp-panel { position:fixed; top:40px; left:50%; transform:translateX(-50%); right:auto; width:min(94vw, 820px); max-height:48vh; overflow-y:auto; z-index:99990; background:#0f172a; border:1px solid rgba(56,189,248,0.4); border-radius:12px; padding:8px 10px; display:none; color:#e2e8f0; font-family:inherit; }
+            #sf-lp-panel .sf-lp-orders { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:7px; max-height:220px; overflow-y:auto; }
+            #sf-lp-panel .sf-lp-missing-box { grid-column:1 / -1; }
             .sf-lp-panel-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-bottom:8px; margin-bottom:8px; border-bottom:1px solid rgba(56,189,248,0.2); cursor:move; user-select:none; }
             .sf-lp-panel-title { font-size:13px; font-weight:700; color:#4ade80; }
             .sf-lp-panel-actions { display:flex; align-items:center; gap:4px; }
@@ -24103,6 +24123,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-go-btn { border:1px solid rgba(56,189,248,0.35); background:rgba(2,132,199,0.22); color:#7dd3fc; border-radius:5px; padding:1px 6px; font-size:10.5px; font-weight:700; cursor:pointer; flex-shrink:0; }
             .sf-lp-go-btn:hover { background:#0284c7; color:#fff; }
             .sf-lp-missing-row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+            .sf-lp-prep-banner { margin-top:2px; padding:4px 7px; border-radius:6px; font-size:11px; font-weight:700; background:rgba(14,165,233,0.16); border:1px solid rgba(56,189,248,0.35); color:#7dd3fc; display:flex; align-items:center; gap:5px; }
+            .sf-lp-prep-banner.ready-collect { background:rgba(34,197,94,0.16); border-color:rgba(34,197,94,0.4); color:#86efac; }
             .sf-lp-badge { font-size:11px; font-weight:600; padding:2px 7px; border-radius:6px; background:rgba(51,65,85,0.9); }
             .sf-lp-badge.ok { color:#4ade80; background:rgba(22,101,52,0.4); }
             .sf-lp-badge.no { color:#fca5a5; background:rgba(127,29,29,0.4); }
@@ -24954,6 +24976,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
             const reqsList = document.createElement('div');
             reqsList.className = 'sf-lp-ord-reqs';
+            const prepLabels = [];
+            let hasReadyCollect = false;
 
             for (let j = 0; j < ev.reqs.length; j++) {
                 const r = ev.reqs[j];
@@ -24964,6 +24988,11 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
                 if (!ev.blacklisted && deficit > 0) {
                     missingTotals.set(r.id, (missingTotals.get(r.id) || 0) + deficit);
+                    const prep = this._getItemPrepStatus(uw, r.id, info.sourceIds);
+                    if (prep) {
+                        if (prep.collectReady) hasReadyCollect = true;
+                        prepLabels.push(`${info.name}: ${prep.text}`);
+                    }
                 }
 
                 const reqRow = document.createElement('div');
@@ -25024,6 +25053,12 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             }
 
             card.appendChild(reqsList);
+            if (prepLabels.length > 0) {
+                const prepBanner = document.createElement('div');
+                prepBanner.className = hasReadyCollect ? 'sf-lp-prep-banner ready-collect' : 'sf-lp-prep-banner';
+                prepBanner.textContent = prepLabels.join(' | ');
+                card.appendChild(prepBanner);
+            }
             cardEls.push(card);
         }
 
@@ -25100,18 +25135,26 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const name = uw.Config?.GetName_Auto?.(idNum) || cfg?.name || `#${idNum}`;
         let source = '';
         let materials = '';
+        const sourceIds = [];
 
         if (cfg) {
             const pId = Number(cfg.producer || 0);
+            if (pId) sourceIds.push(pId);
             const pCfg = pId ? uw.Config?.Store_GetItemData?.(pId) : null;
             if (pCfg?.name) {
                 source = pCfg.name;
-            } else {
-                try {
-                    const machines = uw.GF?.infoModel?.getAllMachines?.(cfg, false);
-                    if (Array.isArray(machines) && machines[0]?.name) source = machines[0].name;
-                } catch (e) {}
             }
+            try {
+                const machines = uw.GF?.infoModel?.getAllMachines?.(cfg, false);
+                if (Array.isArray(machines)) {
+                    for (let i = 0; i < machines.length; i++) {
+                        const m = machines[i];
+                        const mid = Number(m?.id || 0);
+                        if (mid && sourceIds.indexOf(mid) === -1) sourceIds.push(mid);
+                        if (!source && m?.name) source = m.name;
+                    }
+                }
+            } catch (e) {}
 
             const mats = cfg.materials;
             const matList = [];
@@ -25136,9 +25179,50 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             if (matList.length > 0) materials = matList.join(' + ');
         }
 
-        const res = { name, source, materials };
+        const res = { name, source, materials, sourceIds };
         this._craftCache.set(idNum, res);
         return res;
+    }
+
+    _getItemPrepStatus(uw, itemId, sourceIds = []) {
+        const idNum = Number(itemId);
+        if (!idNum) return null;
+
+        try {
+            if (Array.isArray(sourceIds) && uw.GameGridData?.getMOList) {
+                for (let i = 0; i < sourceIds.length; i++) {
+                    const list = uw.GameGridData.getMOList(sourceIds[i]);
+                    if (!Array.isArray(list)) continue;
+                    for (let j = 0; j < list.length; j++) {
+                        const mo = list[j];
+                        if (!mo) continue;
+                        const prodNow = Number(mo.getProductIdNow?.() || mo.getLastProductId?.() || 0);
+                        const readyQty = Number(mo.getProducts?.() || 0);
+                        if (readyQty > 0 && prodNow === idNum) {
+                            return { collectReady: true, text: '📦 جاهز للجمع في الآلة' };
+                        }
+                        if (mo.is_working && prodNow === idNum) {
+                            return { collectReady: false, text: '⏳ يتم تحضيره الآن' };
+                        }
+                    }
+                }
+            }
+        } catch (e) {}
+
+        try {
+            const ps = window.SF?.modules?.get?.('production_scheduler') || uw.SF?.modules?.get?.('production_scheduler');
+            if (ps?.schedules && typeof ps._isScheduleActive === 'function') {
+                const keys = Object.keys(ps.schedules);
+                for (let i = 0; i < keys.length; i++) {
+                    const s = ps.schedules[keys[i]];
+                    if (s && Number(s.productId) === idNum && ps._isScheduleActive(s)) {
+                        return { collectReady: false, text: '🗓️ مجدول في الإنتاج' };
+                    }
+                }
+            }
+        } catch (e) {}
+
+        return null;
     }
 
     _resolveItemImgMeta(uw, itemId) {
