@@ -10,7 +10,6 @@ _sf_target_win.SF = SF;
 
 
 
-
 // --- File: core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
@@ -170,7 +169,6 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
-
 // --- File: core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
@@ -202,7 +200,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
 
 
 
@@ -247,7 +244,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
 
 
 
@@ -325,7 +321,6 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
-
 
 
 
@@ -656,7 +651,6 @@ SF.netMonitor.install();
 
 
 
-
 // --- File: network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
@@ -695,7 +689,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
 
 
 
@@ -1172,8 +1165,8 @@ SF.Styles = `
         margin-top: 6px;
         padding: 8px;
         border-radius: 10px;
-        max-height: 200px;
-        overflow-y: auto;
+        max-height: none;
+        overflow-y: visible;
         background: rgba(15, 20, 28, 0.96);
         border: 1px solid rgba(56, 189, 248, 0.28);
         display: grid;
@@ -1332,7 +1325,6 @@ SF.Styles = `
         background: #e53935;
     }
 `;
-
 
 
 
@@ -1530,7 +1522,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
 
 
 
@@ -2276,7 +2267,6 @@ SF.UIManager = class UIManager {
 
 
 
-
 // --- File: config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
@@ -2321,7 +2311,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
 
 
 
@@ -3625,7 +3614,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4629,7 +4617,6 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
-
 
 // --- File: features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
@@ -5814,7 +5801,6 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
-
 // --- File: features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6499,7 +6485,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
 
 
 
@@ -8963,7 +8948,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -9387,7 +9371,6 @@ if (window.SF && window.SF.modules) {
 
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
-
 
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
@@ -10390,7 +10373,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: features/CombinationExpertModule.js ---
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
@@ -10942,7 +10924,6 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
-
 // --- File: features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
@@ -11373,7 +11354,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
@@ -11495,7 +11475,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
 
 
 
@@ -11762,7 +11741,6 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
-
 
 // --- File: features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
@@ -13074,7 +13052,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
-
 
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -18047,7 +18024,6 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
-
 // --- File: features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
@@ -18438,7 +18414,6 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
-
 
 // --- File: features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
@@ -20444,7 +20419,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
-
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -21493,7 +21467,6 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
-
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
@@ -22252,7 +22225,6 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
-
 // --- File: features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
@@ -22547,7 +22519,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
 
 
 
@@ -23728,7 +23699,6 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
-
 // --- File: features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
@@ -24731,7 +24701,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -24780,7 +24749,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
-
 
 
 // --- File: features/MarketOrdersTruckModule.js ---
@@ -25483,7 +25451,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
 // --- File: features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
@@ -26016,7 +25983,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
-
 
 
 
@@ -27461,57 +27427,100 @@ SF.modules.register(new SF.MachineBuilderModule());
         // =====================================================================
         // HOOK DigMiningPanel TO INJECT "⛏ حفر تلقائي ميجا" BUTTON
         // =====================================================================
+        function injectMinerButton(view) {
+            try {
+                if (!view) return;
+                const host = view.groupContent || view.gpContent || view.monthGroup || view.content || view.contentGroup || view;
+                if (!host?.addChild) return;
+                if (view.__standaloneMinerButton) {
+                    if (!view.__standaloneMinerButton.parent) host.addChild(view.__standaloneMinerButton);
+                    view.__standaloneMinerButton.visible = true;
+                    return;
+                }
+                const BtnCls = uw.State4Button || uw.eui?.Button;
+                const tapEvt = uw.egret?.TouchEvent?.TOUCH_TAP;
+                if (!BtnCls || !tapEvt) return;
+                const btn = new BtnCls();
+                btn.name = 'DigMiningPanel_555_65_standalone';
+                btn.skinName = 'BtnBlueSkin';
+                btn.label = '⛏ حفر تلقائي ميجا';
+                btn.minWidth = btn.width = 145;
+                btn.minHeight = btn.height = 35;
+                btn.x = 555;
+                btn.y = 65;
+                btn.touchEnabled = true;
+                btn.addEventListener(tapEvt, (ev) => {
+                    ev?.stopPropagation?.();
+                    toggleUI();
+                }, view);
+                host.addChild(btn);
+                view.__standaloneMinerButton = btn;
+            } catch (e) {}
+        }
+
         function hookDigMiningPanel() {
             try {
                 const vc = uw.ViewConst?.DigMiningPanel;
-                const view = uw.App?.ViewManager?.getView?.(vc);
-                const Cls = uw.DigMiningPanel || view?.constructor;
-                if (!Cls?.prototype?.open || Cls.prototype.__standaloneMinerHook) {
-                    return !!Cls?.prototype?.__standaloneMinerHook;
-                }
-                const origOpen = Cls.prototype.open;
-                Cls.prototype.open = function(...args) {
-                    const res = origOpen.apply(this, args);
-                    try {
-                        const self = this;
-                        const injectBtn = () => {
-                            const host = self.gpContent || self.groupContent || self.monthGroup || self.content || self.contentGroup || self;
-                            if (!host?.addChild || self.__standaloneMinerButton) return;
-                            const BtnCls = uw.State4Button || uw.eui?.Button;
-                            const tapEvt = uw.egret?.TouchEvent?.TOUCH_TAP;
-                            if (!BtnCls || !tapEvt) return;
-                            const btn = new BtnCls();
-                            btn.name = 'DigMiningPanel_555_65_standalone';
-                            btn.skinName = 'BtnBlueSkin';
-                            btn.label = '⛏ حفر تلقائي ميجا';
-                            btn.minWidth = btn.width = 145;
-                            btn.minHeight = btn.height = 35;
-                            btn.x = 555;
-                            btn.y = 65;
-                            btn.addEventListener(tapEvt, (ev) => {
-                                ev?.stopPropagation?.();
-                                toggleUI();
-                            }, self);
-                            host.addChild(btn);
-                            self.__standaloneMinerButton = btn;
+                const view = uw.App?.ViewManager?.getView?.(vc) || uw.GF?.digMiningController?.mainView;
+                const Cls = uw.DigMiningPanel
+                    || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('DigMiningPanel'))
+                    || view?.constructor;
+                if (!Cls?.prototype?.open) return false;
+                if (!Cls.prototype.__standaloneMinerHook) {
+                    if (typeof Cls.prototype.initUI === 'function') {
+                        const origInitUI = Cls.prototype.initUI;
+                        Cls.prototype.initUI = function(...args) {
+                            const res = origInitUI.apply(this, args);
+                            injectMinerButton(this);
+                            return res;
                         };
-                        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(injectBtn);
-                        else setTimeout(injectBtn, 0);
-                        setTimeout(refreshRewardIcons, 400);
-                    } catch (e) {}
-                    return res;
-                };
-                Cls.prototype.__standaloneMinerHook = true;
+                    }
+                    const origOpen = Cls.prototype.open;
+                    Cls.prototype.open = function(...args) {
+                        const res = origOpen.apply(this, args);
+                        try {
+                            const self = this;
+                            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => injectMinerButton(self));
+                            else injectMinerButton(self);
+                            setTimeout(refreshRewardIcons, 400);
+                        } catch (e) {}
+                        return res;
+                    };
+                    Cls.prototype.__standaloneMinerHook = true;
+                }
+                if (view && (view.groupContent || view.stage)) {
+                    injectMinerButton(view);
+                }
                 return true;
             } catch (e) {
                 return false;
             }
         }
 
+        function bindOpenViewListener() {
+            try {
+                const nc = uw.App?.NotificationCenter;
+                const NC = uw.NotificationConst || {};
+                if (nc && typeof nc.addListener === 'function' && !nc.__sfMinerNotifHooked) {
+                    nc.__sfMinerNotifHooked = true;
+                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', (openedView) => {
+                        if (!uw.DigMiningPanel?.prototype?.__standaloneMinerHook) {
+                            hookDigMiningPanel();
+                        }
+                        const vc = uw.ViewConst?.DigMiningPanel;
+                        if (openedView && (openedView.viewConst === vc || (uw.DigMiningPanel && openedView instanceof uw.DigMiningPanel))) {
+                            injectMinerButton(openedView);
+                        }
+                    }, null);
+                }
+            } catch (e) {}
+        }
+
         function boot() {
             const trySetup = () => {
-                if (!document.body || !uw.GF?.loginModel) return false;
+                if (!document.body || !uw.GF?.loginModel || !uw.App?.ViewManager) return false;
                 buildPanel();
+                bindOpenViewListener();
                 hookDigMiningPanel();
                 return true;
             };
@@ -27524,18 +27533,6 @@ SF.modules.register(new SF.MachineBuilderModule());
             } else {
                 trySetup();
             }
-            try {
-                const nc = uw.App?.NotificationCenter;
-                const NC = uw.NotificationConst || {};
-                if (nc && typeof nc.addListener === 'function' && !nc.__sfMinerNotifHooked) {
-                    nc.__sfMinerNotifHooked = true;
-                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
-                        if (!uw.DigMiningPanel?.prototype?.__standaloneMinerHook) {
-                            hookDigMiningPanel();
-                        }
-                    }, null);
-                }
-            } catch (e) {}
         }
         boot();
     } catch (errMiner) {
@@ -27543,7 +27540,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         console.error('[SupremeFarm] Mining Assistant Error:', errMiner);
     }
 })();
-
 
 // --- File: features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
@@ -27952,7 +27948,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
 
 
 
@@ -34188,7 +34183,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-
 // --- File: features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
@@ -37794,7 +37788,6 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
-
 
 // --- File: features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
@@ -45883,7 +45876,6 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
-
 // --- File: features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
@@ -46040,7 +46032,6 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
-
 
 
 
@@ -47592,7 +47583,6 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
-
 // --- File: features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
@@ -47699,7 +47689,6 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
-
 
 
 
@@ -47904,7 +47893,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
 
 
 
@@ -48230,7 +48218,6 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
-
 
 // --- File: features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
@@ -48664,7 +48651,6 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
-
 
 
 
