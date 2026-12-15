@@ -9561,30 +9561,66 @@ if (window.SF && window.SF.modules) {
                 }
             }
 
+            function getStoreItemCfg(itemId) {
+                try {
+                    return uw.Config && typeof uw.Config.Store_GetItemData === 'function'
+                        ? uw.Config.Store_GetItemData(Number(itemId))
+                        : null;
+                } catch (e) {
+                    return null;
+                }
+            }
+
             function classifyCell(cell) {
                 if (!cell) return 'empty';
                 const name = String(cell.name || '').toLowerCase();
-                const reward = cell.reward || {};
-                if (name === 'lm' || name === 'la' || reward.lamp || reward.SkyAdventureLamp) return 'lamp';
-                if ((name === 'ht' || reward.heart) && Number(cell.left) === 1) return 'free_heart';
-                if (name === 'ro' || reward.rocket || reward.SkyAdventureRocket) return 'rocket';
-                if (name === 'chest' || name === 'ch' || name === 'lc' || reward === 'ChestRewardList' || reward.chest || reward.magicChest || reward.SkyAdventureChest) return 'chest';
-                if (name === 'key' || name === 'k' || name === 'lk' || reward.key || reward.magicKey || reward.SkyAdventureKey) return 'key';
-                if (name === 'co' || reward.coins) return 'coins';
-                if (name === 'tk' || reward.token || reward.SkyAdventureToken) return 'token';
-                if (name === 'hf' || reward.heart_fragment || reward.SkyAdventureHeartFragment) return 'heart_frag';
-                if (name === 'op' || reward.op) return 'op';
-                if (name === 'ht' || reward.heart) return 'heart';
+                const reward = cell.reward;
                 if (String(cell.type || '').toLowerCase() === 'monster' || name === 'mo') return 'monster';
-                if (name.charAt(0) === 'l' || typeof reward === 'string' || Object.keys(reward).some(k => !isNaN(parseInt(k, 10)))) return 'crop';
+
+                if (reward && typeof reward === 'object') {
+                    for (const k in reward) {
+                        const kl = String(k).toLowerCase();
+                        if (isNaN(parseInt(k, 10))) {
+                            if (kl === 'lamp') return 'lamp';
+                            if (kl === 'heart') return Number(cell.left) === 1 ? 'free_heart' : 'heart';
+                            if (kl === 'rocket') return 'rocket';
+                            if (kl === 'chest') return 'chest';
+                            if (kl === 'key') return 'key';
+                            if (kl === 'token') return 'token';
+                            if (kl === 'heart_fragment') return 'heart_frag';
+                            if (kl === 'coins') return 'coins';
+                            if (kl === 'op') return 'op';
+                        } else {
+                            const cfg = getStoreItemCfg(k);
+                            if (cfg) {
+                                if (cfg.SkyAdventureEnergy) return Number(cell.left) === 1 ? 'free_heart' : 'heart';
+                                if (cfg.SkyAdventureRocket) return 'rocket';
+                                if (cfg.SkyAdventureChest) return 'chest';
+                                if (cfg.SkyAdventureKey) return 'key';
+                                if (cfg.SkyAdventureToken) return 'token';
+                                if (cfg.SkyAdventureHeartFragment) return 'heart_frag';
+                                if (cfg.SkyAdventureLamp) return 'lamp';
+                            }
+                        }
+                    }
+                }
+
+                if (name === 'lm' || name === 'la') return 'lamp';
+                if (name === 'ht') return Number(cell.left) === 1 ? 'free_heart' : 'heart';
+                if (name === 'ro') return 'rocket';
+                if (name === 'chest' || name === 'ch' || name === 'lc' || reward === 'ChestRewardList') return 'chest';
+                if (name === 'key' || name === 'k' || name === 'lk') return 'key';
+                if (name === 'co') return 'coins';
+                if (name === 'tk') return 'token';
+                if (name === 'hf') return 'heart_frag';
+                if (name === 'op') return 'op';
+                if (name.charAt(0) === 'l' || typeof reward === 'string' || (reward && typeof reward === 'object' && Object.keys(reward).some(k => !isNaN(parseInt(k, 10))))) return 'crop';
                 return Number(cell.left) > 0 ? 'ordinary' : 'empty';
             }
 
-            function getPriorityCategory(kind, cell) {
-                if (kind === 'chest' || kind === 'key') {
-                    const rw = cell && cell.reward || {};
-                    const count = Number(rw.chest || rw.key || 1);
-                    return count > 1 ? 'large_target' : 'small_target';
+            function getPriorityCategory(kind, cell, item) {
+                if (kind === 'chest' || kind === 'key' || kind === 'monster') {
+                    return isSpecialSize(item, cell) ? 'large_target' : 'small_target';
                 }
                 return kind;
             }
@@ -9648,8 +9684,13 @@ if (window.SF && window.SF.modules) {
                     const v = Number(reward[k]) || 0;
                     if (v <= 0) continue;
                     const kl = String(k).toLowerCase();
-                    if (kl === 'heart' || kl === 'skyadventureenergy') res.hearts += v;
-                    else if (kl === 'token' || kl === 'skyadventuretoken') res.tokens += v;
+                    if (kl === 'heart') res.hearts += v;
+                    else if (kl === 'token') res.tokens += v;
+                    else if (!isNaN(parseInt(k, 10))) {
+                        const cfg = getStoreItemCfg(k);
+                        if (cfg?.SkyAdventureEnergy) res.hearts += Number(cfg.SkyAdventureEnergy) * v;
+                        else if (cfg?.SkyAdventureToken) res.tokens += Number(cfg.SkyAdventureToken) * v;
+                    }
                 }
                 return res;
             }
@@ -9819,30 +9860,32 @@ if (window.SF && window.SF.modules) {
                                 const partialDamage = Number(ownerCell.currentHP || 0) > 0;
                                 if (!canFinish && !partialDamage && !state.playAllEnergy) continue;
                                 const baseW = weightMap[prioKey] || 60;
-                                const score = baseW * 10 + (canFinish ? 150 : 20) + (partialDamage ? 120 : 0) - Math.min(hpNeeded, energy) * 8;
                                 candidates.push({
                                     type: 'rescue',
                                     item: ownerItem,
                                     cell: ownerCell,
+                                    immediate: true,
                                     cost: Math.min(hpNeeded, energy),
-                                    score
+                                    weight: baseW + (partialDamage ? 50 : 0)
                                 });
                             } else if (bestFirst && Number.isFinite(bestCellDist)) {
-                                if (!state.smartPathfinding && bestCellDist > Number(mapData[bestFirst.r][bestFirst.c].left || 1)) continue;
-                                const totalNeeded = bestCellDist + (cloudsLeft - Number(mapData[bestFirst.r][bestFirst.c].left || 0)) + hpNeeded;
+                                const firstCell = mapData[bestFirst.r]?.[bestFirst.c];
+                                const firstLeft = Number(firstCell?.left || 1);
+                                const isImm = bestCellDist <= firstLeft && cloudsOpened > 0;
+                                if (!state.smartPathfinding && bestCellDist > firstLeft) continue;
+                                const totalNeeded = bestCellDist + (cloudsLeft - firstLeft) + hpNeeded;
                                 if (state.smartPathfinding && totalNeeded > energy && !state.playAllEnergy) continue;
                                 const firstItem = getGridItem(view, bestFirst.r, bestFirst.c);
-                                const firstCell = mapData[bestFirst.r]?.[bestFirst.c];
                                 if (firstItem && firstCell && firstItem.checkCanOpen?.()) {
                                     const baseW = weightMap[prioKey] || 60;
-                                    const score = baseW * 10 + (cloudsOpened * 110) - (bestCellDist * 14) - (hpNeeded * 4);
                                     candidates.push({
                                         type: 'open',
                                         item: firstItem,
                                         cell: firstCell,
                                         targetCell: ownerCell,
+                                        immediate: isImm,
                                         cost: bestCellDist,
-                                        score
+                                        weight: baseW + (cloudsOpened * 30)
                                     });
                                 }
                             }
@@ -9880,20 +9923,22 @@ if (window.SF && window.SF.modules) {
                             }
 
                             if (bestFirst && Number.isFinite(bestCellDist)) {
-                                if (!state.smartPathfinding && bestCellDist > Number(mapData[bestFirst.r][bestFirst.c].left || 1)) continue;
-                                const totalNeeded = bestCellDist + Math.max(0, remainingCost - Number(mapData[bestFirst.r][bestFirst.c].left || 0));
+                                const firstCell = mapData[bestFirst.r]?.[bestFirst.c];
+                                const firstLeft = Number(firstCell?.left || 1);
+                                const isImm = bestCellDist <= firstLeft && cloudsOpened > 0;
+                                if (!state.smartPathfinding && bestCellDist > firstLeft) continue;
+                                const totalNeeded = bestCellDist + Math.max(0, remainingCost - firstLeft);
                                 if (totalNeeded > energy && !state.playAllEnergy) continue;
                                 const firstItem = getGridItem(view, bestFirst.r, bestFirst.c);
-                                const firstCell = mapData[bestFirst.r]?.[bestFirst.c];
                                 if (firstItem && firstCell && firstItem.checkCanOpen?.()) {
-                                    const score = (weightMap.large_target || 55) * 10 + (cloudsOpened * 130) - (bestCellDist * 14);
                                     candidates.push({
                                         type: 'open',
                                         item: firstItem,
                                         cell: firstCell,
                                         targetCell: cell,
+                                        immediate: isImm,
                                         cost: bestCellDist,
-                                        score
+                                        weight: (weightMap.large_target || 55) + (cloudsOpened * 35)
                                     });
                                 }
                             }
@@ -9901,43 +9946,40 @@ if (window.SF && window.SF.modules) {
                         }
 
                         const rawKind = classifyCell(cell);
-                        const prioKey = getPriorityCategory(rawKind, cell);
+                        const prioKey = getPriorityCategory(rawKind, cell, item);
                         if (!state.priorities[prioKey]) continue;
 
                         const d = dist[r][c];
                         const fs = firstStep[r][c];
                         if (!fs || !Number.isFinite(d)) continue;
-                        if (!state.smartPathfinding && d > Number(cell.left || 1)) continue;
-
-                        let gainedHearts = 0;
-                        if (prioKey === 'free_heart') {
-                            gainedHearts = countRewardStats(cell.reward).hearts || 1;
-                            if (d > energy) continue;
-                        } else if (d > energy) {
-                            continue;
-                        }
+                        const cellLeft = Number(cell.left || 1);
+                        const isImm = (d === cellLeft);
+                        if (!state.smartPathfinding && !isImm) continue;
+                        if (d > energy) continue;
 
                         const firstItem = getGridItem(view, fs.r, fs.c);
                         const firstCell = mapData[fs.r]?.[fs.c];
                         if (!firstItem || !firstCell || !firstItem.checkCanOpen?.()) continue;
 
                         const baseW = weightMap[prioKey] || 50;
-                        const netCost = Math.max(0, d - gainedHearts);
-                        const score = baseW * 10 + (gainedHearts * 120) - (netCost * 15) + (d === Number(cell.left) ? 35 : 0);
-
                         candidates.push({
                             type: 'open',
                             item: firstItem,
                             cell: firstCell,
                             targetCell: cell,
+                            immediate: isImm,
                             cost: d,
-                            score
+                            weight: baseW
                         });
                     }
                 }
 
                 if (candidates.length > 0) {
-                    candidates.sort((a, b) => b.score - a.score || a.cost - b.cost);
+                    candidates.sort((a, b) => {
+                        if (a.immediate !== b.immediate) return a.immediate ? -1 : 1;
+                        if (a.immediate) return b.weight - a.weight || a.cost - b.cost;
+                        return a.cost - b.cost || b.weight - a.weight;
+                    });
                     return candidates[0];
                 }
                 return null;
