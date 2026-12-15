@@ -23734,6 +23734,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._blacklist = new Set();
         this._watchedItemIds = new Set();
         this._craftCache = new Map();
+        this._imgCache = new Map();
         this._refreshQueued = false;
         this._queuedForceOrders = false;
         this._notifBound = false;
@@ -24090,7 +24091,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-ord-reqs { display:flex; flex-direction:column; gap:4px; }
             .sf-lp-req-row { display:flex; flex-direction:column; gap:2px; background:rgba(15,23,42,0.55); border-radius:6px; padding:5px 7px; }
             .sf-lp-req-top { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12px; }
-            .sf-lp-req-name { color:#e2e8f0; font-weight:600; }
+            .sf-lp-req-left { display:flex; align-items:center; gap:6px; min-width:0; }
+            .sf-lp-item-ico { width:26px; height:26px; object-fit:contain; border-radius:6px; background:rgba(30,41,59,0.9); border:1px solid rgba(56,189,248,0.2); flex-shrink:0; }
+            .sf-lp-item-ico.sm { width:20px; height:20px; border-radius:4px; }
+            .sf-lp-req-name { color:#e2e8f0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
             .sf-lp-req-qty { font-size:11.5px; font-weight:700; }
             .sf-lp-req-qty.ok { color:#4ade80; }
             .sf-lp-req-qty.warn { color:#fbbf24; }
@@ -24968,9 +24972,15 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 const reqTop = document.createElement('div');
                 reqTop.className = 'sf-lp-req-top';
 
+                const reqLeft = document.createElement('div');
+                reqLeft.className = 'sf-lp-req-left';
+                const ico = this._createItemIconEl(uw, r.id, info.name, false);
+                if (ico) reqLeft.appendChild(ico);
+
                 const reqName = document.createElement('span');
                 reqName.className = 'sf-lp-req-name';
                 reqName.textContent = info.name;
+                reqLeft.appendChild(reqName);
 
                 const reqQty = document.createElement('span');
                 if (have >= neededWithRes) {
@@ -24996,7 +25006,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 btnGoItem.addEventListener('click', () => this._goToItemOrMachine(r.id));
                 reqRight.appendChild(btnGoItem);
 
-                reqTop.appendChild(reqName);
+                reqTop.appendChild(reqLeft);
                 reqTop.appendChild(reqRight);
                 reqRow.appendChild(reqTop);
 
@@ -25032,15 +25042,20 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 const info = this._getItemCraftInfo(uw, itemId);
                 const line = document.createElement('div');
                 line.className = 'sf-lp-missing-row';
+                const left = document.createElement('div');
+                left.className = 'sf-lp-req-left';
+                const ico = this._createItemIconEl(uw, itemId, info.name, true);
+                if (ico) left.appendChild(ico);
                 const txt = document.createElement('span');
-                txt.textContent = `• ${info.name} ×${totalMissing}${info.source ? ` — (${info.source})` : ''}`;
+                txt.textContent = `${info.name} ×${totalMissing}${info.source ? ` (${info.source})` : ''}`;
+                left.appendChild(txt);
                 const btnGo = document.createElement('button');
                 btnGo.type = 'button';
                 btnGo.className = 'sf-lp-go-btn';
                 btnGo.textContent = '🎯 انتقل';
                 btnGo.title = `الانتقال إلى ${info.source || info.name}`;
                 btnGo.addEventListener('click', () => this._goToItemOrMachine(itemId));
-                line.appendChild(txt);
+                line.appendChild(left);
                 line.appendChild(btnGo);
                 sumBox.appendChild(line);
             });
@@ -25124,6 +25139,98 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const res = { name, source, materials };
         this._craftCache.set(idNum, res);
         return res;
+    }
+
+    _resolveItemImgMeta(uw, itemId) {
+        const idNum = Number(itemId);
+        if (!idNum) return null;
+        if (this._imgCache.has(idNum)) return this._imgCache.get(idNum);
+
+        let initialUrl = '';
+        let resKey = '';
+        try {
+            if (typeof uw.Url?.Store_GetUrl_75 === 'function') {
+                resKey = uw.Url.Store_GetUrl_75(idNum) || '';
+            }
+        } catch (e) {}
+
+        if (resKey) {
+            const keyStr = String(resKey);
+            if (keyStr.startsWith('http') || keyStr.startsWith('data:')) {
+                initialUrl = keyStr;
+            } else {
+                try {
+                    let rawPath = '';
+                    if (uw.App?.ResourceUtils?.getFileRealPath) {
+                        rawPath = uw.App.ResourceUtils.getFileRealPath(keyStr) || '';
+                    } else if (uw.RES?.getResourceInfo) {
+                        const rInfo = uw.RES.getResourceInfo(keyStr);
+                        if (rInfo?.url) rawPath = (rInfo.root || '') + rInfo.url;
+                    }
+                    if (rawPath) {
+                        if (uw.RES?.VersionController?.getVirtualUrl) {
+                            const vu = uw.RES.VersionController.getVirtualUrl(rawPath);
+                            if (vu && String(vu).startsWith('http')) initialUrl = vu;
+                        }
+                        if (!initialUrl && String(rawPath).startsWith('http')) initialUrl = rawPath;
+                        if (!initialUrl && uw.flashVars?.host) {
+                            initialUrl = uw.flashVars.host + String(rawPath).replace(/^\/+/, '');
+                        }
+                    }
+                    if (!initialUrl && typeof uw.RES?.getVirtualUrl === 'function') {
+                        const vu = uw.RES.getVirtualUrl(keyStr);
+                        if (vu && String(vu).startsWith('http')) initialUrl = vu;
+                    }
+                } catch (e) {}
+            }
+        }
+
+        let itemDataUrl = String(idNum);
+        try {
+            const itemData = uw.Config?.Store_GetItemData?.(idNum);
+            if (itemData?.url) {
+                itemDataUrl = itemData.uses ? `${itemData.url}_${itemData.uses}` : String(itemData.url);
+            }
+        } catch (e) {}
+
+        const host = (uw.flashVars?.host || '').replace(/\/?$/, '/');
+        const altUrls = [];
+        if (host) {
+            altUrls.push(`${host}resource/assets/Module/images_75/${itemDataUrl}.webp`);
+            altUrls.push(`${host}resource/assets/Module/images_75/${itemDataUrl}.png`);
+        }
+        altUrls.push(
+            `https://farm-cdn-cf-two.centurygame.com/static/v3/resource/assets/Module/images_75/${itemDataUrl}.webp`,
+            `https://ffh5.akamaized.net/static/v3/resource/assets/Module/images_75/${itemDataUrl}.webp`,
+            `https://fso-en.img.centurygames.com/static/v3/resource/assets/Module/images_75/${itemDataUrl}.webp`
+        );
+
+        if (!initialUrl) initialUrl = altUrls[0];
+        const meta = { initialUrl, altUrls };
+        this._imgCache.set(idNum, meta);
+        return meta;
+    }
+
+    _createItemIconEl(uw, itemId, altText, small = false) {
+        const meta = this._resolveItemImgMeta(uw, itemId);
+        if (!meta?.initialUrl) return null;
+        const img = document.createElement('img');
+        img.className = small ? 'sf-lp-item-ico sm' : 'sf-lp-item-ico';
+        img.alt = altText || '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.src = meta.initialUrl;
+        let idx = 0;
+        img.onerror = () => {
+            while (idx < meta.altUrls.length && meta.altUrls[idx] === img.src) idx++;
+            if (idx < meta.altUrls.length) {
+                img.src = meta.altUrls[idx++];
+            } else {
+                img.onerror = null;
+                img.style.display = 'none';
+            }
+        };
+        return img;
     }
 };
 
