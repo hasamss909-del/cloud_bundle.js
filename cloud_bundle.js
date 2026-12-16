@@ -23724,6 +23724,12 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._autoBp = true;
         this._stopAtMaxBp = false;
         this._autoPilot = false;
+        this._prepAlarm = true;
+        this._prepAlarmTimer = null;
+        this._prepAlarmMutedSig = '';
+        this._lastPrepAlertSig = '';
+        this._prepAlertEl = null;
+        this._prepAudioCtx = null;
         this._blacklist = new Set();
         this._watchedItemIds = new Set();
         this._craftCache = new Map();
@@ -23760,6 +23766,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             if (typeof cfg.autoBp === 'boolean') this._autoBp = cfg.autoBp;
             if (typeof cfg.stopAtMaxBp === 'boolean') this._stopAtMaxBp = cfg.stopAtMaxBp;
             if (typeof cfg.autoPilot === 'boolean') this._autoPilot = cfg.autoPilot;
+            if (typeof cfg.prepAlarm === 'boolean') this._prepAlarm = cfg.prepAlarm;
             if (Array.isArray(cfg.blacklist)) {
                 this._blacklist = new Set(cfg.blacklist.map(Number).filter((n) => n > 0));
             }
@@ -23777,6 +23784,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 autoBp: this._autoBp,
                 stopAtMaxBp: this._stopAtMaxBp,
                 autoPilot: this._autoPilot,
+                prepAlarm: this._prepAlarm,
                 blacklist: Array.from(this._blacklist)
             }));
         } catch (e) {}
@@ -23830,7 +23838,12 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
     _scheduleInstantRefresh(forceOrders = false) {
         if (forceOrders) this._queuedForceOrders = true;
         if (this._refreshQueued || this._running) return;
-        if (!this._isUiVisible()) return;
+        if (!this._isUiVisible()) {
+            if (forceOrders && this._prepAlarm) {
+                queueMicrotask(() => { try { this._syncPrepAlert(); } catch (e) {} });
+            }
+            return;
+        }
         this._refreshQueued = true;
         queueMicrotask(() => {
             const force = this._queuedForceOrders;
@@ -23853,6 +23866,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         try { this._syncNativeMilestoneBar(view.milestoneView); } catch (e) {}
                     }
                 }
+                try { this._syncPrepAlert(); } catch (e) {}
             }
         });
     }
@@ -24178,6 +24192,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         } else if (!open && this._running && !this._autoOrdersOnly) {
             this._stopRequested = true;
         }
+        try { this._syncPrepAlert(); } catch (e) {}
     }
 
     _injectStyles() {
@@ -24279,6 +24294,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-res-item-left { display:flex; align-items:center; gap:7px; min-width:0; }
             .sf-lp-res-item-name { color:#e2e8f0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
             .sf-lp-res-item-qty { color:#fbbf24; font-weight:700; flex-shrink:0; }
+            #sf-lp-prep-alert { position:fixed; top:14px; right:14px; z-index:100015; width:min(92vw, 340px); background:#1e1b18; border:2px solid #f59e0b; border-radius:10px; padding:10px 12px; color:#fef3c7; display:flex; flex-direction:column; gap:7px; font-family:inherit; }
+            .sf-lp-alert-head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; font-weight:700; color:#fbbf24; }
+            .sf-lp-alert-body { font-size:11.5px; color:#fde68a; line-height:1.45; }
+            .sf-lp-alert-btns { display:flex; align-items:center; gap:6px; }
         `;
         document.head.appendChild(style);
     }
@@ -25212,6 +25231,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 try { this._syncNativeMilestoneBar(view.milestoneView); } catch (e) {}
             }
         }
+        try { this._syncPrepAlert(); } catch (e) {}
     }
 
     _updateStats() {
@@ -25856,6 +25876,174 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return null;
     }
 
+    _playPrepAlarmSound() {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!this._prepAudioCtx) this._prepAudioCtx = new Ctx();
+            const ctx = this._prepAudioCtx;
+            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+            const now = ctx.currentTime;
+            const tones = [880, 1174.66];
+            for (let i = 0; i < tones.length; i++) {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(tones[i], now + i * 0.18);
+                gain.gain.setValueAtTime(0.001, now + i * 0.18);
+                gain.gain.exponentialRampToValueAtTime(0.18, now + i * 0.18 + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.18 + 0.16);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now + i * 0.18);
+                osc.stop(now + i * 0.18 + 0.17);
+            }
+        } catch (e) {}
+    }
+
+    _stopPrepAlarmTimer() {
+        const uw = this._uw();
+        if (this._prepAlarmTimer && uw.App?.TimerManager?.remove) {
+            try { uw.App.TimerManager.remove(this._prepAlarmTimer, this); } catch (e) {}
+        }
+        this._prepAlarmTimer = null;
+    }
+
+    _getUnpreppedOrderSlots() {
+        const { uw, model, login } = this._getModel();
+        const orders = model?.activeData?.order;
+        if (!Array.isArray(orders) || !model?.isVisible?.()) return { sig: '', slots: [] };
+        const slots = [];
+        const sigParts = [];
+        for (let i = 0; i < orders.length; i++) {
+            const ord = orders[i];
+            if (!ord) continue;
+            const ev = this._evaluateOrder(ord, model, login);
+            if (ev.ready || ev.blacklisted || ev.reqs.length === 0) continue;
+            for (let j = 0; j < ev.reqs.length; j++) {
+                const r = ev.reqs[j];
+                const have = Number(login?.getStorageQtyById?.(r.id) || 0);
+                if (have >= r.qty) continue;
+                const info = this._getItemCraftInfo(uw, r.id);
+                const prep = this._getItemPrepStatus(uw, r.id, info.sourceIds);
+                if (!prep) {
+                    const deficit = r.qty - have;
+                    slots.push({ pos: i, itemId: r.id, itemName: info.name, source: info.source || '', deficit });
+                    sigParts.push(`${i}:${r.id}:${deficit}`);
+                    break;
+                }
+            }
+        }
+        return { sig: sigParts.join('|'), slots };
+    }
+
+    _syncPrepAlert() {
+        const { uw } = this._getModel();
+        if (!this._prepAlarm) {
+            this._stopPrepAlarmTimer();
+            if (this._prepAlertEl) {
+                this._prepAlertEl.remove();
+                this._prepAlertEl = null;
+            }
+            this._lastPrepAlertSig = '';
+            return;
+        }
+
+        const { sig, slots } = this._getUnpreppedOrderSlots();
+        if (!sig || slots.length === 0 || sig === this._prepAlarmMutedSig) {
+            this._stopPrepAlarmTimer();
+            if (this._prepAlertEl) {
+                this._prepAlertEl.remove();
+                this._prepAlertEl = null;
+            }
+            if (slots.length === 0) {
+                this._prepAlarmMutedSig = '';
+                this._lastPrepAlertSig = '';
+            }
+            return;
+        }
+
+        this._injectStyles();
+        if (!this._prepAlertEl || !this._prepAlertEl.isConnected) {
+            const box = document.createElement('div');
+            box.id = 'sf-lp-prep-alert';
+            box.dir = 'rtl';
+
+            const head = document.createElement('div');
+            head.className = 'sf-lp-alert-head';
+            const title = document.createElement('span');
+            title.textContent = '🔔 تنبيه تحضير طلب شجرة الحظ';
+            const btnX = document.createElement('button');
+            btnX.type = 'button';
+            btnX.className = 'sf-lp-panel-icon';
+            btnX.textContent = '✕';
+            head.appendChild(title);
+            head.appendChild(btnX);
+
+            const body = document.createElement('div');
+            body.className = 'sf-lp-alert-body';
+
+            const btns = document.createElement('div');
+            btns.className = 'sf-lp-alert-btns';
+            const btnGo = document.createElement('button');
+            btnGo.type = 'button';
+            btnGo.className = 'sf-lp-btn primary';
+            btnGo.style.padding = '5px 10px';
+            btnGo.textContent = '🎯 اذهب للتحضير';
+            const btnMute = document.createElement('button');
+            btnMute.type = 'button';
+            btnMute.className = 'sf-lp-btn secondary';
+            btnMute.style.padding = '5px 10px';
+            btnMute.textContent = '🔕 كتم';
+            btns.appendChild(btnGo);
+            btns.appendChild(btnMute);
+
+            box.appendChild(head);
+            box.appendChild(body);
+            box.appendChild(btns);
+            document.body.appendChild(box);
+
+            btnGo.addEventListener('click', () => {
+                const firstId = Number(box.dataset.firstItemId || 0);
+                if (firstId) this._goToItemOrMachine(firstId);
+            });
+            const muteCurrent = () => {
+                this._prepAlarmMutedSig = box.dataset.sig || sig;
+                this._stopPrepAlarmTimer();
+                box.remove();
+                this._prepAlertEl = null;
+            };
+            btnMute.addEventListener('click', muteCurrent);
+            btnX.addEventListener('click', muteCurrent);
+
+            this._prepAlertEl = box;
+            this._prepAlertEl.__sf_body = body;
+        }
+
+        const first = slots[0];
+        this._prepAlertEl.dataset.sig = sig;
+        this._prepAlertEl.dataset.firstItemId = String(first.itemId);
+        const lines = slots.map((s) => `خانة #${s.pos + 1}: ${s.itemName} (ناقص ${s.deficit})${s.source ? ` — ${s.source}` : ''}`);
+        this._prepAlertEl.__sf_body.textContent = lines.join(' | ');
+
+        if (sig !== this._lastPrepAlertSig) {
+            this._lastPrepAlertSig = sig;
+            this._playPrepAlarmSound();
+        }
+
+        if (!this._prepAlarmTimer && uw.App?.TimerManager?.loopTimer) {
+            this._prepAlarmTimer = () => {
+                const cur = this._getUnpreppedOrderSlots();
+                if (!this._prepAlarm || cur.slots.length === 0 || cur.sig === this._prepAlarmMutedSig) {
+                    this._syncPrepAlert();
+                    return;
+                }
+                this._playPrepAlarmSound();
+            };
+            uw.App.TimerManager.loopTimer(12000, this._prepAlarmTimer, this);
+        }
+    }
+
     _makeNativeBtn(uw, x, y, w, h, fill, stroke, textColor) {
         const btn = new uw.eui.Group();
         btn.x = x;
@@ -26294,11 +26482,12 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             const btnRes = this._makeNativeBtn(uw, 246, 5, 86, 28, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
             const btnSync = this._makeNativeBtn(uw, 336, 5, 32, 28, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
             btnSync.lbl.text = '🔄';
+            const btnAlarm = this._makeNativeBtn(uw, 372, 5, 32, 28, 0x78350f, 0xf59e0b, 0xfef3c7);
 
             const lblSummary = new uw.eui.Label();
-            lblSummary.x = 374;
+            lblSummary.x = 408;
             lblSummary.y = 0;
-            lblSummary.width = 204;
+            lblSummary.width = 170;
             lblSummary.height = 38;
             lblSummary.size = 12;
             lblSummary.bold = true;
@@ -26310,6 +26499,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             bar.addChild(btnAuto.btn);
             bar.addChild(btnRes.btn);
             bar.addChild(btnSync.btn);
+            bar.addChild(btnAlarm.btn);
             bar.addChild(lblSummary);
             parent.addChild(bar);
 
@@ -26347,6 +26537,14 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 }
             }, orderView);
 
+            btnAlarm.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                this._prepAlarm = !this._prepAlarm;
+                if (this._prepAlarm) this._prepAlarmMutedSig = '';
+                this._saveSettings();
+                this._syncNativeOrderBar(orderView);
+                this._syncPrepAlert();
+            }, orderView);
+
             orderView.__sf_tickBar = () => {
                 const endTs = Number(orderView.__sf_soonestEndTs || 0);
                 if (!endTs) return;
@@ -26368,6 +26566,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             orderView.__sf_btnDeliver = btnDeliver;
             orderView.__sf_btnAuto = btnAuto;
             orderView.__sf_btnRes = btnRes;
+            orderView.__sf_btnAlarm = btnAlarm;
             orderView.__sf_lblSummary = lblSummary;
         }
 
@@ -26421,6 +26620,12 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
         if (orderView.__sf_btnRes) {
             orderView.__sf_btnRes.lbl.text = `🛡 احتياطي: ${this._minReserve}`;
+        }
+        if (orderView.__sf_btnAlarm) {
+            const bAl = orderView.__sf_btnAlarm;
+            bAl.lbl.text = this._prepAlarm ? '🔔' : '🔕';
+            bAl.rect.fillColor = this._prepAlarm ? 0x78350f : 0x1e293b;
+            bAl.rect.strokeColor = this._prepAlarm ? 0xf59e0b : 0x64748b;
         }
 
         if (orderView.__sf_barTimerBound && uw.App?.TimerManager?.remove) {
