@@ -8,9 +8,6 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
-
-
-
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -165,11 +162,6 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
-
-
-
-
-
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -200,11 +192,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
-
-
-
-
 
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
@@ -244,11 +231,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
-
-
-
-
 
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
@@ -321,11 +303,6 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
-
-
-
-
-
 
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
@@ -647,11 +624,6 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
-
-
-
-
-
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -689,11 +661,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
-
-
-
-
 
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
@@ -1326,11 +1293,6 @@ SF.Styles = `
     }
 `;
 
-
-
-
-
-
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1522,9 +1484,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
-
-
 
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
@@ -2262,12 +2221,6 @@ SF.UIManager = class UIManager {
     }
 };
 
-
-
-
-
-
-
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2311,9 +2264,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
-
-
 
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
@@ -3614,7 +3564,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-
+// --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -4617,7 +4567,6 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
-
 
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
@@ -5796,12 +5745,6 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
-
-
-
-
-
-
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6486,9 +6429,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
 
-
-
-
+// --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
 // - Interactive Visual Card Grid (66x88px, images, stars, owned badges)
@@ -8945,10 +8886,7 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
-
-
-
-
+// --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -9372,7 +9310,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
-
+// --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
     var _0x48b7 = function() { return ''; };
@@ -10369,11 +10307,6 @@ if (window.SF && window.SF.modules) {
     } catch (e) {}
 })();
 
-
-
-
-
-
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -10924,7 +10857,6 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
-
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -11352,9 +11284,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
-
-
-
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -11475,11 +11404,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
-
-
-
-
 
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
@@ -11741,7 +11665,6 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
-
 
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
@@ -13053,7 +12976,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.EventsListModule());
 
-
+// --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
     'use strict';
@@ -18024,7 +17947,6 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
-
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -18414,7 +18336,6 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
-
 
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
@@ -20419,7 +20340,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
-
+// --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -21466,8 +21387,6 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
-
-
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -22225,7 +22144,6 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
-
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -22519,9 +22437,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
-
-
 
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
@@ -23698,7 +23613,6 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
-
 
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
@@ -27230,7 +27144,6 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
 
-
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -28230,9 +28143,7 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
-
-
-
+// --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -28281,8 +28192,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-
-
+// --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
 (function() {
     'use strict';
@@ -28978,11 +28888,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
-
-
-
-
-
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -29515,9 +29420,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 })();
 
-
-
-
+// --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
 (function() {
@@ -31072,7 +30975,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -31479,9 +31381,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
-
-
 
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -37813,7 +37712,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -41418,7 +41316,6 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
-
 
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -49506,7 +49403,6 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
-
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -49663,9 +49559,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
 
-
-
-
+// --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
 // ==========================================
 // 🧠 Smart Match-3 Auto-Player (Lookahead Heuristic Solver)
@@ -51213,7 +51107,6 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
-
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -51319,9 +51212,6 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
-
-
-
 
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
@@ -51523,9 +51413,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
-
-
 
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
@@ -51849,6 +51736,439 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
 
+// --- File: features/VirtualBuildModule.js ---
+window.SF = window.SF || {};
+
+/**
+ * وحدة البناء الوهمي والإنتاج الطبيعي الدقيق (VirtualBuildModule).
+ * - تتيح شراء ووضع المباني/الآلات غير المكتملة (constructible) وإكمالها وهمياً على العميل فوراً.
+ * - تحفظ هوية المباني المكتملة وهمياً في localStorage لتبقى مكتملة بعد إعادة التحميل أو تبديل المشهد.
+ * - تحافظ على توقيت الإنتاج الحقيقي (start_time) وحالة الآلات والحيوانات والمباني الإنتاجية بدقة.
+ */
+SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
+    constructor() {
+        super('virtual_build', 'البناء الوهمي', '🏗️');
+
+        this._STORAGE_KEYS = 'sf_vb_completed_v1';
+        this._STORAGE_AUTO = 'sf_vb_auto_v1';
+
+        this._completedKeys = this._loadCompletedKeys();
+        this.autoComplete = this._loadAutoFlag();
+
+        this._factoryHooked = false;
+        this._ctrlHooked = false;
+        this._notifBound = false;
+
+        this._bindLifecycleHooks();
+    }
+
+    _uw() {
+        try { return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window; } catch (e) { return window; }
+    }
+
+    _resolveClass(name) {
+        const uw = this._uw();
+        try {
+            return uw[name] || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(name)) || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    _loadAutoFlag() {
+        try {
+            const raw = localStorage.getItem(this._STORAGE_AUTO);
+            return raw === null ? true : raw === '1';
+        } catch (e) {
+            return true;
+        }
+    }
+
+    _saveAutoFlag(val) {
+        this.autoComplete = Boolean(val);
+        try { localStorage.setItem(this._STORAGE_AUTO, this.autoComplete ? '1' : '0'); } catch (e) {}
+    }
+
+    _loadCompletedKeys() {
+        try {
+            const raw = localStorage.getItem(this._STORAGE_KEYS);
+            if (!raw) return new Set();
+            const arr = JSON.parse(raw);
+            return Array.isArray(arr) ? new Set(arr.map(String)) : new Set();
+        } catch (e) {
+            return new Set();
+        }
+    }
+
+    _saveCompletedKeys() {
+        try {
+            localStorage.setItem(this._STORAGE_KEYS, JSON.stringify(Array.from(this._completedKeys)));
+        } catch (e) {}
+    }
+
+    _sanitizePid(raw) {
+        if (raw === undefined || raw === null || raw === '') return '';
+        const str = String(raw).trim();
+        if (!str || str === '0' || str === 'false' || str === 'null' || str === 'undefined' || /^u\d+$/i.test(str)) return '';
+        if (/^-?\d+$/.test(str) && Number(str) <= 0) return '';
+        return str;
+    }
+
+    _getKeysForData(sd, cfgIdOverride, xOverride, yOverride) {
+        const uw = this._uw();
+        const data = sd || {};
+        const cfgId = Number(cfgIdOverride || data.id || 0);
+        const sceneId = Number(data.sceneId ?? uw.GF?.loginModel?.AppData?.scene_select ?? 1);
+        const candidates = [data.objectId, data.uid, data.guid, data.wid];
+        let pid = '';
+        for (let i = 0; i < candidates.length; i++) {
+            const clean = this._sanitizePid(candidates[i]);
+            if (clean) { pid = clean; break; }
+        }
+        const x = xOverride !== undefined ? Number(xOverride) : (data.x !== undefined ? Number(data.x) : NaN);
+        const y = yOverride !== undefined ? Number(yOverride) : (data.y !== undefined ? Number(data.y) : NaN);
+        return {
+            pidKey: (pid && cfgId) ? `${sceneId}_${cfgId}_pid_${pid}` : '',
+            xyKey: (cfgId && Number.isFinite(x) && Number.isFinite(y)) ? `${sceneId}_${cfgId}_xy_${x}_${y}` : ''
+        };
+    }
+
+    _isPersistedCompleted(sd, cfg) {
+        if (!sd) return false;
+        const { pidKey, xyKey } = this._getKeysForData(sd, cfg?.id);
+        const hit = (pidKey && this._completedKeys.has(pidKey)) || (xyKey && this._completedKeys.has(xyKey));
+        if (hit && pidKey && !this._completedKeys.has(pidKey)) {
+            this._completedKeys.add(pidKey);
+            this._saveCompletedKeys();
+        }
+        return hit;
+    }
+
+    _recordCompleted(mo) {
+        if (!mo) return;
+        const sd = mo.serverData || {};
+        const cfgId = Number(mo.id || mo.configData?.id || sd.id || 0);
+        const x = sd.x !== undefined ? sd.x : mo.grid_x;
+        const y = sd.y !== undefined ? sd.y : mo.grid_y;
+        const { pidKey, xyKey } = this._getKeysForData(sd, cfgId, x, y);
+        let changed = false;
+        if (pidKey && !this._completedKeys.has(pidKey)) { this._completedKeys.add(pidKey); changed = true; }
+        if (xyKey && !this._completedKeys.has(xyKey)) { this._completedKeys.add(xyKey); changed = true; }
+        if (changed) this._saveCompletedKeys();
+    }
+
+    _completeObject(mo, opts = {}) {
+        if (!mo || mo.isDestroyed) return false;
+        const uw = this._uw();
+        const sd = mo.serverData || (mo.serverData = {});
+        const prevStartTime = Number(sd.start_time ?? mo.start_time ?? 0);
+
+        sd.under_construction = false;
+        sd.obtained_materials = {};
+
+        try {
+            if (mo.configData?.skinnable && uw.GF?.vipController?.model?.getMaxSkinByKind) {
+                sd.skinId = uw.GF.vipController.model.getMaxSkinByKind(mo.configData.kind);
+            }
+        } catch (e) {}
+
+        this._recordCompleted(mo);
+
+        if (!opts.silent) {
+            try {
+                uw.GF?.gameController?.constructionComplete?.(mo);
+            } catch (e) {}
+
+            try {
+                if (mo.isCreated && !mo.isDestroyed && typeof mo.constructionComplete === 'function') {
+                    mo.constructionComplete();
+                }
+            } catch (e) {}
+
+            // الحفاظ على وقت الإنتاج الحقيقي إذا كان قد بدأ بالفعل (مثل مباني CollectObject / InviteCollectableObject)
+            try {
+                if (prevStartTime > 0) {
+                    sd.start_time = prevStartTime;
+                    if ('start_time' in mo) mo.start_time = prevStartTime;
+                    if (typeof mo.stopTimer === 'function') mo.stopTimer();
+                    if (typeof mo.startTimer === 'function') mo.startTimer();
+                    if (typeof mo.updateStage === 'function') mo.updateStage();
+                } else if (Number(sd.start_time) > 0 && typeof mo.startTimer === 'function') {
+                    mo.startTimer();
+                    if (typeof mo.updateStage === 'function') mo.updateStage();
+                }
+                if (typeof mo.automation_check === 'function') {
+                    mo.automation_check();
+                }
+            } catch (e) {}
+        }
+
+        return true;
+    }
+
+    _getIncompleteMapObjects() {
+        const uw = this._uw();
+        const list = uw.GameGridData?.moList || uw.GF?.scene?.sceneGrid?.moList || [];
+        const res = [];
+        for (let i = 0; i < list.length; i++) {
+            const mo = list[i];
+            if (mo && !mo.isDestroyed && typeof mo.is_under_construction === 'function' && mo.is_under_construction()) {
+                res.push(mo);
+            }
+        }
+        return res;
+    }
+
+    _completeAllIncomplete() {
+        const list = this._getIncompleteMapObjects();
+        let count = 0;
+        for (let i = 0; i < list.length; i++) {
+            if (this._completeObject(list[i], { silent: false })) count++;
+        }
+        return count;
+    }
+
+    _bindLifecycleHooks() {
+        const tryBind = () => {
+            this._hookGameClasses();
+            this._hookNotifications();
+        };
+        tryBind();
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', tryBind, { once: true });
+        }
+        try { window.addEventListener('load', tryBind, { once: true }); } catch (e) {}
+
+        const uw = this._uw();
+        const bus = uw.SF?.bus || window.SF?.bus;
+        if (bus && typeof bus.on === 'function' && !bus.__sfVirtualBuildBusBound) {
+            bus.__sfVirtualBuildBusBound = true;
+            bus.on('network:response', () => {
+                if (!this._factoryHooked || !this._ctrlHooked || !this._notifBound) {
+                    tryBind();
+                }
+            });
+        }
+    }
+
+    _hookNotifications() {
+        const uw = this._uw();
+        const nc = uw.App?.NotificationCenter;
+        if (!nc || typeof nc.addListener !== 'function') return;
+
+        if (!nc.__sfVirtualBuildNotifHooked) {
+            nc.__sfVirtualBuildNotifHooked = true;
+            const NC = uw.NotificationConst || {};
+            nc.addListener(NC.GAME_UI_VIEW_INIT || 'gameUIViewInit', () => this._hookGameClasses(), this);
+            nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
+                if (!this._factoryHooked || !this._ctrlHooked) this._hookGameClasses();
+            }, this);
+        }
+        this._notifBound = true;
+    }
+
+    _hookGameClasses() {
+        const self = this;
+
+        // 1. ObjectFactory.create: تطبيق الإكمال الوهمي تلقائياً عند تحميل المزرعة أو تبديل المشهد
+        const ObjectFactoryCls = this._resolveClass('ObjectFactory');
+        if (ObjectFactoryCls && typeof ObjectFactoryCls.create === 'function' && !ObjectFactoryCls.__sf_vb_hooked) {
+            ObjectFactoryCls.__sf_vb_hooked = true;
+            const origCreate = ObjectFactoryCls.create;
+            ObjectFactoryCls.create = function(t, e) {
+                try {
+                    if (t && t.server_data && t.server_data.under_construction) {
+                        if (self._isPersistedCompleted(t.server_data, t.config_data || t.configData)) {
+                            t.server_data.under_construction = false;
+                            t.server_data.obtained_materials = {};
+                        }
+                    }
+                } catch (err) {}
+                return origCreate.apply(this, arguments);
+            };
+            this._factoryHooked = true;
+        }
+
+        // 2. GameController: إكمال المبنى فور شرائه ووضعه + تحديث الإحداثيات عند النقل
+        const GameCtrlCls = this._resolveClass('GameController');
+        if (GameCtrlCls && GameCtrlCls.prototype) {
+            if (!GameCtrlCls.prototype.__sf_vb_add_hooked && typeof GameCtrlCls.prototype.addMapObject === 'function') {
+                GameCtrlCls.prototype.__sf_vb_add_hooked = true;
+                const origAdd = GameCtrlCls.prototype.addMapObject;
+                GameCtrlCls.prototype.addMapObject = function(t, e) {
+                    const res = origAdd.apply(this, arguments);
+                    try {
+                        const isTransfer = Boolean(e && (e.isStoreHouse || e.isShopStreet || e.isResolveHouse || e.cz_mode || e.is_circle || e.isTreeHaven || e.isFertilizer));
+                        if (self.autoComplete && !isTransfer && t && !t.isDestroyed && typeof t.is_under_construction === 'function' && t.is_under_construction()) {
+                            self._completeObject(t, { silent: false });
+                            self._refreshUIList();
+                        }
+                    } catch (err) {}
+                    return res;
+                };
+            }
+
+            if (!GameCtrlCls.prototype.__sf_vb_move_hooked && typeof GameCtrlCls.prototype.moveMapObject === 'function') {
+                GameCtrlCls.prototype.__sf_vb_move_hooked = true;
+                const origMove = GameCtrlCls.prototype.moveMapObject;
+                GameCtrlCls.prototype.moveMapObject = function(t) {
+                    let oldXyKey = '';
+                    try {
+                        if (t && t.serverData) {
+                            oldXyKey = self._getKeysForData(t.serverData, t.id || t.configData?.id).xyKey;
+                        }
+                    } catch (err) {}
+                    const res = origMove.apply(this, arguments);
+                    try {
+                        if (oldXyKey && self._completedKeys.has(oldXyKey) && t) {
+                            const newKeys = self._getKeysForData(t.serverData, t.id || t.configData?.id, t.grid_x, t.grid_y);
+                            if (newKeys.xyKey && newKeys.xyKey !== oldXyKey) {
+                                self._completedKeys.delete(oldXyKey);
+                                self._completedKeys.add(newKeys.xyKey);
+                                self._saveCompletedKeys();
+                            }
+                        }
+                    } catch (err) {}
+                    return res;
+                };
+            }
+
+            this._ctrlHooked = true;
+        }
+    }
+
+    render() {
+        return `
+        <style>
+        .sf-vb-wrap { padding: 12px; color: #f8fafc; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        .sf-vb-header { font-size: 15px; font-weight: 700; color: #38bdf8; margin-bottom: 10px; border-bottom: 1px solid #1e293b; padding-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+        .sf-vb-toggle-row { display: flex; align-items: center; justify-content: space-between; background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 12.5px; }
+        .sf-vb-actions { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+        .sf-vb-btn { flex: 1; min-width: 110px; padding: 7px 10px; border-radius: 7px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .sf-vb-btn-primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+        .sf-vb-btn-success { background: #15803d; border-color: #22c55e; color: #fff; }
+        .sf-vb-btn-danger { background: #7f1d1d; border-color: #ef4444; color: #fecaca; }
+        .sf-vb-status { font-size: 11.5px; color: #94a3b8; margin-bottom: 8px; }
+        .sf-vb-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+        .sf-vb-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #0f172a; border: 1px solid #26344d; border-radius: 7px; padding: 7px 9px; font-size: 12px; }
+        .sf-vb-item-info { min-width: 0; flex: 1; }
+        .sf-vb-item-name { font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sf-vb-item-sub { font-size: 10.5px; color: #94a3b8; }
+        .sf-vb-item-btn { padding: 4px 9px; border-radius: 6px; border: 1px solid #22c55e; background: #166534; color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; flex-shrink: 0; }
+        </style>
+        <div class="sf-vb-wrap">
+            <div class="sf-vb-header">
+                <span>🏗️ البناء الوهمي والإنتاج المباشر</span>
+                <span id="sf-vb-saved-count" style="font-size:11px; color:#38bdf8;"></span>
+            </div>
+            <div class="sf-vb-toggle-row">
+                <span>إكمال تلقائي فور الشراء والوضع</span>
+                <input type="checkbox" id="sf-vb-auto-chk" ${this.autoComplete ? 'checked' : ''} style="width:16px; height:16px; cursor:pointer;" />
+            </div>
+            <div class="sf-vb-actions">
+                <button id="sf-vb-btn-complete-all" class="sf-vb-btn sf-vb-btn-success">إكمال الكل وهمياً</button>
+                <button id="sf-vb-btn-refresh" class="sf-vb-btn sf-vb-btn-primary">تحديث القائمة</button>
+                <button id="sf-vb-btn-clear" class="sf-vb-btn sf-vb-btn-danger">تصفير المحفوظ</button>
+            </div>
+            <div id="sf-vb-status" class="sf-vb-status">جاهز</div>
+            <div id="sf-vb-list" class="sf-vb-list"></div>
+        </div>
+        `;
+    }
+
+    bindEvents() {
+        const autoChk = this.container.querySelector('#sf-vb-auto-chk');
+        const btnAll = this.container.querySelector('#sf-vb-btn-complete-all');
+        const btnRefresh = this.container.querySelector('#sf-vb-btn-refresh');
+        const btnClear = this.container.querySelector('#sf-vb-btn-clear');
+
+        autoChk?.addEventListener('change', () => {
+            this._saveAutoFlag(autoChk.checked);
+            this._setStatus(this.autoComplete ? 'تم تفعيل الإكمال الوهمي التلقائي عند الشراء.' : 'تم إيقاف الإكمال التلقائي.');
+        });
+
+        btnAll?.addEventListener('click', () => {
+            const count = this._completeAllIncomplete();
+            this._setStatus(count > 0 ? `تم إكمال ${count} عنصر وهمياً بنجاح.` : 'لا توجد مباني غير مكتملة في المشهد الحالي.');
+            this._refreshUIList();
+        });
+
+        btnRefresh?.addEventListener('click', () => {
+            this._refreshUIList();
+        });
+
+        btnClear?.addEventListener('click', () => {
+            this._completedKeys.clear();
+            this._saveCompletedKeys();
+            this._setStatus('تم تصفير قائمة المباني الوهمية المحفوظة (سيظهر التغيير بعد إعادة التحميل).');
+            this._refreshUIList();
+        });
+
+        this._refreshUIList();
+    }
+
+    _setStatus(msg) {
+        const el = this.container?.querySelector('#sf-vb-status');
+        if (el) el.textContent = msg;
+    }
+
+    _refreshUIList() {
+        if (!this.container) return;
+        const listEl = this.container.querySelector('#sf-vb-list');
+        const savedEl = this.container.querySelector('#sf-vb-saved-count');
+        if (savedEl) savedEl.textContent = `محفوظ: ${this._completedKeys.size}`;
+        if (!listEl) return;
+
+        const incomplete = this._getIncompleteMapObjects();
+        const frag = document.createDocumentFragment();
+
+        if (incomplete.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'sf-vb-status';
+            empty.textContent = 'لا توجد عناصر غير مكتملة حالياً في المزرعة.';
+            frag.appendChild(empty);
+        } else {
+            const limit = Math.min(incomplete.length, 50);
+            for (let i = 0; i < limit; i++) {
+                const mo = incomplete[i];
+                const row = document.createElement('div');
+                row.className = 'sf-vb-item';
+
+                const info = document.createElement('div');
+                info.className = 'sf-vb-item-info';
+
+                const name = document.createElement('div');
+                name.className = 'sf-vb-item-name';
+                name.textContent = mo.name || mo.configData?.name || `عنصر #${mo.id}`;
+
+                const sub = document.createElement('div');
+                sub.className = 'sf-vb-item-sub';
+                sub.textContent = `ID: ${mo.id} | (${mo.grid_x ?? mo.serverData?.x ?? 0}, ${mo.grid_y ?? mo.serverData?.y ?? 0})`;
+
+                info.appendChild(name);
+                info.appendChild(sub);
+
+                const btn = document.createElement('button');
+                btn.className = 'sf-vb-item-btn';
+                btn.textContent = 'إكمال وهمي';
+                btn.addEventListener('click', () => {
+                    this._completeObject(mo, { silent: false });
+                    this._setStatus(`تم إكمال "${name.textContent}" وهمياً بنجاح.`);
+                    this._refreshUIList();
+                });
+
+                row.appendChild(info);
+                row.appendChild(btn);
+                frag.appendChild(row);
+            }
+        }
+
+        listEl.replaceChildren(frag);
+    }
+};
+
+SF.modules.register(new SF.VirtualBuildModule());
 
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
@@ -52282,9 +52602,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
-
-
-
 // --- System Initialization ---
 (function() {
     'use strict';
@@ -52573,7 +52890,3 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
-
-
-
-
