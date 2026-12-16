@@ -26383,7 +26383,6 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
         const meta = document.createElement('div');
         meta.className = 'sf-lp-modal-meta';
-        meta.textContent = `التوكن المتاح: ${usable} / ${tokens} (احتياطي: ${this._reserveTokens}) • تكلفة اللفة: ${unitCost} • أقصى لفات الآن: ${maxPossible}`;
 
         card.appendChild(titleRow);
         card.appendChild(meta);
@@ -26468,11 +26467,11 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             if (m === 'x50') {
                 btnCustom.disabled = eff < 5;
                 costLbl.textContent = eff >= 5
-                    ? `= ${eff} لفة (${eff * unitCost} توكن)`
-                    : `يتطلب مضاعفات 5 (المتاح x${5 * unitCost}: ${max50} لفة)`;
+                    ? `= ${eff} لفة (${eff * unitCost} عملة على x${5 * unitCost})`
+                    : `يتطلب مضاعفات 5 (x${5 * unitCost} = ${5 * unitCost} عملة)`;
             } else {
                 btnCustom.disabled = eff < 1;
-                costLbl.textContent = `= ${eff} لفة (${eff * unitCost} توكن)`;
+                costLbl.textContent = `= ${eff} لفة (${eff * unitCost} عملة على x${unitCost})`;
             }
         };
 
@@ -26485,6 +26484,25 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 b.style.background = active ? '#065f46' : '#1e293b';
                 b.style.color = active ? '#ecfdf5' : '#e2e8f0';
             });
+            if (m === 'x50') {
+                input.min = '5';
+                input.step = '5';
+                const cur = Math.max(5, Math.floor((parseInt(input.value, 10) || 5) / 5) * 5);
+                input.value = String(max50 >= 5 ? Math.min(max50, cur) : 5);
+                meta.textContent = `التوكن المتاح: ${usable} / ${tokens} (احتياطي: ${this._reserveTokens}) • الوضع: x${5 * unitCost} (5 لفات) • المتاح: ${max50} لفة (${max50 * unitCost} عملة)`;
+            } else if (m === 'x10') {
+                input.min = '1';
+                input.step = '1';
+                const cur = Math.max(1, Math.min(maxPossible, parseInt(input.value, 10) || 1));
+                input.value = String(cur);
+                meta.textContent = `التوكن المتاح: ${usable} / ${tokens} (احتياطي: ${this._reserveTokens}) • الوضع: x${unitCost} (1 لفة) • المتاح: ${maxPossible} لفة (${maxPossible * unitCost} عملة)`;
+            } else {
+                input.min = '1';
+                input.step = '1';
+                const cur = Math.max(1, Math.min(maxPossible, parseInt(input.value, 10) || 1));
+                input.value = String(cur);
+                meta.textContent = `التوكن المتاح: ${usable} / ${tokens} (احتياطي: ${this._reserveTokens}) • الوضع: تلقائي (x${5 * unitCost} ثم x${unitCost}) • المتاح: ${maxPossible} لفة (${maxPossible * unitCost} عملة)`;
+            }
             chipEls.forEach(({ el, n }) => {
                 const disabled = m === 'x50' && (n % 5 !== 0 || n > max50);
                 el.disabled = disabled;
@@ -26493,10 +26511,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             const allSpins = m === 'x50' ? max50 : maxPossible;
             btnAll.disabled = allSpins <= 0;
             btnAll.textContent = m === 'x50'
-                ? `⚡ تدوير الكل على x${5 * unitCost} (${allSpins} لفة)`
+                ? `⚡ تدوير الكل على x${5 * unitCost} (${allSpins} لفة = ${allSpins * unitCost} عملة)`
                 : (m === 'x10'
-                    ? `⚡ تدوير الكل على x${unitCost} (${allSpins} لفة)`
-                    : `⚡ تدوير الكمية كلها (${allSpins} لفة)`);
+                    ? `⚡ تدوير الكل على x${unitCost} (${allSpins} لفة = ${allSpins * unitCost} عملة)`
+                    : `⚡ تدوير الكل تلقائي (${allSpins} لفة = ${allSpins * unitCost} عملة)`);
             syncCost();
         };
 
@@ -26508,10 +26526,6 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             b.addEventListener('click', () => {
                 this._spinMode = opt.id;
                 this._saveSettings();
-                if (opt.id === 'x50') {
-                    const cur = Math.max(5, Math.floor((parseInt(input.value, 10) || 5) / 5) * 5);
-                    input.value = String(Math.min(max50 > 0 ? max50 : 5, cur));
-                }
                 syncModeUI();
             });
             modeBtns.set(opt.id, b);
@@ -26525,7 +26539,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             const c = document.createElement('button');
             c.type = 'button';
             c.className = 'sf-lp-chip';
-            c.textContent = `${n} لفة`;
+            c.textContent = `${n} لفة (${n * unitCost})`;
             c.addEventListener('click', () => {
                 input.value = String(n);
                 syncCost();
