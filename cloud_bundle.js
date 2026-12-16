@@ -53825,13 +53825,13 @@ if (window.SF && window.SF.modules) {
             return lmDone && lcDone;
         };
 
-        // كتم رفض Promise الخاص بمجموعة changeSceneLoadList الفارغة ('ignore this error' في EgretExpandUtils.hackLoadResGroup)
+        // كتم رفض Promise الخاص بمجموعة changeSceneLoadList الفارغة ('ignore this error' أو null في assetsmanager.min)
         const patchResIgnoreError = () => {
             if (!uw.__sf_unhandled_ignore_bound) {
                 uw.__sf_unhandled_ignore_bound = true;
                 window.addEventListener('unhandledrejection', (ev) => {
                     const r = ev?.reason;
-                    if (r === 'ignore this error' || r?.error === 'ignore this error') {
+                    if (r === 'ignore this error' || r?.error === 'ignore this error' || r === null) {
                         ev.preventDefault();
                     }
                 });
@@ -53845,7 +53845,7 @@ if (window.SF && window.SF.modules) {
                     const p = origFn.apply(this, arguments);
                     if (p && typeof p.catch === 'function') {
                         return p.catch((err) => {
-                            if (err === 'ignore this error' || err?.error === 'ignore this error') return;
+                            if (err === 'ignore this error' || err?.error === 'ignore this error' || err === null) return;
                             return Promise.reject(err);
                         });
                     }
@@ -53856,7 +53856,143 @@ if (window.SF && window.SF.modules) {
             };
             wrapLoad(resObj.Resource?.prototype, 'loadGroup');
             wrapLoad(resObj, 'loadGroup');
+            wrapLoad(resObj.Resource?.prototype, 'getResByUrl');
+            wrapLoad(resObj, 'getResByUrl');
+            wrapLoad(resObj.Resource?.prototype, 'getResAsync');
+            wrapLoad(resObj, 'getResAsync');
             return Boolean(resObj.loadGroup?.__sf_ignoreResErr || resObj.Resource?.prototype?.loadGroup?.__sf_ignoreResErr);
+        };
+
+        // حماية MouseTipPanel و SaltPond عند تدمير الكائن أو تبديل المشهد لمنع تكرار خطأ collect_max وتوقف الرسم (شاشة زرقاء)
+        const patchMouseTipPanel = () => {
+            let mtpDone = false;
+            let spDone = false;
+            let gcDone = false;
+            const getCls = (name) => uw[name] || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(name));
+            const hideTipSafe = (panel) => {
+                try { uw.App?.TimerManager?.remove?.(panel?.onTick, panel); } catch (_) {}
+                try { uw.App?.TimerManager?.remove?.(panel?.updatePos, panel); } catch (_) {}
+                try { uw.GF?.collectBuildingController?.hideSaltPondTip?.(); } catch (_) {}
+                try {
+                    if (panel && panel.parent) panel.close?.();
+                } catch (_) {}
+                if (panel) panel._mo = null;
+            };
+
+            try {
+                const mtpCls = getCls('MouseTipPanel');
+                if (mtpCls?.prototype) {
+                    if (!mtpCls.prototype.__sf_mtp_guarded) {
+                        mtpCls.prototype.__sf_mtp_guarded = true;
+                        const origOpen = mtpCls.prototype.open;
+                        if (typeof origOpen === 'function') {
+                            mtpCls.prototype.open = function(mo) {
+                                if (!mo || mo.isDestroyed || !mo.configData) {
+                                    hideTipSafe(this);
+                                    return;
+                                }
+                                return origOpen.apply(this, arguments);
+                            };
+                        }
+                        const origUpdateView = mtpCls.prototype.updateView;
+                        if (typeof origUpdateView === 'function') {
+                            mtpCls.prototype.updateView = function() {
+                                if (!this._mo || this._mo.isDestroyed || !this._mo.configData) {
+                                    hideTipSafe(this);
+                                    return;
+                                }
+                                return origUpdateView.apply(this, arguments);
+                            };
+                        }
+                        const origUpdatePos = mtpCls.prototype.updatePos;
+                        if (typeof origUpdatePos === 'function') {
+                            mtpCls.prototype.updatePos = function() {
+                                if (!this._mo || this._mo.isDestroyed || !this._mo.parent) {
+                                    hideTipSafe(this);
+                                    return;
+                                }
+                                return origUpdatePos.apply(this, arguments);
+                            };
+                        }
+                        const origOnTick = mtpCls.prototype.onTick;
+                        if (typeof origOnTick === 'function') {
+                            mtpCls.prototype.onTick = function() {
+                                if (!this._mo || this._mo.isDestroyed || !this._mo.configData) {
+                                    hideTipSafe(this);
+                                    return;
+                                }
+                                return origOnTick.apply(this, arguments);
+                            };
+                        }
+                        const origClose = mtpCls.prototype.close;
+                        if (typeof origClose === 'function') {
+                            mtpCls.prototype.close = function() {
+                                try {
+                                    return origClose.apply(this, arguments);
+                                } finally {
+                                    this._mo = null;
+                                }
+                            };
+                        }
+                    }
+                    mtpDone = true;
+                }
+            } catch (_) {}
+
+            try {
+                const spCls = getCls('SaltPond');
+                if (spCls?.prototype) {
+                    if (!spCls.prototype.__sf_sp_guarded) {
+                        spCls.prototype.__sf_sp_guarded = true;
+                        const desc = Object.getOwnPropertyDescriptor(spCls.prototype, 'collect_max');
+                        if (desc && typeof desc.get === 'function') {
+                            const origGet = desc.get;
+                            Object.defineProperty(spCls.prototype, 'collect_max', {
+                                get: function() {
+                                    if (!this || !this.configData) return 1;
+                                    return origGet.call(this);
+                                },
+                                enumerable: desc.enumerable !== false,
+                                configurable: true
+                            });
+                        }
+                        if (typeof spCls.prototype.Collect_Num === 'function') {
+                            const origCollectNum = spCls.prototype.Collect_Num;
+                            spCls.prototype.Collect_Num = function() {
+                                if (!this || !this.configData || !this.serverData) return 0;
+                                return origCollectNum.apply(this, arguments);
+                            };
+                        }
+                    }
+                    spDone = true;
+                }
+            } catch (_) {}
+
+            try {
+                const gcCls = getCls('GameController');
+                if (gcCls?.prototype) {
+                    if (!gcCls.prototype.__sf_gc_tip_guarded && typeof gcCls.prototype.clearGame === 'function') {
+                        gcCls.prototype.__sf_gc_tip_guarded = true;
+                        const origClearGame = gcCls.prototype.clearGame;
+                        gcCls.prototype.clearGame = function() {
+                            try { uw.GF?.collectBuildingController?.hideSaltPondTip?.(); } catch (_) {}
+                            return origClearGame.apply(this, arguments);
+                        };
+                    }
+                    gcDone = true;
+                }
+                const sptCls = getCls('SaltPondTool');
+                if (sptCls?.prototype && !sptCls.prototype.__sf_spt_guarded) {
+                    sptCls.prototype.__sf_spt_guarded = true;
+                    const origRemove = sptCls.prototype.remove;
+                    sptCls.prototype.remove = function() {
+                        try { uw.GF?.collectBuildingController?.hideSaltPondTip?.(); } catch (_) {}
+                        if (typeof origRemove === 'function') return origRemove.apply(this, arguments);
+                    };
+                }
+            } catch (_) {}
+
+            return mtpDone && spDone && gcDone;
         };
 
         if (typeof window.SF?.whenReady === 'function') {
@@ -53866,12 +54002,14 @@ if (window.SF && window.SF.modules) {
             window.SF.whenReady(patchDragonBones, () => {});
             window.SF.whenReady(patchNpcHomeSkyAdventure, () => {});
             window.SF.whenReady(patchFarmSceneChange, () => {});
+            window.SF.whenReady(patchMouseTipPanel, () => {});
         } else {
             patchResIgnoreError();
             patchGiftBoxModel();
             patchDragonBones();
             patchNpcHomeSkyAdventure();
             patchFarmSceneChange();
+            patchMouseTipPanel();
         }
     } catch(e) {}
 
