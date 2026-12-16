@@ -10,6 +10,7 @@ _sf_target_win.SF = SF;
 
 
 
+
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -168,6 +169,7 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
+
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -198,6 +200,7 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
 
 
 
@@ -241,6 +244,7 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
 
 
 
@@ -317,6 +321,7 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
 
 
 
@@ -646,6 +651,7 @@ SF.netMonitor.install();
 
 
 
+
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -683,6 +689,7 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
 
 
 
@@ -1323,6 +1330,7 @@ SF.Styles = `
 
 
 
+
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1514,6 +1522,7 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
 
 
 
@@ -2258,6 +2267,7 @@ SF.UIManager = class UIManager {
 
 
 
+
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2301,6 +2311,7 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
 
 
 
@@ -3603,6 +3614,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 window.SF = window.SF || {};
 
 /**
@@ -4605,6 +4617,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
+
 
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
@@ -5788,6 +5801,7 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
+
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6471,6 +6485,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
 
 
 
@@ -8933,6 +8948,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -9355,6 +9371,7 @@ if (window.SF && window.SF.modules) {
 
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
+
 
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -10356,6 +10373,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -10906,6 +10924,7 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
+
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -11335,6 +11354,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -11455,6 +11475,7 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
 
 
 
@@ -11720,6 +11741,7 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
 
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
@@ -13030,6 +13052,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
@@ -18001,6 +18024,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -18390,6 +18414,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
 
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
@@ -20394,6 +20419,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -21441,6 +21467,7 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
+
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -22198,6 +22225,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -22491,6 +22519,7 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
 
 
 
@@ -23670,6 +23699,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
+
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -24212,6 +24242,17 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-prog-fill { height:100%; background:#22c55e; width:0%; }
             .sf-lp-rank-line { margin-top:6px; font-size:11px; color:#fbbf24; display:none; }
             .sf-lp-log { max-height:110px; overflow-y:auto; font-size:11px; color:#cbd5e1; background:#020617; border-radius:8px; padding:8px; line-height:1.5; white-space:pre-line; }
+            #sf-lp-spin-modal { position:fixed; inset:0; z-index:100020; background:rgba(2,6,23,0.72); display:flex; align-items:center; justify-content:center; padding:12px; }
+            .sf-lp-modal-card { width:min(92vw, 350px); background:#0f172a; border:1.5px solid #4ade80; border-radius:12px; padding:14px; color:#e2e8f0; display:flex; flex-direction:column; gap:10px; font-family:inherit; }
+            .sf-lp-modal-title { font-size:14px; font-weight:700; color:#4ade80; display:flex; align-items:center; justify-content:space-between; }
+            .sf-lp-modal-meta { font-size:11.5px; color:#94a3b8; background:rgba(30,41,59,0.75); border-radius:8px; padding:7px 9px; line-height:1.5; }
+            .sf-lp-modal-chips { display:flex; gap:6px; flex-wrap:wrap; }
+            .sf-lp-chip { border:1px solid #334155; background:#1e293b; color:#e2e8f0; border-radius:6px; padding:4px 9px; font-size:11.5px; font-weight:700; cursor:pointer; }
+            .sf-lp-chip:hover { border-color:#38bdf8; color:#7dd3fc; }
+            .sf-lp-modal-row { display:flex; align-items:center; gap:8px; }
+            .sf-lp-modal-input { flex:1; background:#020617; color:#f8fafc; border:1px solid #38bdf8; border-radius:8px; padding:7px 10px; font-size:13px; font-weight:700; text-align:center; }
+            .sf-lp-modal-cost { font-size:11.5px; color:#fbbf24; font-weight:700; white-space:nowrap; }
+            .sf-lp-modal-actions { display:flex; flex-direction:column; gap:6px; }
         `;
         document.head.appendChild(style);
     }
@@ -24456,16 +24497,23 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
     _setBusy(busy, label) {
         this._running = busy;
-        if (!this._els) return;
-        this._els.btnRun.disabled = busy;
-        this._els.btnOrders.disabled = busy;
-        this._els.btnSpin.disabled = busy;
-        this._els.btnBp.disabled = busy;
-        this._els.btnRefresh.disabled = busy;
-        if (this._els.btnRank) this._els.btnRank.disabled = busy;
-        this._els.btnStop.disabled = !busy;
-        this._els.status.textContent = label || (busy ? 'جاري التنفيذ...' : 'جاهز');
-        this._els.status.className = `sf-lp-badge ${busy ? 'ok' : ''}`;
+        if (this._els) {
+            this._els.btnRun.disabled = busy;
+            this._els.btnOrders.disabled = busy;
+            this._els.btnSpin.disabled = busy;
+            this._els.btnBp.disabled = busy;
+            this._els.btnRefresh.disabled = busy;
+            if (this._els.btnRank) this._els.btnRank.disabled = busy;
+            this._els.btnStop.disabled = !busy;
+            this._els.status.textContent = label || (busy ? 'جاري التنفيذ...' : 'جاهز');
+            this._els.status.className = `sf-lp-badge ${busy ? 'ok' : ''}`;
+        }
+        if (this._isMissionOpen()) {
+            const view = this._uw().GF?.luckyPlantController?.luckyPlantView;
+            if (view?.spinView) {
+                try { this._syncNativeSpinBar(view.spinView); } catch (e) {}
+            }
+        }
     }
 
     _parseOrderRequirements(ordItem) {
@@ -24541,7 +24589,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const hasReadyOrder = Array.isArray(model.activeData.order)
             && model.activeData.order.some((ord) => this._evaluateOrder(ord, model, login).ready);
 
-        if (this._autoOrdersOnly && !this._autoPilot) {
+        if (this._autoOrdersOnly && (!this._autoPilot || !this._isMissionOpen())) {
             if (hasReadyOrder) {
                 this.runCycle({ orders: true, spin: false, bp: false });
             }
@@ -24763,16 +24811,19 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return keys.length;
     }
 
-    async _spinAvailable(uw, model, login) {
+    async _spinAvailable(uw, model, login, maxSpins = null) {
         let spinsDone = 0;
         let tokensSpent = 0;
-        const unitCost = Number(model.tokenQty || 10);
+        const unitCost = Math.max(1, Number(model.tokenQty || 10));
         const maxBpScore = this._getMaxBpScore(model);
         const startScore = Number(model.activeData?.score || 0);
         const wonMap = new Map();
-        const MAX_SPINS = 200;
+        const targetSpins = (typeof maxSpins === 'number' && maxSpins > 0) ? Math.floor(maxSpins) : null;
+        const MAX_ITERS = targetSpins !== null ? targetSpins + 5 : 1000;
 
-        for (let i = 0; i < MAX_SPINS && !this._stopRequested; i++) {
+        for (let i = 0; i < MAX_ITERS && !this._stopRequested; i++) {
+            if (targetSpins !== null && spinsDone >= targetSpins) break;
+
             const curScore = Number(model.activeData?.score || 0);
             if (this._stopAtMaxBp && maxBpScore > 0 && curScore >= maxBpScore) {
                 this._log(`توقف السحب: تم الوصول لأعلى جائزة BP (${maxBpScore}).`);
@@ -24783,7 +24834,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             const usable = tokens - this._reserveTokens;
             if (usable < unitCost) break;
 
-            const multi = usable >= 5 * unitCost ? 1 : 0;
+            const remaining = targetSpins !== null ? (targetSpins - spinsDone) : Infinity;
+            const multi = (remaining >= 5 && usable >= 5 * unitCost) ? 1 : 0;
             const cost = multi ? 5 * unitCost : unitCost;
 
             const res = await this._requestWithLock(uw, model, {
@@ -24810,6 +24862,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 }
             }
 
+            if (model.activeData) {
+                model.activeData.token = this._getTokens(model, login);
+            }
+
             if (res.data.score !== undefined) {
                 const nextScore = Number(res.data.score);
                 model.tureScore = nextScore;
@@ -24833,7 +24889,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return spinsDone;
     }
 
-    async runCycle(opts = { orders: true, spin: true, bp: true }) {
+    async runCycle(opts = { orders: true, spin: true, bp: true, maxSpins: null }) {
         if (this._running) return;
         this._stopRequested = false;
         this._setBusy(true, 'جاري التشغيل...');
@@ -24845,16 +24901,18 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             let ordersCount = 0;
             let bpCount = 0;
             let spinCount = 0;
+            const targetSpins = (typeof opts.maxSpins === 'number' && opts.maxSpins > 0) ? Math.floor(opts.maxSpins) : null;
 
             if (opts.orders) ordersCount += await this._deliverAvailableOrders(uw, model, login);
             if (opts.bp) bpCount += await this._claimBpRewards(uw, model, login);
             if (opts.spin) {
-                spinCount += await this._spinAvailable(uw, model, login);
+                spinCount += await this._spinAvailable(uw, model, login, targetSpins);
                 if (opts.bp && spinCount > 0) {
                     const extraBp = await this._claimBpRewards(uw, model, login);
                     bpCount += extraBp;
-                    if (extraBp > 0 && !this._stopRequested) {
-                        spinCount += await this._spinAvailable(uw, model, login);
+                    if (extraBp > 0 && !this._stopRequested && (targetSpins === null || spinCount < targetSpins)) {
+                        const rem = targetSpins !== null ? (targetSpins - spinCount) : null;
+                        spinCount += await this._spinAvailable(uw, model, login, rem);
                     }
                 }
             }
@@ -25555,6 +25613,164 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return { btn, rect: r, lbl: l };
     }
 
+    _openSmartSpinDialog() {
+        if (this._running) return;
+        this._injectStyles();
+        const prev = document.getElementById('sf-lp-spin-modal');
+        if (prev) prev.remove();
+
+        const { model, login } = this._getModel();
+        if (!model || !model.activeData) {
+            this._log('بيانات شجرة الحظ غير محملة بعد.');
+            return;
+        }
+        const tokens = this._getTokens(model, login);
+        const unitCost = Math.max(1, Number(model.tokenQty || 10));
+        const usable = Math.max(0, tokens - this._reserveTokens);
+        const maxPossible = Math.floor(usable / unitCost);
+        const score = Number(model.activeData.score || 0);
+        const maxBp = this._getMaxBpScore(model);
+        const hitMaxBp = Boolean(this._stopAtMaxBp && maxBp > 0 && score >= maxBp);
+
+        const overlay = document.createElement('div');
+        overlay.id = 'sf-lp-spin-modal';
+        overlay.dir = 'rtl';
+
+        const card = document.createElement('div');
+        card.className = 'sf-lp-modal-card';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'sf-lp-modal-title';
+        const titleTxt = document.createElement('span');
+        titleTxt.textContent = '🎡 تدوير شجرة الحظ الذكي';
+        const btnX = document.createElement('button');
+        btnX.type = 'button';
+        btnX.className = 'sf-lp-panel-icon';
+        btnX.textContent = '✕';
+        titleRow.appendChild(titleTxt);
+        titleRow.appendChild(btnX);
+
+        const meta = document.createElement('div');
+        meta.className = 'sf-lp-modal-meta';
+        meta.textContent = `التوكن المتاح: ${usable} / ${tokens} (احتياطي: ${this._reserveTokens}) • تكلفة اللفة: ${unitCost} • أقصى لفات الآن: ${maxPossible}`;
+
+        card.appendChild(titleRow);
+        card.appendChild(meta);
+
+        const close = () => {
+            document.removeEventListener('keydown', onKey);
+            overlay.remove();
+        };
+        const onKey = (ev) => {
+            if (ev.key === 'Escape') close();
+        };
+        document.addEventListener('keydown', onKey);
+        btnX.addEventListener('click', close);
+        overlay.addEventListener('click', (ev) => {
+            if (ev.target === overlay) close();
+        });
+
+        if (hitMaxBp || maxPossible <= 0) {
+            const warn = document.createElement('div');
+            warn.className = 'sf-lp-missing-box';
+            warn.textContent = hitMaxBp
+                ? `🛑 تم الوصول لأقصى جائزة BP (${maxBp}) وميزة الإيقاف مفعلة.`
+                : `⚠️ التوكن المتاح (${usable}) لا يكفي للفة واحدة (${unitCost}).`;
+            const btnClose = document.createElement('button');
+            btnClose.type = 'button';
+            btnClose.className = 'sf-lp-btn secondary';
+            btnClose.textContent = 'إغلاق';
+            btnClose.addEventListener('click', close);
+            card.appendChild(warn);
+            card.appendChild(btnClose);
+            overlay.appendChild(card);
+            document.body.appendChild(overlay);
+            return;
+        }
+
+        const chips = document.createElement('div');
+        chips.className = 'sf-lp-modal-chips';
+        const presets = [1, 5, 10, 25, 50].filter((n) => n <= maxPossible);
+        if (presets.length === 0) presets.push(maxPossible);
+
+        const row = document.createElement('div');
+        row.className = 'sf-lp-modal-row';
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = '1';
+        input.step = '1';
+        input.className = 'sf-lp-modal-input';
+        input.value = String(Math.min(10, maxPossible));
+        const costLbl = document.createElement('span');
+        costLbl.className = 'sf-lp-modal-cost';
+        const syncCost = () => {
+            const v = Math.max(1, parseInt(input.value, 10) || 1);
+            costLbl.textContent = `= ${v * unitCost} توكن`;
+        };
+        syncCost();
+        input.addEventListener('input', syncCost);
+
+        presets.forEach((n) => {
+            const c = document.createElement('button');
+            c.type = 'button';
+            c.className = 'sf-lp-chip';
+            c.textContent = `${n} لفة`;
+            c.addEventListener('click', () => {
+                input.value = String(n);
+                syncCost();
+            });
+            chips.appendChild(c);
+        });
+
+        row.appendChild(input);
+        row.appendChild(costLbl);
+
+        const actions = document.createElement('div');
+        actions.className = 'sf-lp-modal-actions';
+
+        const btnCustom = document.createElement('button');
+        btnCustom.type = 'button';
+        btnCustom.className = 'sf-lp-btn';
+        btnCustom.textContent = '🎯 تدوير العدد المحدد';
+        const runCustom = () => {
+            const count = Math.max(1, parseInt(input.value, 10) || 0);
+            if (!count) return;
+            close();
+            this.runCycle({ orders: false, spin: true, bp: this._autoBp, maxSpins: count });
+        };
+        btnCustom.addEventListener('click', runCustom);
+        input.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') runCustom();
+        });
+
+        const btnAll = document.createElement('button');
+        btnAll.type = 'button';
+        btnAll.className = 'sf-lp-btn primary';
+        btnAll.textContent = `⚡ تدوير الكمية كلها (${maxPossible} لفة)`;
+        btnAll.addEventListener('click', () => {
+            close();
+            this.runCycle({ orders: false, spin: true, bp: this._autoBp, maxSpins: null });
+        });
+
+        const btnCancel = document.createElement('button');
+        btnCancel.type = 'button';
+        btnCancel.className = 'sf-lp-btn secondary';
+        btnCancel.textContent = 'إلغاء';
+        btnCancel.addEventListener('click', close);
+
+        actions.appendChild(btnCustom);
+        actions.appendChild(btnAll);
+        actions.appendChild(btnCancel);
+
+        card.appendChild(chips);
+        card.appendChild(row);
+        card.appendChild(actions);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+        input.focus();
+        input.select();
+    }
+
     _syncNativeSpinBar(spinView) {
         const uw = this._uw();
         if (!spinView || spinView.__sf_syncingBar || !uw.eui?.Group || !uw.eui?.Rect || !uw.eui?.Label) return;
@@ -25608,7 +25824,12 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 }, spinView);
 
                 btnSpinNow.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                    if (!this._running) this.runCycle({ orders: false, spin: true, bp: this._autoBp });
+                    if (this._running) {
+                        this._stopRequested = true;
+                        this._syncNativeSpinBar(spinView);
+                        return;
+                    }
+                    this._openSmartSpinDialog();
                 }, spinView);
 
                 btnResTok.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
@@ -25644,10 +25865,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             bAuto.lbl.textColor = this._autoSpin ? 0xecfdf5 : 0xcbd5e1;
 
             const bNow = spinView.__sf_btnSpinNow;
-            bNow.lbl.text = this._running ? '⏳ جاري...' : '⚡ دوّر الآن';
-            bNow.rect.fillColor = canSpin ? 0x166534 : 0x1e293b;
-            bNow.rect.strokeColor = canSpin ? 0x4ade80 : 0x475569;
-            bNow.lbl.textColor = canSpin ? 0xffffff : 0x94a3b8;
+            bNow.lbl.text = this._running ? '⏹ إيقاف' : '⚡ دوّر الآن';
+            bNow.rect.fillColor = this._running ? 0x991b1b : (canSpin ? 0x166534 : 0x1e293b);
+            bNow.rect.strokeColor = this._running ? 0xf87171 : (canSpin ? 0x4ade80 : 0x475569);
+            bNow.lbl.textColor = (this._running || canSpin) ? 0xffffff : 0x94a3b8;
 
             const bRes = spinView.__sf_btnResTok;
             bRes.lbl.text = `🛡 احتياطي: ${this._reserveTokens}`;
@@ -25900,7 +26121,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             }
             for (let j = 0; j < ev.reqs.length; j++) {
                 const r = ev.reqs[j];
-                if (r.have >= r.qty) continue;
+                const have = Number(login?.getStorageQtyById?.(r.id) || 0);
+                if (have >= r.qty) continue;
                 missingIds.add(r.id);
                 const info = this._getItemCraftInfo(uw, r.id);
                 const prep = this._getItemPrepStatus(uw, r.id, info.sourceIds);
@@ -26201,6 +26423,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
+
 
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
@@ -27203,6 +27426,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -27250,6 +27474,7 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
 
 
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -27951,6 +28176,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -28482,6 +28708,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
+
 
 
 
@@ -30039,6 +30266,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -30445,6 +30673,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
 
 
 
@@ -36778,6 +37007,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
+
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -40382,6 +40612,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
+
 
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -48469,6 +48700,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
+
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -48624,6 +48856,7 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
 
 
 
@@ -50174,6 +50407,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -50279,6 +50513,7 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
+
 
 
 
@@ -50482,6 +50717,7 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
 
 
 
@@ -50806,6 +51042,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
+
 
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
@@ -51238,6 +51475,7 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
+
 
 
 
