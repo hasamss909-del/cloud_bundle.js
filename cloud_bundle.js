@@ -23754,6 +23754,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._lastCycleEnd = 0;
         this._logs = [];
         this._els = null;
+        this._drSpinWinEl = null;
+        this._drSpinning = false;
+        this._drSpinStop = false;
+        this._drLastTokenId = 0;
 
         this._loadSettings();
         this._bindEventsBus();
@@ -23813,6 +23817,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         if (SF.bus && typeof SF.bus.on === 'function') {
             SF.bus.on('rpc:Activity/LuckyPlant', ({ ok }) => {
                 if (!ok) return;
+                this._updateDrTokenDisplay();
                 if (this.container && !this._running) {
                     this.update();
                 }
@@ -23899,15 +23904,26 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const sync = () => queueMicrotask(() => this._syncVisibility());
         const refreshOrders = () => this._scheduleInstantRefresh(true);
         const refreshStats = () => this._scheduleInstantRefresh(false);
+        const selfMod = this;
 
         if (typeof SF.hookMethod === 'function') {
             if (viewCls?.prototype) {
+                if (typeof viewCls.prototype.initUI === 'function') {
+                    SF.hookMethod(viewCls.prototype, 'initUI', '__sf_lp_viewInitUI', (orig) => function() {
+                        const res = orig.apply(this, arguments);
+                        try { selfMod._ensureDrSpinBtn(this); } catch (e) {}
+                        return res;
+                    });
+                }
                 SF.hookMethod(viewCls.prototype, 'open', '__sf_lp_viewOpen', (orig) => function() {
                     const res = orig.apply(this, arguments);
+                    try { selfMod._showDrWelcomeNotice(); } catch (e) {}
+                    try { selfMod._ensureDrSpinBtn(this); } catch (e) {}
                     sync();
                     return res;
                 });
                 SF.hookMethod(viewCls.prototype, 'close', '__sf_lp_viewClose', (orig) => function() {
+                    try { selfMod._cleanupDrSpinUI(); } catch (e) {}
                     const res = orig.apply(this, arguments);
                     sync();
                     return res;
@@ -23925,6 +23941,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     return res;
                 });
                 SF.hookMethod(ctrlCls.prototype, 'onClose', '__sf_lp_ctrlClose', (orig) => function() {
+                    try { selfMod._cleanupDrSpinUI(); } catch (e) {}
                     const res = orig.apply(this, arguments);
                     sync();
                     return res;
@@ -23936,6 +23953,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 });
                 SF.hookMethod(ctrlCls.prototype, 'updateTokenNum', '__sf_lp_updTok', (orig) => function() {
                     const res = orig.apply(this, arguments);
+                    try { selfMod._updateDrTokenDisplay(); } catch (e) {}
                     refreshStats();
                     return res;
                 });
@@ -24482,6 +24500,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         }
 
         if (open && view) {
+            try { this._ensureDrSpinBtn(view); } catch (e) {}
             if (activeTab === 0 && view.spinView) {
                 try { this._syncNativeSpinBar(view.spinView); } catch (e) {}
             } else if (activeTab === 1 && view.orderView) {
@@ -24489,8 +24508,11 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             } else if (activeTab === 2 && view.milestoneView) {
                 try { this._syncNativeMilestoneBar(view.milestoneView); } catch (e) {}
             }
-        } else if (!open && this._running && !this._autoOrdersOnly) {
-            this._stopRequested = true;
+        } else {
+            try { this._cleanupDrSpinUI(); } catch (e) {}
+            if (this._running && !this._autoOrdersOnly) {
+                this._stopRequested = true;
+            }
         }
         try { this._syncPrepAlert(); } catch (e) {}
     }
@@ -24797,7 +24819,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._els.btnRun.addEventListener('click', () => this.runCycle({ orders: this._autoOrders, spin: this._autoSpin, bp: this._autoBp }));
         this._els.btnStop.addEventListener('click', () => { this._stopRequested = true; });
         this._els.btnOrders.addEventListener('click', () => this.runCycle({ orders: true, spin: false, bp: false }));
-        this._els.btnSpin.addEventListener('click', () => this.runCycle({ orders: false, spin: true, bp: false }));
+        this._els.btnSpin.addEventListener('click', () => this._openDrSpinWindow());
         this._els.btnBp.addEventListener('click', () => this.runCycle({ orders: false, spin: false, bp: true }));
 
         this.update();
@@ -26702,371 +26724,475 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return { btn, rect: r, lbl: l };
     }
 
-    _openSmartSpinDialog() {
-        if (this._running) return;
-        const { uw, model, login } = this._getModel();
-        if (uw.GF?.luckyPlantController?.luckyPlantView?.spinView?.isPlaying) {
-            this._log('يرجى انتظار انتهاء حركة العجلة الحالية.');
+    _getDrTokenId() {
+        const uw = this._uw();
+        const tid = Number(uw.GF?.luckyPlantModel?.tokenId || 0);
+        if (tid > 0) this._drLastTokenId = tid;
+        return this._drLastTokenId;
+    }
+
+    _getDrTokens() {
+        const uw = this._uw();
+        const tid = this._getDrTokenId();
+        if (!tid) return 0;
+        try {
+            const lm = uw.GF?.loginModel;
+            if (typeof lm?.getGiftsNumById === 'function') return Number(lm.getGiftsNumById(tid) || 0);
+            if (typeof lm?.get_gifts_num_by_id === 'function') return Number(lm.get_gifts_num_by_id(tid) || 0);
+            return Number(lm?.AppData?.gifts?.[tid] || 0);
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    _updateDrTokenDisplay() {
+        const el = document.getElementById('main-token-count');
+        if (el) {
+            const txt = String(this._getDrTokens());
+            if (el.textContent !== txt) el.textContent = txt;
+        }
+    }
+
+    _refreshDrGameUI() {
+        const uw = this._uw();
+        try {
+            const ctrl = uw.GF?.luckyPlantController;
+            if (ctrl) {
+                ctrl.updateTokenNum?.();
+                ctrl.updateSpinScore?.();
+                ctrl.udpateBP?.();
+            }
+            const sv = ctrl?.luckyPlantView?.spinView;
+            if (sv) {
+                sv.updateLight?.();
+                sv.updateMilestone?.();
+            }
+        } catch (e) {}
+    }
+
+    _deductDrTokens(amount) {
+        const uw = this._uw();
+        const tid = this._getDrTokenId();
+        if (!tid || !amount) return false;
+        try {
+            const gifts = uw.GF?.loginModel?.AppData?.gifts;
+            if (gifts && gifts[tid]) {
+                gifts[tid] -= amount;
+                if (gifts[tid] <= 0) delete gifts[tid];
+            }
+            const model = uw.GF?.luckyPlantModel;
+            if (model?.activeData) {
+                model.activeData.token = this._getDrTokens();
+            }
+            this._updateDrTokenDisplay();
+            this._refreshDrGameUI();
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    _addDrGift(itemId, qty) {
+        const uw = this._uw();
+        try {
+            const gifts = uw.GF?.loginModel?.AppData?.gifts;
+            if (gifts) {
+                gifts[itemId] = (Number(gifts[itemId]) || 0) + qty;
+            }
+            uw.GF?.gameController?.gameUIView?.updateGiftNum?.(itemId);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    _sendDrSpinRequest(isMulti50) {
+        const uw = this._uw();
+        return new Promise((resolve, reject) => {
+            const payload = {
+                action: 'spin',
+                multi: isMulti50 ? 1 : 0
+            };
+            if (isMulti50) payload.needResponse = 'Activity/LuckyPlant3';
+            if (!uw.NetUtils || typeof uw.NetUtils.request !== 'function') {
+                reject(new Error('فشل'));
+                return;
+            }
+            uw.NetUtils.request('Activity/LuckyPlant', payload)
+                .then((res) => {
+                    if (res && res.data) resolve(res.data);
+                    else reject(new Error('فشل'));
+                })
+                .catch(() => reject(new Error('فشل')));
+        });
+    }
+
+    _showDrToast(msg, type = 'info') {
+        let wrap = document.getElementById('sf-lp-dr-toast-wrap');
+        if (!wrap) {
+            wrap = document.createElement('div');
+            wrap.id = 'sf-lp-dr-toast-wrap';
+            wrap.style.cssText = 'position:fixed;top:80px;right:20px;z-index:9999999;display:flex;flex-direction:column;gap:6px;pointer-events:none;direction:rtl;max-width:290px;';
+            document.body.appendChild(wrap);
+        }
+        const el = document.createElement('div');
+        const bg = type === 'success' ? '#4CAF50' : (type === 'warning' ? '#ff9800' : '#f44336');
+        el.style.cssText = `background:${bg};color:#fff;padding:8px 15px;border-radius:8px;font-family:'Cairo',Arial,sans-serif;font-size:12px;font-weight:bold;direction:rtl;white-space:pre-line;border:1px solid rgba(255,255,255,0.2);`;
+        el.textContent = msg;
+        wrap.appendChild(el);
+        while (wrap.childElementCount > 6) {
+            wrap.firstElementChild?.remove();
+        }
+        setTimeout(() => {
+            el.remove();
+            if (wrap.childElementCount === 0) wrap.remove();
+        }, 2500);
+    }
+
+    _showDrWelcomeNotice() {
+        const prev = document.getElementById('lucky-welcome-notice');
+        if (prev) prev.remove();
+        const notice = document.createElement('div');
+        notice.id = 'lucky-welcome-notice';
+        notice.style.cssText = "position:fixed;top:20px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#1a472a,#0d2818);color:#fff;padding:12px 24px;border-radius:12px;z-index:99999999;font-family:'Cairo',Arial,sans-serif;text-align:center;direction:rtl;border:1px solid #ffaa00;";
+        const title = document.createElement('div');
+        title.style.cssText = 'font-size:16px;margin-bottom:5px;';
+        title.textContent = '👋 أهلاً بك في البستان!';
+        const sub = document.createElement('div');
+        sub.style.cssText = 'font-size:13px;color:#ddd;line-height:1.5;';
+        sub.innerHTML = 'تم إضافة زر <b>التدوير التلقائي</b><br>أعلى يسار المهمة بجانب زر (؟)';
+        notice.appendChild(title);
+        notice.appendChild(sub);
+        document.body.appendChild(notice);
+        setTimeout(() => {
+            if (notice.parentNode) notice.remove();
+        }, 5000);
+    }
+
+    _cleanupDrSpinUI() {
+        if (this._drSpinWinEl) {
+            try { this._drSpinWinEl.remove(); } catch (e) {}
+            this._drSpinWinEl = null;
+        }
+        const winEl = document.getElementById('lucky-main-window');
+        if (winEl) winEl.remove();
+        const welcome = document.getElementById('lucky-welcome-notice');
+        if (welcome) welcome.remove();
+        const dlg = document.getElementById('spin-input-dialog');
+        if (dlg) dlg.remove();
+    }
+
+    _ensureDrSpinBtn(view) {
+        const uw = this._uw();
+        if (!view || !view.btnHelp || !view.btnHelp.parent || !uw.egret?.Sprite) return;
+        const parent = view.btnHelp.parent;
+        if (view.__sf_drSpinBtn && view.__sf_drSpinBtn.parent === parent) {
+            view.__sf_drSpinBtn.visible = true;
             return;
         }
-        this._injectStyles();
-        const prev = document.getElementById('sf-lp-spin-modal');
+        if (view.__sf_drSpinBtn && view.__sf_drSpinBtn.parent) {
+            try { view.__sf_drSpinBtn.parent.removeChild(view.__sf_drSpinBtn); } catch (e) {}
+        }
+
+        const w = 120;
+        const h = 30;
+        const r = 6;
+        const btn = new uw.egret.Sprite();
+        btn.width = w;
+        btn.height = h;
+        btn.touchEnabled = true;
+        btn.touchChildren = false;
+
+        const bg = new uw.egret.Shape();
+        bg.graphics.beginFill(0xe67e22, 1);
+        bg.graphics.drawRoundRect(0, 0, w, h, r);
+        bg.graphics.endFill();
+        bg.graphics.lineStyle(1.2, 0xffffff, 0.85);
+        bg.graphics.drawRoundRect(0.6, 0.6, w - 1.2, h - 1.2, r);
+        bg.graphics.endFill();
+        btn.addChild(bg);
+
+        const tf = new uw.egret.TextField();
+        tf.text = '🎡 تدوير تلقائي';
+        tf.size = 12;
+        tf.bold = true;
+        tf.textColor = 0xffffff;
+        tf.width = w;
+        tf.height = h;
+        tf.textAlign = 'center';
+        tf.verticalAlign = 'middle';
+        tf.touchEnabled = false;
+        btn.addChild(tf);
+
+        btn.__bg = bg;
+        btn.__textField = tf;
+
+        try {
+            uw.App?.TipsManager?.add?.(btn, uw.TipsConst?.NORMAL || 0, 'فتح نافذة التدوير');
+        } catch (e) {}
+
+        btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, (ev) => {
+            try {
+                ev?.stopPropagation?.();
+                ev?.stopImmediatePropagation?.();
+            } catch (e) {}
+            this._openDrSpinWindow();
+        }, this);
+
+        btn.x = view.btnHelp.x + view.btnHelp.width + 10;
+        btn.y = view.btnHelp.y;
+        parent.addChild(btn);
+        try {
+            parent.setChildIndex(btn, parent.numChildren - 1);
+        } catch (e) {}
+        view.__sf_drSpinBtn = btn;
+    }
+
+    _openDrSpinWindow() {
+        const { model } = this._getModel();
+        if (!model || !model.activeData) {
+            this._showDrToast('⚠️ بيانات شجرة الحظ غير جاهزة بعد!', 'warning');
+            return;
+        }
+        if (this._drSpinWinEl) {
+            try { this._drSpinWinEl.remove(); } catch (e) {}
+            this._drSpinWinEl = null;
+        }
+        const prev = document.getElementById('lucky-main-window');
         if (prev) prev.remove();
 
-        if (!model || !model.activeData) {
-            this._log('بيانات شجرة الحظ غير محملة بعد.');
-            return;
-        }
-        const tokens = this._getTokens(model, login);
+        this._getDrTokenId();
+        const tokens = this._getDrTokens();
         const unitCost = Math.max(1, Number(model.tokenQty || 10));
-        const usable = Math.max(0, tokens - this._reserveTokens);
-        const maxPossible = Math.floor(usable / unitCost);
-        const score = Number(model.activeData.score || 0);
-        const maxBp = this._getMaxBpScore(model);
-        const hitMaxBp = Boolean(this._stopAtMaxBp && maxBp > 0 && score >= maxBp);
+        const multiCost = unitCost * 5;
 
-        const overlay = document.createElement('div');
-        overlay.id = 'sf-lp-spin-modal';
-        overlay.dir = 'rtl';
+        const winEl = document.createElement('div');
+        winEl.id = 'lucky-main-window';
+        winEl.style.cssText = 'position:fixed;bottom:200px;left:20px;z-index:9999999;direction:rtl;';
+        winEl.innerHTML = `
+            <div style="background:linear-gradient(135deg,#1a472a,#0d2818);border-radius:14px;padding:12px;width:240px;border:1px solid #ffaa00;color:#fff;font-family:'Cairo',Arial,sans-serif;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <span style="font-size:20px;">🎡</span>
+                    <span style="font-size:13px;font-weight:bold;color:#ffaa00;">🌱 تدوير البستان</span>
+                    <button id="close-main-window" type="button" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;">✖</button>
+                </div>
+                <div style="text-align:center;margin-bottom:10px;background:rgba(0,0,0,0.3);padding:8px;border-radius:8px;">
+                    <div style="font-size:11px;">💰 العملات</div>
+                    <div style="font-size:22px;font-weight:bold;color:#ffaa00;" id="main-token-count">${tokens}</div>
+                </div>
+                <div style="display:flex;gap:10px;">
+                    <button id="main-spin-10" type="button" style="flex:1;background:#4CAF50;color:#fff;border:none;padding:8px;border-radius:8px;cursor:pointer;font-weight:bold;">🎡 ${unitCost}</button>
+                    <button id="main-spin-50" type="button" style="flex:1;background:#ff9800;color:#fff;border:none;padding:8px;border-radius:8px;cursor:pointer;font-weight:bold;">🎡 ${multiCost}</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(winEl);
+        this._drSpinWinEl = winEl;
 
-        const card = document.createElement('div');
-        card.className = 'sf-lp-modal-card';
-
-        const titleRow = document.createElement('div');
-        titleRow.className = 'sf-lp-modal-title';
-        const titleTxt = document.createElement('span');
-        titleTxt.textContent = '🎡 تدوير شجرة الحظ الذكي';
-        const btnX = document.createElement('button');
-        btnX.type = 'button';
-        btnX.className = 'sf-lp-panel-icon';
-        btnX.textContent = '✕';
-        titleRow.appendChild(titleTxt);
-        titleRow.appendChild(btnX);
-
-        const meta = document.createElement('div');
-        meta.className = 'sf-lp-modal-meta';
-
-        card.appendChild(titleRow);
-        card.appendChild(meta);
-
-        const close = () => {
-            document.removeEventListener('keydown', onKey);
-            overlay.remove();
+        winEl.querySelector('#close-main-window').onclick = () => {
+            winEl.remove();
+            if (this._drSpinWinEl === winEl) this._drSpinWinEl = null;
         };
-        const onKey = (ev) => {
-            if (ev.key === 'Escape') close();
-        };
-        document.addEventListener('keydown', onKey);
-        btnX.addEventListener('click', close);
-        overlay.addEventListener('click', (ev) => {
-            if (ev.target === overlay) close();
-        });
+        winEl.querySelector('#main-spin-10').onclick = () => this._openDrSpinCountDialog(unitCost, false);
+        winEl.querySelector('#main-spin-50').onclick = () => this._openDrSpinCountDialog(multiCost, true);
+    }
 
-        if (hitMaxBp || maxPossible <= 0) {
-            const warn = document.createElement('div');
-            warn.className = 'sf-lp-missing-box';
-            warn.textContent = hitMaxBp
-                ? `🛑 تم الوصول لأقصى جائزة BP (${maxBp}) وميزة الإيقاف مفعلة.`
-                : `⚠️ التوكن المتاح (${usable}) لا يكفي للفة واحدة (${unitCost}).`;
-            const btnClose = document.createElement('button');
-            btnClose.type = 'button';
-            btnClose.className = 'sf-lp-btn secondary';
-            btnClose.textContent = 'إغلاق';
-            btnClose.addEventListener('click', close);
-            card.appendChild(warn);
-            card.appendChild(btnClose);
-            overlay.appendChild(card);
-            document.body.appendChild(overlay);
+    _openDrSpinCountDialog(cost, isMulti50) {
+        this._getDrTokenId();
+        const tokens = this._getDrTokens();
+        const maxSpins = Math.floor(tokens / cost);
+        if (maxSpins === 0) {
+            this._showDrToast(`❌ لا يوجد عملات كافية!\nالمطلوب: ${cost} عملة`, 'error');
             return;
         }
+        const prev = document.getElementById('spin-input-dialog');
+        if (prev) prev.remove();
 
-        const modeRow = document.createElement('div');
-        modeRow.className = 'sf-lp-modal-chips';
-        const modeOpts = [
-            { id: 'x50', label: `🟡 على x${5 * unitCost}` },
-            { id: 'x10', label: `🟢 على x${unitCost}` },
-            { id: 'auto', label: '⚡ تلقائي (50 ثم 10)' }
-        ];
-        const modeBtns = new Map();
+        const dlg = document.createElement('div');
+        dlg.id = 'spin-input-dialog';
+        dlg.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:9999999;direction:rtl;';
+        dlg.innerHTML = `
+            <div style="background:#fff;border-radius:16px;padding:20px;width:280px;text-align:center;direction:rtl;color:#1e293b;border:1px solid #cbd5e1;font-family:'Cairo',Arial,sans-serif;">
+                <div style="margin-bottom:15px;">
+                    <span style="font-size:24px;">🎡</span>
+                    <span style="font-weight:bold;color:#2E7D32;"> تدوير البستان</span>
+                </div>
+                <div style="background:#f5f5f5;border-radius:10px;padding:10px;margin-bottom:15px;">
+                    <div>💰 العملات المتاحة: <strong style="color:#ff9800;">${tokens}</strong></div>
+                    <div>🎲 كلفة التدوير: <strong style="color:#4CAF50;">${cost}</strong></div>
+                    <div>🔢 أقصى عدد: <strong style="color:#2196F3;">${maxSpins}</strong></div>
+                </div>
+                <div style="margin-bottom:15px;">
+                    <input type="number" id="spin-count-input" min="1" max="${maxSpins}" value="${maxSpins}" style="width:100%;padding:10px;font-size:16px;text-align:center;border:1px solid #ddd;border-radius:8px;box-sizing:border-box;color:#1e293b;background:#fff;">
+                </div>
+                <div style="display:flex;gap:10px;">
+                    <button id="confirm-spin-btn" type="button" style="flex:1;background:#4CAF50;color:#fff;border:none;padding:8px;border-radius:8px;cursor:pointer;font-weight:bold;">🎡 ابدأ</button>
+                    <button id="cancel-spin-btn" type="button" style="flex:1;background:#f5f5f5;color:#1e293b;border:1px solid #ddd;padding:8px;border-radius:8px;cursor:pointer;">إلغاء</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(dlg);
 
-        const chips = document.createElement('div');
-        chips.className = 'sf-lp-modal-chips';
-        const presets = [1, 5, 10, 25, 50].filter((n) => n <= maxPossible);
-        if (presets.length === 0) presets.push(maxPossible);
-
-        const row = document.createElement('div');
-        row.className = 'sf-lp-modal-row';
-        const input = document.createElement('input');
-        input.type = 'number';
-        input.min = '1';
-        input.step = '1';
-        input.className = 'sf-lp-modal-input';
-        input.value = String(Math.min(10, maxPossible));
-        const costLbl = document.createElement('span');
-        costLbl.className = 'sf-lp-modal-cost';
-
-        const btnAll = document.createElement('button');
-        btnAll.type = 'button';
-        btnAll.className = 'sf-lp-btn primary';
-
-        const btnCustom = document.createElement('button');
-        btnCustom.type = 'button';
-        btnCustom.className = 'sf-lp-btn';
-        btnCustom.textContent = '🎯 تدوير العدد المحدد';
-
-        const max50 = Math.floor(usable / (5 * unitCost)) * 5;
-        const getEffectiveCount = () => {
-            const raw = Math.max(1, parseInt(input.value, 10) || 1);
-            const m = this._spinMode || 'auto';
-            if (m === 'x50') {
-                return Math.min(max50, Math.floor(raw / 5) * 5);
-            }
-            return Math.min(maxPossible, raw);
+        const input = dlg.querySelector('#spin-count-input');
+        dlg.querySelector('#cancel-spin-btn').onclick = () => dlg.remove();
+        const confirmRun = () => {
+            let count = parseInt(input.value, 10);
+            if (isNaN(count) || count < 1) count = 1;
+            if (count > maxSpins) count = maxSpins;
+            dlg.remove();
+            this._runDrSpin(count, cost, isMulti50);
         };
-        const syncCost = () => {
-            const eff = getEffectiveCount();
-            const m = this._spinMode || 'auto';
-            if (m === 'x50') {
-                btnCustom.disabled = eff < 5;
-                costLbl.textContent = eff >= 5
-                    ? `= ${eff} لفة (${eff * unitCost} عملة على x${5 * unitCost})`
-                    : `يتطلب مضاعفات 5 (x${5 * unitCost} = ${5 * unitCost} عملة)`;
-            } else {
-                btnCustom.disabled = eff < 1;
-                costLbl.textContent = `= ${eff} لفة (${eff * unitCost} عملة على x${unitCost})`;
-            }
-        };
-
-        const chipEls = [];
-        const syncModeUI = () => {
-            const m = this._spinMode || 'auto';
-            modeBtns.forEach((b, id) => {
-                const active = id === m;
-                b.style.borderColor = active ? '#4ade80' : '#334155';
-                b.style.background = active ? '#065f46' : '#1e293b';
-                b.style.color = active ? '#ecfdf5' : '#e2e8f0';
-            });
-            if (m === 'x50') {
-                input.min = '5';
-                input.step = '5';
-                const cur = Math.max(5, Math.floor((parseInt(input.value, 10) || 5) / 5) * 5);
-                input.value = String(max50 >= 5 ? Math.min(max50, cur) : 5);
-                meta.textContent = `التوكن المتاح: ${usable} / ${tokens} (احتياطي: ${this._reserveTokens}) • الوضع: x${5 * unitCost} (5 لفات) • المتاح: ${max50} لفة (${max50 * unitCost} عملة)`;
-            } else if (m === 'x10') {
-                input.min = '1';
-                input.step = '1';
-                const cur = Math.max(1, Math.min(maxPossible, parseInt(input.value, 10) || 1));
-                input.value = String(cur);
-                meta.textContent = `التوكن المتاح: ${usable} / ${tokens} (احتياطي: ${this._reserveTokens}) • الوضع: x${unitCost} (1 لفة) • المتاح: ${maxPossible} لفة (${maxPossible * unitCost} عملة)`;
-            } else {
-                input.min = '1';
-                input.step = '1';
-                const cur = Math.max(1, Math.min(maxPossible, parseInt(input.value, 10) || 1));
-                input.value = String(cur);
-                meta.textContent = `التوكن المتاح: ${usable} / ${tokens} (احتياطي: ${this._reserveTokens}) • الوضع: تلقائي (x${5 * unitCost} ثم x${unitCost}) • المتاح: ${maxPossible} لفة (${maxPossible * unitCost} عملة)`;
-            }
-            chipEls.forEach(({ el, n }) => {
-                const disabled = m === 'x50' && (n % 5 !== 0 || n > max50);
-                el.disabled = disabled;
-                el.style.opacity = disabled ? '0.4' : '1';
-            });
-            const allSpins = m === 'x50' ? max50 : maxPossible;
-            btnAll.disabled = allSpins <= 0;
-            btnAll.textContent = m === 'x50'
-                ? `⚡ تدوير الكل على x${5 * unitCost} (${allSpins} لفة = ${allSpins * unitCost} عملة)`
-                : (m === 'x10'
-                    ? `⚡ تدوير الكل على x${unitCost} (${allSpins} لفة = ${allSpins * unitCost} عملة)`
-                    : `⚡ تدوير الكل تلقائي (${allSpins} لفة = ${allSpins * unitCost} عملة)`);
-            syncCost();
-        };
-
-        modeOpts.forEach((opt) => {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'sf-lp-chip';
-            b.textContent = opt.label;
-            b.addEventListener('click', () => {
-                this._spinMode = opt.id;
-                this._saveSettings();
-                syncModeUI();
-            });
-            modeBtns.set(opt.id, b);
-            modeRow.appendChild(b);
-        });
-
-        syncCost();
-        input.addEventListener('input', syncCost);
-
-        presets.forEach((n) => {
-            const c = document.createElement('button');
-            c.type = 'button';
-            c.className = 'sf-lp-chip';
-            c.textContent = `${n} لفة (${n * unitCost})`;
-            c.addEventListener('click', () => {
-                input.value = String(n);
-                syncCost();
-            });
-            chipEls.push({ el: c, n });
-            chips.appendChild(c);
-        });
-
-        row.appendChild(input);
-        row.appendChild(costLbl);
-
-        const actions = document.createElement('div');
-        actions.className = 'sf-lp-modal-actions';
-
-        const runCustom = () => {
-            const count = getEffectiveCount();
-            if (!count || (this._spinMode === 'x50' && count < 5)) return;
-            close();
-            this.runCycle({ orders: false, spin: true, bp: this._autoBp, maxSpins: count, spinMode: this._spinMode });
-        };
-        btnCustom.addEventListener('click', runCustom);
+        dlg.querySelector('#confirm-spin-btn').onclick = confirmRun;
         input.addEventListener('keydown', (ev) => {
-            if (ev.key === 'Enter') runCustom();
+            if (ev.key === 'Enter') confirmRun();
         });
-
-        btnAll.addEventListener('click', () => {
-            close();
-            this.runCycle({ orders: false, spin: true, bp: this._autoBp, maxSpins: null, spinMode: this._spinMode });
-        });
-
-        const btnCancel = document.createElement('button');
-        btnCancel.type = 'button';
-        btnCancel.className = 'sf-lp-btn secondary';
-        btnCancel.textContent = 'إلغاء';
-        btnCancel.addEventListener('click', close);
-
-        actions.appendChild(btnCustom);
-        actions.appendChild(btnAll);
-        actions.appendChild(btnCancel);
-
-        card.appendChild(modeRow);
-        card.appendChild(chips);
-        card.appendChild(row);
-        card.appendChild(actions);
-        syncModeUI();
-        overlay.appendChild(card);
-        document.body.appendChild(overlay);
         input.focus();
         input.select();
     }
 
+    async _runDrSpin(count, cost, isMulti50) {
+        if (this._drSpinning) {
+            this._showDrToast('⚠️ يوجد تدوير قيد التشغيل', 'warning');
+            return;
+        }
+        const uw = this._uw();
+        const avail = this._getDrTokens();
+        const totalCost = count * cost;
+        if (avail < totalCost) {
+            this._showDrToast(`❌ العملات غير كافية!\nالمطلوب: ${totalCost}\nالمتوفر: ${avail}`, 'error');
+            return;
+        }
+
+        this._drSpinning = true;
+        this._drSpinStop = false;
+        this._deductDrTokens(totalCost);
+        this._showDrToast(`💰 تم خصم ${totalCost} عملة`, 'warning');
+
+        const prevProg = document.getElementById('spin-progress');
+        if (prevProg) prevProg.remove();
+
+        const progEl = document.createElement('div');
+        progEl.id = 'spin-progress';
+        progEl.style.cssText = 'position:fixed;top:20px;right:20px;z-index:9999999;direction:ltr;';
+        progEl.innerHTML = `
+            <div style="background:#1a1a2e;border-radius:12px;padding:12px 18px;min-width:220px;text-align:center;border:1px solid #ffaa00;color:#fff;font-family:'Cairo',Arial,sans-serif;">
+                <div style="color:#ffaa00;font-weight:bold;">🎡 جاري التدوير 🎡</div>
+                <div style="background:#333;border-radius:8px;height:12px;margin:8px 0;overflow:hidden;">
+                    <div id="progress-fill" style="width:0%;height:100%;background:#4CAF50;border-radius:8px;"></div>
+                </div>
+                <div><span id="progress-current">0</span> / <span id="progress-total">${count}</span></div>
+                <button id="stop-spin-btn" type="button" style="margin-top:8px;background:#f44336;color:#fff;border:none;padding:4px 12px;border-radius:20px;cursor:pointer;font-weight:bold;">⏹️ إيقاف</button>
+            </div>
+        `;
+        document.body.appendChild(progEl);
+
+        const fillEl = progEl.querySelector('#progress-fill');
+        const curEl = progEl.querySelector('#progress-current');
+        progEl.querySelector('#stop-spin-btn').onclick = () => {
+            this._drSpinStop = true;
+            this._showDrToast('⏸️ جاري الإيقاف...', 'warning');
+        };
+
+        let done = 0;
+        let successCount = 0;
+        let totalAdded = 0;
+        const rewardsList = [];
+        const model = uw.GF?.luckyPlantModel;
+
+        for (let i = 0; i < count; i++) {
+            if (this._drSpinStop) break;
+            try {
+                const data = await this._sendDrSpinRequest(isMulti50);
+                if (data) {
+                    successCount++;
+                    if (data.score !== undefined) {
+                        if (model) {
+                            model.tureScore = Number(data.score);
+                            if (model.activeData) model.activeData.score = data.score;
+                        }
+                        const addPts = Number(data.add || 0);
+                        totalAdded += addPts;
+                        if (addPts > 0) {
+                            this._showDrToast(`🌱 +${addPts} نقطة شجرة`, 'success');
+                        }
+                    }
+                    if (data.result) {
+                        const ids = String(data.result).split(',');
+                        for (let j = 0; j < ids.length; j++) {
+                            const slotId = parseInt(ids[j], 10);
+                            if (!slotId) continue;
+                            const slot = model?.spinData?.find((x) => Number(x.id) === slotId) || model?.spinData?.[slotId - 1];
+                            if (slot && slot.reward && String(slot.reward).includes(':')) {
+                                const [rId, rQty] = String(slot.reward).split(':').map((n) => parseInt(n, 10));
+                                if (rId && rQty) {
+                                    this._addDrGift(rId, rQty);
+                                    const itemData = uw.Config?.Store_GetItemData?.(rId);
+                                    const name = itemData?.name || `ID: ${rId}`;
+                                    rewardsList.push(`${name} x${rQty}`);
+                                    this._showDrToast(`🎁 ${name} x${rQty}`, 'success');
+                                }
+                            }
+                        }
+                    }
+                    this._refreshDrGameUI();
+                } else {
+                    this._showDrToast('⚠️ استجابة غير متوقعة', 'warning');
+                }
+            } catch (e) {
+                this._showDrToast('⚠️ استمرار التدوير...', 'warning');
+            }
+            done++;
+            if (fillEl) fillEl.style.width = `${(done / count) * 100}%`;
+            if (curEl) curEl.textContent = String(done);
+            await new Promise((r) => setTimeout(r, 400));
+        }
+
+        // Sync local balance if stopped early so remaining unspent spins are reflected accurately
+        if (this._drSpinStop && done < count) {
+            const refund = (count - done) * cost;
+            const tid = this._getDrTokenId();
+            if (tid && refund > 0) {
+                this._addDrGift(tid, refund);
+            }
+        }
+
+        progEl.remove();
+        this._refreshDrGameUI();
+        this._updateDrTokenDisplay();
+        this.update();
+
+        let summary = `✅ انتهى التدوير!\nنجاح: ${successCount} من ${done}\n🌟 نقاط مكتسبة: +${totalAdded}`;
+        if (rewardsList.length > 0) {
+            summary += `\n🎁 الهدايا: ${rewardsList.slice(0, 3).join(', ')}${rewardsList.length > 3 ? '...' : ''}`;
+        }
+        this._showDrToast(summary, 'success');
+        this._log(`تدوير البستان (${cost}×): ${successCount}/${done} | +${totalAdded} نقطة`);
+        this._drSpinning = false;
+        this._drSpinStop = false;
+    }
+
+    _openSmartSpinDialog() {
+        this._openDrSpinWindow();
+    }
+
     _syncNativeSpinBar(spinView) {
         const uw = this._uw();
-        if (!spinView || spinView.__sf_syncingBar || !uw.eui?.Group || !uw.eui?.Rect || !uw.eui?.Label) return;
-        spinView.__sf_syncingBar = true;
-        try {
-            const parent = spinView.contentGroup || spinView;
-            if (!spinView.__sf_spinBar) {
-                const bar = new uw.eui.Group();
-                bar.width = 420;
-                bar.height = 34;
-                bar.x = 290;
-                bar.y = 316;
-
-                const bg = new uw.eui.Rect();
-                bg.percentWidth = 100;
-                bg.percentHeight = 100;
-                bg.fillColor = 0x132219;
-                bg.fillAlpha = 0.94;
-                bg.ellipseWidth = 10;
-                bg.ellipseHeight = 10;
-                bg.strokeWeight = 1.5;
-                bg.strokeColor = 0x4ade80;
-                bar.addChild(bg);
-
-                const btnAutoSpin = this._makeNativeBtn(uw, 6, 4, 114, 26, 0x1e293b, 0x64748b, 0xcbd5e1);
-                const btnSpinNow = this._makeNativeBtn(uw, 124, 4, 90, 26, 0x166534, 0x4ade80, 0xffffff);
-                const btnResTok = this._makeNativeBtn(uw, 218, 4, 100, 26, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
-
-                const lblInfo = new uw.eui.Label();
-                lblInfo.x = 322;
-                lblInfo.y = 0;
-                lblInfo.width = 92;
-                lblInfo.height = 34;
-                lblInfo.size = 11;
-                lblInfo.bold = true;
-                lblInfo.textAlign = 'right';
-                lblInfo.verticalAlign = 'middle';
-                lblInfo.textColor = 0xfef08a;
-
-                bar.addChild(btnAutoSpin.btn);
-                bar.addChild(btnSpinNow.btn);
-                bar.addChild(btnResTok.btn);
-                bar.addChild(lblInfo);
-                parent.addChild(bar);
-
-                btnAutoSpin.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                    this._autoSpin = !this._autoSpin;
-                    if (this._els?.chkSpin) this._els.chkSpin.checked = this._autoSpin;
-                    this._saveSettings();
-                    this._syncNativeSpinBar(spinView);
-                }, spinView);
-
-                btnSpinNow.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                    if (this._running) {
-                        this._stopRequested = true;
-                        this._syncNativeSpinBar(spinView);
-                        return;
-                    }
-                    if (spinView.isPlaying) return;
-                    this._openSmartSpinDialog();
-                }, spinView);
-
-                btnResTok.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                    const val = window.prompt('احتياطي التوكن (لا يصرف أقل منه):', String(this._reserveTokens));
-                    if (val === null) return;
-                    const num = Math.max(0, parseInt(val, 10) || 0);
-                    this._reserveTokens = num;
-                    if (this._els?.resTok) this._els.resTok.value = String(num);
-                    this._saveSettings();
-                    this._syncNativeSpinBar(spinView);
-                }, spinView);
-
-                spinView.__sf_spinBar = bar;
-                spinView.__sf_btnAutoSpin = btnAutoSpin;
-                spinView.__sf_btnSpinNow = btnSpinNow;
-                spinView.__sf_btnResTok = btnResTok;
-                spinView.__sf_lblInfo = lblInfo;
-            }
-
-            const { model, login } = this._getModel();
-            const tokens = this._getTokens(model, login);
-            const unitCost = Math.max(1, Number(model?.tokenQty || 10));
-            const usable = Math.max(0, tokens - this._reserveTokens);
-            const score = Number(model?.activeData?.score || 0);
-            const maxBp = this._getMaxBpScore(model);
-            const hitMaxBp = Boolean(this._stopAtMaxBp && maxBp > 0 && score >= maxBp);
-            const canSpin = usable >= unitCost && !hitMaxBp;
-
-            const bAuto = spinView.__sf_btnAutoSpin;
-            bAuto.lbl.text = this._autoSpin ? '🎡 تدوير: مفعّل' : '🎡 تدوير: معطّل';
-            bAuto.rect.fillColor = this._autoSpin ? 0x065f46 : 0x1e293b;
-            bAuto.rect.strokeColor = this._autoSpin ? 0x34d399 : 0x64748b;
-            bAuto.lbl.textColor = this._autoSpin ? 0xecfdf5 : 0xcbd5e1;
-
-            const bNow = spinView.__sf_btnSpinNow;
-            bNow.lbl.text = this._running ? '⏹ إيقاف' : '⚡ دوّر الآن';
-            bNow.rect.fillColor = this._running ? 0x991b1b : (canSpin ? 0x166534 : 0x1e293b);
-            bNow.rect.strokeColor = this._running ? 0xf87171 : (canSpin ? 0x4ade80 : 0x475569);
-            bNow.lbl.textColor = (this._running || canSpin) ? 0xffffff : 0x94a3b8;
-
-            const bRes = spinView.__sf_btnResTok;
-            bRes.lbl.text = `🛡 احتياطي: ${this._reserveTokens}`;
-
-            const lbl = spinView.__sf_lblInfo;
-            if (hitMaxBp) {
-                lbl.text = '🛑 أقصى BP';
-                lbl.textColor = 0xfbbf24;
-            } else {
-                lbl.text = `🌱 ${usable}/${tokens}`;
-                lbl.textColor = canSpin ? 0x4ade80 : 0x94a3b8;
-            }
-        } finally {
-            spinView.__sf_syncingBar = false;
+        if (spinView?.__sf_spinBar) {
+            try {
+                if (spinView.__sf_spinBar.parent) {
+                    spinView.__sf_spinBar.parent.removeChild(spinView.__sf_spinBar);
+                }
+            } catch (e) {}
+            spinView.__sf_spinBar = null;
+            spinView.__sf_btnAutoSpin = null;
+            spinView.__sf_btnSpinNow = null;
+            spinView.__sf_btnResTok = null;
+            spinView.__sf_lblInfo = null;
         }
+        try {
+            const view = uw.GF?.luckyPlantController?.luckyPlantView;
+            if (view) this._ensureDrSpinBtn(view);
+        } catch (e) {}
     }
 
     _syncNativeMilestoneBar(milestoneView) {
@@ -54051,7 +54177,6 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
-
 
 
 
