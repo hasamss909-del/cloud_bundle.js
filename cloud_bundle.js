@@ -23798,7 +23798,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             SF.bus.on('rpc:response', ({ cmd, ok }) => {
                 if (!ok || !cmd) return;
                 const c = String(cmd).toLowerCase();
-                if (c.indexOf('candy') !== -1 || c.indexOf('refreshment') !== -1 || c.indexOf('craft') !== -1 || c.indexOf('warehouse') !== -1 || c.indexOf('machine') !== -1 || c.indexOf('animal') !== -1 || c.indexOf('beauty') !== -1 || c.indexOf('doll') !== -1 || c.indexOf('collect_') !== -1 || c.indexOf('feed_') !== -1) {
+                if (c.indexOf('candy') !== -1 || c.indexOf('refreshment') !== -1 || c.indexOf('craft') !== -1 || c.indexOf('warehouse') !== -1 || c.indexOf('machine') !== -1 || c.indexOf('animal') !== -1 || c.indexOf('beauty') !== -1 || c.indexOf('dessert') !== -1 || c.indexOf('aqua') !== -1 || c.indexOf('water') !== -1 || c.indexOf('doll') !== -1 || c.indexOf('collect_') !== -1 || c.indexOf('feed_') !== -1) {
                     this._scheduleInstantRefresh(true);
                 }
             });
@@ -23942,6 +23942,21 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         return res;
                     });
                 }
+            }
+            const shopCtrls = ['AquaShopController', 'DessertShopController', 'BeautyShopController', 'DollShopController', 'CandyShopController', 'RefreshmentShopController'];
+            for (let sIdx = 0; sIdx < shopCtrls.length; sIdx++) {
+                const cName = shopCtrls[sIdx];
+                const sCls = uw[cName] || uw.egret?.getDefinitionByName?.(cName);
+                if (!sCls?.prototype) continue;
+                ['onMake', 'onHarvest', 'make', 'harvest'].forEach((mName) => {
+                    if (typeof sCls.prototype[mName] === 'function') {
+                        SF.hookMethod(sCls.prototype, mName, `__sf_lp_${cName}_${mName}`, (orig) => function() {
+                            const res = orig.apply(this, arguments);
+                            refreshOrders();
+                            return res;
+                        });
+                    }
+                });
             }
             const spinCls = uw.LuckyPlantSpin || uw.egret?.getDefinitionByName?.('LuckyPlantSpin');
             if (spinCls?.prototype) {
@@ -25658,16 +25673,16 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             }
         };
 
-        // 1. Check Shops: CandyShop, RefreshmentBar, AnimalWorkshop, BeautyShop/NewBeautyShop, DollShop
+            // 1. Check Shops: CandyShop, RefreshmentBar, AnimalWorkshop, WaterShop (AquaShop), BeautyShop, DessertShop, DollShop
         try {
             const loginApp = uw.GF?.loginModel?.AppData;
             const workShops = [
-                { sm: uw.GF?.candyShopController?.refreshmentShopModel, work: loginApp?.CandyShop?.craft?.work, cfgItems: uw.Config?.CandyShop?.craft?.items },
-                { sm: uw.GF?.refreshmentShopController?.refreshmentShopModel, work: loginApp?.RefreshmentBar?.craft?.work || loginApp?.RefreshmentShop?.craft?.work, cfgItems: uw.Config?.RefreshmentBar?.craft?.items },
-                { sm: null, work: loginApp?.AnimalWorkshop?.work, cfgItems: uw.Config?.AnimalWorkShop?.items }
+                { sm: uw.GF?.candyShopController?.refreshmentShopModel, work: loginApp?.CandyShop?.craft?.work, cfgItems: uw.Config?.CandyShop?.craft?.items, label: 'متجر الحلوى' },
+                { sm: uw.GF?.refreshmentShopController?.refreshmentShopModel, work: loginApp?.RefreshmentBar?.craft?.work || loginApp?.RefreshmentShop?.craft?.work, cfgItems: uw.Config?.RefreshmentBar?.craft?.items, label: 'بار المرطبات' },
+                { sm: null, work: loginApp?.AnimalWorkshop?.work, cfgItems: uw.Config?.AnimalWorkShop?.items, label: 'ورشة الحيوانات' }
             ];
             for (let mIdx = 0; mIdx < workShops.length; mIdx++) {
-                const { sm, work: appWork, cfgItems } = workShops[mIdx];
+                const { sm, work: appWork, cfgItems, label } = workShops[mIdx];
                 if (sm && !sm.config && typeof sm.init === 'function') {
                     try { sm.init(); } catch (e) {}
                 }
@@ -25681,31 +25696,46 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     const dur = Number(cfg.collectIn || cfg.time || 0);
                     const endTs = dur > 0 ? Number(o.ts) + dur : 0;
                     if (endTs > 0 && endTs <= now) {
-                        return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في المتجر', placeLabel: 'المتجر' };
+                        return { collectReady: true, endTs: 0, text: `📦 جاهز للجمع في ${label}`, placeLabel: label };
                     }
-                    recordPending(endTs, '⏳ يتم تحضيره في المتجر', 'المتجر');
+                    recordPending(endTs, `⏳ يتم تحضيره في ${label}`, label);
                 }
             }
 
-            // BeautyShop & NewBeautyShop (allnewbeauty_data / beauty_data)
-            const beautyLists = [loginApp?.allnewbeauty_data, loginApp?.beauty_data];
-            const bCfgs = [uw.Config?.NewBeautyShop?.items || uw.Config?.NewBeautyShop, uw.Config?.BeautyShop?.items || uw.Config?.BeautyShop];
-            for (let bIdx = 0; bIdx < beautyLists.length; bIdx++) {
-                const list = beautyLists[bIdx];
+            // WaterShop / AquaShop (allWaterShopData), NewBeautyShop (allnewbeauty_data), DessertShop (beauty_data)
+            const timedShopLists = [
+                {
+                    list: loginApp?.allWaterShopData,
+                    getCfg: (iid) => uw.Config?.AquaShop_GetData?.(iid) || this._findShopCfgById(uw.Config?.WaterShop, iid),
+                    label: 'متجر مائي'
+                },
+                {
+                    list: loginApp?.allnewbeauty_data,
+                    getCfg: (iid) => uw.Config?.NewBeautyShop_GetData?.(iid) || this._findShopCfgById(uw.Config?.NewBeautyShop?.items || uw.Config?.NewBeautyShop, iid),
+                    label: 'متجر التجميل'
+                },
+                {
+                    list: loginApp?.beauty_data,
+                    getCfg: (iid) => uw.Config?.DessertShop_GetData?.(iid) || this._findShopCfgById(uw.Config?.DessertShop?.items || uw.Config?.DessertShop || uw.Config?.BeautyShop?.items || uw.Config?.BeautyShop, iid),
+                    label: 'محل الحلويات'
+                }
+            ];
+            for (let bIdx = 0; bIdx < timedShopLists.length; bIdx++) {
+                const { list, getCfg, label } = timedShopLists[bIdx];
                 if (!Array.isArray(list) || list.length === 0) continue;
                 for (let i = 0; i < list.length; i++) {
                     const entry = list[i];
                     const mk = Number(entry?.maketime || 0);
                     if (!(mk > 0)) continue;
                     const iid = Number(entry.itemid || 0);
-                    const cfg = this._findShopCfgById(bCfgs[0], iid) || this._findShopCfgById(bCfgs[1], iid);
+                    const cfg = getCfg(iid);
                     if (!cfg || Number(cfg.product) !== idNum) continue;
                     const dur = Number(cfg.time || cfg.collectIn || 0);
                     const endTs = dur > 0 ? mk + dur : 0;
                     if (endTs > 0 && endTs <= now) {
-                        return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في المتجر', placeLabel: 'المتجر' };
+                        return { collectReady: true, endTs: 0, text: `📦 جاهز للجمع في ${label}`, placeLabel: label };
                     }
-                    recordPending(endTs, '⏳ يتم تحضيره في المتجر', 'المتجر');
+                    recordPending(endTs, `⏳ يتم تحضيره في ${label}`, label);
                 }
             }
 
@@ -25720,9 +25750,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     const cfg = this._findShopCfgById(dollCfg, w.itemId || w.id);
                     if (!cfg || Number(cfg.product) !== idNum) continue;
                     if (endTs <= now) {
-                        return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في المتجر', placeLabel: 'المتجر' };
+                        return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في متجر الدمى', placeLabel: 'متجر الدمى' };
                     }
-                    recordPending(endTs, '⏳ يتم تحضيره في المتجر', 'المتجر');
+                    recordPending(endTs, '⏳ يتم تحضيره في متجر الدمى', 'متجر الدمى');
                 }
             }
         } catch (e) {}
@@ -26530,7 +26560,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const bg = itemComp.__sf_statusBg;
         const fill = itemComp.__sf_progFill;
         itemComp.__sf_pct = pct;
-        itemComp.__sf_srcName = prep?.placeLabel ? `${prep.placeLabel}${info.source ? ` • ${info.source}` : ''}` : (info.source || '');
+        itemComp.__sf_srcName = prep?.placeLabel ? (info.source && info.source !== prep.placeLabel ? `${prep.placeLabel} • ${info.source}` : prep.placeLabel) : (info.source || '');
 
         if (fill) {
             fill.width = pct > 0 ? Math.max(6, Math.round((184 * pct) / 100)) : 0;
