@@ -9,9 +9,6 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
-
-
-
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -166,11 +163,6 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
-
-
-
-
-
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -201,11 +193,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
-
-
-
-
 
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
@@ -245,11 +232,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
-
-
-
-
 
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
@@ -323,11 +305,6 @@ SF.StorageManager = class StorageManager {
     }
 };
 
-
-
-
-
-
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
 window.SF = window.SF || {};
@@ -387,15 +364,24 @@ SF.NetworkInterceptor = class NetworkInterceptor {
                 !urlStr.includes('login') && !urlStr.includes('dialog')) {
                 if (!urlStr.includes('gateway.php')) {
                     // إكمال هادئ لتجنب إغراق كونسول المتصفح بآلاف أخطاء XHR 0 وتجميد خيط المعالجة الرئيسي
-                    try {
-                        Object.defineProperty(this, 'readyState', { value: 4, writable: true });
-                        Object.defineProperty(this, 'status', { value: 200, writable: true });
-                        Object.defineProperty(this, 'statusText', { value: 'OK', writable: true });
-                        Object.defineProperty(this, 'responseText', { value: '{}', writable: true });
-                        Object.defineProperty(this, 'response', { value: '{}', writable: true });
-                        if (typeof this.onreadystatechange === 'function') this.onreadystatechange();
-                        if (typeof this.onload === 'function') this.onload(new ProgressEvent('load'));
-                    } catch(e) {}
+                    const xhrRef = this;
+                    queueMicrotask(() => {
+                        try {
+                            Object.defineProperty(xhrRef, 'readyState', { value: 4, writable: true, configurable: true });
+                            Object.defineProperty(xhrRef, 'status', { value: 200, writable: true, configurable: true });
+                            Object.defineProperty(xhrRef, 'statusText', { value: 'OK', writable: true, configurable: true });
+                            Object.defineProperty(xhrRef, 'responseText', { value: '{}', writable: true, configurable: true });
+                            Object.defineProperty(xhrRef, 'response', { value: '{}', writable: true, configurable: true });
+                            if (typeof xhrRef.dispatchEvent === 'function') {
+                                xhrRef.dispatchEvent(new Event('readystatechange'));
+                                xhrRef.dispatchEvent(new ProgressEvent('load'));
+                                xhrRef.dispatchEvent(new ProgressEvent('loadend'));
+                            } else {
+                                if (typeof xhrRef.onreadystatechange === 'function') xhrRef.onreadystatechange();
+                                if (typeof xhrRef.onload === 'function') xhrRef.onload(new ProgressEvent('load'));
+                            }
+                        } catch(e) {}
+                    });
                     return;
                 }
             }
@@ -648,11 +634,6 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
-
-
-
-
-
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -690,11 +671,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
-
-
-
-
 
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
@@ -1327,11 +1303,6 @@ SF.Styles = `
     }
 `;
 
-
-
-
-
-
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1378,8 +1349,6 @@ SF.SplashScreen = class SplashScreen {
 
             .sf-splash-logo {
                 font-size: 65px;
-                filter: drop-shadow(0 0 15px rgba(241, 196, 15, 0.6));
-                animation: sf-bounce 2s infinite alternate ease-in-out;
                 display: flex;
                 gap: 20px;
                 justify-content: center;
@@ -1388,39 +1357,15 @@ SF.SplashScreen = class SplashScreen {
 
             .sf-splash-logo span {
                 display: inline-block;
-                animation: sf-float 3s infinite ease-in-out;
-            }
-            
-            .sf-splash-logo span:nth-child(2) { animation-delay: 0.5s; }
-            .sf-splash-logo span:nth-child(3) { animation-delay: 1s; }
-
-            @keyframes sf-bounce {
-                0% { filter: drop-shadow(0 0 15px rgba(241, 196, 15, 0.4)); }
-                100% { filter: drop-shadow(0 0 35px rgba(241, 196, 15, 1)); }
-            }
-
-            @keyframes sf-float {
-                0%, 100% { transform: translateY(0); }
-                50% { transform: translateY(-15px) scale(1.1); }
             }
 
             .sf-splash-title {
-                color: #fff;
+                color: #38bdf8;
                 font-size: 32px;
                 font-weight: 800;
                 margin-top: 20px;
                 letter-spacing: 2px;
                 text-transform: uppercase;
-                text-shadow: 0 0 20px rgba(52, 152, 219, 0.8);
-                background: linear-gradient(90deg, #3498db, #2ecc71, #3498db);
-                background-size: 200% auto;
-                color: transparent;
-                -webkit-background-clip: text;
-                animation: sf-shine 3s linear infinite;
-            }
-
-            @keyframes sf-shine {
-                to { background-position: 200% center; }
             }
 
             .sf-splash-subtitle {
@@ -1523,9 +1468,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
-
-
 
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
@@ -2263,12 +2205,6 @@ SF.UIManager = class UIManager {
     }
 };
 
-
-
-
-
-
-
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2312,9 +2248,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
-
-
 
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
@@ -3615,7 +3548,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4620,7 +4552,6 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
 
-
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
@@ -5282,6 +5213,8 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 
     _hasValidReadyProducts(mo) {
         if (!mo || mo.isDestroyed) return false;
+        const stNow = Number(unsafeWindow?.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        if (stNow > 0 && Number(mo._sfSafeCollectAt || 0) > stNow) return false;
         const countVal = (v) => {
             if (Array.isArray(v)) return v.length;
             if (v && typeof v === 'object') return Object.keys(v).length;
@@ -5797,12 +5730,6 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
-
-
-
-
-
-
 
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
@@ -6488,9 +6415,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
 
-
-
-
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
@@ -6698,10 +6622,12 @@ if (window.SF && window.SF.modules) {
             }
         } catch(e) {}
 
-        // 2. استخدام getVirtualUrl من RES إن وُجد
+        // 2. استخدام getResourceInfo + getVirtualUrl من RES إن وُجد (بالمسار الفعلي وليس مفتاح RES)
         try {
+            const info = uw.RES?.getResourceInfo?.(meta.resKey);
+            const rawPath = info?.url ? ((info.root || '') + info.url) : `resource/assets/${meta.folder}${meta.imgName}.png`;
             if (uw.RES?.getVirtualUrl) {
-                const vu = uw.RES.getVirtualUrl(meta.resKey);
+                const vu = uw.RES.getVirtualUrl(rawPath);
                 if (vu && /^https?:\/\//i.test(vu)) return vu;
             }
         } catch(e) {}
@@ -8948,10 +8874,6 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
-
-
-
-
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -9375,7 +9297,6 @@ if (window.SF && window.SF.modules) {
 
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
-
 
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
@@ -10374,11 +10295,6 @@ if (window.SF && window.SF.modules) {
     } catch (e) {}
 })();
 
-
-
-
-
-
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -10929,7 +10845,6 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
-
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -11357,9 +11272,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
-
-
-
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -11398,13 +11310,7 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
             nc.__sfCustomBgCleanedHook = true;
             const stripCanvasBg = () => {
                 style.textContent = `
-                    #GameDiv, .egret-player { background-image: none !important; }
-                    #loading, #bgDiv, #splash {
-                        background-image: url('${this.base64Img}') !important;
-                        background-size: cover !important;
-                        background-position: center center !important;
-                        background-repeat: no-repeat !important;
-                    }
+                    body, html, #GameDiv, .egret-player { background-image: none !important; }
                 `;
             };
             const NC = uw.NotificationConst || {};
@@ -11418,9 +11324,13 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
             window.SF.whenReady(bindSceneCleanup, () => {});
         }
 
-        // Targeted Background Replacement
+        const TRANSPARENT_PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+        // Targeted Background Replacement (O(1) fast-path prefix check)
         const isBgUrl = (url) => {
-            if (typeof url !== 'string') return false;
+            if (typeof url !== 'string' || url.length < 10) return false;
+            const c0 = url.charCodeAt(0);
+            if (c0 === 100 || c0 === 98) return false; // skip 'data:' and 'blob:'
             const u = url.toLowerCase();
             return u.includes('preloaderbg.webp') || u.includes('loaderskin_bg.webp') || u.includes('login.webp');
         };
@@ -11430,16 +11340,12 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
         
         if (proto) {
             const originalImageSrc = Object.getOwnPropertyDescriptor(proto, 'src');
-            if (originalImageSrc && originalImageSrc.set) {
-                const self = this;
+            if (originalImageSrc && originalImageSrc.set && originalImageSrc.configurable !== false) {
                 Object.defineProperty(proto, 'src', {
+                    configurable: true,
+                    enumerable: originalImageSrc.enumerable !== false,
                     set: function(val) {
-                        let newVal = val;
-                        if (isBgUrl(val)) {
-                            // Use transparent 1x1 pixel — the CSS background already shows the custom image
-                            newVal = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-                            console.log('[SupremeFarm] Intercepted Image.src background (transparent):', val);
-                        }
+                        const newVal = isBgUrl(val) ? TRANSPARENT_PX : val;
                         return originalImageSrc.set.call(this, newVal);
                     },
                     get: function() {
@@ -11452,10 +11358,9 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
         // 2. Intercept XHR open to rewrite URLs (just in case Egret uses XHR for WebGL textures)
         const origXhrOpen = window.XMLHttpRequest.prototype.open;
         window.XMLHttpRequest.prototype.open = function(method, url) {
-            if (typeof url === 'string' && isBgUrl(url)) {
+            if (isBgUrl(url)) {
                 const args = Array.prototype.slice.call(arguments);
-                args[1] = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-                console.log('[SupremeFarm] Intercepted XHR background (transparent):', url);
+                args[1] = TRANSPARENT_PX;
                 return origXhrOpen.apply(this, args);
             }
             return origXhrOpen.apply(this, arguments);
@@ -11466,11 +11371,9 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
             const origFetch = window.fetch;
             window.fetch = function(input) {
                 const url = input instanceof Request ? input.url : input;
-                if (typeof url === 'string' && isBgUrl(url)) {
-                    console.log('[SupremeFarm] Intercepted Fetch background (transparent):', url);
-                    const transparentPixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+                if (isBgUrl(url)) {
                     const args = Array.prototype.slice.call(arguments);
-                    args[0] = input instanceof Request ? new Request(transparentPixel, input) : transparentPixel;
+                    args[0] = input instanceof Request ? new Request(TRANSPARENT_PX, input) : TRANSPARENT_PX;
                     return origFetch.apply(this, args);
                 }
                 return origFetch.apply(this, arguments);
@@ -11480,11 +11383,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
-
-
-
-
 
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
@@ -11747,7 +11645,6 @@ new SF.CustomBackgroundModule();
     }
 })();
 
-
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -11801,13 +11698,71 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
     _itemIconUrl(itemId) {
         if (!itemId) return '';
+        if (!this._iconUrlCache) this._iconUrlCache = new Map();
+        const cacheKey = String(itemId);
+        if (this._iconUrlCache.has(cacheKey)) return this._iconUrlCache.get(cacheKey);
+        const uw = this._uw();
+        const normalizeUrl = (u) => {
+            if (!u) return '';
+            const s = String(u).trim();
+            if (s.startsWith('//')) return `${window.location?.protocol || 'https:'}${s}`;
+            return /^(https?:\/\/|data:)/i.test(s) ? s : '';
+        };
+        let resolved = '';
         try {
-            const uw = this._uw();
+            let resKey = '';
             if (uw.Url && typeof uw.Url.Store_DealUrl_75_AUTO === 'function') {
-                return uw.Url.Store_DealUrl_75_AUTO(itemId) || '';
+                resKey = uw.Url.Store_DealUrl_75_AUTO(itemId) || '';
+            }
+            if (!resKey && uw.Url && typeof uw.Url.Store_GetUrl_75 === 'function') {
+                const numId = Number(itemId);
+                if (numId > 0) resKey = uw.Url.Store_GetUrl_75(numId) || '';
+            }
+            if (resKey && /^(https?:\/\/|data:)/i.test(resKey)) {
+                resolved = resKey;
+            }
+            if (!resolved && resKey && uw.RES?.getRes) {
+                const tex = uw.RES.getRes(resKey);
+                if (tex) {
+                    if (typeof tex.toDataURL === 'function' && !tex.bitmapX && !tex.bitmapY) {
+                        resolved = normalizeUrl(tex.toDataURL('image/png'));
+                    } else if (tex.bitmapData?.source?.src && !tex.bitmapX && !tex.bitmapY) {
+                        resolved = normalizeUrl(tex.bitmapData.source.src);
+                    }
+                }
+            }
+            if (!resolved && resKey && uw.RES?.getResourceInfo && uw.RES?.getVirtualUrl) {
+                const info = uw.RES.getResourceInfo(resKey);
+                if (info?.url) {
+                    const rawPath = (info.root || '') + info.url;
+                    resolved = normalizeUrl(uw.RES.getVirtualUrl(rawPath));
+                }
+            }
+            if (!resolved) {
+                const numId = Number(itemId);
+                const cfg = numId > 0 ? this._itemData(numId) : null;
+                let urlPart = '';
+                if (cfg?.url) {
+                    urlPart = cfg.uses ? `${cfg.url}_${cfg.uses}` : String(cfg.url);
+                } else if (resKey) {
+                    const m = String(resKey).match(/^images_75_(.+)_png$/);
+                    if (m && m[1] && m[1] !== 'undefined') urlPart = m[1];
+                }
+                if (urlPart && urlPart !== 'undefined' && urlPart !== 'Rivet_ws') {
+                    const rel = `resource/assets/Module/images_75/${urlPart}.png`;
+                    if (uw.RES?.getVirtualUrl) {
+                        resolved = normalizeUrl(uw.RES.getVirtualUrl(rel));
+                    }
+                    if (!resolved) {
+                        const base = normalizeUrl(uw.flashVars?.host || uw.GF?.resUrl || 'https://ffh5.akamaized.net/static/v3/').replace(/\/+$/, '');
+                        const ext = uw.RES?.VersionController?.isSupportWebp?.() === false ? 'png' : 'webp';
+                        resolved = `${base}/resource/assets/Module/images_75/${urlPart}.${ext}`;
+                    }
+                }
             }
         } catch (e) {}
-        return '';
+        this._iconUrlCache.set(cacheKey, resolved);
+        return resolved;
     }
 
     _itemData(itemId) {
@@ -12396,8 +12351,8 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
     }
 
     _iconHtml(url, fallbackEmoji) {
-        if (url) {
-            return `<img src="${url}" alt="" onerror="this.style.display='none';this.parentNode.textContent='${fallbackEmoji}'">`;
+        if (url && /^(https?:\/\/|data:)/i.test(url)) {
+            return `<img src="${url}" alt="" onerror="if(!this.dataset.sfPng&&/\\.webp(\\?|$)/i.test(this.src)){this.dataset.sfPng='1';this.src=this.src.replace(/\\.webp(\\?|$)/i,'.png$1');return;}this.onerror=null;this.style.display='none';this.parentNode.textContent='${fallbackEmoji}';">`;
         }
         return fallbackEmoji;
     }
@@ -13058,7 +13013,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.EventsListModule());
 
-
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
@@ -13429,8 +13383,8 @@ SF.modules.register(new SF.EventsListModule());
                     if (host) result = host + String(rawPath).replace(/^\/+/, '');
                 }
             }
-            if (!result && typeof uw.RES?.getVirtualUrl === 'function') {
-                const vu = uw.RES.getVirtualUrl(resKey);
+            if (!result && rawPath && typeof uw.RES?.getVirtualUrl === 'function') {
+                const vu = uw.RES.getVirtualUrl(rawPath);
                 if (vu && String(vu).startsWith('http')) result = vu;
             }
         } catch (e) {}
@@ -18030,7 +17984,6 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
-
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -18420,7 +18373,6 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
-
 
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
@@ -20425,7 +20377,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
-
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -21473,8 +21424,6 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
-
-
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -22232,7 +22181,6 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
-
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -22526,9 +22474,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
-
-
 
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
@@ -23705,7 +23650,6 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
-
 
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
@@ -27700,8 +27644,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                             initialUrl = uw.flashVars.host + String(rawPath).replace(/^\/+/, '');
                         }
                     }
-                    if (!initialUrl && typeof uw.RES?.getVirtualUrl === 'function') {
-                        const vu = uw.RES.getVirtualUrl(keyStr);
+                    if (!initialUrl && rawPath && typeof uw.RES?.getVirtualUrl === 'function') {
+                        const vu = uw.RES.getVirtualUrl(rawPath);
                         if (vu && String(vu).startsWith('http')) initialUrl = vu;
                     }
                 } catch (e) {}
@@ -27758,7 +27702,6 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
-
 
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
@@ -28759,9 +28702,6 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
-
-
-
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -28810,8 +28750,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
-
-
 
 // --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -29474,16 +29412,20 @@ SF.modules.register(new SF.MachineBuilderModule());
         const hintCls = uw.ShipOrderHintView || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName("ShipOrderHintView"));
         const hHint = !!(hintCls && hookHintView(hintCls));
 
+        let notifHooked = false;
         try {
             const nc = uw.App && uw.App.NotificationCenter;
             const NC = uw.NotificationConst || {};
-            if (nc && typeof nc.addListener === 'function' && !nc.__sfShipOrderNotifHooked) {
-                nc.__sfShipOrderNotifHooked = true;
-                nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => { initShipOrderModule(); }, null);
+            if (nc && typeof nc.addListener === 'function') {
+                if (!nc.__sfShipOrderNotifHooked) {
+                    nc.__sfShipOrderNotifHooked = true;
+                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => { initShipOrderModule(); }, null);
+                }
+                notifHooked = true;
             }
         } catch(e) {}
 
-        return hItem && hView && hTimer && hHint;
+        return (hItem && hView && notifHooked) || (hItem && hView && hTimer && hHint);
     }
 
     if (typeof SF.whenReady === 'function') {
@@ -29508,11 +29450,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     } catch(e) {}
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
-
-
-
-
-
 
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
@@ -30046,9 +29983,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 })();
 
-
-
-
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
@@ -30226,8 +30160,9 @@ SF.modules.register(new SF.MachineBuilderModule());
                 }
             } catch (e) {}
 
-            const itemUrl = cfg?.url ? (cfg.uses ? `${cfg.url}_${cfg.uses}` : String(cfg.url)) : '';
-            const baseUrl = cfg?.url ? String(cfg.url) : '';
+            const rawItemUrl = (cfg?.url && cfg.url !== 'undefined' && cfg.url !== 'Rivet_ws') ? String(cfg.url) : '';
+            const itemUrl = rawItemUrl ? (cfg.uses ? `${rawItemUrl}_${cfg.uses}` : rawItemUrl) : '';
+            const baseUrl = rawItemUrl;
 
             let resKey = '';
             try {
@@ -31604,7 +31539,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -32011,9 +31945,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
-
-
 
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -38772,15 +38703,30 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                 resKey = uw.Url.Store_GetUrl_75(idNum) || '';
             }
         } catch (e) {}
-        let urlPart = idNum;
+        let urlPart = '';
         try {
             const d = uw.Config?.Store_GetItemData?.(idNum);
-            if (d?.url) urlPart = d.uses ? `${d.url}_${d.uses}` : d.url;
+            if (d?.url && d.url !== 'undefined' && d.url !== 'Rivet_ws') {
+                urlPart = d.uses ? `${d.url}_${d.uses}` : String(d.url);
+            }
         } catch (e) {}
+
+        const setSvgFallback = () => {
+            imgEl.onerror = null;
+            const ch = (fallbackName && fallbackName.trim().charAt(0)) || '🎁';
+            const svg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><rect width='40' height='40' rx='8' fill='%231e293b'/><text x='50%' y='54%' dominant-baseline='middle' text-anchor='middle' font-size='17' fill='%23fde047'>" + encodeURIComponent(ch) + "</text></svg>";
+            this._imgCache[idNum] = svg;
+            imgEl.src = svg;
+        };
+
+        if (!urlPart) {
+            setSvgFallback();
+            return;
+        }
 
         const host = String(uw.flashVars?.host || '').replace(/\/?$/, '/');
         const altUrls = [];
-        if (host) {
+        if (host && /^https?:\/\//i.test(host)) {
             altUrls.push(`${host}resource/assets/Module/images_75/${urlPart}.webp`);
             altUrls.push(`${host}resource/assets/Module/images_75/${urlPart}.png`);
         }
@@ -38793,11 +38739,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         imgEl.onerror = function() {
             while (idx < altUrls.length && altUrls[idx] === this.src) idx++;
             if (idx < altUrls.length) this.src = altUrls[idx++];
-            else {
-                this.onerror = null;
-                const ch = (fallbackName && fallbackName.trim().charAt(0)) || '🎁';
-                this.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><rect width='40' height='40' rx='8' fill='%231e293b'/><text x='50%' y='54%' dominant-baseline='middle' text-anchor='middle' font-size='17' fill='%23fde047'>" + encodeURIComponent(ch) + "</text></svg>";
-            }
+            else setSvgFallback();
         };
         imgEl.src = altUrls[0];
 
@@ -38816,7 +38758,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 };
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
-
 
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
@@ -39006,7 +38947,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
     _getItemIcon(id) {
         try {
             const cfg = this._getItemData(id);
-            if (!cfg?.url) return '';
+            if (!cfg?.url || cfg.url === 'undefined' || cfg.url === 'Rivet_ws') return '';
             const resUrl = String(this._gf?.resUrl || '');
             const host = /akamaized|cloudfront/i.test(resUrl) ? 'ffh5.akamaized.net' : 'farm-cdn-cf-two.centurygame.com';
             return `https://${host}/static/v3/resource/assets/Module/images_75/${cfg.url}.webp`;
@@ -42422,7 +42363,6 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
-
 
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -48520,6 +48460,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
     _hasValidReadyProducts(mo) {
         if (!mo || mo.isDestroyed) return false;
+        const stNow = Number(this._uw()?.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        if (stNow > 0 && Number(mo._sfSafeCollectAt || 0) > stNow) return false;
         const countVal = (v) => {
             if (Array.isArray(v)) return v.length;
             if (v && typeof v === 'object') return Object.keys(v).length;
@@ -48598,8 +48540,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             if (!this._pendingCollects) this._pendingCollects = new Map();
                             if (!this._pendingCollectPids) this._pendingCollectPids = new Map();
                             const safeAt = Number(this._safeCollectAt.get(moKey) || mo._sfSafeCollectAt || 0);
-                            const collectIn = Number(mo.collect_in || 0);
-                            if (this._isPendingServerOp(moKey) || Date.now() < (this._stuckNotProdCooldown?.get(moKey) || 0) || Date.now() < (this._collectCooldown.get(moKey) || 0) || (safeAt > stNow && (safeAt - stNow) <= Math.max(60, collectIn + 15))) {
+                            if (this._isPendingServerOp(moKey) || Date.now() < (this._stuckNotProdCooldown?.get(moKey) || 0) || Date.now() < (this._collectCooldown.get(moKey) || 0) || (safeAt > stNow)) {
                                 continue;
                             }
                             this._safeCollectAt.delete(moKey);
@@ -50510,7 +50451,6 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
-
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -50666,9 +50606,6 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
-
-
-
 
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
@@ -52218,7 +52155,6 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
-
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -52324,9 +52260,6 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
-
-
-
 
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
@@ -52528,9 +52461,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
-
-
 
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
@@ -52853,7 +52783,6 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
-
 
 // --- File: features/VirtualBuildModule.js ---
 window.SF = window.SF || {};
@@ -53314,7 +53243,6 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.VirtualBuildModule());
 
-
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -53409,6 +53337,8 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
                                         const newP = typeof this.getProducts === 'function' ? (Number(this.getProducts()) || 0) : 0;
                                         if (newP > prevP && prevSt > 0 && cin > 0) {
                                             this._sfSafeCollectAt = prevSt + prevColl + (newP - prevP) * cin + 5;
+                                        } else if (newP > 0 && prevSt > 0 && cin > 0 && !this._sfSafeCollectAt) {
+                                            this._sfSafeCollectAt = prevSt + prevColl + cin + 5;
                                         }
                                     } catch (e) {}
                                     return res;
@@ -53422,10 +53352,11 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 
                         hookAutoSkew(window.GameController, 'autoCollectMapObject', function(mo) {
                             try {
-                                if (!mo) return true;
+                                if (!mo || mo.isDestroyed) return false;
+                                if (typeof mo.getProducts === 'function' && (Number(mo.getProducts()) || 0) <= 0) return false;
                                 const stNow = Number(window.ServerTime?.timestamp || 0);
                                 const safeAt = Number(mo._sfSafeCollectAt || 0);
-                                if (stNow > 0 && safeAt > stNow && (safeAt - stNow) <= 15) {
+                                if (stNow > 0 && safeAt > stNow) {
                                     mo.automation_check?.();
                                     return false;
                                 }
@@ -53440,6 +53371,10 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
                                     try {
                                         if (srvObj && Number(srvObj.start_time || 0) > Number(this.start_time || 0)) {
                                             this._updateST = true;
+                                            const cin = Number(this.collect_in || this.config_collect_in || 0);
+                                            if (cin > 0) {
+                                                this._sfSafeCollectAt = Number(srvObj.start_time) + Number(this._collTime || 0) + cin + 5;
+                                            }
                                         }
                                     } catch (e) {}
                                     return origUpd.apply(this, arguments);
@@ -53747,9 +53682,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
-
-
-
 // --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -53952,6 +53884,7 @@ if (window.SF && window.SF.modules) {
         };
 
         // كتم رفض Promise الخاص بمجموعة changeSceneLoadList الفارغة ('ignore this error' أو null في assetsmanager.min)
+        // وحماية Url / RES من طلب ملفات غير موجودة (leaderboard_gift_6..8, images_35/undefined.webp, Rivet_ws.webp)
         const patchResIgnoreError = () => {
             if (!uw.__sf_unhandled_ignore_bound) {
                 uw.__sf_unhandled_ignore_bound = true;
@@ -53962,8 +53895,104 @@ if (window.SF && window.SF.modules) {
                     }
                 });
             }
+            const failedKeys = uw.__sfFailedResKeys || (uw.__sfFailedResKeys = new Set(['images_75_Rivet_ws_png', 'images_35_undefined_png', 'images_75_undefined_png']));
+            const isBadAssetStr = (s) => {
+                if (typeof s !== 'string' || !s) return false;
+                if (s === 'undefined' || s === 'null') return true;
+                if (failedKeys.has(s)) return true;
+                if (/(?:^|\/|_)undefined(?:\.|_|$)/i.test(s)) return true;
+                if (/Rivet_ws(?:\.|_|$)/i.test(s)) return true;
+                return false;
+            };
+            const urlCls = uw.Url;
+            if (urlCls && !urlCls.__sf_url_guarded) {
+                urlCls.__sf_url_guarded = true;
+                if (typeof urlCls.getResName_icon === 'function') {
+                    const origGetIcon = urlCls.getResName_icon;
+                    urlCls.getResName_icon = function(folder, name) {
+                        if (!name || name === 'undefined' || name === 'null' || name === 'Rivet_ws') return '';
+                        return origGetIcon.apply(this, arguments);
+                    };
+                }
+                if (typeof urlCls.Store_GetUrl_35 === 'function') {
+                    const orig35 = urlCls.Store_GetUrl_35;
+                    urlCls.Store_GetUrl_35 = function(t) {
+                        const cfg = typeof t === 'number' ? uw.Config?.Store_GetItemData?.(t) : t;
+                        if (!cfg || !cfg.url || cfg.url === 'undefined' || cfg.url === 'Rivet_ws') return '';
+                        return orig35.apply(this, arguments);
+                    };
+                }
+                if (typeof urlCls.Store_DealUrl_35 === 'function') {
+                    const origDeal35 = urlCls.Store_DealUrl_35;
+                    urlCls.Store_DealUrl_35 = function(t) {
+                        if (!t || t === 'undefined' || t === 'null') return '';
+                        return origDeal35.apply(this, arguments);
+                    };
+                }
+                if (typeof urlCls.Store_GetUrl_75 === 'function') {
+                    const orig75 = urlCls.Store_GetUrl_75;
+                    urlCls.Store_GetUrl_75 = function(t, e) {
+                        const cfg = typeof t === 'number' ? uw.Config?.Store_GetItemData?.(t) : t;
+                        if (!cfg || !cfg.url || cfg.url === 'undefined' || cfg.url === 'Rivet_ws') return '';
+                        return orig75.apply(this, arguments);
+                    };
+                }
+                if (typeof urlCls.Store_DealUrl_75 === 'function') {
+                    const origDeal75 = urlCls.Store_DealUrl_75;
+                    urlCls.Store_DealUrl_75 = function(t) {
+                        if (!t || t === 'undefined' || t === 'null' || t === 'Rivet_ws') return '';
+                        return origDeal75.apply(this, arguments);
+                    };
+                }
+            }
             const resObj = uw.RES;
             if (!resObj) return false;
+            if (!resObj.__sf_err_tracked && typeof resObj.addEventListener === 'function' && resObj.ResourceEvent?.ITEM_LOAD_ERROR) {
+                resObj.__sf_err_tracked = true;
+                resObj.addEventListener(resObj.ResourceEvent.ITEM_LOAD_ERROR, (ev) => {
+                    try {
+                        if (ev?.resItem?.name) failedKeys.add(String(ev.resItem.name));
+                        if (ev?.resItem?.url) failedKeys.add(String(ev.resItem.url));
+                    } catch (_) {}
+                });
+            }
+            const wrapAsync = (target, key) => {
+                if (!target || typeof target[key] !== 'function' || target[key].__sf_ignoreResErr) return;
+                const origFn = target[key];
+                const wrapped = function(resKeyOrUrl, compFunc, thisObject, type) {
+                    const keyStr = typeof resKeyOrUrl === 'string' ? resKeyOrUrl : '';
+                    if (keyStr && /^leaderboard_gift_(\d+)_png$/i.test(keyStr) && typeof resObj.hasRes === 'function' && !resObj.hasRes(keyStr)) {
+                        const fallbackKey = resObj.hasRes('leaderboard_gift_5_png') ? 'leaderboard_gift_5_png' : '';
+                        if (fallbackKey) {
+                            const tex = typeof resObj.getRes === 'function' ? resObj.getRes(fallbackKey) : null;
+                            if (tex) {
+                                if (typeof compFunc === 'function') try { compFunc.call(thisObject, tex, keyStr); } catch (_) {}
+                                return Promise.resolve(tex);
+                            }
+                            return resObj.getResAsync(fallbackKey, (t) => {
+                                if (typeof compFunc === 'function') try { compFunc.call(thisObject, t || null, keyStr); } catch (_) {}
+                            }, thisObject);
+                        }
+                        if (typeof compFunc === 'function') try { compFunc.call(thisObject, null, keyStr); } catch (_) {}
+                        return Promise.resolve(null);
+                    }
+                    if (!keyStr || isBadAssetStr(keyStr)) {
+                        if (typeof compFunc === 'function') try { compFunc.call(thisObject, null, keyStr); } catch (_) {}
+                        return Promise.resolve(null);
+                    }
+                    const p = origFn.apply(this, arguments);
+                    if (p && typeof p.catch === 'function') {
+                        return p.catch((err) => {
+                            if (keyStr) failedKeys.add(keyStr);
+                            if (err === 'ignore this error' || err?.error === 'ignore this error' || err === null) return null;
+                            return null;
+                        });
+                    }
+                    return p;
+                };
+                wrapped.__sf_ignoreResErr = true;
+                target[key] = wrapped;
+            };
             const wrapLoad = (target, key) => {
                 if (!target || typeof target[key] !== 'function' || target[key].__sf_ignoreResErr) return;
                 const origFn = target[key];
@@ -53982,11 +54011,11 @@ if (window.SF && window.SF.modules) {
             };
             wrapLoad(resObj.Resource?.prototype, 'loadGroup');
             wrapLoad(resObj, 'loadGroup');
-            wrapLoad(resObj.Resource?.prototype, 'getResByUrl');
-            wrapLoad(resObj, 'getResByUrl');
-            wrapLoad(resObj.Resource?.prototype, 'getResAsync');
-            wrapLoad(resObj, 'getResAsync');
-            return Boolean(resObj.loadGroup?.__sf_ignoreResErr || resObj.Resource?.prototype?.loadGroup?.__sf_ignoreResErr);
+            wrapAsync(resObj.Resource?.prototype, 'getResByUrl');
+            wrapAsync(resObj, 'getResByUrl');
+            wrapAsync(resObj.Resource?.prototype, 'getResAsync');
+            wrapAsync(resObj, 'getResAsync');
+            return Boolean(urlCls?.__sf_url_guarded && (resObj.loadGroup?.__sf_ignoreResErr || resObj.Resource?.prototype?.loadGroup?.__sf_ignoreResErr));
         };
 
         // حماية MouseTipPanel و SaltPond عند تدمير الكائن أو تبديل المشهد لمنع تكرار خطأ collect_max وتوقف الرسم (شاشة زرقاء)
@@ -54177,7 +54206,3 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
-
-
-
-
