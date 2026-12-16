@@ -24253,6 +24253,17 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-modal-input { flex:1; background:#020617; color:#f8fafc; border:1px solid #38bdf8; border-radius:8px; padding:7px 10px; font-size:13px; font-weight:700; text-align:center; }
             .sf-lp-modal-cost { font-size:11.5px; color:#fbbf24; font-weight:700; white-space:nowrap; }
             .sf-lp-modal-actions { display:flex; flex-direction:column; gap:6px; }
+            #sf-lp-spin-results { position:fixed; inset:0; z-index:100025; background:rgba(2,6,23,0.78); display:flex; align-items:center; justify-content:center; padding:12px; }
+            .sf-lp-res-card { width:min(94vw, 400px); max-height:80vh; background:#0f172a; border:1.5px solid #4ade80; border-radius:12px; padding:14px; color:#e2e8f0; display:flex; flex-direction:column; gap:10px; font-family:inherit; }
+            .sf-lp-res-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+            .sf-lp-res-stat { background:#1e293b; border-radius:8px; padding:6px 8px; text-align:center; }
+            .sf-lp-res-lbl { font-size:10.5px; color:#94a3b8; }
+            .sf-lp-res-val { font-size:14px; font-weight:700; color:#4ade80; margin-top:2px; }
+            .sf-lp-res-list { display:flex; flex-direction:column; gap:5px; max-height:240px; overflow-y:auto; background:#020617; border:1px solid #1e293b; border-radius:8px; padding:8px; }
+            .sf-lp-res-item { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#0f172a; border-radius:6px; padding:5px 8px; font-size:12px; }
+            .sf-lp-res-item-left { display:flex; align-items:center; gap:7px; min-width:0; }
+            .sf-lp-res-item-name { color:#e2e8f0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            .sf-lp-res-item-qty { color:#fbbf24; font-weight:700; flex-shrink:0; }
         `;
         document.head.appendChild(style);
     }
@@ -24811,18 +24822,207 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return keys.length;
     }
 
-    async _spinAvailable(uw, model, login, maxSpins = null) {
-        let spinsDone = 0;
-        let tokensSpent = 0;
+    _createSpinResultOverlay(uw, startScore, targetSpins) {
+        this._injectStyles();
+        const prev = document.getElementById('sf-lp-spin-results');
+        if (prev) prev.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'sf-lp-spin-results';
+        overlay.dir = 'rtl';
+
+        const card = document.createElement('div');
+        card.className = 'sf-lp-res-card';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'sf-lp-modal-title';
+        const titleEl = document.createElement('span');
+        titleEl.textContent = '🎡 جاري التدوير...';
+        const btnX = document.createElement('button');
+        btnX.type = 'button';
+        btnX.className = 'sf-lp-panel-icon';
+        btnX.textContent = '✕';
+        titleRow.appendChild(titleEl);
+        titleRow.appendChild(btnX);
+
+        const grid = document.createElement('div');
+        grid.className = 'sf-lp-res-grid';
+        const mkStat = (lbl, initVal, color) => {
+            const box = document.createElement('div');
+            box.className = 'sf-lp-res-stat';
+            const l = document.createElement('div');
+            l.className = 'sf-lp-res-lbl';
+            l.textContent = lbl;
+            const v = document.createElement('div');
+            v.className = 'sf-lp-res-val';
+            v.style.color = color;
+            v.textContent = initVal;
+            box.appendChild(l);
+            box.appendChild(v);
+            grid.appendChild(box);
+            return v;
+        };
+        const spinsVal = mkStat('اللفات', targetSpins ? `0 / ${targetSpins}` : '0', '#38bdf8');
+        const pointsVal = mkStat('النقاط المكتسبة', '+0', '#4ade80');
+        const tokensVal = mkStat('التوكن المصروف', '0', '#fbbf24');
+
+        const progWrap = document.createElement('div');
+        progWrap.className = 'sf-lp-prog-wrap';
+        progWrap.style.marginTop = '0';
+        const progMeta = document.createElement('div');
+        progMeta.className = 'sf-lp-prog-meta';
+        const progLeft = document.createElement('span');
+        progLeft.textContent = `نقاط الشجرة: ${startScore}`;
+        const progRight = document.createElement('span');
+        progRight.textContent = targetSpins ? '0%' : 'مباشر من السيرفر';
+        progMeta.appendChild(progLeft);
+        progMeta.appendChild(progRight);
+        const progBar = document.createElement('div');
+        progBar.className = 'sf-lp-prog-bar';
+        const progFill = document.createElement('div');
+        progFill.className = 'sf-lp-prog-fill';
+        progBar.appendChild(progFill);
+        progWrap.appendChild(progMeta);
+        progWrap.appendChild(progBar);
+
+        const list = document.createElement('div');
+        list.className = 'sf-lp-res-list';
+        const emptyMsg = document.createElement('div');
+        emptyMsg.className = 'sf-lp-stat-lbl';
+        emptyMsg.textContent = 'في انتظار رد السيرفر...';
+        list.appendChild(emptyMsg);
+
+        const btnAction = document.createElement('button');
+        btnAction.type = 'button';
+        btnAction.className = 'sf-lp-btn danger';
+        btnAction.textContent = '⏹ إيقاف التدوير';
+
+        card.appendChild(titleRow);
+        card.appendChild(grid);
+        card.appendChild(progWrap);
+        card.appendChild(list);
+        card.appendChild(btnAction);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+
+        const rowRefs = new Map();
+        let lastPct = -1;
+        let closed = false;
+        const close = () => {
+            if (closed) return;
+            closed = true;
+            overlay.remove();
+        };
+        btnX.addEventListener('click', close);
+        btnAction.addEventListener('click', () => {
+            if (this._running) {
+                this._stopRequested = true;
+                btnAction.disabled = true;
+                btnAction.textContent = '⏳ جاري الإيقاف...';
+            } else {
+                close();
+            }
+        });
+
+        return {
+            update: (spinsDone, tokensSpent, curScore, gainedPoints, wonMap, slotPoints) => {
+                if (closed) return;
+                spinsVal.textContent = targetSpins ? `${spinsDone} / ${targetSpins}` : String(spinsDone);
+                pointsVal.textContent = `+${gainedPoints}`;
+                tokensVal.textContent = `-${tokensSpent}`;
+                progLeft.textContent = `نقاط الشجرة: ${curScore}`;
+                if (targetSpins) {
+                    const pct = Math.min(100, Math.round((spinsDone / targetSpins) * 100));
+                    if (pct !== lastPct) {
+                        lastPct = pct;
+                        progFill.style.width = `${pct}%`;
+                        progRight.textContent = `${pct}%`;
+                    }
+                } else {
+                    progFill.style.width = '100%';
+                }
+
+                if ((wonMap.size > 0 || slotPoints > 0) && emptyMsg.parentElement === list) {
+                    emptyMsg.remove();
+                }
+
+                if (slotPoints > 0) {
+                    let ptRef = rowRefs.get('__points__');
+                    if (!ptRef) {
+                        const row = document.createElement('div');
+                        row.className = 'sf-lp-res-item';
+                        const left = document.createElement('div');
+                        left.className = 'sf-lp-res-item-left';
+                        const nameEl = document.createElement('span');
+                        nameEl.className = 'sf-lp-res-item-name';
+                        nameEl.textContent = '🌱 نقاط شجرة مباشرة (من العجلة)';
+                        left.appendChild(nameEl);
+                        const qtyEl = document.createElement('span');
+                        qtyEl.className = 'sf-lp-res-item-qty';
+                        qtyEl.style.color = '#4ade80';
+                        row.appendChild(left);
+                        row.appendChild(qtyEl);
+                        list.insertBefore(row, list.firstChild);
+                        ptRef = { qtyEl };
+                        rowRefs.set('__points__', ptRef);
+                    }
+                    ptRef.qtyEl.textContent = `+${slotPoints}`;
+                }
+
+                wonMap.forEach((qty, itemId) => {
+                    let ref = rowRefs.get(itemId);
+                    if (!ref) {
+                        const row = document.createElement('div');
+                        row.className = 'sf-lp-res-item';
+                        const left = document.createElement('div');
+                        left.className = 'sf-lp-res-item-left';
+                        const name = uw.Config?.GetName_Auto?.(itemId) || `#${itemId}`;
+                        const ico = this._createItemIconEl(uw, itemId, name, true);
+                        if (ico) left.appendChild(ico);
+                        const nameEl = document.createElement('span');
+                        nameEl.className = 'sf-lp-res-item-name';
+                        nameEl.textContent = name;
+                        left.appendChild(nameEl);
+                        const qtyEl = document.createElement('span');
+                        qtyEl.className = 'sf-lp-res-item-qty';
+                        row.appendChild(left);
+                        row.appendChild(qtyEl);
+                        list.appendChild(row);
+                        ref = { qtyEl };
+                        rowRefs.set(itemId, ref);
+                    }
+                    const txt = `×${qty}`;
+                    if (ref.qtyEl.textContent !== txt) ref.qtyEl.textContent = txt;
+                });
+            },
+            finish: (spinsDone, stopped) => {
+                if (closed) return;
+                titleEl.textContent = stopped ? `⏹ توقف التدوير (${spinsDone} لفة)` : `✅ اكتمل التدوير (${spinsDone} لفة)`;
+                if (spinsDone === 0 && emptyMsg.parentElement === list) {
+                    emptyMsg.textContent = 'لم يتم تنفيذ أي لفة.';
+                }
+                btnAction.disabled = false;
+                btnAction.className = 'sf-lp-btn primary';
+                btnAction.textContent = 'إغلاق';
+            }
+        };
+    }
+
+    async _spinAvailable(uw, model, login, maxSpins = null, shared = null) {
+        let spinsDone = shared ? shared.spinsDone : 0;
+        let tokensSpent = shared ? shared.tokensSpent : 0;
+        let slotPoints = shared ? shared.slotPoints : 0;
         const unitCost = Math.max(1, Number(model.tokenQty || 10));
         const maxBpScore = this._getMaxBpScore(model);
-        const startScore = Number(model.activeData?.score || 0);
-        const wonMap = new Map();
+        const startScore = shared ? shared.startScore : Number(model.activeData?.score || 0);
+        const wonMap = shared ? shared.wonMap : new Map();
         const targetSpins = (typeof maxSpins === 'number' && maxSpins > 0) ? Math.floor(maxSpins) : null;
         const MAX_ITERS = targetSpins !== null ? targetSpins + 5 : 1000;
+        const tracker = shared ? shared.tracker : (this._isMissionOpen() ? this._createSpinResultOverlay(uw, startScore, targetSpins) : null);
+        let batchSpins = 0;
 
         for (let i = 0; i < MAX_ITERS && !this._stopRequested; i++) {
-            if (targetSpins !== null && spinsDone >= targetSpins) break;
+            if (targetSpins !== null && batchSpins >= targetSpins) break;
 
             const curScore = Number(model.activeData?.score || 0);
             if (this._stopAtMaxBp && maxBpScore > 0 && curScore >= maxBpScore) {
@@ -24834,7 +25034,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             const usable = tokens - this._reserveTokens;
             if (usable < unitCost) break;
 
-            const remaining = targetSpins !== null ? (targetSpins - spinsDone) : Infinity;
+            const remaining = targetSpins !== null ? (targetSpins - batchSpins) : Infinity;
             const multi = (remaining >= 5 && usable >= 5 * unitCost) ? 1 : 0;
             const cost = multi ? 5 * unitCost : unitCost;
 
@@ -24850,15 +25050,20 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             try { login.useGift?.(model.tokenId, cost); } catch (e) {}
             tokensSpent += cost;
 
-            const results = String(res.data.result || '').split(',');
+            const results = String(res.data.result || '').split(',').filter((x) => Number(x) > 0);
             for (let j = 0; j < results.length; j++) {
                 const slot = model.spinData?.[Number(results[j]) - 1];
-                if (slot?.reward && String(slot.reward).includes(':')) {
-                    const [rId, rQty] = String(slot.reward).split(':').map(Number);
+                if (!slot || slot.reward === undefined || slot.reward === null) continue;
+                const rStr = String(slot.reward);
+                if (rStr.includes(':')) {
+                    const [rId, rQty] = rStr.split(':').map(Number);
                     if (rId && rQty) {
                         try { login.addGift?.(rId, rQty); } catch (e) {}
                         wonMap.set(rId, (wonMap.get(rId) || 0) + rQty);
                     }
+                } else {
+                    const pts = Number(rStr);
+                    if (pts > 0) slotPoints += pts;
                 }
             }
 
@@ -24872,11 +25077,26 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 if (model.activeData) model.activeData.score = nextScore;
             }
 
-            spinsDone += multi ? 5 : 1;
+            const stepSpins = results.length > 0 ? results.length : (multi ? 5 : 1);
+            batchSpins += stepSpins;
+            spinsDone += stepSpins;
+            const curTotalScore = Number(model.activeData?.score || 0);
+            const gainedNow = Math.max(0, curTotalScore - startScore);
+            if (tracker) {
+                tracker.update(spinsDone, tokensSpent, curTotalScore, gainedNow, wonMap, slotPoints);
+            }
             this._updateStats();
         }
 
-        if (spinsDone > 0) {
+        if (shared) {
+            shared.spinsDone = spinsDone;
+            shared.tokensSpent = tokensSpent;
+            shared.slotPoints = slotPoints;
+        } else if (tracker) {
+            tracker.finish(spinsDone, this._stopRequested);
+        }
+
+        if (batchSpins > 0 && !shared) {
             const endScore = Number(model.activeData?.score || 0);
             const gained = Math.max(0, endScore - startScore);
             const topRewards = Array.from(wonMap.entries())
@@ -24886,7 +25106,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 .join('، ');
             this._log(`ملخص السحب: ${spinsDone} لفة | توكن: -${tokensSpent} | +${gained} نقطة (${endScore})${topRewards ? ` | أبرز الجوائز: ${topRewards}` : ''}`);
         }
-        return spinsDone;
+        return batchSpins;
     }
 
     async runCycle(opts = { orders: true, spin: true, bp: true, maxSpins: null }) {
@@ -24906,14 +25126,36 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             if (opts.orders) ordersCount += await this._deliverAvailableOrders(uw, model, login);
             if (opts.bp) bpCount += await this._claimBpRewards(uw, model, login);
             if (opts.spin) {
-                spinCount += await this._spinAvailable(uw, model, login, targetSpins);
+                const startScore = Number(model.activeData?.score || 0);
+                const shared = {
+                    spinsDone: 0,
+                    tokensSpent: 0,
+                    slotPoints: 0,
+                    startScore,
+                    wonMap: new Map(),
+                    tracker: this._isMissionOpen() ? this._createSpinResultOverlay(uw, startScore, targetSpins) : null
+                };
+                spinCount += await this._spinAvailable(uw, model, login, targetSpins, shared);
                 if (opts.bp && spinCount > 0) {
                     const extraBp = await this._claimBpRewards(uw, model, login);
                     bpCount += extraBp;
                     if (extraBp > 0 && !this._stopRequested && (targetSpins === null || spinCount < targetSpins)) {
                         const rem = targetSpins !== null ? (targetSpins - spinCount) : null;
-                        spinCount += await this._spinAvailable(uw, model, login, rem);
+                        spinCount += await this._spinAvailable(uw, model, login, rem, shared);
                     }
+                }
+                if (shared.tracker) {
+                    shared.tracker.finish(shared.spinsDone, this._stopRequested);
+                }
+                if (shared.spinsDone > 0) {
+                    const endScore = Number(model.activeData?.score || 0);
+                    const gained = Math.max(0, endScore - startScore);
+                    const topRewards = Array.from(shared.wonMap.entries())
+                        .sort((a, b) => b[1] - a[1])
+                        .slice(0, 3)
+                        .map(([id, qty]) => `${uw.Config?.GetName_Auto?.(id) || `#${id}`} x${qty}`)
+                        .join('، ');
+                    this._log(`ملخص السحب: ${shared.spinsDone} لفة | توكن: -${shared.tokensSpent} | +${gained} نقطة (${endScore})${topRewards ? ` | أبرز الجوائز: ${topRewards}` : ''}`);
                 }
             }
 
