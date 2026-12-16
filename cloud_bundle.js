@@ -51885,18 +51885,19 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
                 }
             } catch (e) {}
 
-            // الحفاظ على وقت الإنتاج الحقيقي إذا كان قد بدأ بالفعل (مثل مباني CollectObject / InviteCollectableObject)
+            // الحفاظ على وقت الإنتاج الحقيقي إذا كان قد بدأ بالفعل (مثل مباني CollectObject / InviteCollectableObject / SaltPond)
             try {
                 if (prevStartTime > 0) {
                     sd.start_time = prevStartTime;
                     if ('start_time' in mo) mo.start_time = prevStartTime;
-                    if (typeof mo.stopTimer === 'function') mo.stopTimer();
-                    if (typeof mo.startTimer === 'function') mo.startTimer();
-                    if (typeof mo.updateStage === 'function') mo.updateStage();
-                } else if (Number(sd.start_time) > 0 && typeof mo.startTimer === 'function') {
-                    mo.startTimer();
-                    if (typeof mo.updateStage === 'function') mo.updateStage();
+                } else if (!Number(sd.start_time) && typeof mo.start === 'function' && !(uw.Machine && mo instanceof uw.Machine) && !(uw.Animal && mo instanceof uw.Animal)) {
+                    mo.start();
                 }
+                if (typeof mo.setConstructionStatue === 'function') mo.setConstructionStatue(false);
+                if (typeof mo.stopTimer === 'function') mo.stopTimer();
+                if (typeof mo.startTimer === 'function') mo.startTimer();
+                if (typeof mo.updateStage === 'function') mo.updateStage();
+                if (typeof mo.UpdateStatus === 'function') mo.UpdateStatus();
                 if (typeof mo.automation_check === 'function') {
                     mo.automation_check();
                 }
@@ -51952,6 +51953,19 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
         }
     }
 
+    _syncExistingObjects() {
+        const uw = this._uw();
+        const list = uw.GameGridData?.moList || uw.GF?.scene?.sceneGrid?.moList || [];
+        for (let i = 0; i < list.length; i++) {
+            const mo = list[i];
+            if (mo && !mo.isDestroyed && typeof mo.is_under_construction === 'function' && mo.is_under_construction()) {
+                if (this._isPersistedCompleted(mo.serverData, mo.configData)) {
+                    this._completeObject(mo, { silent: false });
+                }
+            }
+        }
+    }
+
     _hookNotifications() {
         const uw = this._uw();
         const nc = uw.App?.NotificationCenter;
@@ -51960,7 +51974,14 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
         if (!nc.__sfVirtualBuildNotifHooked) {
             nc.__sfVirtualBuildNotifHooked = true;
             const NC = uw.NotificationConst || {};
-            nc.addListener(NC.GAME_UI_VIEW_INIT || 'gameUIViewInit', () => this._hookGameClasses(), this);
+            nc.addListener(NC.GAME_UI_VIEW_INIT || 'gameUIViewInit', () => {
+                this._hookGameClasses();
+                this._syncExistingObjects();
+            }, this);
+            nc.addListener(NC.FARM_CHANGE || 'FARM_CHANGE', () => {
+                this._hookGameClasses();
+                this._syncExistingObjects();
+            }, this);
             nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
                 if (!this._factoryHooked || !this._ctrlHooked) this._hookGameClasses();
             }, this);
@@ -52035,6 +52056,10 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
             }
 
             this._ctrlHooked = true;
+        }
+
+        if (this._factoryHooked || this._ctrlHooked) {
+            this._syncExistingObjects();
         }
     }
 
