@@ -23725,6 +23725,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._stopAtMaxBp = false;
         this._autoPilot = false;
         this._prepAlarm = true;
+        this._prepAlarmSlots = new Set([0, 1, 2]);
         this._prepAlarmTimer = null;
         this._prepAlarmMutedSig = '';
         this._lastPrepAlertSig = '';
@@ -23767,6 +23768,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             if (typeof cfg.stopAtMaxBp === 'boolean') this._stopAtMaxBp = cfg.stopAtMaxBp;
             if (typeof cfg.autoPilot === 'boolean') this._autoPilot = cfg.autoPilot;
             if (typeof cfg.prepAlarm === 'boolean') this._prepAlarm = cfg.prepAlarm;
+            if (Array.isArray(cfg.prepAlarmSlots)) {
+                this._prepAlarmSlots = new Set(cfg.prepAlarmSlots.map(Number).filter((n) => n >= 0 && n <= 2));
+            }
             if (Array.isArray(cfg.blacklist)) {
                 this._blacklist = new Set(cfg.blacklist.map(Number).filter((n) => n > 0));
             }
@@ -23785,6 +23789,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 stopAtMaxBp: this._stopAtMaxBp,
                 autoPilot: this._autoPilot,
                 prepAlarm: this._prepAlarm,
+                prepAlarmSlots: Array.from(this._prepAlarmSlots),
                 blacklist: Array.from(this._blacklist)
             }));
         } catch (e) {}
@@ -25295,6 +25300,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const sigParts = [String(this._minReserve), blKey];
         const watchedIds = new Set();
         for (let i = 0; i < orders.length; i++) {
+            if (!this._prepAlarmSlots.has(i)) continue;
             const ord = orders[i];
             const reqs = this._parseOrderRequirements(ord?.item);
             for (let j = 0; j < reqs.length; j++) watchedIds.add(reqs[j].id);
@@ -25313,6 +25319,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const gsQty = Number(uw.GF?.grandSpinModel?.getJoinEventReward?.('LuckyPlant') || 0);
 
         for (let i = 0; i < orders.length; i++) {
+            if (!this._prepAlarmSlots.has(i)) continue;
             const ord = orders[i];
             const ev = this._evaluateOrder(ord, model, login);
             if (ev.reqs.length === 0) continue;
@@ -25916,6 +25923,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const slots = [];
         const sigParts = [];
         for (let i = 0; i < orders.length; i++) {
+            if (!this._prepAlarmSlots.has(i)) continue;
             const ord = orders[i];
             if (!ord) continue;
             const ev = this._evaluateOrder(ord, model, login);
@@ -25935,6 +25943,128 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             }
         }
         return { sig: sigParts.join('|'), slots };
+    }
+
+    _openPrepAlarmConfig(orderView = null) {
+        this._injectStyles();
+        const prev = document.getElementById('sf-lp-alarm-modal');
+        if (prev) prev.remove();
+
+        const { uw, model } = this._getModel();
+        const orders = model?.activeData?.order || [];
+
+        const overlay = document.createElement('div');
+        overlay.id = 'sf-lp-alarm-modal';
+        overlay.style.cssText = 'position:fixed; inset:0; z-index:100025; background:rgba(2,6,23,0.72); display:flex; align-items:center; justify-content:center; padding:12px;';
+        overlay.dir = 'rtl';
+
+        const card = document.createElement('div');
+        card.className = 'sf-lp-modal-card';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'sf-lp-modal-title';
+        const titleTxt = document.createElement('span');
+        titleTxt.textContent = '🔔 إعدادات منبه تحضير الخانات';
+        const btnX = document.createElement('button');
+        btnX.type = 'button';
+        btnX.className = 'sf-lp-panel-icon';
+        btnX.textContent = '✕';
+        titleRow.appendChild(titleTxt);
+        titleRow.appendChild(btnX);
+
+        const masterLabel = document.createElement('label');
+        masterLabel.style.cssText = 'display:flex; align-items:center; gap:8px; font-weight:700; color:#fbbf24; cursor:pointer;';
+        const chkMaster = document.createElement('input');
+        chkMaster.type = 'checkbox';
+        chkMaster.checked = this._prepAlarm;
+        masterLabel.appendChild(chkMaster);
+        masterLabel.appendChild(document.createTextNode('تفعيل المنبه الصوتي والمرئي'));
+
+        const slotsWrap = document.createElement('div');
+        slotsWrap.style.cssText = 'display:flex; flex-direction:column; gap:6px; background:rgba(30,41,59,0.75); border-radius:8px; padding:8px 10px;';
+
+        const slotChecks = [];
+        for (let i = 0; i < 3; i++) {
+            const ord = orders[i];
+            const reqs = this._parseOrderRequirements(ord?.item);
+            const summary = reqs.length > 0
+                ? reqs.map((r) => `${uw.Config?.GetName_Auto?.(r.id) || `#${r.id}`} ×${r.qty}`).join(' + ')
+                : 'فارغة';
+            const lbl = document.createElement('label');
+            lbl.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer;';
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.checked = this._prepAlarmSlots.has(i);
+            lbl.appendChild(chk);
+            lbl.appendChild(document.createTextNode(`خانة #${i + 1}: ${summary}`));
+            slotsWrap.appendChild(lbl);
+            slotChecks.push({ idx: i, chk });
+        }
+
+        const quickRow = document.createElement('div');
+        quickRow.className = 'sf-lp-modal-chips';
+        const btnAll = document.createElement('button');
+        btnAll.type = 'button';
+        btnAll.className = 'sf-lp-chip';
+        btnAll.textContent = 'تحديد الكل';
+        btnAll.addEventListener('click', () => {
+            chkMaster.checked = true;
+            slotChecks.forEach((s) => { s.chk.checked = true; });
+        });
+        const btnNone = document.createElement('button');
+        btnNone.type = 'button';
+        btnNone.className = 'sf-lp-chip';
+        btnNone.textContent = 'إلغاء الكل';
+        btnNone.addEventListener('click', () => {
+            slotChecks.forEach((s) => { s.chk.checked = false; });
+        });
+        quickRow.appendChild(btnAll);
+        quickRow.appendChild(btnNone);
+
+        const actions = document.createElement('div');
+        actions.className = 'sf-lp-modal-actions';
+        const btnSave = document.createElement('button');
+        btnSave.type = 'button';
+        btnSave.className = 'sf-lp-btn primary';
+        btnSave.textContent = '✓ حفظ وتطبيق';
+        const btnCancel = document.createElement('button');
+        btnCancel.type = 'button';
+        btnCancel.className = 'sf-lp-btn secondary';
+        btnCancel.textContent = 'إلغاء';
+        actions.appendChild(btnSave);
+        actions.appendChild(btnCancel);
+
+        card.appendChild(titleRow);
+        card.appendChild(masterLabel);
+        card.appendChild(quickRow);
+        card.appendChild(slotsWrap);
+        card.appendChild(actions);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+
+        const close = () => overlay.remove();
+        btnX.addEventListener('click', close);
+        btnCancel.addEventListener('click', close);
+        overlay.addEventListener('click', (ev) => {
+            if (ev.target === overlay) close();
+        });
+        btnSave.addEventListener('click', () => {
+            this._prepAlarm = chkMaster.checked;
+            const nextSlots = new Set();
+            slotChecks.forEach((s) => {
+                if (s.chk.checked) nextSlots.add(s.idx);
+            });
+            this._prepAlarmSlots = nextSlots;
+            this._prepAlarmMutedSig = '';
+            this._lastPrepAlertSig = '';
+            this._saveSettings();
+            const ov = orderView || uw.GF?.luckyPlantController?.luckyPlantView?.orderView;
+            if (ov) {
+                try { this._syncNativeOrderBar(ov); } catch (e) {}
+            }
+            this._syncPrepAlert();
+            close();
+        });
     }
 
     _syncPrepAlert() {
@@ -25995,8 +26125,15 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             btnMute.className = 'sf-lp-btn secondary';
             btnMute.style.padding = '5px 10px';
             btnMute.textContent = '🔕 كتم';
+            const btnCfg = document.createElement('button');
+            btnCfg.type = 'button';
+            btnCfg.className = 'sf-lp-btn secondary';
+            btnCfg.style.padding = '5px 8px';
+            btnCfg.textContent = '⚙️';
+            btnCfg.title = 'تحديد الخانات';
             btns.appendChild(btnGo);
             btns.appendChild(btnMute);
+            btns.appendChild(btnCfg);
 
             box.appendChild(head);
             box.appendChild(body);
@@ -26015,6 +26152,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             };
             btnMute.addEventListener('click', muteCurrent);
             btnX.addEventListener('click', muteCurrent);
+            btnCfg.addEventListener('click', () => this._openPrepAlarmConfig());
 
             this._prepAlertEl = box;
             this._prepAlertEl.__sf_body = body;
@@ -26482,12 +26620,12 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             const btnRes = this._makeNativeBtn(uw, 246, 5, 86, 28, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
             const btnSync = this._makeNativeBtn(uw, 336, 5, 32, 28, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
             btnSync.lbl.text = '🔄';
-            const btnAlarm = this._makeNativeBtn(uw, 372, 5, 32, 28, 0x78350f, 0xf59e0b, 0xfef3c7);
+            const btnAlarm = this._makeNativeBtn(uw, 372, 5, 44, 28, 0x78350f, 0xf59e0b, 0xfef3c7);
 
             const lblSummary = new uw.eui.Label();
-            lblSummary.x = 408;
+            lblSummary.x = 420;
             lblSummary.y = 0;
-            lblSummary.width = 170;
+            lblSummary.width = 158;
             lblSummary.height = 38;
             lblSummary.size = 12;
             lblSummary.bold = true;
@@ -26538,11 +26676,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             }, orderView);
 
             btnAlarm.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                this._prepAlarm = !this._prepAlarm;
-                if (this._prepAlarm) this._prepAlarmMutedSig = '';
-                this._saveSettings();
-                this._syncNativeOrderBar(orderView);
-                this._syncPrepAlert();
+                this._openPrepAlarmConfig(orderView);
             }, orderView);
 
             orderView.__sf_tickBar = () => {
@@ -26581,6 +26715,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const missingIds = new Set();
 
         for (let i = 0; i < orders.length; i++) {
+            if (!this._prepAlarmSlots.has(i)) continue;
             const ord = orders[i];
             if (!ord) continue;
             orderCount++;
@@ -26623,9 +26758,21 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         }
         if (orderView.__sf_btnAlarm) {
             const bAl = orderView.__sf_btnAlarm;
-            bAl.lbl.text = this._prepAlarm ? '🔔' : '🔕';
-            bAl.rect.fillColor = this._prepAlarm ? 0x78350f : 0x1e293b;
-            bAl.rect.strokeColor = this._prepAlarm ? 0xf59e0b : 0x64748b;
+            const activeCount = this._prepAlarmSlots.size;
+            if (!this._prepAlarm || activeCount === 0) {
+                bAl.lbl.text = '🔕';
+                bAl.rect.fillColor = 0x1e293b;
+                bAl.rect.strokeColor = 0x64748b;
+            } else if (activeCount === 3) {
+                bAl.lbl.text = '🔔 الكل';
+                bAl.rect.fillColor = 0x78350f;
+                bAl.rect.strokeColor = 0xf59e0b;
+            } else {
+                const nums = Array.from(this._prepAlarmSlots).sort((a, b) => a - b).map((n) => n + 1).join(',');
+                bAl.lbl.text = `🔔 ${nums}`;
+                bAl.rect.fillColor = 0x78350f;
+                bAl.rect.strokeColor = 0xf59e0b;
+            }
         }
 
         if (orderView.__sf_barTimerBound && uw.App?.TimerManager?.remove) {
