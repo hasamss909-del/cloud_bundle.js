@@ -23736,6 +23736,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._blacklist = new Set();
         this._watchedItemIds = new Set();
         this._craftCache = new Map();
+        this._shopProductMats = null;
         this._imgCache = new Map();
         this._shopCfgCache = new Map();
         this._refreshQueued = false;
@@ -25462,7 +25463,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
                 if (!ev.blacklisted && deficit > 0) {
                     missingTotals.set(r.id, (missingTotals.get(r.id) || 0) + deficit);
-                    const prep = this._getItemPrepStatus(uw, r.id, info.sourceIds);
+                    const prep = this._getDeepPrepStatus(uw, r.id, info.sourceIds);
                     if (prep) {
                         if (prep.collectReady) hasReadyCollect = true;
                         prepLabels.push({ label: `${info.name}: ${prep.text}`, endTs: prep.endTs || 0 });
@@ -25665,6 +25666,33 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return false;
     }
 
+    _getShopRecipeMats(uw, productId) {
+        if (!this._shopProductMats) {
+            this._shopProductMats = new Map();
+            const tables = [
+                uw.Config?.NewBeautyShop?.items || uw.Config?.NewBeautyShop,
+                uw.Config?.DessertShop?.items || uw.Config?.DessertShop,
+                uw.Config?.WaterShop,
+                uw.Config?.CandyShop?.craft?.items,
+                uw.Config?.RefreshmentBar?.craft?.items,
+                uw.Config?.AnimalWorkShop?.items,
+                uw.Config?.DollShop?.items || uw.Config?.DollShop
+            ];
+            for (let t = 0; t < tables.length; t++) {
+                const tbl = tables[t];
+                if (!tbl || typeof tbl !== 'object') continue;
+                for (const k in tbl) {
+                    const e = tbl[k];
+                    const pid = Number(e?.product || 0);
+                    if (pid > 0 && e?.materials && !this._shopProductMats.has(pid)) {
+                        this._shopProductMats.set(pid, e.materials);
+                    }
+                }
+            }
+        }
+        return this._shopProductMats.get(Number(productId)) || null;
+    }
+
     _getItemCraftInfo(uw, itemId) {
         const idNum = Number(itemId);
         if (this._craftCache.has(idNum)) return this._craftCache.get(idNum);
@@ -25674,6 +25702,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         let source = '';
         let materials = '';
         const sourceIds = [];
+        const matItems = [];
 
         if (cfg) {
             const pId = Number(cfg.producer || 0);
@@ -25694,7 +25723,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 }
             } catch (e) {}
 
-            const mats = cfg.materials;
+            const mats = cfg.materials || this._getShopRecipeMats(uw, idNum);
             const matList = [];
             if (Array.isArray(mats)) {
                 for (let i = 0; i < mats.length; i++) {
@@ -25702,6 +25731,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     const mId = Number(m?.id || m?.itemId || m?.[0] || 0);
                     const mQty = Number(m?.num || m?.count || m?.qty || m?.[1] || 1);
                     if (!mId) continue;
+                    matItems.push({ id: mId, qty: mQty });
                     const mName = uw.Config?.GetName_Auto?.(mId) || uw.Config?.Store_GetItemData?.(mId)?.name || `#${mId}`;
                     matList.push(`${mName}×${mQty}`);
                 }
@@ -25710,6 +25740,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     const mId = Number(k);
                     const mQty = Number(v?.num || v?.count || v || 1);
                     if (!mId) continue;
+                    matItems.push({ id: mId, qty: mQty });
                     const mName = uw.Config?.GetName_Auto?.(mId) || uw.Config?.Store_GetItemData?.(mId)?.name || `#${mId}`;
                     matList.push(`${mName}×${mQty}`);
                 }
@@ -25717,9 +25748,53 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             if (matList.length > 0) materials = matList.join(' + ');
         }
 
-        const res = { name, source, materials, sourceIds };
+        const res = { name, source, materials, sourceIds, matItems };
         this._craftCache.set(idNum, res);
         return res;
+    }
+
+    _getDeepPrepStatus(uw, itemId, sourceIds = [], depth = 0, visited = null) {
+        const direct = this._getItemPrepStatus(uw, itemId, sourceIds);
+        if (direct) return direct;
+        if (depth >= 2) return null;
+
+        const idNum = Number(itemId);
+        if (!idNum) return null;
+        const v = visited || new Set();
+        if (v.has(idNum)) return null;
+        v.add(idNum);
+
+        const info = this._getItemCraftInfo(uw, idNum);
+        const mats = info.matItems;
+        if (!Array.isArray(mats) || mats.length === 0) return null;
+
+        const login = uw.GF?.loginModel;
+        let bestSub = null;
+        for (let i = 0; i < mats.length; i++) {
+            const m = mats[i];
+            const have = Number(login?.getStorageQtyById?.(m.id) || 0);
+            if (have >= m.qty) continue;
+            const mInfo = this._getItemCraftInfo(uw, m.id);
+            const sub = this._getDeepPrepStatus(uw, m.id, mInfo.sourceIds, depth + 1, v);
+            if (!sub) continue;
+            if (sub.collectReady) {
+                return {
+                    collectReady: true,
+                    endTs: 0,
+                    text: `📦 مكوّن جاهز: ${mInfo.name}`,
+                    placeLabel: sub.placeLabel || mInfo.source || mInfo.name
+                };
+            }
+            if (!bestSub || (sub.endTs > 0 && (bestSub.endTs === 0 || sub.endTs < bestSub.endTs))) {
+                bestSub = {
+                    collectReady: false,
+                    endTs: sub.endTs,
+                    text: `⏳ تحضير مكوّن: ${mInfo.name}`,
+                    placeLabel: sub.placeLabel || mInfo.source || mInfo.name
+                };
+            }
+        }
+        return bestSub;
     }
 
     _findShopCfgById(cfgMap, itemId) {
@@ -25986,7 +26061,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 const have = Number(login?.getStorageQtyById?.(r.id) || 0);
                 if (have >= r.qty) continue;
                 const info = this._getItemCraftInfo(uw, r.id);
-                const prep = this._getItemPrepStatus(uw, r.id, info.sourceIds);
+                const prep = this._getDeepPrepStatus(uw, r.id, info.sourceIds);
                 if (!prep) {
                     const deficit = r.qty - have;
                     slots.push({ pos: i, itemId: r.id, itemName: info.name, source: info.source || '', deficit });
@@ -26838,7 +26913,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 if (have >= r.qty) continue;
                 missingIds.add(r.id);
                 const info = this._getItemCraftInfo(uw, r.id);
-                const prep = this._getItemPrepStatus(uw, r.id, info.sourceIds);
+                const prep = this._getDeepPrepStatus(uw, r.id, info.sourceIds);
                 if (prep?.collectReady) {
                     prepReadyCount++;
                 } else if (prep && prep.endTs > 0 && (!soonestEndTs || prep.endTs < soonestEndTs)) {
@@ -27014,7 +27089,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         }
 
         const info = this._getItemCraftInfo(uw, mainReq.id);
-        const prep = this._getItemPrepStatus(uw, mainReq.id, info.sourceIds);
+        const prep = this._getDeepPrepStatus(uw, mainReq.id, info.sourceIds);
         const lbl = itemComp.__sf_statusLbl;
         const bg = itemComp.__sf_statusBg;
         const fill = itemComp.__sf_progFill;
