@@ -33022,7 +33022,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
     }
 
     /** Scans grouped houses (Machines / Animals / Birds) and opens an idle slot's feed dialog directly. */
-    _findAndOpenHouseFeed(itemCfg, openIfIdle = true, itemName = '') {
+    _findAndOpenHouseFeed(itemCfg, openIfIdle = true, itemName = '', opts = null) {
         const uw = this._uw();
         const gf = this._gf();
         const cm = uw.App?.ControllerManager;
@@ -33042,6 +33042,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
         let total = 0;
         let busy = 0;
+        let firstBusy = null;
 
         for (const [ctrlConst, listProp, openConst, isWorkingFn, feedViewConst] of houseSpecs) {
             if (ctrlConst === undefined || openConst === undefined) continue;
@@ -33057,6 +33058,14 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                     total++;
                     if (isWorkingFn(slot)) {
                         busy++;
+                        if (!firstBusy) {
+                            firstBusy = {
+                                ctrlConst,
+                                house,
+                                slot,
+                                slotName: uw.Config?.Store_GetName?.(slot.id) || uw.Config?.Store_GetItemData?.(slot.id)?.name || ''
+                            };
+                        }
                     } else if (openIfIdle) {
                         ctrlModel.currSelectMo = house;
                         if (feedViewConst !== null && feedViewConst !== undefined && VC && feedViewConst === VC.CircleOfMachineFeed && itemName) {
@@ -33080,10 +33089,140 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         }
 
         if (total > 0 && busy === total) {
-            this._showSourceToast('الـــهــــدف نـــشـــط ! 🟢');
-            return { hasMachine: true, isWorking: true };
+            if (!opts?.suppressBusyToast) {
+                this._showSourceToast('الـــهــــدف نـــشـــط ! 🟢');
+            }
+            return { hasMachine: true, isWorking: true, firstBusy };
         }
         return total > 0 ? { hasMachine: true } : {};
+    }
+
+    /** Opens the grouped house directly and filters/highlights the active (working) animal or machine. */
+    _openBusyHouseTarget(firstBusy, fallbackName = '', view = null) {
+        if (!firstBusy || !firstBusy.house) return false;
+        const uw = this._uw();
+        const cm = uw.App?.ControllerManager;
+        const CC = uw.ControllerConst;
+        const VC = uw.ViewConst;
+        const vm = uw.App?.ViewManager;
+        if (!cm || !CC) return false;
+
+        let openHouseConst;
+        if (firstBusy.ctrlConst === CC.CircleOfMachine) openHouseConst = uw.CircleOfMachineConst?.CircleOfMachine_Open;
+        else if (firstBusy.ctrlConst === CC.CircleOfAnimals) openHouseConst = uw.CircleOfAnimalsConst?.OPEN;
+        else if (firstBusy.ctrlConst === CC.BirdHouse) openHouseConst = uw.BirdHouseConst?.CircleOfMachine_Open;
+        if (openHouseConst === undefined) return false;
+
+        try { view?.closeAll?.(); } catch (e) {}
+        try {
+            if (VC?.InfoFromBest !== undefined) vm?.close?.(VC.InfoFromBest);
+            if (VC?.InfoFrom !== undefined) vm?.close?.(VC.InfoFrom);
+        } catch (e) {}
+
+        const targetLabel = String(firstBusy.slotName || fallbackName || '');
+        cm.applyFunc(firstBusy.ctrlConst, openHouseConst, firstBusy.house, targetLabel);
+        if (targetLabel) {
+            this._showSourceToast(`🟢 الهدف نشط — تم التوجيه إلى: ${targetLabel}`);
+        }
+        return true;
+    }
+
+    /** Routes InfoFromView "FindIt" ("اذهب وأعثر عليها") across exact IDs, MakerSiblings, houses, CZ, greenhouses, and other farms. */
+    _handleInfoFromFindIt(view, btnEntry, machineItem) {
+        const uw = this._uw();
+        const gf = this._gf();
+        const cm = uw.App?.ControllerManager;
+        if (!uw || !gf || !cm) return false;
+
+        const curScene = Number(gf.loginModel?.AppData?.scene_select ?? -1);
+        const param = btnEntry?.otherParam || null;
+        const targetId = Number(param?.id || btnEntry?.id || machineItem?.id || 0);
+        if (!targetId) return false;
+        const label = uw.Config?.Store_GetName?.(targetId) || machineItem?.name || '';
+
+        if (param && (param.hasOwnProperty?.('houseData') || param.houseData)) {
+            const where = String(param.where || '');
+            const sceneSpecific = new Set(['animalHouse', 'birdHouse', 'machineHouse', 'collectHouse', 'beeHouse', 'treeHaven']);
+
+            if (where === 'machineHouse' && param.houseData?.wid !== undefined && curScene === Number(uw.FarmScene?.SCENE_MAIN ?? 0)) {
+                const mhModel = cm.getControllerModel?.(uw.ControllerConst?.CircleOfMachine);
+                if (!mhModel?.getHouse?.(param.houseData.wid)) {
+                    const czModel = cm.getControllerModel?.(uw.ControllerConst?.CommercialZone);
+                    const czMo = czModel?.czHouses?.find?.(c => c && !c.isDestroyed && c.wid == param.houseData.wid);
+                    if (czMo) {
+                        try { view?.closeAll?.(); } catch (e) {}
+                        if (uw.ControllerConst?.CircleOfMachine !== undefined && uw.CircleOfMachineConst?.CircleOfMachine_Open !== undefined) {
+                            cm.applyFunc(uw.ControllerConst.CircleOfMachine, uw.CircleOfMachineConst.CircleOfMachine_Open, czMo, label);
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            if (sceneSpecific.has(where) && param.sceneId !== undefined && Number(param.sceneId) !== curScene) {
+                const targetScene = Number(param.sceneId);
+                const ranchName = uw.Config?.getRanchName?.(targetScene);
+                const itemName = label || uw.Config?.Store_GetName?.(param.houseData?.id) || '';
+                if (ranchName && uw.SelectOperView?.Show && uw.ControllerConst?.SceneOperation !== undefined && uw.SceneOperationConst?.SCENE_ENTER !== undefined) {
+                    const confirmMsg = uw.Language?.GetString?.('go_to_ranch_confirm', itemName, ranchName) || `${itemName} -> ${ranchName}`;
+                    try { view?.closeAll?.(); } catch (e) {}
+                    uw.SelectOperView.Show(confirmMsg, () => {
+                        if (gf.gameController) {
+                            gf.gameController.jumpInfo = {
+                                sceneId: targetScene,
+                                mapData: { id: Number(param.houseData?.id || targetId) }
+                            };
+                        }
+                        try { gf.gameController?.gameUIView?.closeAll?.(); } catch (e) {}
+                        cm.applyFunc(uw.ControllerConst.SceneOperation, uw.SceneOperationConst.SCENE_ENTER, targetScene);
+                    }, gf.gameController || view);
+                    return true;
+                }
+            }
+
+            if (sceneSpecific.has(where) && param.houseData?.wid !== undefined) {
+                const modelMap = {
+                    animalHouse: uw.ControllerConst?.CircleOfAnimals,
+                    birdHouse: uw.ControllerConst?.BirdHouse,
+                    machineHouse: uw.ControllerConst?.CircleOfMachine,
+                    collectHouse: uw.ControllerConst?.CircleOfCollects,
+                    beeHouse: uw.ControllerConst?.BeeHouse
+                };
+                const mConst = modelMap[where];
+                let houseExists = true;
+                if (mConst !== undefined) {
+                    const mdl = cm.getControllerModel?.(mConst);
+                    houseExists = Boolean(mdl?.getHouse?.(param.houseData.wid));
+                } else if (where === 'treeHaven') {
+                    houseExists = Boolean(gf.treeHavenController?.selfModel?.getTreeHaven?.(param.houseData.wid));
+                }
+                if (!houseExists && param.houseData?.id) {
+                    const housePl = this._getBestPlacement(Number(param.houseData.id), false);
+                    if (housePl && this._navigateToPlacement(housePl, label)) {
+                        try { view?.closeAll?.(); } catch (e) {}
+                        return true;
+                    }
+                }
+            }
+
+            if (uw.ControllerConst?.Task !== undefined && uw.TaskConst?.GO_WHERE !== undefined) {
+                try { view?.closeAll?.(); } catch (e) {}
+                cm.applyFunc(uw.ControllerConst.Task, uw.TaskConst.GO_WHERE, param);
+                return true;
+            }
+        }
+
+        const allowSiblings = targetId === Number(machineItem?.id || 0);
+        const best = this._getBestPlacement(targetId, allowSiblings);
+        if (best) {
+            try { view?.closeAll?.(); } catch (e) {}
+            if (this._navigateToPlacement(best, label)) return true;
+        }
+        if (this._navigateToEntity(targetId, label)) {
+            try { view?.closeAll?.(); } catch (e) {}
+            return true;
+        }
+        return false;
     }
 
     /** Installs event-driven pro_t_37 hooks on InfoController, TaskController, InfoFromBestView, Feed Views, and CommercialZone. */
@@ -33146,7 +33285,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         return;
                     }
                     if (cfg) {
-                        const res = self._findAndOpenHouseFeed(cfg, true, cfg.name || '');
+                        const res = self._findAndOpenHouseFeed(cfg, true, cfg.name || '', { suppressBusyToast: true });
                         if (res.started) return;
                     }
                     return origShowFrom.call(this, param);
@@ -33184,6 +33323,51 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                         }
                         return origOpenV.apply(this, arguments);
                     };
+                }
+            }
+        } catch (e) {}
+
+        // 1b. InfoFromView.onSelectChange ("اذهب وأعثر عليها" FindIt reliable navigation)
+        try {
+            const IFV = getDef('InfoFromView');
+            const ifvProto = IFV?.prototype;
+            if (ifvProto && typeof ifvProto.onSelectChange === 'function' && !ifvProto.__sfFindItSelectHooked) {
+                ifvProto.__sfFindItSelectHooked = true;
+                const origSelect = ifvProto.onSelectChange;
+                const rebindListTap = (inst) => {
+                    try {
+                        const tapEvt = uw.eui?.ItemTapEvent?.ITEM_TAP;
+                        if (!inst || !inst.listGoTo || !tapEvt || inst.__sfListTapRebound) return;
+                        inst.__sfListTapRebound = true;
+                        inst.listGoTo.removeEventListener(tapEvt, origSelect, inst);
+                        inst.listGoTo.removeEventListener(tapEvt, ifvProto.onSelectChange, inst);
+                        inst.__sfListTapProxy = function(ev) { return this.onSelectChange(ev); };
+                        inst.listGoTo.addEventListener(tapEvt, inst.__sfListTapProxy, inst);
+                    } catch (e) {}
+                };
+                ifvProto.onSelectChange = function(ev) {
+                    try {
+                        const btnEntry = this.btnArr?.[ev?.itemIndex];
+                        const machineItem = this.arr?.[this.currSelectIndex];
+                        if (btnEntry && btnEntry.type === uw.InfoGoToType?.FindIt) {
+                            if (self._handleInfoFromFindIt(this, btnEntry, machineItem)) {
+                                return;
+                            }
+                        }
+                    } catch (e) {}
+                    return origSelect.apply(this, arguments);
+                };
+                if (typeof ifvProto.initUI === 'function' && !ifvProto.__sfFindItInitHooked) {
+                    ifvProto.__sfFindItInitHooked = true;
+                    const origInitUI = ifvProto.initUI;
+                    ifvProto.initUI = function() {
+                        const r = origInitUI.apply(this, arguments);
+                        rebindListTap(this);
+                        return r;
+                    };
+                }
+                if (gf?.infoController?.infoFromView) {
+                    rebindListTap(gf.infoController.infoFromView);
                 }
             }
         } catch (e) {}
@@ -33253,18 +33437,31 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
                             } catch (e) {}
                             return;
                         }
-                        const res = self._findAndOpenHouseFeed(cfg, true, cfg.name || '');
-                        if (res.started || res.hasMachine) {
+                        const res = self._findAndOpenHouseFeed(cfg, true, cfg.name || '', { suppressBusyToast: true });
+                        if (res.started) {
                             ev?.stopImmediatePropagation?.();
                             ev?.stopPropagation?.();
-                            if (!res.started) {
+                            try {
+                                if (uw.ViewConst?.InfoFromBest !== undefined) uw.App?.ViewManager?.close?.(uw.ViewConst.InfoFromBest);
+                                if (uw.ViewConst?.InfoFrom !== undefined) uw.App?.ViewManager?.close?.(uw.ViewConst.InfoFrom);
+                            } catch (e) {}
+                            return;
+                        }
+                        if (res.isWorking && res.firstBusy) {
+                            ev?.stopImmediatePropagation?.();
+                            ev?.stopPropagation?.();
+                            self._openBusyHouseTarget(res.firstBusy, cfg.name || '', view);
+                            return;
+                        }
+                        if (res.hasMachine) {
+                            ev?.stopImmediatePropagation?.();
+                            ev?.stopPropagation?.();
+                            if (!self._navigateToEntity(itemId, cfg.name || '')) {
                                 const origShow = gf?.infoController?.__sfOrigOnShowFrom;
                                 if (typeof origShow === 'function') origShow.call(gf.infoController, itemId);
                             }
                             try {
-                                if (res.isWorking && uw.ViewConst?.InfoFrom !== undefined) uw.App?.ViewManager?.close?.(uw.ViewConst.InfoFrom);
                                 if (uw.ViewConst?.InfoFromBest !== undefined) uw.App?.ViewManager?.close?.(uw.ViewConst.InfoFromBest);
-                                if (uw.ViewConst?.CircleOfAnimalsView !== undefined) uw.App?.ViewManager?.close?.(uw.ViewConst.CircleOfAnimalsView);
                             } catch (e) {}
                         }
                     };
@@ -33278,7 +33475,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
         this._hookFeedAndCommercialViews(getDef);
         let missing = 0;
         if (!gf?.infoController || !gf?.taskController) missing++;
-        if (!getDef('InfoFromBestView') || !getDef('CircleOfMachineFeedView')) missing++;
+        if (!getDef('InfoFromView') || !getDef('InfoFromBestView') || !getDef('CircleOfMachineFeedView')) missing++;
         if (!getDef('CommercialZoneProductView') || !getDef('CommercialZoneModel')) missing++;
         return missing;
     }
@@ -53043,3 +53240,4 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
+
