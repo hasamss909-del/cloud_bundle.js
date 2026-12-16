@@ -51990,14 +51990,14 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
             this._factoryHooked = true;
         }
 
-        // 2. GameController: إكمال المبنى فور شرائه ووضعه + تحديث الإحداثيات عند النقل
+        // 2. GameController: إكمال المبنى فور شرائه ووضعه (_createMapObject) + تحديث الإحداثيات عند النقل
         const GameCtrlCls = this._resolveClass('GameController');
         if (GameCtrlCls && GameCtrlCls.prototype) {
-            if (!GameCtrlCls.prototype.__sf_vb_add_hooked && typeof GameCtrlCls.prototype.addMapObject === 'function') {
+            if (!GameCtrlCls.prototype.__sf_vb_add_hooked && typeof GameCtrlCls.prototype._createMapObject === 'function') {
                 GameCtrlCls.prototype.__sf_vb_add_hooked = true;
-                const origAdd = GameCtrlCls.prototype.addMapObject;
-                GameCtrlCls.prototype.addMapObject = function(t, e) {
-                    const res = origAdd.apply(this, arguments);
+                const origCreateMo = GameCtrlCls.prototype._createMapObject;
+                GameCtrlCls.prototype._createMapObject = function(t, e, i) {
+                    const res = origCreateMo.apply(this, arguments);
                     try {
                         const isTransfer = Boolean(e && (e.isStoreHouse || e.isShopStreet || e.isResolveHouse || e.cz_mode || e.is_circle || e.isTreeHaven || e.isFertilizer));
                         if (self.autoComplete && !isTransfer && t && !t.isDestroyed && typeof t.is_under_construction === 'function' && t.is_under_construction()) {
