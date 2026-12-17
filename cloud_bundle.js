@@ -23883,6 +23883,14 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._drSpinning = false;
         this._drSpinStop = false;
         this._drLastTokenId = 0;
+        this._notesAutoDelete = true;
+        this._notes = [];
+        this._notesLoadedUid = null;
+        this._watchedNoteIds = new Set();
+        this._notesModalEl = null;
+        this._notesModalBodyEl = null;
+        this._notesToastEl = null;
+        this._lastNotesSig = '';
 
         this._loadSettings();
         this._bindEventsBus();
@@ -23908,6 +23916,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             if (typeof cfg.stopAtMaxBp === 'boolean') this._stopAtMaxBp = cfg.stopAtMaxBp;
             if (typeof cfg.autoPilot === 'boolean') this._autoPilot = cfg.autoPilot;
             if (typeof cfg.prepAlarm === 'boolean') this._prepAlarm = cfg.prepAlarm;
+            if (typeof cfg.notesAutoDelete === 'boolean') this._notesAutoDelete = cfg.notesAutoDelete;
             if (Array.isArray(cfg.prepAlarmSlots)) {
                 this._prepAlarmSlots = new Set(cfg.prepAlarmSlots.map(Number).filter((n) => n >= 0 && n <= 2));
             }
@@ -23930,6 +23939,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 stopAtMaxBp: this._stopAtMaxBp,
                 autoPilot: this._autoPilot,
                 prepAlarm: this._prepAlarm,
+                notesAutoDelete: this._notesAutoDelete,
                 prepAlarmSlots: Array.from(this._prepAlarmSlots),
                 blacklist: Array.from(this._blacklist)
             }));
@@ -23953,6 +23963,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             SF.bus.on('rpc:response', ({ cmd, ok }) => {
                 if (!ok || !cmd) return;
                 if (this._isProdOrStorageCmd(cmd) || String(cmd).toLowerCase().includes('execute_batch')) {
+                    if (this._watchedNoteIds.size > 0) queueMicrotask(() => this._reconcileNotesWithStorage());
                     this._scheduleInstantRefresh(true);
                 }
             });
@@ -23960,6 +23971,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 if (!cmd) return;
                 const c = String(cmd).toLowerCase();
                 if (this._isProdOrStorageCmd(c) || Boolean(data?.storage)) {
+                    if (this._watchedNoteIds.size > 0) queueMicrotask(() => this._reconcileNotesWithStorage());
                     this._scheduleInstantRefresh(true);
                     return;
                 }
@@ -23967,11 +23979,16 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     const hasUpdates = Array.isArray(data?.objects_to_update) && data.objects_to_update.length > 0;
                     const hasQueueMatch = Array.isArray(params?.queue) && params.queue.some((q) => this._isProdOrStorageCmd(q?.method));
                     if (hasUpdates || hasQueueMatch) {
+                        if (this._watchedNoteIds.size > 0) queueMicrotask(() => this._reconcileNotesWithStorage());
                         this._scheduleInstantRefresh(true);
                     }
                 }
             });
             SF.bus.on('prodscheduler:updated', () => {
+                if (this._watchedNoteIds.size > 0) queueMicrotask(() => this._reconcileNotesWithStorage());
+                if (this._notesModalEl?.isConnected || this._els?.paneNotes?.classList?.contains('active')) {
+                    queueMicrotask(() => this._renderAllNotesViews(true));
+                }
                 this._scheduleInstantRefresh(true);
             });
         }
@@ -24131,6 +24148,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         this.tureScore = Number(t.score || 0);
                     }
                     selfMod._syncWatchedItemIds(this);
+                    selfMod._ensureNotesLoaded();
+                    selfMod._reconcileNotesWithStorage();
                     refreshOrders();
                     return res;
                 });
@@ -24244,6 +24263,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                             this.activeData.order[rPos] = d['new'];
                         }
                         selfMod._syncWatchedItemIds(this);
+                        if (0 == rcFlag) {
+                            try { selfMod._onOrderCompletedForNotes(uw, this, login, pos, ord); } catch (err) {}
+                        }
                         uw.GF?.luckyPlantController?.updateTokenNum?.();
                         uw.GF?.luckyPlantController?.updateOrderView?.();
                         if (typeof cb === 'function') cb.call(ctx || this, this);
@@ -24552,6 +24574,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                             queueMicrotask(() => this._maybeRunAutoPilot());
                         }
                     }
+                    if (this._watchedNoteIds.has(idNum)) {
+                        this._reconcileNotesWithStorage();
+                    }
                 }, this);
             }
             if (NC.GIFT_BOX_NUM_CHANGED) {
@@ -24695,6 +24720,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             }
         } else {
             try { this._cleanupDrSpinUI(); } catch (e) {}
+            try { this._closeNotesModal(); } catch (e) {}
             if (this._running && !this._autoOrdersOnly) {
                 this._stopRequested = true;
             }
@@ -24729,7 +24755,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-stat-lbl { font-size:10.5px; color:#94a3b8; margin-bottom:1px; }
             .sf-lp-stat-val { font-size:14px; font-weight:700; color:#38bdf8; }
             .sf-lp-row { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
-            .sf-lp-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; background:rgba(15,23,42,0.9); padding:4px; border-radius:9px; border:1px solid rgba(56,189,248,0.2); }
+            .sf-lp-tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; background:rgba(15,23,42,0.9); padding:4px; border-radius:9px; border:1px solid rgba(56,189,248,0.2); }
             .sf-lp-tab-btn { border:none; border-radius:6px; padding:6px 8px; font-size:12px; font-weight:700; cursor:pointer; background:transparent; color:#94a3b8; transition:background 0.15s, color 0.15s; }
             .sf-lp-tab-btn.active { background:#0284c7; color:#ffffff; }
             .sf-lp-tab-pane { display:none; flex-direction:column; gap:7px; }
@@ -24805,6 +24831,30 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-alert-head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; font-weight:700; color:#fbbf24; }
             .sf-lp-alert-body { font-size:11.5px; color:#fde68a; line-height:1.45; }
             .sf-lp-alert-btns { display:flex; align-items:center; gap:6px; }
+            #sf-lp-notes-modal { position:fixed; inset:0; z-index:100028; background:rgba(2,6,23,0.72); display:flex; align-items:center; justify-content:center; padding:12px; }
+            .sf-lp-notes-dialog { width:min(94vw, 520px); max-height:84vh; background:#0f172a; border:1.5px solid #f59e0b; border-radius:12px; padding:12px 14px; color:#e2e8f0; display:flex; flex-direction:column; gap:8px; font-family:inherit; }
+            .sf-lp-notes-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-bottom:6px; border-bottom:1px solid rgba(245,158,11,0.28); }
+            .sf-lp-notes-title { font-size:14px; font-weight:700; color:#fbbf24; display:flex; align-items:center; gap:6px; }
+            .sf-lp-notes-ctrl { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; background:rgba(30,41,59,0.75); border-radius:8px; padding:6px 8px; font-size:11.5px; }
+            .sf-lp-notes-ctrl-btns { display:flex; align-items:center; gap:5px; }
+            .sf-lp-notes-toast { display:none; padding:5px 8px; border-radius:6px; font-size:11.5px; font-weight:700; background:rgba(14,165,233,0.18); border:1px solid rgba(56,189,248,0.4); color:#7dd3fc; }
+            .sf-lp-notes-pins { display:flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:11px; color:#94a3b8; }
+            .sf-lp-notes-list { display:flex; flex-direction:column; gap:7px; max-height:54vh; overflow-y:auto; padding-left:2px; }
+            .sf-lp-note-card { display:flex; flex-direction:column; gap:5px; background:rgba(30,41,59,0.78); border:1px solid rgba(245,158,11,0.25); border-right:3px solid #f59e0b; border-radius:9px; padding:8px 10px; }
+            .sf-lp-note-card.is-done { border-color:rgba(34,197,94,0.35); border-right-color:#22c55e; }
+            .sf-lp-note-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+            .sf-lp-note-info { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1; }
+            .sf-lp-note-name-row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+            .sf-lp-note-name { font-size:12.5px; font-weight:700; color:#f8fafc; }
+            .sf-lp-note-meta { font-size:11px; color:#94a3b8; display:flex; align-items:center; gap:6px; flex-wrap:wrap; line-height:1.4; }
+            .sf-lp-note-actions { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:2px; }
+            .sf-lp-sched-btn { border:1px solid #0284c7; background:#0369a1; color:#fff; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:700; cursor:pointer; }
+            .sf-lp-sched-btn:hover { background:#0284c7; }
+            .sf-lp-instant-btn { border:1px solid #16a34a; background:#15803d; color:#fff; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:700; cursor:pointer; }
+            .sf-lp-instant-btn:hover { background:#16a34a; }
+            .sf-lp-del-btn { border:1px solid rgba(239,68,68,0.45); background:rgba(127,29,29,0.45); color:#fca5a5; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer; margin-right:auto; }
+            .sf-lp-del-btn:hover { background:#dc2626; color:#fff; }
+            .sf-lp-notes-empty { text-align:center; padding:18px 10px; font-size:12px; color:#94a3b8; background:rgba(15,23,42,0.55); border-radius:8px; line-height:1.6; }
         `;
         document.head.appendChild(style);
     }
@@ -24863,6 +24913,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
                 <div class="sf-lp-tabs">
                     <button id="sf-lp-tab-btn-orders" class="sf-lp-tab-btn active" type="button">📦 الطلبات</button>
+                    <button id="sf-lp-tab-btn-notes" class="sf-lp-tab-btn" type="button">📓 الملاحظات (0)</button>
                     <button id="sf-lp-tab-btn-spin" class="sf-lp-tab-btn" type="button">🎡 التدوير و BP</button>
                 </div>
 
@@ -24909,6 +24960,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
                     <div id="sf-lp-log" class="sf-lp-log">سجل العمليات سيظهر هنا...</div>
                 </div>
+
+                <div id="sf-lp-pane-notes" class="sf-lp-tab-pane">
+                    <div id="sf-lp-notes-panel-host" class="sf-lp-card" style="display:flex; flex-direction:column; gap:7px;"></div>
+                </div>
             </div>
         `;
     }
@@ -24943,20 +24998,26 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             btnSpin: q('#sf-lp-btn-spin'),
             btnBp: q('#sf-lp-btn-bp'),
             tabBtnOrders: q('#sf-lp-tab-btn-orders'),
+            tabBtnNotes: q('#sf-lp-tab-btn-notes'),
             tabBtnSpin: q('#sf-lp-tab-btn-spin'),
             paneOrders: q('#sf-lp-pane-orders'),
+            paneNotes: q('#sf-lp-pane-notes'),
             paneSpin: q('#sf-lp-pane-spin'),
+            notesPanelHost: q('#sf-lp-notes-panel-host'),
             log: q('#sf-lp-log')
         };
 
         const switchSubTab = (tab) => {
-            const isOrders = tab === 'orders';
-            this._els.tabBtnOrders?.classList.toggle('active', isOrders);
-            this._els.tabBtnSpin?.classList.toggle('active', !isOrders);
-            this._els.paneOrders?.classList.toggle('active', isOrders);
-            this._els.paneSpin?.classList.toggle('active', !isOrders);
+            this._els.tabBtnOrders?.classList.toggle('active', tab === 'orders');
+            this._els.tabBtnNotes?.classList.toggle('active', tab === 'notes');
+            this._els.tabBtnSpin?.classList.toggle('active', tab === 'spin');
+            this._els.paneOrders?.classList.toggle('active', tab === 'orders');
+            this._els.paneNotes?.classList.toggle('active', tab === 'notes');
+            this._els.paneSpin?.classList.toggle('active', tab === 'spin');
+            if (tab === 'notes') this._renderAllNotesViews(true);
         };
         this._els.tabBtnOrders?.addEventListener('click', () => switchSubTab('orders'));
+        this._els.tabBtnNotes?.addEventListener('click', () => switchSubTab('notes'));
         this._els.tabBtnSpin?.addEventListener('click', () => switchSubTab('spin'));
 
         this._els.chkOrders.checked = this._autoOrders;
@@ -25321,6 +25382,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             const rPos = typeof res.data.pos === 'number' ? res.data.pos : pos;
             model.activeData.order[rPos] = res.data.new;
         }
+        try { this._onOrderCompletedForNotes(uw, model, login, pos, ord); } catch (e) {}
         const summary = ev.reqs.map((r) => `${uw.Config?.GetName_Auto?.(r.id) || `#${r.id}`} x${r.qty}`).join(' + ');
         this._log(`تم تسليم (خانة ${pos + 1}): ${summary}`);
         return true;
@@ -25844,6 +25906,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         }
         this._updateStats();
         this._updateOrders(forceOrders);
+        try { this._renderAllNotesViews(forceOrders); } catch (e) {}
         if (this._isMissionOpen()) {
             const view = this._uw().GF?.luckyPlantController?.luckyPlantView;
             const activeTab = Number(view?.tab?.selectedValue ?? 0);
@@ -26910,6 +26973,625 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         }
     }
 
+    _getNotesUid() {
+        const uw = this._uw();
+        try {
+            const pUid = uw.App?.Platform?.snsID?.();
+            if (pUid !== undefined && pUid !== null && pUid !== '') return String(pUid);
+        } catch (e) {}
+        const fb = uw.GF?.loginModel?.AppData?.snsid ?? uw.snsid ?? uw.flashVars?.uid ?? '';
+        return fb ? String(fb) : 'default';
+    }
+
+    _ensureNotesLoaded() {
+        const uid = this._getNotesUid();
+        if (this._notesLoadedUid === uid) return;
+        this._notesLoadedUid = uid;
+        this._notes = [];
+        try {
+            const raw = localStorage.getItem(`sf_lp_notes_${uid}`);
+            if (raw) {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr)) {
+                    this._notes = arr.filter((n) => n && Number(n.itemId) > 0 && Number(n.targetQty) > 0);
+                }
+            }
+        } catch (e) {}
+        this._syncWatchedNoteIds();
+    }
+
+    _syncWatchedNoteIds() {
+        const next = new Set();
+        for (let i = 0; i < this._notes.length; i++) {
+            const id = Number(this._notes[i]?.itemId || 0);
+            if (id > 0) next.add(id);
+        }
+        this._watchedNoteIds = next;
+    }
+
+    _saveNotes() {
+        this._ensureNotesLoaded();
+        this._syncWatchedNoteIds();
+        try {
+            localStorage.setItem(`sf_lp_notes_${this._notesLoadedUid || 'default'}`, JSON.stringify(this._notes));
+        } catch (e) {}
+    }
+
+    _hasEnoughProductionForAnotherOrder(uw, login, itemId, targetQty, info = null) {
+        const idNum = Number(itemId);
+        const need = Math.max(1, Number(targetQty || 1));
+        const haveAfter = Number(login?.getStorageQtyById?.(idNum) || 0);
+        if (haveAfter >= need) return true;
+
+        let inProd = 0;
+        try {
+            const avail = uw.SF?.smartOrderPrep?.getItemAvailability?.(idNum)
+                || window.SF?.smartOrderPrep?.getItemAvailability?.(idNum);
+            if (avail) inProd = Number(avail.inProd || 0);
+        } catch (e) {}
+
+        let scheduledMore = 0;
+        try {
+            const ps = window.SF?.modules?.get?.('production_scheduler')
+                || uw.SF?.modules?.get?.('production_scheduler');
+            if (ps?.schedules && typeof ps._isScheduleActive === 'function') {
+                const keys = Object.keys(ps.schedules);
+                for (let i = 0; i < keys.length; i++) {
+                    const s = ps.schedules[keys[i]];
+                    if (!s || !ps._isScheduleActive(s) || s.error || s.missingItemId) continue;
+                    const q = Array.isArray(s.queue) ? s.queue : [];
+                    if (q.length > 0) {
+                        for (let qi = 0; qi < q.length; qi++) {
+                            const task = q[qi];
+                            if (!task) continue;
+                            const itemObj = ps._itemMap?.get?.(keys[i]);
+                            const prodId = Number(ps._getQueueTaskProductId?.(itemObj, task.productIndex) || s.productId || 0);
+                            if (prodId !== idNum) continue;
+                            const tQty = Number(task.target || 0);
+                            const dQty = Number(task.done || 0);
+                            if (tQty === 0) return true;
+                            if (tQty > dQty) scheduledMore += (tQty - dQty);
+                        }
+                    } else if (Number(s.productId) === idNum) {
+                        const tQty = Number(s.target || 0);
+                        const dQty = Number(s.done || 0);
+                        if (tQty === 0) return true;
+                        if (tQty > dQty) scheduledMore += (tQty - dQty);
+                    }
+                }
+            }
+        } catch (e) {}
+
+        let shopProd = 0;
+        if (inProd === 0 && scheduledMore === 0) {
+            const itemInfo = info || this._getItemCraftInfo(uw, idNum);
+            const prep = this._getItemPrepStatus(uw, idNum, itemInfo.sourceIds);
+            if (prep) shopProd = Number(prep.readyQty || 1);
+        }
+
+        const incoming = Math.max(inProd, scheduledMore, shopProd);
+        return (haveAfter + incoming) >= need;
+    }
+
+    _onOrderCompletedForNotes(uw, model, login, pos, ord) {
+        if (!ord || !ord.item) return;
+        this._ensureNotesLoaded();
+        const reqs = this._parseOrderRequirements(ord.item);
+        if (reqs.length === 0) return;
+
+        const tokenReward = this._getOrderTokenReward(ord, model?.tokenId);
+        const coins = Number(ord.coins || 0);
+        const exp = Number(ord.exp || 0);
+        const slot = Number(pos || 0) + 1;
+        let changed = false;
+
+        for (let i = 0; i < reqs.length; i++) {
+            const r = reqs[i];
+            const info = this._getItemCraftInfo(uw, r.id);
+            if (this._hasEnoughProductionForAnotherOrder(uw, login, r.id, r.qty, info)) {
+                continue;
+            }
+            if (this._addOrUpdateNote(uw, r.id, r.qty, { slot, coins, exp, tokenReward, info }, false)) {
+                changed = true;
+            }
+        }
+
+        if (changed) {
+            this._saveNotes();
+            this._renderAllNotesViews(true);
+            this._syncNotesBadges();
+        }
+    }
+
+    _addOrUpdateNote(uw, itemId, targetQty, meta = {}, persistAndRender = true) {
+        this._ensureNotesLoaded();
+        const idNum = Number(itemId);
+        const qty = Math.max(1, Number(targetQty || 1));
+        if (!idNum) return false;
+        const info = meta.info || this._getItemCraftInfo(uw, idNum);
+        const existing = this._notes.find((n) => Number(n.itemId) === idNum);
+        if (existing) {
+            existing.targetQty = Math.max(Number(existing.targetQty || 0), qty);
+            existing.name = info.name || existing.name;
+            existing.source = info.source || existing.source || '';
+            existing.sourceIds = Array.isArray(info.sourceIds) ? info.sourceIds.slice() : (existing.sourceIds || []);
+            existing.materials = info.materials || existing.materials || '';
+            if (meta.slot) existing.slot = meta.slot;
+            if (meta.coins !== undefined) existing.coins = Number(meta.coins || 0);
+            if (meta.exp !== undefined) existing.exp = Number(meta.exp || 0);
+            if (meta.tokenReward !== undefined) existing.tokenReward = Number(meta.tokenReward || 0);
+            existing.addedAt = Date.now();
+        } else {
+            this._notes.unshift({
+                itemId: idNum,
+                targetQty: qty,
+                name: info.name || `#${idNum}`,
+                source: info.source || '',
+                sourceIds: Array.isArray(info.sourceIds) ? info.sourceIds.slice() : [],
+                materials: info.materials || '',
+                slot: Number(meta.slot || 0),
+                coins: Number(meta.coins || 0),
+                exp: Number(meta.exp || 0),
+                tokenReward: Number(meta.tokenReward || 0),
+                addedAt: Date.now()
+            });
+            this._log(`📓 أُضيف لدفتر الملاحظات: ${info.name} ×${qty}`);
+        }
+        if (persistAndRender) {
+            this._saveNotes();
+            this._renderAllNotesViews(true);
+            this._syncNotesBadges();
+        }
+        return true;
+    }
+
+    _removeNote(itemId) {
+        this._ensureNotesLoaded();
+        const idNum = Number(itemId);
+        const prevLen = this._notes.length;
+        this._notes = this._notes.filter((n) => Number(n.itemId) !== idNum);
+        if (this._notes.length !== prevLen) {
+            this._saveNotes();
+            this._renderAllNotesViews(true);
+            this._syncNotesBadges();
+        }
+    }
+
+    _clearCompletedNotes() {
+        this._ensureNotesLoaded();
+        const { login } = this._getModel();
+        const prevLen = this._notes.length;
+        this._notes = this._notes.filter((n) => Number(login?.getStorageQtyById?.(n.itemId) || 0) < Number(n.targetQty || 1));
+        if (this._notes.length !== prevLen) {
+            this._saveNotes();
+            this._renderAllNotesViews(true);
+            this._syncNotesBadges();
+        }
+    }
+
+    _clearAllNotes() {
+        this._ensureNotesLoaded();
+        if (this._notes.length === 0) return;
+        this._notes = [];
+        this._saveNotes();
+        this._renderAllNotesViews(true);
+        this._syncNotesBadges();
+    }
+
+    _reconcileNotesWithStorage() {
+        this._ensureNotesLoaded();
+        if (this._notes.length === 0) {
+            this._syncNotesBadges();
+            return;
+        }
+        const { login } = this._getModel();
+        if (!login?.getStorageQtyById) return;
+
+        let changed = false;
+        if (this._notesAutoDelete) {
+            const kept = [];
+            for (let i = 0; i < this._notes.length; i++) {
+                const n = this._notes[i];
+                const have = Number(login.getStorageQtyById(n.itemId) || 0);
+                if (have >= Number(n.targetQty || 1)) {
+                    changed = true;
+                    this._log(`📓 اكتمل العدد وتم حذف ${n.name} (${have}/${n.targetQty}) من الملاحظات`);
+                } else {
+                    kept.push(n);
+                }
+            }
+            if (changed) {
+                this._notes = kept;
+                this._saveNotes();
+            }
+        }
+        this._syncNotesBadges();
+        if (changed || this._notesModalEl?.isConnected || this._els?.paneNotes?.classList?.contains('active')) {
+            this._renderAllNotesViews(true);
+        }
+    }
+
+    _syncNotesBadges() {
+        this._ensureNotesLoaded();
+        const count = this._notes.length;
+        const tabBtn = this._els?.tabBtnNotes;
+        if (tabBtn) {
+            const nextTxt = `📓 الملاحظات (${count})`;
+            if (tabBtn.textContent !== nextTxt) tabBtn.textContent = nextTxt;
+        }
+        const ov = this._uw().GF?.luckyPlantController?.luckyPlantView?.orderView;
+        if (ov?.__sf_btnNotes) {
+            const b = ov.__sf_btnNotes;
+            const nextLbl = `📓 الدفتر (${count})`;
+            if (b.lbl.text !== nextLbl) b.lbl.text = nextLbl;
+            b.rect.fillColor = count > 0 ? 0x78350f : 0x1e293b;
+            b.rect.strokeColor = count > 0 ? 0xf59e0b : 0x64748b;
+            b.lbl.textColor = count > 0 ? 0xfef3c7 : 0xcbd5e1;
+        }
+    }
+
+    _showNotesToast(msg) {
+        if (!msg) return;
+        this._log(msg);
+        if (this._notesToastEl && this._notesToastEl.isConnected) {
+            this._notesToastEl.textContent = msg;
+            this._notesToastEl.style.display = 'block';
+        }
+    }
+
+    _quickScheduleNote(note, mode = 'modal') {
+        if (!note) return;
+        const { uw, login } = this._getModel();
+        const idNum = Number(note.itemId);
+        const have = Number(login?.getStorageQtyById?.(idNum) || 0);
+        const deficit = Math.max(0, Number(note.targetQty || 1) - have);
+        const suggestQty = deficit > 0 ? deficit : Math.max(1, Number(note.targetQty || 1));
+
+        if (mode === 'instant') {
+            const prepApi = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+            if (prepApi && typeof prepApi.prepareOrder === 'function') {
+                const targetTotal = Math.max(Number(note.targetQty || 1), have + suggestQty);
+                const res = prepApi.prepareOrder(
+                    [{ id: idNum, qty: targetTotal }],
+                    { instant: true, ownerKey: `lp_note_${idNum}`, watchKey: `lp_note_${idNum}` }
+                );
+                if (res?.craftedNow?.length) {
+                    this._showNotesToast(`✅ تم تصنيع ${note.name} ×${suggestQty}`);
+                    this._reconcileNotesWithStorage();
+                    return;
+                }
+                if (res?.scheduled?.length || res?.planted?.length || res?.fedHouses?.length) {
+                    this._showNotesToast(`⏳ تم جدولة إنتاج ${note.name} ×${suggestQty}`);
+                    this._renderAllNotesViews(true);
+                    return;
+                }
+                if (res?.collected > 0 || res?.readyToDeliver) {
+                    this._showNotesToast(`📦 تم جمع الجاهز من ${note.name}`);
+                    this._reconcileNotesWithStorage();
+                    return;
+                }
+                if (res?.pendingInProd) {
+                    this._showNotesToast(`⏳ ${note.name} قيد الإنتاج بالفعل`);
+                    this._renderAllNotesViews(true);
+                    return;
+                }
+                if (res?.missing?.length) {
+                    this._showNotesToast(`❌ نقص مواد لـ ${note.name}: ${res.missing.map((m) => `${m.name}×${m.qty}`).join('، ')}`);
+                    return;
+                }
+                if (res?.blocked?.length) {
+                    this._showNotesToast(`⚠️ ${res.blocked[0].reason || 'المصدر مشغول حالياً'}`);
+                    return;
+                }
+            }
+        }
+
+        this._closeNotesModal();
+        this._goToItemOrMachine(idNum, { requiredQty: suggestQty, orderQty: note.targetQty, fromNotebook: true });
+    }
+
+    _renderNotesContent(hostEl, isModal = false) {
+        if (!hostEl) return;
+        this._ensureNotesLoaded();
+        const { uw, model, login } = this._getModel();
+
+        hostEl.textContent = '';
+        const frag = document.createDocumentFragment();
+
+        const ctrl = document.createElement('div');
+        ctrl.className = 'sf-lp-notes-ctrl';
+
+        const chkLabel = document.createElement('label');
+        chkLabel.style.cssText = 'display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:700; color:#fde68a;';
+        const chkAuto = document.createElement('input');
+        chkAuto.type = 'checkbox';
+        chkAuto.checked = this._notesAutoDelete;
+        chkAuto.addEventListener('change', () => {
+            this._notesAutoDelete = chkAuto.checked;
+            this._saveSettings();
+            if (this._notesAutoDelete) this._reconcileNotesWithStorage();
+            else this._renderAllNotesViews(true);
+        });
+        chkLabel.appendChild(chkAuto);
+        chkLabel.appendChild(document.createTextNode('حذف تلقائي عند اكتمال العدد'));
+
+        const ctrlBtns = document.createElement('div');
+        ctrlBtns.className = 'sf-lp-notes-ctrl-btns';
+
+        const hasDone = this._notes.some((n) => Number(login?.getStorageQtyById?.(n.itemId) || 0) >= Number(n.targetQty || 1));
+        if (hasDone) {
+            const btnClearDone = document.createElement('button');
+            btnClearDone.type = 'button';
+            btnClearDone.className = 'sf-lp-chip';
+            btnClearDone.textContent = '🧹 حذف المكتمل';
+            btnClearDone.addEventListener('click', () => this._clearCompletedNotes());
+            ctrlBtns.appendChild(btnClearDone);
+        }
+        if (this._notes.length > 0) {
+            const btnClearAll = document.createElement('button');
+            btnClearAll.type = 'button';
+            btnClearAll.className = 'sf-lp-chip';
+            btnClearAll.style.color = '#fca5a5';
+            btnClearAll.textContent = '🗑️ مسح الكل';
+            btnClearAll.addEventListener('click', () => this._clearAllNotes());
+            ctrlBtns.appendChild(btnClearAll);
+        }
+
+        ctrl.appendChild(chkLabel);
+        ctrl.appendChild(ctrlBtns);
+        frag.appendChild(ctrl);
+
+        const toast = document.createElement('div');
+        toast.className = 'sf-lp-notes-toast';
+        if (isModal) this._notesToastEl = toast;
+        frag.appendChild(toast);
+
+        const activeOrders = Array.isArray(model?.activeData?.order) ? model.activeData.order : [];
+        const noteIdSet = new Set(this._notes.map((n) => Number(n.itemId)));
+        const pinChips = [];
+        for (let i = 0; i < activeOrders.length; i++) {
+            const ord = activeOrders[i];
+            if (!ord?.item) continue;
+            const reqs = this._parseOrderRequirements(ord.item);
+            const tokRw = this._getOrderTokenReward(ord, model?.tokenId);
+            for (let j = 0; j < reqs.length; j++) {
+                const r = reqs[j];
+                if (noteIdSet.has(r.id)) continue;
+                noteIdSet.add(r.id);
+                const info = this._getItemCraftInfo(uw, r.id);
+                pinChips.push({ r, info, slot: i + 1, coins: Number(ord.coins || 0), exp: Number(ord.exp || 0), tokenReward: tokRw });
+            }
+        }
+        if (pinChips.length > 0) {
+            const pinsRow = document.createElement('div');
+            pinsRow.className = 'sf-lp-notes-pins';
+            const pinLbl = document.createElement('span');
+            pinLbl.textContent = '📌 تثبيت طلب حالي:';
+            pinsRow.appendChild(pinLbl);
+            for (let i = 0; i < pinChips.length; i++) {
+                const p = pinChips[i];
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'sf-lp-chip';
+                chip.textContent = `+ ${p.info.name} ×${p.r.qty}`;
+                chip.addEventListener('click', () => {
+                    this._addOrUpdateNote(uw, p.r.id, p.r.qty, {
+                        slot: p.slot,
+                        coins: p.coins,
+                        exp: p.exp,
+                        tokenReward: p.tokenReward,
+                        info: p.info
+                    });
+                });
+                pinsRow.appendChild(chip);
+            }
+            frag.appendChild(pinsRow);
+        }
+
+        const list = document.createElement('div');
+        list.className = 'sf-lp-notes-list';
+        if (!isModal) list.style.maxHeight = '270px';
+
+        if (this._notes.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'sf-lp-notes-empty';
+            empty.textContent = '📓 دفتر الملاحظات فارغ حالياً.\nعند إكمال أي طلب في المهمة وعدم وجود إنتاج/مخزون يكفي طلباً آخر منه، سيُضاف هنا تلقائياً بالاسم والصورة والعدد وكل معلوماته.';
+            list.appendChild(empty);
+        } else {
+            for (let i = 0; i < this._notes.length; i++) {
+                const note = this._notes[i];
+                const info = this._getItemCraftInfo(uw, note.itemId);
+                const have = Number(login?.getStorageQtyById?.(note.itemId) || 0);
+                const target = Math.max(1, Number(note.targetQty || 1));
+                const deficit = Math.max(0, target - have);
+                const isDone = have >= target;
+
+                let inProd = 0;
+                try {
+                    const av = uw.SF?.smartOrderPrep?.getItemAvailability?.(note.itemId)
+                        || window.SF?.smartOrderPrep?.getItemAvailability?.(note.itemId);
+                    if (av) inProd = Number(av.inProd || 0);
+                } catch (e) {}
+                const prep = this._getDeepPrepStatus(uw, note.itemId, info.sourceIds);
+
+                const card = document.createElement('div');
+                card.className = isDone ? 'sf-lp-note-card is-done' : 'sf-lp-note-card';
+
+                const top = document.createElement('div');
+                top.className = 'sf-lp-note-top';
+
+                const left = document.createElement('div');
+                left.className = 'sf-lp-req-left';
+                const ico = this._createItemIconEl(uw, note.itemId, info.name || note.name, false);
+                if (ico) left.appendChild(ico);
+
+                const infoCol = document.createElement('div');
+                infoCol.className = 'sf-lp-note-info';
+
+                const nameRow = document.createElement('div');
+                nameRow.className = 'sf-lp-note-name-row';
+                const nameEl = document.createElement('span');
+                nameEl.className = 'sf-lp-note-name';
+                nameEl.textContent = info.name || note.name;
+                nameEl.title = `ID: ${note.itemId}`;
+                nameRow.appendChild(nameEl);
+
+                if (note.slot > 0) {
+                    const slotPill = document.createElement('span');
+                    slotPill.className = 'sf-lp-rwd-pill';
+                    slotPill.textContent = `الخانة #${note.slot}`;
+                    nameRow.appendChild(slotPill);
+                }
+                if (note.tokenReward > 0) {
+                    const tPill = document.createElement('span');
+                    tPill.className = 'sf-lp-rwd-pill';
+                    tPill.textContent = `🪙 +${note.tokenReward}`;
+                    nameRow.appendChild(tPill);
+                }
+                if (note.coins > 0) {
+                    const cPill = document.createElement('span');
+                    cPill.className = 'sf-lp-rwd-pill';
+                    cPill.textContent = `💰 +${note.coins}`;
+                    nameRow.appendChild(cPill);
+                }
+                if (note.exp > 0) {
+                    const ePill = document.createElement('span');
+                    ePill.className = 'sf-lp-rwd-pill';
+                    ePill.textContent = `⭐ +${note.exp}`;
+                    nameRow.appendChild(ePill);
+                }
+
+                const metaRow = document.createElement('div');
+                metaRow.className = 'sf-lp-note-meta';
+                const srcTxt = info.source || note.source;
+                const matTxt = info.materials || note.materials;
+                const metaParts = [];
+                if (srcTxt) metaParts.push(`🏭 ${srcTxt}`);
+                if (matTxt) metaParts.push(`🧪 ${matTxt}`);
+                if (inProd > 0) metaParts.push(`⚙️ قيد الإنتاج: ${inProd}`);
+                else if (prep?.text) metaParts.push(prep.text);
+                metaRow.textContent = metaParts.join(' • ') || `العدد المطلوب: ${target}`;
+
+                infoCol.appendChild(nameRow);
+                infoCol.appendChild(metaRow);
+                left.appendChild(infoCol);
+
+                const qtyBadge = document.createElement('span');
+                qtyBadge.className = `sf-lp-req-qty ${isDone ? 'ok' : (have > 0 ? 'warn' : 'short')}`;
+                qtyBadge.style.flexShrink = '0';
+                qtyBadge.textContent = isDone ? `✅ ${have} / ${target}` : `${have} / ${target} (ناقص ${deficit})`;
+
+                top.appendChild(left);
+                top.appendChild(qtyBadge);
+                card.appendChild(top);
+
+                const actions = document.createElement('div');
+                actions.className = 'sf-lp-note-actions';
+
+                const btnQuick = document.createElement('button');
+                btnQuick.type = 'button';
+                btnQuick.className = 'sf-lp-sched-btn';
+                btnQuick.textContent = '⚡ جدولة سريعة';
+                btnQuick.title = `فتح نافذة جدولة/تصنيع ${info.name || note.name} (${deficit > 0 ? deficit : target})`;
+                btnQuick.addEventListener('click', () => this._quickScheduleNote(note, 'modal'));
+                actions.appendChild(btnQuick);
+
+                const hasPrepApi = Boolean(uw.SF?.smartOrderPrep?.prepareOrder || window.SF?.smartOrderPrep?.prepareOrder);
+                if (hasPrepApi && !isDone) {
+                    const btnInstant = document.createElement('button');
+                    btnInstant.type = 'button';
+                    btnInstant.className = 'sf-lp-instant-btn';
+                    btnInstant.textContent = '▶ تشغيل فوري';
+                    btnInstant.title = `بدء إنتاج ${deficit} مباشرة دون إغلاق المهمة`;
+                    btnInstant.addEventListener('click', () => this._quickScheduleNote(note, 'instant'));
+                    actions.appendChild(btnInstant);
+                }
+
+                const btnDel = document.createElement('button');
+                btnDel.type = 'button';
+                btnDel.className = 'sf-lp-del-btn';
+                btnDel.textContent = '🗑️ حذف';
+                btnDel.title = 'حذف من دفتر الملاحظات';
+                btnDel.addEventListener('click', () => this._removeNote(note.itemId));
+                actions.appendChild(btnDel);
+
+                card.appendChild(actions);
+                list.appendChild(card);
+            }
+        }
+
+        frag.appendChild(list);
+        hostEl.appendChild(frag);
+    }
+
+    _renderAllNotesViews(force = false) {
+        this._ensureNotesLoaded();
+        this._syncNotesBadges();
+        const { login } = this._getModel();
+        const sig = `${this._notesAutoDelete ? 1 : 0}|` + this._notes.map((n) => `${n.itemId}:${n.targetQty}:${Number(login?.getStorageQtyById?.(n.itemId) || 0)}`).join(',');
+        if (!force && sig === this._lastNotesSig) return;
+        this._lastNotesSig = sig;
+
+        if (this._els?.notesPanelHost && this._els.paneNotes?.classList?.contains('active')) {
+            this._renderNotesContent(this._els.notesPanelHost, false);
+        }
+        if (this._notesModalEl?.isConnected && this._notesModalBodyEl) {
+            this._renderNotesContent(this._notesModalBodyEl, true);
+        }
+    }
+
+    _closeNotesModal() {
+        if (this._notesModalEl) {
+            this._notesModalEl.remove();
+            this._notesModalEl = null;
+            this._notesModalBodyEl = null;
+            this._notesToastEl = null;
+        }
+    }
+
+    _openNotesModal() {
+        this._injectStyles();
+        this._ensureNotesLoaded();
+        this._reconcileNotesWithStorage();
+        this._closeNotesModal();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'sf-lp-notes-modal';
+        overlay.dir = 'rtl';
+
+        const dialog = document.createElement('div');
+        dialog.className = 'sf-lp-notes-dialog';
+
+        const head = document.createElement('div');
+        head.className = 'sf-lp-notes-head';
+        const title = document.createElement('div');
+        title.className = 'sf-lp-notes-title';
+        title.textContent = '📓 دفتر ملاحظات طلبات المهمة';
+        const btnClose = document.createElement('button');
+        btnClose.type = 'button';
+        btnClose.className = 'sf-lp-panel-icon';
+        btnClose.textContent = '✕';
+        head.appendChild(title);
+        head.appendChild(btnClose);
+
+        const body = document.createElement('div');
+        body.style.cssText = 'display:flex; flex-direction:column; gap:7px;';
+
+        dialog.appendChild(head);
+        dialog.appendChild(body);
+        overlay.appendChild(dialog);
+        document.body.appendChild(overlay);
+
+        this._notesModalEl = overlay;
+        this._notesModalBodyEl = body;
+        this._renderNotesContent(body, true);
+
+        btnClose.addEventListener('click', () => this._closeNotesModal());
+        overlay.addEventListener('click', (ev) => {
+            if (ev.target === overlay) this._closeNotesModal();
+        });
+    }
+
     _makeNativeBtn(uw, x, y, w, h, fill, stroke, textColor) {
         const btn = new uw.eui.Group();
         btn.x = x;
@@ -27525,7 +28207,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
         if (!orderView.__sf_orderBar) {
             const bar = new uw.eui.Group();
-            bar.width = 586;
+            bar.width = 668;
             bar.height = 38;
             bar.horizontalCenter = 7;
             bar.y = 356;
@@ -27541,17 +28223,18 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             bg.strokeColor = 0x4ade80;
             bar.addChild(bg);
 
-            const btnDeliver = this._makeNativeBtn(uw, 8, 5, 118, 28, 0x166534, 0x4ade80, 0xffffff);
-            const btnAuto = this._makeNativeBtn(uw, 130, 5, 112, 28, 0x1e293b, 0x64748b, 0xcbd5e1);
-            const btnRes = this._makeNativeBtn(uw, 246, 5, 86, 28, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
-            const btnSync = this._makeNativeBtn(uw, 336, 5, 32, 28, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
+            const btnDeliver = this._makeNativeBtn(uw, 8, 5, 112, 28, 0x166534, 0x4ade80, 0xffffff);
+            const btnAuto = this._makeNativeBtn(uw, 124, 5, 104, 28, 0x1e293b, 0x64748b, 0xcbd5e1);
+            const btnRes = this._makeNativeBtn(uw, 232, 5, 78, 28, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
+            const btnSync = this._makeNativeBtn(uw, 314, 5, 30, 28, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
             btnSync.lbl.text = '🔄';
-            const btnAlarm = this._makeNativeBtn(uw, 372, 5, 44, 28, 0x78350f, 0xf59e0b, 0xfef3c7);
+            const btnAlarm = this._makeNativeBtn(uw, 348, 5, 42, 28, 0x78350f, 0xf59e0b, 0xfef3c7);
+            const btnNotes = this._makeNativeBtn(uw, 394, 5, 88, 28, 0x1e293b, 0x64748b, 0xcbd5e1);
 
             const lblSummary = new uw.eui.Label();
-            lblSummary.x = 420;
+            lblSummary.x = 486;
             lblSummary.y = 0;
-            lblSummary.width = 158;
+            lblSummary.width = 174;
             lblSummary.height = 38;
             lblSummary.size = 12;
             lblSummary.bold = true;
@@ -27564,6 +28247,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             bar.addChild(btnRes.btn);
             bar.addChild(btnSync.btn);
             bar.addChild(btnAlarm.btn);
+            bar.addChild(btnNotes.btn);
             bar.addChild(lblSummary);
             parent.addChild(bar);
 
@@ -27605,6 +28289,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 this._openPrepAlarmConfig(orderView);
             }, orderView);
 
+            btnNotes.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
+                this._openNotesModal(orderView);
+            }, orderView);
+
             orderView.__sf_tickBar = () => {
                 const endTs = Number(orderView.__sf_soonestEndTs || 0);
                 if (!endTs) return;
@@ -27627,6 +28315,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             orderView.__sf_btnAuto = btnAuto;
             orderView.__sf_btnRes = btnRes;
             orderView.__sf_btnAlarm = btnAlarm;
+            orderView.__sf_btnNotes = btnNotes;
             orderView.__sf_lblSummary = lblSummary;
         }
 
@@ -27700,6 +28389,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 bAl.rect.strokeColor = 0xf59e0b;
             }
         }
+        this._syncNotesBadges();
 
         if (orderView.__sf_barTimerBound && uw.App?.TimerManager?.remove) {
             uw.App.TimerManager.remove(orderView.__sf_tickBar, orderView);
