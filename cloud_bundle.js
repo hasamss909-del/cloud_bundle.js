@@ -41912,6 +41912,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const focusProdObj = focusPid > 0
             ? item.products.find(p => Number(p.productId) === focusPid && !p.locked)
             : null;
+        let focusScrollBtn = null;
         let selectedProdIdx = focusProdObj ? focusProdObj.index : curSel;
         let matBox = null;
         let matCardRefs = [];
@@ -42370,9 +42371,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const pWrap = document.createElement('div');
             const pLbl = document.createElement('label');
             pLbl.className = 'sf-ps-mlbl';
-            pLbl.textContent = item.products.length > 1
-                ? (isMachine ? `اختر المنتج للتصنيع (${item.products.length}):` : `اختر المنتج للتشغيل (${item.products.length}):`)
-                : (isMachine ? 'منتج الآلة:' : 'منتج الحيوان:');
+            pLbl.textContent = focusProdObj
+                ? `🎯 المنتج المطلوب: ${focusProdObj.name}`
+                : (item.products.length > 1
+                    ? (isMachine ? `اختر المنتج للتصنيع (${item.products.length}):` : `اختر المنتج للتشغيل (${item.products.length}):`)
+                    : (isMachine ? 'منتج الآلة:' : 'منتج الحيوان:'));
 
             matBox = document.createElement('div');
             matBox.className = 'sf-ps-mmat';
@@ -42534,6 +42537,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             : (isMachine ? 'غير متاح للتصنيع (0)' : 'غير متاح للتشغيل (0)'));
                 }
                 badges.appendChild(readyEl);
+                if (focusProdObj && p.index === focusProdObj.index) {
+                    const reqTag = document.createElement('span');
+                    reqTag.className = 'sf-ps-pready ok';
+                    reqTag.textContent = '🎯 المطلوب';
+                    badges.insertBefore(reqTag, badges.firstChild);
+                    pBtn.style.borderColor = '#22c55e';
+                }
 
                 const pInfoBtn = document.createElement('span');
                 pInfoBtn.setAttribute('role', 'button');
@@ -42579,9 +42589,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 activeBtn.classList.add('active');
             }
             renderMatInfo(curProdObj);
-            if (activeBtn) {
-                try { activeBtn.scrollIntoView({ block: 'nearest' }); } catch (e) {}
-            }
+            focusScrollBtn = activeBtn;
         } else {
             syncQtyControlsForProduct(null);
         }
@@ -43005,9 +43013,14 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         box.appendChild(body);
         modal.appendChild(box);
         (document.body || document.documentElement).appendChild(modal);
-        if (focusProdObj && countEditMode) {
+        if (focusScrollBtn || (focusProdObj && countEditMode)) {
             setTimeout(() => {
-                try { qInp.focus(); qInp.select(); } catch (e) {}
+                if (focusScrollBtn) {
+                    try { focusScrollBtn.scrollIntoView({ block: 'center' }); } catch (e) {}
+                }
+                if (focusProdObj && countEditMode) {
+                    try { qInp.focus(); qInp.select(); } catch (e) {}
+                }
             }, 0);
         }
     }
@@ -47593,6 +47606,18 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
         if (producer) {
+            if (producer.kind === 'instant_craft' || producer.kind === 'timed_craft' || producer.kind === 'station_timed' || producer.kind === 'doll_timed') {
+                this._closePopupsBeforeFocus();
+                const cfg = uw.Config?.Store_GetItemData?.(pid) || null;
+                if (uw.CraftUtils?.canBeCraft?.(cfg) && uw.CraftUtils?.craftHandler) {
+                    uw.CraftUtils.craftHandler(pid);
+                    return true;
+                }
+                if (finder && typeof finder.locateItemSource === 'function') {
+                    return Boolean(finder.locateItemSource(pid, this._getItemName(pid), cfg));
+                }
+            }
+
             const curScene = Number(gf?.loginModel?.AppData?.scene_select ?? 0);
             let targetMo = producer.mo || producer.house || null;
             const inShopStreet = Boolean(targetMo && gf?.shopStreetModel?.inShopStreet?.(targetMo.id, targetMo.guid));
