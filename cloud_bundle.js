@@ -26317,12 +26317,12 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             this._shopProductMats = new Map();
             const tables = [
                 uw.Config?.NewBeautyShop?.items || uw.Config?.NewBeautyShop,
-                uw.Config?.DessertShop?.items || uw.Config?.DessertShop,
+                uw.Config?.BeautyShop?.items || uw.Config?.BeautyShop,
                 uw.Config?.WaterShop,
                 uw.Config?.CandyShop?.craft?.items,
                 uw.Config?.RefreshmentBar?.craft?.items,
                 uw.Config?.AnimalWorkShop?.items,
-                uw.Config?.DollShop?.items || uw.Config?.DollShop
+                uw.Config?.DollShop?.data || uw.Config?.DollShop?.items || uw.Config?.DollShop
             ];
             for (let t = 0; t < tables.length; t++) {
                 const tbl = tables[t];
@@ -27100,7 +27100,13 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     const sid = Number(d.id || 0);
                     if (srcSet && !srcSet.has(sid)) continue;
                     const mCfg = uw.Config?.Store_GetItemData?.(sid);
-                    const pid = Number(d.selected_product || d.last_product || d.product_id || mCfg?.product || 0);
+                    const selIdx = Number(d.selected_product || 0);
+                    const prodArr = Array.isArray(mCfg?.product) ? mCfg.product : null;
+                    const pid = Number(
+                        (mCfg?.is_multi && uw.MachineFeedData?.getProductRaw?.(sid, selIdx)?.product)
+                        || (prodArr ? (prodArr[selIdx] ?? prodArr[0]) : 0)
+                        || d.last_product || d.product_id || mCfg?.product || 0
+                    );
                     if (pid === idNum) houseInProd += qty;
                 }
             }
@@ -42279,7 +42285,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         }
                     }
                     delete mo._sfSafeCollectAt;
-                    if (Number(mo._collTime || 0) > 0) mo._collTime = 0;
+                    const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+                    const cin = Number(mo.collect_in || 0);
+                    const pendColLeft = Number(this._pendingCollects?.get(key) || 0);
+                    if (collectPacketCount > 0 && pendColLeft === 0 && Number(mo._collTime || 0) > 0) {
+                        mo._collTime = 0;
+                    }
                     const rawSrvSt = Number(mo._sfLastServerStartTime || 0);
                     if (mo._sfLastServerStartTime) mo._sfLastServerStartTime = 0;
                     const srvSt = rawSrvSt > 0 ? rawSrvSt : Number(upd.start_time || 0);
@@ -42290,16 +42301,22 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             mo._sfStuckSrvStart = 0;
                         }
                         this._serverStartTimes.set(key, srvSt);
-                        const cin = Number(mo.collect_in || 0);
-                        if (srvSt > 0 && cin > 0) {
+                        const readyNow = typeof mo.getProducts === 'function'
+                            ? (Number(mo.getProducts()) || 0)
+                            : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
+                        if (readyNow === 0 && srvSt > 0 && cin > 0) {
                             this._safeCollectAt.set(key, srvSt + cin + 3);
+                        } else if (readyNow > 0) {
+                            this._safeCollectAt.delete(key);
                         }
                         if (srvSt > 0 && srvSt !== Number(mo.start_time || 0)) {
                             try {
                                 mo.start_time = srvSt;
-                                mo._collTime = 0;
+                                if (pendColLeft === 0) mo._collTime = 0;
                                 mo.stopTimer?.();
-                                mo.checkProducts?.();
+                                if (pendColLeft === 0 && (cin <= 0 || stNow >= srvSt + cin + 2)) {
+                                    mo.checkProducts?.();
+                                }
                                 if (Number(mo.getProducts?.() || 0) < Number(mo.max_products || 3)) {
                                     mo.startTimer?.();
                                 }
@@ -44439,7 +44456,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const prevCollTime = Number(mo._collTime || 0);
             const collectIn = Number(mo.collect_in || 0);
 
-            if (!isQuarantined && prevStart > 0 && collectIn > 0 && stNow >= (prevStart + prevCollTime + collectIn + 2) && typeof mo.checkProducts === 'function') {
+            const hasPendColNow = Number(this._pendingCollects?.get(key) || 0) > 0;
+            if (!isQuarantined && !hasPendColNow && prevCollTime === 0 && prevStart > 0 && collectIn > 0 && stNow >= (prevStart + collectIn + 3) && typeof mo.checkProducts === 'function') {
                 try { mo.checkProducts(); } catch (e) {}
             }
 
@@ -44447,16 +44465,24 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 ? Number(mo.getProducts()) || 0
                 : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
             if (pCount > prevP && prevStart > 0 && collectIn > 0) {
-                this._safeCollectAt.set(key, prevStart + prevCollTime + (pCount - prevP) * collectIn + 5);
+                this._safeCollectAt.set(key, prevStart + prevCollTime + (pCount - prevP) * collectIn + 3);
+                try {
+                    mo.stopTimer?.();
+                    if (Number(mo.start_time || 0) > 0 && pCount < Number(mo.max_products || 3)) {
+                        mo.startTimer?.();
+                    }
+                    mo.updateStage?.();
+                } catch (e) {}
             }
             const canCollect = typeof mo.can_collect === 'function' ? mo.can_collect() : (pCount > 0);
 
             const hasValidProds = this._hasValidReadyProducts(mo);
 
-            // Phase A: Collect ready product(s) from this exact MO (guard newly promoted items for +5s PHP server skew)
+            // Phase A: Collect ready product(s) from this exact MO (guard newly promoted items for PHP server skew)
             if (!isQuarantined && pCount > 0 && canCollect && hasValidProds) {
                 const safeAt = Number(this._safeCollectAt.get(key) || mo._sfSafeCollectAt || 0);
-                if (safeAt > stNow && (safeAt - stNow) <= 15) {
+                const maxSafeSkew = Math.max(30, collectIn + 15);
+                if (safeAt > stNow && (safeAt - stNow) <= maxSafeSkew) {
                     this._armItemTimer(key, Math.max(300, (safeAt + 0.5 - stNow) * 1000));
                     return;
                 }
@@ -44540,7 +44566,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const startedAt = Number(mo.start_time || 0);
                 if (startedAt > 0) {
                     this._serverStartTimes.set(key, startedAt);
-                    if (collectIn > 0) this._safeCollectAt.set(key, startedAt + collectIn + 3);
                 }
                 const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 2;
                 this._armItemTimer(key, (nextRem + 5) * 1000);
@@ -44739,12 +44764,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
             const curSt = Number(mo.start_time || 0);
             if (!this._serverStartTimes) this._serverStartTimes = new Map();
-            if (!this._safeCollectAt) this._safeCollectAt = new Map();
             if (curSt > 0) {
                 this._serverStartTimes.set(key, curSt);
-                if (Number(mo.collect_in || 0) > 0) {
-                    this._safeCollectAt.set(key, curSt + Number(mo.collect_in) + 3);
-                }
             }
             this._inProdSnapCache = null;
             this._flushNetSafe(uw);
@@ -44849,12 +44870,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
             const curSt = Number(mo.start_time || 0);
             if (!this._serverStartTimes) this._serverStartTimes = new Map();
-            if (!this._safeCollectAt) this._safeCollectAt = new Map();
             if (curSt > 0) {
                 this._serverStartTimes.set(key, curSt);
-                if (Number(mo.collect_in || 0) > 0) {
-                    this._safeCollectAt.set(key, curSt + Number(mo.collect_in) + 3);
-                }
             }
             this._flushNetSafe(uw);
         }
@@ -45602,15 +45619,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const moKey = this._moToKey.get(mo) || this._getMoKey(mo);
                     const stuckUntil = Number(this._stuckNotProdCooldown?.get(moKey) || 0);
                     const isQuarantined = stuckUntil > 0 && Date.now() < stuckUntil;
-                    const prevP = typeof mo.getProducts === 'function'
-                        ? (Number(mo.getProducts()) || 0)
-                        : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
-                    const prevStart = Math.max(Number(mo.start_time || 0), Number(this._serverStartTimes?.get(moKey) || 0));
-                    const prevCollTime = Number(mo._collTime || 0);
                     const collectIn = Number(mo.collect_in || cfg.collect_in || 0);
-                    if (!isQuarantined) {
-                        try { mo.checkProducts?.(); } catch (e) {}
-                    }
                     let prodId = 0;
                     if (typeof mo.getProductId === 'function') {
                         prodId = Number(mo.getProductId() || 0);
@@ -45624,15 +45633,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         prodId = Number(typeof entry === 'object' ? (entry?.id || entry?.product) : entry) || 0;
                     }
                     const ready = Number(typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : mo.products)) || 0;
-                    if (moKey && ready > prevP && prevStart > 0 && collectIn > 0) {
-                        if (!this._safeCollectAt) this._safeCollectAt = new Map();
-                        this._safeCollectAt.set(moKey, prevStart + prevCollTime + (ready - prevP) * collectIn + 5);
-                    }
                     const safeAt = Number(this._safeCollectAt?.get(moKey) || mo._sfSafeCollectAt || 0);
+                    const maxSafeSkew = Math.max(30, collectIn + 15);
                     const canCollectReady = !moKey || (!isQuarantined && !(
                         this._isPendingServerOp(moKey) ||
                         (Date.now() < (this._collectCooldown?.get(moKey) || 0)) ||
-                        (safeAt > now && (safeAt - now) <= 15)
+                        (safeAt > now && (safeAt - now) <= maxSafeSkew)
                     ));
                     const working = isMachine ? (Number(mo.numCompleteRawMaterials?.() || 0)) : (mo.is_working ? 1 : 0);
                     const moName = cfg.name || mo.name || '';
@@ -46197,10 +46203,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         const prodId = Number(cfg.product || 0);
                         const qty = Number(act.qty || 1);
                         if (prodId > 0 && lm?.addStorageOrDryMachine && gc?._plantToSoil) {
-                            const ok = lm.addStorageOrDryMachine(prodId, qty, uw.dry?.TipsType?.BarnNewGoods);
+                            const ok = lm.addStorageOrDryMachine(prodId, qty, uw.dry?.TipsType?.NewGoods ?? uw.dry?.TipsType?.BarnNewGoods);
                             if (ok) {
+                                if (!lm.isInDryMachine?.(prodId)) gc.barnNewGoodsTip?.(prodId, qty);
                                 this._detachToolTarget(gc, mo);
                                 gc.applyControllerFunc?.(uw.ControllerConst?.Login, uw.LoginConst?.COLLECT_MAP_OBJECT_C2S, mo);
+                                try { uw.DropManager?.checkCollectMission?.(mo.id, prodId, qty); } catch (e) {}
+                                try { uw.UniversalDropFactory?.DropManager?.setDataDrop?.([mo]); } catch (e) {}
                                 gc._plantToSoil(mo);
                                 collected += qty;
                                 needNetFlush = true;
@@ -46235,7 +46244,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             if (!this._pendingCollects) this._pendingCollects = new Map();
                             if (!this._pendingCollectPids) this._pendingCollectPids = new Map();
                             const safeAt = Number(this._safeCollectAt.get(moKey) || mo._sfSafeCollectAt || 0);
-                            if (this._isPendingServerOp(moKey) || Date.now() < (this._stuckNotProdCooldown?.get(moKey) || 0) || Date.now() < (this._collectCooldown.get(moKey) || 0) || (safeAt > stNow && (safeAt - stNow) <= 15)) {
+                            const maxSafeSkew = Math.max(30, Number(mo.collect_in || 0) + 15);
+                            if (this._isPendingServerOp(moKey) || Date.now() < (this._stuckNotProdCooldown?.get(moKey) || 0) || Date.now() < (this._collectCooldown.get(moKey) || 0) || (safeAt > stNow && (safeAt - stNow) <= maxSafeSkew)) {
                                 continue;
                             }
                             this._safeCollectAt.delete(moKey);
@@ -46300,9 +46310,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                 const nextSt = Number(mo.start_time || 0);
                                 const effNextSt = nextSt > 0 ? nextSt : 0;
                                 this._serverStartTimes.set(moKey, effNextSt);
-                                if (effNextSt > 0 && Number(mo.collect_in || 0) > 0) {
-                                    this._safeCollectAt.set(moKey, effNextSt + Number(mo.collect_in) + 3);
-                                }
                             }
                         }
                     }
@@ -47433,7 +47440,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         }
                     }
                     if (hasAll) {
-                        if (model.checkNumOfMakingAvailabel?.(step.mo, shopKey, false)) {
+                        if (typeof model.checkProductCanMake === 'function' && !model.checkProductCanMake(rec)) {
+                            blocked.push({ id: step.itemId, name: step.prodName, reason: 'الوصفة مقفلة أو غير متاحة حالياً' });
+                        } else if (model.checkNumOfMakingAvailabel?.(step.mo, shopKey, false)) {
                             lm?.reduce_materials?.(mats, 1);
                             info.maketime = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
                             ctrl.applyControllerFunc?.(uw.ControllerConst?.Login, def.addLoginConst, rec.id, shopKey);
@@ -47456,6 +47465,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 if (!ctrl || !model) {
                     blocked.push({ id: step.itemId, name: step.prodName, reason: 'المتجر غير جاهز' });
                 } else {
+                    const canCraftStation = typeof model.checkCraftItemCanMake !== 'function' || model.checkCraftItemCanMake(rec);
+                    if (!canCraftStation) {
+                        blocked.push({ id: step.itemId, name: step.prodName, reason: 'الوصفة مقفلة في المتجر' });
+                        continue;
+                    }
                     const mats = this._normalizeMaterialsList(rec.materials);
                     let startedSlots = 0;
                     let slotsFull = false;
@@ -47500,8 +47514,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const maxSlots = Number(model.getNowCanAutoNum?.() || 0);
                     const activeSlots = Number(model.getListByStat?.(0)?.length || 0);
                     const dItem = model.getItemConfig?.(rec.id);
+                    const wsModel = gf.workShopController?.commonShopModel || ctrl.workShopModel;
                     if (dItem?.needLock?.() && !uData.isUnlock?.()) {
                         blocked.push({ id: step.itemId, name: step.prodName, reason: 'الوصفة مقفلة في متجر الدمى' });
+                    } else if (typeof wsModel?.checkProductCanMake === 'function' && !wsModel.checkProductCanMake(rec, 1)) {
+                        blocked.push({ id: step.itemId, name: step.prodName, reason: 'متطلبات الوصفة غير مكتملة في متجر الدمى' });
                     } else if (maxSlots > 0 && activeSlots >= maxSlots) {
                         blocked.push({ id: step.itemId, name: step.prodName, reason: 'متجر الدمى مشغول (الفتحات ممتلئة)' });
                     } else {
@@ -55155,8 +55172,6 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
                                         const newP = typeof this.getProducts === 'function' ? (Number(this.getProducts()) || 0) : 0;
                                         if (newP > prevP && prevSt > 0 && cin > 0) {
                                             this._sfSafeCollectAt = prevSt + prevColl + (newP - prevP) * cin + 5;
-                                        } else if (newP > 0 && prevSt > 0 && cin > 0 && !this._sfSafeCollectAt) {
-                                            this._sfSafeCollectAt = prevSt + prevColl + cin + 5;
                                         }
                                     } catch (e) {}
                                     return res;
@@ -55190,7 +55205,8 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
                                         if (srvObj && Number(srvObj.start_time || 0) > Number(this.start_time || 0)) {
                                             this._updateST = true;
                                             const cin = Number(this.collect_in || this.config_collect_in || 0);
-                                            if (cin > 0) {
+                                            const curReady = typeof this.getProducts === 'function' ? (Number(this.getProducts()) || 0) : 0;
+                                            if (cin > 0 && curReady <= 0) {
                                                 this._sfSafeCollectAt = Number(srvObj.start_time) + Number(this._collTime || 0) + cin + 5;
                                             }
                                         }
