@@ -228,6 +228,10 @@ SF.ModuleManager = class ModuleManager {
     getModules() {
         return this.modules;
     }
+
+    get(id) {
+        return this.modules.find(m => m.id === id) || null;
+    }
 };
 
 // Global instance
@@ -26150,14 +26154,21 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const idNum = Number(itemId);
         if (!idNum) return false;
         const info = this._getItemCraftInfo(uw, idNum);
-        const ps = window.SF?.modules?.get?.('production_scheduler') || uw.SF?.modules?.get?.('production_scheduler');
-        if (ps && typeof ps.openProductScheduler === 'function') {
+        const ps = window.SF?.modules?.get?.('production_scheduler')
+            || uw.SF?.modules?.get?.('production_scheduler')
+            || window.SF?.modules?.getModules?.()?.find?.(m => m.id === 'production_scheduler');
+        const opener = (ps && typeof ps.openProductScheduler === 'function')
+            ? (id, o) => ps.openProductScheduler(id, o)
+            : (window.SF?.smartOrderPrep?.openProductScheduler || uw.SF?.smartOrderPrep?.openProductScheduler);
+        if (typeof opener === 'function') {
             try {
-                if (ps.openProductScheduler(idNum, opts)) {
+                if (opener(idNum, opts)) {
                     this._log(`🗓️ فتح جدولة: ${info.name}`);
                     return true;
                 }
-            } catch (e) {}
+            } catch (e) {
+                console.warn('[LuckyPlantAuto] openProductScheduler error:', e);
+            }
         }
         const cfg = uw.Config?.Store_GetItemData?.(idNum) || null;
         const finder = window.SF?.ownershipFinder || uw.SF?.ownershipFinder;
@@ -41812,6 +41823,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
     }
 
     _openScheduleModal(item, mo, opts = null) {
+        this._injectStyles();
         const old = document.getElementById('sf-ps-modal');
         if (old) old.remove();
 
@@ -42059,6 +42071,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         instantRunBtn.textContent = '⚡ تشغيل الآن';
         instantRunBtn.title = 'جدولة المنتج المختار وتشغيله بأولوية فوراً';
         instantRunBtn.style.display = 'none';
+        instantRunBtn.style.gridColumn = '1 / -1';
 
         ctrlBar.appendChild(countWrap);
         ctrlBar.appendChild(scopeWrap);
@@ -46899,7 +46912,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     if (wKey === 'default') this._smartWakeReqs = null;
                 }
                 this._armSmartWatchesTimer();
-            }
+            },
+            openProductScheduler: (productId, opts = null) => this.openProductScheduler(productId, opts)
         };
     }
 
@@ -47183,6 +47197,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
     }
 
     _openQuickProductSchedulerModal(pid, producer, opts = null, targetMo = null) {
+        this._injectStyles();
         const old = document.getElementById('sf-ps-modal');
         if (old) old.remove();
 
@@ -47541,6 +47556,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const pid = Number(productId) || 0;
         if (pid <= 0) return false;
 
+        if (!this._storageLoaded) this._loadStorage(true);
         this._syncItems(false);
         const producer = this._resolveSmartProducer(pid, true);
         const suggestQty = Math.max(1, Math.floor(Number(opts?.requiredQty || 1)));
