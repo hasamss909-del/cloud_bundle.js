@@ -28545,7 +28545,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             bar.width = 716;
             bar.height = 64;
             bar.horizontalCenter = 7;
-            bar.y = 355;
+            bar.y = 358;
 
             const bg = new uw.eui.Rect();
             bg.percentWidth = 100;
@@ -28587,8 +28587,10 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             lblSummary.y = 4;
             lblSummary.width = 688;
             lblSummary.height = 24;
-            lblSummary.size = 13;
+            lblSummary.size = 14;
             lblSummary.bold = true;
+            lblSummary.stroke = 2;
+            lblSummary.strokeColor = 0x020617;
             lblSummary.textAlign = 'center';
             lblSummary.verticalAlign = 'middle';
             lblSummary.textColor = 0xe2e8f0;
@@ -28880,43 +28882,59 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
         if (!itemComp.__sf_statusGroup) {
             const grp = new uw.eui.Group();
-            grp.width = 186;
-            grp.height = 24;
+            grp.width = 190;
+            grp.height = 29;
             grp.horizontalCenter = 0;
-            grp.y = 278;
+            grp.y = 277;
             grp.touchEnabled = true;
             grp.touchChildren = false;
 
             const bg = new uw.eui.Rect();
             bg.percentWidth = 100;
             bg.percentHeight = 100;
-            bg.fillColor = 0x0f172a;
-            bg.fillAlpha = 0.92;
+            bg.fillColor = 0x09111e;
+            bg.fillAlpha = 0.96;
             bg.ellipseWidth = 8;
             bg.ellipseHeight = 8;
-            bg.strokeWeight = 1;
+            bg.strokeWeight = 1.5;
             bg.strokeColor = 0x38bdf8;
             grp.addChild(bg);
 
             const fill = new uw.eui.Rect();
-            fill.x = 1;
-            fill.y = 1;
+            fill.x = 2;
+            fill.y = 25;
             fill.width = 0;
-            fill.height = 22;
+            fill.height = 3;
             fill.fillColor = 0x16a34a;
-            fill.fillAlpha = 0.42;
-            fill.ellipseWidth = 7;
-            fill.ellipseHeight = 7;
+            fill.fillAlpha = 0.9;
+            fill.ellipseWidth = 2;
+            fill.ellipseHeight = 2;
             grp.addChild(fill);
 
+            const lblTop = new uw.eui.Label();
+            lblTop.x = 4;
+            lblTop.y = 1;
+            lblTop.width = 182;
+            lblTop.height = 12;
+            lblTop.size = 10;
+            lblTop.bold = true;
+            lblTop.textAlign = 'center';
+            lblTop.verticalAlign = 'middle';
+            lblTop.textColor = 0xcbd5e1;
+            grp.addChild(lblTop);
+
             const lbl = new uw.eui.Label();
-            lbl.percentWidth = 100;
-            lbl.percentHeight = 100;
-            lbl.size = 11;
+            lbl.x = 4;
+            lbl.y = 12;
+            lbl.width = 182;
+            lbl.height = 15;
+            lbl.size = 13;
             lbl.bold = true;
+            lbl.stroke = 2;
+            lbl.strokeColor = 0x020617;
             lbl.textAlign = 'center';
             lbl.verticalAlign = 'middle';
-            lbl.textColor = 0x7dd3fc;
+            lbl.textColor = 0xfef08a;
             grp.addChild(lbl);
 
             grp.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
@@ -28932,6 +28950,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             itemComp.__sf_statusGroup = grp;
             itemComp.__sf_statusBg = bg;
             itemComp.__sf_progFill = fill;
+            itemComp.__sf_statusTopLbl = lblTop;
             itemComp.__sf_statusLbl = lbl;
             itemComp.__sf_tickPrep = () => {
                 const endTs = Number(itemComp.__sf_endTs || 0);
@@ -28941,7 +28960,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 const p = Number(itemComp.__sf_pct || 0);
                 if (rem <= 0) {
                     itemComp.__sf_endTs = 0;
-                    itemComp.__sf_statusLbl.text = `📦 ${p}% جاهز للجمع الآن!`;
+                    if (itemComp.__sf_statusTopLbl) itemComp.__sf_statusTopLbl.text = `${itemComp.__sf_srcName || 'تحضير'} • ${p}%`;
+                    itemComp.__sf_statusLbl.text = '📦 جاهز للجمع الآن!';
                     itemComp.__sf_statusLbl.textColor = 0x4ade80;
                     itemComp.__sf_statusBg.strokeColor = 0x22c55e;
                     if (itemComp.__sf_prepTimerBound && uw.App?.TimerManager?.remove) {
@@ -28949,13 +28969,15 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         itemComp.__sf_prepTimerBound = false;
                     }
                 } else {
-                    itemComp.__sf_statusLbl.text = `⏳ ${p}% • ${this._formatCountdown(rem)} | ${itemComp.__sf_srcName || 'تحضير'}`;
+                    if (itemComp.__sf_statusTopLbl) itemComp.__sf_statusTopLbl.text = `${itemComp.__sf_srcName || 'تحضير'} • ${p}%`;
+                    itemComp.__sf_statusLbl.text = `⏳ ${this._formatCountdown(rem)}`;
                 }
             };
         }
 
         const info = this._getItemCraftInfo(uw, mainReq.id);
         const prep = this._getDeepPrepStatus(uw, mainReq.id, info.sourceIds);
+        const lblTop = itemComp.__sf_statusTopLbl;
         const lbl = itemComp.__sf_statusLbl;
         const bg = itemComp.__sf_statusBg;
         const fill = itemComp.__sf_progFill;
@@ -28963,8 +28985,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         itemComp.__sf_srcName = prep?.placeLabel ? (info.source && info.source !== prep.placeLabel ? `${prep.placeLabel} • ${info.source}` : prep.placeLabel) : (info.source || '');
 
         if (fill) {
-            fill.width = pct > 0 ? Math.max(6, Math.round((184 * pct) / 100)) : 0;
-            fill.fillColor = itemComp.isEnough ? 0x16a34a : (prep ? 0x0284c7 : 0xd97706);
+            fill.width = pct > 0 ? Math.max(6, Math.round((186 * pct) / 100)) : 0;
+            fill.fillColor = itemComp.isEnough ? 0x22c55e : (prep ? 0x38bdf8 : 0xf59e0b);
         }
 
         if (itemComp.__sf_prepTimerBound && uw.App?.TimerManager?.remove) {
@@ -28974,18 +28996,20 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         itemComp.__sf_endTs = 0;
 
         if (itemComp.isEnough) {
-            lbl.text = `✅ ${pct}% جاهز للتسليم`;
+            if (lblTop) lblTop.text = `${info.source || 'جاهز'} • ${pct}%`;
+            lbl.text = '✅ جاهز للتسليم';
             lbl.textColor = 0x4ade80;
             bg.strokeColor = 0x22c55e;
         } else if (prep?.collectReady) {
             const qTxt = prep.readyQty > 0 ? ` (${prep.readyQty})` : '';
-            lbl.text = `📦 ${pct}% جاهز للجمع${qTxt} | ${info.source || '🎯'}`;
+            if (lblTop) lblTop.text = `${info.source || 'تحضير'} • ${pct}%`;
+            lbl.text = `📦 جاهز للجمع${qTxt}`;
             lbl.textColor = 0x4ade80;
             bg.strokeColor = 0x22c55e;
         } else if (prep && prep.endTs > 0) {
             const nowSec = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
             itemComp.__sf_endTs = prep.endTs;
-            lbl.textColor = 0x7dd3fc;
+            lbl.textColor = 0xfef08a;
             bg.strokeColor = 0x38bdf8;
             itemComp.__sf_tickPrep();
             if (prep.endTs > nowSec && uw.App?.TimerManager?.loopTimer) {
@@ -28993,11 +29017,13 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 itemComp.__sf_prepTimerBound = true;
             }
         } else if (prep) {
-            lbl.text = `${prep.text} (${pct}%) | ${info.source || '🎯'}`;
+            if (lblTop) lblTop.text = `${info.source || 'تحضير'} • ${pct}%`;
+            lbl.text = prep.text;
             lbl.textColor = 0x7dd3fc;
             bg.strokeColor = 0x38bdf8;
         } else {
-            lbl.text = info.source ? `🎯 ${pct}% | ${info.source}` : `🎯 ${pct}% | اضغط للانتقال`;
+            if (lblTop) lblTop.text = `${info.source || 'المصدر'} • ${pct}%`;
+            lbl.text = '🎯 اضغط للانتقال';
             lbl.textColor = 0xfbbf24;
             bg.strokeColor = 0xf59e0b;
         }
