@@ -39936,7 +39936,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._deferFlush = false;
         this._batchTimeoutTimer = null;
         this._batchSettleTimer = null;
+        this._dispatchRetryTimer = null;
         this._inFlightBatchKeys = [];
+        this._inFlightBatchCmdList = null;
 
         this._storageLoaded = false;
         this._loadedUid = null;
@@ -42019,9 +42021,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (this._pendingCollects) this._pendingCollects.clear();
             if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
             if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
+            if (this._dispatchRetryTimer) { clearTimeout(this._dispatchRetryTimer); this._dispatchRetryTimer = null; }
             this._batchInFlight = false;
             this._batchAwaitingDealMsg = false;
             this._inFlightBatchKeys = [];
+            this._inFlightBatchCmdList = null;
             if (uw.NetUtils?.netManager?.topBatch?.state === 4) {
                 if (this._dispatchQueue) this._dispatchQueue.length = 0;
                 if (this._dispatchQueuedSet) this._dispatchQueuedSet.clear();
@@ -42047,14 +42051,22 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const finishInFlightBatch = () => {
             if (this._batchAwaitingDealMsg && url.includes('execute_batch')) {
-                if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
-                if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
-                if (Array.isArray(this._inFlightBatchKeys)) {
-                    for (const k of this._inFlightBatchKeys) this._clearPendingServerOp(k);
-                    this._inFlightBatchKeys = [];
+                const sameBatch = !this._inFlightBatchCmdList || !Array.isArray(sent?.queue) || sent.queue === this._inFlightBatchCmdList;
+                if (sameBatch) {
+                    if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
+                    if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
+                    if (Array.isArray(this._inFlightBatchKeys)) {
+                        for (const k of this._inFlightBatchKeys) this._clearPendingServerOp(k);
+                        this._inFlightBatchKeys = [];
+                    }
+                    this._inFlightBatchCmdList = null;
+                    this._batchAwaitingDealMsg = false;
+                    this._batchInFlight = false;
+                    this._scheduleDispatchBatch();
+                    return;
                 }
-                this._batchAwaitingDealMsg = false;
-                this._batchInFlight = false;
+            }
+            if (url.includes('execute_batch') && this._dispatchQueue?.length > 0 && !this._batchInFlight) {
                 this._scheduleDispatchBatch();
             }
         };
@@ -42356,6 +42368,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         }
                         if (mo && !mo.isDestroyed) {
                             delete mo._sfSafeCollectAt;
+                            if (entry.method.includes('collect_product') && Number(mo._collTime || 0) > 0) {
+                                mo._collTime = 0;
+                            }
                         }
                         if (!handledKeys.has(k)) {
                             handledKeys.add(k);
@@ -42418,6 +42433,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (this._safeCollectAt) this._safeCollectAt.clear();
         if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
         if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
+        if (this._dispatchRetryTimer) { clearTimeout(this._dispatchRetryTimer); this._dispatchRetryTimer = null; }
         if (this._smartWakeTimer) { clearTimeout(this._smartWakeTimer); this._smartWakeTimer = null; }
         this._smartWakeReqs = null;
         if (this._smartWatches) this._smartWatches.clear();
@@ -42429,6 +42445,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._batchAwaitingDealMsg = false;
         this._deferFlush = false;
         this._inFlightBatchKeys = [];
+        this._inFlightBatchCmdList = null;
     }
 
     _onEntityStored(mo) {
@@ -44061,6 +44078,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._safeCollectAt?.clear();
         if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
         if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
+        if (this._dispatchRetryTimer) { clearTimeout(this._dispatchRetryTimer); this._dispatchRetryTimer = null; }
         if (this._smartWakeTimer) { clearTimeout(this._smartWakeTimer); this._smartWakeTimer = null; }
         this._smartWakeReqs = null;
         if (this._smartWatches) this._smartWatches.clear();
@@ -44072,6 +44090,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._batchAwaitingDealMsg = false;
         this._deferFlush = false;
         this._inFlightBatchKeys = [];
+        this._inFlightBatchCmdList = null;
         for (const k of Object.keys(this.schedules)) {
             this.schedules[k].running = false;
             this.schedules[k].error = null;
@@ -44140,9 +44159,22 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._scheduleDispatchBatch();
     }
 
+    _scheduleDispatchRetry(delayMs = 150) {
+        if (this._batchInFlight || this._batchFlushScheduled || this._dispatchRetryTimer) return;
+        if (!this._dispatchQueue || this._dispatchQueue.length === 0) return;
+        this._dispatchRetryTimer = setTimeout(() => {
+            this._dispatchRetryTimer = null;
+            this._scheduleDispatchBatch();
+        }, Math.max(50, Number(delayMs) || 150));
+    }
+
     _scheduleDispatchBatch() {
         if (this._batchInFlight || this._batchFlushScheduled) return;
         if (!this._dispatchQueue || this._dispatchQueue.length === 0) return;
+        if (this._dispatchRetryTimer) {
+            clearTimeout(this._dispatchRetryTimer);
+            this._dispatchRetryTimer = null;
+        }
         this._batchFlushScheduled = true;
         queueMicrotask(() => {
             this._batchFlushScheduled = false;
@@ -44155,7 +44187,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         if (!this._dispatchQueue || this._dispatchQueue.length === 0) return;
 
         const uw = this._uw();
-        if (!uw.GF?.loginModel?.atMyHom || uw.GF?.loginModel?.isChangeSceneing) return;
+        if (!uw.GF?.loginModel?.atMyHom) return;
+        if (uw.GF?.loginModel?.isChangeSceneing) {
+            this._scheduleDispatchRetry(250);
+            return;
+        }
 
         const netBlock = this._isNetQueueBlocked(uw);
         if (netBlock === 'failed') {
@@ -44171,10 +44207,16 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             this._dispatchQueuedSet.clear();
             return;
         }
-        if (netBlock === 'disabled') return;
+        if (netBlock === 'disabled') {
+            this._scheduleDispatchRetry(250);
+            return;
+        }
 
         const nm = uw.NetUtils?.netManager;
-        if (nm?.topBatch?.state === 2) return;
+        if (nm?.topBatch?.state === 2) {
+            this._scheduleDispatchRetry(150);
+            return;
+        }
         const MAX_CMDS_PER_BATCH = 15;
         const dispatchedKeys = [];
         const prevDefer = uw.__sfDeferAutoFlush;
@@ -44192,7 +44234,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
                 const beforeCmds = Number(nm?.curBatch?.cmdLen || 0);
                 const beforeBatches = Array.isArray(nm?._batchList) ? nm._batchList.length : 0;
-                this._processEntity(key);
+                try {
+                    this._processEntity(key);
+                } catch (err) {
+                    console.error('[ProductionScheduler] _processEntity error:', key, err);
+                }
                 const afterCmds = Number(nm?.curBatch?.cmdLen || 0);
                 const afterBatches = Array.isArray(nm?._batchList) ? nm._batchList.length : 0;
                 if (afterCmds > beforeCmds || afterBatches > beforeBatches) {
@@ -44210,6 +44256,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             this._batchInFlight = true;
             this._batchAwaitingDealMsg = true;
             this._inFlightBatchKeys = dispatchedKeys;
+            this._inFlightBatchCmdList = nm?.curBatch?._cmdList || null;
             for (const k of dispatchedKeys) {
                 this._markPendingServerOp(k, 58000);
             }
@@ -44220,7 +44267,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 if (this._batchInFlight) {
                     this._batchInFlight = false;
                     this._batchAwaitingDealMsg = false;
+                    this._inFlightBatchCmdList = null;
                     for (const k of dispatchedKeys) this._clearPendingServerOp(k);
+                    this._inFlightBatchKeys = [];
                     this._scheduleDispatchBatch();
                 }
             }, 58000);
@@ -44228,18 +44277,37 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             try {
                 uw.NetUtils.flush(() => {
                     if (!this._batchInFlight) return;
-                    if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
-                    if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
-                    this._batchInFlight = false;
-                    this._batchAwaitingDealMsg = false;
-                    for (const k of dispatchedKeys) this._clearPendingServerOp(k);
-                    this._scheduleDispatchBatch();
+                    if (!this._batchAwaitingDealMsg) {
+                        if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
+                        if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
+                        this._batchInFlight = false;
+                        this._inFlightBatchCmdList = null;
+                        for (const k of dispatchedKeys) this._clearPendingServerOp(k);
+                        this._inFlightBatchKeys = [];
+                        this._scheduleDispatchBatch();
+                        return;
+                    }
+                    if (this._batchSettleTimer) clearTimeout(this._batchSettleTimer);
+                    this._batchSettleTimer = setTimeout(() => {
+                        this._batchSettleTimer = null;
+                        if (this._batchInFlight) {
+                            if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
+                            this._batchInFlight = false;
+                            this._batchAwaitingDealMsg = false;
+                            this._inFlightBatchCmdList = null;
+                            for (const k of dispatchedKeys) this._clearPendingServerOp(k);
+                            this._inFlightBatchKeys = [];
+                            this._scheduleDispatchBatch();
+                        }
+                    }, 120);
                 }, null, true);
             } catch (e) {
                 if (this._batchTimeoutTimer) { clearTimeout(this._batchTimeoutTimer); this._batchTimeoutTimer = null; }
                 if (this._batchSettleTimer) { clearTimeout(this._batchSettleTimer); this._batchSettleTimer = null; }
                 this._batchInFlight = false;
                 this._batchAwaitingDealMsg = false;
+                this._inFlightBatchCmdList = null;
+                this._inFlightBatchKeys = [];
                 for (const k of dispatchedKeys) this._clearPendingServerOp(k);
             }
         } else {
@@ -44388,8 +44456,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             // Phase A: Collect ready product(s) from this exact MO (guard newly promoted items for +5s PHP server skew)
             if (!isQuarantined && pCount > 0 && canCollect && hasValidProds) {
                 const safeAt = Number(this._safeCollectAt.get(key) || mo._sfSafeCollectAt || 0);
-                if (safeAt > stNow) {
-                    this._armItemTimer(key, Math.min(60000, Math.max(300, (safeAt + 0.5 - stNow) * 1000)));
+                if (safeAt > stNow && (safeAt - stNow) <= 15) {
+                    this._armItemTimer(key, Math.max(300, (safeAt + 0.5 - stNow) * 1000));
                     return;
                 }
                 this._safeCollectAt.delete(key);
@@ -44440,30 +44508,34 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 return;
             }
 
-            // Phase B: Wait for in-progress production (only count _collTime while collect packet is still pending)
+            // Phase B: Wait for in-progress production or pending +2s promotion before calling produce()
             const rawRem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
             const hasPendCol = Number(this._pendingCollects?.get(key) || 0) > 0;
             const curCollTime = hasPendCol ? Number(mo._collTime || 0) : 0;
-            const effRem = Math.max(
-                rawRem,
-                (mo.is_working && Number(mo.start_time || 0) > 0 && Number(mo.collect_in || 0) > 0)
-                    ? Math.max(0, Number(mo.start_time) + curCollTime + Number(mo.collect_in) - stNow)
-                    : 0
-            );
-            if (mo.is_working || effRem > 0) {
-                this._armItemTimer(key, (Math.max(1, effRem) + 5) * 1000);
-                return;
-            }
-
-            // Phase C: Start production if raw materials already loaded (never overwrite a future server start_time)
             const isMachine = item.type === 'Machine';
             const isPoll = !isMachine && Boolean(uw.PollinizerManager?.instance?.isPollAnimal?.(mo));
             const hasRaw = isMachine
                 ? (typeof mo.hasEnoughRawMaterials === 'function' && mo.hasEnoughRawMaterials())
                 : (!isPoll && (typeof mo.getRawMaterials === 'function' ? mo.getRawMaterials() > 0 : false));
-
             const maxProd = Number(mo.max_products || 3);
-            if (hasRaw && pCount < maxProd && !mo.is_working && !(Number(mo.start_time || 0) > stNow) && typeof mo.produce === 'function') {
+            const activeStart = Number(mo.start_time || 0);
+            const pendingPromoteRem = (hasRaw && pCount < maxProd && activeStart > 0 && collectIn > 0)
+                ? Math.max(0, activeStart + curCollTime + collectIn + 2.5 - stNow)
+                : 0;
+            const effRem = Math.max(
+                rawRem,
+                pendingPromoteRem,
+                (mo.is_working && activeStart > 0 && collectIn > 0)
+                    ? Math.max(0, activeStart + curCollTime + collectIn - stNow)
+                    : 0
+            );
+            if (mo.is_working || effRem > 0 || (hasRaw && pCount < maxProd && activeStart > 0 && collectIn > 0)) {
+                this._armItemTimer(key, (Math.max(1, effRem) + 3) * 1000);
+                return;
+            }
+
+            // Phase C: Start production if raw materials already loaded (never overwrite an active start_time)
+            if (hasRaw && pCount < maxProd && !mo.is_working && !(activeStart > 0) && typeof mo.produce === 'function') {
                 mo.produce();
                 const startedAt = Number(mo.start_time || 0);
                 if (startedAt > 0) {
@@ -44540,7 +44612,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     this._syncBadgeForKey(key);
                     this._updateRowDom(key);
                     if (mo.is_working) {
-                        this._armTimerForMO?.(key, mo, sd, item);
+                        const waitRem = typeof mo.nextProductTime === 'function' ? (Number(mo.nextProductTime()) || 0) : 0;
+                        this._armItemTimer(key, (Math.max(1, waitRem) + 3) * 1000);
                     }
                     return;
                 }
@@ -44624,20 +44697,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             return;
         }
 
-        if (!this._pendingReservedStock) this._pendingReservedStock = new Map();
-        const nowResTs = Date.now();
-        for (const [rId, entry] of this._pendingReservedStock.entries()) {
-            if (!entry || nowResTs > entry.expiresAt || entry.qty <= 0) {
-                this._pendingReservedStock.delete(rId);
-            }
-        }
         const reqCounts = new Map();
         for (const { matId } of slotsToFill) {
             reqCounts.set(matId, (reqCounts.get(matId) || 0) + 1);
         }
         for (const [matId, needQty] of reqCounts.entries()) {
-            const reservedQty = Number(this._pendingReservedStock.get(matId)?.qty || 0);
-            const haveQty = Math.max(0, this._getStock(matId) - reservedQty);
+            const haveQty = Math.max(0, this._getStock(matId));
             const hasInModel = !uw.GF?.loginModel?.hasStorage || uw.GF.loginModel.hasStorage(matId);
             if (!hasInModel || haveQty < needQty) {
                 this._flushNetSafe(uw);
@@ -44659,13 +44724,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const gc = uw.GF?.gameController;
         if (gc) {
-            for (const [matId, needQty] of reqCounts.entries()) {
-                const cur = this._pendingReservedStock.get(matId);
-                this._pendingReservedStock.set(matId, {
-                    qty: (cur ? cur.qty : 0) + needQty,
-                    expiresAt: Date.now() + 4000
-                });
-            }
             this._markPendingServerOp(key, 8000);
             for (const { slotNum, matId } of slotsToFill) {
                 if (isMulti && typeof gc._refillMapObject === 'function') {
@@ -45574,7 +45632,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     const canCollectReady = !moKey || (!isQuarantined && !(
                         this._isPendingServerOp(moKey) ||
                         (Date.now() < (this._collectCooldown?.get(moKey) || 0)) ||
-                        (safeAt > now && (safeAt - now) <= Math.max(60, collectIn + 15))
+                        (safeAt > now && (safeAt - now) <= 15)
                     ));
                     const working = isMachine ? (Number(mo.numCompleteRawMaterials?.() || 0)) : (mo.is_working ? 1 : 0);
                     const moName = cfg.name || mo.name || '';
@@ -46177,7 +46235,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             if (!this._pendingCollects) this._pendingCollects = new Map();
                             if (!this._pendingCollectPids) this._pendingCollectPids = new Map();
                             const safeAt = Number(this._safeCollectAt.get(moKey) || mo._sfSafeCollectAt || 0);
-                            if (this._isPendingServerOp(moKey) || Date.now() < (this._stuckNotProdCooldown?.get(moKey) || 0) || Date.now() < (this._collectCooldown.get(moKey) || 0) || (safeAt > stNow)) {
+                            if (this._isPendingServerOp(moKey) || Date.now() < (this._stuckNotProdCooldown?.get(moKey) || 0) || Date.now() < (this._collectCooldown.get(moKey) || 0) || (safeAt > stNow && (safeAt - stNow) <= 15)) {
                                 continue;
                             }
                             this._safeCollectAt.delete(moKey);
