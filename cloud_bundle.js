@@ -23952,10 +23952,27 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             });
             SF.bus.on('rpc:response', ({ cmd, ok }) => {
                 if (!ok || !cmd) return;
-                const c = String(cmd).toLowerCase();
-                if (c.indexOf('candy') !== -1 || c.indexOf('refreshment') !== -1 || c.indexOf('craft') !== -1 || c.indexOf('warehouse') !== -1 || c.indexOf('machine') !== -1 || c.indexOf('animal') !== -1 || c.indexOf('beauty') !== -1 || c.indexOf('dessert') !== -1 || c.indexOf('aqua') !== -1 || c.indexOf('water') !== -1 || c.indexOf('doll') !== -1 || c.indexOf('collect_') !== -1 || c.indexOf('feed_') !== -1) {
+                if (this._isProdOrStorageCmd(cmd) || String(cmd).toLowerCase().includes('execute_batch')) {
                     this._scheduleInstantRefresh(true);
                 }
+            });
+            SF.bus.on('dealmsg:http', ({ cmd, data, params }) => {
+                if (!cmd) return;
+                const c = String(cmd).toLowerCase();
+                if (this._isProdOrStorageCmd(c) || Boolean(data?.storage)) {
+                    this._scheduleInstantRefresh(true);
+                    return;
+                }
+                if (c.includes('execute_batch')) {
+                    const hasUpdates = Array.isArray(data?.objects_to_update) && data.objects_to_update.length > 0;
+                    const hasQueueMatch = Array.isArray(params?.queue) && params.queue.some((q) => this._isProdOrStorageCmd(q?.method));
+                    if (hasUpdates || hasQueueMatch) {
+                        this._scheduleInstantRefresh(true);
+                    }
+                }
+            });
+            SF.bus.on('prodscheduler:updated', () => {
+                this._scheduleInstantRefresh(true);
             });
         }
         if (typeof SF.whenReady === 'function') {
@@ -24005,8 +24022,14 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         try { this._syncNativeSpinBar(view.spinView); } catch (e) {}
                     } else if (activeTab === 1 && view?.orderView) {
                         const ov = view.orderView;
-                        [ov.orderItem0, ov.orderItem1, ov.orderItem2].forEach((it) => {
-                            if (it) try { this._decorateNativeOrderItem(it); } catch (e) {}
+                        const orders = this._getModel().model?.activeData?.order;
+                        [ov.orderItem0, ov.orderItem1, ov.orderItem2].forEach((it, idx) => {
+                            if (!it) return;
+                            if (orders && orders[idx] && it.data !== orders[idx]) {
+                                it.data = orders[idx];
+                            } else {
+                                try { this._syncNativeOrderItemCount(it); } catch (e) {}
+                            }
                         });
                         try { this._syncNativeOrderBar(ov); } catch (e) {}
                     } else if (activeTab === 2 && view?.milestoneView) {
@@ -24107,6 +24130,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     if (t && t.score !== undefined) {
                         this.tureScore = Number(t.score || 0);
                     }
+                    selfMod._syncWatchedItemIds(this);
                     refreshOrders();
                     return res;
                 });
@@ -24219,6 +24243,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                             const rPos = d.pos !== undefined ? d.pos : pos;
                             this.activeData.order[rPos] = d['new'];
                         }
+                        selfMod._syncWatchedItemIds(this);
                         uw.GF?.luckyPlantController?.updateTokenNum?.();
                         uw.GF?.luckyPlantController?.updateOrderView?.();
                         if (typeof cb === 'function') cb.call(ctx || this, this);
@@ -24317,6 +24342,65 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         return res;
                     });
                 }
+                if (typeof machineCls.prototype.collect === 'function') {
+                    SF.hookMethod(machineCls.prototype, 'collect', '__sf_lp_mColl', (orig) => function() {
+                        const res = orig.apply(this, arguments);
+                        refreshOrders();
+                        return res;
+                    });
+                }
+                if (typeof machineCls.prototype.onProductComplete === 'function') {
+                    SF.hookMethod(machineCls.prototype, 'onProductComplete', '__sf_lp_mDone', (orig) => function() {
+                        const res = orig.apply(this, arguments);
+                        refreshOrders();
+                        return res;
+                    });
+                }
+            }
+            const animalCls = uw.Animal || uw.egret?.getDefinitionByName?.('Animal');
+            if (animalCls?.prototype) {
+                [['produce', '__sf_lp_aProd'], ['startTimer', '__sf_lp_aTimer'], ['collect', '__sf_lp_aColl'], ['onProductComplete', '__sf_lp_aDone']].forEach(([mName, flag]) => {
+                    if (typeof animalCls.prototype[mName] === 'function') {
+                        SF.hookMethod(animalCls.prototype, mName, flag, (orig) => function() {
+                            const res = orig.apply(this, arguments);
+                            refreshOrders();
+                            return res;
+                        });
+                    }
+                });
+            }
+            const gcObj = uw.GF?.gameController;
+            const gcProto = gcObj ? Object.getPrototypeOf(gcObj) : (uw.GameController?.prototype || uw.egret?.getDefinitionByName?.('GameController')?.prototype);
+            if (gcProto && typeof gcProto._collectMapObject === 'function') {
+                SF.hookMethod(gcProto, '_collectMapObject', '__sf_lp_gcColl', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    refreshOrders();
+                    return res;
+                });
+            }
+            const cmCls = uw.CircleOfMachineModel || uw.egret?.getDefinitionByName?.('CircleOfMachineModel');
+            if (cmCls?.prototype) {
+                [['collect_circleofmachines', '__sf_lp_cmColl'], ['feed_circleofmachines', '__sf_lp_cmFeed']].forEach(([mName, flag]) => {
+                    if (typeof cmCls.prototype[mName] === 'function') {
+                        SF.hookMethod(cmCls.prototype, mName, flag, (orig) => function() {
+                            const res = orig.apply(this, arguments);
+                            if (res) refreshOrders();
+                            return res;
+                        });
+                    }
+                });
+            }
+            const caCls = uw.CircleOfAnimalsModel || uw.egret?.getDefinitionByName?.('CircleOfAnimalsModel');
+            if (caCls?.prototype) {
+                [['collect_circleofanimals', '__sf_lp_caColl'], ['feed_circleofanimals', '__sf_lp_caFeed']].forEach(([mName, flag]) => {
+                    if (typeof caCls.prototype[mName] === 'function') {
+                        SF.hookMethod(caCls.prototype, mName, flag, (orig) => function() {
+                            const res = orig.apply(this, arguments);
+                            if (res) refreshOrders();
+                            return res;
+                        });
+                    }
+                });
             }
             const shopCtrls = ['AquaShopController', 'DessertShopController', 'BeautyShopController', 'DollShopController', 'CandyShopController', 'RefreshmentShopController'];
             for (let sIdx = 0; sIdx < shopCtrls.length; sIdx++) {
@@ -24392,6 +24476,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 const selfMod = this;
                 SF.hookMethod(orderCls.prototype, 'updateView', '__sf_lp_ovUpd', (orig) => function() {
                     const res = orig.apply(this, arguments);
+                    try { selfMod._syncWatchedItemIds(uw.GF?.luckyPlantModel); } catch (e) {}
                     try { selfMod._syncNativeOrderBar(this); } catch (e) {}
                     return res;
                 });
@@ -24413,36 +24498,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         this.isEnough = false;
                     }
                     const res = orig.apply(this, arguments);
-                    try {
-                        if (this.data?.item && String(this.data.item).includes(',')) {
-                            const reqs = selfMod._parseOrderRequirements(this.data.item);
-                            const login = uw.GF?.loginModel;
-                            if (reqs.length > 0 && login?.getStorageQtyById) {
-                                let allOk = true;
-                                for (let i = 0; i < reqs.length; i++) {
-                                    if (Number(login.getStorageQtyById(reqs[i].id) || 0) < reqs[i].qty) {
-                                        allOk = false;
-                                        break;
-                                    }
-                                }
-                                this.isEnough = allOk;
-                                const firstHave = Number(login.getStorageQtyById(reqs[0].id) || 0);
-                                if (this.lblNum) {
-                                    this.lblNum.text = (firstHave >= reqs[0].qty ? reqs[0].qty : firstHave) + '/' + reqs[0].qty;
-                                }
-                                if (this.btnSubmit) {
-                                    if (this.isEnough) {
-                                        this.btnSubmit.enabled = true;
-                                        this.btnSubmit.filters = [];
-                                    } else {
-                                        this.btnSubmit.enabled = false;
-                                        uw.App?.EffectUtils?.setDisplayObjectGray?.(this.btnSubmit);
-                                    }
-                                }
-                            }
-                        }
-                    } catch (e) {}
-                    try { selfMod._decorateNativeOrderItem(this); } catch (e) {}
+                    try { selfMod._syncNativeOrderItemCount(this); } catch (e) {}
                     return res;
                 });
                 if (typeof orderItemCls.prototype.onSubmit === 'function') {
@@ -24486,7 +24542,11 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             const NC = uw.NotificationConst;
             if (NC.STORAGE_NUM_CHANGED) {
                 nc.addListener(NC.STORAGE_NUM_CHANGED, (itemId) => {
-                    if (this._watchedItemIds.has(Number(itemId))) {
+                    const idNum = Number(itemId);
+                    if (this._watchedItemIds.size === 0) {
+                        this._syncWatchedItemIds(this._getModel().model);
+                    }
+                    if (this._watchedItemIds.has(idNum)) {
                         this._scheduleInstantRefresh(true);
                         if (this._autoOrdersOnly && !this._running && (Date.now() - this._lastCycleEnd > 800)) {
                             queueMicrotask(() => this._maybeRunAutoPilot());
@@ -25857,16 +25917,14 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const orders = model.activeData.order;
         const blKey = Array.from(this._blacklist).sort((a, b) => a - b).join(',');
         const sigParts = [String(this._minReserve), blKey];
-        const watchedIds = new Set();
+        this._syncWatchedItemIds(model);
         for (let i = 0; i < orders.length; i++) {
             if (!this._prepAlarmSlots.has(i)) continue;
             const ord = orders[i];
             const reqs = this._parseOrderRequirements(ord?.item);
-            for (let j = 0; j < reqs.length; j++) watchedIds.add(reqs[j].id);
             const stockKey = reqs.map((r) => `${r.id}:${r.qty}:${Number(login?.getStorageQtyById?.(r.id) || 0)}`).join(',');
             sigParts.push(`${i}=${stockKey}|${ord?.reward || ''}`);
         }
-        this._watchedItemIds = watchedIds;
         const sig = sigParts.join(';');
         if (!force && sig === this._lastOrdersSig) return;
         this._lastOrdersSig = sig;
@@ -26446,12 +26504,24 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     for (let j = 0; j < list.length; j++) {
                         const mo = list[j];
                         if (!mo) continue;
-                        const prodNow = Number(mo.getProductIdNow?.() || mo.getLastProductId?.() || 0);
                         const readyQty = Number(mo.getProducts?.() || 0);
-                        if (readyQty > 0 && prodNow === idNum) {
-                            return { collectReady: true, endTs: 0, text: '📦 جاهز للجمع في الآلة', placeLabel: 'الآلة' };
+                        const readyMatch = readyQty > 0 && (
+                            Array.isArray(mo.products)
+                                ? mo.products.some((p) => Number(p) === idNum)
+                                : Number(mo.getLastProductId?.() || mo.configData?.product || 0) === idNum
+                        );
+                        if (readyMatch) {
+                            return { collectReady: true, readyQty, endTs: 0, text: `📦 جاهز للجمع في الآلة (${readyQty})`, placeLabel: 'الآلة' };
                         }
-                        if (mo.is_working && prodNow === idNum) {
+                        const workingProd = Number(
+                            mo.getProductIdNow?.()
+                            || mo.getProductBySelectM?.()
+                            || (mo.isMulti && Array.isArray(mo.productList) ? mo.productList[Number(mo.selected_product || 0)] : 0)
+                            || mo.configData?.product
+                            || mo.getLastProductId?.()
+                            || 0
+                        );
+                        if (mo.is_working && workingProd === idNum) {
                             const endTs = (Number(mo.start_time || 0) > 0 && Number(mo.collect_in || 0) > 0)
                                 ? Number(mo.start_time) + Number(mo._collTime || 0) + Number(mo.collect_in)
                                 : 0;
@@ -26485,7 +26555,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     const cIn = Number(mCfg?.collect_in || 0);
                     const endTs = cIn > 0 ? Number(d.start_time) + Math.ceil(qty * cIn) : 0;
                     if (endTs > 0 && endTs <= now) {
-                        return { collectReady: true, endTs: 0, text: '📦 جاهز في المخزن', placeLabel: 'المخزن' };
+                        return { collectReady: true, readyQty: qty, endTs: 0, text: `📦 جاهز في المخزن (${qty})`, placeLabel: 'المخزن' };
                     }
                     if (endTs > 0) recordPending(endTs, '⏳ في المخزن', 'المخزن');
                 }
@@ -26510,7 +26580,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     }
                     const endTs = cIn > 0 ? Number(d.start_time) + Math.ceil(qty * cIn) : 0;
                     if (endTs > 0 && endTs <= now) {
-                        return { collectReady: true, endTs: 0, text: '📦 جاهز في المخزن', placeLabel: 'المخزن' };
+                        return { collectReady: true, readyQty: qty, endTs: 0, text: `📦 جاهز في المخزن (${qty})`, placeLabel: 'المخزن' };
                     }
                     if (endTs > 0) recordPending(endTs, '⏳ في المخزن', 'المخزن');
                 }
@@ -27682,6 +27752,82 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return totalNeed > 0 ? Math.min(100, Math.floor((totalHave / totalNeed) * 100)) : 0;
     }
 
+    _isProdOrStorageCmd(cmd) {
+        if (!cmd) return false;
+        const c = String(cmd).toLowerCase();
+        return c.indexOf('candy') !== -1
+            || c.indexOf('refreshment') !== -1
+            || c.indexOf('craft') !== -1
+            || c.indexOf('warehouse') !== -1
+            || c.indexOf('storehouse') !== -1
+            || c.indexOf('machine') !== -1
+            || c.indexOf('animal') !== -1
+            || c.indexOf('beauty') !== -1
+            || c.indexOf('dessert') !== -1
+            || c.indexOf('aqua') !== -1
+            || c.indexOf('water') !== -1
+            || c.indexOf('doll') !== -1
+            || c.indexOf('collect') !== -1
+            || c.indexOf('harvest') !== -1
+            || c.indexOf('feed') !== -1
+            || c.indexOf('refill') !== -1
+            || c.indexOf('beehouse') !== -1
+            || c.indexOf('drier') !== -1
+            || c.indexOf('buy_item') !== -1
+            || c.indexOf('sell_') !== -1
+            || c.indexOf('trade') !== -1
+            || c.indexOf('exchange') !== -1
+            || c.indexOf('use_gift') !== -1;
+    }
+
+    _syncWatchedItemIds(model) {
+        const orders = model?.activeData?.order;
+        if (!Array.isArray(orders) || orders.length === 0) {
+            this._watchedItemIds.clear();
+            return;
+        }
+        const nextIds = new Set();
+        for (let i = 0; i < orders.length; i++) {
+            const reqs = this._parseOrderRequirements(orders[i]?.item);
+            for (let j = 0; j < reqs.length; j++) {
+                if (reqs[j].id > 0) nextIds.add(reqs[j].id);
+            }
+        }
+        this._watchedItemIds = nextIds;
+    }
+
+    _syncNativeOrderItemCount(itemComp) {
+        const uw = this._uw();
+        if (!itemComp || !itemComp.data?.item) return;
+        const reqs = this._parseOrderRequirements(itemComp.data.item);
+        const login = uw.GF?.loginModel;
+        if (reqs.length > 0 && login?.getStorageQtyById) {
+            let allOk = true;
+            for (let i = 0; i < reqs.length; i++) {
+                if (Number(login.getStorageQtyById(reqs[i].id) || 0) < reqs[i].qty) {
+                    allOk = false;
+                    break;
+                }
+            }
+            itemComp.isEnough = allOk;
+            const firstHave = Number(login.getStorageQtyById(reqs[0].id) || 0);
+            const nextLbl = (firstHave >= reqs[0].qty ? reqs[0].qty : firstHave) + '/' + reqs[0].qty;
+            if (itemComp.lblNum && itemComp.lblNum.text !== nextLbl) {
+                itemComp.lblNum.text = nextLbl;
+            }
+            if (itemComp.btnSubmit) {
+                if (itemComp.isEnough) {
+                    itemComp.btnSubmit.enabled = true;
+                    itemComp.btnSubmit.filters = [];
+                } else {
+                    itemComp.btnSubmit.enabled = false;
+                    uw.App?.EffectUtils?.setDisplayObjectGray?.(itemComp.btnSubmit);
+                }
+            }
+        }
+        this._decorateNativeOrderItem(itemComp);
+    }
+
     _decorateNativeOrderItem(itemComp) {
         const uw = this._uw();
         if (!itemComp || !itemComp.data?.item || !uw.eui?.Group || !uw.eui?.Label) return;
@@ -27790,15 +27936,17 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             lbl.textColor = 0x4ade80;
             bg.strokeColor = 0x22c55e;
         } else if (prep?.collectReady) {
-            lbl.text = `📦 ${pct}% جاهز للجمع | ${info.source || '🎯'}`;
+            const qTxt = prep.readyQty > 0 ? ` (${prep.readyQty})` : '';
+            lbl.text = `📦 ${pct}% جاهز للجمع${qTxt} | ${info.source || '🎯'}`;
             lbl.textColor = 0x4ade80;
             bg.strokeColor = 0x22c55e;
         } else if (prep && prep.endTs > 0) {
+            const nowSec = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
             itemComp.__sf_endTs = prep.endTs;
             lbl.textColor = 0x7dd3fc;
             bg.strokeColor = 0x38bdf8;
             itemComp.__sf_tickPrep();
-            if (uw.App?.TimerManager?.loopTimer) {
+            if (prep.endTs > nowSec && uw.App?.TimerManager?.loopTimer) {
                 uw.App.TimerManager.loopTimer(1000, itemComp.__sf_tickPrep, itemComp);
                 itemComp.__sf_prepTimerBound = true;
             }
