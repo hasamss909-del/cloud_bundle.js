@@ -9,6 +9,9 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
+
+
+
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -163,6 +166,11 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
+
+
+
+
+
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -193,6 +201,11 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
+
+
+
+
 
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
@@ -232,6 +245,11 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
+
+
+
+
 
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
@@ -304,6 +322,11 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
+
+
+
+
 
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
@@ -634,6 +657,11 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
+
+
+
+
+
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -671,6 +699,11 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
+
+
+
+
 
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
@@ -1303,6 +1336,11 @@ SF.Styles = `
     }
 `;
 
+
+
+
+
+
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1468,6 +1506,9 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
+
+
 
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
@@ -2205,6 +2246,12 @@ SF.UIManager = class UIManager {
     }
 };
 
+
+
+
+
+
+
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2248,6 +2295,9 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
+
+
 
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
@@ -3548,6 +3598,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4551,6 +4602,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
+
 
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
@@ -5731,6 +5783,12 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
+
+
+
+
+
+
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6414,6 +6472,9 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
+
+
 
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -8874,6 +8935,10 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
+
+
+
+
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -9297,6 +9362,7 @@ if (window.SF && window.SF.modules) {
 
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
+
 
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
@@ -10295,6 +10361,11 @@ if (window.SF && window.SF.modules) {
     } catch (e) {}
 })();
 
+
+
+
+
+
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -10845,6 +10916,7 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
+
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -11272,6 +11344,9 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
+
+
+
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -11383,6 +11458,11 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
+
+
+
+
 
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
@@ -11644,6 +11724,7 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
 
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
@@ -13012,6 +13093,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -17984,6 +18066,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -18373,6 +18456,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
 
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
@@ -20377,6 +20461,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -21424,6 +21509,8 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
+
+
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -22181,6 +22268,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -22474,6 +22562,9 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
+
+
 
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
@@ -23650,6 +23741,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
+
 
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
@@ -27703,6 +27795,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
 
+
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -28702,6 +28795,9 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
+
+
+
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -28750,6 +28846,8 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
+
 
 // --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -29451,6 +29549,11 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
+
+
+
+
+
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -29982,6 +30085,9 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
+
+
+
 
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -31539,6 +31645,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -31945,6 +32052,9 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
+
+
 
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -38759,6 +38869,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
+
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -42364,6 +42475,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
+
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -44091,7 +44203,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     }
                 });
             };
-            nc.addListener(NC.STORAGE_NUM_CHANGED || 'storage_num_changed', onStorageChanged, this);
+            nc.addListener(NC.STORAGE_NUM_CHANGED || 'storageNumChanged', onStorageChanged, this);
         }
 
         // 3. LoginController.onLoadFarmS2C & GameController.initMapObjectsComplete & clearGame
@@ -44249,16 +44361,23 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const orig = proto[name];
             const wrapped = function() {
                 let snap = null;
+                if (name === 'update' && this && !this.isDestroyed && arguments[0] && typeof arguments[0] === 'object') {
+                    const rawSrvSt = Number(arguments[0].start_time || 0);
+                    if (rawSrvSt > 0) this._sfLastServerStartTime = rawSrvSt;
+                }
                 if (name === 'onProductComplete' && !self._internalAction && this && !this.isDestroyed) {
                     const key = self._moToKey.get(this) || self._getMoKey(this);
                     if (key && self.schedules[key]?.running) {
+                        if (Number(this._collTime || 0) > 0 && !self._pendingCollects?.get(key) && !self._isPendingServerOp?.(key)) {
+                            this._collTime = 0;
+                        }
                         const prevP = typeof this.getProducts === 'function'
                             ? Number(this.getProducts()) || 0
                             : (Array.isArray(this.products) ? this.products.length : (Number(this.products) || 0));
                         snap = {
                             key,
                             prevP,
-                            prevStart: Math.max(Number(this.start_time || 0), Number(self._serverStartTimes?.get(key) || 0)),
+                            prevStart: Number(this.start_time || 0) || Number(self._serverStartTimes?.get(key) || 0),
                             prevCollTime: Number(this._collTime || 0),
                             collectIn: Number(this.collect_in || 0)
                         };
@@ -44274,7 +44393,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                 : (Array.isArray(this.products) ? this.products.length : (Number(this.products) || 0));
                             if (newP > snap.prevP) {
                                 if (!self._safeCollectAt) self._safeCollectAt = new Map();
-                                self._safeCollectAt.set(key, snap.prevStart + snap.prevCollTime + (newP - snap.prevP) * snap.collectIn + 2.5);
+                                self._safeCollectAt.set(key, snap.prevStart + (snap.prevCollTime > 0 ? snap.prevCollTime : 0) + (newP - snap.prevP) * snap.collectIn + 2.5);
                             }
                             if (Number(this.start_time || 0) > 0) {
                                 if (!self._serverStartTimes) self._serverStartTimes = new Map();
@@ -44663,7 +44782,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                     stuckWaitMs = Math.min(300000, 60000 * mo._sfStuckNotProdCount);
                                     this._stuckNotProdCooldown.set(key, Date.now() + stuckWaitMs);
                                 }
-                                const safeSrvSt = isStaleOnServer ? Math.max(1, srvSt || stNow) : srvSt;
+                                const safeSrvSt = isStaleOnServer ? stNow : srvSt;
                                 if (safeSrvSt > 0) this._serverStartTimes.set(key, safeSrvSt);
                                 try {
                                     if (safeSrvSt > 0) mo.start_time = safeSrvSt;
@@ -44719,24 +44838,33 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             this._syncBadgeForKey(key);
                             this._updateRowDom(key);
                             try { (uw.SF?.bus || window.SF?.bus)?.emit?.('prodscheduler:updated', { key }); } catch (e) {}
+                            if (this.schedules[key].running) this._armItemTimer(key, 5000);
                         }
                         continue;
                     }
-                    const hasCollectInPacket = url.includes('collect_product') ||
-                        queueItems.some(q => String(q?.method || '').includes('collect_product') && (
-                            Number(q?.data?.unique_id) === Number(upd.unique_id) ||
-                            (mo?.map_unique_id !== undefined && Number(q?.data?.unique_id) === Number(mo.map_unique_id)) ||
-                            (q?.data?.id !== undefined && Number(q.data.id) === Number(this.schedules[key]?.id) && Number(q.data.x) === Number(this.schedules[key]?.x) && Number(q.data.y) === Number(this.schedules[key]?.y))
-                        ));
-                    if (hasCollectInPacket) {
+                    const matchCollectItem = (q) => String(q?.method || '').includes('collect_product') && (
+                        Number(q?.data?.unique_id) === Number(upd.unique_id) ||
+                        (mo?.map_unique_id !== undefined && Number(q?.data?.unique_id) === Number(mo.map_unique_id)) ||
+                        (q?.data?.id !== undefined && Number(q.data.id) === Number(this.schedules[key]?.id) && Number(q.data.x) === Number(this.schedules[key]?.x) && Number(q.data.y) === Number(this.schedules[key]?.y))
+                    );
+                    const collectPacketCount = queueItems.length > 0
+                        ? queueItems.reduce((acc, q) => acc + (matchCollectItem(q) ? 1 : 0), 0)
+                        : (url.includes('collect_product') ? 1 : 0);
+                    if (collectPacketCount > 0) {
                         collectHandledKeys.add(key);
-                        this._settlePendingCollect(key, true);
+                        for (let ci = 0; ci < collectPacketCount; ci++) {
+                            this._settlePendingCollect(key, true);
+                        }
                         if (this._pendingCollects?.get(key) > 0) {
-                            this._applyConfirmedCollect(key, 1);
+                            this._applyConfirmedCollect(key, collectPacketCount);
                         }
                     }
-                    if (upd.start_time !== undefined) {
-                        const srvSt = Number(upd.start_time || 0);
+                    delete mo._sfSafeCollectAt;
+                    if (Number(mo._collTime || 0) > 0) mo._collTime = 0;
+                    const rawSrvSt = Number(mo._sfLastServerStartTime || 0);
+                    if (mo._sfLastServerStartTime) mo._sfLastServerStartTime = 0;
+                    const srvSt = rawSrvSt > 0 ? rawSrvSt : Number(upd.start_time || 0);
+                    if (upd.start_time !== undefined || rawSrvSt > 0) {
                         if (srvSt > 0 && srvSt !== Number(mo._sfStuckSrvStart || 0)) {
                             this._stuckNotProdCooldown?.delete(key);
                             mo._sfStuckNotProdCount = 0;
@@ -44745,14 +44873,18 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         this._serverStartTimes.set(key, srvSt);
                         const cin = Number(mo.collect_in || 0);
                         if (srvSt > 0 && cin > 0) {
-                            this._safeCollectAt.set(key, srvSt + (hasRefillOrFeed ? 0 : Number(mo._collTime || 0)) + cin + 5);
+                            this._safeCollectAt.set(key, srvSt + cin + 3);
                         }
                         if (srvSt > 0 && srvSt !== Number(mo.start_time || 0)) {
                             try {
                                 mo.start_time = srvSt;
                                 mo._collTime = 0;
                                 mo.stopTimer?.();
-                                mo.startTimer?.();
+                                mo.checkProducts?.();
+                                if (Number(mo.getProducts?.() || 0) < Number(mo.max_products || 3)) {
+                                    mo.startTimer?.();
+                                }
+                                mo.updateStage?.();
                             } catch (e) {}
                         }
                     }
@@ -44800,10 +44932,24 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                         this._clearPendingServerOp(k);
                         if (entry.method.includes('collect_product') && !collectHandledKeys.has(k)) {
                             collectHandledKeys.add(k);
-                            this._settlePendingCollect(k, true);
-                            if (this._pendingCollects?.get(k) > 0) {
-                                this._applyConfirmedCollect(k, 1);
+                            const pktCnt = sentList.reduce((acc, e2) => {
+                                if (!String(e2?.method || '').includes('collect_product')) return acc;
+                                const sp2 = e2.data;
+                                if (!sp2 || typeof sp2 !== 'object') return acc;
+                                const mUid = sp2.unique_id !== undefined && mo?.map_unique_id !== undefined && Number(sp2.unique_id) === Number(mo.map_unique_id);
+                                const mIdXY = sp2.id !== undefined && Number(sp2.id) === Number(s.id) && sp2.x !== undefined && sp2.y !== undefined && Number(sp2.x) === Number(s.x) && Number(sp2.y) === Number(s.y);
+                                return acc + ((mUid || mIdXY) ? 1 : 0);
+                            }, 0) || 1;
+                            for (let ci = 0; ci < pktCnt; ci++) {
+                                this._settlePendingCollect(k, true);
                             }
+                            if (this._pendingCollects?.get(k) > 0) {
+                                this._applyConfirmedCollect(k, pktCnt);
+                            }
+                        }
+                        if (mo && !mo.isDestroyed) {
+                            delete mo._sfSafeCollectAt;
+                            if (Number(mo._collTime || 0) > 0) mo._collTime = 0;
                         }
                         if (!handledKeys.has(k)) {
                             handledKeys.add(k);
@@ -46345,6 +46491,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._pendingCollects?.delete(key);
         this._pendingCollectPids?.delete(key);
         this._safeCollectAt?.delete(key);
+        this._stuckNotProdCooldown?.delete(key);
+        const startMo = this._keyToMo?.get(key);
+        if (startMo) { delete startMo._sfSafeCollectAt; startMo._sfLastServerStartTime = 0; }
         this._dispatchQueuedSet?.delete(key);
         this.schedules[key] = {
             key,
@@ -46393,6 +46542,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._pendingCollects?.delete(key);
         this._pendingCollectPids?.delete(key);
         this._safeCollectAt?.delete(key);
+        const stopMo = this._keyToMo?.get(key);
+        if (stopMo) { delete stopMo._sfSafeCollectAt; stopMo._sfLastServerStartTime = 0; }
         this._dispatchQueuedSet?.delete(key);
         this._save();
         this._syncBadgeForKey(key);
@@ -46562,9 +46713,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 if (!this.schedules[key]?.running) continue;
 
                 const beforeCmds = Number(nm?.curBatch?.cmdLen || 0);
+                const beforeBatches = Array.isArray(nm?._batchList) ? nm._batchList.length : 0;
                 this._processEntity(key);
                 const afterCmds = Number(nm?.curBatch?.cmdLen || 0);
-                if (afterCmds > beforeCmds) {
+                const afterBatches = Array.isArray(nm?._batchList) ? nm._batchList.length : 0;
+                if (afterCmds > beforeCmds || afterBatches > beforeBatches) {
                     dispatchedKeys.push(key);
                 }
             }
@@ -46727,6 +46880,9 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             this._armItemTimer(key, 600);
             return;
         }
+        if (mo.processCount && Number(mo.processCount.collect || 0) > 0) {
+            mo.processCount.collect = 0;
+        }
 
         const prevInternalAction = this._internalAction;
         this._internalAction = true;
@@ -46742,7 +46898,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const prevP = typeof mo.getProducts === 'function'
                 ? Number(mo.getProducts()) || 0
                 : (Array.isArray(mo.products) ? mo.products.length : (Number(mo.products) || 0));
-            const prevStart = Math.max(Number(mo.start_time || 0), Number(this._serverStartTimes.get(key) || 0));
+            const prevStart = Number(mo.start_time || 0) || Number(this._serverStartTimes.get(key) || 0);
             const prevCollTime = Number(mo._collTime || 0);
             const collectIn = Number(mo.collect_in || 0);
 
@@ -46768,11 +46924,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     return;
                 }
                 this._safeCollectAt.delete(key);
+                delete mo._sfSafeCollectAt;
 
                 if (Date.now() < (this._collectCooldown.get(key) || 0)) {
                     this._armItemTimer(key, 600);
                     return;
                 }
+                const preProdPid = Array.isArray(mo.products) && mo.products.length > 0
+                    ? Number(mo.products[mo.products.length - 1] || 0)
+                    : Number(mo.getProductBySelectM?.() || mo.configData?.product || 0);
                 this._collectCooldown.set(key, Date.now() + 2500);
                 this._markPendingServerOp(key, 8000);
                 this._syncLiveServerCoords(mo, sched);
@@ -46782,9 +46942,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 }
                 this._pendingCollects.set(key, (this._pendingCollects.get(key) || 0) + 1);
                 if (!this._pendingCollectPids) this._pendingCollectPids = new Map();
-                const preProdPid = Number(mo.getProductId?.() || 0);
                 const gc = uw.GF?.gameController;
-                if (!this._hasValidReadyProducts(mo)) return;
                 if (gc && typeof gc._collectMapObject === 'function') {
                     gc._collectMapObject(mo);
                 } else if (typeof mo.collect === 'function') {
@@ -46796,15 +46954,16 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 if (!pidQ) { pidQ = []; this._pendingCollectPids.set(key, pidQ); }
                 pidQ.push(collectedPid);
                 const nextSt = Number(mo.start_time || 0);
-                this._serverStartTimes.set(key, nextSt > 0 ? Math.max(stNow, nextSt) : 0);
+                this._serverStartTimes.set(key, nextSt > 0 ? nextSt : 0);
                 this._flushNetSafe(uw);
                 this._armItemTimer(key, 2600);
                 return;
             }
 
-            // Phase B: Wait for in-progress production (account for _collTime after mid-cycle collect)
+            // Phase B: Wait for in-progress production (only count _collTime while collect packet is still pending)
             const rawRem = typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0;
-            const curCollTime = Number(mo._collTime || 0);
+            const hasPendCol = Number(this._pendingCollects?.get(key) || 0) > 0;
+            const curCollTime = hasPendCol ? Number(mo._collTime || 0) : 0;
             const effRem = Math.max(
                 rawRem,
                 (mo.is_working && Number(mo.start_time || 0) > 0 && Number(mo.collect_in || 0) > 0)
@@ -46828,9 +46987,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 mo.produce();
                 const startedAt = Number(mo.start_time || 0);
                 if (startedAt > 0) {
-                    const effSt = Math.max(stNow, startedAt);
-                    this._serverStartTimes.set(key, effSt);
-                    if (collectIn > 0) this._safeCollectAt.set(key, effSt + Number(mo._collTime || 0) + collectIn + 5);
+                    this._serverStartTimes.set(key, startedAt);
+                    if (collectIn > 0) this._safeCollectAt.set(key, startedAt + collectIn + 3);
                 }
                 const nextRem = (typeof mo.nextProductTime === 'function' ? Number(mo.nextProductTime()) || 0 : 0) || Number(mo.collect_in) || 2;
                 this._armItemTimer(key, (nextRem + 5) * 1000);
@@ -46966,8 +47124,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (hasEnough && !mo.is_working && typeof mo.produce === 'function') {
                 mo.produce();
                 const startedAt = Number(mo.start_time || 0);
-                const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-                if (startedAt > 0) this._serverStartTimes.set(key, Math.max(stNow, startedAt));
+                if (startedAt > 0) this._serverStartTimes.set(key, startedAt);
                 sched.error = null;
                 sched.missingItemId = null;
                 sched.missingQty = 0;
@@ -47042,15 +47199,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 typeof mo.produce === 'function') {
                 mo.produce();
             }
-            const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
             const curSt = Number(mo.start_time || 0);
             if (!this._serverStartTimes) this._serverStartTimes = new Map();
             if (!this._safeCollectAt) this._safeCollectAt = new Map();
             if (curSt > 0) {
-                const effSt = Math.max(stNow, curSt);
-                this._serverStartTimes.set(key, effSt);
+                this._serverStartTimes.set(key, curSt);
                 if (Number(mo.collect_in || 0) > 0) {
-                    this._safeCollectAt.set(key, effSt + Number(mo._collTime || 0) + Number(mo.collect_in) + 5);
+                    this._safeCollectAt.set(key, curSt + Number(mo.collect_in) + 3);
                 }
             }
             this._inProdSnapCache = null;
@@ -47078,6 +47233,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const prodListLen = Array.isArray(mo.productList) ? mo.productList.length : (Array.isArray(mo.configData?.product) ? mo.configData.product.length : 1);
             const rawTargetProd = Math.max(0, Number(sched.productIndex) || 0);
             const targetProd = rawTargetProd < prodListLen ? rawTargetProd : 0;
+            const curRawLen = typeof mo.getRawMaterials === 'function' ? (Number(mo.getRawMaterials()) || 0) : (Array.isArray(mo.raw_materials[0]) ? mo.raw_materials[0].length : 0);
+            while (mo.selected_product_queue.length < curRawLen) {
+                mo.selected_product_queue.push(targetProd);
+            }
             const maxAnimals = Number(mo.max_animals ?? mo.configData?.max_animals ?? 1);
             const curAnimals = Number(mo.animals ?? sd.animals ?? 1);
             if (maxAnimals > 1 && targetProd >= curAnimals) {
@@ -47150,15 +47309,13 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             } else if (!isMulti && typeof gc._feedMapObject === 'function') {
                 gc._feedMapObject(mo, matId, false);
             }
-            const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
             const curSt = Number(mo.start_time || 0);
             if (!this._serverStartTimes) this._serverStartTimes = new Map();
             if (!this._safeCollectAt) this._safeCollectAt = new Map();
             if (curSt > 0) {
-                const effSt = Math.max(stNow, curSt);
-                this._serverStartTimes.set(key, effSt);
+                this._serverStartTimes.set(key, curSt);
                 if (Number(mo.collect_in || 0) > 0) {
-                    this._safeCollectAt.set(key, effSt + Number(mo._collTime || 0) + Number(mo.collect_in) + 5);
+                    this._safeCollectAt.set(key, curSt + Number(mo.collect_in) + 3);
                 }
             }
             this._flushNetSafe(uw);
@@ -47204,6 +47361,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._pendingCollects?.delete(key);
         this._pendingCollectPids?.delete(key);
         this._safeCollectAt?.delete(key);
+        const doneMo = this._keyToMo?.get(key);
+        if (doneMo) { delete doneMo._sfSafeCollectAt; doneMo._sfLastServerStartTime = 0; }
         this._dispatchQueuedSet?.delete(key);
         const prevTimer = this._itemTimers.get(key);
         if (prevTimer) {
@@ -48460,8 +48619,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
     _hasValidReadyProducts(mo) {
         if (!mo || mo.isDestroyed) return false;
-        const stNow = Number(this._uw()?.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-        if (stNow > 0 && Number(mo._sfSafeCollectAt || 0) > stNow) return false;
         const countVal = (v) => {
             if (Array.isArray(v)) return v.length;
             if (v && typeof v === 'object') return Object.keys(v).length;
@@ -48544,6 +48701,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                 continue;
                             }
                             this._safeCollectAt.delete(moKey);
+                            delete mo._sfSafeCollectAt;
                         }
                         const machProdCount = isMachOrAnim
                             ? (typeof mo.getProducts === 'function'
@@ -48573,7 +48731,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                 const fbPid = Number(pArr[selI] ?? pArr[0] ?? 0);
                                 if (fbPid > 0) mo.products[mo.products.length - 1] = fbPid;
                             }
-                            const preProdPid = isMachOrAnim ? Number(mo.getProductId?.() || 0) : 0;
+                            const preProdPid = isMachOrAnim
+                                ? (Array.isArray(mo.products) && mo.products.length > 0
+                                    ? Number(mo.products[mo.products.length - 1] || 0)
+                                    : Number(mo.getProductBySelectM?.() || mo.configData?.product || 0))
+                                : 0;
                             gc._collectMapObject(mo);
                             const colPid = isMachOrAnim ? Number(mo.getLastProductId?.() || preProdPid || 0) : 0;
                             collected++;
@@ -48589,10 +48751,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                                     pidQ.push(colPid);
                                 }
                                 const nextSt = Number(mo.start_time || 0);
-                                const effNextSt = nextSt > 0 ? Math.max(stNow, nextSt) : 0;
+                                const effNextSt = nextSt > 0 ? nextSt : 0;
                                 this._serverStartTimes.set(moKey, effNextSt);
                                 if (effNextSt > 0 && Number(mo.collect_in || 0) > 0) {
-                                    this._safeCollectAt.set(moKey, effNextSt + Number(mo._collTime || 0) + Number(mo.collect_in) + 5);
+                                    this._safeCollectAt.set(moKey, effNextSt + Number(mo.collect_in) + 3);
                                 }
                             }
                         }
@@ -50451,6 +50613,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
+
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -50606,6 +50769,9 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
+
+
 
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
@@ -52155,6 +52321,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -52260,6 +52427,9 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
+
+
+
 
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
@@ -52461,6 +52631,9 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
+
+
 
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
@@ -52783,6 +52956,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
+
 
 // --- File: features/VirtualBuildModule.js ---
 window.SF = window.SF || {};
@@ -53243,6 +53417,7 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.VirtualBuildModule());
 
+
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -53681,6 +53856,9 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
+
+
+
 
 // --- File: 99_init.js ---
 // --- System Initialization ---
@@ -54206,3 +54384,8 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
+
+
+
+
+
