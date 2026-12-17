@@ -24103,7 +24103,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             SF.bus.on('prodscheduler:updated', () => {
                 if (this._watchedNoteIds.size > 0) queueMicrotask(() => this._reconcileNotesWithStorage());
                 if (this._notesModalEl?.isConnected || this._els?.paneNotes?.classList?.contains('active')) {
-                    queueMicrotask(() => this._renderAllNotesViews(true));
+                    queueMicrotask(() => this._renderAllNotesViews(false));
                 }
                 this._scheduleInstantRefresh(true);
             });
@@ -24948,26 +24948,28 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-alert-body { font-size:11.5px; color:#fde68a; line-height:1.45; }
             .sf-lp-alert-btns { display:flex; align-items:center; gap:6px; }
             #sf-lp-notes-modal { position:fixed; inset:0; z-index:100028; background:rgba(2,6,23,0.75); display:flex; align-items:center; justify-content:center; padding:12px; }
-            .sf-lp-notes-dialog { width:min(95vw, 840px); max-height:86vh; background:#0f172a; border:1.5px solid #f59e0b; border-radius:14px; padding:14px 16px; color:#e2e8f0; display:flex; flex-direction:column; gap:10px; font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif; }
-            .sf-lp-notes-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-bottom:8px; border-bottom:1px solid rgba(245,158,11,0.3); }
+            .sf-lp-notes-dialog { width:min(95vw, 840px); height:min(86vh, 680px); background:#0f172a; border:1.5px solid #f59e0b; border-radius:14px; padding:14px 16px; color:#e2e8f0; display:flex; flex-direction:column; gap:10px; overflow:hidden; font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif; }
+            .sf-lp-notes-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-bottom:8px; border-bottom:1px solid rgba(245,158,11,0.3); flex-shrink:0; }
             .sf-lp-notes-title { font-size:16px; font-weight:800; color:#fbbf24; display:flex; align-items:center; gap:7px; }
-            .sf-lp-notes-ctrl { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:#162033; border:1px solid rgba(148,163,184,0.18); border-radius:9px; padding:8px 10px; font-size:12.5px; }
+            .sf-lp-notes-ctrl { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:#162033; border:1px solid rgba(148,163,184,0.18); border-radius:9px; padding:8px 10px; font-size:12.5px; flex-shrink:0; }
             .sf-lp-notes-ctrl-btns { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-            .sf-lp-notes-toast { display:none; padding:6px 10px; border-radius:7px; font-size:12px; font-weight:700; background:rgba(14,165,233,0.18); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc; }
-            .sf-lp-notes-pins { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:#cbd5e1; }
-            .sf-lp-notes-tabs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+            .sf-lp-notes-toast { display:none; padding:6px 10px; border-radius:7px; font-size:12px; font-weight:700; background:rgba(14,165,233,0.18); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc; flex-shrink:0; }
+            .sf-lp-notes-pins { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:#cbd5e1; flex-shrink:0; }
+            .sf-lp-notes-tabs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex-shrink:0; }
             .sf-lp-notes-tab { border:1px solid #334155; background:#162033; color:#cbd5e1; border-radius:8px; padding:5px 11px; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:5px; }
             .sf-lp-notes-tab:hover { border-color:#f59e0b; color:#fde68a; }
             .sf-lp-notes-tab.active { background:rgba(245,158,11,0.2); border-color:#f59e0b; color:#fde68a; }
-            .sf-lp-notes-sections { display:flex; flex-direction:column; gap:12px; max-height:58vh; overflow-y:auto; padding-left:2px; }
-            .sf-lp-notes-sections.is-panel { max-height:290px; }
-            .sf-lp-notes-section { display:flex; flex-direction:column; gap:8px; background:rgba(15,23,42,0.55); border:1px solid rgba(51,65,85,0.75); border-radius:10px; padding:9px 10px; }
+            .sf-lp-notes-sections { display:flex; flex-direction:column; gap:12px; flex:1; min-height:0; overflow-y:auto; scrollbar-gutter:stable; padding-left:2px; }
+            .sf-lp-notes-sections.is-panel { max-height:310px; flex:none; }
+            .sf-lp-notes-section { display:flex; flex-direction:column; gap:8px; background:rgba(15,23,42,0.55); border:1px solid rgba(51,65,85,0.75); border-radius:10px; padding:9px 10px; flex-shrink:0; }
             .sf-lp-notes-sec-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-bottom:6px; border-bottom:1px solid rgba(51,65,85,0.65); }
             .sf-lp-notes-sec-title { font-size:13px; font-weight:800; color:#fbbf24; display:flex; align-items:center; gap:6px; }
             .sf-lp-notes-sec-count { font-size:11.5px; font-weight:700; color:#e2e8f0; background:#1e293b; border:1px solid #334155; border-radius:999px; padding:2px 8px; }
-            .sf-lp-notes-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:10px; }
-            .sf-lp-notes-sections.is-panel .sf-lp-notes-grid { grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); }
-            .sf-lp-note-card { display:flex; flex-direction:column; gap:8px; background:#162033; border:1px solid rgba(148,163,184,0.22); border-top:3px solid #f59e0b; border-radius:10px; padding:11px 12px; }
+            .sf-lp-notes-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; align-items:stretch; }
+            .sf-lp-notes-sections.is-panel .sf-lp-notes-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+            @media (max-width:740px) { .sf-lp-notes-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+            @media (max-width:480px) { .sf-lp-notes-grid, .sf-lp-notes-sections.is-panel .sf-lp-notes-grid { grid-template-columns:minmax(0, 1fr); } }
+            .sf-lp-note-card { display:flex; flex-direction:column; gap:8px; min-height:152px; background:#162033; border:1px solid rgba(148,163,184,0.22); border-top:3px solid #f59e0b; border-radius:10px; padding:11px 12px; box-sizing:border-box; }
             .sf-lp-note-card.is-done { border-color:rgba(34,197,94,0.42); border-top-color:#22c55e; background:#122421; }
             .sf-lp-note-top { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
             .sf-lp-note-card .sf-lp-req-left { display:flex; align-items:center; gap:9px; min-width:0; flex:1; }
@@ -26035,7 +26037,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         }
         this._updateStats();
         this._updateOrders(forceOrders);
-        try { this._renderAllNotesViews(forceOrders); } catch (e) {}
+        try { this._renderAllNotesViews(false); } catch (e) {}
         if (this._isMissionOpen()) {
             const view = this._uw().GF?.luckyPlantController?.luckyPlantView;
             const activeTab = Number(view?.tab?.selectedValue ?? 0);
@@ -27566,6 +27568,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._ensureNotesLoaded();
         const { uw, model, login } = this._getModel();
         if (!this._notesCategoryTab) this._notesCategoryTab = 'all';
+        const prevScrollTop = hostEl.querySelector('.sf-lp-notes-sections')?.scrollTop || 0;
 
         hostEl.textContent = '';
         const frag = document.createDocumentFragment();
@@ -27876,13 +27879,21 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
         frag.appendChild(sectionsWrap);
         hostEl.appendChild(frag);
+        if (prevScrollTop > 0) sectionsWrap.scrollTop = prevScrollTop;
     }
 
     _renderAllNotesViews(force = false) {
         this._ensureNotesLoaded();
         this._syncNotesBadges();
-        const { login } = this._getModel();
-        const sig = `${this._notesAutoDelete ? 1 : 0}|` + this._notes.map((n) => `${n.itemId}:${n.targetQty}:${Number(login?.getStorageQtyById?.(n.itemId) || 0)}`).join(',');
+        const { uw, model, login } = this._getModel();
+        const activeOrdersSig = Array.isArray(model?.activeData?.order)
+            ? model.activeData.order.map((o) => String(o?.item || '')).join(';')
+            : '';
+        const sig = `${this._notesAutoDelete ? 1 : 0}|${this._notesCategoryTab || 'all'}|${activeOrdersSig}|` + this._notes.map((n) => {
+            const info = this._getItemCraftInfo(uw, n.itemId);
+            const p = this._getNativeInProdCount(uw, n.itemId, info);
+            return `${n.itemId}:${n.targetQty}:${Number(login?.getStorageQtyById?.(n.itemId) || 0)}:${p.infinite ? 'i' : p.total}`;
+        }).join(',');
         if (!force && sig === this._lastNotesSig) return;
         this._lastNotesSig = sig;
 
@@ -27929,7 +27940,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         head.appendChild(btnClose);
 
         const body = document.createElement('div');
-        body.style.cssText = 'display:flex; flex-direction:column; gap:7px;';
+        body.style.cssText = 'display:flex; flex-direction:column; gap:10px; flex:1; min-height:0; overflow:hidden;';
 
         dialog.appendChild(head);
         dialog.appendChild(body);
