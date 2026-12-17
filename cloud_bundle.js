@@ -5750,6 +5750,8 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
         // HUD Overlay element
         this.hudElement = null;
         this.allItems = [];
+        this.allCustomItems = [];
+        this.selectedCustomId = null;
 
         this.interceptorInited = false;
         this.activeCallback = null;
@@ -5797,6 +5799,28 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             if (item && item.type && !["decor", "avatar", "clothing", "material", "consumable", "coin", "cash", "mission", "coupon"].includes(item.type.toLowerCase())) {
                 items.push({ id: item.id, name: item.name || `Item ${item.id}`, type: item.type, kind: item.kind });
             }
+        }
+        return items;
+    }
+
+    getAllCustomItems() {
+        const store = this.getStore();
+        const items = [];
+        if (!store) return items;
+
+        for (let key in store) {
+            const item = store[key];
+            if (!item) continue;
+            const id = item.id !== undefined ? item.id : key;
+            const name = item.name || `Item ${id}`;
+            const type = item.type || '';
+            items.push({
+                id,
+                name,
+                nameLower: String(name).toLowerCase(),
+                idStr: String(id),
+                type
+            });
         }
         return items;
     }
@@ -5922,17 +5946,18 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                 </div>
 
                 <div id="sf-harvest-custom-box" style="display: none; background: rgba(0,0,0,0.3); padding: 8px; border-radius: 6px; margin-bottom: 10px;">
-                    <input type="number" id="sf-harvest-custom-id" placeholder="🔢 أدخل كود العنصر (ID) مباشرة..." min="1" style="width: 100%; padding: 6px; background: rgba(0,0,0,0.5); border: 1px solid #00d2d3; color: #fff; border-radius: 4px; outline: none; margin-bottom: 6px; text-align: center; font-weight: bold;">
-                    <div id="sf-harvest-custom-info" style="font-size: 11px; color: #a4b0be; text-align: center; min-height: 16px;">أدخل أي كود وسيُرسل دائماً عبر friend_collect</div>
+                    <input type="text" id="sf-harvest-custom-id" placeholder="🔍 اكتب اسم (شجرة / نبات / مبنى) أو الكود..." style="width: 100%; padding: 6px; background: rgba(0,0,0,0.5); border: 1px solid #00d2d3; color: #fff; border-radius: 4px; outline: none; margin-bottom: 5px;">
+                    <select id="sf-harvest-custom-results" size="6" style="display: none; width: 100%; padding: 5px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.2); color: #fff; border-radius: 4px; outline: none; margin-bottom: 6px;"></select>
+                    <div id="sf-harvest-custom-info" style="font-size: 11px; color: #a4b0be; text-align: center; min-height: 16px;">🎯 اكتب اسماً للبحث الذكي أو أدخل أي كود مباشرةً</div>
                 </div>
 
                 <div class="sf-harvest-input-group">
                     <label>الوضع:</label>
                     <select id="sf-harvest-mode" style="width: 140px; margin-bottom: 0;">
-                        <option value="harvest">حصاد (تجميع ثمار)</option>
-                        <option value="custom_code">حصاد أي كود (friend_collect)</option>
-                        <option value="fertilize">تسميد / ساقية (مساعدة)</option>
-                        <option value="building">حصاد أبنية (بركة الملح وغيرها)</option>
+                        <option value="harvest">🌾 حصاد (تجميع ثمار)</option>
+                        <option value="custom_code">🎯 حصاد أي كود</option>
+                        <option value="fertilize">💧 تسميد / ساقية (مساعدة)</option>
+                        <option value="building">🏛️ حصاد أبنية (بركة الملح وغيرها)</option>
                     </select>
                 </div>
 
@@ -5952,6 +5977,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
         const searchBox = this.container.querySelector('#sf-harvest-search-box');
         const customBox = this.container.querySelector('#sf-harvest-custom-box');
         const customIdInput = this.container.querySelector('#sf-harvest-custom-id');
+        const customResultsSelect = this.container.querySelector('#sf-harvest-custom-results');
         const customInfoEl = this.container.querySelector('#sf-harvest-custom-info');
         const searchInput = this.container.querySelector('#sf-harvest-search');
         const resultsSelect = this.container.querySelector('#sf-harvest-results');
@@ -5995,23 +6021,107 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             searchInput.dispatchEvent(new Event('input'));
         });
 
-        if (customIdInput && customInfoEl) {
+        const lazyLoadCustomData = () => {
+            if (this.allCustomItems.length === 0) {
+                this.allCustomItems = this.getAllCustomItems();
+            }
+        };
+
+        const customTypeLabels = {
+            trees: '🌳 شجرة',
+            seeds: '🌱 نبات',
+            products: '🍎 منتج',
+            animal: '🐾 حيوان',
+            animals: '🐾 حيوان',
+            machine: '⚙️ آلة',
+            machines: '⚙️ آلة',
+            building: '🏛️ مبنى',
+            buildings: '🏛️ مبنى',
+            decor: '🪴 ديكور',
+            special_events: '✨ حدث'
+        };
+
+        if (customIdInput && customResultsSelect && customInfoEl) {
+            customIdInput.addEventListener('focus', lazyLoadCustomData);
+
             customIdInput.addEventListener('input', () => {
+                lazyLoadCustomData();
+                this.selectedCustomId = null;
                 const raw = customIdInput.value.trim();
-                const code = parseInt(raw, 10);
-                if (!raw || isNaN(code) || code <= 0) {
+                const query = raw.toLowerCase();
+                customResultsSelect.textContent = '';
+
+                if (!query) {
+                    customResultsSelect.style.display = 'none';
                     customInfoEl.style.color = '#a4b0be';
-                    customInfoEl.textContent = 'أدخل أي كود وسيُرسل دائماً عبر friend_collect';
+                    customInfoEl.textContent = '🎯 اكتب اسماً للبحث الذكي أو أدخل أي كود مباشرةً';
                     return;
                 }
-                const store = this.getStore();
-                const item = store ? store[code] : null;
-                if (item) {
-                    customInfoEl.style.color = '#1dd1a1';
-                    customInfoEl.textContent = `[${code}] ${item.name || 'عنصر'} (${item.type || '-'}) — يعمل على friend_collect`;
+
+                const isNumeric = /^\d+$/.test(raw);
+                const numericCode = isNumeric ? parseInt(raw, 10) : 0;
+
+                const priority = [];
+                const partial = [];
+                for (let i = 0; i < this.allCustomItems.length; i++) {
+                    const item = this.allCustomItems[i];
+                    if (item.idStr === query || item.nameLower.startsWith(query)) {
+                        priority.push(item);
+                        if (priority.length >= 50) break;
+                    } else if (item.nameLower.includes(query) || item.idStr.includes(query)) {
+                        if (priority.length + partial.length < 50) partial.push(item);
+                    }
+                }
+                const matches = priority.concat(partial).slice(0, 50);
+
+                if (matches.length > 0) {
+                    const frag = document.createDocumentFragment();
+                    for (let i = 0; i < matches.length; i++) {
+                        const item = matches[i];
+                        const opt = document.createElement('option');
+                        opt.value = String(item.id);
+                        opt.dataset.name = item.name;
+                        const label = customTypeLabels[item.type] || (item.type ? `🏛️ ${item.type}` : '📦 عنصر');
+                        opt.textContent = `[${item.id}] ${item.name} (${label})`;
+                        frag.appendChild(opt);
+                    }
+                    customResultsSelect.appendChild(frag);
+                    customResultsSelect.size = Math.min(6, Math.max(2, matches.length));
+                    customResultsSelect.style.display = 'block';
                 } else {
-                    customInfoEl.style.color = '#feca57';
-                    customInfoEl.textContent = `كود [${code}] غير مسجل بالمتجر — سيُرسل مباشرةً عبر friend_collect`;
+                    customResultsSelect.style.display = 'none';
+                }
+
+                if (isNumeric && numericCode > 0) {
+                    const store = this.getStore();
+                    const found = store ? store[numericCode] : null;
+                    if (found) {
+                        const label = customTypeLabels[found.type] || (found.type ? `🏛️ ${found.type}` : '📦 عنصر');
+                        customInfoEl.style.color = '#1dd1a1';
+                        customInfoEl.textContent = `✅ [${numericCode}] ${found.name || 'عنصر'} (${label})`;
+                    } else {
+                        customInfoEl.style.color = '#feca57';
+                        customInfoEl.textContent = `🎯 كود [${numericCode}] جاهز للحصاد المباشر`;
+                    }
+                } else if (matches.length > 0) {
+                    customInfoEl.style.color = '#00d2d3';
+                    customInfoEl.textContent = `🔎 اختر العنصر من القائمة (${matches.length})`;
+                } else {
+                    customInfoEl.style.color = '#ff6b6b';
+                    customInfoEl.textContent = '⚠️ لا توجد نتائج — يمكنك كتابة رقم الكود مباشرةً';
+                }
+            });
+
+            customResultsSelect.addEventListener('change', () => {
+                const selectedOpt = customResultsSelect.options[customResultsSelect.selectedIndex];
+                if (!selectedOpt) return;
+                const code = parseInt(selectedOpt.value, 10);
+                if (!isNaN(code) && code > 0) {
+                    this.selectedCustomId = code;
+                    customIdInput.value = selectedOpt.dataset.name || String(code);
+                    customResultsSelect.style.display = 'none';
+                    customInfoEl.style.color = '#1dd1a1';
+                    customInfoEl.textContent = `✅ المحدد: ${selectedOpt.textContent}`;
                 }
             });
         }
@@ -6067,9 +6177,18 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             }
 
             if (modeSelect.value === 'custom_code') {
-                const customCode = parseInt(customIdInput?.value?.trim(), 10);
-                if (isNaN(customCode) || customCode <= 0) {
-                    alert("⚠️ الرجاء إدخال كود (ID) صحيح أولاً.");
+                const rawCustom = customIdInput?.value?.trim() || '';
+                const selectedOpt = customResultsSelect && customResultsSelect.selectedIndex >= 0
+                    ? customResultsSelect.options[customResultsSelect.selectedIndex]
+                    : null;
+                let customCode = this.selectedCustomId;
+                if (!customCode && /^\d+$/.test(rawCustom)) {
+                    customCode = parseInt(rawCustom, 10);
+                } else if (!customCode && selectedOpt) {
+                    customCode = parseInt(selectedOpt.value, 10);
+                }
+                if (!customCode || isNaN(customCode) || customCode <= 0) {
+                    alert("⚠️ الرجاء اختيار عنصر من البحث الذكي أو إدخال كود (ID) صحيح أولاً.");
                     return;
                 }
                 this.currentMode = 'custom_code';
@@ -6243,7 +6362,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
         let targetName = "ثمرة";
         if (this.currentMode === "fertilize") { modeName = "التسميد/الساقية"; targetName = "جار"; }
         else if (this.currentMode === "building") { modeName = "حصاد الأبنية"; targetName = "ثمرة"; }
-        else if (this.currentMode === "custom_code") { modeName = "حصاد أي كود (friend_collect)"; targetName = "ثمرة"; }
+        else if (this.currentMode === "custom_code") { modeName = "حصاد أي كود"; targetName = "ثمرة"; }
 
         this.log(`🔥 انطلاق وضع [${modeName}] لمحصول [${itemId}]! الهدف: ${this.targetLimit} ${targetName}`);
 
