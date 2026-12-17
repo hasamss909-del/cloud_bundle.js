@@ -28535,248 +28535,20 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
     _syncNativeOrderBar(orderView) {
         const uw = this._uw();
-        if (!orderView || orderView.__sf_syncingBar || !uw.eui?.Group || !uw.eui?.Rect || !uw.eui?.Label) return;
-        orderView.__sf_syncingBar = true;
-        try {
-        const parent = orderView.contentGroup || orderView;
-
-        if (!orderView.__sf_orderBar) {
-            const bar = new uw.eui.Group();
-            bar.width = 716;
-            bar.height = 64;
-            bar.horizontalCenter = 7;
-            bar.y = 358;
-
-            const bg = new uw.eui.Rect();
-            bg.percentWidth = 100;
-            bg.percentHeight = 100;
-            bg.fillColor = 0x132219;
-            bg.fillAlpha = 0.94;
-            bg.ellipseWidth = 10;
-            bg.ellipseHeight = 10;
-            bg.strokeWeight = 1.5;
-            bg.strokeColor = 0x4ade80;
-            bg.touchEnabled = false;
-            bar.addChild(bg);
-
-            const summaryBg = new uw.eui.Rect();
-            summaryBg.x = 8;
-            summaryBg.y = 4;
-            summaryBg.width = 700;
-            summaryBg.height = 24;
-            summaryBg.fillColor = 0x0b1610;
-            summaryBg.fillAlpha = 0.85;
-            summaryBg.ellipseWidth = 6;
-            summaryBg.ellipseHeight = 6;
-            summaryBg.strokeWeight = 1;
-            summaryBg.strokeColor = 0x1e4d33;
-            summaryBg.touchEnabled = false;
-            bar.addChild(summaryBg);
-
-            const btnDeliver = this._makeNativeBtn(uw, 8, 32, 152, 27, 0x166534, 0x4ade80, 0xffffff);
-            const btnAuto = this._makeNativeBtn(uw, 166, 32, 136, 27, 0x1e293b, 0x64748b, 0xcbd5e1);
-            const btnRes = this._makeNativeBtn(uw, 308, 32, 112, 27, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
-            const btnNotes = this._makeNativeBtn(uw, 426, 32, 114, 27, 0x1e293b, 0x64748b, 0xcbd5e1);
-            const btnAlarm = this._makeNativeBtn(uw, 546, 32, 112, 27, 0x78350f, 0xf59e0b, 0xfef3c7);
-            const btnSync = this._makeNativeBtn(uw, 664, 32, 44, 27, 0x1e3a5f, 0x38bdf8, 0xe0f2fe);
-            btnSync.lbl.text = '🔄';
-            [btnDeliver, btnAuto, btnRes, btnNotes, btnAlarm, btnSync].forEach((b) => { b.lbl.size = 12; });
-
-            const lblSummary = new uw.eui.Label();
-            lblSummary.x = 14;
-            lblSummary.y = 4;
-            lblSummary.width = 688;
-            lblSummary.height = 24;
-            lblSummary.size = 14;
-            lblSummary.bold = true;
-            lblSummary.stroke = 2;
-            lblSummary.strokeColor = 0x020617;
-            lblSummary.textAlign = 'center';
-            lblSummary.verticalAlign = 'middle';
-            lblSummary.textColor = 0xe2e8f0;
-            lblSummary.touchEnabled = false;
-
-            bar.addChild(btnDeliver.btn);
-            bar.addChild(btnAuto.btn);
-            bar.addChild(btnRes.btn);
-            bar.addChild(btnSync.btn);
-            bar.addChild(btnAlarm.btn);
-            bar.addChild(btnNotes.btn);
-            bar.addChild(lblSummary);
-            parent.addChild(bar);
-
-            btnDeliver.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                if (!this._running) this.runCycle({ orders: true, spin: false, bp: false });
-            }, orderView);
-
-            btnAuto.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                this._autoOrdersOnly = !this._autoOrdersOnly;
-                if (this._els?.chkOrdersAuto) this._els.chkOrdersAuto.checked = this._autoOrdersOnly;
-                this._saveSettings();
-                this._syncNativeOrderBar(orderView);
-                if (this._autoOrdersOnly && !this._running) this._maybeRunAutoPilot();
-            }, orderView);
-
-            btnRes.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                const val = window.prompt('الحد الأدنى للاحتياطي في المخزن:', String(this._minReserve));
-                if (val === null) return;
-                const num = Math.max(0, parseInt(val, 10) || 0);
-                this._minReserve = num;
-                if (this._els?.minRes) this._els.minRes.value = String(num);
-                this._saveSettings();
-                this._syncNativeOrderBar(orderView);
-            }, orderView);
-
-            btnSync.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                const lpModel = uw.GF?.luckyPlantModel;
-                if (lpModel && typeof lpModel.callServerLoadData === 'function' && !lpModel.isSendMessage) {
-                    lpModel.callServerLoadData(() => {
-                        this._syncGameUI();
-                        this.update(true);
-                    }, this);
-                } else {
-                    this._loadServerData();
-                }
-            }, orderView);
-
-            btnAlarm.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                this._openPrepAlarmConfig(orderView);
-            }, orderView);
-
-            btnNotes.btn.addEventListener(uw.egret.TouchEvent.TOUCH_TAP, () => {
-                this._openNotesModal(orderView);
-            }, orderView);
-
-            orderView.__sf_tickBar = () => {
-                const endTs = Number(orderView.__sf_soonestEndTs || 0);
-                if (!endTs) return;
-                const now = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-                const rem = endTs - now;
-                if (rem <= 0) {
-                    orderView.__sf_soonestEndTs = 0;
-                    if (orderView.__sf_barTimerBound && uw.App?.TimerManager?.remove) {
-                        uw.App.TimerManager.remove(orderView.__sf_tickBar, orderView);
-                        orderView.__sf_barTimerBound = false;
-                    }
-                    this._syncNativeOrderBar(orderView);
-                } else {
-                    lblSummary.text = `⏳ ${this._formatCountdown(rem)} | ${orderView.__sf_barBaseTxt || 'تحضير'}`;
-                }
-            };
-
-            orderView.__sf_orderBar = bar;
-            orderView.__sf_btnDeliver = btnDeliver;
-            orderView.__sf_btnAuto = btnAuto;
-            orderView.__sf_btnRes = btnRes;
-            orderView.__sf_btnAlarm = btnAlarm;
-            orderView.__sf_btnNotes = btnNotes;
-            orderView.__sf_lblSummary = lblSummary;
-        }
-
-        const { model, login } = this._getModel();
-        const orders = model?.activeData?.order || [];
-        let readyCount = 0;
-        let prepReadyCount = 0;
-        let soonestEndTs = 0;
-        let soonestPlace = '';
-        let pctSum = 0;
-        let orderCount = 0;
-        const missingIds = new Set();
-
-        for (let i = 0; i < orders.length; i++) {
-            if (!this._prepAlarmSlots.has(i)) continue;
-            const ord = orders[i];
-            if (!ord) continue;
-            orderCount++;
-            const ev = this._evaluateOrder(ord, model, login);
-            pctSum += this._calcOrderProgress(uw, ev.reqs);
-            if (ev.ready) {
-                readyCount++;
-                continue;
-            }
-            for (let j = 0; j < ev.reqs.length; j++) {
-                const r = ev.reqs[j];
-                const have = Number(login?.getStorageQtyById?.(r.id) || 0);
-                if (have >= r.qty) continue;
-                missingIds.add(r.id);
-                const info = this._getItemCraftInfo(uw, r.id);
-                const prep = this._getDeepPrepStatus(uw, r.id, info.sourceIds);
-                if (prep?.collectReady) {
-                    prepReadyCount++;
-                } else if (prep && prep.endTs > 0 && (!soonestEndTs || prep.endTs < soonestEndTs)) {
-                    soonestEndTs = prep.endTs;
-                    soonestPlace = prep.placeLabel || info.source || 'تحضير';
-                }
-            }
-        }
-
-        const btnDeliver = orderView.__sf_btnDeliver;
-        btnDeliver.lbl.text = `⚡ تسليم الجاهز (${readyCount})`;
-        btnDeliver.rect.fillColor = readyCount > 0 ? 0x166534 : 0x1e293b;
-        btnDeliver.rect.strokeColor = readyCount > 0 ? 0x4ade80 : 0x475569;
-        btnDeliver.lbl.textColor = readyCount > 0 ? 0xffffff : 0x94a3b8;
-
-        const btnAuto = orderView.__sf_btnAuto;
-        btnAuto.lbl.text = this._autoOrdersOnly ? '🤖 تلقائي: مفعّل' : '🤖 تلقائي: معطّل';
-        btnAuto.rect.fillColor = this._autoOrdersOnly ? 0x065f46 : 0x1e293b;
-        btnAuto.rect.strokeColor = this._autoOrdersOnly ? 0x34d399 : 0x64748b;
-        btnAuto.lbl.textColor = this._autoOrdersOnly ? 0xecfdf5 : 0xcbd5e1;
-
-        if (orderView.__sf_btnRes) {
-            orderView.__sf_btnRes.lbl.text = `🛡 احتياطي: ${this._minReserve}`;
-        }
-        if (orderView.__sf_btnAlarm) {
-            const bAl = orderView.__sf_btnAlarm;
-            const activeCount = this._prepAlarmSlots.size;
-            if (!this._prepAlarm || activeCount === 0) {
-                bAl.lbl.text = '🔕';
-                bAl.rect.fillColor = 0x1e293b;
-                bAl.rect.strokeColor = 0x64748b;
-            } else if (activeCount === 3) {
-                bAl.lbl.text = '🔔 الكل';
-                bAl.rect.fillColor = 0x78350f;
-                bAl.rect.strokeColor = 0xf59e0b;
-            } else {
-                const nums = Array.from(this._prepAlarmSlots).sort((a, b) => a - b).map((n) => n + 1).join(',');
-                bAl.lbl.text = `🔔 ${nums}`;
-                bAl.rect.fillColor = 0x78350f;
-                bAl.rect.strokeColor = 0xf59e0b;
-            }
-        }
-        this._syncNotesBadges();
-
-        if (orderView.__sf_barTimerBound && uw.App?.TimerManager?.remove) {
+        if (!orderView) return;
+        if (orderView.__sf_barTimerBound && uw.App?.TimerManager?.remove && orderView.__sf_tickBar) {
             uw.App.TimerManager.remove(orderView.__sf_tickBar, orderView);
             orderView.__sf_barTimerBound = false;
         }
-        orderView.__sf_soonestEndTs = soonestEndTs;
-
-        const avgPct = orderCount > 0 ? Math.floor(pctSum / orderCount) : 0;
-        const lbl = orderView.__sf_lblSummary;
-        if (readyCount === orders.length && orders.length > 0) {
-            lbl.text = `✅ 100% كل الطلبات (${readyCount}) جاهزة للتسليم`;
-            lbl.textColor = 0x4ade80;
-        } else if (prepReadyCount > 0) {
-            lbl.text = `📦 ${prepReadyCount} جاهز للجمع | ✅ ${readyCount} (${avgPct}%)`;
-            lbl.textColor = 0x4ade80;
-        } else if (soonestEndTs > 0) {
-            const nowSec = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-            orderView.__sf_barBaseTxt = `${soonestPlace} • ${avgPct}%${readyCount > 0 ? ` • ✅ ${readyCount}` : ''}`;
-            lbl.textColor = 0x7dd3fc;
-            orderView.__sf_tickBar();
-            if (soonestEndTs > nowSec && uw.App?.TimerManager?.loopTimer) {
-                uw.App.TimerManager.loopTimer(1000, orderView.__sf_tickBar, orderView);
-                orderView.__sf_barTimerBound = true;
-            }
-        } else if (missingIds.size > 0) {
-            lbl.text = `📊 ${avgPct}% • ينقص ${missingIds.size} صنف${readyCount > 0 ? ` • ✅ ${readyCount}` : ''}`;
-            lbl.textColor = 0xfbbf24;
-        } else {
-            lbl.text = '🌱 جاري انتظار الطلبات...';
-            lbl.textColor = 0x94a3b8;
-        }
-        } finally {
-            orderView.__sf_syncingBar = false;
+        if (orderView.__sf_orderBar) {
+            orderView.__sf_orderBar.parent?.removeChild(orderView.__sf_orderBar);
+            orderView.__sf_orderBar = null;
+            orderView.__sf_btnDeliver = null;
+            orderView.__sf_btnAuto = null;
+            orderView.__sf_btnRes = null;
+            orderView.__sf_btnAlarm = null;
+            orderView.__sf_btnNotes = null;
+            orderView.__sf_lblSummary = null;
         }
     }
 
@@ -28883,9 +28655,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         if (!itemComp.__sf_statusGroup) {
             const grp = new uw.eui.Group();
             grp.width = 190;
-            grp.height = 29;
+            grp.height = 76;
             grp.horizontalCenter = 0;
-            grp.y = 277;
+            grp.y = 280;
             grp.touchEnabled = true;
             grp.touchChildren = false;
 
@@ -28894,43 +28666,53 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             bg.percentHeight = 100;
             bg.fillColor = 0x09111e;
             bg.fillAlpha = 0.96;
-            bg.ellipseWidth = 8;
-            bg.ellipseHeight = 8;
+            bg.ellipseWidth = 10;
+            bg.ellipseHeight = 10;
             bg.strokeWeight = 1.5;
             bg.strokeColor = 0x38bdf8;
             grp.addChild(bg);
 
+            const fillTrack = new uw.eui.Rect();
+            fillTrack.x = 10;
+            fillTrack.y = 63;
+            fillTrack.width = 170;
+            fillTrack.height = 6;
+            fillTrack.fillColor = 0x1e293b;
+            fillTrack.ellipseWidth = 3;
+            fillTrack.ellipseHeight = 3;
+            grp.addChild(fillTrack);
+
             const fill = new uw.eui.Rect();
-            fill.x = 2;
-            fill.y = 25;
+            fill.x = 10;
+            fill.y = 63;
             fill.width = 0;
-            fill.height = 3;
+            fill.height = 6;
             fill.fillColor = 0x16a34a;
-            fill.fillAlpha = 0.9;
-            fill.ellipseWidth = 2;
-            fill.ellipseHeight = 2;
+            fill.fillAlpha = 0.95;
+            fill.ellipseWidth = 3;
+            fill.ellipseHeight = 3;
             grp.addChild(fill);
 
             const lblTop = new uw.eui.Label();
-            lblTop.x = 4;
-            lblTop.y = 1;
-            lblTop.width = 182;
-            lblTop.height = 12;
-            lblTop.size = 10;
+            lblTop.x = 6;
+            lblTop.y = 6;
+            lblTop.width = 178;
+            lblTop.height = 20;
+            lblTop.size = 12;
             lblTop.bold = true;
             lblTop.textAlign = 'center';
             lblTop.verticalAlign = 'middle';
-            lblTop.textColor = 0xcbd5e1;
+            lblTop.textColor = 0xe2e8f0;
             grp.addChild(lblTop);
 
             const lbl = new uw.eui.Label();
-            lbl.x = 4;
-            lbl.y = 12;
-            lbl.width = 182;
-            lbl.height = 15;
-            lbl.size = 13;
+            lbl.x = 6;
+            lbl.y = 29;
+            lbl.width = 178;
+            lbl.height = 28;
+            lbl.size = 18;
             lbl.bold = true;
-            lbl.stroke = 2;
+            lbl.stroke = 2.5;
             lbl.strokeColor = 0x020617;
             lbl.textAlign = 'center';
             lbl.verticalAlign = 'middle';
@@ -28985,7 +28767,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         itemComp.__sf_srcName = prep?.placeLabel ? (info.source && info.source !== prep.placeLabel ? `${prep.placeLabel} • ${info.source}` : prep.placeLabel) : (info.source || '');
 
         if (fill) {
-            fill.width = pct > 0 ? Math.max(6, Math.round((186 * pct) / 100)) : 0;
+            fill.width = pct > 0 ? Math.max(6, Math.round((170 * pct) / 100)) : 0;
             fill.fillColor = itemComp.isEnough ? 0x22c55e : (prep ? 0x38bdf8 : 0xf59e0b);
         }
 
