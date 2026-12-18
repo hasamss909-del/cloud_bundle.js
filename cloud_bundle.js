@@ -41262,68 +41262,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             }
             await hec?.openMainView?.();
             await this._sleep(250);
-            const tokenId = hem.eventConf?.tokenId || hem.tokenId || 0;
-            const cost = hem.fruitGameCost || 5;
-            const avail = this._getGiftsNum(tokenId);
-            const hasPending = hem.gameState === 1 && Array.isArray(hem.game_op_arr) && hem.game_op_arr.length > 0;
-            const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
-            if (maxSpins <= 0 && !hasPending) {
-                return this._toast('⚠️ لا تملك عملات كافية أو محاولات مجانية!', 'warning');
-            }
-            const raw = maxSpins > 0
-                ? await this._showInputModal('حدث التلوين', `النقاط: ${hem.score || 0}\nالحد الأقصى للتدوير: ${maxSpins}\nأضف عدد التدويرات:`, [50, 30, 10, 5, 1, maxSpins])
-                : '0';
-            const spins = Math.min(maxSpins, Math.max(0, parseInt(raw, 10) || 0));
-            if (spins <= 0 && !hasPending) return;
-            const totalRuns = spins + (hasPending ? 1 : 0);
-            const prog = this._createProgress('حدث التلوين', 'جاري اللعب والاستلام...', this._getItemIcon(tokenId));
-            let done = 0;
-            let gainedPts = 0;
-            if (hasPending && !prog.isCancelled()) {
-                const ops = hem.game_op_arr || [];
-                const startOff = Math.max(1, (Number(hem.game_op_offset) || 0) + 1);
-                for (let offset = startOff; offset <= ops.length; offset++) {
-                    uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
-                }
-                await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
-                const pts = Array.isArray(hem.game_result_arr) ? hem.game_result_arr.length : 0;
-                hem.gameState = 0;
-                hem.game_op_offset = ops.length;
-                hem.round_count = (hem.round_count || 0) + 1;
-                hem.score = (hem.score || 0) + pts;
-                gainedPts += pts;
-                done++;
-                prog.update(done, totalRuns);
-                await this._sleep(200);
-            }
-            for (let i = 0; i < spins && !prog.isCancelled(); i++) {
-                let isFree = false;
-                if (hem.free_times > 0) { isFree = true; hem.free_times -= 1; }
-                else { gf.loginModel?.useGift?.(tokenId, cost); }
-                const startRes = await uw.NetUtils.request('Activity/HappyElimination', { action: 'gameStart', luckyNum: hem.luckyNum || 1, free: isFree });
-                if (startRes?.status && startRes?.data) {
-                    const ops = Array.isArray(startRes.data.level_op_sequence) ? startRes.data.level_op_sequence : [];
-                    const nums = Array.isArray(startRes.data.level_numbers) ? startRes.data.level_numbers : [];
-                    hem.game_op_arr = ops;
-                    hem.game_result_arr = nums;
-                    hem.game_op_offset = ops.length;
-                    for (let offset = 1; offset <= ops.length; offset++) {
-                        uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
-                    }
-                    await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
-                    hem.gameState = 0;
-                    hem.round_count = (hem.round_count || 0) + 1;
-                    hem.score = (hem.score || 0) + nums.length;
-                    gainedPts += nums.length;
-                }
-                done++;
-                prog.update(done, totalRuns);
-                await this._sleep(200);
-            }
-            const claimedCount = this._autoClaimHappyEliminationRewards(hem);
-            try { hec?.mainView?.updateView?.(); hec?.mainView?.updateBtnAll?.(); } catch (e) {}
-            prog.close();
-            this._toast(`🍁 تم إنهاء ${done} جولة (+${gainedPts} نقطة) | النقاط: ${hem.score || 0}${claimedCount > 0 ? ` | 🎁 استلام ${claimedCount} جائزة` : ''}`, 'success');
+            await this._runHappyEliminationBatch({ luckyNum: hem.luckyNum || 1 });
         } else if (choice === 9) {
             const lpm = gf.luckyPlantModel;
             const lpc = gf.luckyPlantController;
@@ -43191,6 +43130,151 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         };
         if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookHeTask, () => {});
         else hookHeTask();
+
+        const self = this;
+        const hookHeSelect = () => {
+            try {
+                const cls = uw.HappyEliminationGameSelectView || uw.egret?.getDefinitionByName?.('HappyEliminationGameSelectView');
+                if (!cls?.prototype) return false;
+                if (!cls.prototype.__sfHeSelectHooked) {
+                    cls.prototype.__sfHeSelectHooked = true;
+                    const origOpen = cls.prototype.open;
+                    if (typeof origOpen === 'function') {
+                        cls.prototype.open = function() {
+                            const res = origOpen.apply(this, arguments);
+                            const viewRef = this;
+                            queueMicrotask(() => self._mountHeSelectBar(viewRef));
+                            return res;
+                        };
+                    }
+                    const origClose = cls.prototype.close;
+                    if (typeof origClose === 'function') {
+                        cls.prototype.close = function() {
+                            self._unmountHeSelectBar();
+                            return origClose.apply(this, arguments);
+                        };
+                    }
+                }
+                return true;
+            } catch (e) { return false; }
+        };
+        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookHeSelect, () => {});
+        else hookHeSelect();
+    }
+
+    _unmountHeSelectBar() {
+        try { document.getElementById('sf-he-select-bar')?.remove(); } catch (e) {}
+    }
+
+    _mountHeSelectBar(viewRef) {
+        const hem = this._gf?.happyEliminationModel;
+        if (!hem) return;
+        this._unmountHeSelectBar();
+        if (!document.getElementById('sf-he-select-style')) {
+            const st = document.createElement('style');
+            st.id = 'sf-he-select-style';
+            st.textContent = '#sf-he-select-bar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;align-items:center;gap:8px;background:#1e293b;color:#f8fafc;border:1px solid #38bdf8;border-radius:10px;padding:7px 12px;font:600 12px/1.2 Tahoma,Arial,sans-serif}#sf-he-select-bar button{background:#0284c7;color:#fff;border:none;border-radius:6px;padding:6px 11px;cursor:pointer;font:700 12px/1 Tahoma,Arial,sans-serif}#sf-he-select-bar button:hover{background:#0369a1}';
+            document.head.appendChild(st);
+        }
+        const tokenId = hem.eventConf?.tokenId || hem.tokenId || 0;
+        const cost = hem.fruitGameCost || 5;
+        const avail = this._getGiftsNum(tokenId);
+        const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
+        const bar = document.createElement('div');
+        bar.id = 'sf-he-select-bar';
+        const info = document.createElement('span');
+        info.textContent = `العملات: ${avail} | المتاح: ${maxSpins} جولة`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '⚡ لعب كمية (اختياري)';
+        btn.addEventListener('click', async () => {
+            const idx = Number(viewRef?.list?.selectedIndex);
+            const luckyNum = idx >= 0 ? idx + 1 : (hem.luckyNum || 1);
+            await this._runHappyEliminationBatch({ luckyNum, selectView: viewRef });
+        });
+        bar.appendChild(info);
+        bar.appendChild(btn);
+        (document.body || document.documentElement).appendChild(bar);
+    }
+
+    async _runHappyEliminationBatch(opts = {}) {
+        const uw = this._uw;
+        const gf = this._gf;
+        const hem = gf?.happyEliminationModel;
+        const hec = gf?.happyEliminationController;
+        if (!hem || hem.endTimeTo === 0 || hem.endTimeTo <= (uw.ServerTime?.timestamp || 0)) {
+            return this._toast('⚠️ حدث التلوين غير متاح حالياً!', 'warning');
+        }
+        const tokenId = hem.eventConf?.tokenId || hem.tokenId || 0;
+        const cost = hem.fruitGameCost || 5;
+        const avail = this._getGiftsNum(tokenId);
+        const hasPending = hem.gameState === 1 && Array.isArray(hem.game_op_arr) && hem.game_op_arr.length > 0;
+        const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
+        if (maxSpins <= 0 && !hasPending) {
+            return this._toast('⚠️ لا تملك عملات كافية أو محاولات مجانية!', 'warning');
+        }
+        const luckyNum = Math.max(1, Number(opts.luckyNum || hem.luckyNum || 1));
+        const presets = Array.from(new Set([maxSpins, 50, 30, 10, 5, 1].filter((n) => n > 0 && n <= maxSpins)));
+        const raw = maxSpins > 0
+            ? await this._showInputModal('حدث التلوين', `النقاط: ${hem.score || 0} | العملات: ${avail} (الجولة = ${cost})\nالعنصر المحظوظ: #${luckyNum} | الحد الأقصى: ${maxSpins}\nأضف عدد التدويرات:`, presets)
+            : '0';
+        const spins = Math.min(maxSpins, Math.max(0, parseInt(raw, 10) || 0));
+        if (spins <= 0 && !hasPending) return;
+        const totalRuns = spins + (hasPending ? 1 : 0);
+        const prog = this._createProgress('حدث التلوين', 'جاري اللعب والاستلام...', this._getItemIcon(tokenId));
+        let done = 0;
+        let gainedPts = 0;
+        if (hasPending && !prog.isCancelled()) {
+            const ops = hem.game_op_arr || [];
+            const startOff = Math.max(1, (Number(hem.game_op_offset) || 0) + 1);
+            for (let offset = startOff; offset <= ops.length; offset++) {
+                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
+            }
+            await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
+            const pts = Array.isArray(hem.game_result_arr) ? hem.game_result_arr.length : 0;
+            hem.gameState = 0;
+            hem.game_op_offset = ops.length;
+            hem.round_count = (hem.round_count || 0) + 1;
+            hem.score = (hem.score || 0) + pts;
+            gainedPts += pts;
+            done++;
+            prog.update(done, totalRuns);
+            await this._sleep(200);
+        }
+        for (let i = 0; i < spins && !prog.isCancelled(); i++) {
+            let isFree = false;
+            if (hem.free_times > 0) { isFree = true; hem.free_times -= 1; }
+            else { gf.loginModel?.useGift?.(tokenId, cost); }
+            const startRes = await uw.NetUtils.request('Activity/HappyElimination', { action: 'gameStart', luckyNum, free: isFree });
+            if (startRes?.status && startRes?.data) {
+                const ops = Array.isArray(startRes.data.level_op_sequence) ? startRes.data.level_op_sequence : [];
+                const nums = Array.isArray(startRes.data.level_numbers) ? startRes.data.level_numbers : [];
+                hem.game_op_arr = ops;
+                hem.game_result_arr = nums;
+                hem.game_op_offset = ops.length;
+                for (let offset = 1; offset <= ops.length; offset++) {
+                    uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
+                }
+                await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
+                hem.gameState = 0;
+                hem.round_count = (hem.round_count || 0) + 1;
+                hem.score = (hem.score || 0) + nums.length;
+                gainedPts += nums.length;
+            }
+            done++;
+            prog.update(done, totalRuns);
+            await this._sleep(200);
+        }
+        const claimedCount = this._autoClaimHappyEliminationRewards(hem);
+        try {
+            hec?.mainView?.updateView?.();
+            hec?.mainView?.updateBtnAll?.();
+            if (opts.selectView && document.getElementById('sf-he-select-bar')) {
+                this._mountHeSelectBar(opts.selectView);
+            }
+        } catch (e) {}
+        prog.close();
+        this._toast(`🍁 تم إنهاء ${done} جولة (+${gainedPts} نقطة) | النقاط: ${hem.score || 0}${claimedCount > 0 ? ` | 🎁 استلام ${claimedCount} جائزة` : ''}`, 'success');
     }
 
     _autoClaimHappyEliminationRewards(hem) {
