@@ -5770,46 +5770,65 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
         }
 
         if (!lastCleared || new Date(parseInt(lastCleared)) < targetClearTime) {
-            this.blacklist = { crops: {}, trees: {}, building: {}, fertilize: {} };
+            this.blacklist = {};
             this.saveBlacklist();
             try { localStorage.setItem('sf_mega_harvest_last_clear', Date.now().toString()); } catch (e) {}
             console.log("[AutoMegaHarvest] تم تصفير القائمة السوداء تلقائياً (تجاوزت الساعة 7 صباحاً).");
         }
     }
 
+    getAccountId() {
+        const gw = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
+        const uid = gw.GF?.friendsModel?.self?.uid || gw.App?.Platform?.snsID?.() || gw.GF?.loginModel?.AppData?.uid;
+        return uid ? String(uid) : 'default';
+    }
+
     loadBlacklist() {
-        const empty = { crops: {}, trees: {}, building: {}, fertilize: {} };
         try {
             const raw = JSON.parse(localStorage.getItem('sf_mega_harvest_blacklist') || '{}');
-            if (!raw || typeof raw !== 'object') return empty;
-            for (const key of ['crops', 'trees', 'building', 'fertilize']) {
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+            const cleaned = {};
+            for (const key of Object.keys(raw)) {
+                if (key === 'crops' || key === 'trees' || key === 'building' || key === 'fertilize') continue;
                 if (raw[key] && typeof raw[key] === 'object' && !Array.isArray(raw[key])) {
-                    empty[key] = raw[key];
+                    cleaned[key] = raw[key];
                 }
             }
+            return cleaned;
         } catch (e) {}
-        return empty;
+        return {};
     }
 
-    getBlacklistBucket(mode, resolvedType, resolvedKind) {
-        if (mode === "fertilize") return "fertilize";
-        if (mode === "building" || resolvedType === "buildings" || String(resolvedKind || "").toLowerCase() === "saltpond") {
-            return "building";
+    getAccountBlacklist() {
+        const accId = this.getAccountId();
+        if (!this.blacklist || typeof this.blacklist !== 'object') this.blacklist = {};
+        if (!this.blacklist[accId] || typeof this.blacklist[accId] !== 'object') {
+            this.blacklist[accId] = {};
         }
-        if (resolvedType === "trees") return "trees";
-        return "crops";
+        return this.blacklist[accId];
     }
 
-    getBlacklistCount(bucket = null) {
-        if (bucket) {
-            return (this.blacklist && this.blacklist[bucket]) ? Object.keys(this.blacklist[bucket]).length : 0;
+    getBlacklistCount() {
+        const accBl = this.getAccountBlacklist();
+        return Object.keys(accBl).length;
+    }
+
+    getNeighborRemainingEnergy(neighbor) {
+        if (!neighbor || neighbor.isToMaxFertilizer) return 0;
+        return Math.max(0, 5 - (Number(neighbor.fertilizer_times) || 0));
+    }
+
+    syncNativeNeighborEnergy(neighbor, usedCount = 0, isExhausted = false) {
+        if (!neighbor) return;
+        const prev = Number(neighbor.fertilizer_times) || 0;
+        neighbor.fertilizer_times = isExhausted ? Math.max(prev, 5) : (prev + usedCount);
+        if (neighbor.isToMaxFertilizer) {
+            try {
+                const gw = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
+                gw.GF?.gameController?.onUpdateFriendsState?.();
+                gw.GF?.gameController?.gameUIView?.friendsComp?.updateItemState?.();
+            } catch (e) {}
         }
-        let count = 0;
-        if (!this.blacklist) return 0;
-        for (const key of ['crops', 'trees', 'building', 'fertilize']) {
-            if (this.blacklist[key]) count += Object.keys(this.blacklist[key]).length;
-        }
-        return count;
     }
 
     saveBlacklist() {
@@ -6266,7 +6285,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
         });
 
         btnClear.addEventListener('click', () => {
-            this.blacklist = { crops: {}, trees: {}, building: {}, fertilize: {} };
+            this.blacklist[this.getAccountId()] = {};
             this.saveBlacklist();
             btnClear.textContent = `🗑️ مسح القائمة السوداء (0)`;
             alert("✅ تم مسح القائمة السوداء بنجاح!");
@@ -6458,9 +6477,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             harvestCmd = HC.FRIEND_HARVEST_CALL || "friend_collect_saltpond.save_data";
         }
 
-        const bucket = this.getBlacklistBucket(this.currentMode, resolvedType, resolvedKind);
-        if (!this.blacklist[bucket]) this.blacklist[bucket] = {};
-        const bucketBlacklist = this.blacklist[bucket];
+        const accountBlacklist = this.getAccountBlacklist();
 
         const selfName = gw.GF.loginModel.selfName || "";
         const sceneId = (gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.scene_select !== undefined)
@@ -6482,7 +6499,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             const total = friendsList.length;
             let depletedCount = 0;
             friendsList.forEach(f => {
-                if (f?.uid && bucketBlacklist[f.uid]) depletedCount++;
+                if (f?.uid && (accountBlacklist[f.uid] || f.isToMaxFertilizer)) depletedCount++;
             });
             const active = total - depletedCount;
             this.showProgressOverlay(this.totalHarvested, this.targetLimit, { total, depleted: depletedCount, active });
@@ -6497,7 +6514,13 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             if (!neighbor?.uid) continue;
             const friendId = neighbor.uid;
 
-            if (bucketBlacklist[friendId]) continue;
+            if (accountBlacklist[friendId] || neighbor.isToMaxFertilizer) {
+                if (!accountBlacklist[friendId]) {
+                    accountBlacklist[friendId] = true;
+                    this.saveBlacklist();
+                }
+                continue;
+            }
 
             let neighborHasEnergy = true;
             let attempts = 0;
@@ -6505,6 +6528,13 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             while (this.isRunning && neighborHasEnergy && this.totalHarvested < this.targetLimit && attempts < 100) {
                 attempts++;
                 
+                const remainingEnergy = this.getNeighborRemainingEnergy(neighbor);
+                if (remainingEnergy <= 0) {
+                    accountBlacklist[friendId] = true;
+                    this.saveBlacklist();
+                    break;
+                }
+
                 if (this.currentMode === "fertilize") {
                     const payloadToUse = {
                         friend_id: friendId,
@@ -6514,22 +6544,27 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                         plant_id: itemId
                     };
 
-                    let burst = 10;
+                    const burst = remainingEnergy;
                     for (let b = 0; b < burst; b++) {
                         gw.NetUtils.enqueue(fertCmd, Object.assign({}, payloadToUse));
                     }
 
                     const res = await this.sendBatchAndWait(5000);
-                    if (res && res.okCount > 0) {
-                        this.processRewards(res.okCount);
+                    const okCount = (res && res.okCount) ? res.okCount : 0;
+                    if (okCount > 0) {
+                        this.processRewards(okCount);
                     }
-                    
-                    this.log(`⛔ الجار [${friendId}] تم توجيه 10 نقرات تسميد مدمجة له بنجاح.`);
-                    bucketBlacklist[friendId] = true;
-                    this.saveBlacklist();
-                    
+                    const isUsedUp = res && res.msg === "used up";
+                    this.syncNativeNeighborEnergy(neighbor, okCount, isUsedUp);
+
+                    if (isUsedUp || neighbor.isToMaxFertilizer) {
+                        accountBlacklist[friendId] = true;
+                        this.saveBlacklist();
+                    }
+
+                    this.log(`⛔ الجار [${friendId}] تم توجيه ${burst} نقرات تسميد مدمجة له.`);
                     this.totalHarvested += 1;
-                    this.log(`💧 تم استكمال مساعدة الجار [${friendId}] بالكامل. الجيران المكتملين: (${this.totalHarvested}/${this.targetLimit})`);
+                    this.log(`💧 تم استكمال مساعدة الجار [${friendId}]. الجيران المكتملين: (${this.totalHarvested}/${this.targetLimit})`);
                     
                     this.update();
                     updateStatsUI();
@@ -6545,7 +6580,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                         cur_sceneid: sceneId
                     };
 
-                    let burst = 10;
+                    const burst = remainingEnergy;
                     for (let b = 0; b < burst; b++) {
                         gw.NetUtils.enqueue(harvestCmd, Object.assign({}, harvestPayload));
                     }
@@ -6556,10 +6591,13 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                         this.log(`⚠️ مهلة الاتصال انتهت مع الجار [${friendId}].`);
                         neighborHasEnergy = false;
                     } else {
+                        if (res.okCount > 0) {
+                            this.syncNativeNeighborEnergy(neighbor, res.okCount, res.msg === "used up");
+                        }
                         if (res.totalAdded > 0) {
                             this.totalFruits += res.totalAdded;
                             this.totalHarvested += res.totalAdded;
-                            this.log(`✅ الضربة القاضية (10 نقرات مدمجة): تم حصد ${res.totalAdded} ثمرة! إجمالي الثمار: ${this.totalHarvested}/${this.targetLimit}`);
+                            this.log(`✅ الضربة القاضية (${burst} نقرات مدمجة): تم حصد ${res.totalAdded} ثمرة! إجمالي الثمار: ${this.totalHarvested}/${this.targetLimit}`);
 
                             if (gw.GF.loginModel.addStorage) {
                                 gw.GF.loginModel.addStorage(res.product, res.totalAdded);
@@ -6592,13 +6630,14 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                             } catch(e) {}
                         }
                         
-                        if (res.msg === "used up") {
-                            this.log(`⛔ استنفدت طاقة الجار [${friendId}] (${bucket}). إضافته للقائمة السوداء.`);
-                            bucketBlacklist[friendId] = true;
+                        if (res.msg === "used up" || neighbor.isToMaxFertilizer) {
+                            this.syncNativeNeighborEnergy(neighbor, 0, true);
+                            this.log(`⛔ استنفدت طاقة الجار [${friendId}] (${neighbor.fertilizer_times}/5). إضافته للقائمة السوداء.`);
+                            accountBlacklist[friendId] = true;
                             this.saveBlacklist();
                             neighborHasEnergy = false;
                         } else if (res.totalAdded === 0) {
-                            this.log(`⚠️ حصيلة فارغة للجار [${friendId}] بعد 10 نقرات. الجار فارغ، ننتقل للتالي.`);
+                            this.log(`⚠️ حصيلة فارغة للجار [${friendId}] (${neighbor.fertilizer_times || 0}/5 طاقة). ننتقل للتالي.`);
                             neighborHasEnergy = false;
                         } else {
                             await this.sleep(this.randomJitter()); // تأخير عشوائي لتجنب الحظر من السيرفر (Rate Limit)
