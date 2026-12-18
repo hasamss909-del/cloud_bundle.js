@@ -5742,7 +5742,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
     constructor() {
         super('autoharvest_pro', 'الحصاد السريع', '🚜');
         this.isRunning = false;
-        this.blacklist = JSON.parse(localStorage.getItem('sf_mega_harvest_blacklist') || '{}');
+        this.blacklist = this.loadBlacklist();
         this.clearBlacklistIfNeeded();
         
         // Settings
@@ -5770,11 +5770,46 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
         }
 
         if (!lastCleared || new Date(parseInt(lastCleared)) < targetClearTime) {
-            this.blacklist = {};
+            this.blacklist = { crops: {}, trees: {}, building: {}, fertilize: {} };
             this.saveBlacklist();
             try { localStorage.setItem('sf_mega_harvest_last_clear', Date.now().toString()); } catch (e) {}
             console.log("[AutoMegaHarvest] تم تصفير القائمة السوداء تلقائياً (تجاوزت الساعة 7 صباحاً).");
         }
+    }
+
+    loadBlacklist() {
+        const empty = { crops: {}, trees: {}, building: {}, fertilize: {} };
+        try {
+            const raw = JSON.parse(localStorage.getItem('sf_mega_harvest_blacklist') || '{}');
+            if (!raw || typeof raw !== 'object') return empty;
+            for (const key of ['crops', 'trees', 'building', 'fertilize']) {
+                if (raw[key] && typeof raw[key] === 'object' && !Array.isArray(raw[key])) {
+                    empty[key] = raw[key];
+                }
+            }
+        } catch (e) {}
+        return empty;
+    }
+
+    getBlacklistBucket(mode, resolvedType, resolvedKind) {
+        if (mode === "fertilize") return "fertilize";
+        if (mode === "building" || resolvedType === "buildings" || String(resolvedKind || "").toLowerCase() === "saltpond") {
+            return "building";
+        }
+        if (resolvedType === "trees") return "trees";
+        return "crops";
+    }
+
+    getBlacklistCount(bucket = null) {
+        if (bucket) {
+            return (this.blacklist && this.blacklist[bucket]) ? Object.keys(this.blacklist[bucket]).length : 0;
+        }
+        let count = 0;
+        if (!this.blacklist) return 0;
+        for (const key of ['crops', 'trees', 'building', 'fertilize']) {
+            if (this.blacklist[key]) count += Object.keys(this.blacklist[key]).length;
+        }
+        return count;
     }
 
     saveBlacklist() {
@@ -5982,7 +6017,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 
                 <button id="sf-harvest-btn-start" class="sf-harvest-btn sf-harvest-btn-start">🚀 بدء الحصاد الصاروخي</button>
                 <button id="sf-harvest-btn-stop" class="sf-harvest-btn sf-harvest-btn-stop">🛑 إيقاف الحصاد فوراً</button>
-                <button id="sf-harvest-btn-clear" class="sf-harvest-btn sf-harvest-btn-clear">🗑️ مسح القائمة السوداء (${Object.keys(this.blacklist).length})</button>
+                <button id="sf-harvest-btn-clear" class="sf-harvest-btn sf-harvest-btn-clear">🗑️ مسح القائمة السوداء (${this.getBlacklistCount()})</button>
             </div>
         `;
     }
@@ -6231,7 +6266,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
         });
 
         btnClear.addEventListener('click', () => {
-            this.blacklist = {};
+            this.blacklist = { crops: {}, trees: {}, building: {}, fertilize: {} };
             this.saveBlacklist();
             btnClear.textContent = `🗑️ مسح القائمة السوداء (0)`;
             alert("✅ تم مسح القائمة السوداء بنجاح!");
@@ -6240,7 +6275,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 
     update() {
         if (this.btnClear) {
-            this.btnClear.textContent = `🗑️ مسح القائمة السوداء (${Object.keys(this.blacklist).length})`;
+            this.btnClear.textContent = `🗑️ مسح القائمة السوداء (${this.getBlacklistCount()})`;
         }
     }
 
@@ -6423,6 +6458,10 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             harvestCmd = HC.FRIEND_HARVEST_CALL || "friend_collect_saltpond.save_data";
         }
 
+        const bucket = this.getBlacklistBucket(this.currentMode, resolvedType, resolvedKind);
+        if (!this.blacklist[bucket]) this.blacklist[bucket] = {};
+        const bucketBlacklist = this.blacklist[bucket];
+
         const selfName = gw.GF.loginModel.selfName || "";
         const sceneId = (gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.scene_select !== undefined)
             ? gw.GF.loginModel.AppData.scene_select
@@ -6443,7 +6482,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             const total = friendsList.length;
             let depletedCount = 0;
             friendsList.forEach(f => {
-                if (f?.uid && this.blacklist[f.uid]) depletedCount++;
+                if (f?.uid && bucketBlacklist[f.uid]) depletedCount++;
             });
             const active = total - depletedCount;
             this.showProgressOverlay(this.totalHarvested, this.targetLimit, { total, depleted: depletedCount, active });
@@ -6458,7 +6497,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             if (!neighbor?.uid) continue;
             const friendId = neighbor.uid;
 
-            if (this.blacklist[friendId]) continue;
+            if (bucketBlacklist[friendId]) continue;
 
             let neighborHasEnergy = true;
             let attempts = 0;
@@ -6486,7 +6525,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                     }
                     
                     this.log(`⛔ الجار [${friendId}] تم توجيه 10 نقرات تسميد مدمجة له بنجاح.`);
-                    this.blacklist[friendId] = true;
+                    bucketBlacklist[friendId] = true;
                     this.saveBlacklist();
                     
                     this.totalHarvested += 1;
@@ -6553,14 +6592,13 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                             } catch(e) {}
                         }
                         
-                        if (res.msg === "used up" || res.totalAdded === 0) {
-                            if (res.msg === "used up") {
-                                this.log(`⛔ استنفدت طاقة الجار [${friendId}]. إضافته للقائمة السوداء.`);
-                            } else {
-                                this.log(`⚠️ حصيلة فارغة للجار [${friendId}] بعد 10 نقرات. الجار فارغ، ننتقل للتالي.`);
-                            }
-                            this.blacklist[friendId] = true;
+                        if (res.msg === "used up") {
+                            this.log(`⛔ استنفدت طاقة الجار [${friendId}] (${bucket}). إضافته للقائمة السوداء.`);
+                            bucketBlacklist[friendId] = true;
                             this.saveBlacklist();
+                            neighborHasEnergy = false;
+                        } else if (res.totalAdded === 0) {
+                            this.log(`⚠️ حصيلة فارغة للجار [${friendId}] بعد 10 نقرات. الجار فارغ، ننتقل للتالي.`);
                             neighborHasEnergy = false;
                         } else {
                             await this.sleep(this.randomJitter()); // تأخير عشوائي لتجنب الحظر من السيرفر (Rate Limit)
