@@ -9,9 +9,6 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
-
-
-// --- File: core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -166,11 +163,6 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
-
-
-
-
-// --- File: core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -202,11 +194,6 @@ SF.ModuleBase = class ModuleBase {
     update() {}
 };
 
-
-
-
-
-// --- File: core/ModuleManager.js ---
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
 window.SF = window.SF || {};
@@ -250,11 +237,6 @@ SF.ModuleManager = class ModuleManager {
 // Global instance
 SF.modules = new SF.ModuleManager();
 
-
-
-
-
-// --- File: core/StorageManager.js ---
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
 window.SF = window.SF || {};
@@ -327,11 +309,6 @@ SF.StorageManager = class StorageManager {
     }
 };
 
-
-
-
-
-// --- File: network/NetworkInterceptor.js ---
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
 window.SF = window.SF || {};
@@ -661,11 +638,6 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
-
-
-
-
-// --- File: network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -704,11 +676,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
 
-
-
-
-
-// --- File: ui/Styles.js ---
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
 window.SF = window.SF || {};
@@ -1340,11 +1307,6 @@ SF.Styles = `
     }
 `;
 
-
-
-
-
-// --- File: ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1511,9 +1473,6 @@ SF.SplashScreen = class SplashScreen {
     }
 };
 
-
-
-// --- File: ui/UIManager.js ---
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
 window.SF = window.SF || {};
@@ -2250,12 +2209,6 @@ SF.UIManager = class UIManager {
     }
 };
 
-
-
-
-
-
-// --- File: config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2300,9 +2253,6 @@ window.MachineBuilderAccounts = `
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
 
-
-
-// --- File: features/AlbumTrackerModule.js ---
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
 
@@ -4607,7 +4557,6 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 SF.modules.register(new SF.AutoCDKeyModule());
 
 // --- File: features/AutoFarmModule.js ---
-// --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
 
@@ -5786,12 +5735,6 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
-
-
-
-
-
-// --- File: features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -5810,12 +5753,10 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
         
         // HUD Overlay element
         this.hudElement = null;
+        this.hudRefs = null;
         this.allItems = [];
         this.allCustomItems = [];
         this.selectedCustomId = null;
-
-        this.interceptorInited = false;
-        this.activeCallback = null;
     }
 
     clearBlacklistIfNeeded() {
@@ -5886,57 +5827,69 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
         return items;
     }
 
-    initInterceptor() {
-        if (this.interceptorInited) return;
-        if (!SF.bus || typeof SF.bus.on !== 'function') return;
-        this.interceptorInited = true;
-        const self = this;
+    parseBatchResponse(data) {
+        let updates = null;
+        if (data && data.objects_to_update) {
+            updates = Array.isArray(data.objects_to_update) ? data.objects_to_update : Object.values(data.objects_to_update);
+        } else if (data && Array.isArray(data)) {
+            updates = data;
+        }
+        if (!updates) return null;
 
-        SF.bus.on('dealmsg:HTTP_SUCCESS', (snap) => {
-            try {
-                const data = Array.isArray(snap?.param) ? snap.param[1] : null;
-                let updates = null;
-                if (data && data.objects_to_update) {
-                    updates = Array.isArray(data.objects_to_update) ? data.objects_to_update : Object.values(data.objects_to_update);
-                } else if (data && Array.isArray(data)) {
-                    updates = data;
+        let product = null;
+        let msg = null;
+        let totalAdded = 0;
+        let okCount = 0;
+        let usedUpFound = false;
+        let lastValidRData = null;
+
+        for (let obj of updates) {
+            const rData = obj && obj.needResponse && obj.needResponse.data;
+            if (!rData) continue;
+            if (rData.msg === "ok") {
+                okCount++;
+                if (rData.product) {
+                    product = rData.product;
+                    totalAdded += (rData.product_num || 1);
                 }
+                msg = "ok";
+                lastValidRData = rData;
+            } else if (rData.msg === "used up") {
+                usedUpFound = true;
+            } else if (!msg) {
+                msg = rData.msg || rData.error;
+            }
+        }
 
-                if (updates) {
-                    let product = null;
-                    let msg = null;
-                    let totalAdded = 0;
-                    let usedUpFound = false;
+        if (usedUpFound) msg = "used up";
+        return { product, msg, totalAdded, okCount, raw: lastValidRData };
+    }
 
-                    for (let obj of updates) {
-                        if (obj && obj.needResponse && obj.needResponse.data) {
-                            const rData = obj.needResponse.data;
-                            if (rData) {
-                                if (rData.msg === "ok") {
-                                    if (rData.product) {
-                                        product = rData.product;
-                                        totalAdded += (rData.product_num || 1);
-                                    }
-                                    msg = "ok";
-                                    self.lastValidRData = rData;
-                                } else if (rData.msg === "used up") {
-                                    usedUpFound = true;
-                                } else if (!msg) {
-                                    msg = rData.msg || rData.error;
-                                }
-                            }
-                        }
-                    }
-
-                    if (self.activeCallback) {
-                        if (usedUpFound) msg = "used up";
-                        self.activeCallback({ product, msg, totalAdded, raw: self.lastValidRData });
-                        self.activeCallback = null;
-                        self.lastValidRData = null;
-                    }
+    sendBatchAndWait(timeoutMs = 5000) {
+        const gw = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
+        return new Promise((resolve) => {
+            let settled = false;
+            const timer = setTimeout(() => {
+                if (!settled) {
+                    settled = true;
+                    resolve(null);
                 }
-            } catch (e) {
-                console.error("Interceptor Error", e);
+            }, timeoutMs);
+
+            const done = (batchRes) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                const data = (batchRes && batchRes.data) ? batchRes.data : batchRes;
+                resolve(this.parseBatchResponse(data));
+            };
+
+            if (gw.NetUtils && typeof gw.NetUtils.flush === 'function') {
+                gw.NetUtils.flush(done);
+            } else {
+                clearTimeout(timer);
+                settled = true;
+                resolve(null);
             }
         });
     }
@@ -6191,7 +6144,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 
         searchInput.addEventListener("input", (e) => {
             const query = e.target.value.trim().toLowerCase();
-            resultsSelect.innerHTML = "";
+            resultsSelect.textContent = "";
             if (!query) {
                 resultsSelect.size = 8;
                 return;
@@ -6206,16 +6159,18 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
             }
 
             const filtered = modeItems.filter(item => item.name.toLowerCase().includes(query) || String(item.id).includes(query));
-            
+            const frag = document.createDocumentFragment();
+
             filtered.slice(0, 50).forEach(item => {
                 const opt = document.createElement("option");
                 opt.value = JSON.stringify(item);
                 let tName = item.type;
                 if (tName === 'trees') tName = 'شجرة';
                 if (tName === 'seeds') tName = 'بذرة/محصول';
-                opt.innerText = `[${item.id}] ${item.name} (${tName})`;
-                resultsSelect.appendChild(opt);
+                opt.textContent = `[${item.id}] ${item.name} (${tName})`;
+                frag.appendChild(opt);
             });
+            resultsSelect.appendChild(frag);
             resultsSelect.size = Math.min(8, Math.max(2, filtered.length));
         });
 
@@ -6297,18 +6252,19 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
         return new Promise(resolve => setTimeout(resolve, ms));
     }
 
-    processRewards() {
+    processRewards(okCount = 10) {
+        if (!okCount || okCount <= 0) return;
         try {
             let gw = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
             
-            // Fixed rewards for 10 clicks (mega harvest)
-            let exp = 10;   // 1 xp * 10 clicks
-            let coin = 50;  // 5 coins * 10 clicks
+            let exp = okCount * 1;
+            let coin = okCount * 5;
             
             if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.addTreasure) {
-                // This triggers the internal data update + UI event naturally
-                gw.GF.loginModel.addTreasure("experience", exp);
-                gw.GF.loginModel.addTreasure("coins", coin);
+                const expType = (gw.TreasureType && gw.TreasureType.Exp) ? gw.TreasureType.Exp : "experience";
+                const coinType = (gw.TreasureType && gw.TreasureType.Coins) ? gw.TreasureType.Coins : "coins";
+                gw.GF.loginModel.addTreasure(expType, exp);
+                gw.GF.loginModel.addTreasure(coinType, coin);
                 if (typeof this.log === 'function') {
                     this.log(`💸 إضافة لحظية: +${exp} خبرة | +${coin} ذهب`);
                 }
@@ -6368,53 +6324,67 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: '10px',
-                boxShadow: '0 10px 30px rgba(0,0,0,0.6)',
                 border: '1px solid rgba(0, 210, 211, 0.5)',
                 pointerEvents: 'none',
                 minWidth: '320px'
             });
+            this.hudElement.innerHTML = `
+                <div style="font-size: 22px; font-weight: bold; margin-bottom: 5px;">
+                    <span data-hud="action" style="color: #00d2d3;"></span> 
+                    <span data-hud="current" style="color: #feca57; font-size: 28px;"></span> / <span data-hud="target" style="color: #c8d6e5;"></span>
+                </div>
+                <div style="display: flex; gap: 20px; font-size: 14px; font-weight: bold; background: rgba(0,0,0,0.4); padding: 8px 15px; border-radius: 8px; flex-direction: row-reverse;">
+                    <div style="text-align: center;">
+                        <div style="color: #a4b0be; font-size: 11px;">كل الجيران</div>
+                        <div data-hud="total" style="color: #48dbfb;">0</div>
+                    </div>
+                    <div style="text-align: center; border-left: 1px solid rgba(255,255,255,0.1); padding-left: 15px;">
+                        <div style="color: #a4b0be; font-size: 11px;">مستنفد (محظور)</div>
+                        <div data-hud="depleted" style="color: #ff6b6b;">0</div>
+                    </div>
+                    <div style="text-align: center; border-left: 1px solid rgba(255,255,255,0.1); padding-left: 15px;">
+                        <div style="color: #a4b0be; font-size: 11px;">جاهز (نشط)</div>
+                        <div data-hud="active" style="color: #1dd1a1;">0</div>
+                    </div>
+                </div>
+            `;
+            this.hudRefs = {
+                action: this.hudElement.querySelector('[data-hud="action"]'),
+                current: this.hudElement.querySelector('[data-hud="current"]'),
+                target: this.hudElement.querySelector('[data-hud="target"]'),
+                total: this.hudElement.querySelector('[data-hud="total"]'),
+                depleted: this.hudElement.querySelector('[data-hud="depleted"]'),
+                active: this.hudElement.querySelector('[data-hud="active"]')
+            };
             document.body.appendChild(this.hudElement);
         }
 
         const actionText = (this.currentMode === "fertilize") ? "تم مساعدة (جيران):" : "تم حصد (ثمار):";
-
-        this.hudElement.innerHTML = `
-            <div style="font-size: 22px; font-weight: bold; margin-bottom: 5px;">
-                <span style="color: #00d2d3;">${actionText}</span> 
-                <span style="color: #feca57; font-size: 28px;">${current}</span> / <span style="color: #c8d6e5;">${target}</span>
-            </div>
-            <div style="display: flex; gap: 20px; font-size: 14px; font-weight: bold; background: rgba(0,0,0,0.4); padding: 8px 15px; border-radius: 8px; flex-direction: row-reverse;">
-                <div style="text-align: center;">
-                    <div style="color: #a4b0be; font-size: 11px;">كل الجيران</div>
-                    <div style="color: #48dbfb;">${stats.total}</div>
-                </div>
-                <div style="text-align: center; border-left: 1px solid rgba(255,255,255,0.1); padding-left: 15px;">
-                    <div style="color: #a4b0be; font-size: 11px;">مستنفد (محظور)</div>
-                    <div style="color: #ff6b6b;">${stats.depleted}</div>
-                </div>
-                <div style="text-align: center; border-left: 1px solid rgba(255,255,255,0.1); padding-left: 15px;">
-                    <div style="color: #a4b0be; font-size: 11px;">جاهز (نشط)</div>
-                    <div style="color: #1dd1a1;">${stats.active}</div>
-                </div>
-            </div>
-        `;
+        if (this.hudRefs) {
+            if (this.hudRefs.action.textContent !== actionText) this.hudRefs.action.textContent = actionText;
+            this.hudRefs.current.textContent = String(current);
+            this.hudRefs.target.textContent = String(target);
+            this.hudRefs.total.textContent = String(stats.total);
+            this.hudRefs.depleted.textContent = String(stats.depleted);
+            this.hudRefs.active.textContent = String(stats.active);
+        }
     }
 
     hideProgressOverlay() {
         if (this.hudElement && this.hudElement.parentNode) {
             this.hudElement.parentNode.removeChild(this.hudElement);
-            this.hudElement = null;
         }
+        this.hudElement = null;
+        this.hudRefs = null;
     }
 
     async startHarvest(itemId, itemType, itemKind) {
         const gw = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
-        if (!gw.GF || !gw.GF.loginModel) {
+        if (!gw.GF || !gw.GF.loginModel || !gw.NetUtils) {
             this.log("⚠️ اللعبة لم تحمل بالكامل.");
             return;
         }
 
-        this.initInterceptor();
         this.isRunning = true;
         this.totalHarvested = 0; // Number of items (fruits or neighbors depending on mode)
         this.totalFruits = 0;    // Number of total fruits collected (for logging)
@@ -6430,15 +6400,33 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 
         this.log(`🔥 انطلاق وضع [${modeName}] لمحصول [${itemId}]! الهدف: ${this.targetLimit} ${targetName}`);
 
-        let harvestCmd = (itemType === "trees") ? "friend_collect_trees" : "friend_collect";
-        const fertCmd = (itemType === "trees") ? "friend_water.save_data" : "friend_fertilize.save_data";
-        
-        if (this.currentMode === "building") {
-            let kindStr = (itemKind || "saltpond").toLowerCase();
-            harvestCmd = "friend_collect_" + kindStr;
-        } else if (this.currentMode === "custom_code") {
-            harvestCmd = "friend_collect";
+        const HC = gw.HttpConst || {};
+        let resolvedType = itemType;
+        let resolvedKind = itemKind;
+        if (this.currentMode === "custom_code") {
+            const store = this.getStore();
+            const found = store ? store[itemId] : null;
+            if (found) {
+                resolvedType = found.type || resolvedType;
+                resolvedKind = found.kind || resolvedKind;
+            }
         }
+
+        let harvestCmd = (resolvedType === "trees")
+            ? (HC.FRIEND_COLLECT_TREES || "friend_collect_trees.save_data")
+            : (HC.FRIEND_COLLECT || "friend_collect.save_data");
+        const fertCmd = (resolvedType === "trees")
+            ? (HC.FRIEND_WATER || "friend_water.save_data")
+            : (HC.FRIEND_FERTILIZE || "friend_fertilize.save_data");
+
+        if (this.currentMode === "building" || resolvedType === "buildings" || String(resolvedKind || "").toLowerCase() === "saltpond") {
+            harvestCmd = HC.FRIEND_HARVEST_CALL || "friend_collect_saltpond.save_data";
+        }
+
+        const selfName = gw.GF.loginModel.selfName || "";
+        const sceneId = (gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.scene_select !== undefined)
+            ? gw.GF.loginModel.AppData.scene_select
+            : 0;
         
         let friendsList = [];
         if (gw.GF.friendsModel && gw.GF.friendsModel.allNeighbors) {
@@ -6479,31 +6467,22 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                 attempts++;
                 
                 if (this.currentMode === "fertilize") {
-                    const payloadToUse = { friend_id: friendId, plant_x: 0, plant_y: 0, plant_id: itemId };
-                    
-                    const fertPromise = new Promise(resolve => {
-                        this.activeCallback = resolve;
-                        setTimeout(() => { if (this.activeCallback) { this.activeCallback(null); } }, 5000);
-                    });
+                    const payloadToUse = {
+                        friend_id: friendId,
+                        friendName: selfName,
+                        plant_x: 0,
+                        plant_y: 0,
+                        plant_id: itemId
+                    };
 
                     let burst = 10;
                     for (let b = 0; b < burst; b++) {
-                        gw.NetUtils.enqueue(fertCmd, payloadToUse);
+                        gw.NetUtils.enqueue(fertCmd, Object.assign({}, payloadToUse));
                     }
-                    // الضربة الـ 11 لاستلام مكافأة الجار في نفس الدفعة
-                    gw.NetUtils.enqueue("water_plants", {
-                        id: friendId,
-                        needResponse: "water_plants",
-                        cur_sceneid: 0
-                    });
-                    
-                    if (gw.NetUtils.flush) gw.NetUtils.flush();
-                    
-                    const res = await fertPromise;
-                    if (res && res.msg !== "used up") {
-                        this.processRewards();
-                    } else {
-                        await this.sleep(500); // fallback wait
+
+                    const res = await this.sendBatchAndWait(5000);
+                    if (res && res.okCount > 0) {
+                        this.processRewards(res.okCount);
                     }
                     
                     this.log(`⛔ الجار [${friendId}] تم توجيه 10 نقرات تسميد مدمجة له بنجاح.`);
@@ -6520,55 +6499,19 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                 }
 
                 if (this.currentMode === "harvest" || this.currentMode === "building" || this.currentMode === "custom_code") {
-                    let harvestPayload;
-                    if (this.currentMode === "custom_code") {
-                        const selfName = gw.GF?.loginModel?.selfName || "";
-                        harvestPayload = { friend_id: friendId, itemid: itemId };
-                        if (selfName) harvestPayload.friendName = selfName;
-                    } else if (itemType === "trees") {
-                        harvestPayload = { 
-                            friend_id: friendId, 
-                            friendName: neighbor.name || "", 
-                            itemid: itemId, 
-                            cur_sceneid: 1, 
-                            id: itemId, 
-                            achievement_add: "social_1825_9758" 
-                        };
-                    } else if (this.currentMode === "building") {
-                        harvestPayload = { 
-                            friend_id: friendId, 
-                            itemid: itemId,
-                            friendName: neighbor.name || "",
-                            cur_sceneid: 0
-                        };
-                    } else {
-                        harvestPayload = { friend_id: friendId, itemid: itemId };
-                    }
-                    
-                    let harvestPromise = new Promise((resolve) => {
-                        this.activeCallback = resolve;
-                        setTimeout(() => {
-                            if (this.activeCallback === resolve) {
-                                this.activeCallback = null;
-                                resolve(null); // Timeout
-                            }
-                        }, 5000);
-                    });
+                    const harvestPayload = {
+                        friend_id: friendId,
+                        friendName: selfName,
+                        itemid: itemId,
+                        cur_sceneid: sceneId
+                    };
 
                     let burst = 10;
                     for (let b = 0; b < burst; b++) {
-                        gw.NetUtils.enqueue(harvestCmd, harvestPayload);
+                        gw.NetUtils.enqueue(harvestCmd, Object.assign({}, harvestPayload));
                     }
-                    // الضربة الـ 11 لاستلام مكافأة الجار في نفس الدفعة
-                    gw.NetUtils.enqueue("water_plants", {
-                        id: friendId,
-                        needResponse: "water_plants",
-                        cur_sceneid: 0
-                    });
 
-                    if (gw.NetUtils.flush) gw.NetUtils.flush();
-
-                    const res = await harvestPromise;
+                    const res = await this.sendBatchAndWait(5000);
 
                     if (!res) {
                         this.log(`⚠️ مهلة الاتصال انتهت مع الجار [${friendId}].`);
@@ -6576,15 +6519,20 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                     } else {
                         if (res.totalAdded > 0) {
                             this.totalFruits += res.totalAdded;
-                            this.totalHarvested += res.totalAdded; // استرجاع عداد الثمار
+                            this.totalHarvested += res.totalAdded;
                             this.log(`✅ الضربة القاضية (10 نقرات مدمجة): تم حصد ${res.totalAdded} ثمرة! إجمالي الثمار: ${this.totalHarvested}/${this.targetLimit}`);
 
-                            if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.storage) {
+                            if (gw.GF.loginModel.addStorage) {
+                                gw.GF.loginModel.addStorage(res.product, res.totalAdded);
+                            } else if (gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.storage) {
                                 let curQty = gw.GF.loginModel.AppData.storage[res.product] || 0;
                                 gw.GF.loginModel.AppData.storage[res.product] = curQty + res.totalAdded;
                             }
+                            if (gw.DropManager && typeof gw.DropManager.checkCollectMission === 'function') {
+                                gw.DropManager.checkCollectMission(itemId, res.product, res.totalAdded);
+                            }
                             
-                            this.processRewards(res);
+                            this.processRewards(res.okCount || res.totalAdded);
 
                             try {
                                 if (gw.GF && gw.GF.gameController && gw.Animations) {
@@ -6619,11 +6567,8 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                         }
                     }
 
-                    this.blacklist[friendId] = true;
-                    this.saveBlacklist();
                     this.update(); 
                     updateStatsUI();
-                    break;
                 }
             }
             // تأخير قبل الانتقال للجار التالي لتجنب حظر السيرفر
@@ -6657,8 +6602,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
-
 
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -9119,9 +9062,6 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
-
-
-
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -10543,11 +10483,6 @@ if (window.SF && window.SF.modules) {
     } catch (e) {}
 })();
 
-
-
-
-
-// --- File: features/CombinationExpertModule.js ---
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -11099,7 +11034,6 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 SF.modules.register(new SF.CombinationExpertModule());
 
 // --- File: features/CropinatorModule.js ---
-// --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
 
@@ -11526,9 +11460,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
-
-
-// --- File: features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -11653,11 +11584,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 
 new SF.CustomBackgroundModule();
 
-
-
-
-
-// --- File: features/DhikrNotificationsModule.js ---
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
     'use strict';
@@ -11919,7 +11845,6 @@ new SF.CustomBackgroundModule();
     }
 })();
 
-// --- File: features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -18260,7 +18185,6 @@ SF.modules.register(new SF.EventsListModule());
 // === END FRIEND TRUCK HELPER MODULE ===
 
 // --- File: features/GrandSpinAutoModule.js ---
-// --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
 SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
@@ -18650,7 +18574,6 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
-// --- File: features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
 
@@ -21701,8 +21624,6 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
-
-// --- File: features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -22461,7 +22382,6 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
 // --- File: features/IslandPointBuyerModule.js ---
-// --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
 SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
@@ -22755,9 +22675,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.IslandPointBuyerModule());
 
-
-
-// --- File: features/LevelUpToolsModule.js ---
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -23934,7 +23851,6 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
-// --- File: features/LuckyPlantAutoModule.js ---
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -29047,7 +28963,6 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 SF.modules.register(new SF.LuckyPlantAutoModule());
 
 // --- File: features/MachineBuilderModule.js ---
-// --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
 
@@ -30048,8 +29963,6 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
-
-
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -30098,7 +30011,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
-
 
 // --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -30800,11 +30712,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
-
-
-
-
-// --- File: features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -31336,8 +31243,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
-
-
 
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -32896,7 +32801,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 // --- File: features/MonopolySmartHelper.js ---
-// --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
 // يظهر فقط كشريط علوي داخل الفعالية، قراءة دقيقة وتبديل دقيق
@@ -33303,9 +33207,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     setupInterceptor();
 })();
 
-
-
-// --- File: features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
 
@@ -40120,7 +40021,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
 // --- File: features/ProExtraToolsModule.js ---
-// --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
 SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
@@ -43934,7 +43834,6 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
-// --- File: features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -52725,7 +52624,6 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
 }
 
 // --- File: features/SessionExtractorModule.js ---
-// --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
 SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
@@ -52880,8 +52778,6 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
-
-
 
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
@@ -54432,7 +54328,6 @@ if (window.SF && window.SF.modules) {
 })();
 
 // --- File: features/StoreFlipFixModule.js ---
-// --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
 
@@ -54538,9 +54433,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
 
-
-
-// --- File: features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -54742,9 +54634,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
 
-
-
-// --- File: features/UnionMissionUnlockModule.js ---
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -55067,7 +54956,6 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
 
-// --- File: features/VirtualBuildModule.js ---
 // --- File: features/VirtualBuildModule.js ---
 window.SF = window.SF || {};
 
@@ -55528,7 +55416,6 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
 SF.modules.register(new SF.VirtualBuildModule());
 
 // --- File: features/ZeroGasModule.js ---
-// --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
 
@@ -55965,8 +55852,6 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
-
-
 
 // --- File: 99_init.js ---
 // --- System Initialization ---
@@ -56498,7 +56383,3 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
-
-
-
-
