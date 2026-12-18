@@ -1,4 +1,3 @@
-// --- File: 00_header.js ---
 // SupremeFarm Pro - cloud_bundle.js
 // This file is fetched and executed by the Supreme Loader userscript.
 // Do NOT install this file directly in Tampermonkey.
@@ -11,7 +10,7 @@ _sf_target_win.SF = SF;
 
 
 
-// --- File: core/EventBus.js ---
+
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -170,7 +169,7 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
-// --- File: core/ModuleBase.js ---
+
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -206,7 +205,7 @@ SF.ModuleBase = class ModuleBase {
 
 
 
-// --- File: core/ModuleManager.js ---
+
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
 window.SF = window.SF || {};
@@ -254,7 +253,7 @@ SF.modules = new SF.ModuleManager();
 
 
 
-// --- File: core/StorageManager.js ---
+
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
 window.SF = window.SF || {};
@@ -331,7 +330,7 @@ SF.StorageManager = class StorageManager {
 
 
 
-// --- File: network/NetworkInterceptor.js ---
+
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
 window.SF = window.SF || {};
@@ -665,7 +664,7 @@ SF.netMonitor.install();
 
 
 
-// --- File: network/GameDataExtractor.js ---
+
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -708,7 +707,7 @@ SF.dataExtractor = new SF.GameDataExtractor();
 
 
 
-// --- File: ui/Styles.js ---
+
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
 window.SF = window.SF || {};
@@ -1344,7 +1343,7 @@ SF.Styles = `
 
 
 
-// --- File: ui/SplashScreen.js ---
+
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1513,7 +1512,7 @@ SF.SplashScreen = class SplashScreen {
 
 
 
-// --- File: ui/UIManager.js ---
+
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
 window.SF = window.SF || {};
@@ -2255,7 +2254,7 @@ SF.UIManager = class UIManager {
 
 
 
-// --- File: config/MachineBuilderAccounts.js ---
+
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2302,7 +2301,7 @@ window.MachineBuilderAccounts = `
 
 
 
-// --- File: features/AlbumTrackerModule.js ---
+
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
 
@@ -3602,7 +3601,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-// --- File: features/AutoCDKeyModule.js ---
+
 window.SF = window.SF || {};
 
 /**
@@ -4606,7 +4605,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
 
-// --- File: features/AutoFarmModule.js ---
+
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
@@ -5791,7 +5790,7 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
-// --- File: features/AutoMegaHarvestModule.js ---
+
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6655,7 +6654,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/AutoProAlbumDealsModule.js ---
+
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
 // Complete, authentic Auto Pro Album Trading & Deals System:
 // - Interactive Visual Card Grid (66x88px, images, stars, owned badges)
@@ -9117,7 +9116,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/AutoProProductionSystems.js ---
+
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
 // - Craft Shop Scheduler (جدولة المعامل الـ 7 - craft_max_run / #lq_fab / #lq_drawer)
@@ -9541,7 +9540,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
-// --- File: features/BalloonEngineBoot.js ---
+
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
     var _0x48b7 = function() { return ''; };
@@ -10542,7 +10541,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/CombinationExpertModule.js ---
+
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -11093,7 +11092,7 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
-// --- File: features/CropinatorModule.js ---
+
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -11523,7 +11522,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/CustomBackgroundModule.js ---
+
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -11640,7 +11639,7 @@ new SF.CustomBackgroundModule();
 
 
 
-// --- File: features/DhikrNotificationsModule.js ---
+
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
     'use strict';
@@ -11902,7 +11901,7 @@ new SF.CustomBackgroundModule();
     }
 })();
 
-// --- File: features/EventsListModule.js ---
+
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -13271,7 +13270,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.EventsListModule());
 
-// --- File: features/FriendTruckHelperModule.js ---
+
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
     'use strict';
@@ -18242,7 +18241,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
-// --- File: features/GrandSpinAutoModule.js ---
+
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -18633,7 +18632,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
-// --- File: features/GroupedHousesModule.js ---
+
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
 
@@ -20637,7 +20636,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
-// --- File: features/IcelandAutoMergeModule.js ---
+
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
     'use strict';
@@ -21685,7 +21684,7 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
-// --- File: features/InactiveNeighborsManagerModule.js ---
+
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -22443,7 +22442,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
-// --- File: features/IslandPointBuyerModule.js ---
+
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -22740,7 +22739,7 @@ SF.modules.register(new SF.IslandPointBuyerModule());
 
 
 
-// --- File: features/LevelUpToolsModule.js ---
+
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -23917,7 +23916,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
-// --- File: features/LuckyPlantAutoModule.js ---
+
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -29029,7 +29028,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
 
-// --- File: features/MachineBuilderModule.js ---
+
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -30031,7 +30030,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: features/MapMineXRayModule.js ---
+
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
 (function() {
@@ -30081,7 +30080,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 })();
 
 
-// --- File: features/MarketOrdersTruckModule.js ---
+
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
 (function() {
     'use strict';
@@ -30785,7 +30784,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: features/MiniSlot2AutoModule.js ---
+
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -31320,7 +31319,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: features/MiningAssistantModule.js ---
+
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
 // يعمل مباشرة داخل المنجم بدون إضافة تبويبات في القائمة الرئيسية
 (function() {
@@ -32876,7 +32875,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-// --- File: features/MonopolySmartHelper.js ---
+
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -33286,7 +33285,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-// --- File: features/OwnershipAndSourceFinderModule.js ---
+
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
 
@@ -40100,7 +40099,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-// --- File: features/ProExtraToolsModule.js ---
+
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -40123,6 +40122,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         this._bindConstructionAskHook();
         this._exposeTentSkipTimerApi();
         this._bindTentSkipTimerHook();
+        this._bindHappyEliminationHooks();
     }
 
     _exposeNeighborHelpApi() {
@@ -41261,34 +41261,69 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                 return this._toast('⚠️ حدث التلوين غير متاح حالياً!', 'warning');
             }
             await hec?.openMainView?.();
-            await this._sleep(300);
-            const tokenId = hem.eventConf?.tokenId || 0;
-            const cost = hem.fruitGameCost || 1;
+            await this._sleep(250);
+            const tokenId = hem.eventConf?.tokenId || hem.tokenId || 0;
+            const cost = hem.fruitGameCost || 5;
             const avail = this._getGiftsNum(tokenId);
+            const hasPending = hem.gameState === 1 && Array.isArray(hem.game_op_arr) && hem.game_op_arr.length > 0;
             const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
-            const raw = await this._showInputModal('حدث التلوين', `النقاط: ${hem.score || 0}\nالحد الأقصى للتدوير: ${maxSpins}\nأضف عدد التدويرات:`, [50, 30, 10, 5, 1, maxSpins]);
-            const spins = Math.min(maxSpins, parseInt(raw, 10) || 0);
-            if (spins <= 0) return;
-            const prog = this._createProgress('حدث التلوين', 'جاري التدوير...', this._getItemIcon(tokenId));
+            if (maxSpins <= 0 && !hasPending) {
+                return this._toast('⚠️ لا تملك عملات كافية أو محاولات مجانية!', 'warning');
+            }
+            const raw = maxSpins > 0
+                ? await this._showInputModal('حدث التلوين', `النقاط: ${hem.score || 0}\nالحد الأقصى للتدوير: ${maxSpins}\nأضف عدد التدويرات:`, [50, 30, 10, 5, 1, maxSpins])
+                : '0';
+            const spins = Math.min(maxSpins, Math.max(0, parseInt(raw, 10) || 0));
+            if (spins <= 0 && !hasPending) return;
+            const totalRuns = spins + (hasPending ? 1 : 0);
+            const prog = this._createProgress('حدث التلوين', 'جاري اللعب والاستلام...', this._getItemIcon(tokenId));
             let done = 0;
+            let gainedPts = 0;
+            if (hasPending && !prog.isCancelled()) {
+                const ops = hem.game_op_arr || [];
+                const startOff = Math.max(1, (Number(hem.game_op_offset) || 0) + 1);
+                for (let offset = startOff; offset <= ops.length; offset++) {
+                    uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
+                }
+                await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
+                const pts = Array.isArray(hem.game_result_arr) ? hem.game_result_arr.length : 0;
+                hem.gameState = 0;
+                hem.game_op_offset = ops.length;
+                hem.round_count = (hem.round_count || 0) + 1;
+                hem.score = (hem.score || 0) + pts;
+                gainedPts += pts;
+                done++;
+                prog.update(done, totalRuns);
+                await this._sleep(200);
+            }
             for (let i = 0; i < spins && !prog.isCancelled(); i++) {
                 let isFree = false;
                 if (hem.free_times > 0) { isFree = true; hem.free_times -= 1; }
                 else { gf.loginModel?.useGift?.(tokenId, cost); }
                 const startRes = await uw.NetUtils.request('Activity/HappyElimination', { action: 'gameStart', luckyNum: hem.luckyNum || 1, free: isFree });
-                if (startRes?.status) {
-                    for (let offset = 1; offset <= 100; offset++) {
+                if (startRes?.status && startRes?.data) {
+                    const ops = Array.isArray(startRes.data.level_op_sequence) ? startRes.data.level_op_sequence : [];
+                    const nums = Array.isArray(startRes.data.level_numbers) ? startRes.data.level_numbers : [];
+                    hem.game_op_arr = ops;
+                    hem.game_result_arr = nums;
+                    hem.game_op_offset = ops.length;
+                    for (let offset = 1; offset <= ops.length; offset++) {
                         uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
                     }
+                    await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
+                    hem.gameState = 0;
+                    hem.round_count = (hem.round_count || 0) + 1;
+                    hem.score = (hem.score || 0) + nums.length;
+                    gainedPts += nums.length;
                 }
-                const overRes = await uw.NetUtils.request('Activity/HappyElimination', { action: 'gameOver' });
-                if (overRes?.status) hem.score = (hem.score || 0) + (overRes.data?.addScore || 0);
                 done++;
-                prog.update(done, spins);
-                await this._sleep(250);
+                prog.update(done, totalRuns);
+                await this._sleep(200);
             }
+            const claimedCount = this._autoClaimHappyEliminationRewards(hem);
+            try { hec?.mainView?.updateView?.(); hec?.mainView?.updateBtnAll?.(); } catch (e) {}
             prog.close();
-            this._toast(`🍁 تم إنهاء ${done} تدويرات | النقاط: ${hem.score || 0}`, 'success');
+            this._toast(`🍁 تم إنهاء ${done} جولة (+${gainedPts} نقطة) | النقاط: ${hem.score || 0}${claimedCount > 0 ? ` | 🎁 استلام ${claimedCount} جائزة` : ''}`, 'success');
         } else if (choice === 9) {
             const lpm = gf.luckyPlantModel;
             const lpc = gf.luckyPlantController;
@@ -43123,6 +43158,95 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         else hookConstruction();
     }
 
+    /** Hooks HappyEliminationTaskItem.onJump to focus exact machine & open ProductionScheduler on required item. */
+    _bindHappyEliminationHooks() {
+        const uw = this._uw;
+        const hookHeTask = () => {
+            try {
+                const cls = uw.HappyEliminationTaskItem || uw.egret?.getDefinitionByName?.('HappyEliminationTaskItem');
+                if (!cls?.prototype) return false;
+                if (!cls.prototype.__sfHeJumpHooked) {
+                    cls.prototype.__sfHeJumpHooked = true;
+                    const origOnJump = cls.prototype.onJump;
+                    cls.prototype.onJump = function() {
+                        try {
+                            const item = this?.itemData;
+                            const pid = Number(item?.filter || item?.goanimalworkshop || 0);
+                            const prep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+                            if (pid > 0 && prep && typeof prep.openProductScheduler === 'function') {
+                                const total = Number(this.taskModel?.getSubTaskTotalCount?.(item) || 1);
+                                const done = Number(this.taskModel?.getSubTaskCompletedCount?.(this.parentId, item) || 0);
+                                const needed = Math.max(1, total - done);
+                                try { uw.GF?.happyEliminationController?.closeMainView?.(); } catch (e) {}
+                                if (prep.openProductScheduler(pid, { requiredQty: needed })) {
+                                    return;
+                                }
+                            }
+                        } catch (e) {}
+                        if (typeof origOnJump === 'function') return origOnJump.apply(this, arguments);
+                    };
+                }
+                return true;
+            } catch (e) { return false; }
+        };
+        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookHeTask, () => {});
+        else hookHeTask();
+    }
+
+    _autoClaimHappyEliminationRewards(hem) {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!hem) return 0;
+        let claimed = 0;
+        const score = Number(hem.score || 0);
+        const drawConf = hem.drawConf || {};
+        hem.paint_history = Array.isArray(hem.paint_history) ? hem.paint_history : [];
+        hem.reward_history = Array.isArray(hem.reward_history) ? hem.reward_history : [];
+        for (let id = 1; id <= 6; id++) {
+            const cfg = drawConf[id];
+            if (!cfg || score < Number(cfg.needPigment || 0)) continue;
+            if (!hem.paint_history.includes(id)) {
+                hem.paint_history.push(id);
+                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'paint', id });
+            }
+            if (!hem.reward_history.includes(id)) {
+                hem.reward_history.push(id);
+                String(cfg.rewards || '').split(',').forEach((pair) => {
+                    const [gid, qty] = pair.split(':');
+                    if (Number(gid) > 0 && Number(qty) > 0) gf.loginModel?.addGift?.(+gid, +qty);
+                });
+                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'reward', id });
+                claimed++;
+            }
+        }
+        const bpArr = Array.isArray(hem.bpConfArr) ? hem.bpConfArr : [];
+        hem.bp_history = Array.isArray(hem.bp_history) ? hem.bp_history : [];
+        hem.bp_vip_history = Array.isArray(hem.bp_vip_history) ? hem.bp_vip_history : [];
+        for (let i = 0; i < bpArr.length; i++) {
+            const bp = bpArr[i];
+            if (!bp || score < Number(bp.needPigment || 0)) continue;
+            if (!hem.bp_history.includes(bp.id) && bp.rewards) {
+                hem.bp_history.push(bp.id);
+                String(bp.rewards).split(',').forEach((pair) => {
+                    const [gid, qty] = pair.split(':');
+                    if (Number(gid) > 0 && Number(qty) > 0) gf.loginModel?.addGift?.(+gid, +qty);
+                });
+                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'bpReward', id: bp.id, vip: false });
+                claimed++;
+            }
+            if (hem.isBp && !hem.bp_vip_history.includes(bp.id) && bp.vipRewards) {
+                hem.bp_vip_history.push(bp.id);
+                String(bp.vipRewards).split(',').forEach((pair) => {
+                    const [gid, qty] = pair.split(':');
+                    if (Number(gid) > 0 && Number(qty) > 0) gf.loginModel?.addGift?.(+gid, +qty);
+                });
+                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'bpReward', id: bp.id, vip: true });
+                claimed++;
+            }
+        }
+        return claimed;
+    }
+
     _extractConstructionMissingGiftables(targetMo, isUpgrade = false) {
         const uw = this._uw;
         if (!targetMo) return [];
@@ -43706,7 +43830,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
-// --- File: features/ProductionSchedulerModule.js ---
+
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -52496,7 +52620,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
-// --- File: features/SessionExtractorModule.js ---
+
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -52655,7 +52779,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/SmartMatch3Module.js ---
+
 // --- features\SmartMatch3Module.js ---
 // ==========================================
 // 🧠 Smart Match-3 Auto-Player (Lookahead Heuristic Solver)
@@ -54203,7 +54327,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
-// --- File: features/StoreFlipFixModule.js ---
+
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -54312,7 +54436,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/StoreRevealModule.js ---
+
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -54516,7 +54640,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: features/UnionMissionUnlockModule.js ---
+
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -54839,7 +54963,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
 
-// --- File: features/VirtualBuildModule.js ---
+
 // --- File: features/VirtualBuildModule.js ---
 window.SF = window.SF || {};
 
@@ -55299,7 +55423,7 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.VirtualBuildModule());
 
-// --- File: features/ZeroGasModule.js ---
+
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -55740,7 +55864,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-// --- File: 99_init.js ---
+
 // --- System Initialization ---
 (function() {
     'use strict';
