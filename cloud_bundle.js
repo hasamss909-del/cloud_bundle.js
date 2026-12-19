@@ -26631,6 +26631,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             const tables = [
                 uw.Config?.WorkShop,
                 uw.Config?.CookBook,
+                uw.Config?.FloralArtShop,
+                uw.Config?.HobbyShop,
                 uw.Config?.NewBeautyShop?.items || uw.Config?.NewBeautyShop,
                 uw.Config?.BeautyShop?.items || uw.Config?.BeautyShop,
                 uw.Config?.WaterShop,
@@ -27774,6 +27776,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             };
             addTbl(uw.Config?.WorkShop, 'workshop');
             addTbl(uw.Config?.CookBook, 'kitchen');
+            addTbl(uw.Config?.FloralArtShop, 'floral');
+            addTbl(uw.Config?.HobbyShop, 'hobby');
             if (map.size > 0) this._labKitchenRecipes = map;
             else return null;
         }
@@ -27922,19 +27926,45 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 }
                 if (canCraft <= 0) continue;
 
-                const isWorkshop = recipe.kind === 'workshop';
+                const kindMap = {
+                    workshop: {
+                        label: 'المعمل',
+                        needsMo: true,
+                        ctrl: uw.GF?.workShopController || (CC.WorkShop != null ? cm?.getController?.(CC.WorkShop) : null),
+                        loginConst: LC.COLLECT_WORKING_C2S,
+                        httpConst: HC.COLLECT_WORKING
+                    },
+                    kitchen: {
+                        label: 'المطبخ',
+                        needsMo: false,
+                        ctrl: uw.GF?.kitchenController || (CC.Kitchen != null ? cm?.getController?.(CC.Kitchen) : null),
+                        loginConst: LC.COLLECT_COOKING_C2S,
+                        httpConst: HC.COLLECT_COOK_SHOP
+                    },
+                    floral: {
+                        label: 'تنسيق الزهور',
+                        needsMo: false,
+                        ctrl: uw.GF?.floralArtShopController || (CC.FloralArtShop != null ? cm?.getController?.(CC.FloralArtShop) : null),
+                        loginConst: LC.COLLECT_FLORALART_C2S,
+                        httpConst: HC.COLLECT_FLORAL_ART_SHOP
+                    },
+                    hobby: {
+                        label: 'متجر الهوايات',
+                        needsMo: false,
+                        ctrl: uw.GF?.hobbyController || uw.GF?.hobbyShopController || (CC.HobbyShop != null ? cm?.getController?.(CC.HobbyShop) : null),
+                        loginConst: LC.COLLECT_HOBBY_C2S,
+                        httpConst: HC.COLLECT_HOBBY_SHOP
+                    }
+                };
+                const kDef = kindMap[recipe.kind];
+                if (!kDef) continue;
+
                 let mo = null;
-                if (isWorkshop) {
+                if (kDef.needsMo) {
                     if (wsMoCache === undefined) wsMoCache = this._findWorkshopMO(uw);
                     mo = wsMoCache;
                     if (!mo) continue;
                 }
-
-                const ctrl = isWorkshop
-                    ? (uw.GF?.workShopController || (CC.WorkShop != null ? cm?.getController?.(CC.WorkShop) : null))
-                    : (uw.GF?.kitchenController || (CC.Kitchen != null ? cm?.getController?.(CC.Kitchen) : null));
-                const loginConst = isWorkshop ? LC.COLLECT_WORKING_C2S : LC.COLLECT_COOKING_C2S;
-                const httpConst = isWorkshop ? HC.COLLECT_WORKING : HC.COLLECT_COOK_SHOP;
 
                 login.reduce_materials?.(recipe.mats, canCraft);
                 if (Number(recipe.rec.exp) > 0) {
@@ -27942,23 +27972,23 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 }
                 login.addStorage?.(idNum, canCraft);
 
-                if (ctrl && loginConst != null) {
-                    if (isWorkshop) ctrl.applyControllerFunc?.(CC.Login, loginConst, recipe.rec.id, canCraft, mo);
-                    else ctrl.applyControllerFunc?.(CC.Login, loginConst, recipe.rec.id, canCraft);
-                } else if (httpConst) {
+                if (kDef.ctrl && kDef.loginConst != null) {
+                    if (kDef.needsMo) kDef.ctrl.applyControllerFunc?.(CC.Login, kDef.loginConst, recipe.rec.id, canCraft, mo);
+                    else kDef.ctrl.applyControllerFunc?.(CC.Login, kDef.loginConst, recipe.rec.id, canCraft);
+                } else if (kDef.httpConst) {
                     const payload = { id: recipe.rec.id, qty: canCraft };
-                    if (isWorkshop && mo) {
+                    if (kDef.needsMo && mo) {
                         payload.sceneid = login?.AppData?.scene_select ?? 0;
                         payload.building_x = mo.grid_x;
                         payload.building_y = mo.grid_y;
                         payload.building_flipped = typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : 0;
                     }
-                    uw.NetUtils?.enqueue?.(httpConst, payload);
+                    uw.NetUtils?.enqueue?.(kDef.httpConst, payload);
                 }
 
                 anyChanged = true;
                 const label = uw.Config?.GetName_Auto?.(idNum) || note.name;
-                this._log(`🧪 تحضير تلقائي (${isWorkshop ? 'المعمل' : 'المطبخ'}): ${label} ×${canCraft}`);
+                this._log(`🧪 تحضير تلقائي (${kDef.label}): ${label} ×${canCraft}`);
             }
 
             if (anyChanged) {
@@ -27984,9 +28014,15 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         if (
             cfg?.workshop_product ||
             cfg?.cook_food ||
+            cfg?.floral_product ||
+            cfg?.hobbyshop_product ||
             (specialMo.WorkShop && srcIds.includes(Number(specialMo.WorkShop))) ||
             (specialMo.Kitchen && srcIds.includes(Number(specialMo.Kitchen))) ||
-            (specialMo.Kitchen1 && srcIds.includes(Number(specialMo.Kitchen1)))
+            (specialMo.Kitchen1 && srcIds.includes(Number(specialMo.Kitchen1))) ||
+            (specialMo.FloralArtShop && srcIds.includes(Number(specialMo.FloralArtShop))) ||
+            (specialMo.HobbyShop && srcIds.includes(Number(specialMo.HobbyShop))) ||
+            srcIds.includes(203572) ||
+            srcIds.includes(205333)
         ) {
             return 'lab_kitchen';
         }
@@ -27998,8 +28034,6 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             cfg?.doll_product ||
             cfg?.candyshop_product ||
             cfg?.refreshshop_product ||
-            cfg?.floral_product ||
-            cfg?.hobbyshop_product ||
             cfg?.santaworkshop_product ||
             cfg?.animalworkshop_product ||
             cfg?.sculptureshop_product ||
@@ -28096,7 +28130,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             }
         });
         chkApLabel.appendChild(chkAp);
-        chkApLabel.appendChild(document.createTextNode('🧪 تحضير المعمل والمطبخ تلقائياً في الخلفية'));
+        chkApLabel.appendChild(document.createTextNode('🧪 تحضير المعمل والمطبخ والزهور والهوايات تلقائياً في الخلفية'));
 
         const chkExclLabel = document.createElement('label');
         chkExclLabel.style.cssText = 'display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:700; color:#fca5a5;';
@@ -28302,7 +28336,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         }
 
         const categories = [
-            { key: 'lab_kitchen', label: '🧪 المعمل والمطبخ' },
+            { key: 'lab_kitchen', label: '🧪 المعمل والمطبخ والزهور والهوايات' },
             { key: 'shops', label: '🏪 المتاجر' },
             { key: 'machines_animals', label: '⚙️ الآلات والحيوانات' }
         ];
