@@ -9,6 +9,8 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
+
+
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -163,6 +165,10 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
+
+
+
+
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -193,6 +199,10 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
+
+
+
 
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
@@ -236,6 +246,10 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
+
+
+
 
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
@@ -308,6 +322,10 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
+
+
+
 
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
@@ -638,6 +656,10 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
+
+
+
+
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -675,6 +697,10 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
+
+
+
 
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
@@ -1307,6 +1333,10 @@ SF.Styles = `
     }
 `;
 
+
+
+
+
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1472,6 +1502,8 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
+
 
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
@@ -2209,6 +2241,11 @@ SF.UIManager = class UIManager {
     }
 };
 
+
+
+
+
+
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2252,6 +2289,8 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
+
 
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
@@ -5735,6 +5774,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
+
+
+
+
+
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6473,6 +6517,103 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
         this.hudRefs = null;
     }
 
+    async fetchNeighborFarmData(friendId, sceneId = 0, timeoutMs = 8000) {
+        const gw = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
+        const nm = gw.NetUtils?.netManager;
+        if (!nm || typeof nm.loadUrl !== 'function') return null;
+
+        const loadCmd = gw.HttpConst?.LOAD_FARM || 'load_farm.load_farm';
+        try {
+            const resp = await Promise.race([
+                nm.loadUrl(loadCmd, {
+                    id: friendId,
+                    sceneid: sceneId,
+                    tofriendfarm: true,
+                    noSceneChange: true
+                }),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs))
+            ]);
+            return resp?.data || resp || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    inspectNeighborFarmForItem(farmMap, itemId, mode, store, nowSec) {
+        if (!Array.isArray(farmMap) || farmMap.length === 0) {
+            return { hasItem: false, readyCount: 0, readyObjects: [] };
+        }
+
+        const targetId = Number(itemId);
+        const itemCfg = store ? store[targetId] : null;
+        const baseCollectIn = Number(itemCfg?.collect_in) || 0;
+        const isSaplingCfg = itemCfg?.initial_form === 'sapling';
+        const isSaltPond = String(itemCfg?.kind || '').toLowerCase() === 'saltpond' || Number(itemCfg?.collect_max) > 1;
+        const collectMax = Math.max(1, Number(itemCfg?.collect_max) || 1);
+        const limitNum = (itemCfg?.limit_num !== undefined && itemCfg?.limit_num !== null) ? Number(itemCfg.limit_num) : null;
+
+        let hasItem = false;
+        let readyCount = 0;
+        const readyObjects = [];
+
+        for (let i = 0; i < farmMap.length; i++) {
+            const obj = farmMap[i];
+            if (!obj || Number(obj.id) !== targetId) continue;
+
+            hasItem = true;
+            if (obj.under_construction) continue;
+
+            const startTime = Number(obj.start_time) || 0;
+            const ghId = Number(obj.greenhouse_id) || 0;
+            let effectiveCollectIn = baseCollectIn;
+            if (effectiveCollectIn > 0 && ghId && store && store[ghId]?.growing_percent) {
+                const gp = Number(store[ghId].growing_percent) || 0;
+                effectiveCollectIn = Math.ceil(effectiveCollectIn * (1 - gp));
+            }
+
+            if (mode === 'fertilize') {
+                const fertTime = Number(obj.friend_fert_time) || 0;
+                if (fertTime > 0) continue;
+
+                const isSapling = isSaplingCfg && Number(obj.is_sapling) === 1;
+                const isAlreadyReady = !isSapling && startTime > 0 && effectiveCollectIn > 0 && nowSec >= (startTime + effectiveCollectIn);
+                if (isAlreadyReady) continue;
+
+                readyCount += 1;
+                readyObjects.push({ x: Number(obj.x) || 0, y: Number(obj.y) || 0 });
+                continue;
+            }
+
+            // Harvest / Building / Custom Code
+            if (isSaplingCfg && Number(obj.is_sapling) === 1) continue;
+            if (startTime <= 0) continue;
+
+            if (isSaltPond) {
+                if (itemCfg && !itemCfg.neighbor_collectable) continue;
+                const unitTime = effectiveCollectIn > 0 ? (effectiveCollectIn / collectMax) : 0;
+                let count = unitTime > 0 ? Math.floor((nowSec - startTime) / unitTime) : 1;
+                count = Math.min(collectMax, Math.max(0, count));
+                if (limitNum !== null) {
+                    const timesUsed = Number(obj.times_used) || 0;
+                    count = Math.min(count, Math.max(0, limitNum - timesUsed));
+                }
+                if (count >= 1) {
+                    readyCount += count;
+                    readyObjects.push({ x: Number(obj.x) || 0, y: Number(obj.y) || 0, count });
+                }
+                continue;
+            }
+
+            // Crops / Trees / Other items (allow slight margin for irrigation pipes if collect_in > 0)
+            if (effectiveCollectIn <= 0 || nowSec >= (startTime + Math.floor(effectiveCollectIn * 0.75))) {
+                readyCount += 1;
+                readyObjects.push({ x: Number(obj.x) || 0, y: Number(obj.y) || 0, count: 1 });
+            }
+        }
+
+        return { hasItem, readyCount, readyObjects };
+    }
+
     async startHarvest(itemId, itemType, itemKind) {
         const gw = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
         if (!gw.GF || !gw.GF.loginModel || !gw.NetUtils) {
@@ -6563,10 +6704,45 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                 continue;
             }
 
+            const farmData = await this.fetchNeighborFarmData(friendId, sceneId, 8000);
+            if (!this.isRunning) break;
+            if (!farmData || !Array.isArray(farmData?.farm?.map)) {
+                this.log(`⚠️ تعذر فحص مزرعة الجار [${friendId}]، تم التخطي.`);
+                continue;
+            }
+
+            if (farmData.fertilizer && farmData.fertilizer.times !== undefined) {
+                const srvTimes = Math.max(0, Number(farmData.fertilizer.times) || 0);
+                const maxEnergy = this.getNeighborMaxEnergy();
+                neighbor.fertilizer_times = Math.max(0, maxEnergy - srvTimes);
+                if (srvTimes <= 0) {
+                    this.syncNativeNeighborEnergy(neighbor, 0, true);
+                    accountBlacklist[friendId] = true;
+                    this.saveBlacklist();
+                    this.update();
+                    updateStatsUI();
+                    continue;
+                }
+            }
+
+            const nowSec = (gw.ServerTime && gw.ServerTime.timestamp) ? gw.ServerTime.timestamp : Math.floor(Date.now() / 1000);
+            const inspection = this.inspectNeighborFarmForItem(farmData.farm.map, itemId, this.currentMode, this.getStore(), nowSec);
+            if (!inspection.hasItem) {
+                this.log(`⏭️ تخطي الجار [${friendId}]: لا يملك الكود [${itemId}].`);
+                continue;
+            }
+            if (inspection.readyCount <= 0) {
+                this.log(`⏳ تخطي الجار [${friendId}]: الكود [${itemId}] موجود لكن غير جاهز حالياً.`);
+                continue;
+            }
+
+            this.log(`🎯 الجار [${friendId}]: تم التحقق من وجود ${inspection.readyCount} جاهز للكود [${itemId}].`);
+
+            let remainingReady = inspection.readyCount;
             let neighborHasEnergy = true;
             let attempts = 0;
 
-            while (this.isRunning && neighborHasEnergy && this.totalHarvested < this.targetLimit && attempts < 100) {
+            while (this.isRunning && neighborHasEnergy && remainingReady > 0 && this.totalHarvested < this.targetLimit && attempts < 100) {
                 attempts++;
                 
                 const remainingEnergy = this.getNeighborRemainingEnergy(neighbor);
@@ -6577,17 +6753,18 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                 }
 
                 if (this.currentMode === "fertilize") {
-                    const payloadToUse = {
-                        friend_id: friendId,
-                        friendName: selfName,
-                        plant_x: 0,
-                        plant_y: 0,
-                        plant_id: itemId
-                    };
+                    const burst = Math.min(remainingEnergy, inspection.readyObjects.length);
+                    if (burst <= 0) break;
 
-                    const burst = remainingEnergy;
                     for (let b = 0; b < burst; b++) {
-                        gw.NetUtils.enqueue(fertCmd, Object.assign({}, payloadToUse));
+                        const targetObj = inspection.readyObjects[b];
+                        gw.NetUtils.enqueue(fertCmd, {
+                            friend_id: friendId,
+                            friendName: selfName,
+                            plant_x: targetObj.x,
+                            plant_y: targetObj.y,
+                            plant_id: itemId
+                        });
                     }
 
                     const res = await this.sendBatchAndWait(5000);
@@ -6621,7 +6798,10 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                         cur_sceneid: sceneId
                     };
 
-                    const burst = remainingEnergy;
+                    const needed = Math.max(1, this.targetLimit - this.totalHarvested);
+                    const burst = Math.min(remainingEnergy, remainingReady, needed);
+                    if (burst <= 0) break;
+
                     for (let b = 0; b < burst; b++) {
                         gw.NetUtils.enqueue(harvestCmd, Object.assign({}, harvestPayload));
                     }
@@ -6632,6 +6812,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
                         this.log(`⚠️ مهلة الاتصال انتهت مع الجار [${friendId}].`);
                         neighborHasEnergy = false;
                     } else {
+                        remainingReady = Math.max(0, remainingReady - burst);
                         if (res.okCount > 0) {
                             this.syncNativeNeighborEnergy(neighbor, res.okCount, res.msg === "used up");
                         }
@@ -6721,6 +6902,8 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
+
 
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -9181,6 +9364,9 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
+
+
+
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -10602,6 +10788,10 @@ if (window.SF && window.SF.modules) {
     } catch (e) {}
 })();
 
+
+
+
+
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -11579,6 +11769,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
+
+
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -11702,6 +11894,10 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
+
+
+
 
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
@@ -21743,6 +21939,7 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
+
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -22793,6 +22990,8 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
+
 
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
@@ -30135,6 +30334,8 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
+
+
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -30183,6 +30384,7 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
 
 // --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -30884,6 +31086,10 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
+
+
+
+
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -31415,6 +31621,8 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
+
+
 
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -33378,6 +33586,8 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
+
 
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -52951,6 +53161,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
 
+
+
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
 // ==========================================
@@ -54605,6 +54817,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
 
+
+
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -54805,6 +55019,8 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
+
 
 // --- File: features/TeamUpEventModule.js ---
 window.SF = window.SF || {};
@@ -57079,6 +57295,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
+
+
 // --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -57609,3 +57827,7 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
+
+
+
+
