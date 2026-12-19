@@ -54810,12 +54810,13 @@ if (window.SF && window.SF.modules) {
 window.SF = window.SF || {};
 
 /**
- * وحدة مساعدة حدث الفريق (TeamUpEvent In-Task UI Buttons)
+ * وحدة مساعدة حدث الفريق (TeamUpEvent In-Task UI)
  * المرجع الحرفي:
  *  - HttpConst.TEAM_UP_EVENT = "Activity/TeamUpEvent"
  *  - TeamUpEventController (mainView, teamView, buildView)
  *  - TeamUpEventModel (buildTokenId: 252717, milestonePointId: 252718, orders, panelData)
- * الربط: Hook مباشر على دورة حياة نوافذ الحدث (open/close) — صفر Polling أو البحث بالخلفية.
+ *  - BtnInfo / GF.infoController.onShowFrom(id) / onShowInfo(id)
+ * الربط: Hook على دورة حياة النوافذ + SF.bus('rpc:Activity/TeamUpEvent') + NotificationCenter (صفر Polling).
  */
 SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
     constructor() {
@@ -54823,6 +54824,7 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         this.skipMenuTab = true;
 
         this._hooksBound = false;
+        this._eventsBound = false;
         this._styleInjected = false;
         this._activeKind = null; // 'main' | 'team' | 'build'
         this._activeView = null;
@@ -54864,7 +54866,10 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
     }
 
     _bindLifecycleHooks() {
-        const tryBind = () => this._hookViews();
+        const tryBind = () => {
+            this._hookViews();
+            this._bindServerAndGameEvents();
+        };
         tryBind();
 
         if (document.readyState === 'loading') {
@@ -54881,19 +54886,46 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         if (bus && typeof bus.on === 'function' && !bus.__sfTeamUpBusBound) {
             bus.__sfTeamUpBusBound = true;
             bus.on('network:response', () => {
-                if (!this._hooksBound) tryBind();
+                if (!this._hooksBound || !this._eventsBound) tryBind();
+            });
+            bus.on('rpc:Activity/TeamUpEvent', () => {
+                if (this._activeView) {
+                    this._refreshActiveUI();
+                }
             });
         }
+    }
 
+    _bindServerAndGameEvents() {
+        if (this._eventsBound) return;
+        const uw = this._uw();
         const nc = uw.App?.NotificationCenter;
-        if (nc && typeof nc.addListener === 'function' && !nc.__sfTeamUpNotifBound) {
+        const NC = uw.NotificationConst;
+        if (!nc || typeof nc.addListener !== 'function') return;
+
+        if (!nc.__sfTeamUpNotifBound) {
             nc.__sfTeamUpNotifBound = true;
-            const NC = uw.NotificationConst || {};
-            nc.addListener(NC.GAME_UI_VIEW_INIT || 'gameUIViewInit', tryBind, this);
-            nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
-                if (!this._hooksBound) tryBind();
+            nc.addListener(NC?.GAME_UI_VIEW_INIT || 'gameUIViewInit', () => this._hookViews(), this);
+            nc.addListener(NC?.OPEN_VIEW || 'OPEN_VIEW', () => {
+                if (!this._hooksBound) this._hookViews();
             }, this);
+            if (NC?.STORAGE_NUM_CHANGED) {
+                nc.addListener(NC.STORAGE_NUM_CHANGED, () => {
+                    if (this._activeKind === 'main' && this._queueVisible) {
+                        this._renderQueue();
+                    }
+                }, this);
+            }
+            if (NC?.GIFT_BOX_NUM_CHANGED) {
+                nc.addListener(NC.GIFT_BOX_NUM_CHANGED, (id) => {
+                    const model = this._model();
+                    if (this._activeView && model && Number(id) === Number(model.buildTokenId)) {
+                        this._refreshActiveUI();
+                    }
+                }, this);
+            }
         }
+        this._eventsBound = true;
     }
 
     _hookViews() {
@@ -54925,7 +54957,6 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         hookOne(TeamView, 'team');
         hookOne(BuildView, 'build');
 
-        // Fast-mode hook on order transition animation
         if (!MainView.prototype.__sfTeamUpFastHooked && typeof MainView.prototype.playOrderTransition === 'function') {
             MainView.prototype.__sfTeamUpFastHooked = true;
             const origTrans = MainView.prototype.playOrderTransition;
@@ -54944,7 +54975,6 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
             BuildView.prototype.__sfTeamUpHooked
         );
 
-        // If any view is already open when hooked
         const ctrl = this._ctrl();
         if (ctrl) {
             if (ctrl.buildView?.isShow?.()) this._onViewOpen('build', ctrl.buildView);
@@ -54958,6 +54988,10 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         this._activeView = view;
         this._ensureStyle();
         this._renderBar();
+        this._position();
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => this._position());
+        }
     }
 
     _onViewClose(kind, view) {
@@ -54965,8 +54999,70 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
             this._stopRequested = true;
             this._activeKind = null;
             this._activeView = null;
+            this._queueVisible = false;
             this._hideBar();
         }
+    }
+
+    _refreshActiveUI() {
+        if (!this._activeView) return;
+        if (!this._busy) this._renderBar();
+        else if (this._queueVisible && this._activeKind === 'main') this._renderQueue();
+    }
+
+    _position(retries) {
+        const view = this._activeView;
+        const bar = this._barEl;
+        if (!view || !bar) return;
+        try {
+            const uw = this._uw();
+            let target = null;
+            let localX = 400;
+            let localY = 590;
+
+            if (this._activeKind === 'main') {
+                // TeamUpEventMainViewSkin: panelGroup (800 x 605)
+                target = view.panelGroup || (view.skin && view.skin.panelGroup) || view;
+                localX = 400;
+                localY = 602;
+            } else if (this._activeKind === 'team') {
+                // TeamUpEventTeamViewSkin: root (774 x 573)
+                target = view.groupContent || view;
+                localX = (Number(target.width) || 774) / 2;
+                localY = (Number(target.height) || 573) - 4;
+            } else if (this._activeKind === 'build') {
+                // TeamUpEventBuildViewSkin: root (800 x 640)
+                target = view.groupContent || view;
+                localX = (Number(target.width) || 800) / 2;
+                localY = (Number(target.height) || 640) - 4;
+            }
+
+            if (!target || typeof target.localToGlobal !== 'function' || !target.stage) {
+                const n = retries || 0;
+                if (n < 20 && typeof requestAnimationFrame === 'function') {
+                    requestAnimationFrame(() => { if (this._activeView === view) this._position(n + 1); });
+                }
+                return;
+            }
+
+            const g = target.localToGlobal(localX, localY);
+            if (!g || !isFinite(g.x) || !isFinite(g.y)) return;
+
+            let left = g.x;
+            let top = g.y;
+            const canvas = document.querySelector('canvas');
+            const stageW = Number(uw.App?.StageUtils?.getWidth?.()) || 0;
+            const stageH = Number(uw.App?.StageUtils?.getHeight?.()) || 0;
+            if (canvas && stageW > 0 && stageH > 0) {
+                const r = canvas.getBoundingClientRect();
+                left = r.left + g.x * (r.width / stageW);
+                top = r.top + g.y * (r.height / stageH);
+            }
+
+            bar.style.left = `${Math.round(left)}px`;
+            bar.style.top = `${Math.round(top)}px`;
+            bar.style.transform = 'translate(-50%, -6px)';
+        } catch (e) {}
     }
 
     _ensureStyle() {
@@ -54979,15 +55075,12 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         st.textContent = `
 #sf-teamup-bar {
     position: fixed;
-    top: 8px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 999998;
-    display: flex;
+    z-index: 99998;
+    display: none;
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    font-family: 'Segoe UI', Tahoma, sans-serif;
+    font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
     direction: rtl;
     pointer-events: auto;
 }
@@ -54995,74 +55088,121 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 6px;
-    background: #0f172a;
-    border: 1px solid #38bdf8;
-    border-radius: 10px;
-    padding: 6px 10px;
-    color: #f8fafc;
+    background: linear-gradient(180deg, #5d3a1a 0%, #3e2510 100%);
+    border: 2px solid #eab308;
+    border-radius: 12px;
+    padding: 5px 12px;
+    color: #fef3c7;
 }
-.sf-tu-title {
-    font-size: 12px;
+.sf-tu-badge {
+    font-size: 11px;
     font-weight: 700;
-    color: #38bdf8;
-    margin-left: 4px;
+    color: #fde68a;
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(250, 204, 21, 0.35);
+    border-radius: 8px;
+    padding: 3px 8px;
 }
 .sf-tu-btn {
-    border: 1px solid rgba(255,255,255,0.18);
-    border-radius: 7px;
-    padding: 4px 10px;
+    border: 1px solid #facc15;
+    border-radius: 8px;
+    padding: 5px 11px;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
     color: #ffffff;
-    background: #1e293b;
+    background: #78350f;
 }
-.sf-tu-btn:hover:not(:disabled) { background: #334155; }
+.sf-tu-btn:hover:not(:disabled) { filter: brightness(1.12); }
 .sf-tu-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.sf-tu-btn.primary { background: #0284c7; border-color: #38bdf8; }
-.sf-tu-btn.primary:hover:not(:disabled) { background: #0369a1; }
-.sf-tu-btn.success { background: #16a34a; border-color: #4ade80; }
-.sf-tu-btn.success:hover:not(:disabled) { background: #15803d; }
-.sf-tu-btn.warn { background: #d97706; border-color: #fbbf24; }
-.sf-tu-btn.danger { background: #dc2626; border-color: #f87171; }
-.sf-tu-btn.active { background: #7c3aed; border-color: #c4b5fd; }
+.sf-tu-btn.primary { background: linear-gradient(180deg, #0284c7, #0369a1); border-color: #7dd3fc; }
+.sf-tu-btn.success { background: linear-gradient(180deg, #22c55e, #15803d); border-color: #86efac; }
+.sf-tu-btn.warn { background: linear-gradient(180deg, #f59e0b, #b45309); border-color: #fde047; }
+.sf-tu-btn.danger { background: linear-gradient(180deg, #ef4444, #b91c1c); border-color: #fca5a5; }
+.sf-tu-btn.active { background: linear-gradient(180deg, #8b5cf6, #6d28d9); border-color: #ddd6fe; }
 .sf-tu-select {
-    background: #1e293b;
-    color: #f8fafc;
-    border: 1px solid #475569;
-    border-radius: 6px;
-    padding: 3px 6px;
+    background: #29180a;
+    color: #fef3c7;
+    border: 1px solid #eab308;
+    border-radius: 8px;
+    padding: 4px 8px;
     font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
 }
 #sf-teamup-status {
     font-size: 11px;
+    font-weight: 700;
     color: #fde047;
-    padding: 0 6px;
+    padding: 0 4px;
 }
 #sf-teamup-queue {
-    background: #0f172a;
-    border: 1px solid #475569;
-    border-radius: 10px;
-    padding: 8px 12px;
-    color: #e2e8f0;
+    position: fixed;
+    bottom: 100%;
+    margin-bottom: 8px;
+    background: #2d1b0d;
+    border: 2px solid #eab308;
+    border-radius: 12px;
+    padding: 8px 10px;
+    color: #fef3c7;
     font-size: 12px;
-    min-width: 320px;
-    max-width: 480px;
+    width: 440px;
+    max-width: 92vw;
+    max-height: 290px;
+    overflow-y: auto;
+}
+.sf-tu-q-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid rgba(250, 204, 21, 0.3);
+    font-weight: 700;
+    color: #fde68a;
+    font-size: 12px;
 }
 .sf-tu-q-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 3px 0;
-    border-bottom: 1px solid rgba(255,255,255,0.08);
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    margin-bottom: 3px;
+    background: rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    cursor: pointer;
 }
-.sf-tu-q-item:last-child { border-bottom: none; }
-.sf-tu-ok { color: #4ade80; font-weight: 700; }
-.sf-tu-miss { color: #f87171; font-weight: 700; }
+.sf-tu-q-item:hover {
+    background: rgba(234, 179, 8, 0.18);
+    border-color: #facc15;
+}
+.sf-tu-q-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.sf-tu-q-src {
+    font-size: 11px;
+    color: #7dd3fc;
+    background: rgba(2, 132, 199, 0.25);
+    border: 1px solid rgba(125, 211, 252, 0.4);
+    border-radius: 5px;
+    padding: 1px 6px;
+}
+.sf-tu-ok { color: #4ade80; font-weight: 700; min-width: 60px; text-align: left; }
+.sf-tu-miss { color: #fca5a5; font-weight: 700; min-width: 60px; text-align: left; }
 `;
         document.head.appendChild(st);
         this._styleInjected = true;
+
+        window.addEventListener('resize', () => {
+            if (this._activeView) this._position();
+        });
     }
 
     _hideBar() {
@@ -55070,7 +55210,9 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
     }
 
     _setStatus(text) {
-        if (this._statusEl) this._statusEl.textContent = text || '';
+        if (this._statusEl && this._statusEl.textContent !== text) {
+            this._statusEl.textContent = text || '';
+        }
     }
 
     _renderBar() {
@@ -55082,13 +55224,10 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         this._barEl.style.display = 'flex';
         this._barEl.innerHTML = '';
 
+        const uw = this._uw();
+        const model = this._model();
         const row = document.createElement('div');
         row.id = 'sf-teamup-row';
-
-        const title = document.createElement('span');
-        title.className = 'sf-tu-title';
-        title.textContent = '🤝 حدث الفريق';
-        row.appendChild(title);
 
         const mkBtn = (label, cls, onClick) => {
             const b = document.createElement('button');
@@ -55099,11 +55238,18 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
             return b;
         };
 
+        const tokens = Number(uw.GF?.loginModel?.getGiftsNumById?.(model?.buildTokenId) || 0);
+        const badge = document.createElement('span');
+        badge.className = 'sf-tu-badge';
+        badge.textContent = `❄️ ${tokens}`;
+        row.appendChild(badge);
+
         if (this._activeKind === 'main') {
+            const allOrders = model?.orders || [];
             row.appendChild(mkBtn('📦 تسليم الكل الجاهز', 'success', () => this._submitAllReadyOrders()));
-            row.appendChild(mkBtn('📋 الطلبات القادمة', 'primary', () => this._toggleQueue()));
+            row.appendChild(mkBtn(`📋 كل الطلبات (${allOrders.length})`, 'primary', () => this._toggleQueue()));
             row.appendChild(mkBtn(
-                this._fastMode ? '⚡ الوضع السريع: مفعل' : '⚡ الوضع السريع',
+                this._fastMode ? '⚡ سريع: مفعل' : '⚡ وضع سريع',
                 this._fastMode ? 'active' : '',
                 () => {
                     this._fastMode = !this._fastMode;
@@ -55111,13 +55257,14 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
                 }
             ));
         } else if (this._activeKind === 'team') {
-            row.appendChild(mkBtn('🎁 استلام كل الجوائز', 'success', () => this._claimAllPending()));
-            row.appendChild(mkBtn('👥 فتح الطلبات والدعوات', 'primary', () => this._openInviteRequests()));
+            const pendingCount = (model?.panelData?.pending || []).filter((p) => p && p.k).length;
+            const reqCount = Number(model?.panelData?.req || 0);
+            row.appendChild(mkBtn(`🎁 استلام الجوائز (${pendingCount})`, 'success', () => this._claimAllPending()));
+            row.appendChild(mkBtn(`👥 الطلبات والدعوات${reqCount > 0 ? ` (${reqCount})` : ''}`, 'primary', () => this._openInviteRequests()));
         } else if (this._activeKind === 'build') {
             const sel = document.createElement('select');
             sel.className = 'sf-tu-select';
-            sel.id = 'sf-tu-mult';
-            const mults = this._model()?.getWheelMultipliers?.() || [1, 2, 3, 5, 10, 20, 30];
+            const mults = model?.getWheelMultipliers?.() || [1, 2, 3, 5, 10, 20, 30];
             const curMult = this._activeView?.multiplier || 1;
             for (const m of mults) {
                 const opt = document.createElement('option');
@@ -55128,8 +55275,10 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
             }
             row.appendChild(sel);
 
+            const bId = this._activeView?.buildingId;
+            const bPending = model?.getPendingBuildRewards?.(bId)?.length || 0;
             row.appendChild(mkBtn('🎡 لف تلقائي', 'success', () => this._autoSpinCurrentBuilding(Number(sel.value) || 1)));
-            row.appendChild(mkBtn('🎁 استلام المراحل', 'primary', () => this._claimAllPending(this._activeView?.buildingId)));
+            row.appendChild(mkBtn(`🎁 استلام المراحل (${bPending})`, 'primary', () => this._claimAllPending(bId)));
         }
 
         if (this._busy) {
@@ -55144,18 +55293,56 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         this._statusEl = status;
         row.appendChild(status);
 
-        this._barEl.appendChild(row);
-
         if (this._activeKind === 'main' && this._queueVisible) {
             this._renderQueue();
         } else {
             this._queueEl = null;
         }
+
+        this._barEl.appendChild(row);
+        this._position();
     }
 
     _toggleQueue() {
         this._queueVisible = !this._queueVisible;
         this._renderBar();
+    }
+
+    _openOrderSource(ord) {
+        const uw = this._uw();
+        const ctrl = this._ctrl();
+        const model = this._model();
+        if (!ord) return;
+
+        if (ord.t === 'special_animal') {
+            if (ctrl && model?.orders?.[0] === ord) {
+                ctrl.openTaskView();
+            } else {
+                this._setStatus('مهمة خاصة قادمة — تفتح عند وصول دورها');
+            }
+            return;
+        }
+
+        if (typeof ord.item !== 'string') return;
+        const itemId = Number(ord.item.split(':')[0]);
+        if (!(itemId > 0)) return;
+
+        const BtnInfo = this._resolveClass('BtnInfo');
+        const infoCtrl = uw.GF?.infoController;
+        const infoModel = uw.GF?.infoModel;
+        if (!infoCtrl) return;
+
+        const hasFrom = BtnInfo?.hasFromContent
+            ? BtnInfo.hasFromContent(itemId)
+            : Boolean(infoModel?.getAllMachines?.(uw.Config?.Store_GetItemData?.(itemId))?.length);
+
+        if (hasFrom && typeof infoCtrl.onShowFrom === 'function') {
+            infoCtrl.onShowFrom(itemId);
+        } else if (infoModel?.canShowShopInfo?.(itemId) && typeof infoCtrl.onShowInfo === 'function') {
+            infoCtrl.onShowInfo(itemId);
+        } else if (typeof infoCtrl.onShowFrom === 'function') {
+            infoCtrl.onShowFrom(itemId);
+        }
     }
 
     _renderQueue() {
@@ -55166,45 +55353,76 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         if (!this._queueEl) {
             this._queueEl = document.createElement('div');
             this._queueEl.id = 'sf-teamup-queue';
-            this._barEl.appendChild(this._queueEl);
+        }
+        if (this._queueEl.parentNode !== this._barEl) {
+            this._barEl.insertBefore(this._queueEl, this._barEl.firstChild);
         }
         this._queueEl.innerHTML = '';
 
         const orders = model.orders || [];
+        const head = document.createElement('div');
+        head.className = 'sf-tu-q-head';
+
+        let readyCount = 0;
+        for (const o of orders) {
+            if (o.t === 'special_animal' && Number(o.rc) === 0) readyCount++;
+            else if (typeof o.item === 'string') {
+                const [id, need] = o.item.split(':').map(Number);
+                if (Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0) >= need) readyCount++;
+            }
+        }
+
+        const headTitle = document.createElement('span');
+        headTitle.textContent = `📋 جميع الطلبات (${orders.length}) — جاهز للتسليم: ${readyCount}`;
+        const headHint = document.createElement('span');
+        headHint.textContent = 'اضغط على أي طلب لفتح مصدره';
+        head.appendChild(headTitle);
+        head.appendChild(headHint);
+        this._queueEl.appendChild(head);
+
         if (!orders.length) {
-            this._queueEl.textContent = 'لا توجد طلبات متاحة حالياً.';
+            const empty = document.createElement('div');
+            empty.textContent = 'لا توجد طلبات متاحة حالياً.';
+            this._queueEl.appendChild(empty);
             return;
         }
 
         const frag = document.createDocumentFragment();
-        const slice = orders.slice(0, 5);
-        slice.forEach((ord, idx) => {
+        orders.forEach((ord, idx) => {
             const item = document.createElement('div');
             item.className = 'sf-tu-q-item';
+            item.addEventListener('click', () => this._openOrderSource(ord));
 
             const nameSpan = document.createElement('span');
+            nameSpan.className = 'sf-tu-q-name';
+
+            const srcSpan = document.createElement('span');
+            srcSpan.className = 'sf-tu-q-src';
+            srcSpan.textContent = ord.t === 'special_animal' ? '🎯 المهام' : '🔍 المصدر';
+
             const qtySpan = document.createElement('span');
 
             if (ord.t === 'special_animal') {
-                nameSpan.textContent = `${idx === 0 ? '▶ ' : ''}[مهمة خاصة]`;
+                nameSpan.textContent = `${idx + 1}. ${idx === 0 ? '▶ ' : ''}[مهمة خاصة]`;
                 const ready = Number(ord.rc) === 0;
                 qtySpan.className = ready ? 'sf-tu-ok' : 'sf-tu-miss';
-                qtySpan.textContent = ready ? 'جاهز (0 RC)' : `متبقي (${ord.rc} RC)`;
+                qtySpan.textContent = ready ? 'جاهز (0 RC)' : `${ord.rc} RC`;
             } else if (typeof ord.item === 'string') {
                 const [idStr, needStr] = ord.item.split(':');
                 const id = Number(idStr);
                 const need = Number(needStr);
                 const have = Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
                 const label = uw.Config?.Store_GetName?.(id) || `#${id}`;
-                nameSpan.textContent = `${idx === 0 ? '▶ ' : ''}${label}`;
+                nameSpan.textContent = `${idx + 1}. ${idx === 0 ? '▶ ' : ''}${label}`;
                 qtySpan.className = have >= need ? 'sf-tu-ok' : 'sf-tu-miss';
                 qtySpan.textContent = `${have} / ${need}`;
             } else {
-                nameSpan.textContent = `#${ord.i}`;
+                nameSpan.textContent = `${idx + 1}. #${ord.i}`;
                 qtySpan.textContent = '-';
             }
 
             item.appendChild(nameSpan);
+            item.appendChild(srcSpan);
             item.appendChild(qtySpan);
             frag.appendChild(item);
         });
@@ -55248,7 +55466,7 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
                     break;
                 }
 
-                this._setStatus(`جاري تسليم الطلب #${ord.i}...`);
+                this._setStatus(`تسليم #${ord.i}...`);
                 const res = await NetUtils.request(HttpConst.TEAM_UP_EVENT, payload);
                 if (!res || !res.status || !res.data?.state) break;
 
@@ -55264,7 +55482,6 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
                 if (this._queueVisible) this._renderQueue();
                 await this._sleep(140);
             }
-            this._setStatus(delivered > 0 ? `تم تسليم ${delivered} طلبات ✓` : 'لا توجد طلبات جاهزة في المخزن');
         } catch (e) {
             this._setStatus('تعذر إكمال التسليم');
         } finally {
@@ -55292,11 +55509,13 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
 
         this._busy = true;
         this._renderBar();
-        this._setStatus(`جاري استلام ${keys.length} جائزة...`);
+        this._setStatus(`استلام ${keys.length} جائزة...`);
 
+        let claimed = false;
         try {
             const out = await ctrl.callServerForClaim(keys);
             if (out && Array.isArray(out.rewards)) {
+                claimed = true;
                 const rewards = out.rewards.map((r) => r.reward).join(',').split(',').filter(Boolean);
                 const uw = this._uw();
                 if (rewards.length && uw.DiyUtils?.showCommonRewardView) {
@@ -55304,15 +55523,13 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
                 }
                 if (ctrl.teamView?.isShow?.()) ctrl.teamView.updateView();
                 if (ctrl.buildView?.isShow?.() && decorId != null) ctrl.buildView.showBuilding(decorId);
-                this._setStatus(`تم استلام ${keys.length} جائزة ✓`);
-            } else {
-                this._setStatus('فشل استلام الجوائز');
             }
         } catch (e) {
             this._setStatus('خطأ أثناء الاستلام');
         } finally {
             this._busy = false;
             this._renderBar();
+            this._setStatus(claimed ? `تم استلام ${keys.length} جائزة ✓` : 'فشل استلام الجوائز');
         }
     }
 
@@ -55349,7 +55566,6 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
                 const b = model.getBuilding(decorId);
                 if (!b || model.isBuildingComplete(decorId, b) || model.panelData?.final >= 1) break;
 
-                // Claim pending build rewards first if any
                 const pendingKeys = model.getPendingBuildRewards(decorId).map((p) => p.k).filter(Boolean);
                 if (pendingKeys.length) {
                     await ctrl.callServerForClaim(pendingKeys);
@@ -55381,19 +55597,17 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
                 await this._sleep(180);
             }
 
-            // Final pending claim for this building
             const restKeys = model.getPendingBuildRewards(decorId).map((p) => p.k).filter(Boolean);
             if (restKeys.length) {
                 await ctrl.callServerForClaim(restKeys);
                 if (bv.isShow?.()) bv.showBuilding(decorId);
             }
-
-            this._setStatus(spins > 0 ? `تم تنفيذ ${spins} لفات ✓` : 'لا يوجد رصيد توكن كافٍ أو المبنى مكتمل');
         } catch (e) {
             this._setStatus('تعذر إكمال التدوير');
         } finally {
             this._busy = false;
             this._renderBar();
+            this._setStatus(spins > 0 ? `تم تنفيذ ${spins} لفات ✓` : 'لا يوجد رصيد توكن كافٍ أو المبنى مكتمل');
         }
     }
 };
