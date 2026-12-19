@@ -27721,6 +27721,14 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 hits.push(idNum);
             }
             const info = this._getItemCraftInfo(uw, idNum);
+            const srcIds = Array.isArray(info?.sourceIds) ? info.sourceIds : [];
+            for (let s = 0; s < srcIds.length; s++) {
+                const sid = Number(srcIds[s] || 0);
+                if (sid && this._notesExcludedMats.has(sid) && !hitSet.has(sid)) {
+                    hitSet.add(sid);
+                    hits.push(sid);
+                }
+            }
             const mats = Array.isArray(info?.matItems) ? info.matItems : [];
             for (let i = 0; i < mats.length; i++) {
                 walk(mats[i].id, depth + 1);
@@ -27837,10 +27845,13 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
             const list = [];
             for (const id of ids) {
-                const name = String(uw.Config?.GetName_Auto?.(id) || uw.Config?.Store_GetItemData?.(id)?.name || '').trim();
+                const cfg = uw.Config?.Store_GetItemData?.(id);
+                const name = String(uw.Config?.GetName_Auto?.(id) || cfg?.name || '').trim();
                 if (!name) continue;
-                list.push({ id, name, nameLower: name.toLowerCase() });
+                const isBuilding = cfg?.type === 'buildings' || cfg?.type === 'decorations';
+                list.push({ id, name, nameLower: name.toLowerCase(), isBuilding });
             }
+            list.sort((a, b) => Number(a.isBuilding) - Number(b.isBuilding));
             this._itemSearchIndex = list;
         }
         const out = [];
