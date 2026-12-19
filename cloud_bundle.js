@@ -24142,6 +24142,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._notesExcludeEnabled = true;
         this._notesExcludedMats = new Set();
         this._autoPreppingLabKitchen = false;
+        this._autoPrepLabKitchenQueued = false;
+        this._labKitchenRecipes = null;
         this._itemSearchIndex = null;
         this._notes = [];
         this._notesLoadedUid = null;
@@ -24231,7 +24233,6 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 if (!ok || !cmd) return;
                 if (this._isProdOrStorageCmd(cmd) || String(cmd).toLowerCase().includes('execute_batch')) {
                     if (this._watchedNoteIds.size > 0) queueMicrotask(() => this._reconcileNotesWithStorage());
-                    if (this._notesAutoPrepLabKitchen) queueMicrotask(() => this._autoPrepLabKitchenNotes());
                     this._scheduleInstantRefresh(true);
                 }
             });
@@ -24240,7 +24241,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 const c = String(cmd).toLowerCase();
                 if (this._isProdOrStorageCmd(c) || Boolean(data?.storage)) {
                     if (this._watchedNoteIds.size > 0) queueMicrotask(() => this._reconcileNotesWithStorage());
-                    if (this._notesAutoPrepLabKitchen) queueMicrotask(() => this._autoPrepLabKitchenNotes());
+                    if (this._notesAutoPrepLabKitchen && !this._autoPreppingLabKitchen) this._queueAutoPrepLabKitchen();
                     this._scheduleInstantRefresh(true);
                     return;
                 }
@@ -24249,13 +24250,12 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     const hasQueueMatch = Array.isArray(params?.queue) && params.queue.some((q) => this._isProdOrStorageCmd(q?.method));
                     if (hasUpdates || hasQueueMatch) {
                         if (this._watchedNoteIds.size > 0) queueMicrotask(() => this._reconcileNotesWithStorage());
-                        if (this._notesAutoPrepLabKitchen) queueMicrotask(() => this._autoPrepLabKitchenNotes());
+                        if (this._notesAutoPrepLabKitchen && !this._autoPreppingLabKitchen) this._queueAutoPrepLabKitchen();
                         this._scheduleInstantRefresh(true);
                     }
                 }
             });
             SF.bus.on('prodscheduler:updated', () => {
-                if (this._notesAutoPrepLabKitchen) queueMicrotask(() => this._autoPrepLabKitchenNotes());
                 if (this._notesModalEl?.isConnected || this._els?.paneNotes?.classList?.contains('active')) {
                     queueMicrotask(() => this._renderAllNotesViews(false));
                 }
@@ -25132,7 +25132,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-notes-excl-dd { position:absolute; top:calc(100% + 4px); right:0; z-index:20; width:260px; max-height:190px; overflow-y:auto; background:#0b1220; border:1px solid #38bdf8; border-radius:8px; padding:4px; display:none; flex-direction:column; gap:2px; }
             .sf-lp-notes-excl-opt { border:none; background:transparent; color:#e2e8f0; text-align:right; padding:5px 7px; border-radius:6px; font-size:11.5px; cursor:pointer; font-family:inherit; display:flex; align-items:center; justify-content:space-between; gap:6px; }
             .sf-lp-notes-excl-opt:hover { background:#1e293b; color:#fde68a; }
-            .sf-lp-note-excluded-tag { font-size:11px; font-weight:700; color:#fca5a5; background:rgba(127,29,29,0.45); border:1px solid rgba(239,68,68,0.4); border-radius:6px; padding:3px 7px; }
+            .sf-lp-note-excluded-tag { font-size:11px; font-weight:700; color:#fca5a5; background:rgba(127,29,29,0.45); border:1px solid rgba(239,68,68,0.4); border-radius:6px; padding:4px 7px; line-height:1.45; }
+            .sf-lp-note-missing-tag { font-size:11px; font-weight:700; color:#fcd34d; background:rgba(120,53,15,0.42); border:1px solid rgba(245,158,11,0.42); border-radius:6px; padding:4px 7px; line-height:1.45; }
+            .sf-lp-note-ready-tag { font-size:11px; font-weight:700; color:#86efac; background:rgba(20,83,45,0.4); border:1px solid rgba(34,197,94,0.38); border-radius:6px; padding:4px 7px; line-height:1.45; }
             .sf-lp-notes-toast { display:none; padding:6px 10px; border-radius:7px; font-size:12px; font-weight:700; background:rgba(14,165,233,0.18); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc; flex-shrink:0; }
             .sf-lp-notes-pins { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:#cbd5e1; flex-shrink:0; }
             .sf-lp-notes-tabs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex-shrink:0; }
@@ -27726,28 +27728,130 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         return hits;
     }
 
+    _queueAutoPrepLabKitchen() {
+        if (!this._notesAutoPrepLabKitchen || this._autoPreppingLabKitchen || this._autoPrepLabKitchenQueued) return;
+        this._autoPrepLabKitchenQueued = true;
+        queueMicrotask(() => {
+            this._autoPrepLabKitchenQueued = false;
+            this._autoPrepLabKitchenNotes();
+        });
+    }
+
+    _normalizeSimpleMats(raw) {
+        const out = [];
+        if (Array.isArray(raw)) {
+            for (let i = 0; i < raw.length; i++) {
+                const m = raw[i];
+                const id = Number(m?.id || m?.itemId || m?.[0] || 0);
+                const qty = Math.max(1, Number(m?.num || m?.count || m?.qty || m?.[1] || 1));
+                if (id > 0) out.push({ id, qty });
+            }
+        } else if (raw && typeof raw === 'object') {
+            for (const [k, v] of Object.entries(raw)) {
+                const id = Number(k);
+                const qty = Math.max(1, Number(v?.num || v?.count || v || 1));
+                if (id > 0) out.push({ id, qty });
+            }
+        }
+        return out;
+    }
+
+    _getLabKitchenRecipe(uw, productId) {
+        const pid = Number(productId || 0);
+        if (!pid) return null;
+        if (!this._labKitchenRecipes) {
+            const map = new Map();
+            const addTbl = (tbl, kind) => {
+                if (!tbl || typeof tbl !== 'object') return;
+                for (const k in tbl) {
+                    const rec = tbl[k];
+                    const p = Number(rec?.product || 0);
+                    if (p <= 0 || map.has(p)) continue;
+                    const mats = this._normalizeSimpleMats(rec.materials || rec.raw_material || rec.need);
+                    if (mats.length === 0) continue;
+                    map.set(p, { kind, rec, mats });
+                }
+            };
+            addTbl(uw.Config?.WorkShop, 'workshop');
+            addTbl(uw.Config?.CookBook, 'kitchen');
+            if (map.size > 0) this._labKitchenRecipes = map;
+            else return null;
+        }
+        return this._labKitchenRecipes.get(pid) || null;
+    }
+
+    _findWorkshopMO(uw) {
+        const SM = uw.SpecialMoId || {};
+        const ids = [SM.WorkShop, 201154].filter((v) => Number(v) > 0);
+        for (let i = 0; i < ids.length; i++) {
+            const list = uw.GameGridData?.getMOList?.(Number(ids[i]));
+            if (Array.isArray(list)) {
+                for (let j = 0; j < list.length; j++) {
+                    if (list[j] && !list[j].isDestroyed) return list[j];
+                }
+            }
+        }
+        return uw.GF?.workShopController?.commonShopModel?.mapObject1 || null;
+    }
+
     _searchConfigItems(uw, query) {
         const q = String(query || '').trim().toLowerCase();
         if (!q) return [];
         if (!this._itemSearchIndex) {
-            const store = uw.Config?.Store;
-            const list = [];
-            if (store && typeof store === 'object') {
-                for (const k in store) {
-                    const id = Number(k);
-                    if (!(id > 0)) continue;
-                    const name = String(uw.Config?.GetName_Auto?.(id) || store[k]?.name || '').trim();
-                    if (!name) continue;
-                    list.push({ id, name, nameLower: name.toLowerCase() });
+            const ids = new Set();
+            const collectTbl = (tbl) => {
+                if (!tbl || typeof tbl !== 'object') return;
+                for (const k in tbl) {
+                    const e = tbl[k];
+                    if (!e || typeof e !== 'object') continue;
+                    const p = Number(e.product || 0);
+                    if (p > 0) ids.add(p);
+                    const mats = this._normalizeSimpleMats(e.materials || e.raw_material || e.need);
+                    for (let i = 0; i < mats.length; i++) ids.add(mats[i].id);
                 }
+            };
+            collectTbl(uw.Config?.WorkShop);
+            collectTbl(uw.Config?.CookBook);
+            collectTbl(uw.Config?.NewBeautyShop?.items || uw.Config?.NewBeautyShop);
+            collectTbl(uw.Config?.BeautyShop?.items || uw.Config?.BeautyShop);
+            collectTbl(uw.Config?.WaterShop);
+            collectTbl(uw.Config?.CandyShop?.craft?.items);
+            collectTbl(uw.Config?.RefreshmentBar?.craft?.items);
+            collectTbl(uw.Config?.AnimalWorkShop?.items);
+            collectTbl(uw.Config?.DollShop?.data || uw.Config?.DollShop?.items || uw.Config?.DollShop);
+            collectTbl(uw.Config?.FloralArtShop);
+            collectTbl(uw.Config?.HobbyShop);
+            collectTbl(uw.Config?.SantaWorkShop);
+
+            const storage = uw.GF?.loginModel?.AppData?.storage;
+            if (storage && typeof storage === 'object') {
+                for (const k in storage) {
+                    const id = Number(k);
+                    if (id > 0) ids.add(id);
+                }
+            }
+
+            const list = [];
+            for (const id of ids) {
+                const name = String(uw.Config?.GetName_Auto?.(id) || uw.Config?.Store_GetItemData?.(id)?.name || '').trim();
+                if (!name) continue;
+                list.push({ id, name, nameLower: name.toLowerCase() });
             }
             this._itemSearchIndex = list;
         }
         const out = [];
         const idNum = Number(q);
+        if (idNum > 0) {
+            const cfg = uw.Config?.Store_GetItemData?.(idNum);
+            if (cfg) {
+                const directName = String(uw.Config?.GetName_Auto?.(idNum) || cfg.name || `#${idNum}`).trim();
+                out.push({ id: idNum, name: directName, nameLower: directName.toLowerCase() });
+            }
+        }
         for (let i = 0; i < this._itemSearchIndex.length; i++) {
             const entry = this._itemSearchIndex[i];
-            if ((idNum > 0 && entry.id === idNum) || entry.nameLower.includes(q) || String(entry.id).includes(q)) {
+            if (entry.id === idNum) continue;
+            if (entry.nameLower.includes(q) || String(entry.id).includes(q)) {
                 out.push(entry);
                 if (out.length >= 15) break;
             }
@@ -27781,50 +27885,84 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         if (this._notes.length === 0) return;
 
         const { uw, login } = this._getModel();
-        const prepApi = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
-        if (!prepApi || typeof prepApi.prepareOrder !== 'function' || !login?.getStorageQtyById) return;
+        if (!login?.getStorageQtyById) return;
+
+        const cm = uw.App?.ControllerManager;
+        const CC = uw.ControllerConst || {};
+        const LC = uw.LoginConst || {};
+        const HC = uw.HttpConst || {};
 
         this._autoPreppingLabKitchen = true;
         let anyChanged = false;
+        let wsMoCache = undefined;
         try {
             for (let i = 0; i < this._notes.length; i++) {
                 const note = this._notes[i];
                 const idNum = Number(note.itemId);
                 if (!idNum) continue;
-                const info = this._getItemCraftInfo(uw, idNum);
-                if (this._getNoteCategory(uw, idNum, info) !== 'lab_kitchen') continue;
 
                 const target = Math.max(1, Number(note.targetQty || 1));
-                let have = Number(login.getStorageQtyById(idNum) || 0);
-                if (have >= target) continue;
+                const have = Number(login.getStorageQtyById(idNum) || 0);
+                const deficit = target - have;
+                if (deficit <= 0) continue;
+
+                const recipe = this._getLabKitchenRecipe(uw, idNum);
+                if (!recipe) continue;
 
                 const excludedHits = this._getNoteExcludedMatHits(uw, idNum);
                 if (excludedHits.length > 0) continue;
 
-                const res = prepApi.prepareOrder(
-                    [{ id: idNum, qty: target }],
-                    { instant: true, ownerKey: `lp_note_${idNum}`, watchKey: `lp_note_${idNum}` }
-                );
-                if (res?.craftedNow?.length || res?.collected > 0) {
-                    anyChanged = true;
-                    this._log(`🧪 تحضير تلقائي (المعمل/المطبخ): ${info.name || note.name}`);
-                } else if ((target - have) > 1 && res?.missing?.length) {
-                    let steps = 0;
-                    const maxSteps = Math.min(20, target - have);
-                    while (have < target && steps < maxSteps) {
-                        steps++;
-                        const stepRes = prepApi.prepareOrder(
-                            [{ id: idNum, qty: have + 1 }],
-                            { instant: true, ownerKey: `lp_note_${idNum}`, watchKey: `lp_note_${idNum}` }
-                        );
-                        if (!stepRes?.craftedNow?.length) break;
-                        anyChanged = true;
-                        have = Number(login.getStorageQtyById(idNum) || 0);
-                    }
-                    if (anyChanged) {
-                        this._log(`🧪 تحضير جزئي تلقائي (المعمل/المطبخ): ${info.name || note.name}`);
-                    }
+                let canCraft = deficit;
+                for (let m = 0; m < recipe.mats.length; m++) {
+                    const mat = recipe.mats[m];
+                    const matHave = Number(login.getStorageQtyById(mat.id) || 0);
+                    const maxByMat = Math.floor(matHave / mat.qty);
+                    if (maxByMat < canCraft) canCraft = maxByMat;
+                    if (canCraft <= 0) break;
                 }
+                if (canCraft <= 0) continue;
+
+                const isWorkshop = recipe.kind === 'workshop';
+                let mo = null;
+                if (isWorkshop) {
+                    if (wsMoCache === undefined) wsMoCache = this._findWorkshopMO(uw);
+                    mo = wsMoCache;
+                    if (!mo) continue;
+                }
+
+                const ctrl = isWorkshop
+                    ? (uw.GF?.workShopController || (CC.WorkShop != null ? cm?.getController?.(CC.WorkShop) : null))
+                    : (uw.GF?.kitchenController || (CC.Kitchen != null ? cm?.getController?.(CC.Kitchen) : null));
+                const loginConst = isWorkshop ? LC.COLLECT_WORKING_C2S : LC.COLLECT_COOKING_C2S;
+                const httpConst = isWorkshop ? HC.COLLECT_WORKING : HC.COLLECT_COOK_SHOP;
+
+                login.reduce_materials?.(recipe.mats, canCraft);
+                if (Number(recipe.rec.exp) > 0) {
+                    login.addTreasure?.(uw.TreasureType?.Exp, Number(recipe.rec.exp) * canCraft);
+                }
+                login.addStorage?.(idNum, canCraft);
+
+                if (ctrl && loginConst != null) {
+                    if (isWorkshop) ctrl.applyControllerFunc?.(CC.Login, loginConst, recipe.rec.id, canCraft, mo);
+                    else ctrl.applyControllerFunc?.(CC.Login, loginConst, recipe.rec.id, canCraft);
+                } else if (httpConst) {
+                    const payload = { id: recipe.rec.id, qty: canCraft };
+                    if (isWorkshop && mo) {
+                        payload.sceneid = login?.AppData?.scene_select ?? 0;
+                        payload.building_x = mo.grid_x;
+                        payload.building_y = mo.grid_y;
+                        payload.building_flipped = typeof mo.getFlipValue === 'function' ? mo.getFlipValue() : 0;
+                    }
+                    uw.NetUtils?.enqueue?.(httpConst, payload);
+                }
+
+                anyChanged = true;
+                const label = uw.Config?.GetName_Auto?.(idNum) || note.name;
+                this._log(`🧪 تحضير تلقائي (${isWorkshop ? 'المعمل' : 'المطبخ'}): ${label} ×${canCraft}`);
+            }
+
+            if (anyChanged) {
+                uw.NetUtils?.flush?.();
             }
         } catch (e) {
         } finally {
@@ -28336,16 +28474,58 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         metaRow.textContent = metaParts.join(' • ') || `العدد المطلوب: ${target}`;
                         card.appendChild(metaRow);
 
-                        if (cat.key === 'lab_kitchen' && !isDone) {
-                            const exclHits = this._getNoteExcludedMatHits(uw, note.itemId);
+                        if (!isDone) {
+                            const exclHits = cat.key === 'lab_kitchen' ? this._getNoteExcludedMatHits(uw, note.itemId) : [];
                             if (exclHits.length > 0) {
                                 const exclTag = document.createElement('div');
                                 exclTag.className = 'sf-lp-note-excluded-tag';
                                 const exclNames = exclHits
                                     .map((mid) => uw.Config?.GetName_Auto?.(mid) || uw.Config?.Store_GetItemData?.(mid)?.name || `#${mid}`)
                                     .join('، ');
-                                exclTag.textContent = `⛔ مستثنى من التلقائي (يحتاج: ${exclNames}) — تحضير يدوي فقط`;
+                                exclTag.textContent = `⛔ متوقف (مستثنى): يحتاج ${exclNames} — تحضير يدوي فقط`;
                                 card.appendChild(exclTag);
+                            } else if (inProd === 0) {
+                                const mats = Array.isArray(info.matItems) ? info.matItems : [];
+                                const missingList = [];
+                                for (let m = 0; m < mats.length; m++) {
+                                    const mat = mats[m];
+                                    const needQty = Number(mat.qty || 1) * deficit;
+                                    const haveMat = Number(login?.getStorageQtyById?.(mat.id) || 0);
+                                    if (haveMat < needQty) {
+                                        const mName = uw.Config?.GetName_Auto?.(mat.id) || uw.Config?.Store_GetItemData?.(mat.id)?.name || `#${mat.id}`;
+                                        missingList.push(`${mName} ×${needQty - haveMat}`);
+                                    }
+                                }
+                                if (missingList.length > 0) {
+                                    const missTag = document.createElement('div');
+                                    missTag.className = 'sf-lp-note-missing-tag';
+                                    missTag.textContent = `⏸️ واقف — ناقص للتحضير: ${missingList.join('، ')}`;
+                                    card.appendChild(missTag);
+                                } else if (cat.key === 'lab_kitchen') {
+                                    const recipe = this._getLabKitchenRecipe(uw, note.itemId);
+                                    const readyTag = document.createElement('div');
+                                    if (recipe?.kind === 'workshop' && !this._findWorkshopMO(uw)) {
+                                        readyTag.className = 'sf-lp-note-missing-tag';
+                                        readyTag.textContent = '⚠️ واقف — مبنى المعمل غير موضوع على المزرعة';
+                                    } else if (this._notesAutoPrepLabKitchen) {
+                                        readyTag.className = 'sf-lp-note-ready-tag';
+                                        readyTag.textContent = '✅ المواد متوفرة — جاهز للتحضير التلقائي';
+                                    } else {
+                                        readyTag.className = 'sf-lp-note-ready-tag';
+                                        readyTag.textContent = '✅ المواد متوفرة — اضغط تشغيل فوري أو فعّل التلقائي';
+                                    }
+                                    card.appendChild(readyTag);
+                                } else if (mats.length > 0) {
+                                    const readyTag = document.createElement('div');
+                                    readyTag.className = 'sf-lp-note-ready-tag';
+                                    readyTag.textContent = '✅ المواد متوفرة — اضغط تشغيل فوري أو جدولة سريعة';
+                                    card.appendChild(readyTag);
+                                } else if (!prep?.text) {
+                                    const missTag = document.createElement('div');
+                                    missTag.className = 'sf-lp-note-missing-tag';
+                                    missTag.textContent = `⏸️ غير قيد الإنتاج حالياً${info.source ? ` (${info.source})` : ''}`;
+                                    card.appendChild(missTag);
+                                }
                             }
                         }
 
