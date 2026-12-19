@@ -11,6 +11,8 @@ _sf_target_win.SF = SF;
 
 
 
+
+// --- File: core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -169,6 +171,8 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
+
+// --- File: core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -204,6 +208,8 @@ SF.ModuleBase = class ModuleBase {
 
 
 
+
+// --- File: core/ModuleManager.js ---
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
 window.SF = window.SF || {};
@@ -251,6 +257,8 @@ SF.modules = new SF.ModuleManager();
 
 
 
+
+// --- File: core/StorageManager.js ---
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
 window.SF = window.SF || {};
@@ -327,6 +335,8 @@ SF.StorageManager = class StorageManager {
 
 
 
+
+// --- File: network/NetworkInterceptor.js ---
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
 window.SF = window.SF || {};
@@ -660,6 +670,8 @@ SF.netMonitor.install();
 
 
 
+
+// --- File: network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -702,6 +714,8 @@ SF.dataExtractor = new SF.GameDataExtractor();
 
 
 
+
+// --- File: ui/Styles.js ---
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
 window.SF = window.SF || {};
@@ -1337,6 +1351,8 @@ SF.Styles = `
 
 
 
+
+// --- File: ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1505,6 +1521,8 @@ SF.SplashScreen = class SplashScreen {
 
 
 
+
+// --- File: ui/UIManager.js ---
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
 window.SF = window.SF || {};
@@ -2246,6 +2264,8 @@ SF.UIManager = class UIManager {
 
 
 
+
+// --- File: config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2292,6 +2312,8 @@ window.MachineBuilderAccounts = `
 
 
 
+
+// --- File: features/AlbumTrackerModule.js ---
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
 
@@ -3591,6 +3613,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4595,6 +4618,8 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
 
+
+// --- File: features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
@@ -5779,6 +5804,8 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
+
+// --- File: features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6765,6 +6792,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
 
 
 
@@ -9230,6 +9258,7 @@ if (window.SF && window.SF.modules) {
 
 
 
+
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -9653,6 +9682,7 @@ if (window.SF && window.SF.modules) {
 
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
+
 
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
@@ -10655,6 +10685,8 @@ if (window.SF && window.SF.modules) {
 
 
 
+
+// --- File: features/CombinationExpertModule.js ---
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -11205,6 +11237,8 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
+
+// --- File: features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -11634,6 +11668,8 @@ if (window.SF && window.SF.modules) {
 
 
 
+
+// --- File: features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -11762,6 +11798,8 @@ new SF.CustomBackgroundModule();
 
 
 
+
+// --- File: features/DhikrNotificationsModule.js ---
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
     'use strict';
@@ -12023,6 +12061,8 @@ new SF.CustomBackgroundModule();
     }
 })();
 
+
+// --- File: features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -13390,6 +13430,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -18362,6 +18403,8 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
+// --- File: features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -18752,6 +18795,8 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
+
+// --- File: features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
 
@@ -20755,6 +20800,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -21803,6 +21849,8 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
+
+// --- File: features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -22560,6 +22608,8 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
+// --- File: features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -22856,6 +22906,8 @@ SF.modules.register(new SF.IslandPointBuyerModule());
 
 
 
+
+// --- File: features/LevelUpToolsModule.js ---
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -24032,6 +24084,8 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
+
+// --- File: features/LuckyPlantAutoModule.js ---
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -24084,6 +24138,11 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._drSpinStop = false;
         this._drLastTokenId = 0;
         this._notesAutoDelete = true;
+        this._notesAutoPrepLabKitchen = false;
+        this._notesExcludeEnabled = true;
+        this._notesExcludedMats = new Set();
+        this._autoPreppingLabKitchen = false;
+        this._itemSearchIndex = null;
         this._notes = [];
         this._notesLoadedUid = null;
         this._watchedNoteIds = new Set();
@@ -24117,6 +24176,11 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             if (typeof cfg.autoPilot === 'boolean') this._autoPilot = cfg.autoPilot;
             if (typeof cfg.prepAlarm === 'boolean') this._prepAlarm = cfg.prepAlarm;
             if (typeof cfg.notesAutoDelete === 'boolean') this._notesAutoDelete = cfg.notesAutoDelete;
+            if (typeof cfg.notesAutoPrepLabKitchen === 'boolean') this._notesAutoPrepLabKitchen = cfg.notesAutoPrepLabKitchen;
+            if (typeof cfg.notesExcludeEnabled === 'boolean') this._notesExcludeEnabled = cfg.notesExcludeEnabled;
+            if (Array.isArray(cfg.notesExcludedMats)) {
+                this._notesExcludedMats = new Set(cfg.notesExcludedMats.map(Number).filter((n) => n > 0));
+            }
             if (Array.isArray(cfg.prepAlarmSlots)) {
                 this._prepAlarmSlots = new Set(cfg.prepAlarmSlots.map(Number).filter((n) => n >= 0 && n <= 2));
             }
@@ -24140,6 +24204,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 autoPilot: this._autoPilot,
                 prepAlarm: this._prepAlarm,
                 notesAutoDelete: this._notesAutoDelete,
+                notesAutoPrepLabKitchen: this._notesAutoPrepLabKitchen,
+                notesExcludeEnabled: this._notesExcludeEnabled,
+                notesExcludedMats: Array.from(this._notesExcludedMats),
                 prepAlarmSlots: Array.from(this._prepAlarmSlots),
                 blacklist: Array.from(this._blacklist)
             }));
@@ -24164,6 +24231,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 if (!ok || !cmd) return;
                 if (this._isProdOrStorageCmd(cmd) || String(cmd).toLowerCase().includes('execute_batch')) {
                     if (this._watchedNoteIds.size > 0) queueMicrotask(() => this._reconcileNotesWithStorage());
+                    if (this._notesAutoPrepLabKitchen) queueMicrotask(() => this._autoPrepLabKitchenNotes());
                     this._scheduleInstantRefresh(true);
                 }
             });
@@ -24172,6 +24240,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 const c = String(cmd).toLowerCase();
                 if (this._isProdOrStorageCmd(c) || Boolean(data?.storage)) {
                     if (this._watchedNoteIds.size > 0) queueMicrotask(() => this._reconcileNotesWithStorage());
+                    if (this._notesAutoPrepLabKitchen) queueMicrotask(() => this._autoPrepLabKitchenNotes());
                     this._scheduleInstantRefresh(true);
                     return;
                 }
@@ -24180,11 +24249,13 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                     const hasQueueMatch = Array.isArray(params?.queue) && params.queue.some((q) => this._isProdOrStorageCmd(q?.method));
                     if (hasUpdates || hasQueueMatch) {
                         if (this._watchedNoteIds.size > 0) queueMicrotask(() => this._reconcileNotesWithStorage());
+                        if (this._notesAutoPrepLabKitchen) queueMicrotask(() => this._autoPrepLabKitchenNotes());
                         this._scheduleInstantRefresh(true);
                     }
                 }
             });
             SF.bus.on('prodscheduler:updated', () => {
+                if (this._notesAutoPrepLabKitchen) queueMicrotask(() => this._autoPrepLabKitchenNotes());
                 if (this._notesModalEl?.isConnected || this._els?.paneNotes?.classList?.contains('active')) {
                     queueMicrotask(() => this._renderAllNotesViews(false));
                 }
@@ -25050,6 +25121,18 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             .sf-lp-notes-title { font-size:16px; font-weight:800; color:#fbbf24; display:flex; align-items:center; gap:7px; }
             .sf-lp-notes-ctrl { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:#162033; border:1px solid rgba(148,163,184,0.18); border-radius:9px; padding:8px 10px; font-size:12.5px; flex-shrink:0; }
             .sf-lp-notes-ctrl-btns { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+            .sf-lp-notes-autoprep { display:flex; flex-direction:column; gap:7px; background:#131d30; border:1px solid rgba(56,189,248,0.28); border-radius:9px; padding:8px 10px; font-size:12px; flex-shrink:0; }
+            .sf-lp-notes-autoprep-row { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+            .sf-lp-notes-excl-wrap { display:flex; align-items:center; gap:6px; flex-wrap:wrap; position:relative; }
+            .sf-lp-notes-excl-chip { display:inline-flex; align-items:center; gap:5px; background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.45); color:#fecaca; border-radius:999px; padding:2px 8px; font-size:11.5px; font-weight:700; }
+            .sf-lp-notes-excl-chip button { border:none; background:transparent; color:#fca5a5; cursor:pointer; font-weight:800; padding:0 2px; font-size:12px; line-height:1; }
+            .sf-lp-notes-excl-search-box { position:relative; display:inline-flex; align-items:center; }
+            .sf-lp-notes-excl-search { background:#0b1220; border:1px solid #334155; color:#f8fafc; border-radius:7px; padding:4px 8px; font-size:11.5px; width:215px; font-family:inherit; outline:none; }
+            .sf-lp-notes-excl-search:focus { border-color:#38bdf8; }
+            .sf-lp-notes-excl-dd { position:absolute; top:calc(100% + 4px); right:0; z-index:20; width:260px; max-height:190px; overflow-y:auto; background:#0b1220; border:1px solid #38bdf8; border-radius:8px; padding:4px; display:none; flex-direction:column; gap:2px; }
+            .sf-lp-notes-excl-opt { border:none; background:transparent; color:#e2e8f0; text-align:right; padding:5px 7px; border-radius:6px; font-size:11.5px; cursor:pointer; font-family:inherit; display:flex; align-items:center; justify-content:space-between; gap:6px; }
+            .sf-lp-notes-excl-opt:hover { background:#1e293b; color:#fde68a; }
+            .sf-lp-note-excluded-tag { font-size:11px; font-weight:700; color:#fca5a5; background:rgba(127,29,29,0.45); border:1px solid rgba(239,68,68,0.4); border-radius:6px; padding:3px 7px; }
             .sf-lp-notes-toast { display:none; padding:6px 10px; border-radius:7px; font-size:12px; font-weight:700; background:rgba(14,165,233,0.18); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc; flex-shrink:0; }
             .sf-lp-notes-pins { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:#cbd5e1; flex-shrink:0; }
             .sf-lp-notes-tabs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex-shrink:0; }
@@ -26544,6 +26627,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         if (!this._shopProductMats) {
             this._shopProductMats = new Map();
             const tables = [
+                uw.Config?.WorkShop,
+                uw.Config?.CookBook,
                 uw.Config?.NewBeautyShop?.items || uw.Config?.NewBeautyShop,
                 uw.Config?.BeautyShop?.items || uw.Config?.BeautyShop,
                 uw.Config?.WaterShop,
@@ -26558,8 +26643,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                 for (const k in tbl) {
                     const e = tbl[k];
                     const pid = Number(e?.product || 0);
-                    if (pid > 0 && e?.materials && !this._shopProductMats.has(pid)) {
-                        this._shopProductMats.set(pid, e.materials);
+                    const mats = e?.materials || e?.raw_material || e?.need;
+                    if (pid > 0 && mats && !this._shopProductMats.has(pid)) {
+                        this._shopProductMats.set(pid, mats);
                     }
                 }
             }
@@ -27419,6 +27505,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             this._saveNotes();
             this._renderAllNotesViews(true);
             this._syncNotesBadges();
+            if (this._notesAutoPrepLabKitchen) {
+                queueMicrotask(() => this._autoPrepLabKitchenNotes());
+            }
         }
     }
 
@@ -27460,6 +27549,9 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
             this._saveNotes();
             this._renderAllNotesViews(true);
             this._syncNotesBadges();
+            if (this._notesAutoPrepLabKitchen) {
+                queueMicrotask(() => this._autoPrepLabKitchenNotes());
+            }
         }
         return true;
     }
@@ -27611,6 +27703,140 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         this._goToItemOrMachine(idNum, { requiredQty: suggestQty, orderQty: note.targetQty, fromNotebook: true });
     }
 
+    _getNoteExcludedMatHits(uw, itemId) {
+        if (!this._notesExcludeEnabled || !this._notesExcludedMats || this._notesExcludedMats.size === 0) return [];
+        const hits = [];
+        const hitSet = new Set();
+        const visited = new Set();
+        const walk = (id, depth) => {
+            const idNum = Number(id || 0);
+            if (!idNum || visited.has(idNum) || depth > 5) return;
+            visited.add(idNum);
+            if (this._notesExcludedMats.has(idNum) && !hitSet.has(idNum)) {
+                hitSet.add(idNum);
+                hits.push(idNum);
+            }
+            const info = this._getItemCraftInfo(uw, idNum);
+            const mats = Array.isArray(info?.matItems) ? info.matItems : [];
+            for (let i = 0; i < mats.length; i++) {
+                walk(mats[i].id, depth + 1);
+            }
+        };
+        walk(itemId, 0);
+        return hits;
+    }
+
+    _searchConfigItems(uw, query) {
+        const q = String(query || '').trim().toLowerCase();
+        if (!q) return [];
+        if (!this._itemSearchIndex) {
+            const store = uw.Config?.Store;
+            const list = [];
+            if (store && typeof store === 'object') {
+                for (const k in store) {
+                    const id = Number(k);
+                    if (!(id > 0)) continue;
+                    const name = String(uw.Config?.GetName_Auto?.(id) || store[k]?.name || '').trim();
+                    if (!name) continue;
+                    list.push({ id, name, nameLower: name.toLowerCase() });
+                }
+            }
+            this._itemSearchIndex = list;
+        }
+        const out = [];
+        const idNum = Number(q);
+        for (let i = 0; i < this._itemSearchIndex.length; i++) {
+            const entry = this._itemSearchIndex[i];
+            if ((idNum > 0 && entry.id === idNum) || entry.nameLower.includes(q) || String(entry.id).includes(q)) {
+                out.push(entry);
+                if (out.length >= 15) break;
+            }
+        }
+        return out;
+    }
+
+    _getLabKitchenNoteMatSuggestions(uw) {
+        const seen = new Set();
+        const out = [];
+        for (let i = 0; i < this._notes.length; i++) {
+            const note = this._notes[i];
+            const info = this._getItemCraftInfo(uw, note.itemId);
+            if (this._getNoteCategory(uw, note.itemId, info) !== 'lab_kitchen') continue;
+            const mats = Array.isArray(info?.matItems) ? info.matItems : [];
+            for (let m = 0; m < mats.length; m++) {
+                const mId = Number(mats[m]?.id || 0);
+                if (!mId || seen.has(mId) || this._notesExcludedMats.has(mId)) continue;
+                seen.add(mId);
+                const mName = uw.Config?.GetName_Auto?.(mId) || uw.Config?.Store_GetItemData?.(mId)?.name || `#${mId}`;
+                out.push({ id: mId, name: mName });
+                if (out.length >= 12) return out;
+            }
+        }
+        return out;
+    }
+
+    _autoPrepLabKitchenNotes() {
+        if (!this._notesAutoPrepLabKitchen || this._autoPreppingLabKitchen) return;
+        this._ensureNotesLoaded();
+        if (this._notes.length === 0) return;
+
+        const { uw, login } = this._getModel();
+        const prepApi = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+        if (!prepApi || typeof prepApi.prepareOrder !== 'function' || !login?.getStorageQtyById) return;
+
+        this._autoPreppingLabKitchen = true;
+        let anyChanged = false;
+        try {
+            for (let i = 0; i < this._notes.length; i++) {
+                const note = this._notes[i];
+                const idNum = Number(note.itemId);
+                if (!idNum) continue;
+                const info = this._getItemCraftInfo(uw, idNum);
+                if (this._getNoteCategory(uw, idNum, info) !== 'lab_kitchen') continue;
+
+                const target = Math.max(1, Number(note.targetQty || 1));
+                let have = Number(login.getStorageQtyById(idNum) || 0);
+                if (have >= target) continue;
+
+                const excludedHits = this._getNoteExcludedMatHits(uw, idNum);
+                if (excludedHits.length > 0) continue;
+
+                const res = prepApi.prepareOrder(
+                    [{ id: idNum, qty: target }],
+                    { instant: true, ownerKey: `lp_note_${idNum}`, watchKey: `lp_note_${idNum}` }
+                );
+                if (res?.craftedNow?.length || res?.collected > 0) {
+                    anyChanged = true;
+                    this._log(`🧪 تحضير تلقائي (المعمل/المطبخ): ${info.name || note.name}`);
+                } else if ((target - have) > 1 && res?.missing?.length) {
+                    let steps = 0;
+                    const maxSteps = Math.min(20, target - have);
+                    while (have < target && steps < maxSteps) {
+                        steps++;
+                        const stepRes = prepApi.prepareOrder(
+                            [{ id: idNum, qty: have + 1 }],
+                            { instant: true, ownerKey: `lp_note_${idNum}`, watchKey: `lp_note_${idNum}` }
+                        );
+                        if (!stepRes?.craftedNow?.length) break;
+                        anyChanged = true;
+                        have = Number(login.getStorageQtyById(idNum) || 0);
+                    }
+                    if (anyChanged) {
+                        this._log(`🧪 تحضير جزئي تلقائي (المعمل/المطبخ): ${info.name || note.name}`);
+                    }
+                }
+            }
+        } catch (e) {
+        } finally {
+            this._autoPreppingLabKitchen = false;
+        }
+
+        if (anyChanged) {
+            this._reconcileNotesWithStorage();
+            this._renderAllNotesViews(true);
+        }
+    }
+
     _getNoteCategory(uw, itemId, info) {
         const idNum = Number(itemId);
         const cfg = uw.Config?.Store_GetItemData?.(idNum) || null;
@@ -27711,6 +27937,171 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         ctrl.appendChild(chkLabel);
         ctrl.appendChild(ctrlBtns);
         frag.appendChild(ctrl);
+
+        const autoPrepBox = document.createElement('div');
+        autoPrepBox.className = 'sf-lp-notes-autoprep';
+
+        const apRow1 = document.createElement('div');
+        apRow1.className = 'sf-lp-notes-autoprep-row';
+
+        const chkApLabel = document.createElement('label');
+        chkApLabel.style.cssText = 'display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:700; color:#7dd3fc;';
+        const chkAp = document.createElement('input');
+        chkAp.type = 'checkbox';
+        chkAp.checked = this._notesAutoPrepLabKitchen;
+        chkAp.addEventListener('change', () => {
+            this._notesAutoPrepLabKitchen = chkAp.checked;
+            this._saveSettings();
+            this._renderAllNotesViews(true);
+            if (this._notesAutoPrepLabKitchen) {
+                queueMicrotask(() => this._autoPrepLabKitchenNotes());
+            }
+        });
+        chkApLabel.appendChild(chkAp);
+        chkApLabel.appendChild(document.createTextNode('🧪 تحضير المعمل والمطبخ تلقائياً في الخلفية'));
+
+        const chkExclLabel = document.createElement('label');
+        chkExclLabel.style.cssText = 'display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:700; color:#fca5a5;';
+        const chkExcl = document.createElement('input');
+        chkExcl.type = 'checkbox';
+        chkExcl.checked = this._notesExcludeEnabled;
+        chkExcl.addEventListener('change', () => {
+            this._notesExcludeEnabled = chkExcl.checked;
+            this._saveSettings();
+            this._renderAllNotesViews(true);
+            if (this._notesAutoPrepLabKitchen && !this._notesExcludeEnabled) {
+                queueMicrotask(() => this._autoPrepLabKitchenNotes());
+            }
+        });
+        chkExclLabel.appendChild(chkExcl);
+        chkExclLabel.appendChild(document.createTextNode('⛔ شرط الاستثناء (لا تحضّر ما يحتاج المكونات المحددة)'));
+
+        apRow1.appendChild(chkApLabel);
+        apRow1.appendChild(chkExclLabel);
+        autoPrepBox.appendChild(apRow1);
+
+        if (this._notesExcludeEnabled) {
+            const exclWrap = document.createElement('div');
+            exclWrap.className = 'sf-lp-notes-excl-wrap';
+
+            const searchBox = document.createElement('div');
+            searchBox.className = 'sf-lp-notes-excl-search-box';
+            const searchInput = document.createElement('input');
+            searchInput.type = 'text';
+            searchInput.className = 'sf-lp-notes-excl-search';
+            searchInput.placeholder = 'ابحث بالاسم أو ID لاستثناء مكون (مثلاً بورسلين)...';
+            const dd = document.createElement('div');
+            dd.className = 'sf-lp-notes-excl-dd';
+
+            const addExcludedMat = (mId) => {
+                const idNum = Number(mId || 0);
+                if (!idNum) return;
+                this._notesExcludedMats.add(idNum);
+                this._saveSettings();
+                this._renderAllNotesViews(true);
+            };
+
+            const renderDd = (q) => {
+                dd.textContent = '';
+                const query = String(q || '').trim();
+                const items = query
+                    ? this._searchConfigItems(uw, query)
+                    : this._getLabKitchenNoteMatSuggestions(uw);
+                if (items.length === 0) {
+                    dd.style.display = 'none';
+                    return;
+                }
+                const ddFrag = document.createDocumentFragment();
+                for (let i = 0; i < items.length; i++) {
+                    const it = items[i];
+                    const opt = document.createElement('button');
+                    opt.type = 'button';
+                    opt.className = 'sf-lp-notes-excl-opt';
+                    const nameSpan = document.createElement('span');
+                    nameSpan.textContent = it.name;
+                    const idSpan = document.createElement('span');
+                    idSpan.style.cssText = 'color:#94a3b8; font-size:10.5px;';
+                    idSpan.textContent = `#${it.id}`;
+                    opt.appendChild(nameSpan);
+                    opt.appendChild(idSpan);
+                    opt.addEventListener('mousedown', (ev) => {
+                        ev.preventDefault();
+                        addExcludedMat(it.id);
+                    });
+                    ddFrag.appendChild(opt);
+                }
+                dd.appendChild(ddFrag);
+                dd.style.display = 'flex';
+            };
+
+            searchInput.addEventListener('focus', () => renderDd(searchInput.value));
+            searchInput.addEventListener('input', () => renderDd(searchInput.value));
+            searchInput.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    const rawId = Number(searchInput.value.trim());
+                    if (rawId > 0) {
+                        addExcludedMat(rawId);
+                    } else {
+                        const first = this._searchConfigItems(uw, searchInput.value)[0];
+                        if (first) addExcludedMat(first.id);
+                    }
+                } else if (ev.key === 'Escape') {
+                    dd.style.display = 'none';
+                }
+            });
+            searchInput.addEventListener('blur', () => {
+                setTimeout(() => { dd.style.display = 'none'; }, 120);
+            });
+
+            searchBox.appendChild(searchInput);
+            searchBox.appendChild(dd);
+            exclWrap.appendChild(searchBox);
+
+            const excludedArr = Array.from(this._notesExcludedMats);
+            for (let i = 0; i < excludedArr.length; i++) {
+                const mId = excludedArr[i];
+                const mName = uw.Config?.GetName_Auto?.(mId) || uw.Config?.Store_GetItemData?.(mId)?.name || `#${mId}`;
+                const chip = document.createElement('span');
+                chip.className = 'sf-lp-notes-excl-chip';
+                chip.textContent = `${mName} `;
+                const rmBtn = document.createElement('button');
+                rmBtn.type = 'button';
+                rmBtn.textContent = '×';
+                rmBtn.title = 'إزالة من الاستثناء';
+                rmBtn.addEventListener('click', () => {
+                    this._notesExcludedMats.delete(mId);
+                    this._saveSettings();
+                    this._renderAllNotesViews(true);
+                    if (this._notesAutoPrepLabKitchen) {
+                        queueMicrotask(() => this._autoPrepLabKitchenNotes());
+                    }
+                });
+                chip.appendChild(rmBtn);
+                exclWrap.appendChild(chip);
+            }
+
+            if (excludedArr.length > 0) {
+                const clearExclBtn = document.createElement('button');
+                clearExclBtn.type = 'button';
+                clearExclBtn.className = 'sf-lp-chip';
+                clearExclBtn.style.cssText = 'color:#fca5a5; padding:2px 8px; font-size:11px;';
+                clearExclBtn.textContent = 'مسح الاستثناءات';
+                clearExclBtn.addEventListener('click', () => {
+                    this._notesExcludedMats.clear();
+                    this._saveSettings();
+                    this._renderAllNotesViews(true);
+                    if (this._notesAutoPrepLabKitchen) {
+                        queueMicrotask(() => this._autoPrepLabKitchenNotes());
+                    }
+                });
+                exclWrap.appendChild(clearExclBtn);
+            }
+
+            autoPrepBox.appendChild(exclWrap);
+        }
+
+        frag.appendChild(autoPrepBox);
 
         const toast = document.createElement('div');
         toast.className = 'sf-lp-notes-toast';
@@ -27945,6 +28336,19 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
                         metaRow.textContent = metaParts.join(' • ') || `العدد المطلوب: ${target}`;
                         card.appendChild(metaRow);
 
+                        if (cat.key === 'lab_kitchen' && !isDone) {
+                            const exclHits = this._getNoteExcludedMatHits(uw, note.itemId);
+                            if (exclHits.length > 0) {
+                                const exclTag = document.createElement('div');
+                                exclTag.className = 'sf-lp-note-excluded-tag';
+                                const exclNames = exclHits
+                                    .map((mid) => uw.Config?.GetName_Auto?.(mid) || uw.Config?.Store_GetItemData?.(mid)?.name || `#${mid}`)
+                                    .join('، ');
+                                exclTag.textContent = `⛔ مستثنى من التلقائي (يحتاج: ${exclNames}) — تحضير يدوي فقط`;
+                                card.appendChild(exclTag);
+                            }
+                        }
+
                         const actions = document.createElement('div');
                         actions.className = 'sf-lp-note-actions';
 
@@ -28023,7 +28427,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
         const activeOrdersSig = Array.isArray(model?.activeData?.order)
             ? model.activeData.order.map((o) => String(o?.item || '')).join(';')
             : '';
-        const sig = `${this._notesAutoDelete ? 1 : 0}|${this._notesCategoryTab || 'all'}|${activeOrdersSig}|` + this._notes.map((n) => {
+        const exclSig = Array.from(this._notesExcludedMats || []).sort((a, b) => a - b).join(',');
+        const sig = `${this._notesAutoDelete ? 1 : 0}|${this._notesAutoPrepLabKitchen ? 1 : 0}|${this._notesExcludeEnabled ? 1 : 0}|${exclSig}|${this._notesCategoryTab || 'all'}|${activeOrdersSig}|` + this._notes.map((n) => {
             return `${n.itemId}:${n.targetQty}:${Number(login?.getStorageQtyById?.(n.itemId) || 0)}`;
         }).join(',');
         if (!force && sig === this._lastNotesSig) return;
@@ -29196,6 +29601,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
 
+
+// --- File: features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -30199,6 +30606,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -30247,6 +30655,7 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
 
 
 // --- File: features/MarketOrdersTruckModule.js ---
@@ -30953,6 +31362,8 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
+// --- File: features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -31484,6 +31895,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
+
 
 
 
@@ -33043,6 +33455,8 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+
+// --- File: features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -33452,6 +33866,8 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+
+// --- File: features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
 
@@ -40265,6 +40681,8 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
+
+// --- File: features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -44079,6 +44497,8 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
+
+// --- File: features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -52868,6 +53288,8 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
+
+// --- File: features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -53023,6 +53445,7 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
 
 
 
@@ -54574,6 +54997,8 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
+// --- File: features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -54682,6 +55107,8 @@ if (window.SF && window.SF.modules) {
 
 
 
+
+// --- File: features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -54885,6 +55312,8 @@ if (window.SF && window.SF.modules) {
 
 
 
+
+// --- File: features/TeamUpEventModule.js ---
 // --- File: features/TeamUpEventModule.js ---
 window.SF = window.SF || {};
 
@@ -55939,6 +56368,8 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.TeamUpEventModule());
 
+
+// --- File: features/UnionMissionUnlockModule.js ---
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -56261,6 +56692,8 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
 
+
+// --- File: features/VirtualBuildModule.js ---
 // --- File: features/VirtualBuildModule.js ---
 window.SF = window.SF || {};
 
@@ -56720,6 +57153,8 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.VirtualBuildModule());
 
+
+// --- File: features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -57157,6 +57592,7 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
+
 
 
 
