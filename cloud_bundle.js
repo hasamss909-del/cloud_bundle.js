@@ -9,6 +9,9 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
+
+
+
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -163,6 +166,11 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
+
+
+
+
+
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -193,6 +201,11 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
+
+
+
+
 
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
@@ -236,6 +249,11 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
+
+
+
+
 
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
@@ -308,6 +326,11 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
+
+
+
+
 
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
@@ -638,6 +661,11 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
+
+
+
+
+
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -675,6 +703,11 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
+
+
+
+
 
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
@@ -1307,6 +1340,11 @@ SF.Styles = `
     }
 `;
 
+
+
+
+
+
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1472,6 +1510,9 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
+
+
 
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
@@ -2209,6 +2250,12 @@ SF.UIManager = class UIManager {
     }
 };
 
+
+
+
+
+
+
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2252,6 +2299,9 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
+
+
 
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
@@ -3552,6 +3602,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4555,6 +4606,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
+
 
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
@@ -5735,6 +5787,12 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
+
+
+
+
+
+
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -6721,6 +6779,9 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
+
+
 
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -9181,6 +9242,10 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
+
+
+
+
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -9604,6 +9669,7 @@ if (window.SF && window.SF.modules) {
 
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
+
 
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
@@ -10602,6 +10668,11 @@ if (window.SF && window.SF.modules) {
     } catch (e) {}
 })();
 
+
+
+
+
+
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -11152,6 +11223,7 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
+
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -11579,6 +11651,9 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
+
+
+
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -11702,6 +11777,11 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
+
+
+
+
 
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
@@ -11963,6 +12043,7 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
 
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
@@ -13331,6 +13412,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -18303,6 +18385,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -18692,6 +18775,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
+
 
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
@@ -20696,6 +20780,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -21743,6 +21828,8 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
+
+
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -22500,6 +22587,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -22793,6 +22881,9 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
+
+
 
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
@@ -23969,6 +24060,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
+
 
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
@@ -29134,6 +29226,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
 
+
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -30135,6 +30228,9 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
+
+
+
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -30183,6 +30279,8 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
+
 
 // --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -30884,6 +30982,11 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
+
+
+
+
+
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -31415,6 +31518,9 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
+
+
+
 
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -32972,6 +33078,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
+
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -33378,6 +33485,9 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
+
+
 
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -40192,6 +40302,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
+
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -44005,6 +44116,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
+
 
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -52795,6 +52907,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
+
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -52950,6 +53063,9 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
+
+
 
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
@@ -54499,6 +54615,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -54604,6 +54721,9 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
+
+
+
 
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
@@ -54806,6 +54926,9 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
 
+
+
+
 // --- File: features/TeamUpEventModule.js ---
 window.SF = window.SF || {};
 
@@ -54831,13 +54954,25 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         this._busy = false;
         this._stopRequested = false;
         this._fastMode = false;
+        this._autoDeliver = this._loadAutoDeliver();
 
         this._barEl = null;
         this._statusEl = null;
+        this._cardsEl = null;
+        this._cardBtns = [];
         this._queueEl = null;
         this._queueVisible = false;
 
         this._bindLifecycleHooks();
+    }
+
+    _loadAutoDeliver() {
+        try { return localStorage.getItem('sf_teamup_auto_deliver') === '1'; } catch (e) { return false; }
+    }
+
+    _saveAutoDeliver(val) {
+        this._autoDeliver = Boolean(val);
+        try { localStorage.setItem('sf_teamup_auto_deliver', this._autoDeliver ? '1' : '0'); } catch (e) {}
     }
 
     _uw() {
@@ -54892,6 +55027,9 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
                 if (this._activeView) {
                     this._refreshActiveUI();
                 }
+                if (this._autoDeliver && !this._busy && this._isFirstOrderReady()) {
+                    this._submitAllReadyOrders();
+                }
             });
         }
     }
@@ -54911,8 +55049,10 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
             }, this);
             if (NC?.STORAGE_NUM_CHANGED) {
                 nc.addListener(NC.STORAGE_NUM_CHANGED, () => {
-                    if (this._activeKind === 'main' && this._queueVisible) {
-                        this._renderQueue();
+                    if (this._autoDeliver && !this._busy && this._isFirstOrderReady()) {
+                        this._submitAllReadyOrders();
+                    } else if (this._activeKind === 'main' && this._activeView) {
+                        this._position();
                     }
                 }, this);
             }
@@ -54998,6 +55138,9 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         if (typeof requestAnimationFrame === 'function') {
             requestAnimationFrame(() => this._position());
         }
+        if (kind === 'main' && this._autoDeliver && !this._busy && this._isFirstOrderReady()) {
+            this._submitAllReadyOrders();
+        }
     }
 
     _onViewClose(kind, view) {
@@ -55059,15 +55202,44 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
             const canvas = document.querySelector('canvas');
             const stageW = Number(uw.App?.StageUtils?.getWidth?.()) || 0;
             const stageH = Number(uw.App?.StageUtils?.getHeight?.()) || 0;
-            if (canvas && stageW > 0 && stageH > 0) {
-                const r = canvas.getBoundingClientRect();
-                left = r.left + g.x * (r.width / stageW);
-                top = r.top + g.y * (r.height / stageH);
+            const rect = (canvas && stageW > 0 && stageH > 0) ? canvas.getBoundingClientRect() : null;
+            if (rect) {
+                left = rect.left + g.x * (rect.width / stageW);
+                top = rect.top + g.y * (rect.height / stageH);
             }
 
             bar.style.left = `${Math.round(left)}px`;
             bar.style.top = `${Math.round(top)}px`;
             bar.style.transform = 'translate(-50%, -6px)';
+
+            if (this._activeKind === 'main' && this._cardsEl && this._cardBtns.length) {
+                const cards = [view.currentOrder, ...(view.orderList?.$children || [])];
+                for (let i = 0; i < this._cardBtns.length; i++) {
+                    const btn = this._cardBtns[i];
+                    const card = cards[i];
+                    const ord = card?.data;
+                    if (!card || !card.visible || !card.stage || !ord || typeof card.localToGlobal !== 'function') {
+                        btn.style.display = 'none';
+                        continue;
+                    }
+                    const cw = Number(card.width) || 123;
+                    const ch = Number(card.height) || (i === 0 ? 340 : 315);
+                    const cg = card.localToGlobal(cw / 2, ch);
+                    if (!cg || !isFinite(cg.x) || !isFinite(cg.y)) {
+                        btn.style.display = 'none';
+                        continue;
+                    }
+                    let cl = cg.x;
+                    let ct = cg.y;
+                    if (rect) {
+                        cl = rect.left + cg.x * (rect.width / stageW);
+                        ct = rect.top + cg.y * (rect.height / stageH);
+                    }
+                    btn.style.display = 'inline-block';
+                    btn.style.left = `${Math.round(cl)}px`;
+                    btn.style.top = `${Math.round(ct)}px`;
+                }
+            }
         } catch (e) {}
     }
 
@@ -55202,6 +55374,22 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
 }
 .sf-tu-ok { color: #4ade80; font-weight: 700; min-width: 60px; text-align: left; }
 .sf-tu-miss { color: #fca5a5; font-weight: 700; min-width: 60px; text-align: left; }
+.sf-tu-card-btn {
+    position: fixed;
+    z-index: 99998;
+    transform: translate(-50%, -18px);
+    border: 1px solid #7dd3fc;
+    border-radius: 7px;
+    padding: 3px 10px;
+    font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    color: #ffffff;
+    background: linear-gradient(180deg, #0284c7, #0369a1);
+    white-space: nowrap;
+}
+.sf-tu-card-btn:hover { filter: brightness(1.12); }
 `;
         document.head.appendChild(st);
         this._styleInjected = true;
@@ -55213,6 +55401,7 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
 
     _hideBar() {
         if (this._barEl) this._barEl.style.display = 'none';
+        if (this._cardsEl) this._cardsEl.style.display = 'none';
     }
 
     _setStatus(text) {
@@ -55244,25 +55433,27 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
             return b;
         };
 
-        const tokens = Number(uw.GF?.loginModel?.getGiftsNumById?.(model?.buildTokenId) || 0);
-        const badge = document.createElement('span');
-        badge.className = 'sf-tu-badge';
-        badge.textContent = `❄️ ${tokens}`;
-        row.appendChild(badge);
-
         if (this._activeKind === 'main') {
-            const allOrders = model?.orders || [];
-            row.appendChild(mkBtn('📦 تسليم الكل الجاهز', 'success', () => this._submitAllReadyOrders()));
-            row.appendChild(mkBtn(`📋 كل الطلبات (${allOrders.length})`, 'primary', () => this._toggleQueue()));
             row.appendChild(mkBtn(
-                this._fastMode ? '⚡ سريع: مفعل' : '⚡ وضع سريع',
-                this._fastMode ? 'active' : '',
+                this._autoDeliver ? '📦 تسليم تلقائي: مفعل' : '📦 تسليم تلقائي: متوقف',
+                this._autoDeliver ? 'success' : '',
                 () => {
-                    this._fastMode = !this._fastMode;
+                    this._saveAutoDeliver(!this._autoDeliver);
                     this._renderBar();
+                    if (this._autoDeliver && !this._busy && this._isFirstOrderReady()) {
+                        this._submitAllReadyOrders();
+                    }
                 }
             ));
-        } else if (this._activeKind === 'team') {
+        } else {
+            const tokens = Number(uw.GF?.loginModel?.getGiftsNumById?.(model?.buildTokenId) || 0);
+            const badge = document.createElement('span');
+            badge.className = 'sf-tu-badge';
+            badge.textContent = `❄️ ${tokens}`;
+            row.appendChild(badge);
+        }
+
+        if (this._activeKind === 'team') {
             const pendingCount = (model?.panelData?.pending || []).filter((p) => p && p.k).length;
             const reqCount = Number(model?.panelData?.req || 0);
             row.appendChild(mkBtn(`🎁 استلام الجوائز (${pendingCount})`, 'success', () => this._claimAllPending()));
@@ -55299,14 +55490,88 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         this._statusEl = status;
         row.appendChild(status);
 
-        if (this._activeKind === 'main' && this._queueVisible) {
-            this._renderQueue();
-        } else {
-            this._queueEl = null;
+        if (this._activeKind === 'main') {
+            this._renderCardButtons();
+        } else if (this._cardsEl) {
+            this._cardsEl.style.display = 'none';
         }
+        this._queueEl = null;
 
         this._barEl.appendChild(row);
         this._position();
+    }
+
+    _isFirstOrderReady() {
+        const uw = this._uw();
+        const model = this._model();
+        if (!model || !model.isVisible?.() || model.data?.final >= 1) return false;
+        const ord = model.orders?.[0];
+        if (!ord) return false;
+        if (ord.t === 'special_animal') return Number(ord.rc) === 0;
+        if (typeof ord.item === 'string') {
+            const [id, need] = ord.item.split(':').map(Number);
+            const have = Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
+            return id > 0 && need > 0 && have >= need;
+        }
+        return false;
+    }
+
+    _renderCardButtons() {
+        if (!this._cardsEl) {
+            this._cardsEl = document.createElement('div');
+            this._cardsEl.id = 'sf-teamup-cards';
+            document.body.appendChild(this._cardsEl);
+        }
+        this._cardsEl.style.display = 'block';
+        if (this._cardBtns.length !== 5) {
+            this._cardsEl.innerHTML = '';
+            this._cardBtns = [];
+            for (let i = 0; i < 5; i++) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'sf-tu-card-btn';
+                btn.textContent = '🎯 تحضير';
+                btn.addEventListener('click', () => {
+                    const view = this._activeView;
+                    if (!view) return;
+                    const card = i === 0 ? view.currentOrder : view.orderList?.$children?.[i - 1];
+                    this._goToOrderScheduler(card?.data);
+                });
+                this._cardsEl.appendChild(btn);
+                this._cardBtns.push(btn);
+            }
+        }
+    }
+
+    _goToOrderScheduler(ord) {
+        if (!ord) return;
+        const uw = this._uw();
+        const ctrl = this._ctrl();
+        const model = this._model();
+
+        if (ord.t === 'special_animal') {
+            if (ctrl && model?.orders?.[0] === ord) {
+                this._hideBar();
+                ctrl.openTaskView();
+            } else {
+                this._setStatus('مهمة خاصة قادمة — تفتح عند وصول دورها');
+            }
+            return;
+        }
+
+        if (typeof ord.item !== 'string') return;
+        const [idStr, needStr] = ord.item.split(':');
+        const itemId = Number(idStr);
+        const need = Math.max(1, Number(needStr) || 1);
+        if (!(itemId > 0)) return;
+
+        const prep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+        if (prep && typeof prep.openProductScheduler === 'function') {
+            if (prep.openProductScheduler(itemId, { requiredQty: need })) {
+                return;
+            }
+        }
+        this._openOrderSource(ord);
     }
 
     _toggleQueue() {
@@ -55627,6 +55892,7 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.TeamUpEventModule());
+
 
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
@@ -55949,6 +56215,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
+
 
 // --- File: features/VirtualBuildModule.js ---
 window.SF = window.SF || {};
@@ -56409,6 +56676,7 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.VirtualBuildModule());
 
+
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -56846,6 +57114,9 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
+
+
+
 
 // --- File: 99_init.js ---
 // --- System Initialization ---
@@ -57377,3 +57648,7 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
+
+
+
+
