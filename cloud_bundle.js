@@ -55115,6 +55115,23 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
             };
         }
 
+        const InviteView = this._resolveClass('TeamUpEventInviteView');
+        if (InviteView?.prototype && !InviteView.prototype.__sfInviteVirtualHooked) {
+            InviteView.prototype.__sfInviteVirtualHooked = true;
+            const origInviteInitUI = InviteView.prototype.initUI;
+            if (typeof origInviteInitUI === 'function') {
+                InviteView.prototype.initUI = function() {
+                    const res = origInviteInitUI.apply(this, arguments);
+                    try {
+                        if (this.friendsList) this.friendsList.useVirtualLayout = true;
+                        if (this.recommendList) this.recommendList.useVirtualLayout = true;
+                        if (this.requestsList) this.requestsList.useVirtualLayout = true;
+                    } catch (e) {}
+                    return res;
+                };
+            }
+        }
+
         this._hooksBound = Boolean(
             MainView.prototype.__sfTeamUpHooked &&
             TeamView.prototype.__sfTeamUpHooked &&
@@ -55123,6 +55140,13 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
 
         const ctrl = this._ctrl();
         if (ctrl) {
+            if (ctrl.inviteView) {
+                try {
+                    if (ctrl.inviteView.friendsList) ctrl.inviteView.friendsList.useVirtualLayout = true;
+                    if (ctrl.inviteView.recommendList) ctrl.inviteView.recommendList.useVirtualLayout = true;
+                    if (ctrl.inviteView.requestsList) ctrl.inviteView.requestsList.useVirtualLayout = true;
+                } catch (e) {}
+            }
             if (ctrl.buildView?.isShow?.()) this._onViewOpen('build', ctrl.buildView);
             else if (ctrl.teamView?.isShow?.()) this._onViewOpen('team', ctrl.teamView);
             else if (ctrl.mainView?.isShow?.()) this._onViewOpen('main', ctrl.mainView);
@@ -55820,7 +55844,6 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
         if (iv?.listTab) {
             iv.listTab.selectedIndex = 2;
             iv.onSelectTabChange?.();
-            iv.refreshRequests?.();
         }
     }
 
