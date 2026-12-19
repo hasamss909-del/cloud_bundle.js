@@ -54947,6 +54947,12 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
                 try { self._onViewOpen(kind, this); } catch (e) {}
                 return res;
             };
+            const origReShow = Cls.prototype.reShow;
+            Cls.prototype.reShow = function() {
+                const res = origReShow ? origReShow.apply(this, arguments) : undefined;
+                try { self._onViewOpen(kind, this); } catch (e) {}
+                return res;
+            };
             Cls.prototype.close = function() {
                 try { self._onViewClose(kind, this); } catch (e) {}
                 return origClose.apply(this, arguments);
@@ -55316,6 +55322,8 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
 
         if (ord.t === 'special_animal') {
             if (ctrl && model?.orders?.[0] === ord) {
+                this._queueVisible = false;
+                this._hideBar();
                 ctrl.openTaskView();
             } else {
                 this._setStatus('مهمة خاصة قادمة — تفتح عند وصول دورها');
@@ -55337,10 +55345,16 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
             : Boolean(infoModel?.getAllMachines?.(uw.Config?.Store_GetItemData?.(itemId))?.length);
 
         if (hasFrom && typeof infoCtrl.onShowFrom === 'function') {
+            this._queueVisible = false;
+            this._hideBar();
             infoCtrl.onShowFrom(itemId);
         } else if (infoModel?.canShowShopInfo?.(itemId) && typeof infoCtrl.onShowInfo === 'function') {
+            this._queueVisible = false;
+            this._hideBar();
             infoCtrl.onShowInfo(itemId);
         } else if (typeof infoCtrl.onShowFrom === 'function') {
+            this._queueVisible = false;
+            this._hideBar();
             infoCtrl.onShowFrom(itemId);
         }
     }
