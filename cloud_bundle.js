@@ -24378,7 +24378,11 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._activeView = null;
         this._busy = false;
         this._notebookVisible = false;
+        this._nbTab = 'frequent';
+        this._nbPageLimit = 20;
+        this._renderScheduled = false;
         this._openingWids = new Set();
+        this._pendingManualClose = new Map();
         this._strictCdTsByWid = new Map();
         this._iconCache = new Map();
         this._nextReadyTimer = null;
@@ -24388,11 +24392,20 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._statusEl = null;
         this._nbBtnEl = null;
         this._nbEl = null;
+        this._nbBodyEl = null;
+        this._nbTabsEl = null;
+        this._nbSubEl = null;
+        this._nbStatsEl = null;
+        this._nbClearBtnEl = null;
         this._cdNoteEl = null;
 
         this._prefs = this._loadPrefs();
         this._notebookKeyLoaded = '';
         this._notebook = [];
+        this._frequentMap = new Map();
+        this._seenWinSigs = [];
+        this._seenWinSet = new Set();
+        this._closedLog = [];
         this._bindLifecycleHooks();
     }
 
@@ -24472,17 +24485,73 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         const key = this._notebookStorageKey();
         if (this._notebookKeyLoaded !== key) {
             this._notebookKeyLoaded = key;
-            this._notebook = this._loadNotebook();
+            this._loadNotebook();
         }
     }
 
     _loadNotebook() {
+        this._notebook = [];
+        this._frequentMap = new Map();
+        this._seenWinSigs = [];
+        this._seenWinSet = new Set();
+        this._closedLog = [];
         try {
             const raw = localStorage.getItem(this._notebookStorageKey());
-            const parsed = raw ? JSON.parse(raw) : [];
-            return Array.isArray(parsed) ? parsed : [];
-        } catch (e) {
-            return [];
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+                this._notebook = parsed.slice(0, 60);
+                for (let i = 0; i < this._notebook.length; i++) {
+                    const e = this._notebook[i];
+                    if (e && Array.isArray(e.items)) {
+                        this._seedFrequentFromItems(e.sig, e.ts, e.items);
+                    }
+                }
+                return;
+            }
+            if (parsed && typeof parsed === 'object') {
+                this._notebook = Array.isArray(parsed.missing) ? parsed.missing.slice(0, 60) : [];
+                this._closedLog = Array.isArray(parsed.closed) ? parsed.closed.slice(0, 50) : [];
+                const sigs = Array.isArray(parsed.seenWinSigs) ? parsed.seenWinSigs.slice(-250) : [];
+                this._seenWinSigs = sigs;
+                this._seenWinSet = new Set(sigs);
+                if (parsed.frequent && typeof parsed.frequent === 'object') {
+                    for (const k of Object.keys(parsed.frequent)) {
+                        const row = parsed.frequent[k];
+                        const id = Number(row?.id || k) || 0;
+                        if (id <= 0) continue;
+                        this._frequentMap.set(id, {
+                            id,
+                            count: Math.max(1, Number(row.count) || 1),
+                            totalQty: Math.max(1, Number(row.totalQty) || 1),
+                            lastQty: Math.max(1, Number(row.lastQty) || 1),
+                            lastTs: Number(row.lastTs) || 0
+                        });
+                    }
+                }
+            }
+        } catch (e) {}
+    }
+
+    _seedFrequentFromItems(sig, ts, items) {
+        if (sig) {
+            if (this._seenWinSet.has(sig)) return;
+            this._seenWinSet.add(sig);
+            this._seenWinSigs.push(sig);
+        }
+        for (let i = 0; i < items.length; i++) {
+            const id = Number(items[i]?.id) || 0;
+            const qty = Math.max(1, Number(items[i]?.need || items[i]?.qty) || 1);
+            if (id <= 0) continue;
+            const prev = this._frequentMap.get(id);
+            if (prev) {
+                prev.count += 1;
+                prev.totalQty += qty;
+                prev.lastQty = qty;
+                if ((Number(ts) || 0) > prev.lastTs) prev.lastTs = Number(ts) || 0;
+            } else {
+                this._frequentMap.set(id, { id, count: 1, totalQty: qty, lastQty: qty, lastTs: Number(ts) || 0 });
+            }
         }
     }
 
@@ -24490,10 +24559,21 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         try {
             const key = this._notebookStorageKey();
             this._notebookKeyLoaded = key;
-            if (this._notebook.length > 60) {
-                this._notebook = this._notebook.slice(0, 60);
+            if (this._notebook.length > 60) this._notebook = this._notebook.slice(0, 60);
+            if (this._closedLog.length > 50) this._closedLog = this._closedLog.slice(0, 50);
+            if (this._seenWinSigs.length > 250) {
+                this._seenWinSigs = this._seenWinSigs.slice(-250);
+                this._seenWinSet = new Set(this._seenWinSigs);
             }
-            localStorage.setItem(key, JSON.stringify(this._notebook));
+            const freqObj = {};
+            this._frequentMap.forEach((v, k) => { freqObj[k] = v; });
+            localStorage.setItem(key, JSON.stringify({
+                version: 2,
+                seenWinSigs: this._seenWinSigs,
+                frequent: freqObj,
+                missing: this._notebook,
+                closed: this._closedLog
+            }));
         } catch (e) {}
     }
 
@@ -24539,9 +24619,32 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
             const onRpc = (payload) => {
                 if (!payload || !payload.ok) return;
+                const action = payload.params?.action;
+                const resOk = Boolean(payload.data?.status);
+                const resData = payload.data?.data;
+                const numWid = Number(resData?.wid ?? payload.params?.wid ?? 0);
+
+                if (action === 'closeWindow') {
+                    const pending = numWid > 0 ? this._pendingManualClose.get(numWid) : null;
+                    if (numWid > 0) this._pendingManualClose.delete(numWid);
+                    if (resOk && resData) {
+                        if (pending?.win) {
+                            this._recordClosedOrder(numWid, pending.win, pending.mode, resData['new']);
+                        }
+                        if (resData['new']) {
+                            this._recordOrderObservation(numWid, resData['new']);
+                        }
+                    }
+                } else if (resOk && (action === 'openWindow' || action === 'refreshWindow')) {
+                    const winObj = resData?.['new'] || (numWid > 0 ? this._model()?.data?.windows?.[numWid] : null);
+                    if (numWid > 0 && winObj) {
+                        this._recordOrderObservation(numWid, winObj);
+                    }
+                }
+
                 if (this._activeView?.isShow?.()) {
                     this._refreshBarHeader();
-                    if (this._notebookVisible) this._renderNotebook();
+                    if (this._notebookVisible) this._scheduleNotebookRefresh();
                 }
                 if (this._prefs.autoOrders && !this._busy) {
                     this._scheduleNextWindowTimer();
@@ -24577,8 +24680,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             }, this);
             if (NC?.STORAGE_NUM_CHANGED) {
                 nc.addListener(NC.STORAGE_NUM_CHANGED, () => {
-                    if (this._notebookVisible && this._activeView?.isShow?.()) {
-                        this._renderNotebook();
+                    if (this._activeView?.isShow?.()) {
+                        this._refreshBarHeader();
+                        if (this._notebookVisible) this._scheduleNotebookRefresh();
                     }
                     if (this._prefs.autoOrders && !this._busy && this._isEventReady(this._model())) {
                         this._runOrdersCycle({ allowRefresh: false });
@@ -24621,6 +24725,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         const model = this._model();
         if (!this._isEventReady(model)) return;
         this._ensureNotebookLoaded();
+        this._scanCurrentWindowsForStats(model);
         if (this._prefs.autoSignIn) {
             this._runSignInAndReward({ silent: true });
         }
@@ -24738,6 +24843,28 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 };
             }
 
+            const origReceive = Ctrl.prototype.receiveGhostReward;
+            if (typeof origReceive === 'function') {
+                Ctrl.prototype.__sfHeOrigReceiveGhostReward = origReceive;
+                Ctrl.prototype.receiveGhostReward = function(wid, itemView) {
+                    try {
+                        const numWid = Number(wid) || 0;
+                        const win = this.selfModel?.data?.windows?.[numWid];
+                        if (numWid > 0 && win) {
+                            self._pendingManualClose.set(numWid, {
+                                mode: 'manual',
+                                win: {
+                                    ts: win.ts,
+                                    input: Array.isArray(win.input) ? [...win.input] : [],
+                                    output: Array.isArray(win.output) ? [...win.output] : []
+                                }
+                            });
+                        }
+                    } catch (e) {}
+                    return origReceive.apply(this, arguments);
+                };
+            }
+
             const origUseRc = Ctrl.prototype.receiveGhostRewardUseRc;
             if (typeof origUseRc === 'function') {
                 Ctrl.prototype.__sfHeOrigUseRc = origUseRc;
@@ -24758,6 +24885,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                             const o = res.data.wid;
                             const n = res.data['new'];
                             const win = this.selfModel.data.windows[o];
+                            self._pendingManualClose.delete(Number(o));
+                            self._recordClosedOrder(o, win, 'rc', n);
                             self._grantWindowOutputLocally(win?.output);
                             this.selfModel.data.windows[o] = n;
                             this.selfModel.data.count++;
@@ -24766,6 +24895,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                             }
                             itemView?.setData?.(o, n);
                             this.mainView?.updateMoney?.();
+                            self._refreshBarHeader();
+                            if (self._notebookVisible) self._scheduleNotebookRefresh();
                         } else {
                             self._setStatus('تعذر التخطي بالـ RC — لم يُخصم الرصيد');
                         }
@@ -24897,6 +25028,10 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     _onViewOpen(view) {
         this._activeView = view;
         this._ensureNotebookLoaded();
+        const model = this._model();
+        if (this._isEventReady(model)) {
+            this._scanCurrentWindowsForStats(model);
+        }
         this._ensureStyle();
         this._renderBar();
         this._position();
@@ -24905,7 +25040,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 if (this._activeView === view) this._position();
             });
         }
-        const model = this._model();
         if (!this._isEventReady(model)) return;
         this._runViewOpenPipeline(model);
     }
@@ -24990,14 +25124,15 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 #sf-he-row {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
-    gap: 6px;
-    background: linear-gradient(180deg, #1b3a4b 0%, #0f2532 100%);
-    border: 2px solid #38bdf8;
+    gap: 8px;
+    background: linear-gradient(180deg, #162e42 0%, #0d1d2b 100%);
+    border: 1.5px solid #38bdf8;
     border-radius: 12px;
-    padding: 5px 10px;
+    padding: 5px 12px;
     color: #e0f2fe;
+    max-width: 96vw;
 }
 .sf-he-btn {
     border: 1px solid #38bdf8;
@@ -25008,9 +25143,11 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     cursor: pointer;
     color: #ffffff;
     background: #164e63;
+    white-space: nowrap;
 }
 .sf-he-btn:hover:not(:disabled) { filter: brightness(1.12); }
 .sf-he-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.sf-he-btn.sm { padding: 3px 8px; font-size: 11px; }
 .sf-he-btn.on { background: linear-gradient(180deg, #16a34a, #15803d); border-color: #86efac; }
 .sf-he-btn.primary { background: linear-gradient(180deg, #0284c7, #0369a1); border-color: #7dd3fc; }
 .sf-he-btn.warn { background: linear-gradient(180deg, #d97706, #b45309); border-color: #fde047; }
@@ -25019,30 +25156,33 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     font-size: 11px;
     font-weight: 700;
     color: #bae6fd;
-    background: rgba(0, 0, 0, 0.28);
+    background: rgba(0, 0, 0, 0.32);
     border: 1px solid rgba(56, 189, 248, 0.35);
     border-radius: 8px;
-    padding: 3px 8px;
+    padding: 3px 9px;
+    white-space: nowrap;
 }
 #sf-he-status {
     font-size: 11px;
     font-weight: 700;
     color: #fde047;
     padding: 0 4px;
+    white-space: nowrap;
 }
 #sf-he-notebook {
     display: none;
-    position: fixed;
-    bottom: 100%;
-    margin-bottom: 8px;
-    width: 520px;
+    flex-direction: column;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: 560px;
     max-width: 94vw;
-    max-height: 330px;
-    overflow-y: auto;
-    background: #0f172a;
-    border: 2px solid #38bdf8;
-    border-radius: 12px;
-    padding: 10px;
+    max-height: 390px;
+    background: #0b1623;
+    border: 1.5px solid #38bdf8;
+    border-radius: 14px;
+    overflow: hidden;
     color: #f1f5f9;
 }
 .sf-he-nb-head {
@@ -25050,20 +25190,95 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    padding-bottom: 7px;
-    margin-bottom: 8px;
-    border-bottom: 1px solid rgba(56, 189, 248, 0.3);
+    padding: 9px 12px;
+    background: linear-gradient(180deg, #13293d 0%, #0f2030 100%);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+    flex-shrink: 0;
+}
+.sf-he-nb-title {
     font-size: 13px;
     font-weight: 700;
-    color: #7dd3fc;
+    color: #e0f2fe;
+}
+.sf-he-nb-hacts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.sf-he-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 8px 10px 6px;
+    background: #0e1c2b;
+    border-bottom: 1px solid #1e293b;
+    flex-shrink: 0;
+}
+.sf-he-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid #26384d;
+    background: #132436;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.sf-he-tab:hover { color: #e2e8f0; border-color: #38bdf8; }
+.sf-he-tab.active {
+    background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+    border-color: #7dd3fc;
+    color: #ffffff;
+}
+.sf-he-tab-cnt {
+    background: rgba(15, 23, 42, 0.55);
+    border-radius: 10px;
+    padding: 1px 6px;
+    font-size: 10px;
+    color: #bae6fd;
+}
+.sf-he-tab.active .sf-he-tab-cnt {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+.sf-he-nb-sub {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    background: #0f1b29;
+    border-bottom: 1px solid #1e293b;
+    font-size: 11px;
+    color: #94a3b8;
+    flex-shrink: 0;
+}
+#sf-he-nb-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 10px;
+    max-height: 270px;
+}
+.sf-he-empty {
+    font-size: 12px;
+    color: #94a3b8;
+    text-align: center;
+    padding: 20px 10px;
+    line-height: 1.6;
 }
 .sf-he-card {
-    background: #1e293b;
-    border: 1px solid #334155;
+    background: #132234;
+    border: 1px solid #263950;
     border-radius: 10px;
     padding: 8px 10px;
-    margin-bottom: 8px;
+    margin-bottom: 7px;
 }
+.sf-he-card.is-live { border-color: #ef4444; }
 .sf-he-card-top {
     display: flex;
     justify-content: space-between;
@@ -25075,29 +25290,48 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 }
 .sf-he-card-del {
     border: 1px solid #475569;
-    background: #334155;
-    color: #e2e8f0;
+    background: #1e293b;
+    color: #cbd5e1;
     border-radius: 6px;
     padding: 1px 6px;
     font-size: 11px;
     cursor: pointer;
 }
+.sf-he-card-del:hover { background: #dc2626; border-color: #fca5a5; color: #fff; }
 .sf-he-item-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 5px 6px;
+    padding: 6px 8px;
     border-radius: 8px;
-    background: rgba(15, 23, 42, 0.6);
-    margin-top: 4px;
+    background: #0d1826;
+    border: 1px solid #1e2f44;
+    margin-bottom: 6px;
 }
+.sf-he-rank {
+    min-width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.sf-he-rank.top1 { background: #854d0e; border-color: #facc15; color: #fef08a; }
+.sf-he-rank.top2 { background: #334155; border-color: #cbd5e1; color: #f8fafc; }
+.sf-he-rank.top3 { background: #7c2d12; border-color: #fb923c; color: #fed7aa; }
 .sf-he-item-img {
     width: 36px;
     height: 36px;
     object-fit: contain;
-    border-radius: 6px;
-    background: #0f172a;
-    border: 1px solid #334155;
+    border-radius: 7px;
+    background: #09131f;
+    border: 1px solid #2b3f57;
     flex-shrink: 0;
 }
 .sf-he-item-info {
@@ -25112,22 +25346,77 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.sf-he-item-sub {
+    font-size: 10px;
+    color: #94a3b8;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 .sf-he-item-counts {
     font-size: 11px;
-    margin-top: 2px;
+    margin-top: 3px;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 5px;
+}
+.sf-he-pill {
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: #172638;
+    border: 1px solid #273b53;
+    font-size: 10px;
+    font-weight: 700;
 }
 .sf-he-pill-req { color: #fde68a; }
 .sf-he-pill-have { color: #93c5fd; }
-.sf-he-pill-miss { color: #fca5a5; font-weight: 700; }
-.sf-he-pill-ok { color: #86efac; font-weight: 700; }
+.sf-he-pill-miss { color: #fca5a5; border-color: #991b1b; background: rgba(127, 29, 29, 0.35); }
+.sf-he-pill-ok { color: #86efac; border-color: #166534; background: rgba(20, 83, 45, 0.35); }
 .sf-he-pill-prod { color: #67e8f9; }
+.sf-he-pill-freq { color: #f9a8d4; border-color: #831843; background: rgba(131, 24, 67, 0.28); }
 .sf-he-item-acts {
     display: flex;
     gap: 4px;
     flex-shrink: 0;
+}
+.sf-he-io-sec {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 4px;
+}
+.sf-he-io-lbl {
+    font-size: 10px;
+    font-weight: 700;
+    color: #94a3b8;
+    min-width: 44px;
+}
+.sf-he-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: #0d1826;
+    border: 1px solid #263950;
+    font-size: 11px;
+    color: #e2e8f0;
+}
+.sf-he-chip.reward {
+    border-color: #166534;
+    background: rgba(20, 83, 45, 0.28);
+    color: #bbf7d0;
+}
+.sf-he-chip img {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+}
+.sf-he-more-wrap {
+    text-align: center;
+    padding: 4px 0 2px;
 }
 `;
         document.head.appendChild(st);
@@ -25154,6 +25443,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
         this._nbEl = document.createElement('div');
         this._nbEl.id = 'sf-he-notebook';
+        this._buildNotebookShell();
         this._barEl.appendChild(this._nbEl);
 
         const row = document.createElement('div');
@@ -25183,43 +25473,13 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             }
         ));
 
-        row.appendChild(mkBtn(
-            this._prefs.autoRefreshMissing ? '🔄 حذف الناقص: مفعل' : '🔄 حذف الناقص: متوقف',
-            this._prefs.autoRefreshMissing ? 'on' : '',
-            () => {
-                this._prefs.autoRefreshMissing = !this._prefs.autoRefreshMissing;
-                this._savePrefs();
-                this._renderBar();
-            }
-        ));
-
-        row.appendChild(mkBtn(
-            this._prefs.reduceCd5m ? '⏱️ -5د: مفعل' : '⏱️ -5د: متوقف',
-            this._prefs.reduceCd5m ? 'on' : '',
-            () => {
-                this._prefs.reduceCd5m = !this._prefs.reduceCd5m;
-                this._savePrefs();
-                try { this._ctrl()?.mainView?.view1?.updateItem?.(); } catch (e) {}
-                this._renderBar();
-                this._scheduleNextWindowTimer();
-            }
-        ));
-
-        row.appendChild(mkBtn('⚡ تنفيذ الآن', 'primary', () => {
-            this._runOrdersCycle({ allowRefresh: this._prefs.autoRefreshMissing });
-        }));
-
-        row.appendChild(mkBtn('📅 حضور ومشاركة', 'warn', async () => {
-            await this._runSignInAndReward({ silent: false });
-            await this._runDailyShare({ silent: false });
-        }));
-
-        const nbBtn = mkBtn(`📓 الدفتر (${this._notebook.length})`, this._notebookVisible ? 'primary' : '', () => {
+        const nbBtn = mkBtn('📓 الدفتر (0)', this._notebookVisible ? 'primary' : '', () => {
             this._notebookVisible = !this._notebookVisible;
             nbBtn.className = `sf-he-btn ${this._notebookVisible ? 'primary' : ''}`.trim();
             if (this._notebookVisible) {
+                this._nbPageLimit = 20;
                 this._renderNotebook();
-                this._nbEl.style.display = 'block';
+                this._nbEl.style.display = 'flex';
             } else {
                 this._nbEl.style.display = 'none';
             }
@@ -25234,6 +25494,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
         const status = document.createElement('span');
         status.id = 'sf-he-status';
+        status.textContent = 'الطلبات تحت المراقبة';
         this._statusEl = status;
         row.appendChild(status);
 
@@ -25241,15 +25502,104 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._refreshBarHeader();
         if (this._notebookVisible) {
             this._renderNotebook();
-            this._nbEl.style.display = 'block';
+            this._nbEl.style.display = 'flex';
         }
         this._position();
+    }
+
+    _buildNotebookShell() {
+        const nb = this._nbEl;
+        if (!nb) return;
+        nb.textContent = '';
+
+        const head = document.createElement('div');
+        head.className = 'sf-he-nb-head';
+
+        const title = document.createElement('span');
+        title.className = 'sf-he-nb-title';
+        title.textContent = '📓 الدفتر الذكي — طلبات الفعالية';
+        head.appendChild(title);
+
+        const hActs = document.createElement('div');
+        hActs.className = 'sf-he-nb-hacts';
+
+        const statsEl = document.createElement('span');
+        statsEl.className = 'sf-he-badge';
+        this._nbStatsEl = statsEl;
+        hActs.appendChild(statsEl);
+
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'sf-he-btn sm danger';
+        clearBtn.textContent = '🗑️ مسح';
+        clearBtn.addEventListener('click', () => this._clearActiveTab());
+        this._nbClearBtnEl = clearBtn;
+        hActs.appendChild(clearBtn);
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'sf-he-card-del';
+        closeBtn.textContent = '✕';
+        closeBtn.title = 'إغلاق الدفتر';
+        closeBtn.addEventListener('click', () => {
+            this._notebookVisible = false;
+            if (this._nbEl) this._nbEl.style.display = 'none';
+            if (this._nbBtnEl) this._nbBtnEl.className = 'sf-he-btn';
+        });
+        hActs.appendChild(closeBtn);
+        head.appendChild(hActs);
+        nb.appendChild(head);
+
+        const tabs = document.createElement('div');
+        tabs.className = 'sf-he-tabs';
+        const defs = [
+            { id: 'frequent', label: '🔥 الأكثر طلباً' },
+            { id: 'missing', label: '⚠️ النواقص' },
+            { id: 'closed', label: '✅ المتقفلة لحظياً' }
+        ];
+        this._nbTabBtns = new Map();
+        for (let i = 0; i < defs.length; i++) {
+            const d = defs[i];
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `sf-he-tab ${this._nbTab === d.id ? 'active' : ''}`.trim();
+
+            const lbl = document.createElement('span');
+            lbl.textContent = d.label;
+            const cnt = document.createElement('span');
+            cnt.className = 'sf-he-tab-cnt';
+            cnt.textContent = '0';
+
+            btn.appendChild(lbl);
+            btn.appendChild(cnt);
+            btn.addEventListener('click', () => {
+                if (this._nbTab === d.id) return;
+                this._nbTab = d.id;
+                this._nbPageLimit = 20;
+                this._renderNotebook();
+            });
+            tabs.appendChild(btn);
+            this._nbTabBtns.set(d.id, { btn, cnt });
+        }
+        this._nbTabsEl = tabs;
+        nb.appendChild(tabs);
+
+        const sub = document.createElement('div');
+        sub.className = 'sf-he-nb-sub';
+        this._nbSubEl = sub;
+        nb.appendChild(sub);
+
+        const body = document.createElement('div');
+        body.id = 'sf-he-nb-body';
+        this._nbBodyEl = body;
+        nb.appendChild(body);
     }
 
     _refreshBarHeader() {
         const model = this._model();
         if (this._nbBtnEl) {
-            const t = `📓 الدفتر (${this._notebook.length})`;
+            const missCnt = this._getLiveMissingCount();
+            const t = `📓 الدفتر (${missCnt})`;
             if (this._nbBtnEl.textContent !== t) this._nbBtnEl.textContent = t;
         }
         if (this._cdNoteEl && model) {
@@ -25258,6 +25608,21 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const txt = `🗝️ ${model.voucher_num || 0} | ⏳ ${mins}د`;
             if (this._cdNoteEl.textContent !== txt) this._cdNoteEl.textContent = txt;
         }
+        if (this._nbStatsEl && model) {
+            const st = `🗝️ ${model.voucher_num || 0} • ✅ ${Number(model.data?.count || 0)} منجز`;
+            if (this._nbStatsEl.textContent !== st) this._nbStatsEl.textContent = st;
+        }
+    }
+
+    _scheduleNotebookRefresh() {
+        if (this._renderScheduled || !this._notebookVisible || !this._activeView?.isShow?.()) return;
+        this._renderScheduled = true;
+        Promise.resolve().then(() => {
+            this._renderScheduled = false;
+            if (this._notebookVisible && this._activeView?.isShow?.()) {
+                this._renderNotebook();
+            }
+        });
     }
 
     _resolveItemIconUrl(itemId) {
@@ -25275,9 +25640,10 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
         let resolved = '';
         try {
+            const cfg = uw.Config?.Store_GetItemData?.(idNum);
             let resKey = '';
             if (uw.Url?.Store_DealUrl_75_AUTO) resKey = uw.Url.Store_DealUrl_75_AUTO(idNum) || '';
-            if (!resKey && uw.Url?.Store_GetUrl_75) resKey = uw.Url.Store_GetUrl_75(idNum) || '';
+            if (!resKey && cfg && uw.Url?.Store_GetUrl_75) resKey = uw.Url.Store_GetUrl_75(cfg) || '';
             if (resKey && /^(https?:\/\/|data:)/i.test(resKey)) {
                 resolved = resKey;
             }
@@ -25305,9 +25671,99 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         return resolved;
     }
 
+    _scanCurrentWindowsForStats(model) {
+        const m = model || this._model();
+        const wins = m?.data?.windows;
+        if (!wins) return;
+        let changed = false;
+        for (let wid = 1; wid <= 5; wid++) {
+            const w = wins[wid];
+            if (w && Number(w.status) === 1 && Array.isArray(w.input) && w.input.length > 0) {
+                if (this._recordOrderObservation(wid, w, true)) changed = true;
+            }
+        }
+        if (changed) this._saveNotebook();
+    }
+
+    _recordOrderObservation(wid, win, deferSave) {
+        if (!win || Number(win.status) !== 1 || !Array.isArray(win.input) || win.input.length === 0) return false;
+        this._ensureNotebookLoaded();
+        const sig = `${Number(wid)}|${Number(win.ts || 0)}|${win.input.join(',')}`;
+        if (this._seenWinSet.has(sig)) return false;
+
+        this._seenWinSet.add(sig);
+        this._seenWinSigs.push(sig);
+        const now = this._nowSec();
+
+        for (let i = 0; i < win.input.length; i++) {
+            const parts = String(win.input[i] || '').split(':');
+            const id = Number(parts[0]) || 0;
+            const qty = Math.max(1, Number(parts[1]) || 1);
+            if (id <= 0) continue;
+            const prev = this._frequentMap.get(id);
+            if (prev) {
+                prev.count += 1;
+                prev.totalQty += qty;
+                prev.lastQty = qty;
+                prev.lastTs = now;
+            } else {
+                this._frequentMap.set(id, { id, count: 1, totalQty: qty, lastQty: qty, lastTs: now });
+            }
+        }
+        if (!deferSave) {
+            this._saveNotebook();
+            this._refreshBarHeader();
+            if (this._notebookVisible && this._activeView?.isShow?.()) this._scheduleNotebookRefresh();
+        }
+        return true;
+    }
+
+    _recordClosedOrder(wid, win, mode, nextWin) {
+        if (!win) return;
+        this._ensureNotebookLoaded();
+        const parseList = (arr) => {
+            const out = [];
+            if (!Array.isArray(arr)) return out;
+            for (let i = 0; i < arr.length; i++) {
+                const raw = String(arr[i] || '').trim();
+                if (!raw) continue;
+                const p = raw.split(':');
+                const key = p[0];
+                const qty = Math.max(1, Number(p[1]) || 1);
+                if (!key) continue;
+                out.push({ key: isNaN(key) ? key : Number(key), qty });
+            }
+            return out;
+        };
+
+        const input = parseList(win.input);
+        const output = parseList(win.output);
+        const dedupSig = `${Number(wid)}|${Number(win.ts || 0)}|${Number(nextWin?.ts || 0)}|${(win.input || []).join(',')}`;
+        if (this._closedLog.length > 0 && this._closedLog[0].sig === dedupSig) return;
+
+        this._closedLog.unshift({
+            uid: `${Date.now()}_${wid}`,
+            sig: dedupSig,
+            wid: Number(wid),
+            ts: this._nowSec(),
+            mode: mode || 'auto',
+            input,
+            output
+        });
+        if (nextWin && Number(nextWin.status) === 1) {
+            this._recordOrderObservation(wid, nextWin, true);
+        }
+        this._saveNotebook();
+        this._refreshBarHeader();
+        if (this._notebookVisible && this._activeView?.isShow?.()) {
+            this._scheduleNotebookRefresh();
+        }
+    }
+
     _recordMissingOrder(wid, win, reason) {
         if (!win || !Array.isArray(win.input) || win.input.length === 0) return;
         this._ensureNotebookLoaded();
+        this._recordOrderObservation(wid, win, true);
         const uw = this._uw();
         const items = [];
         for (let i = 0; i < win.input.length; i++) {
@@ -25334,158 +25790,566 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._saveNotebook();
         this._refreshBarHeader();
         if (this._notebookVisible && this._activeView?.isShow?.()) {
-            this._renderNotebook();
+            this._scheduleNotebookRefresh();
         }
     }
 
+    _buildMissingItemsSummary() {
+        const uw = this._uw();
+        const getQty = (id) => Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
+        const map = new Map();
+
+        const touch = (id, need, wid, ts, isLive) => {
+            let rec = map.get(id);
+            if (!rec) {
+                const have = getQty(id);
+                rec = {
+                    id,
+                    need,
+                    have,
+                    missing: Math.max(0, need - have),
+                    liveWids: [],
+                    delWids: [],
+                    latestTs: ts || 0,
+                    isLive: false
+                };
+                map.set(id, rec);
+            } else {
+                if (need > rec.need) {
+                    rec.need = need;
+                    rec.missing = Math.max(0, rec.need - rec.have);
+                }
+                if ((ts || 0) > rec.latestTs) rec.latestTs = ts || 0;
+            }
+            if (isLive) {
+                rec.isLive = true;
+                if (!rec.liveWids.includes(wid)) rec.liveWids.push(wid);
+            } else if (!rec.delWids.includes(wid)) {
+                rec.delWids.push(wid);
+            }
+        };
+
+        const wins = this._model()?.data?.windows;
+        if (wins) {
+            for (let wid = 1; wid <= 5; wid++) {
+                const w = wins[wid];
+                if (!w || Number(w.status) !== 1 || !Array.isArray(w.input)) continue;
+                for (let i = 0; i < w.input.length; i++) {
+                    const p = String(w.input[i] || '').split(':');
+                    const id = Number(p[0]) || 0;
+                    const need = Math.max(1, Number(p[1]) || 1);
+                    if (id > 0 && getQty(id) < need) {
+                        touch(id, need, wid, Number(w.ts) || this._nowSec(), true);
+                    }
+                }
+            }
+        }
+
+        for (let i = 0; i < this._notebook.length; i++) {
+            const e = this._notebook[i];
+            if (!e || !Array.isArray(e.items)) continue;
+            for (let j = 0; j < e.items.length; j++) {
+                const it = e.items[j];
+                const id = Number(it.id) || 0;
+                const need = Math.max(1, Number(it.need) || 1);
+                if (id > 0) touch(id, need, Number(e.wid) || 0, Number(e.ts) || 0, false);
+            }
+        }
+
+        const list = Array.from(map.values());
+        list.sort((a, b) => {
+            if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+            const am = a.missing > 0 ? 1 : 0;
+            const bm = b.missing > 0 ? 1 : 0;
+            if (am !== bm) return bm - am;
+            if (b.missing !== a.missing) return b.missing - a.missing;
+            return b.latestTs - a.latestTs;
+        });
+        return list;
+    }
+
+    _getLiveMissingCount() {
+        const list = this._buildMissingItemsSummary();
+        let cnt = 0;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].missing > 0) cnt++;
+        }
+        return cnt;
+    }
+
+    _dismissMissingItem(itemId) {
+        const pid = Number(itemId) || 0;
+        if (pid <= 0) return;
+        const next = [];
+        for (let i = 0; i < this._notebook.length; i++) {
+            const e = this._notebook[i];
+            const rem = (e.items || []).filter((x) => Number(x.id) !== pid);
+            if (rem.length > 0) next.push(Object.assign({}, e, { items: rem }));
+        }
+        this._notebook = next;
+        this._saveNotebook();
+        this._refreshBarHeader();
+        this._renderNotebook();
+    }
+
+    _pruneFulfilledMissing() {
+        const uw = this._uw();
+        const getQty = (id) => Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
+        const next = [];
+        for (let i = 0; i < this._notebook.length; i++) {
+            const e = this._notebook[i];
+            const rem = (e.items || []).filter((x) => getQty(Number(x.id)) < Math.max(1, Number(x.need) || 1));
+            if (rem.length > 0) next.push(Object.assign({}, e, { items: rem }));
+        }
+        this._notebook = next;
+        this._saveNotebook();
+        this._refreshBarHeader();
+        this._renderNotebook();
+    }
+
+    _clearActiveTab() {
+        if (this._nbTab === 'frequent') {
+            this._frequentMap.clear();
+            this._seenWinSigs = [];
+            this._seenWinSet.clear();
+        } else if (this._nbTab === 'missing') {
+            this._notebook = [];
+        } else if (this._nbTab === 'closed') {
+            this._closedLog = [];
+        }
+        this._saveNotebook();
+        this._refreshBarHeader();
+        this._renderNotebook();
+    }
+
+    _fmtTime(sec, withSeconds) {
+        const dt = new Date((Number(sec) || 0) * 1000);
+        const hh = String(dt.getHours()).padStart(2, '0');
+        const mm = String(dt.getMinutes()).padStart(2, '0');
+        if (!withSeconds) return `${hh}:${mm}`;
+        const ss = String(dt.getSeconds()).padStart(2, '0');
+        return `${hh}:${mm}:${ss}`;
+    }
+
     _renderNotebook() {
-        const nb = this._nbEl;
-        if (!nb) return;
-        nb.textContent = '';
+        if (!this._nbEl) return;
+        if (!this._nbBodyEl) this._buildNotebookShell();
 
         const uw = this._uw();
-        const head = document.createElement('div');
-        head.className = 'sf-he-nb-head';
-
-        const title = document.createElement('span');
-        title.textContent = `📓 دفتر الطلبات الناقصة المحذوفة (${this._notebook.length})`;
-        head.appendChild(title);
-
-        if (this._notebook.length > 0) {
-            const clearBtn = document.createElement('button');
-            clearBtn.type = 'button';
-            clearBtn.className = 'sf-he-btn danger';
-            clearBtn.textContent = '🗑️ مسح الدفتر';
-            clearBtn.addEventListener('click', () => {
-                this._notebook = [];
-                this._saveNotebook();
-                this._refreshBarHeader();
-                this._renderNotebook();
-            });
-            head.appendChild(clearBtn);
+        const missingList = this._buildMissingItemsSummary();
+        let activeMissCount = 0;
+        for (let i = 0; i < missingList.length; i++) {
+            if (missingList[i].missing > 0) activeMissCount++;
         }
-        nb.appendChild(head);
 
-        if (this._notebook.length === 0) {
+        if (this._nbTabBtns) {
+            const counts = {
+                frequent: this._frequentMap.size,
+                missing: activeMissCount,
+                closed: this._closedLog.length
+            };
+            this._nbTabBtns.forEach((pair, id) => {
+                pair.btn.className = `sf-he-tab ${this._nbTab === id ? 'active' : ''}`.trim();
+                const txt = String(counts[id] || 0);
+                if (pair.cnt.textContent !== txt) pair.cnt.textContent = txt;
+            });
+        }
+
+        if (this._nbClearBtnEl) {
+            const hasClearable = (this._nbTab === 'frequent' && this._frequentMap.size > 0) ||
+                (this._nbTab === 'missing' && this._notebook.length > 0) ||
+                (this._nbTab === 'closed' && this._closedLog.length > 0);
+            this._nbClearBtnEl.style.display = hasClearable ? 'inline-block' : 'none';
+        }
+
+        this._refreshBarHeader();
+        const body = this._nbBodyEl;
+        const sub = this._nbSubEl;
+        body.textContent = '';
+        sub.textContent = '';
+
+        const snapMap = (uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep)?.getInProductionSnapshot?.(false);
+
+        if (this._nbTab === 'frequent') {
+            this._renderTabFrequent(uw, sub, body, snapMap);
+        } else if (this._nbTab === 'missing') {
+            this._renderTabMissing(uw, sub, body, snapMap, missingList, activeMissCount);
+        } else {
+            this._renderTabClosed(uw, sub, body);
+        }
+    }
+
+    _renderTabFrequent(uw, sub, body, snapMap) {
+        const list = Array.from(this._frequentMap.values());
+        list.sort((a, b) => (b.count - a.count) || (b.totalQty - a.totalQty) || (b.lastTs - a.lastTs));
+
+        let totalReqs = 0;
+        for (let i = 0; i < list.length; i++) totalReqs += list[i].count;
+        const sSpan = document.createElement('span');
+        sSpan.textContent = `أصناف متكررة: ${list.length} • إجمالي مرات الطلب: ${totalReqs}`;
+        sub.appendChild(sSpan);
+
+        if (list.length === 0) {
             const empty = document.createElement('div');
-            empty.style.cssText = 'font-size:12px;color:#94a3b8;text-align:center;padding:14px 4px;';
-            empty.textContent = 'لا توجد طلبات ناقصة مسجلة حتى الآن. أي طلب ينقص من المخزن ويتم حذفه سيظهر هنا بكامل تفاصيله.';
-            nb.appendChild(empty);
+            empty.className = 'sf-he-empty';
+            empty.textContent = 'لم يتم رصد طلبات بعد. عند فتح أي صندوق طلب سيُحسب تكرار كل منتج هنا تلقائياً.';
+            body.appendChild(empty);
             return;
         }
 
-        const snapMap = (uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep)?.getInProductionSnapshot?.(false);
         const frag = document.createDocumentFragment();
-        const limit = Math.min(this._notebook.length, 20);
+        const limit = Math.min(list.length, this._nbPageLimit);
 
         for (let i = 0; i < limit; i++) {
-            const entry = this._notebook[i];
+            const it = list[i];
+            const have = Number(uw.GF?.loginModel?.getStorageQtyById?.(it.id) || 0);
+            const itemName = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
+
+            const row = document.createElement('div');
+            row.className = 'sf-he-item-row';
+
+            const rank = document.createElement('div');
+            rank.className = `sf-he-rank ${i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : ''}`.trim();
+            rank.textContent = `#${i + 1}`;
+            row.appendChild(rank);
+
+            const img = document.createElement('img');
+            img.className = 'sf-he-item-img';
+            img.alt = itemName;
+            const src = this._resolveItemIconUrl(it.id);
+            if (src) img.src = src;
+            row.appendChild(img);
+
+            const info = document.createElement('div');
+            info.className = 'sf-he-item-info';
+
+            const nameEl = document.createElement('div');
+            nameEl.className = 'sf-he-item-name';
+            nameEl.textContent = itemName;
+            info.appendChild(nameEl);
+
+            const counts = document.createElement('div');
+            counts.className = 'sf-he-item-counts';
+
+            const pFreq = document.createElement('span');
+            pFreq.className = 'sf-he-pill sf-he-pill-freq';
+            pFreq.textContent = `🔥 طُلب ${it.count}×`;
+            counts.appendChild(pFreq);
+
+            const pTot = document.createElement('span');
+            pTot.className = 'sf-he-pill sf-he-pill-req';
+            pTot.textContent = `إجمالي: ${it.totalQty}`;
+            counts.appendChild(pTot);
+
+            const pHave = document.createElement('span');
+            pHave.className = 'sf-he-pill sf-he-pill-have';
+            pHave.textContent = `المخزن: ${have}`;
+            counts.appendChild(pHave);
+
+            const snap = snapMap?.get?.(it.id);
+            if (snap && (snap.working > 0 || snap.ready > 0)) {
+                const pProd = document.createElement('span');
+                pProd.className = 'sf-he-pill sf-he-pill-prod';
+                pProd.textContent = `⏳ ${snap.working || 0} / جاهز ${snap.ready || 0}`;
+                counts.appendChild(pProd);
+            }
+            info.appendChild(counts);
+            row.appendChild(info);
+
+            const acts = document.createElement('div');
+            acts.className = 'sf-he-item-acts';
+
+            const schedQty = Math.max(1, it.lastQty > have ? (it.lastQty - have) : it.lastQty);
+            const goBtn = document.createElement('button');
+            goBtn.type = 'button';
+            goBtn.className = 'sf-he-btn sm primary';
+            goBtn.textContent = `🎯 جدولة (${schedQty})`;
+            goBtn.title = 'الانتقال للمنتج/الآلة وفتح الجدولة';
+            goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, schedQty));
+            acts.appendChild(goBtn);
+
+            const srcBtn = document.createElement('button');
+            srcBtn.type = 'button';
+            srcBtn.className = 'sf-he-btn sm';
+            srcBtn.textContent = '🔍';
+            srcBtn.title = 'عرض مصدر المنتج';
+            srcBtn.addEventListener('click', () => this._openItemSourceOnly(it.id));
+            acts.appendChild(srcBtn);
+
+            row.appendChild(acts);
+            frag.appendChild(row);
+        }
+
+        if (list.length > limit) {
+            frag.appendChild(this._mkLoadMoreRow(list.length - limit));
+        }
+        body.appendChild(frag);
+    }
+
+    _renderTabMissing(uw, sub, body, snapMap, missingList, activeMissCount) {
+        const fulfilledCount = missingList.length - activeMissCount;
+        const sSpan = document.createElement('span');
+        sSpan.textContent = `نواقص فعلية: ${activeMissCount} • متوفر حالياً: ${fulfilledCount}`;
+        sub.appendChild(sSpan);
+
+        if (fulfilledCount > 0 && this._notebook.length > 0) {
+            const cleanBtn = document.createElement('button');
+            cleanBtn.type = 'button';
+            cleanBtn.className = 'sf-he-btn sm on';
+            cleanBtn.textContent = '🧹 مسح المتوفر';
+            cleanBtn.addEventListener('click', () => this._pruneFulfilledMissing());
+            sub.appendChild(cleanBtn);
+        }
+
+        if (missingList.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'sf-he-empty';
+            empty.textContent = 'لا توجد نواقص حالياً. كل الطلبات المفتوحة والمسجلة مكتفية من المخزن ✓';
+            body.appendChild(empty);
+            return;
+        }
+
+        const frag = document.createDocumentFragment();
+        const limit = Math.min(missingList.length, this._nbPageLimit);
+
+        for (let i = 0; i < limit; i++) {
+            const it = missingList[i];
+            const itemName = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
+
+            const row = document.createElement('div');
+            row.className = `sf-he-item-row ${it.isLive ? 'is-live' : ''}`.trim();
+
+            const img = document.createElement('img');
+            img.className = 'sf-he-item-img';
+            img.alt = itemName;
+            const src = this._resolveItemIconUrl(it.id);
+            if (src) img.src = src;
+            row.appendChild(img);
+
+            const info = document.createElement('div');
+            info.className = 'sf-he-item-info';
+
+            const nameEl = document.createElement('div');
+            nameEl.className = 'sf-he-item-name';
+            nameEl.textContent = itemName;
+            info.appendChild(nameEl);
+
+            const srcParts = [];
+            if (it.liveWids.length > 0) srcParts.push(`🔴 مفتوح #${it.liveWids.join('، #')}`);
+            if (it.delWids.length > 0) srcParts.push(`🔄 محذوف #${it.delWids.slice(0, 3).join('، #')} • ${this._fmtTime(it.latestTs, false)}`);
+            const subLine = document.createElement('div');
+            subLine.className = 'sf-he-item-sub';
+            subLine.textContent = srcParts.join(' | ');
+            info.appendChild(subLine);
+
+            const counts = document.createElement('div');
+            counts.className = 'sf-he-item-counts';
+
+            const reqSpan = document.createElement('span');
+            reqSpan.className = 'sf-he-pill sf-he-pill-req';
+            reqSpan.textContent = `المطلوب: ${it.need}`;
+            counts.appendChild(reqSpan);
+
+            const haveSpan = document.createElement('span');
+            haveSpan.className = 'sf-he-pill sf-he-pill-have';
+            haveSpan.textContent = `المتاح: ${it.have}`;
+            counts.appendChild(haveSpan);
+
+            const missSpan = document.createElement('span');
+            missSpan.className = `sf-he-pill ${it.missing > 0 ? 'sf-he-pill-miss' : 'sf-he-pill-ok'}`;
+            missSpan.textContent = it.missing > 0 ? `الناقص: ${it.missing}` : '✅ متوفر';
+            counts.appendChild(missSpan);
+
+            const snap = snapMap?.get?.(it.id);
+            if (snap && (snap.working > 0 || snap.ready > 0)) {
+                const pSpan = document.createElement('span');
+                pSpan.className = 'sf-he-pill sf-he-pill-prod';
+                pSpan.textContent = `⏳ ${snap.working || 0} / جاهز ${snap.ready || 0}`;
+                counts.appendChild(pSpan);
+            }
+            info.appendChild(counts);
+            row.appendChild(info);
+
+            const acts = document.createElement('div');
+            acts.className = 'sf-he-item-acts';
+
+            const schedQty = it.missing > 0 ? it.missing : it.need;
+            const goBtn = document.createElement('button');
+            goBtn.type = 'button';
+            goBtn.className = 'sf-he-btn sm primary';
+            goBtn.textContent = `🎯 جدولة (${schedQty})`;
+            goBtn.title = 'الانتقال للمنتج/الآلة وفتح الجدولة بالعدد الناقص بدقة';
+            goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, schedQty));
+            acts.appendChild(goBtn);
+
+            const srcBtn = document.createElement('button');
+            srcBtn.type = 'button';
+            srcBtn.className = 'sf-he-btn sm';
+            srcBtn.textContent = '🔍';
+            srcBtn.title = 'عرض مصدر المنتج';
+            srcBtn.addEventListener('click', () => this._openItemSourceOnly(it.id));
+            acts.appendChild(srcBtn);
+
+            if (it.delWids.length > 0) {
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'sf-he-card-del';
+                delBtn.textContent = '✕';
+                delBtn.title = 'إزالة من سجل النواقص';
+                delBtn.addEventListener('click', () => this._dismissMissingItem(it.id));
+                acts.appendChild(delBtn);
+            }
+
+            row.appendChild(acts);
+            frag.appendChild(row);
+        }
+
+        if (missingList.length > limit) {
+            frag.appendChild(this._mkLoadMoreRow(missingList.length - limit));
+        }
+        body.appendChild(frag);
+    }
+
+    _renderTabClosed(uw, sub, body) {
+        const voucherId = Number(this._model()?.voucher_id || 0);
+        let totalVouchers = 0;
+        for (let i = 0; i < this._closedLog.length; i++) {
+            const out = this._closedLog[i].output || [];
+            for (let j = 0; j < out.length; j++) {
+                if (voucherId > 0 && Number(out[j].key) === voucherId) {
+                    totalVouchers += Number(out[j].qty) || 0;
+                }
+            }
+        }
+        const sSpan = document.createElement('span');
+        sSpan.textContent = `متقفلة لحظياً: ${this._closedLog.length} طلب • 🗝️ المفاتيح المكتسبة: +${totalVouchers}`;
+        sub.appendChild(sSpan);
+
+        if (this._closedLog.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'sf-he-empty';
+            empty.textContent = 'لا توجد طلبات متقفلة مسجلة بعد. أي طلب يتم تسليمه (تلقائياً أو يدوياً) سيظهر هنا فوراً بمكافآته.';
+            body.appendChild(empty);
+            return;
+        }
+
+        const frag = document.createDocumentFragment();
+        const limit = Math.min(this._closedLog.length, this._nbPageLimit);
+
+        for (let i = 0; i < limit; i++) {
+            const entry = this._closedLog[i];
             const card = document.createElement('div');
             card.className = 'sf-he-card';
 
             const top = document.createElement('div');
             top.className = 'sf-he-card-top';
-            const dt = new Date((Number(entry.ts) || 0) * 1000);
-            const timeStr = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+            const modeLabel = entry.mode === 'manual' ? '👆 تسليم يدوي' : entry.mode === 'rc' ? '💎 تخطي RC' : '🤖 تسليم تلقائي';
             const meta = document.createElement('span');
-            meta.textContent = `📦 صندوق #${entry.wid} • ${timeStr} • ${entry.reason === 'manual' ? 'حذف يدوي' : 'حذف تلقائي'}`;
+            meta.textContent = `📦 صندوق #${entry.wid} • ${this._fmtTime(entry.ts, true)} • ${modeLabel}`;
+            top.appendChild(meta);
 
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
             delBtn.className = 'sf-he-card-del';
             delBtn.textContent = '✕';
-            delBtn.title = 'إزالة الكرت';
+            delBtn.title = 'إزالة السجل';
             delBtn.addEventListener('click', () => {
-                this._notebook = this._notebook.filter((x) => x.uid !== entry.uid);
+                this._closedLog = this._closedLog.filter((x) => x.uid !== entry.uid);
                 this._saveNotebook();
-                this._refreshBarHeader();
                 this._renderNotebook();
             });
-            top.appendChild(meta);
             top.appendChild(delBtn);
             card.appendChild(top);
 
-            for (let j = 0; j < entry.items.length; j++) {
-                const it = entry.items[j];
-                const have = Number(uw.GF?.loginModel?.getStorageQtyById?.(it.id) || 0);
-                const need = Math.max(1, Number(it.need) || 1);
-                const missing = Math.max(0, need - have);
-                const itemName = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
+            const inRow = document.createElement('div');
+            inRow.className = 'sf-he-io-sec';
+            const inLbl = document.createElement('span');
+            inLbl.className = 'sf-he-io-lbl';
+            inLbl.textContent = 'المُسلّم:';
+            inRow.appendChild(inLbl);
 
-                const itemRow = document.createElement('div');
-                itemRow.className = 'sf-he-item-row';
-
-                const img = document.createElement('img');
-                img.className = 'sf-he-item-img';
-                img.alt = itemName;
-                const src = this._resolveItemIconUrl(it.id);
-                if (src) img.src = src;
-                itemRow.appendChild(img);
-
-                const info = document.createElement('div');
-                info.className = 'sf-he-item-info';
-
-                const nameEl = document.createElement('div');
-                nameEl.className = 'sf-he-item-name';
-                nameEl.textContent = itemName;
-                info.appendChild(nameEl);
-
-                const counts = document.createElement('div');
-                counts.className = 'sf-he-item-counts';
-
-                const reqSpan = document.createElement('span');
-                reqSpan.className = 'sf-he-pill-req';
-                reqSpan.textContent = `المطلوب: ${need}`;
-                counts.appendChild(reqSpan);
-
-                const haveSpan = document.createElement('span');
-                haveSpan.className = 'sf-he-pill-have';
-                haveSpan.textContent = `المتاح: ${have}`;
-                counts.appendChild(haveSpan);
-
-                const missSpan = document.createElement('span');
-                missSpan.className = missing > 0 ? 'sf-he-pill-miss' : 'sf-he-pill-ok';
-                missSpan.textContent = missing > 0 ? `الناقص: ${missing}` : '✅ متوفر';
-                counts.appendChild(missSpan);
-
-                const snap = snapMap?.get?.(it.id);
-                if (snap && (snap.working > 0 || snap.ready > 0)) {
-                    const pSpan = document.createElement('span');
-                    pSpan.className = 'sf-he-pill-prod';
-                    pSpan.textContent = `⏳ إنتاج: ${snap.working || 0} / جاهز: ${snap.ready || 0}`;
-                    counts.appendChild(pSpan);
+            if (!entry.input || entry.input.length === 0) {
+                const freeChip = document.createElement('span');
+                freeChip.className = 'sf-he-chip';
+                freeChip.textContent = '🎁 صندوق مكافأة مجاني';
+                inRow.appendChild(freeChip);
+            } else {
+                for (let j = 0; j < entry.input.length; j++) {
+                    const it = entry.input[j];
+                    const chip = document.createElement('span');
+                    chip.className = 'sf-he-chip';
+                    const src = this._resolveItemIconUrl(it.key);
+                    if (src) {
+                        const im = document.createElement('img');
+                        im.src = src;
+                        im.alt = '';
+                        chip.appendChild(im);
+                    }
+                    const nm = uw.Config?.Store_GetName?.(it.key) || `#${it.key}`;
+                    const tx = document.createElement('span');
+                    tx.textContent = `${nm} ×${it.qty}`;
+                    chip.appendChild(tx);
+                    inRow.appendChild(chip);
                 }
-                info.appendChild(counts);
-                itemRow.appendChild(info);
+            }
+            card.appendChild(inRow);
 
-                const acts = document.createElement('div');
-                acts.className = 'sf-he-item-acts';
+            if (entry.output && entry.output.length > 0) {
+                const outRow = document.createElement('div');
+                outRow.className = 'sf-he-io-sec';
+                const outLbl = document.createElement('span');
+                outLbl.className = 'sf-he-io-lbl';
+                outLbl.textContent = 'المكافأة:';
+                outRow.appendChild(outLbl);
 
-                const schedQty = missing > 0 ? missing : need;
-                const goBtn = document.createElement('button');
-                goBtn.type = 'button';
-                goBtn.className = 'sf-he-btn primary';
-                goBtn.textContent = `🎯 جدولة (${schedQty})`;
-                goBtn.title = 'الانتقال للمنتج/الآلة وفتح الجدولة بالعدد المطلوب بدقة';
-                goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, schedQty));
-                acts.appendChild(goBtn);
-
-                const srcBtn = document.createElement('button');
-                srcBtn.type = 'button';
-                srcBtn.className = 'sf-he-btn';
-                srcBtn.textContent = '🔍';
-                srcBtn.title = 'عرض مصدر المنتج';
-                srcBtn.addEventListener('click', () => this._openItemSourceOnly(it.id));
-                acts.appendChild(srcBtn);
-
-                itemRow.appendChild(acts);
-                card.appendChild(itemRow);
+                for (let j = 0; j < entry.output.length; j++) {
+                    const rw = entry.output[j];
+                    const chip = document.createElement('span');
+                    chip.className = 'sf-he-chip reward';
+                    if (rw.key === 'exp') {
+                        chip.textContent = `⭐ خبرة +${rw.qty}`;
+                    } else if (rw.key === 'coins') {
+                        chip.textContent = `🪙 عملات +${rw.qty}`;
+                    } else {
+                        const src = this._resolveItemIconUrl(rw.key);
+                        if (src) {
+                            const im = document.createElement('img');
+                            im.src = src;
+                            im.alt = '';
+                            chip.appendChild(im);
+                        }
+                        const nm = uw.Config?.Store_GetName?.(rw.key) || `#${rw.key}`;
+                        const tx = document.createElement('span');
+                        tx.textContent = `${nm} +${rw.qty}`;
+                        chip.appendChild(tx);
+                    }
+                    outRow.appendChild(chip);
+                }
+                card.appendChild(outRow);
             }
 
             frag.appendChild(card);
         }
 
-        nb.appendChild(frag);
+        if (this._closedLog.length > limit) {
+            frag.appendChild(this._mkLoadMoreRow(this._closedLog.length - limit));
+        }
+        body.appendChild(frag);
+    }
+
+    _mkLoadMoreRow(remaining) {
+        const wrap = document.createElement('div');
+        wrap.className = 'sf-he-more-wrap';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sf-he-btn sm';
+        btn.textContent = `عرض المزيد (${Math.min(20, remaining)} من ${remaining})`;
+        btn.addEventListener('click', () => {
+            this._nbPageLimit += 20;
+            this._renderNotebook();
+        });
+        wrap.appendChild(btn);
+        return wrap;
     }
 
     _openSchedulerForItem(itemId, exactQty) {
@@ -25585,6 +26449,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     win.status = 1;
                 }
                 this._strictCdTsByWid.delete(numWid);
+                this._recordOrderObservation(numWid, model.data.windows[numWid]);
                 ctrl.$mainView?.view1?.[`item${numWid}`]?.updateView?.();
                 return true;
             }
@@ -25630,6 +26495,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
             const o = res.data.wid != null ? res.data.wid : numWid;
             const n = res.data['new'];
+            this._pendingManualClose.delete(Number(o));
+            this._recordClosedOrder(o, win, 'auto', n);
             model.data.windows[o] = n;
             model.data.count = Number(model.data.count || 0) + 1;
             this._strictCdTsByWid.delete(Number(o));
@@ -25663,6 +26530,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const n = res.data['new'];
             model.data.windows[o] = n;
             this._strictCdTsByWid.delete(Number(o));
+            this._recordOrderObservation(o, n);
 
             const itemView = ctrl.$mainView?.view1?.[`item${o}`];
             itemView?.setData?.(o, n);
@@ -25725,7 +26593,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             this._busy = false;
             this._refreshBarHeader();
             if (this._notebookVisible && this._activeView?.isShow?.()) {
-                this._renderNotebook();
+                this._scheduleNotebookRefresh();
             }
             if (delivered > 0 || refreshed > 0) {
                 this._setStatus(`تم: تسليم ${delivered} | تدوير ${refreshed}`);
