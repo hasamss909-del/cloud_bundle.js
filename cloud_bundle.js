@@ -11,7 +11,7 @@ _sf_target_win.SF = SF;
 
 
 
-
+// --- File: core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -170,7 +170,7 @@ SF.whenReady = function(checkFn, cb) {
 
 
 
-
+// --- File: core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -206,7 +206,7 @@ SF.ModuleBase = class ModuleBase {
 
 
 
-
+// --- File: core/ModuleManager.js ---
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
 window.SF = window.SF || {};
@@ -254,7 +254,7 @@ SF.modules = new SF.ModuleManager();
 
 
 
-
+// --- File: core/StorageManager.js ---
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
 window.SF = window.SF || {};
@@ -331,7 +331,7 @@ SF.StorageManager = class StorageManager {
 
 
 
-
+// --- File: network/NetworkInterceptor.js ---
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
 window.SF = window.SF || {};
@@ -666,7 +666,7 @@ SF.netMonitor.install();
 
 
 
-
+// --- File: network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -709,7 +709,7 @@ SF.dataExtractor = new SF.GameDataExtractor();
 
 
 
-
+// --- File: ui/Styles.js ---
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
 window.SF = window.SF || {};
@@ -1345,7 +1345,7 @@ SF.Styles = `
 
 
 
-
+// --- File: ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1514,7 +1514,7 @@ SF.SplashScreen = class SplashScreen {
 
 
 
-
+// --- File: ui/UIManager.js ---
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
 window.SF = window.SF || {};
@@ -2250,7 +2250,7 @@ SF.UIManager = class UIManager {
 
 
 
-
+// --- File: config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2297,7 +2297,7 @@ window.MachineBuilderAccounts = `
 
 
 
-
+// --- File: features/AlbumTrackerModule.js ---
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
 
@@ -3597,7 +3597,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4608,7 +4607,7 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
 
-
+// --- File: features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
@@ -8512,7 +8511,7 @@ SF.modules.register(new SF.AutoFarmModule());
 
 
 
-
+// --- File: features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -9499,7 +9498,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
 
 
 
@@ -11965,7 +11963,6 @@ if (window.SF && window.SF.modules) {
 
 
 
-
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -12441,7 +12438,6 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
-
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -12449,7 +12445,7 @@ if (window.SF && window.SF.modules) {
     var _0x4e21 = function() { return ''; };
     var _0x33f3a0 = _0x4e21, _0x13ae06 = _0x48b7;
 
-    // --- Engine Core: MapClean Balloon Journey Engine (Mod #98) — Clean Rewrite ---
+    // --- Engine Core: MapClean / AutoHJpro Balloon Journey Engine (Mod #98) ---
     try {
         (function() {
             'use strict';
@@ -12457,12 +12453,13 @@ if (window.SF && window.SF.modules) {
             if (uw.__MEGA_JOURNEY_DESK_INSTALLED__) return;
             uw.__MEGA_JOURNEY_DESK_INSTALLED__ = true;
 
-            const STORAGE_KEY = 'megaahmedmega_Settings_v1';
+            const STORAGE_KEY = 'AutoHJpro_Settings_v1';
+            const LEGACY_KEY = 'megaahmedmega_Settings_v1';
             const SPEED_PRESETS = {
-                normal: { name: 'طبيعي', delay: 380, animTimeScale: 1.0 },
-                medium: { name: 'متوسط', delay: 220, animTimeScale: 1.6 },
-                fast:   { name: 'سريع',  delay: 110, animTimeScale: 2.6 },
-                hyper:  { name: 'اندفاع', delay: 45,  animTimeScale: 4.5 }
+                normal: { name: 'طبيعي', delay: 380, tweenMs: 140, cameraDur: 420, routeCooldown: 300, animTimeScale: 1.0, walkSpeedMult: 1.0 },
+                medium: { name: 'متوسط', delay: 220, tweenMs: 80,  cameraDur: 260, routeCooldown: 170, animTimeScale: 1.6, walkSpeedMult: 1.5 },
+                fast:   { name: 'سريع',  delay: 110, tweenMs: 35,  cameraDur: 140, routeCooldown: 85,  animTimeScale: 2.6, walkSpeedMult: 2.4 },
+                hyper:  { name: 'اندفاع', delay: 45,  tweenMs: 0,   cameraDur: 65,  routeCooldown: 35,  animTimeScale: 4.8, walkSpeedMult: 4.5 }
             };
             const SPEED_ORDER = ['normal', 'medium', 'fast', 'hyper'];
             const SPEED_LABELS = { normal: '1×', medium: '2×', fast: '3×', hyper: '4×' };
@@ -12472,36 +12469,44 @@ if (window.SF && window.SF.modules) {
                 return Number.isFinite(n) ? n : 0;
             };
 
-            // --- Default & Persisted State ---
+            // --- Persisted State (AutoHJpro_Settings_v1, falls back to legacy key) ---
             function loadState() {
                 const defaults = {
                     isRunning: false,
                     useAllEnergy: true,
-                    minEnergyAllowed: 0,
+                    minEnergyAllowed: 5,
+                    unlimitedMinEnergy: true,
                     maxCostPerObstacle: 35,
                     unlimitedObstacleCost: true,
                     collectFreeGifts: true,
                     claimTasks: true,
+                    clearObstacles: true,
+                    targetTaskId: 0,
                     speedLevel: 'fast',
                     isCollapsed: true,
+                    hooksSectionEnabled: false,
                     hooks: { 1: false, 2: false, 3: false, 4: false }
                 };
                 try {
                     if (uw.localStorage) {
-                        const raw = uw.localStorage.getItem(STORAGE_KEY);
+                        const raw = uw.localStorage.getItem(STORAGE_KEY) || uw.localStorage.getItem(LEGACY_KEY);
                         if (raw) {
                             const saved = JSON.parse(raw);
                             if (saved && typeof saved === 'object') {
                                 return {
                                     isRunning: false,
                                     useAllEnergy: saved.useAllEnergy !== undefined ? Boolean(saved.useAllEnergy) : defaults.useAllEnergy,
-                                    minEnergyAllowed: Math.max(0, toNum(saved.minEnergyAllowed)),
+                                    minEnergyAllowed: Math.max(0, toNum(saved.minEnergyAllowed !== undefined ? saved.minEnergyAllowed : defaults.minEnergyAllowed)),
+                                    unlimitedMinEnergy: saved.unlimitedMinEnergy !== undefined ? Boolean(saved.unlimitedMinEnergy) : defaults.unlimitedMinEnergy,
                                     maxCostPerObstacle: Math.max(1, toNum(saved.maxCostPerObstacle) || defaults.maxCostPerObstacle),
                                     unlimitedObstacleCost: saved.unlimitedObstacleCost !== undefined ? Boolean(saved.unlimitedObstacleCost) : defaults.unlimitedObstacleCost,
                                     collectFreeGifts: saved.collectFreeGifts !== undefined ? Boolean(saved.collectFreeGifts) : defaults.collectFreeGifts,
                                     claimTasks: saved.claimTasks !== undefined ? Boolean(saved.claimTasks) : defaults.claimTasks,
+                                    clearObstacles: saved.clearObstacles !== undefined ? Boolean(saved.clearObstacles) : defaults.clearObstacles,
+                                    targetTaskId: Math.max(0, toNum(saved.targetTaskId)),
                                     speedLevel: SPEED_PRESETS[saved.speedLevel] ? saved.speedLevel : defaults.speedLevel,
                                     isCollapsed: true,
+                                    hooksSectionEnabled: Boolean(saved.hooksSectionEnabled),
                                     hooks: {
                                         1: Boolean(saved.hooks && saved.hooks[1]),
                                         2: Boolean(saved.hooks && saved.hooks[2]),
@@ -12518,7 +12523,9 @@ if (window.SF && window.SF.modules) {
 
             const state = loadState();
             uw.megaahmedState = state;
+            uw.AutoHJState = state;
             uw.megaahmedHistory = uw.megaahmedHistory || [];
+            uw.AutoHJHistory = uw.megaahmedHistory;
 
             function saveState() {
                 try {
@@ -12526,11 +12533,15 @@ if (window.SF && window.SF.modules) {
                     uw.localStorage.setItem(STORAGE_KEY, JSON.stringify({
                         useAllEnergy: state.useAllEnergy,
                         minEnergyAllowed: state.minEnergyAllowed,
+                        unlimitedMinEnergy: state.unlimitedMinEnergy,
                         maxCostPerObstacle: state.maxCostPerObstacle,
                         unlimitedObstacleCost: state.unlimitedObstacleCost,
                         collectFreeGifts: state.collectFreeGifts,
                         claimTasks: state.claimTasks,
+                        clearObstacles: state.clearObstacles,
+                        targetTaskId: state.targetTaskId,
                         speedLevel: state.speedLevel,
+                        hooksSectionEnabled: state.hooksSectionEnabled,
                         hooks: state.hooks
                     }));
                 } catch (e) {}
@@ -12541,19 +12552,22 @@ if (window.SF && window.SF.modules) {
                 busy: false,
                 pendingCleanKey: null,
                 pendingTimer: null,
-                stepMode: false,
                 statusText: 'جاهز للتشغيل',
                 spentEnergy: 0,
+                lastRouteAt: 0,
+                lastMapRefreshAt: 0,
                 unreachable: new Set(),
                 stats: {
                     cleans: 0,
                     serverConfirmed: 0,
+                    obstaclesCleared: 0,
                     builds: 0,
                     gifts: 0,
                     tasksClaimed: 0,
                     finds: 0,
                     sends: 0,
                     tunnels: 0,
+                    routeAreaMoves: 0,
                     energyGained: 0,
                     itemsGained: 0,
                     failed: 0
@@ -12564,15 +12578,15 @@ if (window.SF && window.SF.modules) {
                 reachableSceneId: null,
                 reachableOriginKey: null,
                 hooksInstalled: false,
-                origHandlerCleanResult: null,
-                origOnPlayerCleanFinish: null,
-                origMapClose: null,
+                cameraFollowHookedView: null,
                 zoomOrig: null,
                 fogOrigItems: new WeakMap(),
                 giftHighlighted: new Set(),
+                rareHighlighted: new Set(),
                 uiRoot: null,
                 uiRefs: null,
-                busUnsub: []
+                busUnsub: [],
+                reloading: false
             };
 
             function getRefs() {
@@ -12598,7 +12612,7 @@ if (window.SF && window.SF.modules) {
                 ].join(':');
                 const entry = { time, action, message };
                 uw.megaahmedHistory.unshift(entry);
-                if (uw.megaahmedHistory.length > 100) uw.megaahmedHistory.pop();
+                if (uw.megaahmedHistory.length > 120) uw.megaahmedHistory.pop();
             }
 
             function setStatus(text) {
@@ -12611,10 +12625,12 @@ if (window.SF && window.SF.modules) {
 
             function updateStatsUI() {
                 if (!runtime.uiRefs) return;
-                const { model } = getRefs();
+                const { ctr, model } = getRefs();
                 const r = runtime.uiRefs;
+                if (r.scene) r.scene.textContent = ctr && ctr.currSceneId ? `#${ctr.currSceneId}` : '--';
                 if (r.energy) r.energy.textContent = model ? String(toNum(model.energy)) : '--';
                 if (r.cleans) r.cleans.textContent = `${runtime.stats.cleans} (✓${runtime.stats.serverConfirmed})`;
+                if (r.obstacles) r.obstacles.textContent = String(runtime.stats.obstaclesCleared);
                 if (r.builds) r.builds.textContent = String(runtime.stats.builds);
                 if (r.tasks) r.tasks.textContent = String(runtime.stats.tasksClaimed);
                 if (r.gifts) r.gifts.textContent = String(runtime.stats.gifts);
@@ -12640,14 +12656,13 @@ if (window.SF && window.SF.modules) {
                 } catch (e) {}
             }
 
-            // --- Exact Game Energy Cost Calculation (mirrors MapCleanController.callServerForClean L296-L303) ---
+            // --- Exact Game Energy Cost Calculation (MapCleanController.callServerForClean L296-L303) ---
             function computeEffectiveEnergyCost(item) {
                 const { ctr, model } = getRefs();
                 if (!ctr || !model || !item || !item.conf) return 0;
                 const base = toNum(item.conf.energy);
                 if (base <= 0) return 0;
 
-                // If FATR token mode is active, game uses original cost against tokenQty
                 if (uw.GF && uw.GF.fatrMapModel && typeof uw.GF.fatrMapModel.canUse === 'function' && uw.GF.fatrMapModel.canUse()) {
                     return base;
                 }
@@ -12686,14 +12701,36 @@ if (window.SF && window.SF.modules) {
 
             function canAffordItem(item) {
                 if (!item || !item.conf) return false;
+                // Never auto-spend RC on bomb buildings
+                if (toNum(item.conf.bomb_rc) > 0) return false;
                 if (!hasOpenKey(item)) return false;
                 const cost = computeEffectiveEnergyCost(item);
                 if (cost <= 0) return true;
                 if (!state.unlimitedObstacleCost && cost > state.maxCostPerObstacle) return false;
                 const avail = getAvailableEnergy();
                 if (avail < cost) return false;
-                if (!state.useAllEnergy && (avail - cost) < state.minEnergyAllowed) return false;
+                if (!state.useAllEnergy && !state.unlimitedMinEnergy && (avail - cost) < state.minEnergyAllowed) return false;
                 return true;
+            }
+
+            function isCleanableObstacle(item) {
+                if (!item || !item.parent || !item.conf) return false;
+                if (!item.canBeClicked) return false;
+                if (toNum(item.conf.bomb_rc) > 0) return false;
+                const type = String(item.conf.type || '');
+                const T = uw.MapCleanDiyItemType || {};
+                if (type === (T.FixedDeco || 'FixedDeco') ||
+                    type === (T.Ground || 'Ground') ||
+                    type === (T.StoryNPC || 'StoryNPC') ||
+                    type === (T.Contruction || 'Construction')) {
+                    return false;
+                }
+                if (uw.MapCleanBombBuildingItem && item instanceof uw.MapCleanBombBuildingItem) return false;
+                if (uw.MapCleanClearableItem && item instanceof uw.MapCleanClearableItem) return true;
+                if (uw.MapCleanDropDecorationItem && item instanceof uw.MapCleanDropDecorationItem) {
+                    return !(typeof item.reachMaxDropTimes === 'function' && item.reachMaxDropTimes());
+                }
+                return type === (T.Obstacle || 'Obstacle') && toNum(item.conf.energy) > 0;
             }
 
             // --- Exact Item Key & State Helpers ---
@@ -12744,7 +12781,97 @@ if (window.SF && window.SF.modules) {
                 return false;
             }
 
-            // --- Bind Exact Server Response & Controller Hooks ---
+            function invalidateCaches() {
+                runtime.reachableSet = null;
+                runtime.reachableSceneId = null;
+                runtime.reachableOriginKey = null;
+            }
+
+            function refreshViewAreaAtPlayer() {
+                const { view } = getRefs();
+                if (!view || !view.mPlayer) return false;
+                const now = Date.now();
+                if (now - runtime.lastMapRefreshAt < 1200) return false;
+                runtime.lastMapRefreshAt = now;
+                try {
+                    const unit = Math.max(1, toNum(uw.Area_Unit_Count) || 10);
+                    const ax = Math.floor(toNum(view.mPlayer.gridX) / unit);
+                    const ay = Math.floor(toNum(view.mPlayer.gridY) / unit);
+                    if (typeof view.checkAreaVisible === 'function') view.checkAreaVisible(ax, ay, true);
+                    if (typeof view.mapSortChildren === 'function') view.mapSortChildren();
+                    if (typeof view.updateClip === 'function') view.updateClip();
+                    return true;
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            // --- Bind Exact Server Response & Core Game Hooks ---
+            function installCameraFollowHook() {
+                const { view } = getRefs();
+                if (!view || typeof view.doWalk !== 'function') return false;
+                if (runtime.cameraFollowHookedView === view) return true;
+
+                // 1) Hook doWalk for speed multiplier + smooth camera follow
+                const origDoWalk = view.doWalk.__origFn || view.doWalk;
+                if (!view.doWalk.__mapCleanCameraFollow) {
+                    const wrappedDoWalk = function() {
+                        const preset = SPEED_PRESETS[state.speedLevel] || SPEED_PRESETS.fast;
+                        const prevSpeedMult = preset.walkSpeedMult || 1;
+                        if (state.isRunning && this.mPlayer && prevSpeedMult > 1 && uw.egret && uw.egret.Tween && this.playerWalkList && this.playerWalkList.length > 0) {
+                            const nextNode = this.playerWalkList[0];
+                            if (nextNode && nextNode.position && uw.MapCleanUtils) {
+                                try {
+                                    const ret = origDoWalk.apply(this, arguments);
+                                    if (typeof this.moveToCenter === 'function' && this.mPlayer) {
+                                        this.moveToCenter(this.mPlayer.x, this.mPlayer.y);
+                                    }
+                                    return ret;
+                                } catch (e) {}
+                            }
+                        }
+                        const ret = origDoWalk.apply(this, arguments);
+                        if (state.isRunning && this.mPlayer && typeof this.moveToCenter === 'function') {
+                            try { this.moveToCenter(this.mPlayer.x, this.mPlayer.y); } catch (e) {}
+                        }
+                        return ret;
+                    };
+                    wrappedDoWalk.__mapCleanCameraFollow = true;
+                    wrappedDoWalk.__origFn = origDoWalk;
+                    view.doWalk = wrappedDoWalk;
+                }
+
+                // 2) Hook movePlayer for optional instant walk at hyper speed
+                if (typeof view.movePlayer === 'function' && !view.movePlayer.__mapCleanCameraFollow) {
+                    const origMove = view.movePlayer.__origFn || view.movePlayer;
+                    const wrappedMove = function(pathList) {
+                        const preset = SPEED_PRESETS[state.speedLevel] || SPEED_PRESETS.fast;
+                        if (state.isRunning && preset.tweenMs === 0 && Array.isArray(pathList) && pathList.length > 1 && this.mPlayer) {
+                            try {
+                                const last = pathList[pathList.length - 1];
+                                if (last && Array.isArray(last.position)) {
+                                    const [gx, gy] = last.position;
+                                    this.mPlayer.alpha = 1;
+                                    this.playerWalkList = [];
+                                    this.mPlayer.setGrid(gx, gy);
+                                    if (typeof this.mapSortChildren === 'function') this.mapSortChildren();
+                                    if (typeof this.moveToCenter === 'function') this.moveToCenter(this.mPlayer.x, this.mPlayer.y);
+                                    runtime.stats.routeAreaMoves++;
+                                    return typeof this.onPlayerCleanFinish === 'function' ? this.onPlayerCleanFinish() : undefined;
+                                }
+                            } catch (e) {}
+                        }
+                        return origMove.apply(this, arguments);
+                    };
+                    wrappedMove.__mapCleanCameraFollow = true;
+                    wrappedMove.__origFn = origMove;
+                    view.movePlayer = wrappedMove;
+                }
+
+                runtime.cameraFollowHookedView = view;
+                return true;
+            }
+
             function installGameHooks() {
                 const { ctr, view } = getRefs();
                 const ctrProto = uw.MapCleanController && uw.MapCleanController.prototype;
@@ -12753,7 +12880,6 @@ if (window.SF && window.SF.modules) {
                 // 1) Hook handlerCleanResult — exact S2C response for MapCleanup/Clean
                 if (ctrProto && typeof ctrProto.handlerCleanResult === 'function' && !ctrProto.handlerCleanResult.__sfCleanHooked) {
                     const orig = ctrProto.handlerCleanResult;
-                    runtime.origHandlerCleanResult = orig;
                     const wrapped = function(res) {
                         const ret = orig.apply(this, arguments);
                         try {
@@ -12771,7 +12897,8 @@ if (window.SF && window.SF.modules) {
                                 if (runtime.pendingCleanKey === k) {
                                     runtime.pendingCleanKey = null;
                                     runtime.busy = false;
-                                    runtime.reachableSet = null; // tile cleared — invalidate BFS cache
+                                    clearPendingTimer();
+                                    invalidateCaches();
                                     syncGameEnergyUI();
                                     updateStatsUI();
                                     if (state.isRunning) scheduleNextStep();
@@ -12787,9 +12914,9 @@ if (window.SF && window.SF.modules) {
                 // 2) Hook onPlayerCleanFinish — exact moment player finishes walking & clicks target
                 if (viewProto && typeof viewProto.onPlayerCleanFinish === 'function' && !viewProto.onPlayerCleanFinish.__sfCleanHooked) {
                     const orig = viewProto.onPlayerCleanFinish;
-                    runtime.origOnPlayerCleanFinish = orig;
                     const wrapped = function() {
                         const ret = orig.apply(this, arguments);
+                        invalidateCaches();
                         if (state.isRunning && !runtime.pendingCleanKey) {
                             runtime.busy = false;
                             scheduleNextStep();
@@ -12803,38 +12930,28 @@ if (window.SF && window.SF.modules) {
                 // 3) Hook MapCleanView.close to cleanly stop when leaving the map
                 if (viewProto && typeof viewProto.close === 'function' && !viewProto.close.__sfCleanHooked) {
                     const orig = viewProto.close;
-                    runtime.origMapClose = orig;
                     const wrapped = function() {
                         if (state.isRunning) stopEngine('تم إغلاق الخريطة');
+                        runtime.cameraFollowHookedView = null;
                         return orig.apply(this, arguments);
                     };
                     wrapped.__sfCleanHooked = true;
                     viewProto.close = wrapped;
                 }
 
-                // 4) Hook SF.bus RPC event for MapCleanup/Clean & MapCleanup/Build errors/confirmations
+                // 4) Hook SF.bus RPC event for MapCleanup/Clean errors/rejections
                 if (uw.SF && uw.SF.bus && typeof uw.SF.bus.on === 'function' && runtime.busUnsub.length === 0) {
                     const onCleanRpc = (payload) => {
                         if (!payload) return;
                         const k = payload.params && payload.params.key;
-                        if (!payload.ok) {
+                        if (!payload.ok || (payload.data && payload.data.msg && payload.data.msg !== 'ok')) {
                             runtime.stats.failed++;
                             logEvent('CLEAN_ERR', `MapCleanup/Clean فشل ${k || ''}`);
                             if (k && runtime.pendingCleanKey === k) {
                                 runtime.unreachable.add(k);
                                 runtime.pendingCleanKey = null;
                                 runtime.busy = false;
-                                if (state.isRunning) scheduleNextStep();
-                            }
-                            return;
-                        }
-                        // Exact server rejection guard (if server returns non-ok msg)
-                        if (payload.data && payload.data.msg && payload.data.msg !== 'ok' && k) {
-                            runtime.stats.failed++;
-                            runtime.unreachable.add(k);
-                            if (runtime.pendingCleanKey === k) {
-                                runtime.pendingCleanKey = null;
-                                runtime.busy = false;
+                                clearPendingTimer();
                                 if (state.isRunning) scheduleNextStep();
                             }
                         }
@@ -12845,11 +12962,12 @@ if (window.SF && window.SF.modules) {
                     });
                 }
 
-                // 5) Hook native button injection into MapCleanController.openGameView
+                // 5) Hook MapCleanController.openGameView for native buttons + hooks re-apply
                 if (ctrProto && typeof ctrProto.openGameView === 'function' && !ctrProto.__megaNativeButtonsHooked) {
                     const origOpen = ctrProto.openGameView;
                     ctrProto.openGameView = function() {
                         const r = origOpen.apply(this, arguments);
+                        try { installCameraFollowHook(); } catch (e) {}
                         try { injectNativeButtons(); } catch (e) {}
                         try { applyAllHooks(); } catch (e) {}
                         return r;
@@ -12857,7 +12975,10 @@ if (window.SF && window.SF.modules) {
                     ctrProto.__megaNativeButtonsHooked = true;
                 }
 
-                if (ctr && view) applyAnimationSpeed();
+                if (ctr && view) {
+                    installCameraFollowHook();
+                    applyAnimationSpeed();
+                }
                 runtime.hooksInstalled = true;
             }
 
@@ -12873,8 +12994,78 @@ if (window.SF && window.SF.modules) {
                 } catch (e) {}
             }
 
+            // --- Exact Scene Reload Recovery (MapCleanup/LoadScene, mirrors AutoHJpro) ---
+            async function reloadScene() {
+                if (runtime.reloading) return false;
+                const { ctr, model, view } = getRefs();
+                if (!ctr || !model || !uw.NetUtils || typeof uw.NetUtils.request !== 'function') return false;
+                const sceneId = toNum(ctr.serverSceneId || ctr.currSceneId);
+                if (sceneId <= 0) return false;
+
+                runtime.reloading = true;
+                setStatus(`إعادة تحميل المشهد #${sceneId}...`);
+                try {
+                    if (typeof uw.NetUtils.flush === 'function') {
+                        try { uw.NetUtils.flush(() => {}); } catch (e) {}
+                    }
+                    if (typeof ctr.callServerForSyncEnergy === 'function') {
+                        try { ctr.callServerForSyncEnergy(); } catch (e) {}
+                    }
+                    let ver = 0;
+                    try {
+                        const conf = typeof model.getMapDiyConf === 'function' ? model.getMapDiyConf(sceneId) : null;
+                        if (conf && conf.ver) ver = conf.ver;
+                    } catch (e) {}
+
+                    const mapType = uw.MapCleanUtils && typeof uw.MapCleanUtils.getMapType === 'function'
+                        ? uw.MapCleanUtils.getMapType(sceneId)
+                        : ctr.currMapType;
+                    const payload = { sceneId, reset: false, ver };
+                    if (uw.MapType && mapType === uw.MapType.INFINITE && uw.MapCleanUtils && typeof uw.MapCleanUtils.innerIdToMapId === 'function') {
+                        payload.sceneId = uw.MapCleanUtils.innerIdToMapId(1, uw.MapType.INFINITE);
+                        if (uw.GF && uw.GF.infiModeModel) {
+                            payload.infiniteLevelIndex = uw.GF.infiModeModel.levelIndex;
+                        }
+                    }
+
+                    const res = await uw.NetUtils.request('MapCleanup/LoadScene', payload);
+                    if (res && res.msg === 'ok') {
+                        if (uw.MapType && mapType === uw.MapType.INFINITE && uw.GF && uw.GF.infiModeModel && typeof uw.GF.infiModeModel.initData === 'function') {
+                            try { uw.GF.infiModeModel.initData(res.infiniteMode); } catch (e) {}
+                        }
+                        res.id = sceneId;
+                        if (typeof model.initSceneData === 'function') model.initSceneData(res);
+                        if (view && view.mPlayer) {
+                            try {
+                                if (uw.MapCleanPlayerItem) {
+                                    view.mPlayer.removeEventListener(uw.MapCleanPlayerItem.PLAY_FINISHED, view.onPlayerCleanFinish, view);
+                                }
+                                if (typeof view.mPlayer.destory === 'function') view.mPlayer.destory();
+                            } catch (e) {}
+                            view.mPlayer = null;
+                        }
+                        if (ctr.openGameView && (!ctr.mapCleanLoadingView || ctr.mapCleanLoadingView.loadHaveCompleted !== false)) {
+                            ctr.openGameView();
+                        }
+                        runtime.unreachable.clear();
+                        runtime.giftQueue = null;
+                        invalidateCaches();
+                        syncGameEnergyUI();
+                        updateStatsUI();
+                        logEvent('RELOAD', `MapCleanup/LoadScene ✓ #${sceneId}`);
+                        setStatus(`تم تحديث المشهد #${sceneId}`);
+                        return true;
+                    }
+                } catch (e) {
+                    logEvent('RELOAD_ERR', String(e && e.message || e));
+                } finally {
+                    runtime.reloading = false;
+                }
+                return false;
+            }
+
             // --- Exact Action Executors (strictly calling core game methods) ---
-            function executeClean(item) {
+            function executeClean(item, isObstacle) {
                 const { ctr, model } = getRefs();
                 if (!ctr || !model || !item || !item.conf) return false;
                 const k = itemKey(item);
@@ -12887,24 +13078,22 @@ if (window.SF && window.SF.modules) {
                 runtime.busy = true;
                 runtime.pendingCleanKey = needsServerWait ? k : null;
                 runtime.stats.cleans++;
+                if (isObstacle) runtime.stats.obstaclesCleared++;
                 runtime.spentEnergy += cost;
 
-                setStatus(`تنظيف ${item.conf.name || item.conf.id} [${k}] (⚡${cost})`);
-                logEvent('CLEAN', `MapCleanup/Clean ${k} (cost=${cost}, async=${needsServerWait})`);
+                const label = isObstacle ? 'فتح طريق' : 'تنظيف';
+                setStatus(`${label}: ${item.conf.name || item.conf.id} [${k}] (⚡${cost})`);
+                logEvent(isObstacle ? 'PATH_CLEAR' : 'CLEAN', `MapCleanup/Clean ${k} (cost=${cost}, async=${needsServerWait})`);
 
-                // Exact game function — handles discounts, buffs, open_key, energy, packet & local state
                 ctr.callServerForClean(item);
                 syncGameEnergyUI();
                 updateStatsUI();
 
                 if (!needsServerWait) {
-                    // Enqueued save_data — no server promise to await, schedule next step after preset delay
                     runtime.busy = false;
-                    runtime.reachableSet = null; // tile cleared — invalidate BFS cache
+                    invalidateCaches();
                     return true;
                 }
-                // For async MapCleanup/Clean request, wait for handlerCleanResult / rpc:MapCleanup/Clean callback.
-                // Safety fallback timer ONLY for dropped network requests (not a polling loop).
                 clearPendingTimer();
                 runtime.pendingTimer = setTimeout(() => {
                     if (runtime.pendingCleanKey === k) {
@@ -12925,7 +13114,7 @@ if (window.SF && window.SF.modules) {
 
                 const k = itemKey(item);
                 runtime.stats.builds++;
-                runtime.reachableSet = null; // bridge/building may change walkability
+                invalidateCaches();
                 setStatus(`بناء ${item.conf.name || item.conf.id} [${k}]`);
                 logEvent('BUILD', `MapCleanup/Build ${k}`);
                 ctr.callServerForBuild(item, 0);
@@ -12939,6 +13128,7 @@ if (window.SF && window.SF.modules) {
                 if (typeof item.checkOnClick === 'function' && item.checkOnClick()) {
                     const k = itemKey(item);
                     runtime.stats.cleans++;
+                    invalidateCaches();
                     setStatus(`حصاد محصول [${k}]`);
                     logEvent('HARVEST', `cropHarvest ${k}`);
                     return true;
@@ -12952,6 +13142,7 @@ if (window.SF && window.SF.modules) {
                 const k = itemKey(item);
                 if (mode === 'tunnel') {
                     runtime.stats.tunnels++;
+                    invalidateCaches();
                     setStatus(`عبور بوابة [${k}]`);
                     logEvent('PASS', `MapCleanup/Pass ${k}`);
                     ctr.callServerForPassTunnel(item);
@@ -12967,7 +13158,7 @@ if (window.SF && window.SF.modules) {
                 return false;
             }
 
-            // --- Claim Finished Tasks (strictly via MapCleanController.callServerForFinishTask) ---
+            // --- Claim Finished Tasks (MapCleanController.callServerForFinishTask) ---
             function tryClaimFinishedTask() {
                 if (!state.claimTasks) return false;
                 const { ctr, model } = getRefs();
@@ -12989,7 +13180,7 @@ if (window.SF && window.SF.modules) {
                 return false;
             }
 
-            // --- Fast O(V+E) Integer BFS Reachability (replaces game's O(N²) MapCleanModel.findPath) ---
+            // --- Fast O(V+E) Integer BFS Reachability ---
             function encodeGrid(x, y) {
                 return (x + 2048) * 4096 + (y + 2048);
             }
@@ -13010,10 +13201,8 @@ if (window.SF && window.SF.modules) {
                 const qx = [px];
                 const qy = [py];
                 let head = 0;
-                const startCode = encodeGrid(px, py);
-                visited.add(startCode);
+                visited.add(encodeGrid(px, py));
 
-                // Safety cap prevents runaway on corrupted/infinite empty maps
                 const MAX_NODES = 12000;
                 while (head < qx.length && visited.size < MAX_NODES) {
                     const cx = qx[head];
@@ -13038,21 +13227,21 @@ if (window.SF && window.SF.modules) {
 
                             if (tunnelDic && tunnelDic[key]) {
                                 const m = tunnelDic[key];
+                                let tx = NaN, ty = NaN;
                                 if (typeof m === 'string') {
                                     const p = m.split('_');
-                                    const tx = Number(p[0]), ty = Number(p[1]);
+                                    tx = Number(p[0]);
+                                    ty = Number(p[1]);
+                                } else if (m && m.gridX !== undefined) {
+                                    tx = toNum(m.gridX);
+                                    ty = toNum(m.gridY);
+                                }
+                                if (Number.isFinite(tx) && Number.isFinite(ty)) {
                                     const tc = encodeGrid(tx, ty);
                                     if (!visited.has(tc)) {
                                         visited.add(tc);
                                         qx.push(tx);
                                         qy.push(ty);
-                                    }
-                                } else if (m && m.gridX !== undefined) {
-                                    const tc = encodeGrid(toNum(m.gridX), toNum(m.gridY));
-                                    if (!visited.has(tc)) {
-                                        visited.add(tc);
-                                        qx.push(toNum(m.gridX));
-                                        qy.push(toNum(m.gridY));
                                     }
                                 }
                             }
@@ -13084,19 +13273,74 @@ if (window.SF && window.SF.modules) {
                 return false;
             }
 
-            // --- On-Demand Cached Target Picker (O(1) reachability, ZERO game A* calls) ---
-            function buildGiftQueueOnce() {
-                const { ctr, view } = getRefs();
-                if (!ctr || !view || !view.mapItemDic) return [];
-                const sceneId = ctr.currSceneId;
-                const queue = [];
+            // --- Smart Pathbreaker: Find cheapest reachable obstacle blocking path to target ---
+            function findBlockerItemAt(nx, ny, view, model) {
+                const dic = view.mapItemDic;
+                const direct = dic[`${nx}_${ny}`];
+                if (direct && isCleanableObstacle(direct)) return direct;
+                const block = model.blockDic && model.blockDic[`${nx}_${ny}`];
+                if (typeof block === 'string' && dic[block] && isCleanableObstacle(dic[block])) return dic[block];
+                return null;
+            }
+
+            function pickBlockingObstacleTowards(targetItem) {
+                const { model, view } = getRefs();
+                if (!model || !view || !view.mPlayer || !view.mapItemDic || !targetItem) return null;
+
+                const px = toNum(view.mPlayer.gridX);
+                const py = toNum(view.mPlayer.gridY);
+                const tx = toNum(targetItem.gridX);
+                const ty = toNum(targetItem.gridY);
+                const reach = ensureReachableSet();
+                if (!reach) return null;
+
+                // Pick reachable frontier obstacles adjacent to walkable tiles, scored by distance toward target + energy cost
+                const candidates = [];
+                const seen = new Set();
                 const dic = view.mapItemDic;
                 for (const k in dic) {
                     if (runtime.unreachable.has(k)) continue;
                     const item = dic[k];
-                    if (isFreeGiftItem(item)) queue.push(k);
+                    if (!isCleanableObstacle(item)) continue;
+                    if (!hasOpenKey(item)) continue;
+                    if (!isItemReachableFast(item)) continue;
+                    if (seen.has(k)) continue;
+                    seen.add(k);
+
+                    const dx = toNum(item.gridX) - tx;
+                    const dy = toNum(item.gridY) - ty;
+                    const dTarget = Math.hypot(dx, dy);
+                    const dPlayer = Math.hypot(toNum(item.gridX) - px, toNum(item.gridY) - py);
+                    const cost = computeEffectiveEnergyCost(item);
+                    const pDist = Math.hypot(tx - px, ty - py);
+
+                    // Prefer obstacles strictly closer to the target than the player (plus slight fallback)
+                    const progressBonus = dTarget < pDist ? 0 : 25;
+                    const score = dTarget * 2.2 + dPlayer * 0.4 + cost * 0.35 + progressBonus;
+                    candidates.push({ item, score, cost, dTarget });
                 }
-                runtime.giftQueueSceneId = sceneId;
+
+                if (candidates.length === 0) return null;
+                candidates.sort((a, b) => a.score - b.score);
+
+                // First pick an affordable candidate; if none affordable, return cheapest so engine reports energy deficit cleanly
+                for (let i = 0; i < candidates.length; i++) {
+                    if (canAffordItem(candidates[i].item)) return candidates[i].item;
+                }
+                return candidates[0].item;
+            }
+
+            // --- Cached Free Gift Picker ---
+            function buildGiftQueueOnce() {
+                const { ctr, view } = getRefs();
+                if (!ctr || !view || !view.mapItemDic) return [];
+                const queue = [];
+                const dic = view.mapItemDic;
+                for (const k in dic) {
+                    if (runtime.unreachable.has(k)) continue;
+                    if (isFreeGiftItem(dic[k])) queue.push(k);
+                }
+                runtime.giftQueueSceneId = ctr.currSceneId;
                 return queue;
             }
 
@@ -13150,16 +13394,34 @@ if (window.SF && window.SF.modules) {
                 return best;
             }
 
-            function pickActiveTaskTarget() {
-                const { ctr, model } = getRefs();
-                if (!ctr || !model || !model.taskData) return null;
-                const T = uw.MapCleanTaskType || {};
-
+            function getOrderedTaskIds(model) {
+                const selected = toNum(state.targetTaskId);
+                const main = [];
+                const side = [];
                 for (const taskIdStr in model.taskData) {
                     const td = model.taskData[taskIdStr];
                     if (!td || td.finish) continue;
-                    const cfg = model.getTaskCfg ? model.getTaskCfg(Number(taskIdStr)) : null;
-                    if (!cfg || !cfg.is_main_task || !cfg.sub_ids) continue;
+                    const taskId = Number(taskIdStr);
+                    const cfg = model.getTaskCfg ? model.getTaskCfg(taskId) : null;
+                    if (!cfg || !cfg.sub_ids) continue;
+                    if (selected > 0 && taskId === selected) return [taskId];
+                    if (cfg.is_main_task) main.push(taskId);
+                    else side.push(taskId);
+                }
+                return main.concat(side);
+            }
+
+            function pickActiveTaskTarget(allowUnreachable) {
+                const { ctr, model } = getRefs();
+                if (!ctr || !model || !model.taskData) return null;
+                const T = uw.MapCleanTaskType || {};
+                const taskIds = getOrderedTaskIds(model);
+
+                for (let t = 0; t < taskIds.length; t++) {
+                    const taskId = taskIds[t];
+                    const td = model.taskData[taskId];
+                    const cfg = model.getTaskCfg ? model.getTaskCfg(taskId) : null;
+                    if (!td || td.finish || !cfg || !cfg.sub_ids) continue;
 
                     const subIds = String(cfg.sub_ids).split(',');
                     for (let i = 0; i < subIds.length; i++) {
@@ -13171,9 +13433,10 @@ if (window.SF && window.SF.modules) {
 
                         let item = null;
                         const idSet = new Set(String(sub.target_id).split(',').filter(Boolean));
+                        const reqReach = !allowUnreachable;
                         switch (sub.type) {
                             case (T.Clean || 'clean'):
-                                item = pickClosestByIdsFast(idSet, true, (it) => {
+                                item = pickClosestByIdsFast(idSet, reqReach, (it) => {
                                     if (uw.MapCleanCropItem && it instanceof uw.MapCleanCropItem && toNum(it.cleanCount) > 0) return false;
                                     if (uw.MapCleanClearableDecoItem && it instanceof uw.MapCleanClearableDecoItem && toNum(it.cleanCount) > 0) return false;
                                     return true;
@@ -13181,7 +13444,7 @@ if (window.SF && window.SF.modules) {
                                 break;
                             case (T.Collect || 'collect'): {
                                 const rewardIds = new Set(ctr.getDiyItemsByReward(sub.target_id));
-                                item = pickClosestByIdsFast(rewardIds, true, (it) => {
+                                item = pickClosestByIdsFast(rewardIds, reqReach, (it) => {
                                     if (uw.MapCleanDropDecorationItem && it instanceof uw.MapCleanDropDecorationItem && it.reachMaxDropTimes && it.reachMaxDropTimes()) return false;
                                     if (uw.MapCleanConstuctionItem && it instanceof uw.MapCleanConstuctionItem && it.reachMaxDropTimes && it.reachMaxDropTimes()) return false;
                                     if (uw.MapCleanClearableDecoItem && it instanceof uw.MapCleanClearableDecoItem) {
@@ -13209,14 +13472,31 @@ if (window.SF && window.SF.modules) {
                                 break;
                         }
                         if (item && !runtime.unreachable.has(itemKey(item))) {
-                            return { item, taskType: sub.type, sub };
+                            return { item, taskId, taskType: sub.type, sub, reachable: isItemReachableFast(item) };
                         }
                     }
                 }
                 return null;
             }
 
-            // --- Execute Single Step (called strictly on user click or after previous action finishes) ---
+            function updateTaskProgressUI(taskTarget) {
+                if (!runtime.uiRefs) return;
+                if (runtime.uiRefs.activeTask) {
+                    runtime.uiRefs.activeTask.textContent = taskTarget ? `#${taskTarget.taskId} (${taskTarget.taskType})` : 'لا توجد مهام نشطة';
+                }
+                if (runtime.uiRefs.taskProgress) {
+                    if (taskTarget && taskTarget.sub) {
+                        const { model } = getRefs();
+                        const td = model && model.taskData && model.taskData[taskTarget.taskId];
+                        const done = toNum(td && td.task && td.task[taskTarget.sub.id]);
+                        runtime.uiRefs.taskProgress.textContent = `${done} / ${toNum(taskTarget.sub.count)}`;
+                    } else {
+                        runtime.uiRefs.taskProgress.textContent = '--';
+                    }
+                }
+            }
+
+            // --- Execute Single Step ---
             function performStep() {
                 if (runtime.busy) return false;
                 if (!isSceneReady()) {
@@ -13224,7 +13504,7 @@ if (window.SF && window.SF.modules) {
                     return false;
                 }
 
-                const { ctr, model, view } = getRefs();
+                const { ctr, view } = getRefs();
                 const T = uw.MapCleanTaskType || {};
 
                 // 1) Claim any finished task immediately
@@ -13236,7 +13516,7 @@ if (window.SF && window.SF.modules) {
                 // 2) Collect reachable free gifts/chests/drops (cost = 0)
                 const gift = pickFreeGiftTarget();
                 if (gift) {
-                    const ok = executeClean(gift);
+                    const ok = executeClean(gift, false);
                     if (ok) {
                         runtime.stats.gifts++;
                         updateStatsUI();
@@ -13245,26 +13525,50 @@ if (window.SF && window.SF.modules) {
                     }
                 }
 
-                // 3) Resolve current main task using game's exact controller helpers
-                const taskTarget = pickActiveTaskTarget();
+                // 3) Resolve reachable task target first, else fall back to blocked task target
+                let taskTarget = pickActiveTaskTarget(false);
                 if (!taskTarget) {
-                    setStatus('لا توجد مهام قابلة للتنفيذ حالياً');
-                    stopEngine('تم إيقاف التشغيل — لا توجد مهام متاحة');
+                    const blockedTarget = pickActiveTaskTarget(true);
+                    if (!blockedTarget) {
+                        updateTaskProgressUI(null);
+                        setStatus('لا توجد مهام قابلة للتنفيذ حالياً');
+                        stopEngine('تم إيقاف التشغيل — لا توجد مهام متاحة');
+                        return false;
+                    }
+                    updateTaskProgressUI(blockedTarget);
+
+                    if (!state.clearObstacles) {
+                        setStatus('الهدف محجوب بعوائق (تفعيل إزالة العوائق متوقف)');
+                        stopEngine('الهدف محجوب بعوائق');
+                        return false;
+                    }
+
+                    refreshViewAreaAtPlayer();
+                    const blocker = pickBlockingObstacleTowards(blockedTarget.item);
+                    if (!blocker) {
+                        setStatus('المسار نحو الهدف محجوب بعوائق تتطلب مفاتيح أو غير قابلة للإزالة حالياً');
+                        stopEngine('المسار نحو الهدف محجوب');
+                        return false;
+                    }
+                    if (!canAffordItem(blocker)) {
+                        const cost = computeEffectiveEnergyCost(blocker);
+                        const avail = getAvailableEnergy();
+                        setStatus(`الطاقة غير كافية لفتح الطريق (${avail} / ${cost})`);
+                        stopEngine(`توقف: الطاقة غير كافية (${avail}/${cost})`);
+                        return false;
+                    }
+                    if (executeClean(blocker, true)) {
+                        if (!runtime.busy && state.isRunning) scheduleNextStep();
+                        return true;
+                    }
                     return false;
                 }
 
+                updateTaskProgressUI(taskTarget);
                 const { item, taskType } = taskTarget;
                 const k = itemKey(item);
 
-                // Ensure item is reachable using O(1) cached BFS
-                if (!isItemReachableFast(item)) {
-                    runtime.unreachable.add(k);
-                    setStatus(`العنصر [${k}] غير متاح للوصول حالياً`);
-                    if (state.isRunning) scheduleNextStep();
-                    return false;
-                }
-
-                // Handle Construction items
+                // Construction items
                 if (uw.MapCleanConstuctionItem && item instanceof uw.MapCleanConstuctionItem) {
                     if (!item.isBuildFinished()) {
                         if (executeBuild(item)) {
@@ -13281,14 +13585,14 @@ if (window.SF && window.SF.modules) {
                         if (state.isRunning) scheduleNextStep();
                         return true;
                     }
-                    if (executeClean(item)) {
+                    if (executeClean(item, false)) {
                         if (!runtime.busy && state.isRunning) scheduleNextStep();
                         return true;
                     }
                     return false;
                 }
 
-                // Handle Crops
+                // Crops
                 if (uw.MapCleanCropItem && item instanceof uw.MapCleanCropItem) {
                     if (executeHarvestCrop(item)) {
                         if (state.isRunning) scheduleNextStep();
@@ -13296,14 +13600,14 @@ if (window.SF && window.SF.modules) {
                     }
                 }
 
-                // Handle Send
+                // Send
                 if (taskType === (T.Send || 'send')) {
                     executeSendOrTunnel(item, 'send');
                     if (state.isRunning) scheduleNextStep();
                     return true;
                 }
 
-                // Handle Find
+                // Find
                 if (taskType === (T.Find || 'find')) {
                     ctr.callServerForFind(item.conf.id);
                     runtime.stats.finds++;
@@ -13324,11 +13628,10 @@ if (window.SF && window.SF.modules) {
                     return false;
                 }
 
-                if (executeClean(item)) {
+                if (executeClean(item, false)) {
                     if (!runtime.busy && state.isRunning) scheduleNextStep();
                     return true;
                 }
-
                 return false;
             }
 
@@ -13358,14 +13661,13 @@ if (window.SF && window.SF.modules) {
                 state.isRunning = true;
                 runtime.unreachable.clear();
                 runtime.giftQueue = null;
-                runtime.reachableSet = null;
+                invalidateCaches();
                 runtime.busy = false;
                 runtime.pendingCleanKey = null;
                 applyAnimationSpeed();
                 setStatus('يعمل الآن (مرتبط برد السيرفر)...');
                 updateStatsUI();
                 injectNativeButtons();
-                // Defer first step so mouseup/TOUCH_TAP handler returns immediately
                 scheduleNextStep();
                 return true;
             }
@@ -13376,8 +13678,7 @@ if (window.SF && window.SF.modules) {
                 runtime.pendingCleanKey = null;
                 clearPendingTimer();
                 applyAnimationSpeed();
-                if (reason) setStatus(reason);
-                else setStatus('متوقف');
+                setStatus(reason || 'متوقف');
                 updateStatsUI();
                 injectNativeButtons();
             }
@@ -13396,7 +13697,7 @@ if (window.SF && window.SF.modules) {
                 injectNativeButtons();
             }
 
-            // --- Optional Visual Hooks (manual toggle, zero polling) ---
+            // --- Optional Visual Hooks (1=Zoom, 2=Gift Glow, 3=Fog Reveal, 4=Rare Glow) ---
             function applyZoomHook(enabled) {
                 const { ctr, view, uiView } = getRefs();
                 if (!ctr || !view || !uiView || !uiView.zoomSlider) return false;
@@ -13431,18 +13732,23 @@ if (window.SF && window.SF.modules) {
                 return true;
             }
 
-            function applyGiftHighlight(enabled) {
-                const { view } = getRefs();
-                for (const item of runtime.giftHighlighted) {
+            function clearGlowSet(set, flag) {
+                for (const item of set) {
                     try {
-                        if (item.__sfGiftFilterTarget && Array.isArray(item.__sfGiftFilterTarget.filters)) {
-                            const next = item.__sfGiftFilterTarget.filters.filter(f => !f || !f.__sfGiftGlow);
-                            item.__sfGiftFilterTarget.filters = next.length ? next : null;
+                        const target = item[flag];
+                        if (target && Array.isArray(target.filters)) {
+                            const next = target.filters.filter(f => !f || !f[flag]);
+                            target.filters = next.length ? next : null;
                         }
-                        delete item.__sfGiftFilterTarget;
+                        delete item[flag];
                     } catch (e) {}
                 }
-                runtime.giftHighlighted.clear();
+                set.clear();
+            }
+
+            function applyGiftHighlight(enabled) {
+                const { view } = getRefs();
+                clearGlowSet(runtime.giftHighlighted, '__hjGiftGlow');
                 if (!enabled || !view || !view.mapItemDic || !uw.egret || !uw.egret.GlowFilter) return false;
 
                 for (const k in view.mapItemDic) {
@@ -13450,12 +13756,33 @@ if (window.SF && window.SF.modules) {
                     if (!isFreeGiftItem(item)) continue;
                     const target = item.animDB || item.icon || item;
                     const glow = new uw.egret.GlowFilter(0x00e676, 1, 10, 10, 4, 2, false);
-                    glow.__sfGiftGlow = true;
+                    glow.__hjGiftGlow = true;
                     const filters = Array.isArray(target.filters) ? target.filters.slice() : [];
                     filters.push(glow);
                     target.filters = filters;
-                    item.__sfGiftFilterTarget = target;
+                    item.__hjGiftGlow = target;
                     runtime.giftHighlighted.add(item);
+                }
+                return true;
+            }
+
+            function applyRareHighlight(enabled) {
+                const { view } = getRefs();
+                clearGlowSet(runtime.rareHighlighted, '__hjRareGlow');
+                if (!enabled || !view || !view.mapItemDic || !uw.egret || !uw.egret.GlowFilter) return false;
+
+                for (const k in view.mapItemDic) {
+                    const item = view.mapItemDic[k];
+                    if (!item || !item.parent || !item.conf) continue;
+                    if (!item.conf.reward_random1 && !item.conf.open_key) continue;
+                    const target = item.animDB || item.icon || item;
+                    const glow = new uw.egret.GlowFilter(0xffb300, 1, 10, 10, 4, 2, false);
+                    glow.__hjRareGlow = true;
+                    const filters = Array.isArray(target.filters) ? target.filters.slice() : [];
+                    filters.push(glow);
+                    target.filters = filters;
+                    item.__hjRareGlow = target;
+                    runtime.rareHighlighted.add(item);
                 }
                 return true;
             }
@@ -13491,6 +13818,7 @@ if (window.SF && window.SF.modules) {
                 if (num === 1) applyZoomHook(state.hooks[1]);
                 if (num === 2) applyGiftHighlight(state.hooks[2]);
                 if (num === 3) applyFogReveal(state.hooks[3]);
+                if (num === 4) applyRareHighlight(state.hooks[4]);
                 injectNativeButtons();
                 return true;
             }
@@ -13499,9 +13827,36 @@ if (window.SF && window.SF.modules) {
                 if (state.hooks[1]) applyZoomHook(true);
                 if (state.hooks[2]) applyGiftHighlight(true);
                 if (state.hooks[3]) applyFogReveal(true);
+                if (state.hooks[4]) applyRareHighlight(true);
             }
 
             // --- GPU-Lightweight Floating Panel (zero backdrop-filter, zero animations) ---
+            function populateTaskDropdown(selectEl) {
+                if (!selectEl) return;
+                const { model } = getRefs();
+                const frag = (uw.document || document).createDocumentFragment();
+                const autoOpt = (uw.document || document).createElement('option');
+                autoOpt.value = '0';
+                autoOpt.textContent = 'تلقائي (الرئيسية ثم الجانبية)';
+                frag.appendChild(autoOpt);
+
+                if (model && model.taskData) {
+                    for (const idStr in model.taskData) {
+                        const td = model.taskData[idStr];
+                        if (!td || td.finish) continue;
+                        const cfg = model.getTaskCfg ? model.getTaskCfg(Number(idStr)) : null;
+                        if (!cfg) continue;
+                        const opt = (uw.document || document).createElement('option');
+                        opt.value = String(idStr);
+                        opt.textContent = `${cfg.is_main_task ? '★' : '•'} #${idStr}`;
+                        frag.appendChild(opt);
+                    }
+                }
+                selectEl.textContent = '';
+                selectEl.appendChild(frag);
+                selectEl.value = String(state.targetTaskId || 0);
+            }
+
             function buildUI() {
                 if (runtime.uiRoot && runtime.uiRoot.parentNode) return runtime.uiRoot;
                 const doc = uw.document || document;
@@ -13518,7 +13873,7 @@ if (window.SF && window.SF.modules) {
                     'position:fixed',
                     'top:72px',
                     'right:12px',
-                    'width:248px',
+                    'width:264px',
                     'background:#121821',
                     'color:#eef2f7',
                     'border:1px solid #2c3e50',
@@ -13532,30 +13887,46 @@ if (window.SF && window.SF.modules) {
 
                 panel.innerHTML = [
                     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #263445;padding-bottom:6px;">',
-                    '  <strong style="color:#4ade80;">رحلة المنطاد (MapCleanup/Clean)</strong>',
+                    '  <strong style="color:#4ade80;">AutoHJpro — رحلة المنطاد</strong>',
                     '  <button id="sf-mc-close" style="background:#334155;color:#fff;border:none;border-radius:4px;padding:2px 7px;cursor:pointer;">✕</button>',
                     '</div>',
                     '<div id="ahmed-bot-status-bar" style="background:#0b1118;border:1px solid #263445;border-radius:6px;padding:5px 8px;margin-bottom:8px;color:#93c5fd;">جاهز للتشغيل</div>',
                     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;margin-bottom:8px;font-size:11px;">',
+                    '  <div>الخريطة: <strong id="sf-mc-scene">--</strong></div>',
                     '  <div>الطاقة: <strong id="sf-mc-energy">--</strong></div>',
                     '  <div>مستهلك: <strong id="sf-mc-spent">0</strong></div>',
                     '  <div>تنظيف: <strong id="sf-mc-cleans">0</strong></div>',
+                    '  <div>فتح طريق: <strong id="sf-mc-obs">0</strong></div>',
                     '  <div>بناء: <strong id="sf-mc-builds">0</strong></div>',
                     '  <div>هدايا: <strong id="sf-mc-gifts">0</strong></div>',
                     '  <div>مهام: <strong id="sf-mc-tasks">0</strong></div>',
+                    '  <div style="grid-column:span 2;">المهمة: <strong id="sf-mc-active-task">--</strong> | <strong id="sf-mc-task-prog">--</strong></div>',
+                    '</div>',
+                    '<div style="display:flex;gap:4px;margin-bottom:6px;align-items:center;">',
+                    '  <select id="sf-mc-task-sel" style="flex:1;background:#0b1118;color:#eef2f7;border:1px solid #263445;border-radius:5px;padding:4px;font-size:11px;"></select>',
+                    '  <button id="sf-mc-refresh-tasks" style="background:#334155;color:#fff;border:none;border-radius:5px;padding:4px 7px;cursor:pointer;font-size:11px;">↻</button>',
                     '</div>',
                     '<div style="display:flex;gap:6px;margin-bottom:6px;">',
                     '  <button id="sf-mc-run" style="flex:1;background:#2e8b57;color:#fff;border:none;border-radius:6px;padding:6px;cursor:pointer;font-weight:bold;">تشغيل</button>',
                     '  <button id="sf-mc-step" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:6px;cursor:pointer;">خطوة</button>',
                     '</div>',
-                    '<div style="display:flex;gap:6px;margin-bottom:6px;">',
-                    '  <button id="sf-mc-speed" style="flex:1;background:#334155;color:#fff;border:none;border-radius:6px;padding:5px;cursor:pointer;">السرعة: 3×</button>',
-                    '  <button id="sf-mc-clear" style="flex:1;background:#475569;color:#fff;border:none;border-radius:6px;padding:5px;cursor:pointer;">تحديث المسارات</button>',
+                    '<div style="display:flex;gap:6px;margin-bottom:8px;">',
+                    '  <button id="sf-mc-speed" style="flex:1;background:#334155;color:#fff;border:none;border-radius:6px;padding:5px;cursor:pointer;font-size:11px;">السرعة: 3×</button>',
+                    '  <button id="sf-mc-reload" style="flex:1;background:#475569;color:#fff;border:none;border-radius:6px;padding:5px;cursor:pointer;font-size:11px;">تحديث المشهد</button>',
                     '</div>',
-                    '<div style="display:flex;gap:4px;font-size:11px;">',
-                    '  <label style="flex:1;display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-gifts-chk">هدايا</label>',
-                    '  <label style="flex:1;display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-tasks-chk">مهام</label>',
-                    '  <label style="flex:1;display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-fog-chk">ضباب</label>',
+                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 6px;font-size:11px;margin-bottom:6px;">',
+                    '  <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-gifts-chk">هدايا مجانية</label>',
+                    '  <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-tasks-chk">استلام المهام</label>',
+                    '  <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-obs-chk">فتح الطريق</label>',
+                    '  <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-all-chk">كل الطاقة</label>',
+                    '  <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-unlim-chk">بدون حد عائق</label>',
+                    '  <div style="display:flex;align-items:center;gap:4px;">حد:<input type="number" id="sf-mc-max-obs" min="1" max="500" style="width:46px;background:#0b1118;color:#fff;border:1px solid #263445;border-radius:4px;padding:1px 3px;font-size:11px;"></div>',
+                    '</div>',
+                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 6px;font-size:11px;border-top:1px solid #263445;padding-top:6px;">',
+                    '  <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-h1">زوم مفتوح</label>',
+                    '  <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-h2">تلوين الهدايا</label>',
+                    '  <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-h3">كشف الضباب</label>',
+                    '  <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-h4">تلوين النادر</label>',
                     '</div>'
                 ].join('');
 
@@ -13563,12 +13934,17 @@ if (window.SF && window.SF.modules) {
                 runtime.uiRoot = panel;
                 runtime.uiRefs = {
                     status: panel.querySelector('#ahmed-bot-status-bar'),
+                    scene: panel.querySelector('#sf-mc-scene'),
                     energy: panel.querySelector('#sf-mc-energy'),
                     spent: panel.querySelector('#sf-mc-spent'),
                     cleans: panel.querySelector('#sf-mc-cleans'),
+                    obstacles: panel.querySelector('#sf-mc-obs'),
                     builds: panel.querySelector('#sf-mc-builds'),
                     gifts: panel.querySelector('#sf-mc-gifts'),
                     tasks: panel.querySelector('#sf-mc-tasks'),
+                    activeTask: panel.querySelector('#sf-mc-active-task'),
+                    taskProgress: panel.querySelector('#sf-mc-task-prog'),
+                    taskSel: panel.querySelector('#sf-mc-task-sel'),
                     runBtn: panel.querySelector('#sf-mc-run'),
                     speedBtn: panel.querySelector('#sf-mc-speed')
                 };
@@ -13579,22 +13955,44 @@ if (window.SF && window.SF.modules) {
                 panel.querySelector('#sf-mc-run').addEventListener('click', toggleEngine);
                 panel.querySelector('#sf-mc-step').addEventListener('click', () => performStep());
                 panel.querySelector('#sf-mc-speed').addEventListener('click', cycleSpeed);
-                panel.querySelector('#sf-mc-clear').addEventListener('click', () => {
+                panel.querySelector('#sf-mc-reload').addEventListener('click', () => reloadScene());
+                panel.querySelector('#sf-mc-refresh-tasks').addEventListener('click', () => {
                     runtime.unreachable.clear();
-                    setStatus('تم تصفير قائمة العناصر المحجوبة');
+                    invalidateCaches();
+                    populateTaskDropdown(runtime.uiRefs.taskSel);
+                    setStatus('تم تحديث قائمة المهام والمسارات');
                 });
 
-                const gChk = panel.querySelector('#sf-mc-gifts-chk');
-                const tChk = panel.querySelector('#sf-mc-tasks-chk');
-                const fChk = panel.querySelector('#sf-mc-fog-chk');
-                gChk.checked = state.collectFreeGifts;
-                tChk.checked = state.claimTasks;
-                fChk.checked = Boolean(state.hooks[3]);
+                runtime.uiRefs.taskSel.addEventListener('change', () => {
+                    state.targetTaskId = toNum(runtime.uiRefs.taskSel.value);
+                    saveState();
+                });
 
-                gChk.addEventListener('change', () => { state.collectFreeGifts = gChk.checked; saveState(); });
-                tChk.addEventListener('change', () => { state.claimTasks = tChk.checked; saveState(); });
-                fChk.addEventListener('change', () => { setHook(3, fChk.checked); });
+                const bindChk = (sel, get, set) => {
+                    const el = panel.querySelector(sel);
+                    el.checked = Boolean(get());
+                    el.addEventListener('change', () => { set(el.checked); });
+                };
+                bindChk('#sf-mc-gifts-chk', () => state.collectFreeGifts, (v) => { state.collectFreeGifts = v; saveState(); });
+                bindChk('#sf-mc-tasks-chk', () => state.claimTasks, (v) => { state.claimTasks = v; saveState(); });
+                bindChk('#sf-mc-obs-chk', () => state.clearObstacles, (v) => { state.clearObstacles = v; saveState(); });
+                bindChk('#sf-mc-all-chk', () => state.useAllEnergy, (v) => { state.useAllEnergy = v; saveState(); });
+                bindChk('#sf-mc-unlim-chk', () => state.unlimitedObstacleCost, (v) => { state.unlimitedObstacleCost = v; saveState(); });
 
+                const maxObsEl = panel.querySelector('#sf-mc-max-obs');
+                maxObsEl.value = String(state.maxCostPerObstacle);
+                maxObsEl.addEventListener('change', () => {
+                    state.maxCostPerObstacle = Math.max(1, toNum(maxObsEl.value) || 35);
+                    maxObsEl.value = String(state.maxCostPerObstacle);
+                    saveState();
+                });
+
+                bindChk('#sf-mc-h1', () => state.hooks[1], (v) => setHook(1, v));
+                bindChk('#sf-mc-h2', () => state.hooks[2], (v) => setHook(2, v));
+                bindChk('#sf-mc-h3', () => state.hooks[3], (v) => setHook(3, v));
+                bindChk('#sf-mc-h4', () => state.hooks[4], (v) => setHook(4, v));
+
+                populateTaskDropdown(runtime.uiRefs.taskSel);
                 updateStatsUI();
                 return panel;
             }
@@ -13602,6 +14000,7 @@ if (window.SF && window.SF.modules) {
             function openUI() {
                 const panel = buildUI();
                 panel.style.display = 'block';
+                populateTaskDropdown(runtime.uiRefs && runtime.uiRefs.taskSel);
                 updateStatsUI();
             }
 
@@ -13695,21 +14094,30 @@ if (window.SF && window.SF.modules) {
                 }
             }
 
-            // --- Public API (preserves uw.megaahmedmega contract) ---
+            // --- Public API (preserves uw.megaahmedmega + exposes uw.AutoHJpro) ---
             const api = {
                 start: startEngine,
                 stop: stopEngine,
                 toggle: toggleEngine,
                 step: performStep,
-                refresh: () => { runtime.unreachable.clear(); runtime.giftQueue = null; runtime.reachableSet = null; updateStatsUI(); injectNativeButtons(); },
+                refresh: () => {
+                    runtime.unreachable.clear();
+                    runtime.giftQueue = null;
+                    invalidateCaches();
+                    updateStatsUI();
+                    injectNativeButtons();
+                },
+                reloadScene,
                 cycleSpeed,
                 openUI,
+                hjHooks: setHook,
                 ahmedHooks: setHook,
                 state: () => state,
                 stats: () => ({ ...runtime.stats }),
-                cleanItem: executeClean
+                cleanItem: (item) => executeClean(item, false)
             };
             uw.megaahmedmega = api;
+            uw.AutoHJpro = api;
 
             // --- Event-Driven Bootstrap (zero polling) ---
             function boot() {
@@ -13727,9 +14135,7 @@ if (window.SF && window.SF.modules) {
                     const nc = uw.App && uw.App.NotificationCenter;
                     if (nc && typeof nc.addListener === 'function' && !nc.__sfMcBootNotif) {
                         nc.__sfMcBootNotif = true;
-                        const onEvt = () => {
-                            tryInit();
-                        };
+                        const onEvt = () => { tryInit(); };
                         nc.addListener((uw.NotificationConst && uw.NotificationConst.OPEN_VIEW) || 'OPEN_VIEW', onEvt, null);
                         nc.addListener('MAP_CLEAN_CHANGE_SCENE', onEvt, null);
                         nc.addListener('MAP_CLEAN_UI_VIEW_OPEN', onEvt, null);
@@ -14734,7 +15140,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-
+// --- File: features/CombinationExpertModule.js ---
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -15285,7 +15691,7 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
-
+// --- File: features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -15715,7 +16121,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-
+// --- File: features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -15845,7 +16251,7 @@ new SF.CustomBackgroundModule();
 
 
 
-
+// --- File: features/DhikrNotificationsModule.js ---
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
     'use strict';
@@ -16107,7 +16513,7 @@ new SF.CustomBackgroundModule();
     }
 })();
 
-
+// --- File: features/DryMachineAutoModule.js ---
 // --- File: features/DryMachineAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -17257,7 +17663,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.DryMachineAutoModule());
 }
 
-
+// --- File: features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -18625,7 +19031,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
-
 
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -23598,7 +24003,7 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
-
+// --- File: features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -23989,7 +24394,7 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
-
+// --- File: features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
 
@@ -26019,7 +26424,7 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
-
+// --- File: features/HalloweenEventHelperModule.js ---
 // --- File: features/HalloweenEventHelperModule.js ---
 window.SF = window.SF || {};
 
@@ -28482,7 +28887,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
 SF.modules.register(new SF.HalloweenEventHelperModule());
 
-
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -29572,7 +29976,7 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
 
-
+// --- File: features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -30330,7 +30734,7 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
-
+// --- File: features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -30627,7 +31031,7 @@ SF.modules.register(new SF.IslandPointBuyerModule());
 
 
 
-
+// --- File: features/LevelUpToolsModule.js ---
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -31804,7 +32208,7 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
-
+// --- File: features/LuckyPlantAutoModule.js ---
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -37545,7 +37949,7 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
 
-
+// --- File: features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -38549,7 +38953,6 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -38598,7 +39001,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
-
 
 
 // --- File: features/MarketOrdersTruckModule.js ---
@@ -39305,7 +39707,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
+// --- File: features/MiniSlot2AutoModule.js ---
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -39837,7 +40239,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
-
 
 
 
@@ -41397,7 +41798,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-
+// --- File: features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -41807,7 +42208,7 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
-
+// --- File: features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
 
@@ -48625,7 +49026,7 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-
+// --- File: features/ProExtraToolsModule.js ---
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -52440,7 +52841,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
 
-
+// --- File: features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -61320,7 +61721,7 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
-
+// --- File: features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -61476,7 +61877,6 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
-
 
 
 
@@ -63028,7 +63428,7 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
-
+// --- File: features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -63137,7 +63537,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-
+// --- File: features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -63341,7 +63741,7 @@ if (window.SF && window.SF.modules) {
 
 
 
-
+// --- File: features/TeamUpEventModule.js ---
 // --- File: features/TeamUpEventModule.js ---
 window.SF = window.SF || {};
 
@@ -64614,7 +65014,7 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.TeamUpEventModule());
 
-
+// --- File: features/UnionMissionUnlockModule.js ---
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -64937,7 +65337,7 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
 
-
+// --- File: features/VirtualBuildModule.js ---
 // --- File: features/VirtualBuildModule.js ---
 window.SF = window.SF || {};
 
@@ -65397,7 +65797,7 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.VirtualBuildModule());
 
-
+// --- File: features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -65846,7 +66246,6 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
-
 
 
 
