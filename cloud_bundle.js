@@ -9,6 +9,10 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
+
+
+
+// --- File: core/EventBus.js ---
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -163,6 +167,12 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
+
+
+
+
+
+// --- File: core/ModuleBase.js ---
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -194,6 +204,12 @@ SF.ModuleBase = class ModuleBase {
     update() {}
 };
 
+
+
+
+
+
+// --- File: core/ModuleManager.js ---
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
 window.SF = window.SF || {};
@@ -237,6 +253,12 @@ SF.ModuleManager = class ModuleManager {
 // Global instance
 SF.modules = new SF.ModuleManager();
 
+
+
+
+
+
+// --- File: core/StorageManager.js ---
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
 window.SF = window.SF || {};
@@ -309,6 +331,12 @@ SF.StorageManager = class StorageManager {
     }
 };
 
+
+
+
+
+
+// --- File: network/NetworkInterceptor.js ---
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
 window.SF = window.SF || {};
@@ -639,6 +667,12 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
+
+
+
+
+
+// --- File: network/GameDataExtractor.js ---
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -677,6 +711,12 @@ SF.GameDataExtractor = class GameDataExtractor {
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
 
+
+
+
+
+
+// --- File: ui/Styles.js ---
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
 window.SF = window.SF || {};
@@ -1308,6 +1348,12 @@ SF.Styles = `
     }
 `;
 
+
+
+
+
+
+// --- File: ui/SplashScreen.js ---
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1474,6 +1520,10 @@ SF.SplashScreen = class SplashScreen {
     }
 };
 
+
+
+
+// --- File: ui/UIManager.js ---
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
 window.SF = window.SF || {};
@@ -2204,6 +2254,13 @@ SF.UIManager = class UIManager {
     }
 };
 
+
+
+
+
+
+
+// --- File: config/MachineBuilderAccounts.js ---
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2248,6 +2305,10 @@ window.MachineBuilderAccounts = `
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
 
+
+
+
+// --- File: features/AlbumTrackerModule.js ---
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
 
@@ -3547,6 +3608,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
+
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4557,6 +4619,8 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
 
+
+// --- File: features/AutoFarmModule.js ---
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
@@ -8315,11 +8379,35 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             return false;
         };
 
+        const hookSafeHarvestTip = () => {
+            const uw = this._gw();
+            const ht = uw.HarvestTool || (uw.egret && uw.egret.getDefinitionByName && uw.egret.getDefinitionByName('HarvestTool'));
+            if (ht && ht.prototype && typeof ht.prototype.show_tip === 'function') {
+                if (!ht.prototype.show_tip.__sfSafeTipHooked) {
+                    const origTip = ht.prototype.show_tip;
+                    const safeTip = function() {
+                        if (this.target && (this.target.isDestroyed || this.target._isDestroyed || !this.target.serverData)) {
+                            if (typeof this.stopTipTimer === 'function') this.stopTipTimer();
+                            if (typeof this.hide_tip === 'function') this.hide_tip();
+                            return;
+                        }
+                        return origTip.apply(this, arguments);
+                    };
+                    safeTip.__sfSafeTipHooked = true;
+                    ht.prototype.show_tip = safeTip;
+                }
+                return true;
+            }
+            return false;
+        };
+
         if (typeof SF.whenReady === 'function') {
             SF.whenReady(hookPlantProd, () => {});
+            SF.whenReady(hookSafeHarvestTip, () => {});
             SF.whenReady(bindSceneComplete, () => {});
         } else {
             hookPlantProd();
+            hookSafeHarvestTip();
             bindSceneComplete();
         }
 
@@ -8431,6 +8519,13 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
+
+
+
+
+
+
+// --- File: features/AutoMegaHarvestModule.js ---
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -9417,6 +9512,9 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
+
+
 
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -11877,6 +11975,10 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
+
+
+
+
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -12352,6 +12454,7 @@ if (window.SF && window.SF.modules) {
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
 
+
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -12359,11 +12462,1134 @@ if (window.SF && window.SF.modules) {
     var _0x4e21 = function() { return ''; };
     var _0x33f3a0 = _0x4e21, _0x13ae06 = _0x48b7;
 
-    // --- Engine Core: MapClean Balloon Journey Engine (Mod #98) ---
+    // --- Engine Core: MapClean Balloon Journey Engine (Mod #98) — Clean Rewrite ---
     try {
-        (function(){'use strict';const _0x46afd8=_0x33f3a0,_0x35c60c=_0x13ae06;const _0x5cb070=typeof unsafeWindow!=="undefined"?unsafeWindow:window;if(_0x5cb070["__MEGA_JOURNEY_DESK_INSTALLED__"])return;_0x5cb070["__MEGA_JOURNEY_DESK_INSTALLED__"]=!![];function _0x37e118(_0x10e5f8,_0x5f3f24,_0x393216){"use strict";const _0x513f57=_0x46afd8,_0x29d22a=_0x35c60c;const _0x564a89=typeof unsafeWindow!=='undefined'?unsafeWindow:window,_0x2575b8=_0x564a89['GF'];let _0x24d326=![];const _0x8f8a4c=_0x2828f9=>{if(_0x24d326){}},_0x32ec4a=typeof _0x10e5f8==="string"?_0x10e5f8["trim"]()["toLowerCase"]():'';if(_0x32ec4a==="off")return _0x564a89["megaahmedmega"]&&typeof _0x564a89["megaahmedmega"]["stop"]==="function"&&_0x564a89['megaahmedmega']["stop"](),![];if(_0x564a89["megaahmedmega"]){if(_0x32ec4a==='on')return _0x564a89["megaahmedmega"]["start"](),!![];if(_0x32ec4a==="init"||_0x32ec4a==='bg')return _0x564a89["megaahmedmega"];if(_0x32ec4a==='one'||_0x32ec4a==='step')return _0x564a89["megaahmedmega"]['step'](),!![];if(_0x32ec4a==="relode"||_0x32ec4a==="reload"||_0x32ec4a==="refresh")return _0x564a89["megaahmedmega"]["refresh"](),!![];if(_0x32ec4a==="hook"||_0x32ec4a==="hooks")return _0x564a89["megaahmedmega"]['ahmedHooks'](_0x5f3f24,_0x393216);if(_0x32ec4a==="set"||_0x32ec4a==='settings')return _0x564a89["megaahmedmega"]['openUI']('normal'),!![];if(!_0x32ec4a||_0x32ec4a==="normal"||_0x32ec4a==='ui')return _0x564a89["megaahmedmega"]['openUI']('normal'),!![];}if(!_0x2575b8||!_0x2575b8["mapCleanController"]||!_0x2575b8["mapCleanModel"])return _0x8f8a4c("بيانات رحلة المنطاد (MapCleanController / MapCleanModel) غير متاحة حالياً"),![];const _0x491414={'name':'طبيعي','delay':0x17c,'tweenMs':0x8c,'cameraDur':0x1a4,'routeCooldown':0x12c,'animTimeScale':0x1,'walkSpeedMult':0x1},_0xccf3d2={'name':"متوسط",'delay':0xdc,'tweenMs':0x50,'cameraDur':0x104,'routeCooldown':0xaa,'animTimeScale':1.6,'walkSpeedMult':1.5},_0x5db5fa={'name':"سريع",'delay':0x6e,'tweenMs':0x23,'cameraDur':0x8c,'routeCooldown':0x55,'animTimeScale':2.6,'walkSpeedMult':2.4},_0x4cd401={'name':"اندفاع",'delay':0x2d,'tweenMs':0x0,'cameraDur':0x41,'routeCooldown':0x23,'animTimeScale':4.8,'walkSpeedMult':4.5},_0x5f0c82={'normal':_0x491414,'medium':_0xccf3d2,'fast':_0x5db5fa,'hyper':_0x4cd401},_0x1c3c6c=Math["max"](0x0,Number(_0x2575b8?.["mapCleanModel"]?.["energy"])||0x0);function _0x130c70(_0x27e75c=_0x1c3c6c){const _0x2bf792=_0x29d22a,_0x14a90a=_0x513f57,_0x16e661={'1':![],'2':![],'3':![],'4':![]};return{'useAllEnergy':!![],'minEnergyAllowed':0x5,'unlimitedMinEnergy':!![],'maxEnergyToSpend':Math["max"](0x64,_0x27e75c),'maxCostPerObstacle':0x23,'unlimitedObstacleCost':!![],'collectFreeGifts':!![],'claimTasks':!![],'targetTaskId':"mega",'speedLevel':"fast",'isCollapsed':!![],'hooksSectionEnabled':![],'hooks':_0x16e661};}function _0x397b42(){const _0x1026c6=_0x29d22a,_0x6c651=_0x513f57,_0x315b4b=_0x130c70(_0x1c3c6c),_0x1313b7=_0x564a89["megaahmedState"]&&typeof _0x564a89["megaahmedState"]==='object'?_0x564a89["megaahmedState"]:{};let _0x9c1f9d={};try{if(_0x564a89['localStorage']){_0x564a89["localStorage"]["removeItem"]("megaahmedmega_Settings_v2");const _0x2ba0cf=_0x564a89["localStorage"]['getItem']("megaahmedmega_Settings_v1");if(_0x2ba0cf){const _0x476699=JSON["parse"](_0x2ba0cf);_0x476699&&typeof _0x476699==="object"&&(_0x9c1f9d=_0x476699);}}}catch(_0x468c9c){}const _0x10b864=Object['keys'](_0x9c1f9d)["length"]>0x0?_0x9c1f9d:_0x1313b7,_0x3081a3="fast",_0x1c06cd=_0x10b864["hooks"]&&typeof _0x10b864["hooks"]==="object"?_0x10b864["hooks"]:{};let _0x240462=_0x10b864["useAllEnergy"]!==undefined?Boolean(_0x10b864['useAllEnergy']):_0x315b4b["useAllEnergy"],_0x9a96f3=_0x10b864["maxEnergyToSpend"]!==undefined?Math["max"](0x1,Number(_0x10b864["maxEnergyToSpend"])||0x1):_0x315b4b["maxEnergyToSpend"];return!_0x240462&&_0x9a96f3<0x23&&(_0x240462=!![],_0x9a96f3=Math["max"](0x64,_0x1c3c6c)),{'isRunning':![],'useAllEnergy':_0x240462,'minEnergyAllowed':_0x10b864["minEnergyAllowed"]!==undefined?Math["max"](0x0,Number(_0x10b864["minEnergyAllowed"])||0x0):_0x315b4b["minEnergyAllowed"],'unlimitedMinEnergy':_0x10b864["unlimitedMinEnergy"]!==undefined?Boolean(_0x10b864["unlimitedMinEnergy"]):_0x315b4b["unlimitedMinEnergy"],'maxEnergyToSpend':_0x9a96f3,'spentEnergy':0x0,'maxCostPerObstacle':_0x10b864["maxCostPerObstacle"]!==undefined?Math["max"](0x1,Number(_0x10b864["maxCostPerObstacle"])||0x23):_0x315b4b["maxCostPerObstacle"],'unlimitedObstacleCost':_0x10b864["unlimitedObstacleCost"]!==undefined?Boolean(_0x10b864["unlimitedObstacleCost"]):_0x315b4b["unlimitedObstacleCost"],'collectFreeGifts':_0x10b864["collectFreeGifts"]!==undefined?Boolean(_0x10b864["collectFreeGifts"]):_0x315b4b["collectFreeGifts"],'claimTasks':_0x10b864["claimTasks"]!==undefined?Boolean(_0x10b864["claimTasks"]):_0x315b4b["claimTasks"],'targetTaskId':_0x10b864["targetTaskId"]||_0x315b4b["targetTaskId"],'speedLevel':_0x3081a3,'actionDelay':_0x5f0c82[_0x3081a3]["delay"],'isCollapsed':!(_0x32ec4a==='set'||_0x32ec4a==='settings'),'hooksSectionEnabled':_0x10b864["hooksSectionEnabled"]!==undefined?Boolean(_0x10b864["hooksSectionEnabled"]):_0x315b4b["hooksSectionEnabled"],'hooks':{0x1:Boolean(_0x1c06cd[0x1]),0x2:Boolean(_0x1c06cd[0x2]),0x3:Boolean(_0x1c06cd[0x3]),0x4:Boolean(_0x1c06cd[0x4])}};}const _0x11b36a=_0x397b42();function _0x5df032(){const _0x53d565=_0x513f57,_0x494d59=_0x29d22a;try{if(!_0x564a89["localStorage"])return;const _0x5f3fe7={'useAllEnergy':Boolean(_0x11b36a['useAllEnergy']),'minEnergyAllowed':Number(_0x11b36a["minEnergyAllowed"])||0x0,'unlimitedMinEnergy':Boolean(_0x11b36a["unlimitedMinEnergy"]),'maxEnergyToSpend':Number(_0x11b36a["maxEnergyToSpend"])||0x1,'maxCostPerObstacle':Number(_0x11b36a["maxCostPerObstacle"])||0x23,'unlimitedObstacleCost':Boolean(_0x11b36a["unlimitedObstacleCost"]),'collectFreeGifts':Boolean(_0x11b36a["collectFreeGifts"]),'claimTasks':Boolean(_0x11b36a['claimTasks']),'targetTaskId':String(_0x11b36a["targetTaskId"]||'mega'),'speedLevel':String(_0x11b36a["speedLevel"]||"fast"),'isCollapsed':Boolean(_0x11b36a['isCollapsed']),'hooksSectionEnabled':Boolean(_0x11b36a["hooksSectionEnabled"]),'hooks':{0x1:Boolean(_0x11b36a["hooks"]?.[0x1]),0x2:Boolean(_0x11b36a['hooks']?.[0x2]),0x3:Boolean(_0x11b36a['hooks']?.[0x3]),0x4:Boolean(_0x11b36a["hooks"]?.[0x4])}};_0x564a89["localStorage"]["setItem"]("megaahmedmega_Settings_v1",JSON["stringify"](_0x5f3fe7));}catch(_0x4880cc){}}_0x564a89["megaahmedState"]=_0x11b36a,_0x564a89["megaahmedHistory"]=_0x564a89["megaahmedHistory"]||[];const _0x730158={'routeBuilds':0x0};_0x730158["blockerScans"]=0x0,_0x730158["pathFindCalls"]=0x0,_0x730158['dijkstraRuns']=0x0;const _0x2f7a8f={'clicks':0x0,'blockers':0x0,'builds':0x0,'finds':0x0,'ticks':0x0,'failed':0x0,'steps':0x0,'materials':0x0,'energyDrops':0x0,'gifts':0x0,'megaBuilds':0x0,'claims':0x0,'moves':0x0,'reveals':0x0,'skipped':0x0,'useClicks':0x0,'sends':0x0,'stuckRescues':0x0,'onInfoCalls':0x0,'showMeCaptures':0x0,'routeMoves':0x0,'routeSteps':0x0,'routeAreaMoves':0x0},_0x11ce7a={'running':![],'stepMode':![],'timer':null,'uiSyncTimer':null,'tickMs':_0x11b36a["actionDelay"],'fails':0x0,'lastActionKey':null,'lastActionTime':0x0,'activeGiftTarget':null,'collectedSingleDrops':new Map(),'freebieNoPath':new Map(),'freebieCandidateCache':null,'rewardSourceCandidateCache':null,'blockerIndexCache':null,'hookedShowMeOwners':new WeakSet(),'installedShowMeHooks':[],'installedViewHooks':null,'installedControllerHooks':null,'installedModelHooks':null,'installedPlayerHooks':null,'origNoStory':_0x564a89["MapCleanModel"]?_0x564a89["MapCleanModel"]['NO_STORY']:undefined,'hookedMapItemDic':null,'cameraFollowHookedView':null,'hookedControllerUseEnergy':null,'hookedModelEnergy':null,'hookedPlayerPlay':null,'isCapturingShowMe':![],'cameraFollowLastGridKey':null,'cameraFollowLastAt':0x0,'lastPassiveTaskRefreshAt':0x0,'lastStoryCloseAt':0x0,'lastMachineActionKey':null,'lastMachineActionTime':0x0,'lastProductionActionKey':null,'lastProductionActionTime':0x0,'productionNoSourceCache':new Map(),'buildMaterialSearchCache':new Map(),'lastUseClick':0x0,'lastPlayerPos':null,'stuckCount':0x0,'mapRefreshDirty':![],'mapRefreshLastObservedPos':null,'lastMapRefreshAt':0x0,'lastMapRefreshGridKey':null,'mapRefreshCount':0x0,'mapReloadInProgress':![],'mapReloadStartedAt':0x0,'mapReloadExpectedSceneId':0x0,'mapReloadOldMapItemDic':null,'mapReloadLastAt':0x0,'findReloadStepKey':null,'findReloadAttemptsForStep':0x0,'capturedShowMeItem':null,'capturedShowMeTime':0x0,'lastOnInfoTargetId':null,'lastOnInfoTime':0x0,'pendingAreaMove':null,'lastAreaVisitKey':null,'lastAreaVisitTime':0x0,'unreachable':new Set(),'unreachableTime':Date['now'](),'routeCache':null,'routeDecisionCache':null,'routeSession':null,'lastConfirmScanAt':0x0,'confirmViewRef':null,'lastFailureReason':'','botStatusText':"جاهز للتشغيل",'lastMachineStandKey':null,'perf':_0x730158,'stats':_0x2f7a8f};function _0x1002ac(_0xb73270){const _0x758a14=_0x29d22a,_0xc206e6=Number(_0xb73270);return Number["isFinite"](_0xc206e6)?_0xc206e6:0x0;}function _0xd1b485(){const _0x394f58=_0x513f57,_0x163d7d=_0x29d22a,_0x1f1c5a=_0x564a89['GF']?.["mapCleanController"],_0x134177=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.['myModel'],_0x40fa0d=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'];return!!(_0x1f1c5a&&_0x134177&&_0x40fa0d&&_0x40fa0d["mPlayer"]&&_0x40fa0d["mapItemDic"]&&_0x134177["itemsConf"]);}function _0x573434(){const _0x447c3b=_0x29d22a,_0x31b8ff=_0x513f57;try{const _0x278258=_0x564a89['GF']?.["mapCleanController"],_0xb12c14=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];if(!_0x278258||!_0xb12c14)return;_0x278258['entryView']&&_0x278258["entryView"]["updateEnergy"]&&_0x278258["entryView"]["updateEnergy"]();const _0x4977d6=_0x278258["mapCleanUIView"];_0x4977d6&&(_0x4977d6["updateEnergy"]?_0x4977d6['updateEnergy']():_0x4977d6["energyProgress"]&&(_0x4977d6["energyProgress"]["maximum"]=_0xb12c14["energy_full"]||0x64,_0x4977d6["energyProgress"]["value"]=_0x1002ac(_0xb12c14['energy']),_0x4977d6["energyProgress"]["validateNow"]&&_0x4977d6["energyProgress"]["validateNow"](),_0x4977d6["energyProgress"]["lbl"]&&(_0x4977d6["energyProgress"]['lbl']["text"]=''["concat"](_0x1002ac(_0xb12c14["energy"]),'/')["concat"](_0x1002ac(_0xb12c14["energy_full"])||0x64))));}catch(_0x2d77e7){}}function _0xbf92ae(_0x3ec543){const _0x2e7935=_0x29d22a;_0x11ce7a["lastFailureReason"]=_0x3ec543||'';}function _0x1f9e92(_0x1e7c4f){const _0x2f33ea=_0x513f57,_0x5982be=_0x29d22a;if(!_0x1e7c4f)return;_0x11ce7a["botStatusText"]=_0x1e7c4f;try{const _0x5e094e=document["getElementById"]("ahmed-bot-status-bar");_0x5e094e&&_0x5e094e['textContent']!==_0x1e7c4f&&(_0x5e094e["textContent"]=_0x1e7c4f);}catch(_0x2d3d1e){}}function _0x3d6ea9(_0x3a7cf6,_0x1af619,_0x5747ac=''){const _0x4c31c4=_0x29d22a,_0x8ade76=_0x513f57,_0x1f2c67=new Date(),_0x1931f9=''["concat"](String(_0x1f2c67["getHours"]())["padStart"](0x2,'0'),':')["concat"](String(_0x1f2c67['getMinutes']())["padStart"](0x2,'0'),':')["concat"](String(_0x1f2c67["getSeconds"]())['padStart'](0x2,'0')),_0xc7479e=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x3c9035=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0x16ef21=_0x3c9035?.["mPlayer"]?'['["concat"](_0x3c9035['mPlayer']["gridX"],',')["concat"](_0x3c9035['mPlayer']["gridY"],']'):"[--]",_0x3cd123=_0xc7479e?_0x1002ac(_0xc7479e['energy']):0x0;let _0x9d5da='لا\x20توجد\x20مهمة',_0x35f594='--';try{const _0x21b2ca=_0xdb0839()[0x0]||null;_0x21b2ca&&(_0x9d5da=_0xc7479e["getTaskName"]?_0xc7479e["getTaskName"](Number(_0x21b2ca["mainTaskId"])):"مهمة "["concat"](_0x21b2ca["mainTaskId"]),_0x35f594=''["concat"](_0x21b2ca["type"],'\x20(')["concat"](_0x21b2ca["done"],'/')["concat"](_0x21b2ca['count'],')'));}catch(_0x41df5c){}const _0x385dc5="📍 "["concat"](_0x16ef21,'\x20|\x20⚡\x20')['concat'](_0x3cd123,'\x20|\x20🎯\x20')["concat"](_0x9d5da,'\x20[')["concat"](_0x35f594,']'),_0x1a7369={'time':_0x1931f9,'action':_0x3a7cf6,'message':_0x1af619,'details':_0x5747ac,'playerPos':_0x16ef21,'energy':_0x3cd123,'taskName':_0x9d5da,'taskReq':_0x35f594};_0x564a89["megaahmedHistory"]["unshift"](_0x1a7369);_0x564a89["megaahmedHistory"]['length']>0xc8&&_0x564a89["megaahmedHistory"]["pop"]();const _0x381289='['["concat"](_0x1931f9,"] [")["concat"](_0x3a7cf6,']\x20')["concat"](_0x1af619)["concat"](_0x5747ac?'\x20-\x20'+_0x5747ac:''," | ")["concat"](_0x385dc5);_0x8f8a4c(_0x381289);}function _0x3861ca(){const _0x5de7e7=_0x29d22a,_0x2f7e78=_0x513f57,_0x1abc86=Date['now']();_0x1abc86-_0x11ce7a["unreachableTime"]>0x61a8&&(_0x11ce7a['unreachable']["size"]>0x0&&_0x11ce7a["unreachable"]['clear'](),_0x11ce7a["unreachableTime"]=_0x1abc86);for(const [_0x315b40,_0x30786f]of _0x11ce7a["collectedSingleDrops"]){_0x30786f<=_0x1abc86&&_0x11ce7a["collectedSingleDrops"]["delete"](_0x315b40);}for(const [_0x3badb2,_0x57b439]of _0x11ce7a["freebieNoPath"]){_0x57b439<=_0x1abc86&&_0x11ce7a["freebieNoPath"]["delete"](_0x3badb2);}}function _0x40542d(_0x1f9fa9){const _0x5e6bfb=_0x29d22a,_0x198d5d=_0x513f57;if(!_0x1f9fa9)return;_0x11ce7a['unreachable']["add"](_0x1f9fa9),_0x11ce7a["stats"]["skipped"]++;}function _0x33d607(_0x19c4e0,_0xec61b1,_0x3ee6dd){const _0x10b89a=_0x513f57,_0x29d1be=_0x29d22a;try{const _0x1cac72=_0x564a89["MapCleanUtils"];if(!_0x1cac72||!_0x19c4e0?.["map"]||!_0x19c4e0?.["mapItemGroup"])return null;const _0x14ce48=_0x1cac72['getX'](_0x1002ac(_0xec61b1),_0x1002ac(_0x3ee6dd)),_0x45f1df=_0x1cac72["getY"](_0x1002ac(_0xec61b1),_0x1002ac(_0x3ee6dd)),_0x22e16a=_0x19c4e0['mapItemGroup']["localToGlobal"](_0x14ce48,_0x45f1df),_0x1f1175=_0x19c4e0["map"]["globalToLocal"](_0x22e16a['x'],_0x22e16a['y']);_0x1f1175['y']-=0x3c;const _0x1db3fb=_0x1002ac(_0x564a89['App']?.["StageUtils"]?.['getWidth']()),_0x4165be=_0x1002ac(_0x564a89['App']?.["StageUtils"]?.["getHeight"]());if(!_0x1db3fb||!_0x4165be)return null;const _0x54f65b=_0x1002ac(_0x19c4e0["map"]['scrollRect']?.["width"])||_0x1db3fb,_0x193248=_0x1002ac(_0x19c4e0["map"]["scrollRect"]?.["height"])||_0x4165be;return{'h':Math['max'](0x0,Math["min"](_0x1f1175['x']-_0x54f65b/0x2,_0x1002ac(_0x19c4e0['mapWidth'])-_0x54f65b)),'v':Math["max"](0x0,Math["min"](_0x1f1175['y']-_0x193248/0x2,_0x1002ac(_0x19c4e0["mapHeight"])-_0x193248))};}catch(_0x522b6f){return null;}}function _0x23c101(_0xddcc6b,_0x2bc4e2,_0x1c7ab9,_0x3f1c46=null){const _0x36b27c=_0x29d22a,_0x14872e=_0x513f57;try{if(!_0x11b36a["isRunning"]&&!![])return![];const _0x415274=_0x5f0c82[_0x11b36a['speedLevel']]||_0x5f0c82["fast"],_0x3898fb=_0x1002ac(_0x2bc4e2)+','+_0x1002ac(_0x1c7ab9);if(_0x11ce7a["cameraFollowLastGridKey"]===_0x3898fb&&Date["now"]()-_0x11ce7a["cameraFollowLastAt"]<Math["max"](0x3c,_0x415274["cameraDur"]))return!![];_0x11ce7a["cameraFollowLastGridKey"]=_0x3898fb,_0x11ce7a["cameraFollowLastAt"]=Date['now']();const _0x315e83=_0x33d607(_0xddcc6b,_0x2bc4e2,_0x1c7ab9);if(!_0x315e83||!_0xddcc6b?.["map"])return![];const _0x23e14a=_0x315e83['h']-_0x1002ac(_0xddcc6b["map"]["scrollH"]),_0x21a958=_0x315e83['v']-_0x1002ac(_0xddcc6b["map"]["scrollV"]),_0x47a2b4=Math['sqrt'](_0x23e14a*_0x23e14a+_0x21a958*_0x21a958);if(_0x47a2b4<0x4){try{_0xddcc6b["updateClip"]();}catch(_0x13d986){}return!![];}if(_0x11b36a['speedLevel']==="hyper"||!_0x564a89["egret"]?.["Tween"]){_0x564a89['egret']?.["Tween"]&&_0x564a89["egret"]["Tween"]["removeTweens"](_0xddcc6b["map"]);_0xddcc6b['map']["scrollH"]=_0x315e83['h'],_0xddcc6b["map"]["scrollV"]=_0x315e83['v'];try{_0xddcc6b["updateClip"]();}catch(_0x569829){}return!![];}const _0x668342=_0x3f1c46!==null&&_0x3f1c46!==undefined&&Number["isFinite"](Number(_0x3f1c46)),_0x3904e1=_0x668342?Math['max'](0x28,Math["min"](0x258,Number(_0x3f1c46))):Math["min"](0x1f4,Math['max'](0x32,_0x415274['cameraDur']));_0x564a89["egret"]["Tween"]["removeTweens"](_0xddcc6b['map']);const _0x314da0={'scrollH':_0x315e83['h'],'scrollV':_0x315e83['v']};return _0x564a89["egret"]["Tween"]['get'](_0xddcc6b["map"],{'onChange':()=>{try{_0xddcc6b['updateClip']();}catch(_0x42e0cb){}}})['to'](_0x314da0,Math["round"](_0x3904e1))["call"](()=>{const _0x334877=_0x14872e;try{_0xddcc6b["updateClip"]();}catch(_0x20833f){}}),!![];}catch(_0x1f085c){return![];}}function _0x19a3fb(){const _0x29503d=_0x513f57,_0x5a7ef7=_0x29d22a,_0x133e45=_0x564a89['GF']?.["mapCleanController"],_0x2f822c=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.['myModel'],_0x44c250=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'];if(_0x133e45&&_0x133e45["useEnergy"]&&null!==_0x133e45){let _0x1c7f92=_0x133e45["useEnergy"]['__origFn']||_0x133e45['useEnergy'];if(_0x133e45['useEnergy']['__ahmedHooked']&&!_0x133e45['useEnergy']['__origFn'])try{delete _0x133e45["useEnergy"],_0x1c7f92=_0x133e45["useEnergy"];}catch(_0x3885ab){}const _0x3a428c=Object["prototype"]["hasOwnProperty"]["call"](_0x133e45,'useEnergy')&&!_0x133e45["useEnergy"]["__ahmedHooked"],_0xc2365a={'ctr':_0x133e45,'hadOwnUseEnergy':_0x3a428c,'origUseEnergy':_0x1c7f92};_0x11ce7a["installedControllerHooks"]=_0xc2365a;const _0x566808=function(_0x205d3c,..._0x49fcea){const _0x30beb7=_0x5a7ef7,_0x1fed61=_0x1002ac(_0x205d3c);(_0x11b36a["isRunning"]||![])&&_0x1fed61>0x0&&(_0x11b36a['spentEnergy']+=_0x1fed61);const _0x2795bd=_0x1c7f92["call"](this,_0x205d3c,..._0x49fcea);_0x573434();try{_0x31c137();}catch(_0xf81236){}return _0x2795bd;},_0x9cc03a={'value':!![]};Object["defineProperty"](_0x566808,'__ahmedHooked',_0x9cc03a);const _0x542abb={'value':_0x1c7f92};Object["defineProperty"](_0x566808,"__origFn",_0x542abb),_0x133e45["useEnergy"]=_0x566808,_0x11ce7a["hookedControllerUseEnergy"]=_0x133e45;}if(_0x2f822c&&_0x2f822c['useItem']&&null!==_0x2f822c){let _0xa6d3d=_0x2f822c["useItem"]["__origFn"]||_0x2f822c["useItem"];if(_0x2f822c["useItem"]["__ahmedHooked"]&&!_0x2f822c['useItem']["__origFn"])try{delete _0x2f822c["useItem"],_0xa6d3d=_0x2f822c["useItem"];}catch(_0x4641f5){}const _0xc17d5c=Object["prototype"]["hasOwnProperty"]["call"](_0x2f822c,"useItem")&&!_0x2f822c["useItem"]['__ahmedHooked'];let _0x381276=_0x2f822c['addItem']?_0x2f822c['addItem']["__origFn"]||_0x2f822c["addItem"]:null;if(_0x2f822c["addItem"]&&_0x2f822c["addItem"]["__ahmedHooked"]&&!_0x2f822c["addItem"]["__origFn"])try{delete _0x2f822c["addItem"],_0x381276=_0x2f822c['addItem'];}catch(_0x23fdd8){}const _0x3f3974=Boolean(_0x2f822c['addItem']&&Object["prototype"]["hasOwnProperty"]["call"](_0x2f822c,"addItem")&&!_0x2f822c["addItem"]['__ahmedHooked']),_0x296707={'model':_0x2f822c,'hadOwnUseItem':_0xc17d5c,'origUseItem':_0xa6d3d,'hadOwnAddItem':_0x3f3974,'origAddItem':_0x381276};_0x11ce7a["installedModelHooks"]=_0x296707;const _0x486cfd=function(_0x1277a9,_0x47c020,..._0x2847f4){const _0x2564e4=_0x5a7ef7,_0x315a44=_0xa6d3d["call"](this,_0x1277a9,_0x47c020,..._0x2847f4);if(_0x1002ac(_0x1277a9)===_0x1002ac(this["EnergyId"])){_0x573434();try{_0x31c137();}catch(_0x377c03){}}return _0x315a44;},_0x3b5a24={'value':!![]};Object["defineProperty"](_0x486cfd,"__ahmedHooked",_0x3b5a24);const _0x39e13a={'value':_0xa6d3d};Object["defineProperty"](_0x486cfd,"__origFn",_0x39e13a),_0x2f822c["useItem"]=_0x486cfd;if(_0x381276){const _0x57e13d=function(_0x52c987,_0x29d9a7,..._0x206f30){const _0x4fc4f5=_0x29503d,_0x39960f=_0x5a7ef7,_0xeee83f=_0x381276["call"](this,_0x52c987,_0x29d9a7,..._0x206f30);if(_0x1002ac(_0x52c987)===_0x1002ac(this["EnergyId"])){_0x573434();try{_0x31c137();}catch(_0x4817c3){}}return _0xeee83f;},_0x3005a7={'value':!![]};Object["defineProperty"](_0x57e13d,'__ahmedHooked',_0x3005a7);const _0xae6222={'value':_0x381276};Object["defineProperty"](_0x57e13d,"__origFn",_0xae6222),_0x2f822c['addItem']=_0x57e13d;}_0x11ce7a["hookedModelEnergy"]=_0x2f822c;}const _0x3e50f7=_0x44c250?.["mPlayer"];if(_0x3e50f7&&_0x3e50f7['play']&&null!==_0x3e50f7){let _0x535b2c=_0x3e50f7["play"]['__origFn']||_0x3e50f7['play'];if(_0x3e50f7['play']["__ahmedSpeedHooked"]&&!_0x3e50f7["play"]["__origFn"])try{delete _0x3e50f7["play"],_0x535b2c=_0x3e50f7["play"];}catch(_0x4e41a5){}const _0x222c34=Object["prototype"]["hasOwnProperty"]["call"](_0x3e50f7,"play")&&!_0x3e50f7['play']["__ahmedSpeedHooked"],_0x1cfcbc={'player':_0x3e50f7,'hadOwnPlay':_0x222c34,'origPlay':_0x535b2c};_0x11ce7a["installedPlayerHooks"]=_0x1cfcbc;const _0x15d3ae=function(_0x3a0018,_0xca1a61,_0x3976a6){const _0x5833fb=_0x29503d,_0x157140=_0x5a7ef7;let _0x1dd381=_0x3976a6===undefined?0x1:Number(_0x3976a6)||0x1;if(_0x11b36a["isRunning"]||![]){const _0x3f0d03=_0x5f0c82[_0x11b36a["speedLevel"]]||_0x5f0c82['fast'];_0x1dd381=Math["max"](_0x1dd381,_0x1dd381*(_0x3f0d03["animTimeScale"]||0x1));}return _0x535b2c["call"](this,_0x3a0018,_0xca1a61,_0x1dd381);},_0xe7cd52={'value':!![]};Object["defineProperty"](_0x15d3ae,"__ahmedSpeedHooked",_0xe7cd52);const _0x449c22={'value':_0x535b2c};Object["defineProperty"](_0x15d3ae,"__origFn",_0x449c22),_0x3e50f7['play']=_0x15d3ae,_0x11ce7a["hookedPlayerPlay"]=_0x3e50f7;}}function _0x5633c5(){const _0x326cb2=_0x29d22a,_0x20a1a1=_0x513f57;try{const _0x5e7418=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0x486390=_0x5e7418?.["mPlayer"]?.["anim"]?.["getClock"]?.();_0x486390&&(_0x486390['timeScale']=_0x11b36a["isRunning"]||![]?(_0x5f0c82[_0x11b36a['speedLevel']]||_0x5f0c82["fast"])["animTimeScale"]:0x1);}catch(_0x218969){}}function _0x5251c9(){const _0x541f46=_0x513f57,_0x1059ad=_0x29d22a,_0x1fbe81=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'];if(!_0x1fbe81||!_0x1fbe81["doWalk"])return![];_0x19a3fb();if(null===_0x1fbe81)return!![];let _0x58e3aa=_0x1fbe81["doWalk"]["__origFn"]||_0x1fbe81['doWalk'];if(_0x1fbe81['doWalk']["__mapCleanCameraFollow"]&&!_0x1fbe81["doWalk"]['__origFn'])try{delete _0x1fbe81['doWalk'],_0x58e3aa=_0x1fbe81["doWalk"];}catch(_0x46578c){}const _0x5f0537=Object["prototype"]["hasOwnProperty"]['call'](_0x1fbe81,"doWalk")&&!_0x1fbe81["doWalk"]["__mapCleanCameraFollow"];let _0x35851d=_0x1fbe81['movePlayer']?_0x1fbe81["movePlayer"]["__origFn"]||_0x1fbe81["movePlayer"]:null;if(_0x1fbe81["movePlayer"]&&_0x1fbe81["movePlayer"]["__mapCleanCameraFollow"]&&!_0x1fbe81["movePlayer"]["__origFn"])try{delete _0x1fbe81["movePlayer"],_0x35851d=_0x1fbe81["movePlayer"];}catch(_0x4d4364){}const _0x50fe88=Boolean(_0x1fbe81["movePlayer"]&&Object["prototype"]["hasOwnProperty"]["call"](_0x1fbe81,"movePlayer")&&!_0x1fbe81["movePlayer"]["__mapCleanCameraFollow"]),_0x5e9d79={'view':_0x1fbe81,'hadOwnDoWalk':_0x5f0537,'origDoWalk':_0x58e3aa,'hadOwnMovePlayer':_0x50fe88,'origMovePlayer':_0x35851d};_0x11ce7a["installedViewHooks"]=_0x5e9d79;const _0x1766bb=function(..._0x182419){const _0x2b07a9=_0x541f46,_0x5a23eb=_0x1059ad;if(_0x11b36a["isRunning"]||![])try{const _0x599ea3=this["playerWalkList"],_0x57cc94=Array["isArray"](_0x599ea3)&&_0x599ea3['length']?_0x599ea3[0x0]:null,_0x411b4e=_0x57cc94?.["position"];if(Array["isArray"](_0x411b4e)&&_0x411b4e["length"]>=0x2&&_0x564a89["MapCleanUtils"]){const _0x4f5967=_0x5f0c82[_0x11b36a["speedLevel"]]||_0x5f0c82["fast"],_0x1324da=_0x564a89["MapCleanUtils"]["getX"](_0x1002ac(_0x411b4e[0x0]),_0x1002ac(_0x411b4e[0x1])),_0x3282a6=_0x564a89["MapCleanUtils"]["getY"](_0x1002ac(_0x411b4e[0x0]),_0x1002ac(_0x411b4e[0x1])),_0x4b62bc=_0x1324da-_0x1002ac(this["mPlayer"]?.['x']),_0x15efff=_0x3282a6-_0x1002ac(this['mPlayer']?.['y']),_0x1e6308=Math["max"](0x0,_0x599ea3["length"]-0x1),_0x5fd518=(_0x1e6308>=0x6?0x19:this["cleanArr"]?.["length"]<0x2?0xd:0xe)*(_0x4f5967["walkSpeedMult"]||0x1),_0x54f558=Math["max"](0x23,Math["floor"](Math["sqrt"](_0x4b62bc*_0x4b62bc+_0x15efff*_0x15efff)/_0x5fd518*0x64));_0x23c101(this,_0x411b4e[0x0],_0x411b4e[0x1],_0x54f558);}}catch(_0x28300b){}return _0x58e3aa["apply"](this,_0x182419);},_0x114771={'value':!![]};Object["defineProperty"](_0x1766bb,"__mapCleanCameraFollow",_0x114771);const _0x242bff={'value':_0x58e3aa};Object["defineProperty"](_0x1766bb,"__origFn",_0x242bff),_0x1fbe81["doWalk"]=_0x1766bb;if(_0x35851d){const _0x45f6a4=function(_0x478d54,..._0x48934c){const _0xf4d4b0=_0x1059ad,_0x3919a6=_0x541f46;if(_0x11b36a["isRunning"]||![])try{const _0x369361=Array["isArray"](_0x478d54)&&_0x478d54["length"]===0x1?_0x478d54[0x0]:null,_0x16e095=_0x369361?.['position'];Array['isArray'](_0x16e095)&&_0x16e095["length"]>=0x2&&_0x1002ac(this["mPlayer"]?.["gridX"])===_0x1002ac(_0x16e095[0x0])&&_0x1002ac(this["mPlayer"]?.["gridY"])===_0x1002ac(_0x16e095[0x1])&&_0x23c101(this,_0x16e095[0x0],_0x16e095[0x1],(_0x5f0c82[_0x11b36a['speedLevel']]||_0x5f0c82['fast'])['cameraDur']);}catch(_0x75bde3){}return _0x35851d["call"](this,_0x478d54,..._0x48934c);},_0x3fdcbf={'value':!![]};Object["defineProperty"](_0x45f6a4,"__mapCleanCameraFollow",_0x3fdcbf);const _0x48e8b9={'value':_0x35851d};Object["defineProperty"](_0x45f6a4,"__origFn",_0x48e8b9),_0x1fbe81['movePlayer']=_0x45f6a4;}return _0x11ce7a["cameraFollowHookedView"]=_0x1fbe81,!![];}function _0x2e4c2e(){const _0x2fd90f=_0x29d22a,_0x360750=_0x513f57,_0x3c7b8f=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"];if(!_0x3c7b8f?.["mapItemDic"])return![];const _0x24ff24=_0x3c7b8f['mapItemDic'];if(null===_0x24ff24)return!![];for(const _0x264a73 in _0x24ff24){const _0x35f36a=_0x24ff24[_0x264a73];if(!_0x35f36a||!_0x35f36a["conf"]||!_0x35f36a['showMe'])continue;let _0x33ffc4=_0x35f36a;try{while(_0x33ffc4&&!Object["prototype"]["hasOwnProperty"]["call"](_0x33ffc4,'showMe')){_0x33ffc4=Object["getPrototypeOf"](_0x33ffc4);}}catch(_0xfc552c){_0x33ffc4=null;}if(!_0x33ffc4||_0x11ce7a["hookedShowMeOwners"]["has"](_0x33ffc4))continue;let _0x1a78d3=null,_0x46441e=null;try{_0x1a78d3=Object["getOwnPropertyDescriptor"](_0x33ffc4,"showMe"),_0x46441e=_0x1a78d3?.["value"];while(_0x46441e&&_0x46441e["__origFn"]){_0x46441e=_0x46441e["__origFn"];}}catch(_0x53c789){}if(!_0x46441e)continue;const _0x1b89ed=function(..._0x5c289d){return _0x46441e['apply'](this,_0x5c289d);},_0x4b9c47={'value':!![]};Object["defineProperty"](_0x1b89ed,"__ahmedShowMeHooked",_0x4b9c47);const _0x364621={'value':_0x46441e};Object["defineProperty"](_0x1b89ed,"__origFn",_0x364621);_0x1a78d3&&(_0x1a78d3={..._0x1a78d3,'value':_0x46441e});try{const _0x177e18=Object["prototype"]["hasOwnProperty"]["call"](_0x33ffc4,"showMe");Object["defineProperty"](_0x33ffc4,"showMe",{'configurable':_0x1a78d3?.["configurable"]!==![],'enumerable':!!_0x1a78d3?.["enumerable"],'writable':_0x1a78d3?.["writable"]!==![],'value':_0x1b89ed}),_0x11ce7a["hookedShowMeOwners"]['add'](_0x33ffc4);const _0x1e91a7={'protoOwner':_0x33ffc4,'hadOwn':_0x177e18,'desc':_0x1a78d3,'origShowMe':_0x46441e};_0x11ce7a["installedShowMeHooks"]['push'](_0x1e91a7);}catch(_0x5c968e){if(_0x33ffc4===_0x35f36a)try{const _0x45a5b0=Object["prototype"]["hasOwnProperty"]['call'](_0x35f36a,"showMe");_0x35f36a["showMe"]=_0x1b89ed,_0x11ce7a["hookedShowMeOwners"]["add"](_0x33ffc4);const _0x47c24e={'protoOwner':_0x35f36a,'hadOwn':_0x45a5b0,'desc':null,'origShowMe':_0x46441e};_0x11ce7a["installedShowMeHooks"]["push"](_0x47c24e);}catch(_0x54bb71){}}}return _0x11ce7a["hookedMapItemDic"]=_0x24ff24,!![];}function _0x5311f0(){const _0x5d6279=_0x513f57;_0x564a89['MapCleanModel']&&(_0x564a89["MapCleanModel"]["NO_STORY"]=!![]),_0x2e4c2e(),_0x5251c9(),_0x19a3fb(),_0x5633c5();}function _0x4405a9(){const _0x3db8ec=_0x29d22a,_0x4e6a50=_0x513f57;for(const _0x5271f4 of _0x11ce7a["installedShowMeHooks"]){try{_0x5271f4['hadOwn']&&_0x5271f4["desc"]?Object["defineProperty"](_0x5271f4["protoOwner"],"showMe",_0x5271f4['desc']):!_0x5271f4["hadOwn"]?delete _0x5271f4["protoOwner"]["showMe"]:_0x5271f4["protoOwner"]["showMe"]=_0x5271f4["origShowMe"];}catch(_0x202fb0){try{_0x5271f4["protoOwner"]["showMe"]=_0x5271f4["origShowMe"];}catch(_0x524e8d){}}}_0x11ce7a["installedShowMeHooks"]=[],_0x11ce7a["hookedShowMeOwners"]=new WeakSet(),_0x11ce7a["hookedMapItemDic"]=null;const _0x1620af=_0x11ce7a["installedViewHooks"]?.["view"],_0x54f69e=_0x11ce7a["installedViewHooks"]?.["hadOwnDoWalk"],_0x41010a=_0x11ce7a["installedViewHooks"]?.["origDoWalk"],_0x5f060f=_0x11ce7a["installedViewHooks"]?.["hadOwnMovePlayer"],_0x1abb4d=_0x11ce7a["installedViewHooks"]?.["origMovePlayer"];try{_0x1620af&&(_0x54f69e?_0x1620af['doWalk']=_0x41010a:(delete _0x1620af['doWalk'],_0x1620af["doWalk"]!==_0x41010a&&(_0x1620af["doWalk"]=_0x41010a)),_0x5f060f?_0x1620af["movePlayer"]=_0x1abb4d:(delete _0x1620af["movePlayer"],_0x1620af['movePlayer']!==_0x1abb4d&&(_0x1620af['movePlayer']=_0x1abb4d)));}catch(_0x2dc30d){}_0x11ce7a["installedViewHooks"]=null,_0x11ce7a["cameraFollowHookedView"]=null;const _0x287f62=_0x11ce7a["installedControllerHooks"]?.['ctr'],_0x4eef3f=_0x11ce7a["installedControllerHooks"]?.["hadOwnUseEnergy"],_0x395d86=_0x11ce7a["installedControllerHooks"]?.["origUseEnergy"];try{_0x287f62&&(_0x4eef3f?_0x287f62["useEnergy"]=_0x395d86:(delete _0x287f62['useEnergy'],_0x287f62["useEnergy"]!==_0x395d86&&(_0x287f62['useEnergy']=_0x395d86)));}catch(_0x4cde61){}_0x11ce7a["installedControllerHooks"]=null,_0x11ce7a["hookedControllerUseEnergy"]=null;const _0xdf38ee=_0x11ce7a["installedModelHooks"]?.['model'],_0x30deea=_0x11ce7a["installedModelHooks"]?.["hadOwnUseItem"],_0x433501=_0x11ce7a["installedModelHooks"]?.["origUseItem"],_0x160fcc=_0x11ce7a["installedModelHooks"]?.["hadOwnAddItem"],_0x169bd6=_0x11ce7a["installedModelHooks"]?.["origAddItem"];try{_0xdf38ee&&(_0x30deea?_0xdf38ee["useItem"]=_0x433501:(delete _0xdf38ee["useItem"],_0xdf38ee["useItem"]!==_0x433501&&(_0xdf38ee['useItem']=_0x433501)),_0x169bd6&&(_0x160fcc?_0xdf38ee['addItem']=_0x169bd6:(delete _0xdf38ee["addItem"],_0xdf38ee["addItem"]!==_0x169bd6&&(_0xdf38ee['addItem']=_0x169bd6))));}catch(_0xa17a0c){}_0x11ce7a["installedModelHooks"]=null,_0x11ce7a["hookedModelEnergy"]=null;const _0x394a5d=_0x11ce7a["installedPlayerHooks"]?.["player"],_0x2d2355=_0x11ce7a["installedPlayerHooks"]?.['hadOwnPlay'],_0xd55cbd=_0x11ce7a["installedPlayerHooks"]?.['origPlay'];try{if(_0x394a5d){_0x2d2355?_0x394a5d["play"]=_0xd55cbd:(delete _0x394a5d["play"],_0x394a5d['play']!==_0xd55cbd&&(_0x394a5d["play"]=_0xd55cbd));_0x394a5d["alpha"]=0x1;const _0x24d7ad=_0x394a5d['anim']?.['getClock']?.();_0x24d7ad&&(_0x24d7ad["timeScale"]=0x1);}}catch(_0x2186d5){}_0x11ce7a["installedPlayerHooks"]=null,_0x11ce7a["hookedPlayerPlay"]=null;try{_0x564a89['MapCleanModel']&&_0x11ce7a['origNoStory']!==undefined&&(_0x564a89["MapCleanModel"]['NO_STORY']=_0x11ce7a["origNoStory"]);const _0x377f53=_0x564a89['GF']?.["mapCleanController"],_0x19fd9e=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x4fe4c9=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"];_0x377f53&&Object["prototype"]["hasOwnProperty"]["call"](_0x377f53,"useEnergy")&&_0x377f53["useEnergy"]?.["__ahmedHooked"]&&delete _0x377f53["useEnergy"];_0x19fd9e&&(Object["prototype"]["hasOwnProperty"]['call'](_0x19fd9e,"useItem")&&_0x19fd9e["useItem"]?.["__ahmedHooked"]&&delete _0x19fd9e['useItem'],Object["prototype"]["hasOwnProperty"]["call"](_0x19fd9e,"addItem")&&_0x19fd9e["addItem"]?.['__ahmedHooked']&&delete _0x19fd9e["addItem"]);if(_0x4fe4c9){Object["prototype"]["hasOwnProperty"]["call"](_0x4fe4c9,"doWalk")&&_0x4fe4c9["doWalk"]?.["__mapCleanCameraFollow"]&&delete _0x4fe4c9["doWalk"];Object['prototype']["hasOwnProperty"]["call"](_0x4fe4c9,"movePlayer")&&_0x4fe4c9['movePlayer']?.["__mapCleanCameraFollow"]&&delete _0x4fe4c9["movePlayer"];if(_0x4fe4c9['mPlayer']){Object['prototype']["hasOwnProperty"]['call'](_0x4fe4c9["mPlayer"],'play')&&_0x4fe4c9['mPlayer']["play"]?.["__ahmedSpeedHooked"]&&delete _0x4fe4c9["mPlayer"]['play'];_0x564a89["egret"]?.["Tween"]&&_0x564a89["egret"]["Tween"]["removeTweens"](_0x4fe4c9["mPlayer"]);_0x4fe4c9["mPlayer"]['alpha']=0x1;const _0x2ac543=_0x4fe4c9["mPlayer"]["anim"]?.["getClock"]?.();_0x2ac543&&(_0x2ac543["timeScale"]=0x1);}}}catch(_0x541600){}}const _0x259779=_0x564a89["__ahmedMapHooksRuntime"]||{'zoomOrig':null,'fogOrigItems':new WeakMap(),'fogHookedProto':null,'origShowVisible':null,'giftHighlightedItems':new Set(),'rareHighlightedItems':new Set(),'rareOrigAlpha':new WeakMap(),'rareOverlayGroup':null,'hookedRemoveColorRingProto':null,'origRemoveColorRing':null};_0x564a89["__ahmedMapHooksRuntime"]=_0x259779;function _0x5e3184(){const _0x5df93d=_0x513f57,_0x19d750=_0x29d22a,_0x2c81e7=_0x564a89["MapCleanMapBaseItem"]?.["prototype"];if(!_0x2c81e7||_0x259779["hookedRemoveColorRingProto"]===_0x2c81e7)return;let _0x46d828=_0x2c81e7["removeColorRing"]?.["__origFn"]||_0x2c81e7["removeColorRing"];if(!_0x46d828)return;_0x259779["hookedRemoveColorRingProto"]=_0x2c81e7,_0x259779["origRemoveColorRing"]=_0x46d828;const _0x96c517=function(..._0x4c828e){const _0x4b4d94=_0x5df93d,_0x954349=_0x19d750;if(_0x11b36a['hooks']?.[0x2]&&this["__ahmedGiftHighlighted"]||_0x11b36a['hooks']?.[0x4]&&this["__ahmedRareHighlighted"])return;return _0x46d828["apply"](this,_0x4c828e);},_0x3aea97={'value':_0x46d828};Object["defineProperty"](_0x96c517,"__origFn",_0x3aea97),_0x2c81e7["removeColorRing"]=_0x96c517;}function _0x5726ad(){const _0x15edbd=_0x29d22a,_0x229157=_0x513f57;if(_0x11b36a["hooks"]?.[0x2]||_0x11b36a['hooks']?.[0x4])return;const _0x2bb7e0=_0x259779["hookedRemoveColorRingProto"];_0x2bb7e0&&_0x259779["origRemoveColorRing"]&&(_0x2bb7e0["removeColorRing"]=_0x259779["origRemoveColorRing"]),_0x259779["hookedRemoveColorRingProto"]=null,_0x259779["origRemoveColorRing"]=null;}function _0x57d42b(_0x39818c){const _0x325606=_0x29d22a,_0x317062=_0x513f57,_0x5b6054=_0x564a89['GF']?.["mapCleanController"],_0x1d2e46=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'],_0x37c780=_0x5b6054?.["mapCleanUIView"];if(!_0x5b6054||!_0x1d2e46||!_0x37c780||!_0x37c780['zoomSlider'])return![];if(_0x39818c){if(!_0x259779["zoomOrig"]||_0x259779["zoomOrig"]["uiView"]!==_0x37c780){const _0x38f846=_0x37c780['onZoomHandler']?.["__origFn"]||_0x37c780['onZoomHandler'],_0x2c2824=_0x37c780["onMouseWheel"]?.["__origFn"]||_0x37c780["onMouseWheel"],_0x28876b=_0x1d2e46["onResize"]?.["__origFn"]||_0x1d2e46["onResize"],_0x5e0e34=_0x1d2e46["moveToCenter"]?.["__origFn"]||_0x1d2e46['moveToCenter'],_0x1f3dd3=_0x1d2e46["moveToCenterAnim"]?.["__origFn"]||_0x1d2e46["moveToCenterAnim"];_0x259779["zoomOrig"]={'uiView':_0x37c780,'view':_0x1d2e46,'ctr':_0x5b6054,'uiMinScale':_0x1002ac(_0x37c780['minScale'])||0.4,'ctrMinScale':_0x1002ac(_0x5b6054["minScale"])||0.4,'ctrMaxScale':_0x1002ac(_0x5b6054["maxScale"])||0x1,'forceEnableZoom':Boolean(_0x37c780["forceEnableZoom"]),'sliderMin':_0x1002ac(_0x37c780["zoomSlider"]["minimum"])||0x0,'sliderMax':_0x1002ac(_0x37c780["zoomSlider"]['maximum'])||0x64,'origOnZoomHandler':_0x38f846,'origOnMouseWheel':_0x2c2824,'origOnResize':_0x28876b,'origMoveToCenter':_0x5e0e34,'origMoveToCenterAnim':_0x1f3dd3};}_0x37c780["minScale"]=0.15,_0x37c780["forceEnableZoom"]=!![],_0x5b6054["minScale"]=0.15,_0x5b6054["maxScale"]=0x2,_0x37c780["zoomSlider"]["minimum"]=0x0,_0x37c780["zoomSlider"]['maximum']=0xc8;const _0x599302=_0x259779["zoomOrig"]["origOnZoomHandler"],_0x551c47=function(){const _0x2a4cf4=_0x317062,_0x5c694e=_0x325606;if(!_0x11b36a["hooks"]?.[0x1])return _0x599302["apply"](this,arguments);const _0xd0299a=this['zoomSlider'],_0xadfc60=_0xd0299a?.["label"],_0x2bad14=Math["max"](0x0,Math["min"](0xc8,_0x1002ac(_0xd0299a?.['value'])));_0xadfc60&&(_0xadfc60["text"]=Math["round"](_0x2bad14)+'%');_0xd0299a?.["validateNow"]&&_0xd0299a['validateNow']();let _0x1d42c1=0x1;_0x2bad14<=0x64?_0x1d42c1=0.15+0.85*(_0x2bad14/0x64):_0x1d42c1=0x1+0x1*((_0x2bad14-0x64)/0x64),_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView']?.["changeZoom"](_0x1d42c1);},_0xe1b95b={'value':_0x599302};Object["defineProperty"](_0x551c47,'__origFn',_0xe1b95b),_0x37c780["onZoomHandler"]=_0x551c47;const _0x128a12=_0x259779["zoomOrig"]["origOnMouseWheel"],_0x36e093=function(_0x4e3dc7){const _0x5f2fc9=_0x325606,_0x472d39=_0x317062;if(!_0x11b36a["hooks"]?.[0x1])return _0x128a12["apply"](this,arguments);const _0x48fd01=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'];if(!_0x48fd01?.['map']||!this["zoomSlider"])return;const _0x1bf3c9=_0x4e3dc7?.["data"]>0x0?0xa:-0xa,_0x40ab2e=Math['max'](0x0,Math["min"](0xc8,_0x1002ac(this["zoomSlider"]["value"])+_0x1bf3c9));this['zoomSlider']["value"]=_0x40ab2e,this['onZoomHandler']();},_0xc60932={'value':_0x128a12};Object["defineProperty"](_0x36e093,"__origFn",_0xc60932),_0x37c780['onMouseWheel']=_0x36e093;const _0x402176=_0x259779["zoomOrig"]["origOnResize"];if(_0x402176){const _0x38e124=function(..._0x29e09e){const _0x5c8a59=_0x325606,_0x5bfc38=_0x317062,_0x58fc03=_0x402176["apply"](this,_0x29e09e);return _0x11b36a["hooks"]?.[0x1]&&(_0x5b6054['minScale']=0.15,_0x5b6054["maxScale"]=0x2,_0x37c780["minScale"]=0.15),_0x58fc03;},_0x12aea1={'value':_0x402176};Object["defineProperty"](_0x38e124,"__origFn",_0x12aea1),_0x1d2e46["onResize"]=_0x38e124;}const _0x2a7edc=_0x259779['zoomOrig']["origMoveToCenter"];if(_0x2a7edc){const _0x55e223=function(_0x800bc9,_0x4d6bda){const _0x74510c=_0x325606,_0x1f9e1d=_0x317062;if(!_0x11b36a["hooks"]?.[0x1])return _0x2a7edc['apply'](this,arguments);const _0x1035d7=this["map"]?.["scaleX"]||0x1,_0x38b4c0=_0x2a7edc['apply'](this,arguments);return _0x1035d7!==0x1&&this['changeZoom'](_0x1035d7),_0x38b4c0;},_0x2d9bbe={'value':_0x2a7edc};Object["defineProperty"](_0x55e223,"__origFn",_0x2d9bbe),_0x1d2e46["moveToCenter"]=_0x55e223;}return _0x37c780["onZoomHandler"](),!![];}else{const _0x2c699a=_0x259779["zoomOrig"];if(_0x2c699a){try{_0x2c699a["uiView"]&&(_0x2c699a["uiView"]['minScale']=_0x2c699a["uiMinScale"],_0x2c699a["uiView"]["forceEnableZoom"]=_0x2c699a["forceEnableZoom"],_0x2c699a["origOnZoomHandler"]&&(_0x2c699a["uiView"]['onZoomHandler']=_0x2c699a["origOnZoomHandler"]),_0x2c699a["origOnMouseWheel"]&&(_0x2c699a['uiView']["onMouseWheel"]=_0x2c699a["origOnMouseWheel"]),_0x2c699a["uiView"]['zoomSlider']&&(_0x2c699a["uiView"]['zoomSlider']['minimum']=_0x2c699a['sliderMin'],_0x2c699a["uiView"]['zoomSlider']["maximum"]=_0x2c699a["sliderMax"],_0x2c699a['uiView']["zoomSlider"]['value']=Math["min"](_0x2c699a["sliderMax"],Math["max"](_0x2c699a["sliderMin"],_0x1002ac(_0x2c699a["uiView"]["zoomSlider"]["value"]))))),_0x2c699a['view']&&(_0x2c699a["origOnResize"]&&(_0x2c699a["view"]["onResize"]=_0x2c699a["origOnResize"]),_0x2c699a["origMoveToCenter"]&&(_0x2c699a["view"]['moveToCenter']=_0x2c699a["origMoveToCenter"]),_0x2c699a["origMoveToCenterAnim"]&&(_0x2c699a['view']["moveToCenterAnim"]=_0x2c699a["origMoveToCenterAnim"]),_0x2c699a["view"]["onResize"]&&_0x2c699a["view"]["onResize"]()),_0x2c699a["ctr"]&&(_0x2c699a["ctr"]["maxScale"]=_0x2c699a['ctrMaxScale']),_0x2c699a["uiView"]?.["onZoomHandler"]&&_0x2c699a["uiView"]["onZoomHandler"]();}catch(_0x381b8e){}_0x259779['zoomOrig']=null;}return!![];}}function _0x8c5d92(_0x4927ce,_0x5e29d6,_0x4a4e6e,_0x299677=0x3){const _0x418c7f=_0x29d22a,_0xf25b3f=_0x513f57;if(!_0x564a89["egret"]?.["Shape"]||!_0x564a89["MapCleanUtils"])return null;try{const _0x201530=new _0x564a89['egret'][("Shape")]();_0x201530["name"]="__ahmedFrameShape",_0x201530['touchEnabled']=![];const _0x4a211c=Math["max"](0x1,_0x1002ac(_0x4927ce["conf"]?.['size_x'])||0x1),_0xf5a971=Math["max"](0x1,_0x1002ac(_0x4927ce["conf"]?.['size_y'])||0x1),_0x53c249=_0x564a89["MapCleanUtils"]["getX"](0x0,0x0),_0x3df2ba=_0x564a89["MapCleanUtils"]["getY"](0x0,0x0),_0x27aae2=_0x564a89["MapCleanUtils"]['getX'](_0x4a211c,0x0),_0x900bbf=_0x564a89["MapCleanUtils"]['getY'](_0x4a211c,0x0),_0x6e8a71=_0x564a89["MapCleanUtils"]["getX"](_0x4a211c,_0xf5a971),_0x203a73=_0x564a89['MapCleanUtils']["getY"](_0x4a211c,_0xf5a971),_0x4ddc84=_0x564a89['MapCleanUtils']["getX"](0x0,_0xf5a971),_0x56d455=_0x564a89['MapCleanUtils']["getY"](0x0,_0xf5a971),_0x224b44=_0x201530["graphics"];_0x224b44["clear"](),_0x224b44["lineStyle"](_0x299677,_0x5e29d6,0.98),_0x224b44["beginFill"](_0x4a4e6e,0.22),_0x224b44["moveTo"](_0x53c249,_0x3df2ba),_0x224b44["lineTo"](_0x27aae2,_0x900bbf),_0x224b44["lineTo"](_0x6e8a71,_0x203a73),_0x224b44['lineTo'](_0x4ddc84,_0x56d455),_0x224b44["lineTo"](_0x53c249,_0x3df2ba),_0x224b44["endFill"]();const _0x131032=Math["max"](0x2e,Math["min"](0xdc,_0x1002ac(_0x4927ce["icon"]?.["width"])||(_0x4a211c+_0xf5a971)*0x20)),_0x53753b=Math['max'](0x2e,Math["min"](0xf0,_0x1002ac(_0x4927ce["icon"]?.["height"])||(_0x4a211c+_0xf5a971)*0x20)),_0x921689=(_0x27aae2+_0x4ddc84)/0x2;return _0x224b44["lineStyle"](Math['max'](0x2,_0x299677-0.5),_0x5e29d6,0.9),_0x224b44["drawRoundRect"](_0x921689-_0x131032/0x2,_0x203a73-_0x53753b,_0x131032,_0x53753b,0xc,0xc),_0x201530;}catch(_0x4fc116){return null;}}function _0x4a212c(_0x62c4d8,_0x483752,_0x4690e6=0x5){const _0x114e61=_0x29d22a,_0x45fd1d=_0x513f57;if(!_0x62c4d8||!_0x564a89["egret"]?.["GlowFilter"])return;try{const _0x5a0fa3=_0x62c4d8['anim']&&_0x62c4d8["anim"]["getArmature"]&&_0x62c4d8["anim"]['getSlot']('shine')?.["display"]?_0x62c4d8['anim']['getSlot']("shine")["display"]:_0x62c4d8["animDB"]||_0x62c4d8["icon"]||_0x62c4d8,_0x480ac7=new _0x564a89['egret'][("GlowFilter")](_0x483752,0x1,0xa,0xa,_0x4690e6,0x2,![]);_0x480ac7["__ahmedCustomGlow"]=!![];const _0x36ae89=Array["isArray"](_0x5a0fa3["filters"])?_0x5a0fa3["filters"]['filter'](_0x1ef686=>!_0x1ef686?.["__ahmedCustomGlow"]):[];_0x36ae89['push'](_0x480ac7),_0x5a0fa3["filters"]=_0x36ae89,_0x62c4d8["__ahmedGlowTarget"]=_0x5a0fa3;}catch(_0x28baa9){}}function _0x504d80(_0xbd8c0){const _0x171713=_0x29d22a,_0x5065ce=_0x513f57;if(!_0xbd8c0)return;try{const _0x34de4a=[_0xbd8c0["__ahmedGlowTarget"],_0xbd8c0['animDB'],_0xbd8c0["icon"],_0xbd8c0]['filter'](Boolean);for(const _0x574229 of _0x34de4a){if(Array["isArray"](_0x574229["filters"])){const _0x9c0aa=_0x574229["filters"]['filter'](_0x2e69f0=>!_0x2e69f0?.["__ahmedCustomGlow"]);_0x574229["filters"]=_0x9c0aa["length"]?_0x9c0aa:null;}}delete _0xbd8c0["__ahmedGlowTarget"];}catch(_0x1ccbbc){}}function _0x3a0127(_0x3db952,_0x2a8dcb){const _0x4e06e1=_0x29d22a,_0x5484e0=_0x513f57;if(!_0x3db952?.["parent"]||!_0x3db952["conf"]||!_0x2a8dcb)return![];const _0x392688=_0x3db952["conf"],_0x37a334=String(_0x392688["type"]||'');if(_0x37a334==='Obstacle'||_0x37a334==="FixedDeco"||_0x37a334==="Ground"||_0x37a334==='StoryNPC')return![];const _0x45e38c=_0x1002ac(_0x392688['drop_times'])||0x1,_0x186313=_0x23eb73(_0x3db952),_0x2da3d7=_0x1002ac(_0x392688["drop_cd"]);if(_0x20d1b5(_0x3db952,"MapCleanConstuctionItem")||String(_0x3db952?.["conf"]?.['type']||'')["toLowerCase"]()==="construction"){const _0x536faa=_0x35535b(_0x3db952);if(_0x536faa==="drop"||_0x536faa==="get"){if(_0x2da3d7<=0x0&&_0x45e38c>0x0&&_0x186313>=_0x45e38c&&_0x3db952["reachMaxDropTimes"]?.())return![];return!![];}return![];}if(_0x1002ac(_0x392688['energy'])>0x0)return![];if(_0x37a334==='OnceDropItem'||_0x37a334==='TreasureChest'||_0x37a334==="DropDeco"){if(_0x2da3d7<=0x0&&_0x186313>=_0x45e38c)return![];return!![];}const _0x92e368=_0x1002ac(_0x2a8dcb["EnergyId"]);if(_0x92e368>0x0){const _0x1fc447=Math["max"](_0xa74321(_0x392688["reward"],_0x92e368),_0xa74321(_0x392688["reward_random1"],_0x92e368),_0xa74321(_0x392688["reward_random2"],_0x92e368),_0xa74321(_0x392688["reward_random3"],_0x92e368));if(_0x1fc447>0x0)return!![];}if(!_0x1002ac(_0x392688['energy'])&&(_0x392688["reward"]||_0x392688["reward_random1"]))return!![];return![];}function _0x31ed57(_0x20fb67){const _0x238f41=_0x513f57,_0x1d4070=_0x29d22a,_0x1b9419=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'],_0x4e8306=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];for(const _0xaaa45c of _0x259779["giftHighlightedItems"]){try{delete _0xaaa45c["__ahmedGiftHighlighted"],_0xaaa45c["__ahmedGiftFrame"]&&_0xaaa45c["__ahmedGiftFrame"]["parent"]&&_0xaaa45c["__ahmedGiftFrame"]["parent"]["removeChild"](_0xaaa45c["__ahmedGiftFrame"]),delete _0xaaa45c["__ahmedGiftFrame"],!_0xaaa45c["__ahmedRareHighlighted"]&&_0x504d80(_0xaaa45c);}catch(_0x164420){}}_0x259779["giftHighlightedItems"]["clear"]();if(!_0x20fb67)return _0x5726ad(),!![];if(!_0x1b9419?.["mapItemDic"]||!_0x4e8306)return![];_0x5e3184();for(const _0x1fcf6a in _0x1b9419["mapItemDic"]){const _0x3ed986=_0x1b9419["mapItemDic"][_0x1fcf6a];if(!_0x3a0127(_0x3ed986,_0x4e8306))continue;_0x3ed986["__ahmedGiftHighlighted"]=!![];const _0xaf5d1c=_0x5ac51e(_0x3ed986)||_0x1002ac(_0x3ed986['conf']?.['drop_cd'])>0x0||_0x20d1b5(_0x3ed986,"MapCleanConstuctionItem")||String(_0x3ed986?.['conf']?.["type"]||'')["toLowerCase"]()==="construction",_0x245855=_0xaf5d1c?0xe676:0xb4d8,_0x32f12c=_0xaf5d1c?0xc853:0x77b6;_0x4a212c(_0x3ed986,_0x245855,0x5);const _0x5b2b85=_0x8c5d92(_0x3ed986,_0x245855,_0x32f12c,0x3);_0x5b2b85&&(_0x3ed986['addChild'](_0x5b2b85),_0x3ed986["__ahmedGiftFrame"]=_0x5b2b85),_0x259779["giftHighlightedItems"]["add"](_0x3ed986);}return!![];}function _0x383c77(_0x114021){const _0x37099e=_0x513f57,_0x6a42f8=_0x29d22a,_0x4b74a2=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0x25e219=_0x564a89["MapCleanMapBaseItem"]?.["prototype"];if(_0x114021){if(_0x25e219&&_0x259779["fogHookedProto"]!==_0x25e219){const _0x5c160f=_0x25e219['showVisible']?.['__origFn']||_0x25e219["showVisible"];if(_0x5c160f){_0x259779["fogHookedProto"]=_0x25e219,_0x259779["origShowVisible"]=_0x5c160f;const _0x4c3aed=function(_0x1629d8){const _0xd71330=_0x37099e,_0x40fd09=_0x6a42f8,_0x5f16a6=_0x5c160f['apply'](this,arguments);if(_0x11b36a["hooks"]?.[0x3]&&!_0x1629d8&&this['alpha']<0x1)_0x259779["fogOrigItems"]["set"](this,this["alpha"]),this["alpha"]=0.85;else _0x1629d8&&_0x259779["fogOrigItems"]["delete"](this);return _0x5f16a6;},_0x46061b={'value':_0x5c160f};Object["defineProperty"](_0x4c3aed,"__origFn",_0x46061b),_0x25e219["showVisible"]=_0x4c3aed;}}if(!_0x4b74a2)return![];_0x4b74a2["upCloudGroup"]&&(_0x4b74a2['upCloudGroup']["visible"]=![]);_0x4b74a2["downCloudGroup"]&&(_0x4b74a2["downCloudGroup"]["visible"]=![]);if(_0x4b74a2["mapItemDic"])for(const _0xb4e6e9 in _0x4b74a2['mapItemDic']){const _0x424196=_0x4b74a2['mapItemDic'][_0xb4e6e9];if(!_0x424196||!_0x424196["parent"])continue;_0x424196["alpha"]<0x1&&(!_0x259779["fogOrigItems"]["has"](_0x424196)&&_0x259779["fogOrigItems"]["set"](_0x424196,_0x424196['alpha']),_0x424196["alpha"]=0.85);}try{_0x4b74a2["updateClip"]();}catch(_0x7f5320){}return!![];}else{_0x259779["fogHookedProto"]&&_0x259779["origShowVisible"]&&(_0x259779["fogHookedProto"]['showVisible']=_0x259779["origShowVisible"]);_0x259779["fogHookedProto"]=null,_0x259779["origShowVisible"]=null;if(_0x4b74a2){_0x4b74a2["upCloudGroup"]&&(_0x4b74a2["upCloudGroup"]["visible"]=!![],_0x4b74a2['upCloudGroup']["alpha"]=0x1);_0x4b74a2["downCloudGroup"]&&(_0x4b74a2["downCloudGroup"]['visible']=!![],_0x4b74a2["downCloudGroup"]["alpha"]=0x1);if(_0x4b74a2["mapItemDic"])for(const _0x1f2866 in _0x4b74a2["mapItemDic"]){const _0x272460=_0x4b74a2["mapItemDic"][_0x1f2866];if(!_0x272460)continue;_0x272460['alpha']<0x1&&_0x259779['fogOrigItems']['has'](_0x272460)&&(_0x272460['alpha']=_0x259779["fogOrigItems"]["get"](_0x272460),_0x259779["fogOrigItems"]['delete'](_0x272460));}try{_0x4b74a2["updateClip"]();}catch(_0x1e29e4){}}return!![];}}function _0x39c9c3(_0x13394c){const _0x53415f=_0x29d22a,_0x130a21=String(_0x13394c||'')['trim']()["toLowerCase"]();if(!_0x130a21)return![];return/^(mc_)?(grass|bush|tree|stone|firewood|reed|(yellow|pink|purple|red|blue|white|orange)?flower|weed|rock|wood|branch|log)_?\d*$/i['test'](_0x130a21);}function _0x4efe6a(_0x2c7e52,_0x18cb15,_0x351a29){const _0x3ff72d=_0x29d22a,_0x1b907e=_0x513f57;if(!_0x2c7e52?.["parent"]||!_0x2c7e52["conf"]||!_0x18cb15)return![];const _0xbb216b=_0x2c7e52["conf"],_0x2fa086=String(_0xbb216b["type"]||'');if(_0x2fa086==='Obstacle'||_0x2fa086==="FixedDeco"||_0x2fa086==="Ground"||_0x2fa086==="StoryNPC"||_0x2fa086==='Crop'||_0x2fa086==="Construction"||_0x2fa086==="OnceDropItem"||_0x2fa086==='TreasureChest')return![];const _0x558ba9=_0x1002ac(_0xbb216b["energy"]);if(_0x558ba9<=0x0)return![];if(_0x3a0127(_0x2c7e52,_0x18cb15))return![];if(_0x1904ee(_0x2c7e52))return![];const _0xdc964a=_0x1002ac(_0xbb216b['id']),_0x589800=String(_0xbb216b["url"]||''),_0x31a145=_0x39c9c3(_0x589800),_0x1c0c42=new Set(["token",'collection',"puzzlepiece","puzzlepackage","InfiniteKey","magicruby",'ChooseReward',"Outfit","CalendarBox","ChocolateBox","LuckyJourney",'StarJourney',"DiceManiaToken","MergeToken","TeaChallenge","FlowerGame","ColorGame","MonsterHuntToken",'MonthlyToken',"MagicalJourneyPoint","LuckyStarChaseCoin","NeptunesPearlHuntToken","TournamentToken","LuckyClaw","TeamPKToken","FourFlameCampfire","MasterMatchToken","FruitCardToken","cornseed","partner","buff","bomb"]),_0x56c56b=_0x1002ac(_0x18cb15['EnergyId']),_0x529206=!_0xbb216b["reward"]||!_0x31a145?[_0xbb216b["reward"],_0xbb216b["reward_random1"],_0xbb216b["reward_random2"],_0xbb216b["reward_random3"]]:[_0xbb216b["reward"]];for(const _0xfc2766 of _0x529206){if(!_0xfc2766)continue;for(const _0x84a893 of String(_0xfc2766)["split"](',')){const _0x2b8ff6=_0x84a893["split"](':'),_0x5a512e=_0x2b8ff6[0x0]?.['trim']();if(!_0x5a512e)continue;if(_0x5a512e==='rc'||_0x5a512e["toLowerCase"]()["indexOf"]("gift")>-0x1)return!![];const _0x4ba911=_0x1002ac(_0x5a512e);if(!_0x4ba911)continue;if(_0x56c56b>0x0&&_0x4ba911===_0x56c56b)return!![];const _0x3616c1=_0x18cb15["getItemConfById"]?_0x18cb15["getItemConfById"](_0x4ba911):_0x18cb15["itemsConf"]?.[_0x4ba911];if(!_0x3616c1)continue;const _0x463734=String(_0x3616c1['type']||''),_0x329cec=String(_0x3616c1["url"]||'')['toLowerCase']();if(_0x1c0c42["has"](_0x463734)||_0x463734['startsWith']("store_")||_0x463734["toLowerCase"]()['includes']("token")||_0x463734["toLowerCase"]()["includes"]("coin")||_0x463734["toLowerCase"]()['includes']("box")||_0x329cec['includes']("token")||_0x329cec["includes"]("chest")||_0x329cec["includes"]("gift")||_0x329cec["includes"]("puzzle")||_0x329cec["includes"]("ruby"))return!![];if(_0xfc2766===_0xbb216b['reward']&&_0x463734==="product"&&!_0x31a145){const _0x94226a=/^mc_(grass|wood|stone|reed|firewood|branch|clay|ore|(yellow|pink|purple)?flower)$/i["test"](_0x329cec)||_0x4ba911<=0x6;if(!_0x94226a)return!![];}}}if(_0x2fa086==='ClearableDeco'||_0x2fa086==="DropDeco"&&_0x558ba9>0x0)return!![];if(!_0x31a145&&_0x351a29&&_0x351a29['has'](_0xdc964a))return!![];return![];}function _0x136605(_0x1d751f,_0x4a1454,_0xfae33f){const _0x39dbf5=_0x513f57,_0x56363e=_0x29d22a;if(!_0x564a89["egret"]?.["DisplayObjectContainer"]||!_0x564a89["egret"]?.["Shape"]||!_0x564a89["MapCleanUtils"])return null;try{const _0x8cd1ed=new _0x564a89[("egret")][("DisplayObject")+("Container")]();_0x8cd1ed['x']=_0x1d751f,_0x8cd1ed['y']=_0x4a1454,_0x8cd1ed["touchEnabled"]=![],_0x8cd1ed['touchChildren']=![],_0x8cd1ed["destory"]=function(){const _0x3a7063=_0x56363e,_0x430308=_0x39dbf5;try{this["parent"]&&this["parent"]["removeChild"](this);}catch(_0x416746){}},_0x8cd1ed['destroy']=_0x8cd1ed['destory'];const _0x6c0b9b=Math['max'](0x1,_0x1002ac(_0xfae33f["conf"]?.["size_x"])||0x1),_0x47cbb8=Math['max'](0x1,_0x1002ac(_0xfae33f['conf']?.["size_y"])||0x1),_0x501683=_0x564a89["MapCleanUtils"]['getX'](0x0,0x0),_0x3a0935=_0x564a89["MapCleanUtils"]['getY'](0x0,0x0),_0x47e295=_0x564a89['MapCleanUtils']["getX"](_0x6c0b9b,0x0),_0x40f3ad=_0x564a89["MapCleanUtils"]["getY"](_0x6c0b9b,0x0),_0x11f76b=_0x564a89["MapCleanUtils"]["getX"](_0x6c0b9b,_0x47cbb8),_0x3b2fb3=_0x564a89["MapCleanUtils"]['getY'](_0x6c0b9b,_0x47cbb8),_0x2afe5e=_0x564a89["MapCleanUtils"]["getX"](0x0,_0x47cbb8),_0xa8e684=_0x564a89["MapCleanUtils"]['getY'](0x0,_0x47cbb8),_0x1966eb=new _0x564a89[("egret")][("Shape")](),_0x52f709=_0x1966eb['graphics'];_0x52f709["lineStyle"](0x3,0xa855f7,0.98),_0x52f709['beginFill'](0x7c3aed,0.16),_0x52f709['moveTo'](_0x501683,_0x3a0935),_0x52f709["lineTo"](_0x47e295,_0x40f3ad),_0x52f709['lineTo'](_0x11f76b,_0x3b2fb3),_0x52f709["lineTo"](_0x2afe5e,_0xa8e684),_0x52f709['lineTo'](_0x501683,_0x3a0935),_0x52f709['endFill']();const _0x5208c5=(_0x47e295+_0x2afe5e)/0x2,_0x2b7fbc=Math["max"](0x30,Math['min'](0xb4,_0x1002ac(_0xfae33f["icon"]?.["width"])||(_0x6c0b9b+_0x47cbb8)*0x20)),_0x512d7a=Math["max"](0x30,Math['min'](0xb4,_0x1002ac(_0xfae33f["icon"]?.['height'])||(_0x6c0b9b+_0x47cbb8)*0x20));return _0x52f709["lineStyle"](2.5,0x22d3ee,0.98),_0x52f709["drawRoundRect"](_0x5208c5-_0x2b7fbc/0x2,_0x3b2fb3-_0x512d7a,_0x2b7fbc,_0x512d7a,0xc,0xc),_0x8cd1ed['addChild'](_0x1966eb),_0x8cd1ed;}catch(_0x424ca2){return null;}}function _0x22c77e(_0xdc5c4b){const _0x500b04=_0x29d22a,_0x4dbe26=_0x513f57,_0x52ef59=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0xf1be8=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];if(_0x259779["rareOverlayGroup"]){try{_0x259779["rareOverlayGroup"]["removeChildren"](),_0x259779["rareOverlayGroup"]["parent"]&&_0x259779["rareOverlayGroup"]["parent"]["removeChild"](_0x259779["rareOverlayGroup"]);}catch(_0x53105c){}_0x259779["rareOverlayGroup"]=null;}for(const _0x2f7499 of _0x259779["rareHighlightedItems"]){try{delete _0x2f7499["__ahmedRareHighlighted"],!_0x2f7499["__ahmedGiftHighlighted"]&&_0x504d80(_0x2f7499);}catch(_0x98612e){}}_0x259779["rareHighlightedItems"]['clear']();if(!_0xdc5c4b)return _0x5726ad(),!![];if(!_0x52ef59?.["mapItemDic"]||!_0x52ef59?.["topEffectGroup"]||!_0xf1be8)return![];_0x5e3184();const _0x1e126f=new Set();try{for(const _0x264847 in _0xf1be8["taskData"]||{}){const _0x5b3b74=_0xf1be8["taskData"][_0x264847];if(!_0x5b3b74||_0x5b3b74["finish"])continue;const _0x40dca3=_0xf1be8["getTaskCfg"]?_0xf1be8['getTaskCfg'](Number(_0x264847)):_0xf1be8["taskConf"]?.[_0x264847],_0x4599ed=String(_0x40dca3?.["sub_ids"]||'')['split'](',')['filter'](Boolean);for(const _0xb52a38 of _0x4599ed){const _0x5db5af=_0xf1be8['getTaskSubCfg']?_0xf1be8["getTaskSubCfg"](Number(_0xb52a38)):_0xf1be8["taskSubConf"]?.[_0xb52a38];if(!_0x5db5af)continue;if(_0x5db5af['type']==="find"||_0x5db5af["type"]==='openChest')for(const _0x46a037 of String(_0x5db5af["target_id"]||'')["split"](',')){const _0x2d6195=_0x1002ac(_0x46a037);_0x2d6195>0x0&&_0x1e126f["add"](_0x2d6195);}}}}catch(_0x260910){}const _0x570f8c=new _0x564a89[("egret")][("DisplayObject")+("Container")]();_0x570f8c["name"]="__ahmedRareOverlayGroup",_0x570f8c["touchEnabled"]=![],_0x570f8c["touchChildren"]=![],_0x570f8c["destory"]=function(){const _0x31c737=_0x4dbe26,_0x3c6915=_0x500b04;try{this["removeChildren"](),this["parent"]&&this["parent"]["removeChild"](this);}catch(_0xd06a46){}},_0x570f8c["destroy"]=_0x570f8c['destory'],_0x52ef59["topEffectGroup"]["addChild"](_0x570f8c),_0x259779["rareOverlayGroup"]=_0x570f8c;for(const _0x31b58f in _0x52ef59["mapItemDic"]){const _0xc3d597=_0x52ef59["mapItemDic"][_0x31b58f];if(!_0x4efe6a(_0xc3d597,_0xf1be8,_0x1e126f))continue;_0xc3d597["__ahmedRareHighlighted"]=!![],_0x4a212c(_0xc3d597,0xa855f7,0x7);const _0x3ebbd4=_0x136605(_0x1002ac(_0xc3d597['x']),_0x1002ac(_0xc3d597['y']),_0xc3d597);_0x3ebbd4&&(_0x3ebbd4['__targetItem']=_0xc3d597,_0x570f8c["addChild"](_0x3ebbd4)),_0x259779["rareHighlightedItems"]['add'](_0xc3d597);}return!![];}function _0x18196b(){const _0x38a3de=_0x29d22a,_0x71f085=_0x513f57,_0x11a3b6=document["getElementById"]("mega-panel");if(!_0x11a3b6)return;const _0x41ca20=_0x11a3b6["querySelector"]("#ahmed-check-hooks-section"),_0x2fdb77=_0x11a3b6["querySelector"]("#ahmed-hooks-grid");_0x41ca20&&(_0x41ca20["checked"]=Boolean(_0x11b36a["hooksSectionEnabled"]));_0x2fdb77&&(_0x2fdb77["style"]["display"]=_0x11b36a["hooksSectionEnabled"]?'grid':"none");for(const _0x114c13 of[0x1,0x2,0x3,0x4]){const _0x2580e8=_0x11a3b6["querySelector"]((".ahmed-hook-btn[data-hook=\"")["concat"](_0x114c13,'\x22]'));_0x2580e8&&_0x2580e8["classList"]['toggle']('active',Boolean(_0x11b36a["hooks"]?.[_0x114c13]));}}function _0x41776d(_0x46f607,_0x2f99dd,_0x4d37db){const _0x5da793=_0x29d22a,_0x5d1997=_0x513f57,_0x43162d=Number(_0x46f607);if(![0x1,0x2,0x3,0x4]["includes"](_0x43162d))return![];const _0x161c9a=typeof _0x2f99dd==="boolean"?_0x2f99dd:typeof _0x4d37db==="boolean"?_0x4d37db:!_0x11b36a["hooks"][_0x43162d];_0x11b36a["hooks"][_0x43162d]=_0x161c9a;_0x161c9a&&(_0x11b36a["hooksSectionEnabled"]=!![]);_0x43162d===0x1?_0x57d42b(_0x161c9a):_0x43162d===0x2?_0x31ed57(_0x161c9a):_0x43162d===0x3?_0x383c77(_0x161c9a):_0x43162d===0x4&&_0x22c77e(_0x161c9a);_0x5df032(),_0x18196b(),_0x2dc9fc();const _0x48cde3={'1':"مجال أوسع",'2':"تلوين عناصر الهداية",'3':"إزالة الضبابة",'4':"تلوين المواد الخاصة"};return _0x3d6ea9("حقن",''['concat'](_0x48cde3[_0x43162d],':\x20')["concat"](_0x161c9a?"مفعل ✓":"معطل ✕")),_0x161c9a;}function _0x21bd94(){const _0x1b68de=_0x513f57,_0x1cc593=_0x29d22a;if(_0x11b36a["hooks"]?.[0x4]&&_0x259779["rareOverlayGroup"]){const _0x15bb13=(_0x259779["rareOverlayGroup"]["$children"]||[])["slice"]();for(const _0x5089e3 of _0x15bb13){const _0xab5928=_0x5089e3?.["__targetItem"];if(!_0xab5928||!_0xab5928["parent"]||_0x1904ee(_0xab5928))try{if(_0x564a89["egret"]?.["Tween"]){for(const _0x2bb271 of _0x5089e3['$children']||[])_0x564a89['egret']["Tween"]['removeTweens'](_0x2bb271);}_0x5089e3["parent"]&&_0x5089e3['parent']['removeChild'](_0x5089e3);}catch(_0x537535){}}}if(_0x11b36a['hooks']?.[0x2]&&_0x259779["giftHighlightedItems"]["size"]>0x0){const _0x2c6943=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.['myModel'];for(const _0x281151 of[..._0x259779["giftHighlightedItems"]]){if(!_0x281151?.["parent"]||_0x2c6943&&!_0x3a0127(_0x281151,_0x2c6943)){try{delete _0x281151["__ahmedGiftHighlighted"],_0x281151["__ahmedGiftFrame"]?.['parent']&&_0x281151["__ahmedGiftFrame"]["parent"]["removeChild"](_0x281151["__ahmedGiftFrame"]),delete _0x281151["__ahmedGiftFrame"],!_0x281151["__ahmedRareHighlighted"]&&_0x504d80(_0x281151);}catch(_0x231757){}_0x259779["giftHighlightedItems"]['delete'](_0x281151);}}}}function _0x2dc9fc(){const _0x2ca77b=_0x513f57,_0x4f2cbd=_0x29d22a,_0x2dd0d0=Boolean(_0x11b36a["hooks"]?.[0x2]||_0x11b36a["hooks"]?.[0x4]);const _0xmcStage=Boolean(_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"]?.["stage"]);if(!_0x2dd0d0||!_0xmcStage){_0x259779["bgSyncTimer"]&&(clearInterval(_0x259779["bgSyncTimer"]),_0x259779["bgSyncTimer"]=null);return;}_0x21bd94();if(!_0x259779["__sfMcSyncBound"]){_0x259779["__sfMcSyncBound"]=!![];const _0xonMcSync=()=>{if((!_0x11b36a['hooks']?.[0x2]&&!_0x11b36a["hooks"]?.[0x4])||!_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"]?.["stage"])return;_0x21bd94();};try{typeof _0x564a89["SF"]?.["bus"]?.["on"]==="function"&&_0x564a89["SF"]["bus"]["on"]("dealmsg:http",_0xonMcSync);}catch(_0xe0){}try{const _0xnc=_0x564a89["App"]?.["NotificationCenter"];_0xnc&&typeof _0xnc["addListener"]==="function"&&(_0xnc["addListener"]("USE_ENERGY_CLEAN_ITEM",_0xonMcSync,null),_0xnc["addListener"]("MAP_CLEAN_CHANGE_SCENE",_0xonMcSync,null));}catch(_0xe1){}}}function _0x3fae7(){const _0x5a0d71=_0x513f57,_0x2f0e10=_0x29d22a;if(!_0x11b36a["hooksSectionEnabled"])return;_0x11b36a["hooks"]?.[0x1]&&_0x57d42b(!![]),_0x11b36a["hooks"]?.[0x2]&&_0x31ed57(!![]),_0x11b36a["hooks"]?.[0x3]&&_0x383c77(!![]),_0x11b36a["hooks"]?.[0x4]&&_0x22c77e(!![]);}function _0x3fbe84(_0xa75ec2=![]){const _0x4d5ce5=_0x513f57,_0x132840=_0x29d22a;for(const _0x59a2ba of[0x1,0x2,0x3,0x4]){_0x11b36a["hooks"]?.[_0x59a2ba]&&(_0x11b36a["hooks"][_0x59a2ba]=![]);}_0x57d42b(![]),_0x31ed57(![]),_0x383c77(![]),_0x22c77e(![]),_0xa75ec2&&(_0x11b36a["hooksSectionEnabled"]=![]),_0x5df032(),_0x18196b();}_0x564a89["ahmedHooks"]=_0x41776d;function _0x15725e(_0x2d1bfd,_0x6db1e3){const _0x29d86f=_0x513f57,_0x5145f6=_0x29d22a,_0x123075=_0x564a89['GF']?.["mapCleanController"];if(!_0x123075||!_0x123075["onInfo"])return null;_0x2e4c2e(),_0x11ce7a["capturedShowMeItem"]=null,_0x11ce7a["capturedShowMeTime"]=0x0,_0x11ce7a["isCapturingShowMe"]=!![];try{return _0x123075["onInfo"](_0x2d1bfd,_0x6db1e3,![],![],0x0),_0x11ce7a["lastOnInfoTargetId"]=_0x2d1bfd,_0x11ce7a["lastOnInfoTime"]=Date["now"](),_0x11ce7a["stats"]["onInfoCalls"]++,_0x11ce7a["capturedShowMeItem"]?.['parent']?_0x11ce7a["capturedShowMeItem"]:null;}catch(_0x2993ff){return null;}finally{_0x11ce7a["isCapturingShowMe"]=![];}}function _0xd99ad4(_0x33193b,_0x42b64f="idle-stop",_0xdb5ee6=![]){const _0x4e0d9c=_0x513f57,_0x3e2910=_0x29d22a;if(!_0x33193b?.["mPlayer"])return![];const _0x5e8e67=Date["now"]();if(!_0xdb5ee6&&!!(_0x33193b?.["playerIsWorking"]||Array["isArray"](_0x33193b?.["playerWalkList"])&&_0x33193b["playerWalkList"]['length']>0x0||Array["isArray"](_0x33193b?.['cleanArr'])&&_0x33193b['cleanArr']["length"]>0x0||_0x33193b?.["targetCleanItem"]))return![];if(!_0xdb5ee6&&_0x5e8e67-_0x11ce7a["lastAreaVisitTime"]<0x1c2)return![];const _0x43fefe=_0x1002ac(_0x33193b["mPlayer"]["gridX"]),_0x247cea=_0x1002ac(_0x33193b['mPlayer']['gridY']),_0x4b51e0=Math["max"](0x1,_0x156e01()),_0x5e3605=Math["floor"](_0x43fefe/_0x4b51e0),_0x192e54=Math["floor"](_0x247cea/_0x4b51e0);try{return _0x33193b["checkAreaVisible"](_0x5e3605,_0x192e54,!![]),_0x33193b["mapSortChildren"](),_0x33193b["updateClip"](),_0x11ce7a['routeCache']=null,_0x11ce7a["routeDecisionCache"]=null,_0x11ce7a["lastAreaVisitKey"]=_0x5e3605+'_'+_0x192e54,_0x11ce7a["lastAreaVisitTime"]=_0x5e8e67,_0x11ce7a["lastMapRefreshAt"]=_0x5e8e67,_0x11ce7a["lastMapRefreshGridKey"]=_0x43fefe+','+_0x247cea,_0x11ce7a["mapRefreshLastObservedPos"]=_0x43fefe+','+_0x247cea,_0x11ce7a["mapRefreshDirty"]=![],_0x11ce7a["mapRefreshCount"]++,!![];}catch(_0x2e56ba){return![];}}function _0xd00d23(_0x1b7a41){const _0x25b860=_0x513f57,_0x1e14ad=_0x29d22a;if(!_0x1b7a41?.["mPlayer"])return;const _0x33a5c7=_0x1002ac(_0x1b7a41['mPlayer']['gridX'])+','+_0x1002ac(_0x1b7a41["mPlayer"]["gridY"]);null!==_0x33a5c7&&(_0x11ce7a["mapRefreshLastObservedPos"]=_0x33a5c7,_0x11ce7a["mapRefreshDirty"]=!![]),!(_0x1b7a41?.["playerIsWorking"]||Array["isArray"](_0x1b7a41?.["playerWalkList"])&&_0x1b7a41["playerWalkList"]["length"]>0x0||Array["isArray"](_0x1b7a41?.["cleanArr"])&&_0x1b7a41["cleanArr"]['length']>0x0||_0x1b7a41?.["targetCleanItem"])&&_0xd99ad4(_0x1b7a41,"idle-sync",![]);}function _0x156e01(){const _0x449592=_0x29d22a,_0x374135=_0x513f57,_0x86386f=_0x1002ac(_0x564a89["Area_Unit_Count"]||(_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"])?.["Area_Unit_Count"]);return _0x86386f>0x0?_0x86386f:0x4;}function _0x1e6b3d(_0x52d815,_0x12ee61){const _0x1be015=_0x513f57,_0x15c0cf=_0x564a89['MapCleanNode']||(typeof MapCleanNode!=="undefined"?MapCleanNode:null);if(!_0x15c0cf)return null;try{return new _0x15c0cf([_0x1002ac(_0x52d815),_0x1002ac(_0x12ee61)]);}catch(_0x2b7fb5){return null;}}function _0x374a21(_0x50c8d6){const _0x183ac9=_0x513f57,_0x1f4f7e=_0x29d22a;if(!_0x50c8d6)return null;const _0x2594fe=_0x50c8d6["position"]||_0x50c8d6["pos"];if(Array["isArray"](_0x2594fe)&&_0x2594fe["length"]>=0x2)return[_0x1002ac(_0x2594fe[0x0]),_0x1002ac(_0x2594fe[0x1])];return null;}function _0x521968(_0x3af15c,_0x4b9cfd){const _0x5c2419=_0x513f57,_0x121be8=_0x156e01();return Math["floor"](_0x1002ac(_0x3af15c)/_0x121be8)+'_'+Math["floor"](_0x1002ac(_0x4b9cfd)/_0x121be8);}function _0x20d1b5(_0x401669,_0x3e9ab6){const _0x437ebd=_0x29d22a,_0x293192=_0x513f57;if(!_0x401669)return![];try{const _0x555264=_0x401669["__types__"]||_0x401669["constructor"]?.["prototype"]?.["__types__"]||[];if(Array["isArray"](_0x555264)&&_0x555264["includes"](_0x3e9ab6))return!![];}catch(_0x1e4188){}try{return _0x401669["constructor"]?.["name"]===_0x3e9ab6;}catch(_0x1b6dd7){}return![];}function _0x52dfe8(_0x54d9b8){const _0x1ce0ad=_0x513f57,_0xf4871d=_0x29d22a;if(!_0x54d9b8||!_0x54d9b8["parent"])return![];const _0x56759e=_0x54d9b8["isCompleteDisplay"]!==undefined?Boolean(_0x54d9b8["isCompleteDisplay"]):Number(_0x54d9b8["alpha"])===0x1;return _0x56759e&&Boolean(_0x54d9b8["canBeClicked"]);}function _0x35535b(_0x17608e){const _0x1ae72c=_0x513f57,_0x34342c=_0x29d22a;if(!_0x17608e)return'';const _0x43656c=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x170c43=_0x1002ac(_0x17608e["conf"]?.["construction_id"])||_0x1002ac(_0x17608e["conf"]?.['id']),_0x2d3c1e=_0x17608e["constuctionConf"]||(_0x170c43&&_0x43656c?.["getConstuctionConfById"]?_0x43656c["getConstuctionConfById"](_0x170c43):null);return String(_0x2d3c1e?.["type"]||'')['toLowerCase']();}function _0x512638(_0x140120){const _0x50ea99=_0x29d22a,_0x3711d9=_0x513f57;if(!(_0x20d1b5(_0x140120,"MapCleanConstuctionItem")||String(_0x140120?.["conf"]?.["type"]||'')["toLowerCase"]()==="construction"))return![];if(_0x35535b(_0x140120)!=='machine')return![];try{return Boolean(_0x140120["isBuildFinished"]&&_0x140120["isBuildFinished"]());}catch(_0x1ce424){return![];}}function _0x45d1ec(_0x44bc6d){const _0x1c189e=_0x513f57,_0x10259d=_0x29d22a;if(!_0x44bc6d)return![];if(_0x20d1b5(_0x44bc6d,"MapCleanStoryNpcItem")||String(_0x44bc6d["conf"]?.['type']||'')==='StoryNPC')return!![];if(_0x20d1b5(_0x44bc6d,"MapCleanConstuctionItem")||String(_0x44bc6d?.["conf"]?.["type"]||'')['toLowerCase']()==="construction"){let _0x504617=![];try{_0x504617=Boolean(_0x44bc6d["isBuildFinished"]&&_0x44bc6d["isBuildFinished"]());}catch(_0xf7d919){}if(!_0x504617&&!_0x1002ac(_0x44bc6d["conf"]?.["energy"]))return!![];}return![];}function _0x3b99d4(_0x4cb8ab){const _0x457166=_0x29d22a,_0xf72704=_0x513f57;if(!_0x4cb8ab)return![];if(_0x20d1b5(_0x4cb8ab,"MapCleanConstuctionItem")||String(_0x4cb8ab?.["conf"]?.['type']||'')["toLowerCase"]()==="construction"||_0x20d1b5(_0x4cb8ab,"MapCleanBombBuildingItem")||_0x20d1b5(_0x4cb8ab,"MapCleanMerchantShipItem")||_0x20d1b5(_0x4cb8ab,"MapCleanOnceDropItem")||_0x20d1b5(_0x4cb8ab,"MapCleanStoryNpcItem")||_0x20d1b5(_0x4cb8ab,"MapCleanPartnerItem"))return!![];return _0x20d1b5(_0x4cb8ab,"MapCleanDropDecorationItem")&&!_0x1002ac(_0x4cb8ab["conf"]?.["energy"]);}function _0x2f3f4a(_0x427ed2){const _0x2050e0=_0x513f57;if(!_0x427ed2)return![];try{return Boolean(_0x427ed2['isBlockType']&&_0x427ed2["isBlockType"]()===!![]);}catch(_0x20bcfa){return![];}}function _0x9db5de(_0x5a13db){const _0x5ab375=_0x29d22a,_0x3efff8=_0x513f57;if(!_0x5a13db||!_0x5a13db["conf"])return![];const _0x9c3451=_0x5a13db["conf"];if(_0x1002ac(_0x9c3451["bomb_rc"])>0x0||_0x1002ac(_0x9c3451['open_rc'])>0x0||_0x1002ac(_0x9c3451["open_price"])>0x0||_0x1002ac(_0x9c3451['cost_rc'])>0x0||_0x1002ac(_0x9c3451['rc'])>0x0||_0x1002ac(_0x9c3451["buy_cost"])>0x0||Boolean(_0x9c3451["is_pay"])||String(_0x9c3451['type']||'')==="BombBuilding"||String(_0x9c3451["type"]||'')==="MerchantShip"||_0x20d1b5(_0x5a13db,"MapCleanBombBuildingItem")||_0x20d1b5(_0x5a13db,"MapCleanMerchantShipItem"))return!![];return![];}function _0x3e2599(_0x234d98){const _0x6d975f=_0x29d22a,_0x53495c=_0x513f57;if(!_0x234d98||!_0x234d98["conf"])return![];if(_0x9db5de(_0x234d98))return!![];const _0x1ad228=_0x234d98["conf"]["open_key"];if(_0x1ad228!==undefined&&_0x1ad228!==null&&String(_0x1ad228)["trim"]()!=='')return!![];return![];}function _0x3802a5(_0x55fae6){const _0x2975e6=_0x29d22a,_0x34ed70=_0x513f57,_0x25eaf8=_0x564a89['GF']?.["mapCleanController"];let _0x287081=_0x1002ac(_0x55fae6?.["conf"]?.["energy"]);if(!_0x287081||!_0x25eaf8)return _0x287081;try{if(_0x25eaf8["energyBlastModel"]?.["isActived"]())_0x287081=_0x25eaf8["energyBlastModel"]["getDiscountEnergy"](_0x287081);else{if(_0x25eaf8["newEnergyBlastModel"]?.["isVisible"]())_0x287081=_0x25eaf8["newEnergyBlastModel"]["getDiscountEnergy"](_0x287081);else _0x25eaf8["buffWheelModel"]?.['getEnergyBuff']()&&(_0x287081=_0x25eaf8["buffWheelModel"]["getDiscountEnergy"](_0x287081));}_0x25eaf8["energyMultipleModel"]?.["canUse"](_0x55fae6["conf"])&&(_0x287081=_0x25eaf8["energyMultipleModel"]["getMultiple"]()*_0x287081);}catch(_0x45f938){}return Math['max'](0x0,_0x1002ac(_0x287081));}function _0x59a4bf(_0x98e5b6,_0x4378a9=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"]){const _0x39769d=_0x513f57,_0x4bdc3c=_0x29d22a,_0x2d035a=Number(_0x4378a9?.['energy']);if(_0x2d035a===-0x1)return!![];if(!Number["isFinite"](_0x2d035a))return![];const _0x12a683=_0x3802a5(_0x98e5b6);if(_0x12a683<=0x0)return!![];const _0x52b6d4=_0x11b36a["unlimitedObstacleCost"]?Infinity:_0x1002ac(_0x11b36a["maxCostPerObstacle"]);if(_0x12a683>_0x52b6d4)return![];if(!_0x11b36a["useAllEnergy"]&&_0x11b36a["spentEnergy"]+_0x12a683>_0x1002ac(_0x11b36a["maxEnergyToSpend"]))return![];const _0x2274a7=_0x11b36a["unlimitedMinEnergy"]?0x0:_0x1002ac(_0x11b36a["minEnergyAllowed"]);return _0x12a683<=_0x2d035a-_0x2274a7;}function _0x2f3da0(_0x2ca887){const _0x2d5656=_0x513f57,_0x1ada42=_0x29d22a,_0x2453f3=_0x564a89['GF']?.["mapCleanController"];if(!_0x2453f3||!_0x2ca887?.['conf'])return![];try{if(_0x2ca887["needTask"]&&_0x2ca887["needTask"]()&&_0x2ca887["currentTaskIsFinish"]&&!_0x2ca887["currentTaskIsFinish"]())return![];}catch(_0x4145bf){return![];}try{const _0x2a055a=(_0x20d1b5(_0x2ca887,"MapCleanConstuctionItem")||String(_0x2ca887?.["conf"]?.["type"]||'')['toLowerCase']()==="construction")&&!(_0x2ca887["isBuildFinished"]&&_0x2ca887["isBuildFinished"]())?"build":"clean";if(_0x2453f3["checkPreTaskId"](_0x2a055a,_0x1002ac(_0x2ca887["conf"]['id']),_0x1002ac(_0x2ca887["cleanCount"]))!==0x0)return![];}catch(_0x405c2d){return![];}return!![];}function _0x5433e4(_0xb01af0){const _0x455729=_0x513f57,_0x5724c7=_0x29d22a,_0xbddc82=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];if(_0x3e2599(_0xb01af0)||!_0x2f3da0(_0xb01af0))return![];return _0x59a4bf(_0xb01af0,_0xbddc82);}function _0x23eb73(_0x47e93e){const _0xd47372=_0x513f57,_0x26693f=_0x29d22a,_0x749f80=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.['myModel'];if(!_0x47e93e)return 0x0;try{const _0x1e739a=_0x749f80?.["getMapItemDataByGrid"]?.(_0x47e93e['gridX'],_0x47e93e["gridY"]);if(_0x1e739a&&_0x1e739a['cleanCount']!==undefined)return _0x1002ac(_0x1e739a["cleanCount"]);}catch(_0x5013b7){}return _0x1002ac(_0x47e93e["cleanCount"]);}function _0x1904ee(_0x4e2791){const _0x518f9b=_0x513f57,_0x5713a4=_0x29d22a;if(!_0x4e2791||!_0x4e2791["parent"]||!_0x4e2791["conf"])return!![];const _0x4ca1a3=String(_0x4e2791["conf"]["type"]||''),_0x20c712=_0x23eb73(_0x4e2791);if(_0x20d1b5(_0x4e2791,"MapCleanClearableDecoItem")||_0x4ca1a3==="ClearableDeco"){if(_0x20c712>0x0)return!![];}if(_0x20d1b5(_0x4e2791,"MapCleanCropItem")||_0x4ca1a3==="Crop")try{const _0x918ee9=_0x4e2791['getStat']?_0x4e2791['getStat']():0x0;if(_0x918ee9===0x1||_0x918ee9===0x3)return!![];}catch(_0x287233){}if(_0x20d1b5(_0x4e2791,"MapCleanInfiniteClearableItem")||_0x4ca1a3==="InfiniteClearableItem"){if(_0x4e2791["isGrowUp"]===![])return!![];}if(_0x20d1b5(_0x4e2791,"MapCleanDropDecorationItem")||_0x4ca1a3==="DropDeco"){try{if(_0x4e2791["reachMaxDropTimes"]&&_0x4e2791["reachMaxDropTimes"]())return!![];if(_0x4e2791["isCDing"]&&_0x4e2791["isCDing"]())return!![];}catch(_0x1f68ec){}const _0x22066a=_0x1002ac(_0x4e2791["conf"]["drop_times"])||0x1;if(_0x20c712>=_0x22066a)return!![];}if(_0x20d1b5(_0x4e2791,"MapCleanConstuctionItem")||String(_0x4e2791?.["conf"]?.["type"]||'')["toLowerCase"]()==='construction'){const _0x25553c=_0x35535b(_0x4e2791);if(_0x25553c==="drop"||_0x25553c==="get")try{if(_0x4e2791["reachMaxDropTimes"]&&_0x4e2791["reachMaxDropTimes"]())return!![];}catch(_0x2a44cb){}}if(_0x4ca1a3==='OnceDropItem'||_0x4ca1a3==="TreasureChest"||_0x4ca1a3==="ClearableItem"){const _0x3d3f0e=_0x1002ac(_0x4e2791["conf"]["drop_times"])||0x1;if(_0x20c712>=_0x3d3f0e)return!![];}return![];}function _0x2700b7(_0x544665,_0x1cd98c=![]){const _0x40ddc8=_0x513f57,_0x4efba0=_0x29d22a,_0x1683cb=[],_0x41887c=(_0x46817c,_0x53b52c,_0xd1c10e="footprint")=>{const _0x4dc400=_0x4e21,_0x4001de=_0x4efba0;_0x46817c=Number(_0x46817c),_0x53b52c=Number(_0x53b52c);if(Number["isFinite"](_0x46817c)&&Number["isFinite"](_0x53b52c)){const _0x31864b={'x':_0x46817c,'y':_0x53b52c,'tag':_0xd1c10e};_0x1683cb['push'](_0x31864b);}};try{if(_0x544665?.["getCleanPos"]){const _0x5f3f70=_0x544665["getCleanPos"]();Array["isArray"](_0x5f3f70)&&_0x5f3f70["length"]>=0x2&&_0x41887c(_0x5f3f70[0x0],_0x5f3f70[0x1],'cleanPos');}}catch(_0x54e085){}_0x41887c(_0x544665?.["gridX"],_0x544665?.["gridY"],"anchor");if(_0x1cd98c&&!_0x20d1b5(_0x544665,"MapCleanOnceDropItem")){const _0x19f85f=Math['max'](0x1,Math['floor'](_0x1002ac(_0x544665?.['size_x'])||_0x1002ac(_0x544665?.["conf"]?.['size_x'])||0x1)),_0x15be9e=Math["max"](0x1,Math["floor"](_0x1002ac(_0x544665?.["size_y"])||_0x1002ac(_0x544665?.["conf"]?.['size_y'])||0x1)),_0x1e1a2d=_0x1002ac(_0x544665['gridX']),_0x15e7a5=_0x1002ac(_0x544665['gridY']);if(_0x19f85f*_0x15be9e<=0x40)for(let _0x2f512f=0x0;_0x2f512f<_0x19f85f;_0x2f512f++){for(let _0x8dd51e=0x0;_0x8dd51e<_0x15be9e;_0x8dd51e++){_0x41887c(_0x1e1a2d+_0x2f512f,_0x15e7a5+_0x8dd51e,"footprint");}}else{const _0xf7fb43=Math["floor"]((_0x19f85f-0x1)/0x2),_0x4bac42=Math["floor"]((_0x15be9e-0x1)/0x2);[[0x0,0x0],[_0x19f85f-0x1,0x0],[0x0,_0x15be9e-0x1],[_0x19f85f-0x1,_0x15be9e-0x1],[_0xf7fb43,_0x4bac42],[_0xf7fb43,0x0],[_0xf7fb43,_0x15be9e-0x1],[0x0,_0x4bac42],[_0x19f85f-0x1,_0x4bac42]]['forEach'](([_0x1fdad4,_0x523d3d])=>_0x41887c(_0x1e1a2d+_0x1fdad4,_0x15e7a5+_0x523d3d,"footprint-sample"));}}const _0x5b1e36=new Set();return _0x1683cb['filter'](_0x2ba880=>{const _0x480a71=_0x40ddc8,_0x3bf7bc=_0x2ba880['x']+'_'+_0x2ba880['y'];if(_0x5b1e36["has"](_0x3bf7bc))return![];return _0x5b1e36['add'](_0x3bf7bc),!![];});}function _0x20fe59(_0x4fe5b6,_0x2f9aa8){const _0x3b8a64=_0x513f57,_0x5f08bb=_0x29d22a;_0x11ce7a["perf"]["pathFindCalls"]++;const _0x41f9fa=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x571b6e=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'];if(!_0x41f9fa||!_0x571b6e?.["mPlayer"])return[];const _0x1c00de=_0x1002ac(_0x4fe5b6),_0x41aadf=_0x1002ac(_0x2f9aa8),_0x5a736a=_0x1002ac(_0x571b6e["mPlayer"]["gridX"]),_0x466d80=_0x1002ac(_0x571b6e["mPlayer"]["gridY"]),_0xd9ca9f=_0x1e6b3d(_0x1c00de,_0x41aadf),_0xe395fe=_0x1e6b3d(_0x5a736a,_0x466d80);if(!_0xd9ca9f||!_0xe395fe)return[];if(_0x1c00de===_0x5a736a&&_0x41aadf===_0x466d80)return[_0xd9ca9f];try{const _0x1d4a0b=_0x41f9fa["findPath"](_0xd9ca9f,_0xe395fe,!![]);return Array["isArray"](_0x1d4a0b)?_0x1d4a0b:[];}catch(_0x5c5668){return[];}}function _0x42cd98(_0x573b1a,_0x511ec9={}){const _0xd36adf=_0x513f57,_0x203866=_0x29d22a;if(!_0x573b1a)return null;const _0x373641=_0x511ec9===!![]||_0x511ec9?.["optimize"]===!![],_0xf3609=_0x373641&&!_0x3b99d4(_0x573b1a);let _0xa5bb9c=_0x2700b7(_0x573b1a,_0xf3609);const _0x51cec9=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0x32122a=_0x1002ac(_0x51cec9?.["mPlayer"]?.["gridX"]),_0x2443c2=_0x1002ac(_0x51cec9?.["mPlayer"]?.["gridY"]);if(_0xf3609&&_0xa5bb9c["length"]>0x2){const _0x41e215=_0xa5bb9c['slice'](0x0,0x2),_0x55a6ac=_0xa5bb9c["slice"](0x2)["sort"]((_0x3752cc,_0x3ca5dc)=>Math["hypot"](_0x1002ac(_0x3752cc['x'])-_0x32122a,_0x1002ac(_0x3752cc['y'])-_0x2443c2)-Math["hypot"](_0x1002ac(_0x3ca5dc['x'])-_0x32122a,_0x1002ac(_0x3ca5dc['y'])-_0x2443c2));_0xa5bb9c=_0x41e215['concat'](_0x55a6ac["slice"](0x0,0xe));}let _0x5529f7=null;for(const _0x5d77b9 of _0xa5bb9c){const _0x4ea6b0=_0x20fe59(_0x5d77b9['x'],_0x5d77b9['y']);if(!_0x4ea6b0["length"])continue;const _0x52205f={'path':_0x4ea6b0,'point':_0x5d77b9,'pathLength':_0x4ea6b0["length"]};(!_0x5529f7||_0x52205f["pathLength"]<_0x5529f7["pathLength"]||_0x52205f["pathLength"]===_0x5529f7["pathLength"]&&_0x5d77b9["tag"]==='cleanPos'&&_0x5529f7["point"]["tag"]!=="cleanPos")&&(_0x5529f7=_0x52205f);}return _0x5529f7;}function _0x5c02c5(_0x4e6370,_0x12fba0){const _0x377942=_0x513f57,_0x42e2e1=_0x29d22a,_0x2265c6=Number(_0x4e6370?.["areaDic"]?.[_0x12fba0]);return Number["isFinite"](_0x2265c6)?Math["max"](0x0,_0x2265c6):0x0;}function _0x21ab97(_0x464f98,_0x3f6ca5,_0x3d5470){const _0x3607f4=_0x513f57,_0x10493c=_0x29d22a;let _0x3794a3=NaN;try{_0x3794a3=Number(_0x464f98["getDistance3"](_0x3f6ca5,_0x3d5470));}catch(_0x2e1e12){}return!Number['isFinite'](_0x3794a3)&&(_0x3794a3=_0x5c02c5(_0x464f98,_0x3f6ca5["key"])+_0x5c02c5(_0x464f98,_0x3d5470["key"])),Math["max"](0x0,_0x3794a3);}function _0xb6d442(_0x583b3e,_0x24de40){const _0x424668=_0x513f57,_0x49e9f0=_0x29d22a;let _0x230559=_0x583b3e['length'];_0x583b3e["push"](_0x24de40);while(_0x230559>0x0){const _0xb1a881=_0x230559-0x1>>0x1,_0x465bfd=_0x583b3e[_0xb1a881],_0x3ce855=_0x583b3e[_0x230559];if(_0x465bfd["cost"]<_0x3ce855["cost"]-1e-8||Math["abs"](_0x465bfd["cost"]-_0x3ce855['cost'])<=1e-8&&(_0x465bfd["steps"]<_0x3ce855["steps"]||_0x465bfd['steps']===_0x3ce855["steps"]&&_0x465bfd['order']<=_0x3ce855['order']))break;_0x583b3e[_0xb1a881]=_0x3ce855,_0x583b3e[_0x230559]=_0x465bfd,_0x230559=_0xb1a881;}}function _0x1597a0(_0x24e3a2){const _0x2c0906=_0x29d22a,_0x6a3b4b=_0x513f57;if(!_0x24e3a2['length'])return null;const _0x5697de=_0x24e3a2[0x0],_0xa82381=_0x24e3a2["pop"]();if(_0x24e3a2["length"]){_0x24e3a2[0x0]=_0xa82381;let _0x20c23e=0x0;while(!![]){const _0x1ebc0c=_0x20c23e*0x2+0x1,_0x1ce4a3=_0x1ebc0c+0x1;let _0x4cd8f4=_0x20c23e;if(_0x1ebc0c<_0x24e3a2['length']){const _0x458f2a=_0x24e3a2[_0x1ebc0c],_0x500843=_0x24e3a2[_0x4cd8f4];(_0x458f2a["cost"]<_0x500843['cost']-1e-8||Math["abs"](_0x458f2a["cost"]-_0x500843["cost"])<=1e-8&&(_0x458f2a["steps"]<_0x500843["steps"]||_0x458f2a['steps']===_0x500843["steps"]&&_0x458f2a["order"]<_0x500843["order"]))&&(_0x4cd8f4=_0x1ebc0c);}if(_0x1ce4a3<_0x24e3a2["length"]){const _0x18bd0f=_0x24e3a2[_0x1ce4a3],_0x1ebe5a=_0x24e3a2[_0x4cd8f4];(_0x18bd0f["cost"]<_0x1ebe5a['cost']-1e-8||Math["abs"](_0x18bd0f['cost']-_0x1ebe5a["cost"])<=1e-8&&(_0x18bd0f["steps"]<_0x1ebe5a["steps"]||_0x18bd0f['steps']===_0x1ebe5a["steps"]&&_0x18bd0f['order']<_0x1ebe5a["order"]))&&(_0x4cd8f4=_0x1ce4a3);}if(_0x4cd8f4===_0x20c23e)break;[_0x24e3a2[_0x20c23e],_0x24e3a2[_0x4cd8f4]]=[_0x24e3a2[_0x4cd8f4],_0x24e3a2[_0x20c23e]],_0x20c23e=_0x4cd8f4;}}return _0x5697de;}function _0x40d8e5(_0x4eef0f,_0xc6b272,_0x20880a,_0x418bef=new Set()){const _0x42cc04=_0x29d22a,_0x2cb3e9=_0x513f57;if(!_0x4eef0f)return null;_0x11ce7a["perf"]["dijkstraRuns"]++;const _0x4536ed=_0xc6b272['key'],_0x3a5ad2=_0x20880a['key'],_0x456da8=[],_0x4ddb94={'cost':0x0,'steps':0x0},_0x3d6092=new Map([[_0x4536ed,_0x4ddb94]]),_0x488a4f=new Map(),_0x47a79d=new Map([[_0x4536ed,_0xc6b272]]),_0x22bfb5=new Set();let _0x363571=0x1,_0x96bcb7=0x0;const _0x502e6c={'node':_0xc6b272,'cost':0x0,'steps':0x0,'order':0x0};_0xb6d442(_0x456da8,_0x502e6c);while(_0x456da8["length"]&&_0x96bcb7++<0x2ee0){const _0x4149e5=_0x1597a0(_0x456da8),_0x29f302=_0x4149e5["node"]['key'],_0x5b75bb=_0x3d6092["get"](_0x29f302);if(!_0x5b75bb||_0x4149e5["cost"]>_0x5b75bb['cost']+1e-8||_0x4149e5["steps"]>_0x5b75bb["steps"])continue;if(_0x22bfb5['has'](_0x29f302))continue;_0x22bfb5["add"](_0x29f302);if(_0x29f302===_0x3a5ad2)break;let _0x4d40d1=[];try{_0x4d40d1=_0x4eef0f["getAreaNeighbors"](_0x4149e5["node"],_0x20880a,!![])||[];}catch(_0x13140e){}for(const _0x4c5aa1 of _0x4d40d1){if(!_0x4c5aa1?.["key"]||_0x22bfb5['has'](_0x4c5aa1["key"]))continue;if(_0x4c5aa1["key"]!==_0x4536ed&&_0x4c5aa1["key"]!==_0x3a5ad2&&_0x418bef?.["has"](_0x4c5aa1["key"]))continue;const _0x5e0ff3=_0x4149e5['cost']+_0x21ab97(_0x4eef0f,_0x4149e5['node'],_0x4c5aa1),_0x2ab37d=_0x4149e5["steps"]+0x1,_0x30905c=_0x3d6092["get"](_0x4c5aa1["key"]),_0x3e17b7=!_0x30905c||_0x5e0ff3<_0x30905c["cost"]-1e-8||Math["abs"](_0x5e0ff3-_0x30905c["cost"])<=1e-8&&_0x2ab37d<_0x30905c['steps'];if(!_0x3e17b7)continue;const _0x3ea20c={'cost':_0x5e0ff3,'steps':_0x2ab37d};_0x3d6092["set"](_0x4c5aa1["key"],_0x3ea20c),_0x488a4f["set"](_0x4c5aa1['key'],_0x29f302),_0x47a79d["set"](_0x4c5aa1["key"],_0x4c5aa1);const _0xcc3954={'node':_0x4c5aa1,'cost':_0x5e0ff3,'steps':_0x2ab37d,'order':_0x363571++};_0xb6d442(_0x456da8,_0xcc3954);}}if(!_0x3d6092["has"](_0x3a5ad2))return null;const _0x56cb4f=[_0x3a5ad2];let _0x4defbe=_0x3a5ad2,_0xea4c66=0x0;while(_0x4defbe!==_0x4536ed&&_0xea4c66++<0x2ee0){_0x4defbe=_0x488a4f["get"](_0x4defbe);if(!_0x4defbe)return null;_0x56cb4f["push"](_0x4defbe);}if(_0x56cb4f[_0x56cb4f["length"]-0x1]!==_0x4536ed)return null;_0x56cb4f['reverse']();const _0x3427d8=_0x56cb4f["map"]((_0x50aded,_0x3384bb)=>{const _0x211db9=_0x42cc04,_0x4ff019=_0x47a79d["get"](_0x50aded)||(_0x50aded===_0x4536ed?_0xc6b272:_0x50aded===_0x3a5ad2?_0x20880a:null),_0xec6597=_0x374a21(_0x4ff019);return _0xec6597?{'node':_0x4ff019,'index':_0x3384bb,'x':_0xec6597[0x0],'y':_0xec6597[0x1],'key':_0x50aded}:null;})['filter'](Boolean);return{'areas':_0x3427d8,'cost':_0x3d6092["get"](_0x3a5ad2)['cost'],'steps':Math["max"](0x0,_0x3427d8["length"]-0x1),'source':"safe-weighted-area-dijkstra-heap"};}function _0x3d0290(_0x2a1cbb,_0xf37691,_0x4dc165,_0x326ec8){const _0x21f250=_0x29d22a,_0x1284b6=_0x513f57;if(!Array['isArray'](_0x2a1cbb)||!_0x2a1cbb["length"])return null;const _0x6f4d19=_0x2a1cbb["map"]((_0x39c2eb,_0xf4c6ad)=>{const _0x3e4286=_0x374a21(_0x39c2eb);return _0x3e4286?{'node':_0x39c2eb,'index':_0xf4c6ad,'x':_0x3e4286[0x0],'y':_0x3e4286[0x1],'key':_0x3e4286[0x0]+'_'+_0x3e4286[0x1]}:null;})['filter'](Boolean);if(!_0x6f4d19['length'])return null;const _0x4db062=_0x6f4d19[0x0]['key'],_0xbeb888=_0x6f4d19[_0x6f4d19["length"]-0x1]['key'];if(_0x4db062===_0x4dc165&&_0xbeb888===_0xf37691)_0x6f4d19["reverse"]();else{if(!(_0x4db062===_0xf37691&&_0xbeb888===_0x4dc165))return null;}let _0x43e247=0x0;for(let _0x3c337d=0x1;_0x3c337d<_0x6f4d19['length'];_0x3c337d++){_0x43e247+=_0x21ab97(_0x326ec8,_0x6f4d19[_0x3c337d-0x1]["node"],_0x6f4d19[_0x3c337d]['node']);}return{'areas':_0x6f4d19,'cost':_0x43e247,'steps':Math["max"](0x0,_0x6f4d19["length"]-0x1),'source':"native-findAreaPath"};}function _0x57a65c(_0x2ca736,_0x538ffc){const _0x1d1e39=_0x29d22a,_0x5a827a=_0x513f57,_0x11d831=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'];if(!_0x11d831?.["mapItemDic"])return new Map();const _0xdc6ada=new Set((_0x538ffc?.["targetIds"]||[])["map"](_0x1002ac)),_0x879c85=[_0x538ffc?.["mainTaskId"]||'',_0x538ffc?.["subTaskId"]||'',_0x538ffc?.["type"]||'',[..._0xdc6ada]["join"](','),_0x1002ac(_0x2ca736?.['conf']?.['id']),_0x1002ac(_0x2ca736?.["gridX"]),_0x1002ac(_0x2ca736?.['gridY'])]["join"]('|'),_0x473a06=Date["now"]();if(_0x11ce7a["blockerIndexCache"]&&_0x11ce7a["blockerIndexCache"]["mapRef"]===_0x11d831['mapItemDic']&&_0x11ce7a["blockerIndexCache"]['key']===_0x879c85&&_0x473a06-_0x11ce7a["blockerIndexCache"]["time"]<0x1388)return _0x11ce7a["blockerIndexCache"]["index"];const _0x557be9=new Map();_0x557be9["byCell"]=new Map();const _0x243c74=new Set();_0x11ce7a["perf"]["blockerScans"]++;for(const _0x16c5d9 in _0x11d831['mapItemDic']){const _0x3fff12=_0x11d831['mapItemDic'][_0x16c5d9];if(!_0x3fff12||!_0x3fff12["parent"]||_0x3fff12===_0x2ca736||_0x243c74["has"](_0x3fff12))continue;_0x243c74["add"](_0x3fff12);if(_0xdc6ada["has"](_0x1002ac(_0x3fff12["conf"]?.['id'])))continue;if(!_0x2f3f4a(_0x3fff12))continue;const _0x4b3c67=Math["max"](0x1,Math["floor"](_0x1002ac(_0x3fff12["size_x"])||_0x1002ac(_0x3fff12["conf"]?.["size_x"])||0x1)),_0x447159=Math['max'](0x1,Math["floor"](_0x1002ac(_0x3fff12['size_y'])||_0x1002ac(_0x3fff12["conf"]?.['size_y'])||0x1)),_0x2ba723=Math["floor"](_0x1002ac(_0x3fff12["gridX"])),_0x3c890a=Math['floor'](_0x1002ac(_0x3fff12["gridY"])),_0x14f762=new Set();for(let _0x3c06ae=0x0;_0x3c06ae<_0x4b3c67;_0x3c06ae++){for(let _0x244bb6=0x0;_0x244bb6<_0x447159;_0x244bb6++){const _0x28fbd3=_0x2ba723+_0x3c06ae,_0x1be345=_0x3c890a+_0x244bb6,_0xd7f714=_0x28fbd3+'_'+_0x1be345;let _0x47762a=_0x557be9['byCell']['get'](_0xd7f714);!_0x47762a&&(_0x47762a=[],_0x557be9["byCell"]['set'](_0xd7f714,_0x47762a));const _0x20869c={'key':_0xd7f714,'item':_0x3fff12,'cellX':_0x28fbd3,'cellY':_0x1be345};_0x47762a["push"](_0x20869c),_0x14f762["add"](_0x521968(_0x28fbd3,_0x1be345));}}for(const _0x41abdb of _0x14f762){let _0x3a694f=_0x557be9["get"](_0x41abdb);!_0x3a694f&&(_0x3a694f=[],_0x557be9["set"](_0x41abdb,_0x3a694f));const _0x324f2b={'key':_0x16c5d9,'item':_0x3fff12};_0x3a694f["push"](_0x324f2b);}}const _0x32299d={'mapRef':_0x11d831["mapItemDic"],'key':_0x879c85,'time':_0x473a06,'index':_0x557be9};return _0x11ce7a["blockerIndexCache"]=_0x32299d,_0x557be9;}function _0x31775e(_0x37af99,_0x9cd478){const _0x204d97=_0x513f57,_0x5b259f=_0x29d22a;if(!_0x37af99||!_0x9cd478)return[];const _0x514d7d=_0x9cd478["get"](_0x37af99["key"])||[];return _0x514d7d["filter"](_0x5dcc3b=>_0x5dcc3b["item"]?.["parent"]&&_0x2f3f4a(_0x5dcc3b["item"])&&!_0x11ce7a["unreachable"]['has'](_0x5dcc3b["key"]));}function _0x579838(_0x431f47,_0x8fc9f6=null,_0x115d8c=0x10){const _0x2e8b8f=_0x29d22a,_0x4c9b6b=_0x513f57,_0x1cdcab=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0x5323ac=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.['myModel'];if(!_0x1cdcab?.["mPlayer"]||!_0x5323ac||!_0x431f47)return null;const _0x2a3c33=_0x156e01(),_0x359a96=_0x431f47['x']*_0x2a3c33,_0x3abddd=_0x431f47['y']*_0x2a3c33,_0x33e0f0=_0x1cdcab["mPlayer"],_0x1a6a20=[],_0x5d4e45=_0x8fc9f6?_0x1002ac(_0x8fc9f6['x']):null,_0x243bdb=_0x8fc9f6?_0x1002ac(_0x8fc9f6['y']):null,_0x406819=_0x8fc9f6?_0x431f47['x']-_0x5d4e45:0x0,_0x35c754=_0x8fc9f6?_0x431f47['y']-_0x243bdb:0x0;for(let _0x2aaf26=_0x359a96;_0x2aaf26<_0x359a96+_0x2a3c33;_0x2aaf26++){for(let _0x142f6d=_0x3abddd;_0x142f6d<_0x3abddd+_0x2a3c33;_0x142f6d++){try{if(_0x5323ac["gridIsBlock"](_0x2aaf26,_0x142f6d))continue;}catch(_0x1403ae){continue;}let _0x1727fb=0x0;_0x8fc9f6&&(_0x406819>0x0?_0x1727fb=_0x2aaf26-_0x359a96:_0x406819<0x0?_0x1727fb=_0x359a96+_0x2a3c33-0x1-_0x2aaf26:_0x35c754>0x0?_0x1727fb=_0x142f6d-_0x3abddd:_0x35c754<0x0&&(_0x1727fb=_0x3abddd+_0x2a3c33-0x1-_0x142f6d)),_0x1a6a20["push"]({'x':_0x2aaf26,'y':_0x142f6d,'entryPenalty':_0x1727fb,'distance':Math["hypot"](_0x2aaf26-_0x1002ac(_0x33e0f0['gridX']),_0x142f6d-_0x1002ac(_0x33e0f0["gridY"]))});}}if(!_0x1a6a20["length"])return null;_0x1a6a20['sort']((_0x23ccd4,_0x3b8b2f)=>_0x23ccd4["entryPenalty"]-_0x3b8b2f['entryPenalty']||_0x23ccd4['distance']-_0x3b8b2f["distance"]);let _0x2781ba=null;const _0x3cdbeb=Math['max'](0x1,Math["min"](_0x1a6a20["length"],Math["floor"](_0x1002ac(_0x115d8c)||0x10)));for(let _0x2d9028=0x0;_0x2d9028<_0x3cdbeb;_0x2d9028++){const _0x48335b=_0x1a6a20[_0x2d9028],_0x37d051=_0x20fe59(_0x48335b['x'],_0x48335b['y']);if(!_0x37d051['length']||_0x37d051["length"]<=0x1)continue;const _0x37cb19={..._0x48335b};_0x37cb19["path"]=_0x37d051,_0x37cb19["pathLength"]=_0x37d051["length"],(!_0x2781ba||_0x37cb19["pathLength"]<_0x2781ba["pathLength"]||_0x37cb19['pathLength']===_0x2781ba["pathLength"]&&_0x37cb19["entryPenalty"]<_0x2781ba["entryPenalty"]||_0x37cb19['pathLength']===_0x2781ba["pathLength"]&&_0x37cb19["entryPenalty"]===_0x2781ba["entryPenalty"]&&_0x37cb19["distance"]<_0x2781ba["distance"])&&(_0x2781ba=_0x37cb19);}return _0x2781ba;}function _0x29dab5(_0x11fce6,_0x25e69a){const _0x35df54=_0x29d22a,_0x36bcef=_0x513f57,_0x436175=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0x50a036=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.['myModel'];if(!_0x436175?.['mPlayer']||!_0x50a036||!_0x11fce6||!_0x25e69a)return null;const _0x51c946=_0x156e01(),_0x136f30=_0x11fce6['x']*_0x51c946,_0x21e7af=_0x11fce6['y']*_0x51c946,_0x537785=_0x1002ac(_0x25e69a['x'])-_0x1002ac(_0x11fce6['x']),_0x3bf5da=_0x1002ac(_0x25e69a['y'])-_0x1002ac(_0x11fce6['y']),_0x181b14=Math["floor"](_0x1002ac(_0x436175["mPlayer"]["gridX"])),_0x27786f=Math["floor"](_0x1002ac(_0x436175["mPlayer"]["gridY"]));if(_0x537785>0x0&&_0x181b14>=_0x136f30+_0x51c946-0x1||_0x537785<0x0&&_0x181b14<=_0x136f30||_0x3bf5da>0x0&&_0x27786f>=_0x21e7af+_0x51c946-0x1||_0x3bf5da<0x0&&_0x27786f<=_0x21e7af)return null;const _0x58f03b=[];if(_0x537785>0x0){const _0x31b244=_0x136f30+_0x51c946-0x1;for(let _0x532b45=_0x21e7af;_0x532b45<_0x21e7af+_0x51c946;_0x532b45++){_0x58f03b["push"]({'x':_0x31b244,'y':_0x532b45});}}else{if(_0x537785<0x0)for(let _0x513861=_0x21e7af;_0x513861<_0x21e7af+_0x51c946;_0x513861++){_0x58f03b["push"]({'x':_0x136f30,'y':_0x513861});}else{if(_0x3bf5da>0x0){const _0x3bb2ff=_0x21e7af+_0x51c946-0x1;for(let _0x5de436=_0x136f30;_0x5de436<_0x136f30+_0x51c946;_0x5de436++){_0x58f03b['push']({'x':_0x5de436,'y':_0x3bb2ff});}}else{if(_0x3bf5da<0x0)for(let _0x3cbf9c=_0x136f30;_0x3cbf9c<_0x136f30+_0x51c946;_0x3cbf9c++){_0x58f03b["push"]({'x':_0x3cbf9c,'y':_0x21e7af});}else return null;}}}const _0x4990b5=[];for(const _0x5539fb of _0x58f03b){try{if(_0x50a036["gridIsBlock"](_0x5539fb['x'],_0x5539fb['y']))continue;}catch(_0x1ba039){continue;}const _0x505f95=_0x20fe59(_0x5539fb['x'],_0x5539fb['y']);if(!_0x505f95["length"]||_0x505f95['length']<=0x1)continue;_0x4990b5["push"]({..._0x5539fb,'path':_0x505f95,'pathLength':_0x505f95["length"],'distance':Math["hypot"](_0x5539fb['x']-_0x1002ac(_0x436175["mPlayer"]["gridX"]),_0x5539fb['y']-_0x1002ac(_0x436175["mPlayer"]["gridY"]))});}return _0x4990b5['sort']((_0x3f468f,_0x4eb211)=>_0x3f468f["pathLength"]-_0x4eb211["pathLength"]||_0x3f468f["distance"]-_0x4eb211['distance']),_0x4990b5[0x0]||null;}function _0x5944d3(_0x1e52e5,_0xe0741d){const _0x3b616e=_0x513f57,_0x4e2ee4=_0x29d22a,_0x55b5bc=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x3fc7d3=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'];if(!_0x55b5bc||!_0x3fc7d3?.["mPlayer"]||!_0x1e52e5)return null;const _0x5aee2e=_0x156e01(),_0x16eb5e=Math["floor"](_0x1002ac(_0x3fc7d3["mPlayer"]['gridX'])/_0x5aee2e),_0x45a72e=Math['floor'](_0x1002ac(_0x3fc7d3["mPlayer"]["gridY"])/_0x5aee2e),_0x35c2b2=_0x16eb5e+'_'+_0x45a72e,_0x629878=_0x1e6b3d(_0x16eb5e,_0x45a72e);if(!_0x629878)return null;const _0x15d8f1=_0x2700b7(_0x1e52e5,!_0x3b99d4(_0x1e52e5)),_0x4caf23=[],_0x5b4597=new Set();for(const _0x3b4048 of _0x15d8f1){const _0x566f82=Math["floor"](_0x1002ac(_0x3b4048['x'])/_0x5aee2e),_0x59f1b7=Math["floor"](_0x1002ac(_0x3b4048['y'])/_0x5aee2e),_0x1f2968=_0x566f82+'_'+_0x59f1b7;if(_0x5b4597["has"](_0x1f2968))continue;_0x5b4597["add"](_0x1f2968);const _0x154a97={'key':_0x1f2968,'x':_0x566f82,'y':_0x59f1b7,'point':_0x3b4048};_0x4caf23['push'](_0x154a97);}if(!_0x4caf23["length"])return null;const _0x197e8b=[];for(const _0x11012a of _0x4caf23["slice"](0x0,0xc)){const _0x5e2078=_0x1e6b3d(_0x11012a['x'],_0x11012a['y']);if(!_0x5e2078)continue;try{const _0xeadefe=_0x55b5bc['findAreaPath'](_0x5e2078,_0x629878,!![])||[];let _0x4d0be8=_0x3d0290(_0xeadefe,_0x35c2b2,_0x11012a["key"],_0x55b5bc);(!_0x4d0be8||!_0x4d0be8["areas"]["length"])&&(_0x4d0be8=_0x40d8e5(_0x55b5bc,_0x629878,_0x5e2078));if(!_0x4d0be8||!_0x4d0be8["areas"]["length"])continue;_0x4d0be8["playerAreaKey"]=_0x35c2b2,_0x4d0be8["targetAreaKey"]=_0x11012a["key"];const _0x4a779a={'x':_0x11012a["point"]['x'],'y':_0x11012a["point"]['y'],'tag':_0x11012a["point"]["tag"]};_0x4d0be8["targetAreaPoint"]=_0x4a779a,_0x197e8b["push"](_0x4d0be8);}catch(_0x34c92b){}}if(!_0x197e8b["length"])return null;return _0x197e8b["sort"]((_0x553595,_0xbcb152)=>_0x553595["cost"]-_0xbcb152["cost"]||_0x553595['steps']-_0xbcb152["steps"]),_0x197e8b[0x0];}function _0x2afbc0(_0x2b8889,_0x561c9e){const _0x1d5479=_0x513f57;if(!_0x2b8889||!_0x561c9e)return[];const _0x1c5027=_0x156e01(),_0x66f06d=_0x1002ac(_0x561c9e['x'])-_0x1002ac(_0x2b8889['x']),_0x52f268=_0x1002ac(_0x561c9e['y'])-_0x1002ac(_0x2b8889['y']),_0x577b62=[];if(Math["abs"](_0x66f06d)===0x1&&_0x52f268===0x0){const _0x3b9dc2=_0x66f06d>0x0?(_0x2b8889['x']+0x1)*_0x1c5027-0x1:_0x2b8889['x']*_0x1c5027,_0x352f75=_0x66f06d>0x0?_0x561c9e['x']*_0x1c5027:(_0x561c9e['x']+0x1)*_0x1c5027-0x1;for(let _0xa30e85=0x0;_0xa30e85<_0x1c5027;_0xa30e85++){_0x577b62["push"]({'from':{'x':_0x3b9dc2,'y':_0x2b8889['y']*_0x1c5027+_0xa30e85},'to':{'x':_0x352f75,'y':_0x561c9e['y']*_0x1c5027+_0xa30e85}});}}else{if(Math["abs"](_0x52f268)===0x1&&_0x66f06d===0x0){const _0x4e811c=_0x52f268>0x0?(_0x2b8889['y']+0x1)*_0x1c5027-0x1:_0x2b8889['y']*_0x1c5027,_0x4eac99=_0x52f268>0x0?_0x561c9e['y']*_0x1c5027:(_0x561c9e['y']+0x1)*_0x1c5027-0x1;for(let _0x332360=0x0;_0x332360<_0x1c5027;_0x332360++){_0x577b62['push']({'from':{'x':_0x2b8889['x']*_0x1c5027+_0x332360,'y':_0x4e811c},'to':{'x':_0x561c9e['x']*_0x1c5027+_0x332360,'y':_0x4eac99}});}}}return _0x577b62;}function _0x1bc34c(_0x258fc2,_0x5bccfe,_0x2acba2,_0x1e40ae,_0x566ddc=0x0){const _0x527a4b=_0x513f57,_0x31685d=_0x29d22a,_0x559b38=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'];if(!_0x559b38?.["mPlayer"]||!_0x1e40ae?.['byCell'])return null;const _0x42eb11=_0x2afbc0(_0x258fc2,_0x5bccfe);if(!_0x42eb11["length"])return null;const _0x33ee41=new Map(),_0x5151c=Math["sign"](_0x5bccfe['x']-_0x258fc2['x']),_0x50cf35=Math['sign'](_0x5bccfe['y']-_0x258fc2['y']);for(let _0x8ea20e=0x0;_0x8ea20e<=0x1;_0x8ea20e++){for(const _0x2346fa of _0x42eb11){const _0x24139b=[{'x':_0x2346fa["from"]['x']-_0x5151c*_0x8ea20e,'y':_0x2346fa["from"]['y']-_0x50cf35*_0x8ea20e},{'x':_0x2346fa['to']['x']+_0x5151c*_0x8ea20e,'y':_0x2346fa['to']['y']+_0x50cf35*_0x8ea20e}];for(const _0x3913cd of _0x24139b){const _0x579e0d=_0x1e40ae["byCell"]["get"](_0x3913cd['x']+'_'+_0x3913cd['y'])||[];for(const _0x321e16 of _0x579e0d){_0x33ee41['set'](_0x321e16['item'],_0x321e16);}}}}const _0x3e8036=[];for(const _0x3b0f20 of _0x33ee41["values"]()){const _0x58bff8=_0x3b0f20["item"];if(!_0x58bff8?.["parent"]||_0x58bff8===_0x11ce7a["routeSession"]?.['targetItem']||!_0x2f3f4a(_0x58bff8))continue;if(_0x11ce7a["unreachable"]["has"](_0x3b0f20["key"])||_0x3e2599(_0x58bff8))continue;if(!_0x52dfe8(_0x58bff8))continue;if(!_0x5433e4(_0x58bff8))continue;const _0x2b227b={'optimize':!![]};let _0x4d6300=_0x42cd98(_0x58bff8,_0x2b227b)||_0x42cd98(_0x58bff8);if(!_0x4d6300?.["path"]?.["length"])continue;_0x3e8036["push"]({'item':_0x58bff8,'id':_0x1002ac(_0x58bff8['conf']?.['id']),'type':String(_0x58bff8["conf"]?.['type']||''),'energy':_0x3802a5(_0x58bff8),'distFromPlayer':Math["hypot"](_0x1002ac(_0x58bff8["gridX"])-_0x1002ac(_0x559b38["mPlayer"]['gridX']),_0x1002ac(_0x58bff8["gridY"])-_0x1002ac(_0x559b38["mPlayer"]["gridY"])),'path':_0x4d6300["path"],'pathLength':_0x4d6300["pathLength"],'cleanPoint':_0x4d6300["point"],'roadIndex':_0x566ddc,'action':"transition-blocker",'fromArea':_0x258fc2["key"],'toArea':_0x5bccfe["key"]});}return _0x3e8036["sort"]((_0x6d3a9a,_0xf3b944)=>_0x6d3a9a["pathLength"]-_0xf3b944["pathLength"]||_0x6d3a9a["energy"]-_0xf3b944["energy"]||_0x6d3a9a["distFromPlayer"]-_0xf3b944["distFromPlayer"]),_0x3e8036["length"]?{'candidate':_0x3e8036[0x0],'candidates':_0x3e8036}:null;}function _0x5123a7(_0x1085d9,_0x2d9b44){const _0x258bdc=_0x513f57,_0x4f187=_0x29d22a,_0x21aaea=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"];if(!_0x21aaea?.['mPlayer']||!_0x21aaea['mapItemDic']||!_0x1085d9)return null;const _0x17b093=_0x521968(_0x21aaea["mPlayer"]['gridX'],_0x21aaea["mPlayer"]["gridY"]),_0x12f294=_0x521968(_0x1085d9['gridX'],_0x1085d9["gridY"]),_0x368af8=[_0x2d9b44?.["mainTaskId"]||'',_0x2d9b44?.["subTaskId"]||'',_0x2d9b44?.["type"]||'',(_0x2d9b44?.["targetIds"]||[])["join"](','),_0x2d9b44?.["done"]||0x0,_0x1002ac(_0x1085d9["conf"]?.['id']),_0x12f294,_0x17b093]["join"]('|'),_0x186751=Date["now"]();if(_0x11ce7a["routeCache"]&&_0x11ce7a["routeCache"]["key"]===_0x368af8&&_0x11ce7a["routeCache"]["mapRef"]===_0x21aaea["mapItemDic"]&&_0x186751-_0x11ce7a["routeCache"]["time"]<0x898)return _0x11ce7a['routeCache'];const _0x5aeca2=_0x57a65c(_0x1085d9,_0x2d9b44),_0x25986e=_0x5944d3(_0x1085d9,_0x2d9b44);if(!_0x25986e)return null;const _0x4cc8c1={'key':_0x368af8,'mapRef':_0x21aaea['mapItemDic'],'time':_0x186751,'blockerIndex':_0x5aeca2,'route':_0x25986e};return _0x11ce7a["routeCache"]=_0x4cc8c1,_0x11ce7a["perf"]["routeBuilds"]++,_0x4cc8c1;}function _0x25b67c(_0x595df3,_0x21a599){const _0x490dd1=_0x513f57,_0x1ad7aa=_0x29d22a,_0x5c04f2=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0x43a2e7=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];if(!_0x5c04f2?.['mapItemDic']||!_0x43a2e7||!_0x595df3)return null;const _0x253c49=_0x5123a7(_0x595df3,_0x21a599);if(!_0x253c49?.['route'])return null;const {blockerIndex:_0x35e102,route:_0x309cc0}=_0x253c49,_0x19f9f6=_0x521968(_0x5c04f2['mPlayer']["gridX"],_0x5c04f2['mPlayer']["gridY"]);if(_0x309cc0["areas"]["length"]>0x2&&!![]){const _0x5d16a9=_0x43a2e7['areaDic']||{};let _0x4078ae=0x0;for(let _0x322a3a=_0x309cc0['areas']["length"]-0x1;_0x322a3a>0x0&&_0x4078ae<0xa;_0x322a3a--){const _0x31b340=_0x309cc0["areas"][_0x322a3a];if(!_0x31b340||_0x31b340["key"]===_0x19f9f6)continue;if(!Object["prototype"]["hasOwnProperty"]["call"](_0x5d16a9,_0x31b340["key"]))continue;_0x4078ae++;const _0x44c744=_0x309cc0["areas"][_0x322a3a-0x1]||_0x309cc0["areas"][0x0],_0x4a825e=_0x579838(_0x31b340,_0x44c744,0x4);if(_0x4a825e){const _0x28cde7={'route':_0x309cc0,'candidate':null,'areaStep':_0x4a825e,'blockedArea':_0x31b340,'fromArea':_0x44c744,'reason':"direct-long-range-jump-to-farthest-reachable-area"};return _0x28cde7;}}}for(let _0x37dbfc=0x0;_0x37dbfc<_0x309cc0['areas']["length"];_0x37dbfc++){const _0x5241bf=_0x309cc0['areas'][_0x37dbfc],_0x4c5fe3=_0x37dbfc>0x0?_0x309cc0["areas"][_0x37dbfc-0x1]:null;if(_0x4c5fe3&&_0x5241bf["key"]!==_0x19f9f6){const _0x2a01b9=_0x1bc34c(_0x4c5fe3,_0x5241bf,_0x21a599,_0x35e102,_0x37dbfc);if(_0x2a01b9?.['candidate']){const _0x4825b4={'route':_0x309cc0,'candidate':_0x2a01b9["candidate"],'blockedArea':_0x5241bf,'reason':"break-area-transition-blocker"};return _0x4825b4;}}let _0x5198b9=_0x31775e(_0x5241bf,_0x35e102);if(_0x5241bf["key"]===_0x19f9f6){const _0xadf08f=_0x11ce7a["lastAreaVisitKey"]!==_0x5241bf["key"]||Date["now"]()-_0x11ce7a["lastAreaVisitTime"]>0x1770;if(_0xadf08f)try{_0x5c04f2["checkAreaVisible"](_0x5241bf['x'],_0x5241bf['y'],!![]),_0x11ce7a["lastAreaVisitKey"]=_0x5241bf["key"],_0x11ce7a["lastAreaVisitTime"]=Date["now"](),_0x11ce7a["routeCache"]=null,_0x5198b9=_0x31775e(_0x5241bf,_0x35e102);}catch(_0xde5f7f){}}if(_0x5198b9["length"]){const _0x4247ac=[];for(const _0x38c454 of _0x5198b9){const _0x1418b4=_0x38c454["item"];if(_0x20d1b5(_0x1418b4,"MapCleanPartnerItem")&&!(_0x21a599?.["targetIds"]||[])["includes"](_0x1002ac(_0x1418b4["conf"]?.['id'])))continue;if(_0x3e2599(_0x1418b4)||!_0x52dfe8(_0x1418b4)||!_0x5433e4(_0x1418b4))continue;_0x4247ac["push"]({'key':_0x38c454["key"],'item':_0x1418b4,'id':_0x1002ac(_0x1418b4["conf"]?.['id']),'type':String(_0x1418b4["conf"]?.["type"]||''),'roadIndex':_0x37dbfc,'energy':_0x3802a5(_0x1418b4),'distFromPlayer':Math["hypot"](_0x1002ac(_0x1418b4["gridX"])-_0x1002ac(_0x5c04f2["mPlayer"]["gridX"]),_0x1002ac(_0x1418b4['gridY'])-_0x1002ac(_0x5c04f2["mPlayer"]['gridY']))});}_0x4247ac["sort"]((_0xd6a6a7,_0x5144aa)=>_0xd6a6a7["distFromPlayer"]-_0x5144aa["distFromPlayer"]||_0xd6a6a7["energy"]-_0x5144aa["energy"]);const _0x3b9cf7=[];for(let _0x51a10e=0x0;_0x51a10e<Math['min'](0x10,_0x4247ac["length"]);_0x51a10e++){const _0x2f20d9=_0x4247ac[_0x51a10e],_0x582ce0={'optimize':!![]};let _0x5140a8=_0x42cd98(_0x2f20d9["item"])||(!_0x3b99d4(_0x2f20d9["item"])?_0x42cd98(_0x2f20d9['item'],_0x582ce0):null);if(!_0x5140a8?.['path']?.["length"])continue;_0x2f20d9['path']=_0x5140a8["path"],_0x2f20d9["pathLength"]=_0x5140a8["pathLength"],_0x2f20d9['cleanPoint']=_0x5140a8['point'],_0x3b9cf7['push'](_0x2f20d9);}if(_0x3b9cf7['length']){_0x3b9cf7['sort']((_0x48bdcb,_0x2aa916)=>_0x48bdcb["pathLength"]-_0x2aa916["pathLength"]||_0x48bdcb['energy']-_0x2aa916['energy']||_0x48bdcb["distFromPlayer"]-_0x2aa916["distFromPlayer"]);const _0x525b95={'route':_0x309cc0,'candidate':_0x3b9cf7[0x0],'blockedArea':_0x5241bf};return _0x525b95;}}if(_0x5241bf["key"]!==_0x19f9f6){const _0x28b265=_0x309cc0['areas'][_0x37dbfc-0x1]||_0x309cc0["areas"][0x0],_0x3e82cc=_0x579838(_0x5241bf,_0x28b265);if(_0x3e82cc){const _0x3f010b={'route':_0x309cc0,'candidate':null,'areaStep':_0x3e82cc,'blockedArea':_0x5241bf,'fromArea':_0x28b265,'reason':"progress-into-next-area"};return _0x3f010b;}const _0x112706=_0x29dab5(_0x28b265,_0x5241bf);if(_0x112706){const _0xc3823b={'route':_0x309cc0,'candidate':null,'areaStep':_0x112706,'blockedArea':_0x28b265,'revealArea':_0x5241bf,'fromArea':_0x28b265,'reason':"approach-next-area-boundary"};return _0xc3823b;}const _0x5f2436={'route':_0x309cc0,'candidate':null,'blockedArea':_0x5241bf,'fromArea':_0x28b265,'transitionBlocked':!![]};return _0x5f2436;}else{if(_0x37dbfc+0x1<_0x309cc0["areas"]["length"]){const _0x3b2eb4=_0x309cc0["areas"][_0x37dbfc+0x1],_0x675879=_0x579838(_0x3b2eb4,_0x5241bf);if(_0x675879){const _0x1ff293={'route':_0x309cc0,'candidate':null,'areaStep':_0x675879,'blockedArea':_0x3b2eb4,'fromArea':_0x5241bf,'reason':"leave-current-area-toward-target"};return _0x1ff293;}const _0x48bc5f=_0x29dab5(_0x5241bf,_0x3b2eb4);if(_0x48bc5f){const _0x3c4ac7={'route':_0x309cc0,'candidate':null,'areaStep':_0x48bc5f,'blockedArea':_0x5241bf,'revealArea':_0x3b2eb4,'fromArea':_0x5241bf,'reason':"approach-next-area-boundary"};return _0x3c4ac7;}}}}const _0x1ebfc1={'route':_0x309cc0,'candidate':null,'routeClear':!![]};return _0x1ebfc1;}function _0x3b41ac(_0x36d22e,_0x3f6adb){const _0x59846d=_0x513f57,_0x4889ee=_0x29d22a;if(!_0x36d22e)return![];const _0x183198=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];if(_0x512638(_0x36d22e)){const _0x3de2a4=_0x42cd98(_0x36d22e);if(_0x3de2a4?.["path"]?.['length'])return![];}if(_0x45d1ec(_0x36d22e)&&_0x52dfe8(_0x36d22e)){const _0x578961=_0x42cd98(_0x36d22e);if(_0x578961?.["path"]?.["length"]){let _0x22adf4=![];try{_0x22adf4=Boolean(_0x183198?.["constructionMaterialsIsEnough"](_0x36d22e));}catch(_0x3c13f0){}if(!_0x22adf4)return _0x21fa17(_0x36d22e);return _0x562dea(_0x36d22e,_0x578961);}}if(_0x52dfe8(_0x36d22e)&&!_0x512638(_0x36d22e)&&!_0x3e2599(_0x36d22e)){const _0x1dacb4=_0x42cd98(_0x36d22e,{'optimize':!_0x3b99d4(_0x36d22e)})||_0x42cd98(_0x36d22e);if(_0x1dacb4?.["path"]?.["length"]&&_0x59a4bf(_0x36d22e,_0x183198))return _0x562dea(_0x36d22e,_0x1dacb4);}const _0x4b4e6d=_0x25b67c(_0x36d22e,_0x3f6adb);if(!_0x4b4e6d?.["route"])return _0xbf92ae("تعذر بناء مسار بين المناطق للوصول إلى الهدف"),![];if(_0x4b4e6d["candidate"]){const _0x3d3fcd=_0x4b4e6d["candidate"],_0x124e17=_0x562dea(_0x3d3fcd["item"],{'path':_0x3d3fcd["path"],'point':_0x3d3fcd['cleanPoint'],'pathLength':_0x3d3fcd["pathLength"]});if(_0x124e17)return _0x11ce7a["stats"]['routeSteps']++,_0x11ce7a["stats"]["reveals"]++,_0x3d6ea9("تطهير",("إزالة عائق في المسار (")["concat"](_0x3d3fcd['id'],')'),"كلفة: "["concat"](_0x3d3fcd['energy']," ⚡ | مسار: ")["concat"](_0x3d3fcd["pathLength"])),!![];return![];}if(_0x4b4e6d["areaStep"]){const _0x2f0bc2=_0x4b4e6d["areaStep"],_0x3d8227=_0x4b4e6d['blockedArea'],_0x3412a4=_0x4b4e6d["revealArea"]||_0x3d8227,_0x189d7c=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'],_0x443510=_0x521968(_0x189d7c["mPlayer"]["gridX"],_0x189d7c["mPlayer"]["gridY"]),_0x472b37=_0x521968(_0x2f0bc2['x'],_0x2f0bc2['y']);if(_0x472b37===_0x443510&&_0x2f0bc2['pathLength']<=0x1)return![];try{const _0xbdd5c0=_0x2f0bc2["path"]['slice'](),_0x5eef67=_0xbdd5c0[_0xbdd5c0["length"]-0x1],_0x1cc1f5=_0x5eef67?.["position"];if(!Array['isArray'](_0x1cc1f5)||_0x1cc1f5["length"]<0x2)return![];_0x11ce7a["pendingAreaMove"]={'key':_0x3d8227["key"],'x':_0x1002ac(_0x1cc1f5[0x0]),'y':_0x1002ac(_0x1cc1f5[0x1]),'areaX':_0x3d8227['x'],'areaY':_0x3d8227['y'],'revealAreaX':_0x3412a4?.['x'],'revealAreaY':_0x3412a4?.['y'],'startedAt':Date["now"](),'pathLength':_0x2f0bc2['pathLength']},_0x11ce7a["mapRefreshDirty"]=!![];const _0x2a1935=_0x1002ac(_0x1cc1f5[0x0]),_0x41a1e2=_0x1002ac(_0x1cc1f5[0x1]);_0x564a89["egret"]?.["Tween"]&&_0x564a89["egret"]['Tween']["removeTweens"](_0x189d7c["mPlayer"]);_0x189d7c["mPlayer"]['setGrid'](_0x2a1935,_0x41a1e2),_0x23c101(_0x189d7c,_0x2a1935,_0x41a1e2);const _0x2b3553=_0x5f0c82[_0x11b36a["speedLevel"]]||_0x5f0c82["fast"];if(_0x2b3553["tweenMs"]>0x0&&_0x564a89['egret']?.["Tween"]){_0x189d7c['mPlayer']["alpha"]=0x0,_0x189d7c["mapSortChildren"]();const _0x2ccd93={'alpha':0x1};_0x564a89["egret"]['Tween']["get"](_0x189d7c["mPlayer"])['to'](_0x2ccd93,_0x2b3553["tweenMs"])["call"](()=>_0x189d7c["movePlayer"]([_0x5eef67]));}else _0x189d7c["mPlayer"]["alpha"]=0x1,_0x189d7c["mapSortChildren"](),_0x189d7c["movePlayer"]([_0x5eef67]);return _0x11ce7a['routeCache']=null,_0x11ce7a["stats"]["routeAreaMoves"]++,_0x3d6ea9('انتقال',("التحرك نحو المنطقة ")["concat"](_0x472b37),'['["concat"](_0x2a1935,',')["concat"](_0x41a1e2,']')),!![];}catch(_0x3941ba){return _0x11ce7a["pendingAreaMove"]=null,![];}}return _0xbf92ae("المسار نحو الهدف محجوب بعوائق تتطلب مفاتيح أو غير قابلة للإزالة حالياً"),![];}function _0x562dea(_0x5f3442,_0x2b652d=null){const _0x9a0fab=_0x29d22a,_0x226c59=_0x513f57,_0xb947a9=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"];if(!_0xb947a9||!_0x5f3442||!_0x5f3442['parent']||!_0x52dfe8(_0x5f3442))return![];if(_0x512638(_0x5f3442)||_0x3e2599(_0x5f3442))return![];try{const _0x4aae7c=_0x2b652d?.["path"]?.["length"]?_0x2b652d:_0x42cd98(_0x5f3442);if(!_0x4aae7c?.["path"]?.['length'])return![];const _0x9a2d2a=_0x4aae7c["path"]["slice"](),_0x4d94ff=_0x9a2d2a[_0x9a2d2a["length"]-0x1],_0x11f5e9=_0x4d94ff?.["position"];if(!Array["isArray"](_0x11f5e9)||_0x11f5e9['length']<0x2)return![];if(_0x5f3442["isAllowClick"]&&!_0x5f3442["isAllowClick"]())return![];if(_0xb947a9["targetCleanItem"]===_0x5f3442)return!![];if(_0xb947a9['cleanArr']?.["some"](_0x1de721=>_0x1de721&&_0x1de721["hashCode"]===_0x5f3442["hashCode"]))return!![];if(_0xb947a9["playerIsWorking"]||_0xb947a9["targetCleanItem"]||_0xb947a9["cleanArr"]&&_0xb947a9["cleanArr"]['length'])return![];if(_0x20d1b5(_0x5f3442,"MapCleanCropItem")&&_0x5f3442["getStat"]){const _0x4ddda6=_0x5f3442["getStat"]();if(_0x4ddda6===0x1||_0x4ddda6===0x3)return![];}const _0x2e9ce0=_0x1002ac(_0x11f5e9[0x0]),_0x257846=_0x1002ac(_0x11f5e9[0x1]);_0x564a89["egret"]?.["Tween"]&&_0x564a89["egret"]["Tween"]["removeTweens"](_0xb947a9["mPlayer"]);_0xb947a9["mPlayer"]["setGrid"](_0x2e9ce0,_0x257846),_0x23c101(_0xb947a9,_0x2e9ce0,_0x257846),_0x5f3442["visible"]=!![];try{_0xb947a9["updateClip"]();}catch(_0x541cbe){}_0x5f3442["onRollOut"]&&_0x5f3442["onRollOut"]();_0x5f3442["showTranslucent"]&&_0x5f3442["showTranslucent"]();_0x11ce7a["mapRefreshDirty"]=!![],_0xb947a9["playerIsWorking"]=!![],_0xb947a9["targetCleanItem"]=_0x5f3442,_0x11ce7a["routeCache"]=null,_0x19a3fb(),_0x5633c5();const _0x3dab2f=_0x5f0c82[_0x11b36a["speedLevel"]]||_0x5f0c82['fast'];if(_0x3dab2f["tweenMs"]>0x0&&_0x564a89["egret"]?.["Tween"]){_0xb947a9["mPlayer"]["alpha"]=0x0,_0xb947a9["mapSortChildren"]();const _0x5467c7={'alpha':0x1};_0x564a89["egret"]['Tween']["get"](_0xb947a9['mPlayer'])['to'](_0x5467c7,_0x3dab2f["tweenMs"])['call'](()=>_0xb947a9["movePlayer"]([_0x4d94ff]));}else _0xb947a9["mPlayer"]["alpha"]=0x1,_0xb947a9["mapSortChildren"](),_0xb947a9["movePlayer"]([_0x4d94ff]);return _0x11ce7a['stats']["moves"]++,_0x11ce7a["stats"]["clicks"]++,!![];}catch(_0x5d6327){try{_0xb947a9["playerIsWorking"]=![],_0xb947a9["targetCleanItem"]=null;}catch(_0x1acad8){}return![];}}function _0xa74321(_0x657516,_0x5edafb){const _0x23c033=_0x513f57;if(!_0x657516||!_0x5edafb)return 0x0;let _0x14cfbc=0x0;for(const _0x2038be of String(_0x657516)["split"](',')){const _0x33f296=_0x2038be['split'](':');if(_0x1002ac(_0x33f296[0x0])!==_0x1002ac(_0x5edafb))continue;const _0x37ef2d=_0x33f296['length']>0x1?_0x1002ac(_0x33f296[0x1]):0x1;_0x14cfbc+=_0x37ef2d>0x0?_0x37ef2d:0x1;}return _0x14cfbc;}function _0x42a756(_0x3569f7,_0x1061c2,_0x325d63){const _0x3bb9fb=_0x29d22a,_0x350a13=_0x513f57;if(_0x11ce7a["freebieCandidateCache"]&&_0x11ce7a["freebieCandidateCache"]["mapRef"]===_0x3569f7['mapItemDic']&&_0x11ce7a["freebieCandidateCache"]["energyId"]===_0x1061c2&&_0x325d63-_0x11ce7a["freebieCandidateCache"]["time"]<0xfa0)return _0x11ce7a["freebieCandidateCache"];const _0x4c9689=[],_0x67bb1=[];for(const _0x3b34fe in _0x3569f7["mapItemDic"]){const _0x5334a2=_0x3569f7["mapItemDic"][_0x3b34fe];if(!_0x5334a2?.["parent"]||!_0x5334a2["conf"])continue;const _0xae11a9=_0x5334a2["conf"],_0xf18cdc=String(_0xae11a9['type']||'');if(_0xf18cdc==="Obstacle"||_0xf18cdc==="FixedDeco"||_0xf18cdc==="Ground"||_0xf18cdc==="StoryNPC")continue;if(_0x20d1b5(_0x5334a2,"MapCleanConstuctionItem")||String(_0x5334a2?.['conf']?.["type"]||'')["toLowerCase"]()==="construction"){const _0x50eefd=_0x35535b(_0x5334a2);let _0x4f8d2b=![];try{_0x4f8d2b=Boolean(_0x5334a2["isBuildFinished"]&&_0x5334a2["isBuildFinished"]());}catch(_0x3e543a){}if(!_0x4f8d2b||_0x50eefd!=="drop"&&_0x50eefd!=="get")continue;const _0x740194={'key':_0x3b34fe,'item':_0x5334a2,'energyQty':0x0,'type':"DropConstruction"};_0x67bb1["push"](_0x740194);continue;}const _0x140f28=Math["max"](_0xa74321(_0xae11a9["reward"],_0x1061c2),_0xa74321(_0xae11a9["reward_random1"],_0x1061c2),_0xa74321(_0xae11a9["reward_random2"],_0x1061c2),_0xa74321(_0xae11a9["reward_random3"],_0x1061c2));if(_0x140f28>0x0){const _0x47316d={'key':_0x3b34fe,'item':_0x5334a2,'energyQty':_0x140f28,'type':_0xf18cdc};_0x4c9689['push'](_0x47316d);}else{if(_0xf18cdc==="OnceDropItem"||_0xf18cdc==='TreasureChest'||_0xf18cdc==="DropDeco"){const _0x2401ce={'key':_0x3b34fe,'item':_0x5334a2,'energyQty':0x0,'type':_0xf18cdc};_0x67bb1['push'](_0x2401ce);}}}const _0x258db8={'mapRef':_0x3569f7["mapItemDic"],'energyId':_0x1061c2,'time':_0x325d63,'energy':_0x4c9689,'gifts':_0x67bb1};return _0x11ce7a["freebieCandidateCache"]=_0x258db8,_0x258db8;}function _0x5ac51e(_0x1512ab){const _0xae8f7f=_0x29d22a,_0x1496b8=_0x513f57;if(!_0x1512ab?.['conf'])return![];if(_0x20d1b5(_0x1512ab,"MapCleanDropDecorationItem")||String(_0x1512ab["conf"]["type"]||'')==='DropDeco')return(_0x1002ac(_0x1512ab['conf']['drop_times'])||0x1)>0x1;if(_0x20d1b5(_0x1512ab,"MapCleanConstuctionItem")||String(_0x1512ab?.["conf"]?.['type']||'')["toLowerCase"]()==='construction'){const _0x4102d6=_0x35535b(_0x1512ab);if(_0x4102d6==="drop"||_0x4102d6==="get")return(_0x1002ac(_0x1512ab["conf"]["drop_times"])||0x1)>0x1;}return(_0x1002ac(_0x1512ab['conf']['drop_times'])||0x1)>0x1;}function _0x29a0dd(){const _0x2b6c06=_0x513f57,_0xefb3ef=_0x29d22a,_0x106769=Date["now"](),_0x1969c7=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0x2693f1=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];if(!_0x1969c7?.['mapItemDic']||!_0x1969c7?.["mPlayer"]||!_0x2693f1)return null;const _0x643db0=_0x11ce7a["activeGiftTarget"]?.["item"];if(_0x643db0?.["parent"]&&_0x52dfe8(_0x643db0)&&!_0x1904ee(_0x643db0)&&!_0x3e2599(_0x643db0)&&_0x2f3da0(_0x643db0)&&_0x59a4bf(_0x643db0,_0x2693f1)){if(_0x106769-_0x11ce7a["activeGiftTarget"]["lastClickAt"]<0x1c2){const _0x72f582={'waitingForBounce':!![],'key':_0x11ce7a["activeGiftTarget"]['key'],'item':_0x643db0};return _0x72f582;}const _0x1c7e12=_0x42cd98(_0x643db0);if(_0x1c7e12?.['path']?.['length']){const _0x502720=_0x3802a5(_0x643db0);return{'key':_0x11ce7a["activeGiftTarget"]["key"],'item':_0x643db0,'id':_0x1002ac(_0x643db0["conf"]?.['id']),'type':String(_0x643db0['conf']?.['type']||''),'energy':_0x502720,'energyQty':_0x11ce7a["activeGiftTarget"]["energyQty"]||0x0,'isEnergy':Boolean(_0x11ce7a["activeGiftTarget"]["isEnergy"]),'distance':0x0,'pathData':_0x1c7e12,'pathLength':_0x1c7e12["pathLength"]};}}_0x11ce7a["activeGiftTarget"]=null;const _0x56ddf3=_0x1002ac(_0x2693f1["EnergyId"]),_0x163250=_0x1969c7['mPlayer'],_0x25cd5e=_0x42a756(_0x1969c7,_0x56ddf3,_0x106769),_0x45959c=[],_0xa89aba=[],_0x211e49=(_0x2ffeba,_0x4d9eb3)=>{const _0x3e2c7f=_0xefb3ef,_0x2b5336=_0x2b6c06;for(const _0x55b356 of _0x2ffeba){const {key:_0x3a9c2c,item:_0x534a94,type:_0x3bd98d,energyQty:_0x4cccc7}=_0x55b356;if(!_0x52dfe8(_0x534a94))continue;if(_0x11ce7a["freebieNoPath"]["has"](_0x3a9c2c))continue;if(_0x11ce7a["collectedSingleDrops"]["has"](_0x3a9c2c))continue;if(_0x1904ee(_0x534a94))continue;if(_0x3e2599(_0x534a94)||!_0x2f3da0(_0x534a94))continue;const _0x4a353c=_0x3802a5(_0x534a94),_0x5d25e4=Number(_0x2693f1["energy"])===-0x1;if(!_0x5d25e4&&!_0x59a4bf(_0x534a94,_0x2693f1))continue;if(!_0x5d25e4&&_0x4d9eb3&&_0x4cccc7>0x0&&_0x4a353c>_0x4cccc7)continue;if(!_0x5d25e4&&!_0x4d9eb3&&_0x4a353c>0x0)continue;const _0x2bf897=Math["hypot"](_0x1002ac(_0x534a94['gridX'])-_0x1002ac(_0x163250["gridX"]),_0x1002ac(_0x534a94["gridY"])-_0x1002ac(_0x163250["gridY"]));(_0x4d9eb3?_0x45959c:_0xa89aba)["push"]({'key':_0x3a9c2c,'item':_0x534a94,'id':_0x1002ac(_0x534a94["conf"]?.['id']),'type':_0x3bd98d,'energy':_0x4a353c,'energyQty':_0x4cccc7,'isEnergy':_0x4d9eb3,'distance':_0x2bf897});}};_0x211e49(_0x25cd5e["energy"],!![]),_0x211e49(_0x25cd5e["gifts"],![]);const _0x9078a2=(_0x271eed,_0x55f322)=>_0x271eed["distance"]-_0x55f322["distance"]||_0x271eed["energy"]-_0x55f322["energy"];_0x45959c["sort"](_0x9078a2),_0xa89aba['sort'](_0x9078a2);const _0xbcf5e0=[],_0x50a358=_0x22a4a9=>{const _0x5eab27=_0x2b6c06,_0x45937f=_0xefb3ef;for(let _0x37b7f6=0x0;_0x37b7f6<Math['min'](0x4,_0x22a4a9["length"]);_0x37b7f6++){const _0x13a8d9=_0x22a4a9[_0x37b7f6],_0x10aa0f=_0x42cd98(_0x13a8d9['item']);if(!_0x10aa0f?.['path']?.["length"]){_0x11ce7a['freebieNoPath']['set'](_0x13a8d9["key"],_0x106769+0x1770);continue;}_0x13a8d9['pathData']=_0x10aa0f,_0x13a8d9['pathLength']=_0x10aa0f["pathLength"],_0xbcf5e0["push"](_0x13a8d9);}};_0x50a358(_0x45959c),_0x50a358(_0xa89aba);if(!_0xbcf5e0["length"])return null;return _0xbcf5e0["sort"]((_0x5ba6b7,_0x28cef4)=>_0x5ba6b7["pathLength"]-_0x28cef4['pathLength']||_0x5ba6b7['distance']-_0x28cef4["distance"]||_0x5ba6b7["energy"]-_0x28cef4["energy"]),_0xbcf5e0[0x0];}function _0x6d9afc(_0x1362f1,_0x3f981f,_0x31d1a6){const _0x4aa25a=_0x513f57,_0x115c25=_0x29d22a,_0x75f202=_0x1002ac(_0x1362f1);if(!_0x75f202||!_0x3f981f?.['mapItemDic'])return[];let _0x43ebb=_0x11ce7a["rewardSourceCandidateCache"];if(!_0x43ebb||_0x43ebb["mapRef"]!==_0x3f981f['mapItemDic']||_0x31d1a6-_0x43ebb["time"]>=0x1770){const _0x599ae1=new Map();for(const _0x3de024 in _0x3f981f["mapItemDic"]){const _0x21a4d2=_0x3f981f["mapItemDic"][_0x3de024];if(!_0x21a4d2?.["parent"]||!_0x21a4d2["conf"])continue;const _0x5919c2=_0x21a4d2["conf"];if(["Obstacle","FixedDeco","Ground","Construction",'StoryNPC']["includes"](_0x5919c2["type"]))continue;const _0x2300fe=new Set();for(const _0x46b982 of[_0x5919c2["reward"],_0x5919c2["reward_random1"],_0x5919c2["reward_random2"],_0x5919c2["reward_random3"]]){if(!_0x46b982)continue;for(const _0x408322 of String(_0x46b982)["split"](',')){const _0xdbc556=_0x1002ac(_0x408322["split"](':')[0x0]);_0xdbc556>0x0&&_0x2300fe['add'](_0xdbc556);}}if(!_0x2300fe["size"])continue;const _0xe58fcb={'key':_0x3de024,'item':_0x21a4d2,'id':_0x1002ac(_0x5919c2['id']),'type':_0x5919c2["type"],'reward':_0x5919c2["reward"]};for(const _0x1fa8fc of _0x2300fe){!_0x599ae1["has"](_0x1fa8fc)&&_0x599ae1["set"](_0x1fa8fc,[]),_0x599ae1["get"](_0x1fa8fc)["push"](_0xe58fcb);}}const _0x3a792c={'mapRef':_0x3f981f['mapItemDic'],'time':_0x31d1a6,'byRewardId':_0x599ae1};_0x43ebb=_0x11ce7a["rewardSourceCandidateCache"]=_0x3a792c;}return _0x43ebb["byRewardId"]["get"](_0x75f202)||[];}function _0x5b585e(_0x27c158){const _0x45a298=_0x513f57,_0x19149c=_0x29d22a,_0x451835=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0xb4806b=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];if(!_0x451835?.["mapItemDic"]||!_0x451835?.["mPlayer"]||!_0xb4806b)return[];const _0x19a48d=_0x451835["mPlayer"],_0x42a7d1=_0x6d9afc(_0x27c158,_0x451835,Date['now']()),_0xfd03b4=[];for(const _0x285664 of _0x42a7d1){const {key:_0x3373f5,item:_0x26cedf,id:_0x387dd4,type:_0x424472,reward:_0x56c312}=_0x285664;if(!_0x52dfe8(_0x26cedf)||_0x11ce7a["unreachable"]['has'](_0x3373f5))continue;if(_0x1904ee(_0x26cedf))continue;if(_0x3e2599(_0x26cedf)||!_0x2f3da0(_0x26cedf)||!_0x59a4bf(_0x26cedf,_0xb4806b))continue;const _0x493b25=_0x3802a5(_0x26cedf),_0x3bb60b=Math["hypot"](_0x1002ac(_0x26cedf['gridX'])-_0x1002ac(_0x19a48d["gridX"]),_0x1002ac(_0x26cedf["gridY"])-_0x1002ac(_0x19a48d['gridY']));_0xfd03b4["push"]({'key':_0x3373f5,'item':_0x26cedf,'id':_0x387dd4,'type':_0x424472,'energy':_0x493b25,'distFromPlayer':_0x3bb60b,'reward':_0x56c312,'score':-_0x3bb60b-_0x493b25*0x2});}_0xfd03b4["sort"]((_0x252e3a,_0x331f1b)=>_0x331f1b["score"]-_0x252e3a["score"]);const _0x29e991=[];for(let _0x20e9b5=0x0;_0x20e9b5<Math["min"](0x6,_0xfd03b4['length']);_0x20e9b5++){const _0x41195c=_0xfd03b4[_0x20e9b5],_0x321402=_0x42cd98(_0x41195c["item"],{'optimize':!_0x3b99d4(_0x41195c["item"])})||_0x42cd98(_0x41195c["item"]);if(!_0x321402?.["path"]?.['length'])continue;_0x41195c["pathData"]=_0x321402,_0x41195c["pathLength"]=_0x321402["pathLength"],_0x29e991['push'](_0x41195c);}return _0x29e991;}function _0x2b5e18(_0x33ddff){const _0x11ba85=_0x29d22a,_0x4a22f9=_0x513f57,_0x1eeb5f=_0x564a89['GF']?.["mapCleanController"],_0x4dfdf1=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"];if(!_0x4dfdf1?.["mapItemDic"])return null;try{if(_0x1eeb5f?.["getClosestMapItemByRewardId"]){const _0x1ac7a5=_0x1eeb5f["getClosestMapItemByRewardId"](_0x1002ac(_0x33ddff));if(_0x1ac7a5?.["parent"]&&!_0x512638(_0x1ac7a5)&&!_0x1904ee(_0x1ac7a5)&&!_0x3e2599(_0x1ac7a5))return _0x1ac7a5;}}catch(_0x123f2b){}const _0x9a1315=_0x4dfdf1['mPlayer'],_0x56706c=_0x6d9afc(_0x33ddff,_0x4dfdf1,Date["now"]()),_0x7fa292=[];for(const _0x5715c0 of _0x56706c){const {key:_0x315671,item:_0x5b3d5b}=_0x5715c0;if(!_0x5b3d5b?.["parent"]||_0x11ce7a["unreachable"]["has"](_0x315671)||_0x1904ee(_0x5b3d5b))continue;if(_0x3e2599(_0x5b3d5b)||!_0x2f3da0(_0x5b3d5b))continue;const _0x1d8e8f=(_0x5b3d5b["isCompleteDisplay"]?0x0:_0x5b3d5b["alpha"]>0.2?0x2710:0xf4240)+Math["hypot"](_0x1002ac(_0x5b3d5b["gridX"])-_0x1002ac(_0x9a1315?.["gridX"]),_0x1002ac(_0x5b3d5b['gridY'])-_0x1002ac(_0x9a1315?.["gridY"])),_0x26c6ba={'item':_0x5b3d5b,'weight':_0x1d8e8f};_0x7fa292["push"](_0x26c6ba);}return _0x7fa292["sort"]((_0x970354,_0x20b046)=>_0x970354["weight"]-_0x20b046["weight"]),_0x7fa292[0x0]?.["item"]||null;}function _0x5df58f(_0x3d4d9f){const _0x1ed4b7=_0x513f57,_0x49f1dd=_0x29d22a,_0x5a614f=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"];if(!_0x5a614f?.["mapItemDic"])return null;const _0x51cb35=[];for(const _0x5ab9a7 in _0x5a614f["mapItemDic"]){const _0x1d6a94=_0x5a614f["mapItemDic"][_0x5ab9a7];if(_0x1d6a94?.["parent"]&&_0x1d6a94['conf']?.['id']==_0x3d4d9f&&!_0x1904ee(_0x1d6a94)){const _0x49b1a9={'key':_0x5ab9a7,'item':_0x1d6a94};_0x51cb35["push"](_0x49b1a9);}}if(!_0x51cb35["length"])return null;const _0x5af39b=_0x5a614f["mPlayer"];return _0x51cb35["sort"]((_0x4e8099,_0xb2a1f8)=>{const _0x4313af=_0x49f1dd,_0x41d6e5=_0x1ed4b7,_0x552de4=_0x52dfe8(_0x4e8099['item'])?0x1:0x0,_0x548c08=_0x52dfe8(_0xb2a1f8['item'])?0x1:0x0;if(_0x552de4!==_0x548c08)return _0x548c08-_0x552de4;const _0x3122df=Math["pow"](_0x4e8099["item"]["gridX"]-_0x5af39b["gridX"],0x2)+Math["pow"](_0x4e8099["item"]["gridY"]-_0x5af39b['gridY'],0x2),_0x2ba316=Math['pow'](_0xb2a1f8["item"]['gridX']-_0x5af39b["gridX"],0x2)+Math["pow"](_0xb2a1f8['item']["gridY"]-_0x5af39b["gridY"],0x2);return _0x3122df-_0x2ba316;}),_0x51cb35[0x0];}function _0x486b58(_0x4cad5d){const _0xa7eded=_0x513f57,_0x4f6edc=_0x29d22a,_0x3ccab7=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"];if(!_0x3ccab7?.["mapItemDic"])return[];const _0x35e7fb=[];for(const _0x2bbee8 in _0x3ccab7['mapItemDic']){const _0x29e791=_0x3ccab7["mapItemDic"][_0x2bbee8];if(_0x29e791?.['parent']&&_0x29e791["conf"]?.['id']==_0x4cad5d){const _0xd7520d={'key':_0x2bbee8,'item':_0x29e791};_0x35e7fb["push"](_0xd7520d);}}return _0x35e7fb;}function _0x57284d(_0x519085){const _0x583c13=_0x513f57,_0x547a00=_0x29d22a,_0x12dc7f=_0x519085?.["productObj"];if(_0x12dc7f&&_0x1002ac(_0x12dc7f['id']))return{'id':_0x1002ac(_0x12dc7f['id']),'qty':Math["max"](0x1,_0x1002ac(_0x12dc7f["qty"])||0x1)};const _0x526bbc=String(_0x519085?.["product"]||'')['split'](':');return{'id':_0x1002ac(_0x526bbc[0x0]),'qty':Math["max"](0x1,_0x1002ac(_0x526bbc[0x1])||0x1)};}function _0x2c4c1f(_0x3f568c){const _0x2beb0f=_0x513f57,_0x4e4b81=_0x29d22a;if(Array["isArray"](_0x3f568c?.["materials"])&&_0x3f568c["materials"]["length"])return _0x3f568c["materials"]["map"](_0x569497=>({'id':_0x1002ac(_0x569497?.['id']),'qty':Math["max"](0x0,_0x1002ac(_0x569497?.["qty"]))}))["filter"](_0x59d305=>_0x59d305['id']&&_0x59d305['qty']);const _0x5ca24d=[];for(const _0x288355 of['material_1',"material_2",'material_3']){const _0x28e44c=_0x3f568c?.[_0x288355];if(!_0x28e44c)continue;const _0xbc543a=String(_0x28e44c)["split"](':'),_0x535777=_0x1002ac(_0xbc543a[0x0]),_0x940de9=_0x1002ac(_0xbc543a[0x1]);_0x535777&&_0x940de9&&_0x5ca24d["push"]({'id':_0x535777,'qty':_0x940de9});}return _0x5ca24d;}function _0x26ae18(_0x195508){const _0x36f518=_0x29d22a,_0x5e7726=_0x513f57,_0x50f7fb=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.['myModel'];if(!_0x50f7fb)return![];let _0x4a6923=0x0;for(const _0x11dff9 of _0x50f7fb["currTaskGridConfArr"]||[]){String(_0x11dff9?.['type']||'')==="produce"&&_0x1002ac(_0x11dff9?.['target'])===_0x1002ac(_0x195508)&&(_0x4a6923=_0x1002ac(_0x11dff9?.["pre_task_id"]));}if(!_0x4a6923)return!![];try{return Boolean(_0x50f7fb["taskIsFinished"](_0x4a6923));}catch(_0x401e70){return![];}}function _0xb8ec4(_0x53563b){const _0x301ef0=_0x513f57,_0x484013=_0x29d22a,_0xe8743=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];if(!_0xe8743||!_0x53563b)return[];const _0x3072f9=new Set(),_0x5e996b=_0xe8743["config"]?.["MachineChain"],_0x118edd=Array['isArray'](_0x5e996b)?_0x5e996b:Object["values"](_0x5e996b||{});for(const _0x5a6a22 of _0x118edd){_0x57284d(_0x5a6a22)['id']===_0x1002ac(_0x53563b)&&_0x1002ac(_0x5a6a22?.["machine_id"])&&_0x3072f9['add'](_0x1002ac(_0x5a6a22["machine_id"]));}const _0x483d83=Array['isArray'](_0xe8743["currAllMachineChains"])?_0xe8743["currAllMachineChains"]:[];for(const _0x4bd761 of _0x483d83){_0x57284d(_0x4bd761)['id']===_0x1002ac(_0x53563b)&&_0x1002ac(_0x4bd761?.["machine_id"])&&_0x3072f9["add"](_0x1002ac(_0x4bd761["machine_id"]));}const _0x22666e=new Map(),_0x34e726=(_0x4a3f82,_0x1f1dbd=0x0)=>{const _0x163c79=_0x301ef0;if(!_0x4a3f82)return;const _0x5f4d53=_0x57284d(_0x4a3f82),_0x57dee9=_0x1002ac(_0x4a3f82['machine_id'])||_0x1002ac(_0x1f1dbd),_0x4416a3=_0x1002ac(_0x4a3f82['id']);if(!_0x4416a3||!_0x57dee9||_0x5f4d53['id']!==_0x1002ac(_0x53563b))return;const _0x4aa7ff=_0x57dee9+':'+_0x4416a3;!_0x22666e["has"](_0x4aa7ff)&&_0x22666e["set"](_0x4aa7ff,{'id':_0x4416a3,'machineId':_0x57dee9,'productId':_0x5f4d53['id'],'outputQty':_0x5f4d53["qty"],'materials':_0x2c4c1f(_0x4a3f82),'time':_0x1002ac(_0x4a3f82["time"]),'raw':_0x4a3f82});};for(const _0x424c6e of _0x483d83)_0x34e726(_0x424c6e);for(const _0x155b2d of _0x3072f9){let _0x2308db=[];try{_0x2308db=_0xe8743["getMachineChainConfig"](_0x155b2d)||[];}catch(_0xd8c4dc){}for(const _0x5ef7fc of _0x2308db)_0x34e726(_0x5ef7fc,_0x155b2d);}return[..._0x22666e["values"]()]["sort"]((_0x2d1b43,_0x3d37bc)=>_0x2d1b43['time']-_0x3d37bc["time"]||_0x2d1b43['machineId']-_0x3d37bc["machineId"]);}function _0x26eba0(_0x32a6d9){const _0x2574b2=_0x513f57,_0x210174=_0x29d22a,_0x172013=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"];if(!_0x172013?.["mPlayer"]||!_0x32a6d9||!_0x32a6d9["parent"])return![];if(_0x172013["playerIsWorking"]||Array["isArray"](_0x172013["playerWalkList"])&&_0x172013["playerWalkList"]["length"]>0x0)return![];try{const _0x1edf72=_0x42cd98(_0x32a6d9);if(!_0x1edf72?.["path"]?.["length"])return![];const _0x36b9ee=_0x1edf72["path"]["slice"](),_0x2cdf1d=_0x36b9ee[_0x36b9ee["length"]-0x1],_0x10df09=_0x2cdf1d?.["position"];if(!Array["isArray"](_0x10df09)||_0x10df09['length']<0x2)return![];const _0x41aa43=_0x1002ac(_0x10df09[0x0]),_0x1c6265=_0x1002ac(_0x10df09[0x1]);if(_0x1002ac(_0x172013["mPlayer"]["gridX"])===_0x41aa43&&_0x1002ac(_0x172013['mPlayer']["gridY"])===_0x1c6265)return![];return _0x564a89["egret"]?.["Tween"]&&_0x564a89['egret']['Tween']["removeTweens"](_0x172013["mPlayer"]),_0x172013["mPlayer"]["setGrid"](_0x41aa43,_0x1c6265),_0x23c101(_0x172013,_0x41aa43,_0x1c6265),_0x172013["mPlayer"]["alpha"]=0x1,_0x172013["mapSortChildren"](),_0x172013["movePlayer"]([_0x2cdf1d]),!![];}catch(_0x3702bf){return![];}}function _0x5645ff(_0x1ec52c){const _0x259851=_0x29d22a,_0x16948b=_0x513f57,_0x24adf3=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'];if(!_0x24adf3?.["mapItemDic"])return null;const _0x40258a=[];for(const _0x286442 in _0x24adf3["mapItemDic"]){const _0x36edcc=_0x24adf3["mapItemDic"][_0x286442];if(!_0x36edcc?.['parent']||!(_0x20d1b5(_0x36edcc,"MapCleanConstuctionItem")||String(_0x36edcc?.["conf"]?.["type"]||'')["toLowerCase"]()==="construction"))continue;const _0x1b4dda=_0x1002ac(_0x36edcc["conf"]?.["construction_id"])||_0x1002ac(_0x36edcc["conf"]?.['id']);if(_0x1b4dda!==_0x1002ac(_0x1ec52c))continue;let _0xea9b84=![];try{_0xea9b84=Boolean(_0x36edcc["isBuildFinished"]&&_0x36edcc["isBuildFinished"]());}catch(_0x36e888){}const _0x26b0d0={'item':_0x36edcc,'built':_0xea9b84,'key':_0x286442};_0x40258a["push"](_0x26b0d0);}return _0x40258a["sort"]((_0x36aa1d,_0x3f0e4f)=>Number(_0x3f0e4f["built"])-Number(_0x36aa1d["built"])),_0x40258a[0x0]||null;}function _0x190524(_0x5d73f6,_0x5811ad=0x0){const _0x2fff86=_0x513f57,_0x3015dd=_0x29d22a,_0x2e8fef=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x4f279e={'pendingQty':0x0,'ready':[],'pending':[],'readyAny':[],'queue':[]};if(!_0x2e8fef)return _0x4f279e;let _0x2f3bbd=[];try{_0x2f3bbd=_0x2e8fef["getDisplayMachineData"](_0x1002ac(_0x5d73f6))||[];}catch(_0x4e9fd9){}_0x4f279e["queue"]=_0x2f3bbd;for(const _0x4661ab of _0x2f3bbd){let _0x5d38af=null;try{_0x5d38af=_0x2e8fef["getMachineChainById"](_0x4661ab["chainId"]);}catch(_0x29afb4){}const _0x4ffed8=_0x57284d(_0x5d38af);let _0x448bb0=![];try{_0x448bb0=_0x2e8fef['machineIsOver']?_0x2e8fef["machineIsOver"](_0x4661ab):_0x1002ac(_0x564a89["ServerTime"]?.["timestamp"])>=_0x1002ac(_0x4661ab['startTime'])+_0x1002ac(_0x5d38af?.['time']);}catch(_0x22cf56){}const _0x300eac={'entry':_0x4661ab,'chain':_0x5d38af,'productId':_0x4ffed8['id'],'qty':_0x4ffed8["qty"],'ready':_0x448bb0,'machineId':_0x1002ac(_0x5d73f6)};_0x448bb0&&_0x4f279e['readyAny']["push"](_0x300eac),(!_0x5811ad||_0x4ffed8['id']===_0x1002ac(_0x5811ad))&&(_0x4f279e["pendingQty"]+=_0x4ffed8["qty"],(_0x448bb0?_0x4f279e['ready']:_0x4f279e["pending"])["push"](_0x300eac));}return _0x4f279e;}function _0x460f63(_0x1e974d,_0x5c96a2=''){const _0x14fdfe=_0x29d22a,_0x13aff7=_0x513f57,_0xe8a3e1=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.['myModel'];if(!_0xe8a3e1||!Array["isArray"](_0x1e974d)||!_0x1e974d["length"])return![];for(const _0x31f8e7 of _0x1e974d){try{const _0x3ce74e=_0x31f8e7["entry"];return _0xe8a3e1['sendCollect'](_0x3ce74e["realIndex"],_0x3ce74e["startTime"],_0x3ce74e["chainId"]),_0x11ce7a["lastProductionActionKey"]="collect:"+_0x31f8e7["machineId"]+':'+_0x3ce74e['startTime']+':'+_0x3ce74e["chainId"],_0x11ce7a["lastProductionActionTime"]=Date["now"](),_0x1f9e92("🏭 الحالة: استلام الإنتاج الجاهز"),_0x3d6ea9("إنتاج",("استلام المنتج ")['concat'](_0x31f8e7["productId"],'\x20من\x20الآلة\x20')["concat"](_0x31f8e7["machineId"]),_0x5c96a2),!![];}catch(_0x20454e){}}return![];}function _0x5b58b4(_0x18afc1,_0x47ed52,_0x535603=[],_0x1e6311=0x0,_0x72f0ab=''){const _0xf1c52=_0x29d22a,_0x2af4a7=_0x513f57,_0x3febf9=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];_0x18afc1=_0x1002ac(_0x18afc1),_0x47ed52=Math["max"](0x0,_0x1002ac(_0x47ed52));const _0x290e24={'status':"blocked",'reason':'invalid'};if(!_0x3febf9||!_0x18afc1||!_0x47ed52)return _0x290e24;const _0x580205=_0x1002ac(_0x3febf9["getItemQty"](_0x18afc1));if(_0x580205>=_0x47ed52)return{'status':"done",'have':_0x580205};if(_0x1e6311>0x7||_0x535603['includes'](_0x18afc1)){const _0x32b932={'status':"blocked",'reason':"cycle"};return _0x32b932;}const _0x5dd307=_0x47ed52-_0x580205,_0x3a72bb=_0x72f0ab+':'+_0x18afc1+':'+_0x47ed52+':'+_0x580205,_0xbd55b3=_0x11ce7a["productionNoSourceCache"]["get"](_0x3a72bb)||0x0;if(_0xbd55b3>Date["now"]()){const _0x842dd={'status':"blocked",'reason':"cached-no-source"};return _0x842dd;}const _0x1cf47a=_0x5b585e(_0x18afc1);if(_0x1cf47a["length"]){const _0x403ecb=_0x1cf47a[0x0];if(_0x562dea(_0x403ecb["item"],_0x403ecb['pathData'])){_0x11ce7a["stats"]["materials"]++,_0x3d6ea9("تطهير","جمع المادة "['concat'](_0x18afc1," من الخريطة (")["concat"](_0x580205,'/')["concat"](_0x47ed52,')'),"كلفة: "["concat"](_0x403ecb["energy"],'\x20⚡'));const _0xae08d6={'status':"acted",'source':_0x403ecb["item"]};return _0xae08d6;}}const _0x4b7f78=_0x2b5e18(_0x18afc1);if(_0x4b7f78){const _0x101589={'targetIds':[]},_0x508d88=_0xdb0839()[0x0]||_0x101589;if(_0x3b41ac(_0x4b7f78,_0x508d88)){const _0x200f38={'status':"acted",'source':_0x4b7f78,'route':!![]};return _0x200f38;}}const _0xa338ad=_0xb8ec4(_0x18afc1);if(!_0xa338ad["length"]){_0x11ce7a["productionNoSourceCache"]["set"](_0x3a72bb,Date["now"]()+0xbb8);const _0x22a95a={'status':'blocked','reason':"no-map-source-or-recipe"};return _0x22a95a;}const _0x37aefe=[...new Set(_0xa338ad["map"](_0x519007=>_0x519007["machineId"]))];let _0x35ea52=0x0;const _0x59f09a=[];for(const _0x663c89 of _0x37aefe){const _0x5bec2f=_0x190524(_0x663c89,_0x18afc1);_0x35ea52+=_0x5bec2f['pendingQty'],_0x59f09a['push'](..._0x5bec2f["ready"]);}if(_0x59f09a["length"]&&_0x460f63(_0x59f09a,'مطلوب\x20'["concat"](_0x18afc1))){const _0x4959dd={'status':"acted",'collect':!![]};return _0x4959dd;}const _0x2f604b=Math["max"](0x0,_0x5dd307-_0x35ea52);if(_0x2f604b===0x0&&_0x35ea52>0x0){const _0x596278={'status':"waiting",'reason':"machine-pending"};return _0x596278;}let _0x16182f=_0x35ea52>0x0;for(const _0x1088f9 of _0xa338ad){if(!_0x26ae18(_0x18afc1))continue;const _0x254ef8=_0x5645ff(_0x1088f9['machineId']);if(!_0x254ef8)continue;if(!_0x254ef8["built"]){const _0x7447f7=_0xdb0839()[0x0]||{'targetIds':[_0x1002ac(_0x254ef8["item"]["conf"]?.['id'])]};if(_0x3b41ac(_0x254ef8["item"],_0x7447f7)){const _0x330387={'status':"acted",'buildMachine':!![]};return _0x330387;}continue;}const _0x57743e=_0x190524(_0x1088f9['machineId'],_0x18afc1);let _0x28fe31=![];try{_0x28fe31=Boolean(_0x3febf9["machineCanMake"](_0x1088f9["machineId"]));}catch(_0x5adf78){}if(!_0x28fe31){if(_0x57743e["readyAny"]?.["length"]&&_0x460f63(_0x57743e["readyAny"],"تفريغ للآلة "["concat"](_0x1088f9['machineId']))){const _0x46f682={'status':'acted','machineId':_0x1088f9['machineId'],'collect':!![]};return _0x46f682;}_0x57743e['queue']['length']&&(_0x16182f=!![]);continue;}const _0x224051=Math["max"](0x1,Math['ceil'](_0x2f604b/Math['max'](0x1,_0x1088f9['outputQty'])));let _0x574981=!![],_0x4422ff=![];for(const _0x252678 of _0x1088f9['materials']){const _0x1c124a=_0x252678['qty']*_0x224051;let _0x1e06b0=_0x5b58b4(_0x252678['id'],_0x1c124a,[..._0x535603,_0x18afc1],_0x1e6311+0x1,"recipe:"+_0x1088f9['id']);_0x1e06b0["status"]==="blocked"&&_0x224051>0x1&&_0x1002ac(_0x3febf9["getItemQty"](_0x252678['id']))>=_0x252678["qty"]&&(_0x1e06b0={'status':'done','have':_0x1002ac(_0x3febf9["getItemQty"](_0x252678['id']))});if(_0x1e06b0["status"]==="acted")return _0x1e06b0;_0x1e06b0["status"]==="waiting"&&(_0x4422ff=!![]),_0x1e06b0["status"]!=="done"&&_0x1e06b0["status"]!=="waiting"&&(_0x574981=![]);}if(_0x4422ff){_0x16182f=!![];continue;}if(!_0x574981)continue;const _0x49ae5e="make:"['concat'](_0x1088f9["machineId"],':')["concat"](_0x1088f9['id'],':')["concat"](_0x18afc1,':')["concat"](_0x47ed52,':')['concat'](_0x580205);if(_0x11ce7a["lastMachineActionKey"]===_0x49ae5e&&Date['now']()-_0x11ce7a["lastMachineActionTime"]<0x708){const _0x258309={'status':"waiting",'reason':'make-throttle'};return _0x258309;}let _0x7bc36=0x0;for(let _0x2673ae=0x0;_0x2673ae<_0x224051;_0x2673ae++){if(!_0x3febf9["machineCanMake"](_0x1088f9["machineId"]))break;const _0x2c1048=_0x1088f9["materials"]["every"](_0x4b1ec5=>_0x1002ac(_0x3febf9['getItemQty'](_0x4b1ec5['id']))>=_0x4b1ec5["qty"]);if(!_0x2c1048)break;try{_0x3febf9["sendMake"](_0x1088f9['id']),_0x7bc36++;}catch(_0x5161bb){break;}}if(_0x7bc36>0x0){_0x11ce7a["lastProductionActionKey"]=_0x49ae5e,_0x11ce7a["lastProductionActionTime"]=Date["now"](),_0x1f9e92("🏭 الحالة: بدء التصنيع في الآلة");_0x7bc36>=_0x224051&&_0x254ef8?.['item']&&_0x26eba0(_0x254ef8["item"]);_0x3d6ea9("إنتاج",("بدء تصنيع المادة ")["concat"](_0x18afc1," في الآلة ")["concat"](_0x1088f9["machineId"]),'العدد:\x20'["concat"](_0x7bc36));const _0x45e51a={'status':"acted",'machineId':_0x1088f9["machineId"],'recipeId':_0x1088f9['id'],'made':_0x7bc36};return _0x45e51a;}}const _0x348a75={'status':"waiting",'reason':"machine-pending"};if(_0x16182f)return _0x348a75;const _0x5485a8={'status':'blocked','reason':"machine-unavailable"};return _0x5485a8;}function _0x3ef1b9(_0x529711){const _0x28738b=_0x513f57,_0x16634a=_0x29d22a,_0x162a24=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x524b00={'raw':null,'missing':[]};if(!_0x162a24||!_0x529711)return _0x524b00;const _0x278a65=_0x1002ac(_0x529711['conf']?.["construction_id"])||_0x1002ac(_0x529711['conf']?.['id']);let _0x49e673=_0x529711["constuctionConf"];try{_0x49e673=_0x49e673||_0x162a24["getConstuctionConfById"](_0x278a65);}catch(_0x4ddab9){}let _0x5741fc=null;try{_0x5741fc=_0x162a24["getMapItemDataByGrid"](_0x529711["gridX"],_0x529711["gridY"]);}catch(_0x329697){}const _0x271d6e=Math['max'](0x1,_0x1002ac(_0x5741fc?.["cleanCount"]??_0x529711["cleanCount"])+0x1),_0x3d7762=_0x49e673?.['build_'+_0x271d6e],_0x57cbaf=[];if(_0x3d7762)for(const _0xd3be0e of String(_0x3d7762)["split"](',')){const [_0x1be07c,_0x39630d]=_0xd3be0e["split"](':'),_0x4fcb83=_0x1002ac(_0x1be07c),_0x98b334=_0x1002ac(_0x39630d),_0x386e9c=_0x1002ac(_0x162a24["getItemQty"](_0x4fcb83));if(_0x4fcb83&&_0x98b334>_0x386e9c){const _0x228749={'matId':_0x4fcb83,'need':_0x98b334,'have':_0x386e9c};_0x57cbaf['push'](_0x228749);}}return{'raw':_0x3d7762||null,'missing':_0x57cbaf,'stage':_0x271d6e,'cid':_0x278a65};}function _0x17fc67(_0x66f4b8,_0x57c0e4){const _0x33f14c=_0x29d22a,_0x1b1d34=_0x513f57,_0x4ecb47=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];if(!_0x57c0e4)return![];const _0x1326da=_0x15725e(_0x57c0e4["matId"],'collect');if(!_0x1326da||_0x512638(_0x1326da)||_0x3e2599(_0x1326da))return![];if(!_0x59a4bf(_0x1326da,_0x4ecb47))return _0xbf92ae(("الطاقة غير كافية لجمع المادة ")["concat"](_0x57c0e4["matId"])),![];if(_0x52dfe8(_0x1326da)){const _0x543bd7={'optimize':!![]},_0x4d6167=_0x42cd98(_0x1326da,_0x543bd7)||_0x42cd98(_0x1326da);if(_0x4d6167?.['path']?.["length"]&&_0x562dea(_0x1326da,_0x4d6167))return _0x11ce7a["stats"]['materials']++,!![];}const _0x400caa={'targetIds':[]};return _0x3b41ac(_0x1326da,_0xdb0839()[0x0]||_0x400caa);}function _0x21fa17(_0x1a8171){const _0x5980fa=_0x513f57,_0x5906b9=_0x29d22a,_0x3ce43c=_0x3ef1b9(_0x1a8171);if(!_0x3ce43c["raw"])return![];if(!_0x3ce43c["missing"]["length"])return![];let _0x40ed94=![];for(const _0x13d1a9 of _0x3ce43c["missing"]){const _0x9b0b85=_0x5b58b4(_0x13d1a9['matId'],_0x13d1a9["need"],[],0x0,'build:'["concat"](_0x3ce43c["cid"],':')["concat"](_0x3ce43c["stage"]));if(_0x9b0b85["status"]==="acted")return!![];_0x9b0b85['status']==="waiting"&&(_0x40ed94=!![]);if(_0x9b0b85["status"]==="blocked"&&["no-map-source-or-recipe","cached-no-source"]['includes'](_0x9b0b85["reason"])){if(_0x17fc67(_0x1a8171,_0x13d1a9))return!![];}}return _0x40ed94;}function _0x41331b(_0x5df690){const _0x23a853=_0x513f57;if(!_0x5df690)return![];try{if(_0x5df690['isShow'])return _0x5df690['isShow']();if(_0x5df690["hasOpen"])return _0x5df690["hasOpen"]();return!!_0x5df690['visible'];}catch(_0x3c1bf3){return![];}}function _0x5b4031(_0x44881d){const _0x3346ea=_0x513f57,_0x5057b1=_0x29d22a;if(!_0x44881d)return![];try{if(_0x44881d["onClick"])return _0x44881d["onClick"](),!![];if(_0x44881d["doClose"])return _0x44881d['doClose'](),!![];if(_0x44881d["close"])return _0x44881d["close"](),!![];}catch(_0x55077c){}return![];}function _0x98e936(){const _0x3212ad=_0x29d22a,_0x7b5b44=_0x513f57,_0x10ee67=_0x564a89['GF']?.["mapCleanController"];if(!_0x10ee67)return![];const _0x5c4523=_0x10ee67['storyView'];if(_0x5c4523&&_0x41331b(_0x5c4523)){const _0xee790a=Date["now"]();if(_0xee790a-_0x11ce7a["lastStoryCloseAt"]<0x1f4)return!![];_0x11ce7a["lastStoryCloseAt"]=_0xee790a;try{if(_0x10ee67["closeStoryView"])return _0x10ee67["closeStoryView"](null),!![];if(_0x5c4523["doClose"])return _0x5c4523["doClose"](),!![];}catch(_0x463ac3){}}try{const _0x55f42c=_0x564a89["TaskChainManager"]?.['instance'];if(_0x55f42c?.["currChain"]&&(_0x55f42c["currChain"]["step"]===0x1||_0x55f42c["currChain"]["step"]===0x2))return _0x55f42c['nextStep'](),!![];}catch(_0x5dfcc5){}return![];}function _0x1278a5(){const _0x5c8f2c=_0x513f57,_0x4e71ab=_0x29d22a,_0x5bce56=_0x564a89['GF']?.["mapCleanController"];if(!_0x5bce56)return![];const _0x49377c=["taskRewardView","winBigView","winBigRewardView","winBigExpiredRewardView",'giftBoxView',"chooseRewardView","rewardBubbleView"];for(const _0x49cd36 of _0x49377c){if(_0x49cd36==="taskRewardView"&&!_0x11b36a['claimTasks'])continue;const _0x4a5f1f=_0x5bce56[_0x49cd36];if(_0x4a5f1f&&_0x41331b(_0x4a5f1f)){if(_0x5b4031(_0x4a5f1f))return _0x11ce7a["stats"]["claims"]++,_0x3d6ea9("استلام",("استلام مكافأة وإغلاق نافذة (")["concat"](_0x49cd36,')')),!![];}}return![];}function _0x4b28f2(){const _0x3a5136=_0x29d22a,_0x3141df=_0x513f57,_0x56f481=_0x564a89['GF']?.["mapCleanController"],_0x2e731a=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.['myModel'],_0x5954f1=_0x56f481?.["sendView"];if(!_0x5954f1||!_0x41331b(_0x5954f1))return![];const _0x32312c=_0x5954f1["buildTarget"];if(_0x32312c&&_0x2e731a){let _0x2786d3=![];try{_0x2786d3=Boolean(_0x2e731a["constructionMaterialsIsEnough"](_0x32312c));}catch(_0x327ebb){}if(!_0x2786d3){try{_0x56f481["close"](_0x5954f1);}catch(_0x4c1934){try{_0x5954f1["doClose"]?.();}catch(_0x8ceb42){}}return _0x21fa17(_0x32312c),!![];}}const _0x2d05df=Date["now"]();if(_0x2d05df-_0x11ce7a["lastUseClick"]<0x320)return!![];try{if(_0x5954f1["onBuild"])return _0x5954f1["onBuild"](),_0x11ce7a["lastUseClick"]=_0x2d05df,_0x11ce7a["stats"]["useClicks"]++,_0x11ce7a["stats"]["sends"]++,_0x3d6ea9("تسليم","تسليم الطلب عبر MapCleanSendView"),!![];const _0x11afed=_0x5954f1["buildBtn"];if(_0x11afed&&_0x11afed["visible"]&&_0x11afed["enabled"]!==![]){const _0x36d441=_0x11afed["localToGlobal"](_0x11afed["width"]/0x2,_0x11afed["height"]/0x2),_0x164518=new _0x564a89[("egret")][("TouchEvent")](_0x564a89["egret"]["TouchEvent"]['TOUCH_TAP'],!![],![],_0x36d441['x'],_0x36d441['y']);return _0x11afed["dispatchEvent"](_0x164518),_0x11ce7a["lastUseClick"]=_0x2d05df,_0x11ce7a['stats']['useClicks']++,_0x11ce7a["stats"]['sends']++,_0x3d6ea9("تسليم",("النقر على زر التسليم \"")["concat"](_0x11afed["label"],'\x22')),!![];}}catch(_0x5d7770){}return![];}function _0x2ec21e(){const _0x156369=_0x513f57,_0x5ed36b=_0x29d22a,_0x33b65d=_0x564a89['GF']?.["mapCleanController"],_0x2b1598=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x4cca13=_0x33b65d?.['buildView'];if(!_0x4cca13||!_0x41331b(_0x4cca13))return![];const _0x58ce6a=_0x4cca13['buildTarget'];if(_0x58ce6a&&_0x2b1598){let _0x71fb9b=![];try{_0x71fb9b=Boolean(_0x2b1598["constructionMaterialsIsEnough"](_0x58ce6a));}catch(_0x165d95){}if(!_0x71fb9b){try{_0x33b65d["close"](_0x4cca13);}catch(_0x3c1691){try{_0x4cca13["doClose"]?.();}catch(_0x27f4ff){}}return _0x21fa17(_0x58ce6a),!![];}}try{if(_0x4cca13["onBuild"])return _0x4cca13["onBuild"](),_0x11ce7a["stats"]["megaBuilds"]++,_0x3d6ea9("بناء","تنفيذ البناء المجاني عبر MapCleanBuildView"),!![];}catch(_0x10d94c){}return![];}function _0x4b2b39(){const _0x5df912=_0x513f57,_0x282945=_0x29d22a,_0x1103bb=_0x564a89['GF']?.["mapCleanController"];if(_0x1103bb?.["mapCleanCropSpeedUpView"]&&_0x41331b(_0x1103bb["mapCleanCropSpeedUpView"]))try{return _0x1103bb["closeCropSpeedUp"](),!![];}catch(_0x5abfea){}if(_0x1103bb?.["buyKeyView"]&&_0x41331b(_0x1103bb["buyKeyView"]))try{return _0x1103bb["close"](_0x1103bb["buyKeyView"]),_0x3d6ea9("حماية","تم إغلاق نافذة شراء المفاتيح بالـ RC"),!![];}catch(_0x197715){}const _0x299d58=Date["now"](),_0x5dd7a5=_0x594ac7=>{const _0x9ca445=_0x5df912,_0x3926aa=_0x282945;if(!_0x594ac7||!_0x594ac7["visible"])return![];try{if(_0x594ac7["useRc"]===!![]){if(!_0x594ac7["btnCancel"]?.["visible"])return![];return _0x594ac7["btnCancel"]["dispatchEvent"](new _0x564a89[("egret")]['TouchEvent'](_0x564a89["egret"]["TouchEvent"]["TOUCH_TAP"],!![],![])),_0x3d6ea9("حماية","تم إلغاء نافذة تأكيد تطلب إنفاق جواهر RC"),!![];}if(!_0x594ac7["btnEnter"]?.["visible"])return![];return _0x594ac7['btnEnter']["dispatchEvent"](new _0x564a89[("egret")][("TouchEvent")](_0x564a89["egret"]["TouchEvent"]["TOUCH_TAP"],!![],![])),!![];}catch(_0x39d0c5){return![];}};if(_0x11ce7a["confirmViewRef"]?.["visible"]&&_0x5dd7a5(_0x11ce7a["confirmViewRef"]))return!![];if(_0x11ce7a["confirmViewRef"]?.["stage"])return![];_0x11ce7a["confirmViewRef"]=null;if(_0x299d58-_0x11ce7a["lastConfirmScanAt"]<0x4b0)return![];_0x11ce7a["lastConfirmScanAt"]=_0x299d58;const _0xdirect=_0x1103bb?.["mapCleanConfirmView"]||_0x564a89['App']?.["ViewManager"]?.["getView"]?.("MapCleanConfirmView");if(_0xdirect&&_0xdirect["constructor"]?.['name']==="MapCleanConfirmView"){_0x11ce7a["confirmViewRef"]=_0xdirect;return _0x5dd7a5(_0xdirect);}const _0xpopup=_0x564a89['App']?.["LayerManager"]?.["UI_Popup"]||_0x564a89["LayerManager"]?.["UI_Popup"];if(!_0xpopup)return![];const _0xpKids=_0xpopup["$children"]||[];for(let _0x3865f6=_0xpKids["length"]-0x1;_0x3865f6>=0x0;_0x3865f6--){const _0x7f2207=_0xpKids[_0x3865f6];if(_0x7f2207?.["constructor"]?.['name']==="MapCleanConfirmView"){_0x11ce7a["confirmViewRef"]=_0x7f2207;return _0x5dd7a5(_0x7f2207);}}return![];}function _0x2f06e0(){const _0x3bca27=_0x513f57,_0x1be56c=_0x564a89['GF']?.["mapCleanController"],_0x4488b2=_0x1be56c?.["machineView"];if(!_0x4488b2||!_0x41331b(_0x4488b2))return![];try{return _0x1be56c["closeMachineView"](),!![];}catch(_0x1efcae){try{return _0x1be56c['close'](_0x4488b2),!![];}catch(_0x194128){try{return _0x4488b2["doClose"]?.(),!![];}catch(_0x457c5d){}}}return![];}function _0xd5a601(){const _0x4413e9=_0x513f57,_0x427102=_0x29d22a,_0x513c1b=_0x564a89['GF']?.["mapCleanController"],_0x1bcbc4=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0xbce9a5=_0x513c1b?.["machineView"];if(!_0x513c1b||!_0x1bcbc4||!_0xbce9a5||!_0x41331b(_0xbce9a5))return![];const _0x3b7acc=_0x1002ac(_0xbce9a5["buildId"]);if(!_0x3b7acc)return _0x2f06e0(),!![];let _0x15137b=[];try{_0x15137b=_0x1bcbc4["getDisplayMachineData"](_0x3b7acc)||[];}catch(_0x165486){}for(const _0x43a357 of _0x15137b){let _0xc29a01=![];try{_0xc29a01=_0x1bcbc4["machineIsOver"](_0x43a357);}catch(_0x449781){}if(!_0xc29a01)continue;try{return _0x1bcbc4["sendCollect"](_0x43a357["realIndex"],_0x43a357["startTime"],_0x43a357["chainId"]),_0x11ce7a["lastMachineActionKey"]="collect_"["concat"](_0x3b7acc,'_')["concat"](_0x43a357["startTime"],'_')["concat"](_0x43a357["chainId"]),_0x11ce7a["lastMachineActionTime"]=Date['now'](),!![];}catch(_0x1b2131){}}return _0x2f06e0(),!![];}function _0x5c4cfc(){const _0xe9c085=_0x513f57,_0x22d03c=_0x29d22a,_0x48c187=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];if(!_0x48c187||!_0x48c187['machineData'])return![];for(const _0xd566a7 in _0x48c187["machineData"]){const _0x4026b1=_0x190524(_0x1002ac(_0xd566a7));if(_0x4026b1['readyAny']["length"]>0x0){if(_0x460f63(_0x4026b1['readyAny'],"حصاد تلقائي"))return!![];}}return![];}function _0xdb0839(){const _0x2204d9=_0x29d22a,_0x45ccb4=_0x513f57,_0x4ad719=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x30cb98=_0x564a89['GF']?.["mapCleanController"];if(!_0x4ad719)return[];const _0x21c2c9=_0x4ad719["taskData"]||{};if(Date['now']()-_0x11ce7a["lastPassiveTaskRefreshAt"]>0x4b0){try{_0x4ad719["updateTaskState"]();}catch(_0x24da23){}_0x11ce7a["lastPassiveTaskRefreshAt"]=Date["now"]();}let _0x1a487a=Object["keys"](_0x21c2c9)['filter'](_0x30308b=>_0x21c2c9[_0x30308b]&&!_0x21c2c9[_0x30308b]["finish"]);if((_0x11b36a["isRunning"]||![])&&_0xd1b485())for(const _0x35b6dd of _0x1a487a["slice"]()){if(_0x11b36a["claimTasks"]&&_0x4ad719["taskIsFinished"]&&_0x4ad719["taskIsFinished"](Number(_0x35b6dd)))try{_0x30cb98&&!_0x30cb98["taskRewardViewIsShowing"]&&_0x30cb98["openTaskRewardView"](Number(_0x35b6dd));}catch(_0x40323c){}}_0x1a487a=Object["keys"](_0x21c2c9)["filter"](_0x5c74b8=>{const _0x19884e=_0x2204d9,_0x8708dd=_0x45ccb4,_0x3e122d={'aEJkO':"mega"};_0x3e122d["FposG"]=function(_0x2b09f4,_0x3723a0){return _0x2b09f4==_0x3723a0;};if(!_0x21c2c9[_0x5c74b8]||_0x21c2c9[_0x5c74b8]["finish"])return![];if(_0x11b36a["claimTasks"]&&_0x4ad719["taskIsFinished"]&&_0x4ad719["taskIsFinished"](Number(_0x5c74b8)))return![];return!![];});let _0x2359ef=[];if(_0x11b36a['targetTaskId']&&_0x11b36a["targetTaskId"]!=='mega'){const _0x336a5b=String(_0x11b36a["targetTaskId"]);_0x1a487a["includes"](_0x336a5b)?_0x2359ef=[_0x336a5b]:_0x11b36a["targetTaskId"]="mega";}if(_0x11b36a['targetTaskId']==="mega"||!_0x2359ef["length"]){const _0x5e5cb8=[],_0x437be0=[];for(const _0x30cac0 of _0x1a487a){const _0x299555=_0x4ad719['getTaskCfg']?_0x4ad719['getTaskCfg'](Number(_0x30cac0)):_0x4ad719["taskConf"]?.[_0x30cac0];if(!_0x299555)continue;_0x299555["is_main_task"]?_0x5e5cb8["push"](_0x30cac0):_0x437be0["push"](_0x30cac0);}_0x5e5cb8["sort"]((_0x452d10,_0x5a542f)=>Number(_0x452d10)-Number(_0x5a542f)),_0x437be0["sort"]((_0x1cb482,_0xf16043)=>Number(_0x1cb482)-Number(_0xf16043)),_0x2359ef=_0x5e5cb8["length"]>0x0?_0x5e5cb8:_0x437be0;}const _0xd68612=[];for(const _0x36d85d of _0x2359ef){const _0x5d1518=_0x21c2c9[_0x36d85d];if(!_0x5d1518||_0x5d1518["finish"])continue;const _0x25aec2=_0x4ad719["getTaskCfg"]?_0x4ad719['getTaskCfg'](Number(_0x36d85d)):_0x4ad719["taskConf"]?.[_0x36d85d];if(!_0x25aec2)continue;for(const _0x5d7605 of String(_0x25aec2["sub_ids"]||'')["split"](',')){if(!_0x5d7605)continue;const _0x395dcc=_0x4ad719["getTaskSubCfg"]?_0x4ad719["getTaskSubCfg"](Number(_0x5d7605)):_0x4ad719["taskSubConf"]?.[_0x5d7605];if(!_0x395dcc)continue;let _0x509bb0=_0x1002ac(_0x5d1518["task"]?.[_0x5d7605]);_0x395dcc["type"]==="have"&&_0x4ad719["getItemQty"]&&(_0x509bb0=Math['max'](_0x509bb0,_0x1002ac(_0x4ad719["getItemQty"](_0x395dcc["target_id"]))));const _0x1b815d=_0x1002ac(_0x395dcc["count"]);if(_0x509bb0>=_0x1b815d)continue;const _0x4fd077=String(_0x395dcc["target_id"]??''),_0x5e48c6=_0x4fd077['split'](',')["map"](_0x53c6e7=>_0x1002ac(_0x53c6e7["trim"]()))['filter'](_0x133c06=>_0x133c06>0x0);_0xd68612["push"]({'mainTaskId':String(_0x36d85d),'subTaskId':String(_0x5d7605),'isMainTask':Boolean(_0x25aec2["is_main_task"]),'type':String(_0x395dcc['type']||''),'targetId':_0x5e48c6[0x0]||0x0,'targetIds':_0x5e48c6,'targetRaw':_0x4fd077,'count':_0x1b815d,'done':_0x509bb0,'subCfg':_0x395dcc});}}return _0xd68612;}function _0x2af4b3(_0x1e4427,_0x313660){const _0x26f43e=_0x29d22a,_0x412ea7=_0x513f57;if(!_0x1e4427||!_0x1e4427["parent"])return![];if(_0x1904ee(_0x1e4427)&&!(_0x20d1b5(_0x1e4427,"MapCleanConstuctionItem")||String(_0x1e4427?.["conf"]?.["type"]||'')["toLowerCase"]()==="construction"))return![];if(["collect","harvest",'have',"produce",'complete']["includes"](_0x313660["type"]))return!![];const _0x18db93=_0x1002ac(_0x1e4427["conf"]?.['id']),_0x444786=_0x1002ac(_0x1e4427["conf"]?.["construction_id"]);return(_0x313660["targetIds"]||[])["some"](_0x3c2058=>_0x3c2058===_0x18db93||_0x444786>0x0&&_0x3c2058===_0x444786);}function _0x511e3f(_0x45643d){const _0x493ff3=_0x29d22a,_0x488aef=_0x513f57,_0x142510=_0x564a89['GF']?.["mapCleanController"];if(!_0x142510||!_0x45643d)return null;const _0x179ce6=_0x45643d["type"]==="collect"||_0x45643d['type']==='harvest'?_0x45643d["targetIds"][0x0]||_0x45643d['targetRaw']:_0x45643d["targetRaw"]||_0x45643d["targetIds"]["join"](',');try{let _0xb6f903=null;switch(_0x45643d['type']){case "collect":case'harvest':for(const _0x5c152c of _0x45643d["targetIds"]){const _0x17b390=_0x5b585e(_0x5c152c);if(_0x17b390["length"])return _0x17b390[0x0]["item"];}_0xb6f903=_0x142510["getClosestMapItemByRewardId"]?_0x142510["getClosestMapItemByRewardId"](_0x179ce6):null;!_0xb6f903&&_0x142510["getMachineMapItemByProduct"]&&(_0xb6f903=_0x142510["getMachineMapItemByProduct"](_0x179ce6));if(_0xb6f903&&!_0xb6f903["isCompleteDisplay"]&&_0x142510["getCompleteDisplayItem"]){const _0x158f8b=_0x142510["getCompleteDisplayItem"](_0x179ce6);_0x158f8b&&(_0xb6f903=_0x158f8b);}break;case'have':case'produce':_0xb6f903=_0x142510["getMachineMapItemByProduct"]?_0x142510["getMachineMapItemByProduct"](_0x179ce6):null;!_0xb6f903&&_0x142510["getClosestMapItemByRewardId"]&&(_0xb6f903=_0x142510["getClosestMapItemByRewardId"](_0x179ce6));break;case "build":_0xb6f903=_0x142510["getUnConstructionItemById"]?_0x142510["getUnConstructionItemById"](_0x179ce6):null;break;case "send":case "openChest":_0xb6f903=_0x142510["getClosestMapItemById"]?_0x142510["getClosestMapItemById"](_0x179ce6,![]):null;break;case "find":_0xb6f903=_0x142510["getCanFindMapItemById"]?_0x142510["getCanFindMapItemById"](_0x179ce6):null;break;case "complete":_0xb6f903=_0x142510["getAnimGroupChild"]?_0x142510["getAnimGroupChild"](_0x179ce6):null;break;case "clean":_0xb6f903=_0x142510["getCleanItem"]?_0x142510["getCleanItem"](_0x179ce6):null;break;default:_0xb6f903=_0x142510["getClosestMapItemById"]?_0x142510["getClosestMapItemById"](_0x179ce6):null;break;}if(_0xb6f903?.["parent"])return _0xb6f903;}catch(_0x117f47){}const _0xf22ecd=_0x15725e(_0x179ce6,_0x45643d["type"]);if(_0x2af4b3(_0xf22ecd,_0x45643d))return _0xf22ecd;for(const _0x447d61 of _0x45643d["targetIds"]){const _0x3ffcf7=_0x5df58f(_0x447d61);if(_0x3ffcf7?.["item"])return _0x3ffcf7["item"];}return null;}function _0x929a41(_0x41ab3b,_0x1ca42a){const _0x215604=_0x513f57,_0x400d95=_0x29d22a;if(_0x2af4b3(_0x1ca42a?.["targetItem"],_0x41ab3b))return _0x1ca42a["targetItem"];const _0x2a1334=_0x511e3f(_0x41ab3b);return _0x2a1334&&_0x1ca42a&&(_0x1ca42a["targetItem"]=_0x2a1334,_0x1ca42a["targetCapturedAt"]=Date["now"]()),_0x2a1334;}function _0x181a95(_0x25fbe8){const _0x5d4074=_0x513f57,_0x3155cb=_0x29d22a;if(!_0x25fbe8||_0x25fbe8["type"]!=='find')return![];const _0x3c36bd=_0x564a89['GF']?.["mapCleanController"],_0x369373=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.['myModel'],_0x433488=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"];if(!_0x3c36bd||!_0x369373||!_0x433488||_0x1002ac(_0x3c36bd["currSceneId"])<=0x0||!_0x41331b(_0x433488))return![];const _0x557594=''["concat"](_0x25fbe8["mainTaskId"],'_')["concat"](_0x25fbe8["subTaskId"],'_')['concat'](_0x25fbe8["type"],'_')["concat"](_0x25fbe8['targetIds']["join"]('_'),'_')["concat"](_0x25fbe8["done"]);if(_0x11ce7a["routeSession"]?.["key"]!==_0x557594||!_0x11ce7a["routeSession"]?.["targetItem"]?.["parent"])return![];if(!!(_0x433488?.["playerIsWorking"]||Array["isArray"](_0x433488?.["playerWalkList"])&&_0x433488["playerWalkList"]["length"]>0x0||Array["isArray"](_0x433488?.["cleanArr"])&&_0x433488["cleanArr"]['length']>0x0||_0x433488?.["targetCleanItem"]))return![];const _0x19b6b7=_0x11ce7a['routeSession']["targetItem"],_0x30adcf=_0x521968(_0x19b6b7["gridX"],_0x19b6b7['gridY']);if(!_0x369373["areaDic"]?.[_0x30adcf])return![];null!==_0x557594&&(_0x11ce7a["findReloadStepKey"]=_0x557594,_0x11ce7a["findReloadAttemptsForStep"]=0x0);const _0x481241=Date["now"]();if(_0x11ce7a["mapReloadInProgress"]||_0x11ce7a["findReloadAttemptsForStep"]>=0x2||_0x481241-_0x11ce7a["mapReloadLastAt"]<0x88b8)return![];const _0x5797b6=_0x1002ac(_0x3c36bd['currSceneId']);_0x11ce7a["mapReloadInProgress"]=!![],_0x11ce7a["findReloadAttemptsForStep"]++,_0x11ce7a["mapReloadLastAt"]=_0x481241,_0x11ce7a["mapReloadInProgress"]=!![],_0x11ce7a["mapReloadStartedAt"]=_0x481241,_0x11ce7a["mapReloadExpectedSceneId"]=_0x5797b6,_0x11ce7a["mapReloadOldMapItemDic"]=_0x433488["mapItemDic"],_0x11ce7a["pendingAreaMove"]=null,_0x11ce7a["routeCache"]=null,_0x11ce7a["routeDecisionCache"]=null,_0x11ce7a['routeSession']=null;try{return _0x3d6ea9("إنقاذ",("إعادة تحميل المشهد لكشف هدف Find (")["concat"](_0x1002ac(_0x19b6b7["conf"]?.['id']),')'),'محاولة\x20'['concat'](0x0,'/2')),_0x3c36bd["currSceneId"]=-0x1,_0x3c36bd["selectMapToClean"](_0x5797b6,![]),!![];}catch(_0x2ad70c){return _0x3c36bd["currSceneId"]=_0x5797b6,_0x11ce7a["mapReloadInProgress"]=![],_0x11ce7a["mapReloadOldMapItemDic"]=null,![];}}function _0x3e7ccd(){const _0x4a69c8=_0x29d22a,_0x219dfc=_0x513f57;if(!_0x11ce7a["mapReloadInProgress"])return![];const _0x3c2e34=_0x564a89['GF']?.["mapCleanController"],_0x5163f3=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x4552d4=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0x1048fa=_0x41331b(_0x3c2e34?.["mapCleanLoadingView"]),_0x40ccfe=_0x41331b(_0x4552d4),_0x261548=!!_0x4552d4?.["mapItemDic"]&&_0x4552d4['mapItemDic']!==null,_0x1b6b9d=_0x1002ac(_0x3c2e34?.['currSceneId'])===0x0&&_0x1002ac(_0x5163f3?.['currSceneData']?.['id'])===0x0;if(_0x1b6b9d&&_0x40ccfe&&_0x261548&&!_0x1048fa)return _0x11ce7a["mapReloadInProgress"]=![],_0x11ce7a["mapReloadOldMapItemDic"]=null,_0x11ce7a["routeCache"]=null,_0x11ce7a["routeDecisionCache"]=null,_0x11ce7a["routeSession"]=null,_0x11ce7a["hookedMapItemDic"]=null,_0x11ce7a["cameraFollowHookedView"]=null,_0x11ce7a["mapRefreshDirty"]=!![],_0x11b36a["isRunning"]&&_0x5311f0(),!![];if(Date["now"]()-_0x11ce7a["mapReloadStartedAt"]>0x15f90)return _0x11ce7a["mapReloadInProgress"]=![],_0x11ce7a["mapReloadOldMapItemDic"]=null,_0xf25f77(),!![];return!![];}function _0x2bc51c(_0x1dbc79,_0x5570be){const _0x2c96fa=_0x513f57,_0x213aa2=_0x29d22a,_0x2261db=''["concat"](_0x1dbc79["mainTaskId"],'_')['concat'](_0x1dbc79['subTaskId'],'_')["concat"](_0x1dbc79["type"],'_')["concat"](_0x1dbc79['targetIds']["join"]('_'),'_')["concat"](_0x1dbc79["done"]);if(!_0x5570be||_0x5570be["key"]!==_0x2261db)return{'status':"none"};const _0xea57f7=Date["now"](),_0x1c1305=_0x5f0c82[_0x11b36a["speedLevel"]]||_0x5f0c82["fast"],_0xf3588d=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];if(_0x1dbc79["type"]==='have'||_0x1dbc79['type']==="produce"){const _0x1c6f93=_0x1dbc79["type"]==="have"?Math["max"](0x1,_0x1002ac(_0x1dbc79["count"])):_0x1002ac(_0xf3588d?.['getItemQty'](_0x1dbc79['targetId']))+Math['max'](0x1,_0x1002ac(_0x1dbc79["count"])-_0x1002ac(_0x1dbc79["done"])),_0x35c687=_0x5b58b4(_0x1dbc79['targetId'],_0x1c6f93,[],0x0,"task:"['concat'](_0x1dbc79["mainTaskId"],':')["concat"](_0x1dbc79["subTaskId"])),_0x42438f={'status':"acted"};if(_0x35c687["status"]==="acted")return _0x42438f;const _0x6e2614={'status':'waiting'};if(_0x35c687["status"]==="waiting")return _0x6e2614;}const _0x4c2bc5=_0x929a41(_0x1dbc79,_0x5570be);if(!_0x4c2bc5){if(_0x1dbc79["type"]==="collect"&&_0x1dbc79["targetId"]){const _0x348241=_0x1002ac(_0xf3588d?.["getItemQty"](_0x1dbc79["targetId"]))+Math["max"](0x1,_0x1002ac(_0x1dbc79["count"])-_0x1002ac(_0x1dbc79["done"])),_0x5376d7=_0x5b58b4(_0x1dbc79["targetId"],_0x348241,[],0x0,"collect:"["concat"](_0x1dbc79["mainTaskId"],':')['concat'](_0x1dbc79['subTaskId']));if(_0x5376d7['status']==="acted")return{'status':"acted"};if(_0x5376d7['status']==='waiting')return{'status':"waiting"};}const _0xf20e62={'status':'none'};return _0xf20e62;}if(_0x512638(_0x4c2bc5)){const _0x19617f=_0x1dbc79["targetId"];if(_0x19617f){const _0xddf472=_0x1dbc79['type']==="have"?Math['max'](0x1,_0x1002ac(_0x1dbc79['count'])):_0x1002ac(_0xf3588d?.["getItemQty"](_0x19617f))+Math["max"](0x1,_0x1002ac(_0x1dbc79["count"])-_0x1002ac(_0x1dbc79['done'])),_0xc4e43f=_0x5b58b4(_0x19617f,_0xddf472,[],0x0,"machineTask:"["concat"](_0x1dbc79["mainTaskId"],':')["concat"](_0x1dbc79["subTaskId"]));if(_0xc4e43f["status"]==='acted')return{'status':'acted'};const _0x20ec99={'status':"waiting"};if(_0xc4e43f['status']==="waiting")return _0x20ec99;}const _0x55644f={'status':"waiting"};return _0x55644f;}if(_0x45d1ec(_0x4c2bc5)){const _0x2da4d6=Boolean(_0x52dfe8(_0x4c2bc5)&&_0x42cd98(_0x4c2bc5)?.["path"]?.["length"]);let _0x53ada7=![];try{_0x53ada7=Boolean(_0xf3588d?.["constructionMaterialsIsEnough"](_0x4c2bc5));}catch(_0x2f58b6){}if(!_0x53ada7&&_0x2da4d6){const _0x4da79d=_0x21fa17(_0x4c2bc5),_0xd2ec96={'status':_0x4da79d?"acted":"waiting"};return _0xd2ec96;}if(_0x53ada7&&_0x2da4d6){if(_0x562dea(_0x4c2bc5)){const _0x5e334b={'status':'acted'};return _0x5e334b;}}}if(_0x3e2599(_0x4c2bc5)&&_0x1dbc79["type"]!=='find'){_0xbf92ae(("تم تجاهل العنصر المحظور (")["concat"](_0x4c2bc5["conf"]?.['id'],") لأنه يتطلب مفاتيح أو عملات مدفوعة"));const _0x4d0c99={'status':"none"};return _0x4d0c99;}if(_0x1dbc79["type"]==="find"){if(_0x4c2bc5["isCompleteDisplay"]){try{_0xf3588d?.["updateTaskState"]();}catch(_0x218b25){}const _0x13f8f7={'status':'none'};return _0x13f8f7;}const _0x5d9f4d={'status':"waiting"};if(_0xea57f7-_0x5570be["lastRouteAt"]<_0x1c1305["routeCooldown"])return _0x5d9f4d;_0x5570be["lastRouteAt"]=_0xea57f7;if(_0x3b41ac(_0x4c2bc5,_0x1dbc79)){_0x5570be["findNoProgressCount"]=0x0,_0x5570be["findNoProgressSince"]=0x0;const _0x19424a={'status':"acted"};return _0x19424a;}_0x5570be["findNoProgressCount"]=(_0x5570be["findNoProgressCount"]||0x0)+0x1;!_0x5570be["findNoProgressSince"]&&(_0x5570be["findNoProgressSince"]=_0xea57f7);if(_0x5570be["findNoProgressCount"]>=0x6&&_0xea57f7-_0x5570be["findNoProgressSince"]>=0x1b58){if(_0x181a95(_0x1dbc79)){_0x11ce7a["stats"]["stuckRescues"]++;const _0x287e28={'status':'acted'};return _0x287e28;}}const _0x2ecddd={'status':"none"};return _0x2ecddd;}if(_0x20d1b5(_0x4c2bc5,"MapCleanBombBuildingItem")&&_0x1002ac(_0x4c2bc5["conf"]?.["bomb_rc"])>0x0){_0xbf92ae('مبنى\x20القنبلة\x20'["concat"](_0x4c2bc5["conf"]?.['id']," يتطلب ")["concat"](_0x1002ac(_0x4c2bc5['conf']?.["bomb_rc"])," جوهرة RC"));const _0x13a53d={'status':"none"};return _0x13a53d;}if(_0xea57f7-_0x5570be["lastRouteAt"]<_0x1c1305["routeCooldown"])return{'status':"waiting"};_0x5570be["lastRouteAt"]=_0xea57f7;if(_0x52dfe8(_0x4c2bc5)&&!_0x45d1ec(_0x4c2bc5)){if(!_0x59a4bf(_0x4c2bc5,_0xf3588d)){_0xbf92ae(("رصيد الطاقة لا يكفي لتنفيذ المهمة على العنصر ")["concat"](_0x4c2bc5["conf"]?.['id']));const _0x468c37={'status':"none"};return _0x468c37;}const _0x3c1fdf=_0x42cd98(_0x4c2bc5,{'optimize':!_0x3b99d4(_0x4c2bc5)})||_0x42cd98(_0x4c2bc5);if(_0x3c1fdf?.["path"]?.["length"]){if(_0x562dea(_0x4c2bc5,_0x3c1fdf)){const _0x2ad9f7={'status':"acted"};return _0x2ad9f7;}}}if(_0x3b41ac(_0x4c2bc5,_0x1dbc79)){const _0x333e12={'status':"acted"};return _0x333e12;}if(_0x45d1ec(_0x4c2bc5)&&_0x21fa17(_0x4c2bc5)){const _0x413b7f={'status':"acted"};return _0x413b7f;}const _0x176ea0={'status':'none'};return _0x176ea0;}function _0x5c8d1a(_0x56c9cc){const _0x5c701e=_0x513f57,_0x10e224=_0x29d22a;if(!_0x564a89['GF']?.["mapCleanController"]||!_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"]||!_0x56c9cc)return{'status':"none"};const _0x288633=''['concat'](_0x56c9cc["mainTaskId"],'_')['concat'](_0x56c9cc["subTaskId"],'_')["concat"](_0x56c9cc["type"],'_')["concat"](_0x56c9cc['targetIds']["join"]('_'),'_')["concat"](_0x56c9cc["done"]);return(!_0x11ce7a["routeSession"]||_0x11ce7a["routeSession"]['key']!==_0x288633)&&(_0x11ce7a["routeSession"]={'key':_0x288633,'type':_0x56c9cc["type"],'targetIds':(_0x56c9cc["targetIds"]||[])["slice"](),'targetItem':null,'startedAt':Date["now"](),'lastRouteAt':0x0,'targetCapturedAt':0x0,'findNoProgressCount':0x0,'findNoProgressSince':0x0},_0x11ce7a["routeCache"]=null,_0x11ce7a["routeDecisionCache"]=null,_0x929a41(_0x56c9cc,_0x11ce7a["routeSession"])),_0x2bc51c(_0x56c9cc,_0x11ce7a["routeSession"]);}function _0x3d3abb(_0x17ccfb){const _0xe67783=_0x29d22a,_0x492a05=_0x513f57,_0x31a318={'status':"acted"};if(_0x4b28f2())return _0x31a318;if(_0x2ec21e())return{'status':"acted"};const _0x4112a9=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x44b47a=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0x4c4ad2=[];for(const _0x2e0cd3 of _0x17ccfb["targetIds"]){for(const _0x281aa9 of _0x486b58(_0x2e0cd3)){const _0x33d684=_0x281aa9["item"];if(!_0x33d684["parent"]||!_0x33d684["conf"])continue;let _0x40baf6=![];try{_0x40baf6=Boolean(_0x33d684["isBuildFinished"]&&_0x33d684["isBuildFinished"]());}catch(_0x27521c){}if(_0x40baf6){_0x40542d(_0x281aa9['key']);continue;}const _0x5dd636={'key':_0x281aa9["key"],'item':_0x33d684,'gridX':_0x33d684["gridX"],'gridY':_0x33d684["gridY"]};_0x4c4ad2['push'](_0x5dd636);}}if(_0x4c4ad2["length"]&&_0x44b47a?.["mPlayer"]){const _0x1ece60=_0x44b47a["mPlayer"];_0x4c4ad2["sort"]((_0x18998f,_0x3eba75)=>{const _0x1d1ca3=_0xe67783,_0xe1f9a=_0x492a05,_0x490868=_0x52dfe8(_0x18998f["item"])?0x1:0x0,_0x25559d=_0x52dfe8(_0x3eba75['item'])?0x1:0x0;if(_0x490868!==_0x25559d)return _0x25559d-_0x490868;return Math["pow"](_0x18998f["gridX"]-_0x1ece60["gridX"],0x2)+Math["pow"](_0x18998f['gridY']-_0x1ece60["gridY"],0x2)-(Math['pow'](_0x3eba75["gridX"]-_0x1ece60["gridX"],0x2)+Math["pow"](_0x3eba75["gridY"]-_0x1ece60["gridY"],0x2));});for(const _0x3796de of _0x4c4ad2){const _0x412a6a=_0x52dfe8(_0x3796de['item'])?_0x42cd98(_0x3796de['item']):null;if(!_0x412a6a?.["path"]?.["length"]){const _0xbeb242={'status':"acted"};if(_0x3b41ac(_0x3796de["item"],_0x17ccfb))return _0xbeb242;continue;}if(_0x1002ac(_0x3796de["item"]["conf"]?.["energy"])>0x0){if(!_0x59a4bf(_0x3796de["item"],_0x4112a9)){_0xbf92ae(("الطاقة غير كافية لبناء المنشأة ")["concat"](_0x3796de['item']["conf"]?.['id']));continue;}if(_0x562dea(_0x3796de["item"],_0x412a6a)){_0x11ce7a["stats"]['builds']++,_0x3d6ea9("بناء",("التوجه لبناء المنشأة بالطاقة (")["concat"](_0x3796de["item"]['conf']?.['id'],')'));const _0x4588e2={'status':"acted"};return _0x4588e2;}}let _0x8075c4=![];try{_0x8075c4=Boolean(_0x4112a9["constructionMaterialsIsEnough"](_0x3796de["item"]));}catch(_0x28f3c5){}if(!_0x8075c4){const _0x27dd91=_0x21fa17(_0x3796de["item"]),_0xea9da2={'status':_0x27dd91?"acted":"waiting"};return _0xea9da2;}if(_0x562dea(_0x3796de["item"],_0x412a6a)){_0x11ce7a["stats"]["builds"]++,_0x3d6ea9('بناء',("التوجه لبناء المنشأة (")["concat"](_0x3796de["item"]['conf']?.['id'],')'));const _0x107d75={'status':"acted"};return _0x107d75;}}}return _0x5c8d1a(_0x17ccfb);}function _0x58abb3(_0x43d1da){const _0x2230d9={'status':'acted'};if(_0x4b28f2())return _0x2230d9;return _0x5c8d1a(_0x43d1da);}function _0x170062(_0x1e9f0c){const _0x2a6bb1=_0x29d22a,_0x10d18a=_0x513f57,_0x23e361=_0x564a89['GF']?.["mapCleanController"],_0x5512ea=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.['myModel'],_0x1d6356=_0x1002ac(_0x1e9f0c?.["targetIds"]?.[0x0]),_0x4ac21e={'status':"none"};if(!_0x23e361||!_0x5512ea||!_0x1d6356)return _0x4ac21e;const _0x3e4479=_0x5512ea["sceneConf"]?.[_0x1d6356]||_0x5512ea["getSceneConfById"]?.(_0x1d6356),_0x2c2b9f={'status':'none'};if(!_0x3e4479)return _0x2c2b9f;if(_0x1002ac(_0x23e361['currSceneId'])===_0x1d6356||_0x1002ac(_0x5512ea["currSceneData"]?.['id'])===_0x1d6356)return{'status':"acted"};let _0x852bca=null,_0x28b752=null;try{_0x852bca=_0x5512ea["getSceneStateDataById"](_0x1d6356);}catch(_0xe5c925){}try{_0x28b752=_0x5512ea["getSceneStateDataById"](_0x1d6356-0x1);}catch(_0xd3a98b){}if(_0x852bca&&!_0x852bca["finish"])try{_0x23e361["selectMapToClean"](_0x1d6356),_0x3d6ea9("مشهد",("الانتقال إلى المشهد ")["concat"](_0x1d6356));const _0x4a8588={'status':"acted"};return _0x4a8588;}catch(_0x9a3501){}if(_0x852bca?.["finish"]){_0xbf92ae('المشهد\x20'["concat"](_0x1d6356," منتهٍ ويتطلب جواهر RC لإعادة الفتح"));const _0x5ec459={'status':"none"};return _0x5ec459;}const _0x27ca5e=!!_0x3e4479["isStart"]||_0x1d6356===0x1||!!_0x28b752?.["finish"],_0xec2b67={'status':'none'};if(!_0x27ca5e)return _0xec2b67;try{_0x23e361["callServerForActiveScene"](_0x1d6356,![]),_0x3d6ea9("مشهد",("تفعيل وفتح المشهد الجديد ")["concat"](_0x1d6356));const _0x1a34a8={'status':"acted"};return _0x1a34a8;}catch(_0x4f3642){const _0x25db64={'status':'none'};return _0x25db64;}}function _0x27b024(_0x3af8d4){const _0x43c200=_0x513f57,_0x51feba=_0x29d22a;_0xbf92ae("تم تجنب مهمة استخدام القنابل حفاظاً على القنابل والموارد المحظورة");const _0x5251a1={'status':'none'};return _0x5251a1;const _0x80f756=_0x564a89['GF']?.["mapCleanController"],_0x13b3bb=_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x2f8057=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"],_0x2d2867={'status':"none"};if(!_0x80f756||!_0x13b3bb||!_0x2f8057||!_0x2f8057['readyPutBomb'])return _0x2d2867;const _0x1d2f10=Object["values"](_0x13b3bb['itemsConf']||{})["filter"](_0x400ec3=>String(_0x400ec3?.["type"])['toLowerCase']()==='bomb'&&(!_0x3af8d4["targetIds"]["length"]||_0x3af8d4["targetIds"]['includes'](_0x1002ac(_0x400ec3['id'])))&&_0x1002ac(_0x13b3bb["getItemQty"](_0x400ec3['id']))>0x0);if(!_0x1d2f10["length"]){_0xbf92ae("لا توجد قنابل متوفرة في الحقيبة لتنفيذ مهمة useBomb");const _0x3772af={'status':"none"};return _0x3772af;}const _0xa08284=_0x2f8057["mPlayer"],_0x51f84c=[[0x0,0x0],[-0x1,0x0],[0x1,0x0],[0x0,-0x1],[0x0,0x1],[-0x2,0x0],[0x2,0x0],[0x0,-0x2],[0x0,0x2],[-0x1,-0x1],[0x1,-0x1],[-0x1,0x1],[0x1,0x1]];for(const _0x489a3a of _0x1d2f10){try{_0x2f8057["readyPutBomb"](_0x489a3a);const _0x556762=_0x2f8057["putBomItem"];if(!_0x556762)continue;let _0xbdd16a=null;for(const [_0x434280,_0x39fa6a]of _0x51f84c){const _0x170c81=_0x1002ac(_0xa08284["gridX"])+_0x434280,_0x134c8e=_0x1002ac(_0xa08284["gridY"])+_0x39fa6a;if(_0x13b3bb["gridIsBlock"](_0x170c81,_0x134c8e))continue;_0x556762["setGrid"](_0x170c81,_0x134c8e);let _0x32c241=[];try{_0x32c241=_0x80f756['getBombItems'](_0x556762)||[];}catch(_0x79ad32){}if(!_0x32c241["length"])continue;const _0x59e604=_0x32c241['reduce']((_0x52586b,_0x4a0838)=>_0x52586b+_0x1002ac(_0x4a0838["conf"]?.["energy"]),0x0),_0x58941a={'x':_0x170c81,'y':_0x134c8e,'items':_0x32c241,'totalEnergy':_0x59e604};(!_0xbdd16a||_0x58941a['items']["length"]>_0xbdd16a["items"]["length"]||_0x58941a['items']["length"]===_0xbdd16a["items"]["length"]&&_0x58941a["totalEnergy"]>_0xbdd16a['totalEnergy'])&&(_0xbdd16a=_0x58941a);}if(_0xbdd16a){_0x556762["setGrid"](_0xbdd16a['x'],_0xbdd16a['y']),_0x556762["onPutBomb"](),_0x11ce7a["stats"]["steps"]++,_0x3d6ea9('قنبلة',("تفجير القنبلة ")["concat"](_0x489a3a['id']," لتدمير ")["concat"](_0xbdd16a["items"]["length"]," عائق"));const _0x391bcb={'status':"acted"};return _0x391bcb;}_0x556762["cancelPutBomb"]?.();}catch(_0x3be3d7){try{_0x2f8057["putBomItem"]?.["cancelPutBomb"]?.();}catch(_0x28d1bd){}}}try{_0x2f8057['hideBombTips']?.();}catch(_0x18e9e4){}const _0x3f57d7={'status':'none'};return _0x3f57d7;}function _0x3ce765(_0x44728d){const _0x3a066a=_0x29d22a,_0x41755=_0x513f57;switch(_0x44728d["type"]){case "find":case'clean':case "collect":case "harvest":case "openChest":case "pass":case'complete':case "have":case'produce':case "useBombBuilding":return _0x5c8d1a(_0x44728d);case "build":return _0x3d3abb(_0x44728d);case "send":return _0x58abb3(_0x44728d);case "useBomb":return _0x27b024(_0x44728d);case "enterScene":return _0x170062(_0x44728d);default:const _0x2f24e0={'status':"none"};return _0x2f24e0;}}function _0x421148(_0x3ea468=null){const _0x43f478=_0x513f57,_0x589b4c=_0x29d22a;clearTimeout(_0x11ce7a['timer']);if(!_0x11b36a["isRunning"])return;const _0x46e26e=_0x5f0c82[_0x11b36a["speedLevel"]]||_0x5f0c82["fast"],_0x5caac5=Number(_0x11b36a["actionDelay"])||_0x46e26e["delay"]||0x6e;let _0x26498c=_0x5caac5;_0x3ea468!==null&&_0x3ea468!==undefined&&Number['isFinite'](Number(_0x3ea468))&&(_0x26498c=Math["max"](0x23,Math["round"](Number(_0x3ea468)*(_0x5caac5/0xdc)))),_0x11ce7a["timer"]=setTimeout(_0x5ed3e8,Math['max'](0x1e,_0x26498c));}function _0x5ed3e8(){const _0x216f5a=_0x29d22a,_0x3c6693=_0x513f57;if(!_0x11b36a["isRunning"])return;try{_0x11ce7a['stats']['ticks']++;if(!_0xd1b485())return _0x421148(0x1f4);if(_0x3e7ccd())return _0x421148(0x190);_0x3861ca();const _0x703a20=_0x564a89['GF']?.["mapCleanController"]?.['mapCleanView'],_0x137426=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"];_0x703a20&&_0x703a20['mapItemDic']!=null&&_0x2e4c2e();_0x703a20&&_0x5251c9();_0x19a3fb(),_0x31c137();const _0x5f4552=!!_0x11ce7a["pendingAreaMove"]&&_0x1002ac(_0x703a20["mPlayer"]["gridX"])===_0x11ce7a["pendingAreaMove"]['x']&&_0x1002ac(_0x703a20["mPlayer"]['gridY'])===_0x11ce7a["pendingAreaMove"]['y'],_0x4fa288=Array["isArray"](_0x703a20["playerWalkList"])&&_0x703a20["playerWalkList"]["length"]>0x0;if(_0x11ce7a["pendingAreaMove"]&&!_0x5f4552&&!_0x4fa288&&!_0x703a20["playerIsWorking"]&&!_0x703a20["targetCleanItem"]&&Date['now']()-(_0x11ce7a["pendingAreaMove"]["startedAt"]||0x0)>0x1f40)return _0x11ce7a["pendingAreaMove"]=null,_0x11ce7a['routeCache']=null,_0x11ce7a["routeDecisionCache"]=null,_0x11ce7a["stuckCount"]=0x0,_0x421148();if(_0x5f4552&&!_0x4fa288&&!_0x703a20["playerIsWorking"]&&!_0x703a20["targetCleanItem"]){const _0x292843=_0x11ce7a["pendingAreaMove"];_0x11ce7a["lastAreaVisitKey"]=_0x292843?.['key']||null,_0x11ce7a["pendingAreaMove"]=null,_0x11ce7a["lastAreaVisitTime"]=Date["now"]();try{Number['isFinite'](Number(_0x292843?.["revealAreaX"]))&&Number["isFinite"](Number(_0x292843?.["revealAreaY"]))&&_0x703a20["checkAreaVisible"](Number(_0x292843["revealAreaX"]),Number(_0x292843["revealAreaY"]),!![]),_0xd99ad4(_0x703a20,"direct-area-arrival",!![]);}catch(_0x458871){}return _0x11ce7a["lastActionKey"]=null,_0x421148();}_0xd00d23(_0x703a20);if(_0x98e936())return _0x421148(0xfa);if(_0x1278a5())return _0x421148(0xfa);if(_0x4b2b39())return _0x421148(0xfa);if(_0x4b28f2())return _0x421148(0x12c);if(_0x2ec21e())return _0x421148(0x12c);const _0x222959=_0xdb0839();if(_0xd5a601())return _0x421148(0xfa);if(_0x5c4cfc())return _0x421148(0xfa);if(_0x703a20["playerIsWorking"]||_0x703a20["playerWalkList"]?.["length"]>0x0||_0x703a20["cleanArr"]?.['length']>0x0)return _0x421148();if(_0x11b36a["collectFreeGifts"]){const _0x47c388=_0x29a0dd();if(_0x47c388){if(_0x47c388["waitingForBounce"])return _0x421148(0xdc);if(_0x562dea(_0x47c388["item"],_0x47c388["pathData"])){_0x47c388['isEnergy']?_0x11ce7a["stats"]["energyDrops"]++:_0x11ce7a["stats"]["gifts"]++;const _0x11c3df=Date["now"](),_0x23754f=_0x23eb73(_0x47c388["item"]),_0x509bc9=_0x1002ac(_0x47c388["item"]["conf"]?.['drop_times'])||0x1,_0x4e6ac4=_0x1002ac(_0x47c388["item"]["conf"]?.["drop_cd"]);if(_0x5ac51e(_0x47c388["item"])&&_0x4e6ac4<=0x0&&_0x23754f+0x1<_0x509bc9){const _0x32f70e={'key':_0x47c388['key'],'item':_0x47c388["item"],'lastClickAt':_0x11c3df,'energyQty':_0x47c388['energyQty'],'isEnergy':_0x47c388['isEnergy']};_0x11ce7a["activeGiftTarget"]=_0x32f70e;}else _0x11ce7a["activeGiftTarget"]=null,_0x11ce7a["collectedSingleDrops"]["set"](_0x47c388['key'],_0x11c3df+Math["max"](0x9c4,_0x4e6ac4*0x3e8));return _0x11ce7a['lastActionKey']=null,_0x11ce7a["fails"]=0x0,_0x1f9e92(_0x47c388["isEnergy"]?"⚡ الحالة: جمع طاقة مجانية":"🎁 الحالة: جمع هدية مجانية"),_0x3d6ea9("هدية",''['concat'](_0x47c388["isEnergy"]?'⚡\x20طاقة\x20مجانية':'🎁\x20هدية/صندوق','\x20(')['concat'](_0x47c388['id'],')'),"مسار: "['concat'](_0x47c388["pathLength"])),_0x421148(0x118);}else _0x11ce7a["activeGiftTarget"]=null,_0x11ce7a["collectedSingleDrops"]['set'](_0x47c388["key"],Date["now"]()+0xfa0);}}if(!_0x11b36a["useAllEnergy"]&&_0x11b36a['spentEnergy']>=_0x1002ac(_0x11b36a["maxEnergyToSpend"])){const _0x1ef43d=("تم استهلاك كامل الميزانية المحددة للطاقة (")["concat"](_0x11b36a['spentEnergy']," ⚡)");_0xbf92ae(_0x1ef43d),_0x3d6ea9("طاقة",_0x1ef43d),_0xf25f77();return;}const _0x32656d=_0x11b36a["useAllEnergy"]||_0x11b36a["unlimitedMinEnergy"]?0x0:_0x1002ac(_0x11b36a["minEnergyAllowed"]),_0x32b2c8=Number(_0x137426['energy']);if(Number['isFinite'](_0x32b2c8)&&_0x32b2c8!==-0x1&&_0x32b2c8<=_0x32656d){const _0x13818f=("رصيد الطاقة وصل إلى الحد الأدنى المسموح به (")['concat'](_0x32b2c8," ⚡ <= ")["concat"](_0x32656d,'\x20⚡)');_0xbf92ae(_0x13818f),_0x3d6ea9("طاقة",_0x13818f),_0xf25f77();return;}const _0x39fb93={'x':_0x1002ac(_0x703a20["mPlayer"]["gridX"]),'y':_0x1002ac(_0x703a20["mPlayer"]["gridY"])},_0x39108b=Math["abs"](_0x39fb93['x']-(_0x11ce7a["lastPlayerPos"]?.['x']??_0x39fb93['x']))+Math["abs"](_0x39fb93['y']-(_0x11ce7a["lastPlayerPos"]?.['y']??_0x39fb93['y']));_0x39108b===0x0&&!_0x703a20["playerIsWorking"]?_0x11ce7a["mapRefreshCount"]++:_0x11ce7a["stuckCount"]=0x0;_0x11ce7a["lastPlayerPos"]=_0x39fb93;if(!_0x222959["length"]){try{_0x564a89['GF']?.["mapCleanController"]?.["checkActiveTask"]?.();}catch(_0x9f6422){}return _0x421148(0x1f4);}let _0x5bb0ed=![];for(const _0x145c6a of _0x222959){const _0x123d13=_0x3ce765(_0x145c6a);if(_0x123d13?.["status"]==="acted"){_0x11ce7a["lastActionKey"]=''["concat"](_0x145c6a["mainTaskId"],'_')['concat'](_0x145c6a["subTaskId"],'_')["concat"](_0x145c6a["type"],'_')["concat"](_0x145c6a['targetIds']["join"]('_'),'_')["concat"](_0x145c6a["done"]),_0x11ce7a["lastActionTime"]=Date["now"](),_0x11ce7a['stats']["steps"]++,_0x11ce7a["stats"]["routeMoves"]++,_0x11ce7a["fails"]=0x0,_0x11ce7a['stuckCount']=0x0;if(_0x145c6a['type']==="build"||_0x145c6a["type"]==="send")_0x1f9e92("📦 الحالة: جاري البناء / تسليم الطلب");else!"جاهز للتشغيل"['includes']("التصنيع")&&!'جاهز\x20للتشغيل'["includes"]('الإنتاج')&&_0x1f9e92("⛏️ الحالة: جاري التطهير والجمع");return _0x421148();}_0x123d13?.['status']==="waiting"&&(_0x5bb0ed=!![]);}if(_0x5bb0ed)return _0x11ce7a["stuckCount"]=0x0,_0x1f9e92("⏳ الحالة: في انتظار انتهاء التصنيع"),_0x421148(0x1c2);return _0x1002ac((_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"])?.["energy"])<=0x0?_0x1f9e92("⚡ الحالة: في انتظار شحن الطاقة"):_0x1f9e92("⏳ الحالة: في الانتظار"),_0x11ce7a["mapRefreshCount"]++,_0x11ce7a["stats"]["failed"]++,_0x421148(0x1c2);}catch(_0x256e4d){return _0x11ce7a["mapRefreshCount"]++,_0x11ce7a["lastFailureReason"]=String(_0x256e4d?.["message"]||_0x256e4d||"خطأ غير معروف"+" أثناء دورة المساعد"),_0x1f9e92("⚠️ خطأ في دورة المساعد: "+_0x11ce7a["lastFailureReason"]['slice'](0x0,0x64)),_0x3d6ea9("خطأ",_0x11ce7a["lastFailureReason"]),_0x421148(0x258);}}function _0x38a813(){const _0x3b713f=_0x513f57,_0x1ed5be=_0x29d22a;if(_0x11b36a["isRunning"])return;if(!_0xd1b485())return;_0x11ce7a["stepMode"]=!![],_0x11ce7a["running"]=!![],_0x11b36a['isRunning']=!![];try{_0x5311f0(),_0x5ed3e8(),_0x3d6ea9("خطوة","تم تنفيذ خطوة واحدة بنجاح");}finally{clearTimeout(_0x11ce7a["timer"]),_0x11ce7a["timer"]=null,_0x11ce7a["running"]=![],_0x11b36a['isRunning']=![],setTimeout(()=>{!_0x11b36a['isRunning']&&(_0x11ce7a['stepMode']=![],_0x4405a9(),_0x573434(),_0x31c137());},Math["max"](0xa0,((_0x5f0c82[_0x11b36a["speedLevel"]]||_0x5f0c82["fast"])["tweenMs"]||0x0)+0x50));}}function _0x25b1e3(){const _0x30dcbc=_0x513f57,_0x334692=_0x29d22a;if(_0x11b36a["isRunning"])return;if(!_0xd1b485()){const _0x2c3797=_0x564a89['GF']?.["mapCleanController"],_0x66cfee=_0x564a89['GF']?.['mapCleanModel']||_0x2c3797?.["myModel"],_0x335634=_0x2c3797?.["mapCleanView"],_0x3c175d=[];if(!_0x2c3797)_0x3c175d["push"]("GF.mapCleanController");if(!_0x66cfee)_0x3c175d['push']("mapCleanModel/myModel");if(!_0x335634)_0x3c175d['push']("controller.mapCleanView");if(!_0x335634?.["mPlayer"])_0x3c175d["push"]("mapCleanView.mPlayer");if(!_0x335634?.["mapItemDic"])_0x3c175d["push"]("mapCleanView.mapItemDic");if(!_0x66cfee?.["itemsConf"])_0x3c175d["push"]("mapCleanModel.itemsConf");const _0x19096a="رفض بدء التشغيل؛ عناصر اللعبة غير جاهزة: "+(_0x3c175d["join"](',\x20')||"فشل فحص الجاه"+'زية');_0xbf92ae(_0x19096a),_0x1f9e92("⚠️ "+_0x19096a),_0x3d6ea9('تشخيص',_0x19096a);try{_0x564a89["__megaahmed_DIAGNOSTICS__"]?.["log"]("start-blocked",_0x19096a);}catch(_0x578ef6){}return;}try{_0x564a89["__megaahmed_DIAGNOSTICS__"]?.["log"]("start-accepted",JSON["stringify"]({'energy':(_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"])?.["energy"],'taskCount':_0xdb0839()?.['length']}));}catch(_0x56f400){}!_0x11b36a["useAllEnergy"]&&(_0x11b36a['spentEnergy']>=_0x1002ac(_0x11b36a["maxEnergyToSpend"])||_0x1002ac(_0x11b36a["maxEnergyToSpend"])<0x23)&&(_0x11b36a["spentEnergy"]=0x0,_0x1002ac(_0x11b36a["maxEnergyToSpend"])<0x23&&(_0x11b36a["useAllEnergy"]=!![],_0x11b36a["maxEnergyToSpend"]=Math["max"](0x64,_0x1002ac((_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"])?.["energy"]))));_0x11b36a["isRunning"]=!![],_0x11ce7a["running"]=!![],_0x11ce7a["stepMode"]=![],_0x11ce7a["fails"]=0x0,_0x11ce7a["stuckCount"]=0x0,_0x11ce7a["lastActionKey"]=null,_0x11ce7a["activeGiftTarget"]=null,_0x11ce7a["pendingAreaMove"]=null,_0x11ce7a["routeCache"]=null,_0x11ce7a["routeDecisionCache"]=null,_0x11ce7a["routeSession"]=null,_0x11ce7a["productionNoSourceCache"]["clear"](),_0x11ce7a["buildMaterialSearchCache"]["clear"](),_0x11ce7a["unreachable"]["clear"](),_0x11ce7a["unreachableTime"]=Date["now"](),_0x5311f0(),_0x573434();const _0x4f65fd=document["getElementById"]("ahmed-btn-toggle");_0x4f65fd&&(_0x4f65fd["textContent"]='إيقاف\x20التنفيذ',_0x4f65fd['classList']['remove']("ahmed-btn-start"),_0x4f65fd["classList"]["add"]("ahmed-btn-stop")),_0x1f9e92("🚀 الحالة: جاري التشغيل والفحص..."),_0x3d6ea9("نظام","بدء تشغيل بوت رحلة المنطاد"),_0x5ed3e8();}function _0xf25f77(){const _0x4e62ba=_0x29d22a,_0x3743ab=_0x513f57;_0x11b36a['isRunning']=![],_0x11ce7a["running"]=![],_0x11ce7a["stepMode"]=![],_0x11ce7a["activeGiftTarget"]=null,_0x11ce7a["routeCache"]=null,_0x11ce7a["routeDecisionCache"]=null,_0x11ce7a["routeSession"]=null,_0x11ce7a["pendingAreaMove"]=null,clearTimeout(_0x11ce7a["timer"]),_0x11ce7a["timer"]=null;try{_0x4405a9();}catch(_0x207798){}try{_0x573434();}catch(_0x5f709){}try{const _0x207b08=document["getElementById"]("ahmed-btn-toggle");_0x207b08&&(_0x207b08['textContent']="ابدأ التنفيذ",_0x207b08['classList']["remove"]("ahmed-btn-stop"),_0x207b08["classList"]["add"]("ahmed-btn-start")),_0x1f9e92(_0x1002ac((_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"])?.["energy"])<=0x0?"⏹️ الحالة: متوقف (نفدت الطاقة)":'جاهز\x20للتشغيل'),document["getElementById"]("mega-panel")&&_0x31c137(),_0x3d6ea9('نظام',"تم إيقاف المساعد واستعادة كافة دوال اللعبة الأصلية",'');}catch(_0x5c8822){}}function _0xd4bb6b(){const _0x4a9709=_0x513f57,_0x6d5cee=_0x29d22a;try{if(_0x11ce7a["uiSyncTimer"]!==null)clearInterval(_0x11ce7a["uiSyncTimer"]);_0x11ce7a["uiSyncTimer"]=null;const _0x2f09c7=document["getElementById"]("mega-panel");_0x2f09c7&&_0x2f09c7["remove"](),document["querySelectorAll"]("#mega-panel")["forEach"](_0x465b13=>{try{_0x465b13['remove']();}catch(_0x352125){}});}catch(_0x37e330){}try{_0xf25f77();}catch(_0x51047d){}}async function _0x274088(){const _0x4b9b74=_0x513f57,_0x59e6c9=_0x29d22a,_0x6d6da=document["getElementById"]("ahmed-btn-refresh-online");_0x6d6da&&(_0x6d6da['disabled']=!![],_0x6d6da['textContent']="⏳ انتظر ...");_0x1f9e92("🔄 الحالة: جاري تحديث الخريطة...");try{const _0x2fb41e=_0x564a89['GF']?.["mapCleanController"],_0x45ed88=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.['myModel'],_0x39a8a8=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"];if(_0x564a89["NetUtils"]?.["flush"])try{_0x564a89["NetUtils"]["flush"](()=>{});}catch(_0x3cb6f2){}if(_0x2fb41e?.["callServerForSyncEnergy"])try{_0x2fb41e["callServerForSyncEnergy"]();}catch(_0x29ba5f){}const _0x37887e=_0x1002ac(_0x2fb41e?.["currSceneId"]||_0x45ed88?.["currSceneData"]?.['id']);if(_0x2fb41e&&_0x45ed88&&_0x37887e>0x0&&_0x564a89["NetUtils"]?.["request"]){let _0x723c4e=0x0;try{const _0x389f6d=_0x45ed88["getMapDiyConf"]?_0x45ed88["getMapDiyConf"](_0x37887e):null;_0x389f6d?.['ver']&&(_0x723c4e=_0x389f6d["ver"]);}catch(_0x423cc2){}const _0x199c4f=_0x564a89["MapCleanUtils"]?.["getMapType"]?_0x564a89["MapCleanUtils"]["getMapType"](_0x37887e):_0x2fb41e["currMapType"],_0x1f313a={'sceneId':_0x37887e,'reset':![],'ver':_0x723c4e};_0x564a89["MapType"]&&_0x199c4f===_0x564a89["MapType"]["INFINITE"]&&(_0x1f313a["sceneId"]=_0x564a89["MapCleanUtils"]["innerIdToMapId"](0x1,_0x564a89["MapType"]['INFINITE']),_0x564a89['GF']?.["infiModeModel"]&&(_0x1f313a["infiniteLevelIndex"]=_0x564a89['GF']['infiModeModel']["levelIndex"]));const _0x619082=await _0x564a89["NetUtils"]["request"]("MapCleanup/LoadScene",_0x1f313a);if(_0x619082&&_0x619082["msg"]==='ok'){if(_0x564a89['MapType']&&_0x199c4f===_0x564a89["MapType"]["INFINITE"]){try{_0x564a89['GF']?.["infiModeModel"]?.["initData"]?.(_0x619082["infiniteMode"]);}catch(_0x28a316){}try{_0x564a89['GF']?.["infiMilestoneEventModel"]?.["initData"]?.(_0x619082["infiniteMilestone"]);}catch(_0x5d70e3){}try{_0x564a89['GF']?.["infiMasterMatchModel"]?.['loadData']?.(_0x619082["infiniteMasterMatch"]);}catch(_0x5e9427){}_0x619082['id']=_0x37887e;}_0x45ed88["initSceneData"](_0x619082);if(_0x39a8a8&&_0x39a8a8["mPlayer"]){try{_0x564a89["MapCleanPlayerItem"]&&_0x39a8a8["mPlayer"]["removeEventListener"](_0x564a89["MapCleanPlayerItem"]["PLAY_FINISHED"],_0x39a8a8["onPlayerCleanFinish"],_0x39a8a8),_0x39a8a8["mPlayer"]["destory"]();}catch(_0x69b0ba){}_0x39a8a8['mPlayer']=null;}_0x2fb41e["openGameView"]&&_0x2fb41e["mapCleanLoadingView"]?.["loadHaveCompleted"]!==![]&&_0x2fb41e["openGameView"]();}}const _0x4bf575=_0x564a89['GF']?.["mapCleanController"]?.["mapCleanView"]||_0x39a8a8;if(_0x4bf575){if(_0x4bf575['mPlayer']){_0x4bf575["mPlayer"]["visible"]=!![],_0x4bf575["mPlayer"]["alpha"]=0x1;if(!_0x4bf575["mPlayer"]['anim']||!_0x4bf575["mPlayer"]["dynamicDB"]||!_0x4bf575["mPlayer"]['dynamicDB']["parent"])try{_0x4bf575["mPlayer"]["onChangeSkin"]?_0x4bf575["mPlayer"]["onChangeSkin"]():_0x4bf575["mPlayer"]["initView"]&&_0x4bf575["mPlayer"]["initView"]();}catch(_0x1b54b1){}try{_0x4bf575['mPlayer']["play"](_0x4bf575["IDLE"]||"idle",0x0);}catch(_0xdf8cd6){}try{_0x4bf575["mapSortChildren"]();}catch(_0xde4409){}}_0xd99ad4(_0x4bf575,"manual-button",!![]);}try{_0x2fb41e?.["checkActiveTask"]?.();}catch(_0x1ed9f6){}try{_0x45ed88?.["updateTaskState"]?.();}catch(_0x42987f){}_0x11ce7a["unreachable"]["clear"](),_0x11ce7a["collectedSingleDrops"]['clear'](),_0x11ce7a['freebieNoPath']["clear"](),_0x11ce7a["productionNoSourceCache"]["clear"](),_0x11ce7a["buildMaterialSearchCache"]["clear"](),_0x11ce7a["freebieCandidateCache"]=null,_0x11ce7a["rewardSourceCandidateCache"]=null,_0x11ce7a["blockerIndexCache"]=null,_0x11ce7a["routeCache"]=null,_0x11ce7a["routeDecisionCache"]=null,_0x11ce7a["routeSession"]=null,_0x11b36a['isRunning']&&(_0x4405a9(),_0x5311f0()),_0x3fae7(),_0x573434(),_0x50cfbc(),_0x31c137(),_0x1f9e92(_0x11b36a["isRunning"]?"🚀 الحالة: تم التحديث وجاري العمل":"جاهز للتشغيل"),_0x3d6ea9("تحديث","تم تحديث بيانات الرحلة ومزامنة الطاقة مع السيرفر بنجاح");}catch(_0xbf5e70){_0x8f8a4c("[megaahmedmega] reloadMapOnline error: "+_0xbf5e70);}finally{_0x6d6da&&(_0x6d6da["disabled"]=![],_0x6d6da["textContent"]="مزامنة الآن");}}const _0x5eb2ee=["@import url('https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&family=Cairo:wght@400;600;700&display=swap');","#mega-panel { position: fixed; top: 20px; right: 20px; left: unset; z-index: 999999; width: 410px; max-width: calc(100vw - 20px); max-height: calc(100vh - 30px); display: flex; flex-direction: column; background: linear-gradient(145deg, #effaff 0%, #ffffff 58%, #eaf4ff 100%); border: 4px inset #11182780; border-radius: 20px; box-shadow:none; font-family: 'Alexandria', 'Cairo', sans-serif; color: #333; direction: rtl; text-align: right; user-select: text; padding: 12px; box-sizing: border-box; }","#mega-panel:not(.ahmed-collapsed) { width: 780px; }","#mega-header { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 10px 6px; font-weight: bold; font-size: 15px; cursor: move; touch-action: none; flex-shrink: 0; user-select: none; border-bottom: 1px solid #ddd; margin-bottom: 5px; }","#mega-header .ahmed-title { color: #972b00; font-size: 16px; font-weight: 700; pointer-events: none; }",".ahmed-header-actions { display: flex; align-items: center; gap: 8px; }","#mega-collapse { width: 48px; height: 36px; min-width: 48px; min-height: 36px; box-sizing: border-box; padding: 4px 8px; font-size: 11.5px; font-weight: 700; border-radius: 8px; cursor: pointer; color: #972b00; border: 1px solid rgba(151, 43, 0, 0.3); background: rgba(255, 255, 255, 0.9); display: flex; align-items: center; justify-content: center; gap: 4px; font-family: inherit; transition: all 0.2s; user-select: none; white-space: nowrap; }","#mega-collapse:hover { background: #972b00; color: #fff; }","#mega-drag { width: 48px; height: 36px; min-width: 48px; min-height: 36px; box-sizing: border-box; cursor: grab; color: #972b00; font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(151, 43, 0, 0.3); background: rgba(255, 255, 255, 0.85); transition: all 0.2s; touch-action: none; user-select: none; display: flex; align-items: center; justify-content: center; }","#mega-drag:hover { background: #972b00; color: #fff; }","#mega-close { width: 34px; height: 28px; font-size: 14px; font-weight: 600; border-radius: 10px; cursor: pointer; background-color: #ffded1c2; border: 1px solid rgba(0, 0, 0, 0.23); background-image: linear-gradient(to right, floralwhite, floralwhite, floralwhite); display: flex; align-items: center; justify-content: center; color: #333; font-family: inherit; transition: all 0.2s; user-select: none; }","#mega-close:hover { border: 1px solid brown; background-image: linear-gradient(to top, #0891b2, rgba(34, 211, 238, 0.25), rgb(255, 255, 255)); }","#mega-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; overflow-y: scroll; overscroll-behavior: contain; padding-left: 2px; flex: 1; min-height: 0; width: 100%; box-sizing: border-box; }",".ahmed-col { display: flex; flex-direction: column; align-items: stretch; gap: 9px; min-width: 0; width: 100%; box-sizing: border-box; }","#mega-panel.ahmed-collapsed #mega-body { display: flex; flex-direction: column; align-items: stretch; gap: 9px; }","#mega-panel.ahmed-collapsed .ahmed-col { display: contents; }","#mega-panel.ahmed-collapsed .ahmed-collapsible-sec { display: none !important; }","#mega-panel.ahmed-collapsed #ahmed-box-hooks { order: 1; }","#mega-panel.ahmed-collapsed #ahmed-box-energy { order: 2; }","#mega-panel.ahmed-collapsed #ahmed-box-prefs { order: 3; padding: 0; border: none; background: transparent; }","#mega-panel.ahmed-collapsed .ahmed-task-selector-box { border: 1px solid rgba(8, 145, 178, 0.24); padding: 10px; background: rgba(240, 250, 255, 0.92); border-radius: 15px; box-shadow:none; }","#mega-panel.ahmed-collapsed #ahmed-box-speed { order: 4; }","#mega-panel.ahmed-collapsed #ahmed-bot-status-bar { order: 5; }","#mega-panel.ahmed-collapsed .ahmed-actions { order: 6; position: sticky; bottom: 0; background: #eaf8ff; z-index: 5; padding-bottom: 2px; }","#ahmed-bot-status-bar { width: 100%; box-sizing: border-box; padding: 6px 12px; margin-top: 2px; border-radius: 11px; background: rgba(255, 255, 255, 0.88); border: 1px solid rgba(151, 43, 0, 0.22); color: #972b00; font-size: 12px; font-weight: 700; text-align: center; box-shadow:none; user-select: none; }","@media (max-width: 720px) { #mega-panel:not(.ahmed-collapsed) { width: calc(100vw - 20px); } #mega-panel:not(.ahmed-collapsed) #mega-body { grid-template-columns: 1fr; } }",".ahmed-status { width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; color: #444; background: #ffffff; padding: 8px 12px; border-radius: 12px; border: 1px solid rgba(0, 0, 0, 0.1); box-shadow:none; }",".ahmed-status-row { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 600; color: #444; }",".ahmed-status-val { font-weight: 700; color: #972b00; }",".ahmed-box { width: 100%; box-sizing: border-box; border: 1px solid rgba(8, 145, 178, 0.24); padding: 10px; background: rgba(240, 250, 255, 0.92); border-radius: 15px; position: relative; display: flex; flex-direction: column; gap: 7px; }",".ahmed-box-title { font-size: 13px; font-weight: 700; color: #972b00; margin-bottom: 2px; display: flex; justify-content: space-between; align-items: center; gap: 8px; user-select: none; }","#ahmed-energy-settings { display: flex; flex-direction: column; gap: 7px; width: 100%; }",".ahmed-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; color: #333; padding: 2px 0; }",".ahmed-check-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #333; cursor: pointer; user-select: none; }",".ahmed-slider-wrap { display: flex; flex-direction: column; gap: 5px; padding: 4px 0; width: 100%; }",".ahmed-slider-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; color: #333; }",".ahmed-slider-val { font-weight: 700; color: #972b00; font-size: 13px; }",".ahmed-range-slider { flex: 1; min-width: 0; height: 6px; border-radius: 5px; background: #972b00; outline: none; -webkit-appearance: none; cursor: pointer; accent-color: #c60000; }",".ahmed-range-slider:disabled { opacity: 0.5; cursor: not-allowed; }",".ahmed-quick-nums { display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 2px; }",".ahmed-btn-num { background: #fff; border: 1px solid #972b00; color: #972b00; border-radius: 6px; padding: 6px 6px; cursor: pointer; font-weight: 700; font-size: 11px; font-family: inherit; transition: all 0.15s; white-space: nowrap; }",".ahmed-btn-num:hover { background: #972b00; color: #fff; }",".ahmed-input-group { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; }",".ahmed-input-num { width: 70px; height: 30px; border: 1px solid rgba(151, 43, 0, 0.3); border-radius: 10px; background: #fff; color: #972b00; font-weight: 700; font-size: 15px; text-align: center; outline: none; font-family: inherit; margin-right: 4px; }",".ahmed-input-num:disabled { background: #f3f4f6; color: #9ca3af; border-color: #d1d5db; }",".ahmed-energy-limits-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; font-weight: 600; color: #333; padding: 2px 0; }",".ahmed-check-unlimited { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: #555; cursor: pointer; user-select: none; white-space: nowrap; }",".ahmed-speed-group { display: flex; gap: 5px; width: 100%; }",".ahmed-btn-speed { flex: 1; padding: 6px 3px; font-size: 11.5px; font-weight: 700; border-radius: 9px; border: 1.5px solid rgba(151, 43, 0, 0.25); background: #ffffff; color: #444; cursor: pointer; transition: all 0.2s; font-family: inherit; display: flex; align-items: center; justify-content: center; }",".ahmed-btn-speed:hover { background: #e0f2fe; }",".ahmed-btn-speed.active { background: #972b00; color: #ffffff; border-color: #732000; box-shadow:none; }",".ahmed-toggle-btn { position: relative; padding: 7px 10px; border-radius: 12px; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: space-between; border: 1.5px solid rgba(0,0,0,0.12); background: #ffffff; color: #333; box-shadow:none; user-select: none; }",".ahmed-toggle-btn.active { border-color: #972b00; background: #eaffd0; color: #972b00; }",".ahmed-toggle-btn.active::after { content: '✓'; color: #16a34a; font-weight: bold; margin-right: 4px; font-size: 13px; }",".ahmed-actions { width: 100%; box-sizing: border-box; display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(151, 43, 0, 0.15); flex-shrink: 0; background: transparent; }",".ahmed-btn { flex: 1; padding: 9px 10px; border: none; border-radius: 20px; font-weight: 700; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; transition: background 0.2s, transform 0.1s; font-family: inherit; white-space: nowrap; }",".ahmed-btn-start { background: #972b00; border: 1px solid #732000; color: #fff; box-shadow:none; }",".ahmed-btn-start:hover { background: #b33600; transform: translateY(-2px); }",".ahmed-btn-stop { background: #b91c1c; border: 1px solid #7f1d1d; color: #fff; box-shadow:none; }",".ahmed-btn-stop:hover { background: #dc2626; transform: translateY(-2px); }",".ahmed-btn-secondary { background: #ffffff; border: 1px solid rgba(151, 43, 0, 0.35); color: #972b00; box-shadow:none; }",".ahmed-btn-secondary:hover { background: #fff7f2; border-color: #972b00; transform: translateY(-2px); }",".ahmed-btn-secondary:disabled { opacity: 0.6; cursor: not-allowed; }",".ahmed-task-selector-box { width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; padding: 7px 9px; border-radius: 12px; border: 1.5px solid rgba(151, 43, 0, 0.25); background: #ffffff; box-shadow:none; }",".ahmed-select-tasks { width: 100%; padding: 7px 8px; border-radius: 10px; border: 1.5px solid #0891b2; background: #f0faff; color: #164e63; font-size: 11.5px; font-weight: 700; font-family: inherit; outline: none; cursor: pointer; transition: border-color 0.2s; box-sizing: border-box; }",".ahmed-select-tasks:focus { border-color: #c60000; box-shadow:none; }",".ahmed-select-tasks optgroup { font-weight: 700; color: #972b00; background: #eaf8ff; }",".ahmed-select-tasks option { font-weight: 600; color: #222; background: #ffffff; padding: 4px; }",".ahmed-select-tasks option:disabled { color: #888; font-weight: 700; text-align: center; background: #f3f4f6; }",".ahmed-btn-sub { background: #fff; border: 1px solid #972b00; color: #972b00; border-radius: 6px; padding: 2px 7px; cursor: pointer; font-weight: 700; font-size: 11px; font-family: inherit; transition: all 0.15s; }",".ahmed-btn-sub:hover { background: #972b00; color: #fff; }",".ahmed-hooks-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; width: 100%; }",".ahmed-hook-btn { padding: 8px 10px; border-radius: 18px; border: 1.5px solid rgba(0, 0, 0, 0.14); background: #ffffff; color: #222; font-size: 11.5px; font-weight: 700; font-family: inherit; cursor: pointer; text-align: center; box-shadow:none; transition: all 0.2s; user-select: none; }",".ahmed-hook-btn:hover { border-color: #972b00; background: #fffaf5; }",".ahmed-hook-btn.active { border-color: #972b00; background: #eaffd0; color: #972b00; box-shadow:none; }",".ahmed-btn-reset { flex: 0 0 30px; padding: 9px 10px; font-size: 11.5px; }"];_0x5eb2ee['push']("#mega-panel{background:#fff!important;border:1px solid #bfdbfe!important;border-radius:22px!important;box-shadow:none;color:#172554!important;padding:0!important;overflow:hidden!important;font-family:'Alexandria',Arial,sans-serif!important}","#mega-header{background:linear-gradient(120deg,#1d4ed8,#38bdf8)!important;color:#fff!important;padding:16px 17px!important;border:0!important;margin:0!important;min-height:54px}","#mega-header .ahmed-title{color:#fff!important;font-size:18px!important;letter-spacing:.2px}","#mega-collapse,#mega-drag{background:rgba(255,255,255,.16)!important;color:#fff!important;border:1px solid rgba(255,255,255,.45)!important;border-radius:10px!important}","#mega-collapse:hover,#mega-drag:hover{background:#fff!important;color:#1d4ed8!important}","#mega-close{background:#fff!important;color:#1d4ed8!important;border:1px solid #dbeafe!important;border-radius:10px!important}","#mega-body{padding:14px!important;gap:13px!important;background:#f8fbff!important}",".ahmed-box{background:#fff!important;border:1px solid #dbeafe!important;border-radius:16px!important;padding:13px!important;box-shadow:none}",".ahmed-box-title,.ahmed-status-val,.ahmed-slider-val{color:#1d4ed8!important}",".ahmed-status{border:1px solid #dbeafe!important;border-radius:13px!important;box-shadow:none;color:#1e3a8a!important;background:#eff6ff!important}","#ahmed-bot-status-bar{background:#eff6ff!important;border:1px solid #bfdbfe!important;color:#1d4ed8!important;border-radius:12px!important;padding:10px!important}",".ahmed-btn-start{background:linear-gradient(120deg,#1d4ed8,#2563eb)!important;border:1px solid #1d4ed8!important;border-radius:12px!important;box-shadow:none}",".ahmed-btn-start:hover{background:#1e40af!important}",".ahmed-btn-stop{background:#fff1f2!important;color:#be123c!important;border:1px solid #fecdd3!important;border-radius:12px!important;box-shadow:none}",".ahmed-btn-secondary,.ahmed-btn-num,.ahmed-btn-sub{background:#fff!important;color:#1d4ed8!important;border:1px solid #bfdbfe!important;border-radius:10px!important;box-shadow:none}",".ahmed-btn-secondary:hover,.ahmed-btn-num:hover,.ahmed-btn-sub:hover{background:#dbeafe!important;color:#1e40af!important;border-color:#60a5fa!important}",".ahmed-btn-speed{border:1px solid #bfdbfe!important;border-radius:10px!important;color:#1e40af!important}",".ahmed-btn-speed.active{background:#2563eb!important;color:#fff!important;border-color:#2563eb!important;box-shadow:none}",".ahmed-toggle-btn.active,.ahmed-hook-btn.active{background:#dbeafe!important;color:#1d4ed8!important;border-color:#60a5fa!important;box-shadow:none}",".ahmed-task-selector-box{border:1px solid #bfdbfe!important;border-radius:13px!important;box-shadow:none}",".ahmed-select-tasks,.ahmed-input-num{border:1px solid #bfdbfe!important;color:#1e40af!important;background:#fff!important;border-radius:10px!important}",".ahmed-range-slider{background:#60a5fa!important;accent-color:#2563eb!important}",".ahmed-actions{border-top:1px solid #dbeafe!important;background:#fff!important;padding:12px 14px 14px!important;margin:0!important}","#mega-standalone{color:#1e3a8a!important}","#mega-diagnostic-overlay{display:none!important}"),_0x5eb2ee["push"]("#mega-panel{position:fixed!important;top:4vh!important;right:3vw!important;width:min(920px,94vw)!important;max-height:92vh!important;padding:0!important;overflow:hidden!important;background:#fff!important;border:1px solid #dbeafe!important;border-radius:26px!important;box-shadow:none;color:#172554!important;font-family:'Cairo','Alexandria',Arial,sans-serif!important}","#mega-panel:not(.ahmed-collapsed){width:min(920px,94vw)!important}","#mega-header{min-height:88px!important;padding:20px 24px!important;margin:0!important;border:0!important;border-radius:0!important;background:linear-gradient(112deg,#172554 0%,#1d4ed8 64%,#60a5fa 100%)!important;display:flex!important;align-items:center!important;gap:14px!important;cursor:move!important}","#mega-header:before{content:'M';display:flex;align-items:center;justify-content:center;width:46px;height:46px;flex:0 0 46px;border-radius:15px;background:#fff;color:#1d4ed8;font-size:25px;font-weight:900;box-shadow:none}","#mega-header .ahmed-title{font-size:21px!important;font-weight:900!important;color:#fff!important;letter-spacing:.2px!important}",".ahmed-header-actions{gap:7px!important;margin-right:0!important}","#mega-collapse,#mega-drag{height:34px!important;padding:5px 11px!important;border-radius:9px!important;background:#ffffff18!important;color:#fff!important;border:1px solid #ffffff55!important;font-weight:800!important}","#mega-close{width:38px!important;height:38px!important;border-radius:12px!important;border:0!important;background:#dbeafe!important;color:#1e40af!important;font-size:20px!important;font-weight:900!important}","#mega-body{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)!important;gap:16px!important;padding:18px!important;background:#f4f8ff!important;overflow:hidden!important}",".ahmed-col{gap:14px!important}",".ahmed-box{position:relative!important;padding:17px!important;border:1px solid #e1eafe!important;border-radius:19px!important;background:#fff!important;box-shadow:none;gap:11px!important}",".ahmed-box:before{content:'';position:absolute;top:17px;right:0;width:4px;height:28px;border-radius:4px 0 0 4px;background:#3b82f6}",".ahmed-box-title{font-size:14px!important;color:#1e40af!important;font-weight:900!important;margin-bottom:5px!important;padding-right:5px!important}",".ahmed-status{padding:14px 16px!important;border:0!important;border-radius:17px!important;background:#eaf2ff!important;box-shadow:none;color:#1e3a8a!important;gap:9px!important}",".ahmed-status-row{font-size:12px!important;padding-bottom:7px!important;border-bottom:1px solid #d5e4ff!important}",".ahmed-status-row:last-child{border:0!important;padding-bottom:0!important}",".ahmed-status-val,.ahmed-slider-val{color:#1d4ed8!important;font-weight:900!important}","#ahmed-bot-status-bar{padding:12px 15px!important;border:1px solid #c7dcff!important;border-radius:13px!important;background:#edf5ff!important;color:#1d4ed8!important;font-size:13px!important;font-weight:900!important}",".ahmed-actions{display:grid!important;grid-template-columns:1.45fr 1fr 1fr!important;gap:9px!important;padding:14px 0 0!important;margin-top:8px!important;border-top:1px solid #e1eafe!important;background:transparent!important}",".ahmed-btn{min-height:46px!important;padding:12px 10px!important;border-radius:12px!important;font-size:12px!important;font-weight:900!important;white-space:normal!important;line-height:1.4!important;box-shadow:none;transform:none!important}",".ahmed-btn-start{grid-row:span 1!important;background:#2563eb!important;border:0!important;color:#fff!important;box-shadow:none}",".ahmed-btn-start:hover{background:#1d4ed8!important;transform:translateY(-1px)!important}",".ahmed-btn-stop{background:#fff1f2!important;color:#be123c!important;border:1px solid #fecdd3!important}",".ahmed-btn-secondary,.ahmed-btn-num,.ahmed-btn-sub{background:#fff!important;color:#1d4ed8!important;border:1px solid #c7dcff!important;border-radius:9px!important;font-weight:800!important;box-shadow:none}",".ahmed-btn-secondary{min-height:42px!important;padding:10px 12px!important}",".ahmed-btn-num{min-width:48px!important;padding:9px 10px!important;font-size:12px!important}",".ahmed-btn-sub{padding:7px 11px!important;border-radius:8px!important}",".ahmed-btn-secondary:hover,.ahmed-btn-num:hover,.ahmed-btn-sub:hover{background:#dbeafe!important;color:#1e40af!important}",".ahmed-speed-group{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:7px!important}",".ahmed-btn-speed{min-height:40px!important;padding:10px 4px!important;border:1px solid #d4e2fc!important;border-radius:9px!important;background:#f8fbff!important;color:#35517f!important;font-size:12px!important;font-weight:800!important}",".ahmed-btn-speed.active{background:#1d4ed8!important;color:#fff!important;border-color:#1d4ed8!important;box-shadow:none}",".ahmed-toggle-btn{min-height:48px!important;padding:12px 14px!important;border:1px solid #e0eaff!important;border-radius:12px!important;background:#f8fbff!important;color:#1e3a8a!important;font-size:12px!important;font-weight:800!important;box-shadow:none}",".ahmed-toggle-btn.active,.ahmed-hook-btn.active{background:#dbeafe!important;color:#1d4ed8!important;border-color:#60a5fa!important}",".ahmed-hooks-grid{gap:9px!important}",".ahmed-hook-btn{min-height:50px!important;padding:12px 10px!important;border:1px solid #dbeafe!important;border-radius:12px!important;background:#f8fbff!important;color:#274578!important;font-size:12px!important;font-weight:800!important;box-shadow:none}",".ahmed-task-selector-box{padding:13px!important;border:1px solid #d7e5ff!important;border-radius:14px!important;background:#f8fbff!important;box-shadow:none}",".ahmed-select-tasks,.ahmed-input-num{min-height:38px!important;border:1px solid #c7dcff!important;border-radius:9px!important;color:#1e40af!important;background:#fff!important;font-family:inherit!important}",".ahmed-range-slider{height:8px!important;border-radius:20px!important;background:#bfdbfe!important;accent-color:#2563eb!important}",".ahmed-range-slider::-webkit-slider-thumb{width:19px;height:19px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:none;-webkit-appearance:none}",".ahmed-quick-nums{gap:7px!important;flex-wrap:wrap!important}","#mega-standalone{width:218px!important;border-top:5px solid #2563eb!important;border-radius:18px!important;box-shadow:none}","#mega-diagnostic-overlay{display:none!important}","@media(max-width:720px){#mega-panel,#mega-panel:not(.ahmed-collapsed){top:2vh!important;right:2vw!important;width:96vw!important;max-height:96vh!important;border-radius:18px!important}#mega-header{min-height:68px!important;padding:12px!important}#mega-header .ahmed-title{font-size:16px!important}#mega-body{grid-template-columns:1fr!important;padding:10px!important;gap:10px!important}.ahmed-actions{grid-template-columns:1fr 1fr!important}.ahmed-btn-start{grid-column:1/-1}#mega-header:before{width:36px;height:36px;flex-basis:36px;font-size:20px}}"),_0x5eb2ee['push']("/* MEGA compact studio redesign */","#mega-panel{top:84px!important;right:16px!important;left:unset!important;width:354px!important;max-width:calc(100vw - 24px)!important;max-height:78vh!important;border:1px solid #cbd5e1!important;border-radius:16px!important;background:#f8fafc!important;box-shadow:none;padding:0!important;overflow:hidden!important;color:#0f172a!important}","#mega-panel:not(.ahmed-collapsed){width:354px!important}","#mega-header{min-height:48px!important;height:48px!important;padding:7px 10px!important;gap:8px!important;background:#0f172a!important;border:0!important;border-radius:0!important}","#mega-header:before{content:'M';width:29px!important;height:29px!important;flex:0 0 29px!important;border-radius:9px!important;background:#67e8f9!important;color:#0f172a!important;font-size:16px!important;box-shadow:none}","#mega-header .ahmed-title{font-size:13px!important;font-weight:900!important;letter-spacing:0!important}",".ahmed-header-actions{gap:4px!important}","#mega-collapse,#mega-drag{height:26px!important;padding:3px 6px!important;font-size:10px!important;border-radius:7px!important}","#mega-close{width:27px!important;height:27px!important;border-radius:8px!important;font-size:15px!important;background:#1e293b!important;color:#fff!important;border:1px solid #475569!important}","#mega-body{display:flex!important;flex-direction:column!important;gap:7px!important;padding:9px!important;background:#f1f5f9!important;overflow-y:scroll!important;overscroll-behavior:contain!important}",".ahmed-col{display:contents!important}","#ahmed-box-speed{order:1!important}",".ahmed-status{order:2!important;padding:8px 10px!important;gap:4px!important;border-radius:10px!important;background:#e0f2fe!important;border:1px solid #bae6fd!important}",".ahmed-status-row{font-size:10.5px!important;padding-bottom:3px!important;border-bottom:1px solid #c8e8f8!important}","#ahmed-box-energy{order:3!important}","#ahmed-box-prefs{order:4!important}","#ahmed-box-hooks{order:5!important}",".ahmed-box{padding:9px!important;gap:6px!important;border:1px solid #dbe4ee!important;border-radius:11px!important;background:#fff!important;box-shadow:none}",".ahmed-box:before{display:none!important}",".ahmed-box-title{font-size:11.5px!important;margin:0!important;padding:0!important;color:#0369a1!important}",".ahmed-status-val,.ahmed-slider-val{color:#0369a1!important;font-size:11px!important}","#ahmed-bot-status-bar{order:6!important;padding:6px 9px!important;margin:0!important;border-radius:8px!important;background:#ecfeff!important;border:1px solid #a5f3fc!important;color:#155e75!important;font-size:10.5px!important}",".ahmed-actions{order:7!important;display:grid!important;grid-template-columns:1.25fr 1fr 1fr!important;gap:5px!important;margin:0!important;padding:7px 0 0!important;border-top:1px solid #dbe4ee!important;background:transparent!important}",".ahmed-btn{min-height:32px!important;padding:6px 5px!important;font-size:10px!important;border-radius:8px!important;line-height:1.2!important;white-space:normal!important}",".ahmed-btn-start{background:#0891b2!important;box-shadow:none}",".ahmed-btn-stop{background:#fff1f2!important;color:#be123c!important;border:1px solid #fecdd3!important}",".ahmed-btn-secondary,.ahmed-btn-num,.ahmed-btn-sub{min-height:27px!important;padding:5px 7px!important;font-size:10px!important;border-radius:7px!important;color:#0369a1!important;border:1px solid #bae6fd!important;background:#fff!important}",".ahmed-speed-group{gap:4px!important}",".ahmed-btn-speed{min-height:28px!important;padding:5px 2px!important;font-size:10px!important;border-radius:7px!important;background:#f8fafc!important;border:1px solid #dbeafe!important;color:#334155!important}",".ahmed-btn-speed.active{background:#0e7490!important;border-color:#0e7490!important;color:#fff!important;box-shadow:none}",".ahmed-toggle-btn{min-height:32px!important;padding:7px 8px!important;font-size:10.5px!important;border-radius:8px!important;background:#f8fafc!important;box-shadow:none}",".ahmed-hooks-grid{gap:5px!important}",".ahmed-hook-btn{min-height:30px!important;padding:6px 5px!important;font-size:10px!important;border-radius:8px!important;box-shadow:none}",".ahmed-task-selector-box{padding:7px!important;border-radius:8px!important;background:#f8fafc!important}",".ahmed-select-tasks{min-height:30px!important;padding:5px 7px!important;font-size:10.5px!important}",".ahmed-input-num{width:52px!important;height:25px!important;min-height:25px!important;font-size:11px!important;border-radius:7px!important}",".ahmed-row,.ahmed-energy-limits-row{font-size:10px!important;gap:4px!important}",".ahmed-check-label,.ahmed-check-unlimited{font-size:10px!important;gap:4px!important}",".ahmed-slider-header{font-size:10.5px!important}",".ahmed-range-slider{height:5px!important}",".ahmed-quick-nums{gap:4px!important;flex-wrap:nowrap!important}",".ahmed-btn-num{min-width:0!important;padding:5px 6px!important;font-size:9.5px!important}","#mega-standalone{width:180px!important;border-top:3px solid #0891b2!important;border-radius:12px!important;box-shadow:none}","@media(max-width:520px){#mega-panel,#mega-panel:not(.ahmed-collapsed){top:58px!important;right:8px!important;width:min(354px,calc(100vw - 16px))!important;max-height:82vh!important;border-radius:13px!important}#mega-header{height:44px!important;min-height:44px!important;padding:6px 8px!important}#mega-body{padding:7px!important;gap:6px!important}}"),_0x5eb2ee["push"]("/* Active mission selector redesign */",".ahmed-task-selector-box{position:relative!important;gap:9px!important;padding:10px!important;border:1px solid #67e8f9!important;border-radius:12px!important;background:linear-gradient(135deg,#ecfeff 0%,#f8fafc 58%,#eff6ff 100%)!important;box-shadow:none}",".ahmed-task-selector-box .ahmed-row{display:flex!important;align-items:center!important;gap:8px!important;margin:0!important;padding:0 0 7px!important;border-bottom:1px solid #bae6fd!important}",".ahmed-task-selector-box .ahmed-row span{display:flex!important;align-items:center!important;gap:6px!important;color:#0e7490!important;font-size:11px!important;font-weight:900!important}",".ahmed-task-selector-box .ahmed-row span:before{content:'🎯';display:inline-flex!important;align-items:center!important;justify-content:center!important;width:23px!important;height:23px!important;border-radius:7px!important;background:#cffafe!important;font-size:13px!important}",".ahmed-task-selector-box #ahmed-btn-refresh-tasks{min-height:26px!important;padding:5px 8px!important;border-radius:7px!important;background:#fff!important;color:#0e7490!important;border:1px solid #a5f3fc!important;font-size:9.5px!important;font-weight:800!important;white-space:nowrap!important}",".ahmed-task-selector-box #ahmed-btn-refresh-tasks:hover{background:#cffafe!important;border-color:#22d3ee!important}",".ahmed-task-selector-box .ahmed-select-tasks{width:100%!important;min-width:0!important;min-height:35px!important;padding:7px 10px!important;border:1px solid #a5f3fc!important;border-radius:8px!important;background:#fff!important;color:#164e63!important;font-size:11px!important;font-weight:800!important;box-shadow:none;outline:none!important}",".ahmed-task-selector-box .ahmed-select-tasks:focus{border-color:#0891b2!important;box-shadow:none}",".ahmed-task-selector-box .ahmed-select-tasks option{font-weight:700!important;color:#164e63!important}");function _0x36e1b6(){const _0x71b1b1=_0x29d22a,_0x5aff62=_0x513f57;let _0x147e7e=document["getElementById"]("mega-styles");!_0x147e7e&&(_0x147e7e=document["createElement"]("style"),_0x147e7e['id']='mega-styles',document['head']['appendChild'](_0x147e7e)),_0x147e7e['textContent']=_0x5eb2ee["join"]('\x0a');}function _0x406bcb(_0x1a7576){const _0x412d61=_0x513f57,_0x5b1bc9=_0x29d22a,_0x552bde=document["getElementById"]('mega-panel');_0x1a7576==="set"||_0x1a7576==="settings"||_0x1a7576===![]?_0x11b36a["isCollapsed"]=![]:_0x1a7576==="normal"||_0x1a7576===!![]?_0x11b36a["isCollapsed"]=!![]:_0x11b36a["isCollapsed"]=!_0x11b36a["isCollapsed"];_0x5df032();if(_0x552bde){_0x552bde['classList']['toggle']("ahmed-collapsed",_0x11b36a["isCollapsed"]);const _0x1157e8=_0x552bde["querySelector"]("#mega-collapse");_0x1157e8&&(_0x1157e8["textContent"]=_0x11b36a["isCollapsed"]?"▼ اعدادات":"▲ اعدادات"),_0x552bde["style"]['left']&&_0x552bde["style"]["left"]!=='mega'&&requestAnimationFrame(()=>{const _0x200eb4=_0x5b1bc9,_0x19e709=parseFloat(_0x552bde['style']["left"])||0x0,_0x29a9af=Math['max'](0xa,window['innerWidth']-_0x552bde['offsetWidth']-0xa);_0x19e709>_0x29a9af&&(_0x552bde["style"]["left"]=''["concat"](_0x29a9af,'px'));});}}function _0x2890c9(){const _0x47acf1=_0x513f57,_0x50ccfb=_0x29d22a,_0x22ffc2=document["getElementById"]("mega-panel");_0x22ffc2&&_0x22ffc2["remove"]();_0x36e1b6();const _0xee935d=Math["max"](0x0,_0x1002ac((_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"])?.["energy"])),_0x5bc187=Math["max"](0x1,_0xee935d),_0x1dba56=_0x11b36a["useAllEnergy"]?_0x5bc187:Math["min"](Math['max'](0x1,_0x11b36a["maxEnergyToSpend"]),_0x5bc187),_0x2c0eb5=document["createElement"]("div");_0x2c0eb5['id']='mega-panel';_0x11b36a["isCollapsed"]&&_0x2c0eb5["classList"]["add"]("ahmed-collapsed");_0x2c0eb5['innerHTML']=("\n                <div id=\"mega-header\">\n                    <span class=\"ahmed-title\">🎈 رحلة سعيدة</span>\n                    <div class=\"ahmed-header-actions\">\n                        <button type=\"button\" id=\"mega-collapse\" title=\"المذيد من الاعدادات\">")["concat"](_0x11b36a['isCollapsed']?"▼ اعدادات":"▲ اعدادات","</button>\n                        <span id=\"mega-drag\" title=\"سحب لتحريك النافذة\">∷ تحريك</span>\n                        <button id=\"mega-close\" title=\"إغلاق\">X</button>\n                    </div>\n                </div>\n                <div id=\"mega-body\">\n                    <div class=\"ahmed-col\" id=\"ahmed-col-right\">\n                        <div class=\"ahmed-status ahmed-collapsible-sec\">\n                            <div class=\"ahmed-status-row\">\n                                <span>الخريطة النشطة:</span>\n                                <span id=\"ahmed-scene-name\" class=\"ahmed-status-val\">انتظر ...</span>\n                            </div>\n                            <div class=\"ahmed-status-row\">\n                                <span>المهمة الحالية:</span>\n                                <span id=\"ahmed-active-task\" class=\"ahmed-status-val\">--</span>\n                            </div>\n                            <div class=\"ahmed-status-row\">\n                                <span>"+("الهدف والتقدم:</span>\n                                <span id=\"ahmed-task-progress\" class=\"ahmed-status-val\">--</span>\n                            </div>\n                            <div class=\"ahmed-status-row\">\n                                <span>الطاقة المتوفرة:</span>\n                                <span id=\"ahmed-current-energy\" class=\"ahmed-status-val\">"))["concat"](_0xee935d," ⚡</span>\n                            </div>\n                            <div class=\"ahmed-status-row\">\n                                <span>الطاقة المصروفة:</span>\n                                <div style=\"display: inline-flex; align-items: center; gap: 6px;\">\n                                    <span id=\"ahmed-spent-energy\" class=\"ahmed-status-val\">")["concat"](_0x11b36a["spentEnergy"]," ⚡</span>\n                                    <button type=\"button\" id=\"ahmed-btn-reset-spent\" class=\"ahmed-btn-sub\" title=\"تصفير عداد الطاقة المصروفة\">↺</button>\n                                </div>\n                            </div>\n                        </div>\n\n                        <div id=\"ahmed-box-hooks\" class=\"ahmed-box\">\n                            <div class=\"ahmed-box-title\">\n                                <span>أدوات عرض الخريطة</span>\n                                <label class=\"ahmed-check-label\" style=\"font-size: 11.5px;\">\n                                    <input type=\"checkbox\" id=\"ahmed-check-hooks-section\" ")["concat"](_0x11b36a["hooksSectionEnabled"]?'checked':'',">\n                                    <span>تفعيل</span>\n                                </label>\n                            </div>\n                            <div id=\"ahmed-hooks-grid\" class=\"ahmed-hooks-grid\" style=\"display: ")["concat"](_0x11b36a["hooksSectionEnabled"]?"grid":"none",";\">\n                                <button type=\"button\" class=\"ahmed-hook-btn ")["concat"](_0x11b36a['hooks']?.[0x1]?'active':'',"\" data-hook=\"1\">مجال أوسع</button>\n                                <button type=\"button\" class=\"ahmed-hook-btn ")["concat"](_0x11b36a["hooks"]?.[0x3]?"active":'',"\" data-hook=\"3\">إزالة الضباب</button>\n                                <button type=\"button\" class=\"ahmed-hook-btn ")["concat"](_0x11b36a["hooks"]?.[0x2]?'active':'',"\" data-hook=\"2\">إظهار الإرشادات</button>\n                                <button type=\"button\" class=\"ahmed-hook-btn ")["concat"](_0x11b36a['hooks']?.[0x4]?"active":'',"\" data-hook=\"4\">إظهار الموارد</button>\n                            </div>\n                        </div>\n\n                        <div id=\"ahmed-box-speed\" class=\"ahmed-box\">\n                            <div class=\"ahmed-box-title\">\n                                <span>إيقاع الحركة</span>\n                                <span id=\"ahmed-speed-badge\" class=\"ahmed-slider-val\">")['concat']((_0x5f0c82[_0x11b36a["speedLevel"]]||_0x5f0c82["fast"])["name"],"</span>\n                            </div>\n                            <div class=\"ahmed-speed-group\" id=\"ahmed-speed-group\">\n                                <button type=\"button\" class=\"ahmed-btn-speed ")["concat"](_0x11b36a['speedLevel']==='normal'?"active":'',"\" data-level=\"normal\">هادئ</button>\n                                <button type=\"button\" class=\"ahmed-btn-speed ")["concat"](_0x11b36a["speedLevel"]==="medium"?"active":'',"\" data-level=\"medium\">متوازن</button>\n                                <button type=\"button\" class=\"ahmed-btn-speed ")["concat"](_0x11b36a["speedLevel"]==='fast'?"active":'',"\" data-level=\"fast\">سريع</button>\n                                <button type=\"button\" class=\"ahmed-btn-speed ")['concat'](_0x11b36a['speedLevel']==="hyper"?"active":'',"\" data-level=\"hyper\">اندفاع</button>\n                            </div>\n                        </div>\n\n                        <div id=\"ahmed-bot-status-bar\">")["concat"]("جاهز للتشغيل"||(_0x11b36a["isRunning"]?"العمل جارٍ":"جاهز للتشغيل"),"</div>\n\n                        <div class=\"ahmed-actions\">\n                            <button type=\"button\" id=\"ahmed-btn-toggle\" class=\"ahmed-btn ")["concat"](_0x11b36a["isRunning"]?"ahmed-btn-stop":"ahmed-btn-start","\">\n                                ")["concat"](_0x11b36a['isRunning']?"إيقاف التنفيذ":'ابدأ\x20التنفيذ',"\n                            </button>\n                            <button type=\"button\" id=\"ahmed-btn-step\" class=\"ahmed-btn ahmed-btn-secondary\">تحرك واحد</button>\n                            <button type=\"button\" id=\"ahmed-btn-refresh-online\" class=\"ahmed-btn ahmed-btn-secondary\">مزامنة الآن</button>\n                            <button type=\"button\" id=\"ahmed-btn-reset-settings\" class=\"ahmed-btn ahmed-btn-secondary ahmed-btn-reset\" title=\"إعادة ضبط الإعدادات المحفوظة للوضع الافتراضي\">افتراضي</button>\n                        </div>\n                    </div>\n\n                    <div class=\"ahmed-col\" id=\"ahmed-col-left\">\n                        <div id=\"ahmed-box-energy\" class=\"ahmed-box\">\n                            <div class=\"ahmed-box-title ahmed-collapsible-sec\">\n                                <span>رصيد الطاقة</span>\n                                <label class=\"ahmed-check-label\" style=\"font-size: 11.5px;\">\n                                    <input type=\"checkbox\" id=\"ahmed"+("-check-use-all\" "))["concat"](_0x11b36a["useAllEnergy"]?'checked':'',">\n                                    <span>استخدم كل المتاح</span>\n                                </label>\n                            </div>\n\n                            <div id=\"ahmed-energy-settings\">\n                                <div class=\"ahmed-slider-wrap\">\n                                    <div class=\"ahmed-slider-header\">\n                                        <span>حد الاستهلاك في هذه الجولة:</span>\n                                        <span id=\"ahmed-slider-energy-val\" class=\"ahmed-slider-val\">")["concat"](_0x11b36a["useAllEnergy"]?''["concat"](_0xee935d," (كامل الرصيد)"):''["concat"](_0x11b36a["maxEnergyToSpend"],'\x20⚡'),"</span>\n                                    </div>\n                                    <div class=\"ahmed-quick-nums\">\n                                        <input type=\"range\" id=\"ahmed-slider-energy\" class=\"ahmed-range-slider\" min=\"1\" max=\"")['concat'](_0x5bc187,"\" step=\"1\" value=\"")["concat"](_0x1dba56,"\">\n                                        <button type=\"button\" class=\"ahmed-btn-num\" data-val=\"100\">100</button>\n                                        <button type=\"button\" class=\"ahmed-btn-num\" data-val=\"500\">500</button>\n                                        <button type=\"button\" class=\"ahmed-btn-num\" data-val=\"1000\">1000</button>\n                                        <button type=\"button\" class=\"ahmed-btn-num\" data-val=\"all\">الكل</button>\n                                    </div>\n                                </div>\n\n                                <div class=\"ahmed-energy-limits-row ahmed-collapsible-sec\">\n                                    <div class=\"ahmed-input-group\">\n                                        <span>احتياطي الطاقة</span>\n                                        <input type=\"number\" id=\"ahmed-input-min-energy\" class=\"ahmed-input-num\" value=\"")["concat"](_0x11b36a["minEnergyAllowed"],"\" min=\"0\" max=\"9999\" ")['concat'](_0x11b36a["unlimitedMinEnergy"]?'disabled':'',">\n                                    </div>\n                                    <div class=\"ahmed-input-group\">\n                                        <span>حد تكلفة العائق</span>\n                                        <input type=\"number\" id=\"ahmed-input-max-obstacle\" class=\"ahmed-input-num\" value=\"")["concat"](_0x11b36a["maxCostPerObstacle"],"\" min=\"1\" max=\"999\" ")["concat"](_0x11b36a["unlimitedObstacleCost"]?"disabled":'',">\n                                    </div>\n                                    <label class=\"ahmed-check-unlimited\">\n                                        <input type=\"checkbox\" id=\"ahmed-check-unlimited-both\" ")['concat'](_0x11b36a["unlimitedMinEnergy"]&&_0x11b36a["unlimitedObstacleCost"]?'checked':'',">\n                                        <span>بدون حد</span>\n                                    </label>\n                                </div>\n                            </div>\n                        </div>\n\n                        <div id=\"ahmed-box-prefs\" class=\"ahmed-box\">\n                            <div class=\"ahmed-box-title ahmed-collapsible-sec\"><span>تفضيلات الرحلة</span></div>\n                            <div id=\"ahmed-toggle-free-gifts\" class=\"ahmed-toggle-btn ahmed-collapsible-sec ")["concat"](_0x11b36a["collectFreeGifts"]?'active':'',"\">\n                                <span>1. التقاط المكافآت والموارد الظاهرة</span>\n                            </div>\n                            <div id=\"ahmed-toggle-claim-tasks\" class=\"ahmed-toggle-btn ahmed-collapsible-sec ")["concat"](_0x11b36a["claimTasks"]?'active':'',"\">\n                                <span>2. استلام مكافآت المهام المكتملة</span>\n                            </div>\n                            <div class=\"ahmed-task-selector-box\">\n                                <div class=\"ahmed-row\" style=\"margin-bottom: 2px;\">\n                                    <span style=\"font-weight: 700; color: #972b00; font-size: 11.5px;\">المهمة النشطة:</span>\n                                    <button type=\"button\" id=\"ahmed-btn-refresh-tasks\" class=\"ahmed-btn-sub\" title=\"تحديث قائمة المهام المتاحة على الخريطة\">تحديث القائمة</button>\n                                </div>\n                                <select id=\"ahmed-select-task-target\" class=\"ahmed-select-tasks\">\n                                    <option value=\"mega\">اختيار المهمة تلقائيًا</option>\n                                </select>\n                            </div>\n                        </div>\n                    </div>\n                </div>\n            "),document["body"]["appendChild"](_0x2c0eb5),_0x5b0f3c(_0x2c0eb5),_0x50cfbc(_0x2c0eb5),_0x31c137();if(_0x11ce7a['uiSyncTimer']!==null)clearInterval(_0x11ce7a["uiSyncTimer"]);_0x11ce7a["uiSyncTimer"]=null;if(!_0x11ce7a["__uiSyncEventsBound"]){_0x11ce7a["__uiSyncEventsBound"]=!![];const _0xevSync=()=>{if(!document["getElementById"]('mega-panel')||_0x11ce7a["__uiSyncQueued"])return;_0x11ce7a["__uiSyncQueued"]=!![];Promise["resolve"]()["then"](()=>{_0x11ce7a["__uiSyncQueued"]=![];if(!document["getElementById"]('mega-panel'))return;_0x573434(),_0x31c137();});};try{_0x564a89["SF"]?.["bus"]?.["on"]?.("network:response",_0xevSync);}catch(_0xe){}try{const _0xnc=_0x564a89["App"]?.["NotificationCenter"],_0xNC=_0x564a89["NotificationConst"]||{};if(_0xnc&&typeof _0xnc["addListener"]==="function"){_0xnc["addListener"](_0xNC["OPEN_VIEW"]||"OPEN_VIEW",_0xevSync,null),_0xnc["addListener"](_0xNC["CLOSE_VIEW"]||"CLOSE_VIEW",_0xevSync,null);}}catch(_0xe){}};_0x3d6ea9("نظام","تم تهيئة واجهة بوت رحلة المنطاد بنجاح");}function _0x5b0f3c(_0x1db43f){const _0x14b68c=_0x513f57,_0x168f5e=_0x29d22a,_0x48346a=_0x1db43f["querySelector"]("#mega-header");let _0x9beb1=![],_0x3f3366=0x0,_0x2478b8=0x0,_0x410cfb=0x0,_0x2c54f1=0x0;_0x48346a["addEventListener"]("pointerdown",_0x171caf=>{const _0x4258e2=_0x168f5e,_0x42ad25=_0x14b68c;if(_0x171caf["target"]["closest"]('#mega-close')||_0x171caf['target']['closest']("button")||_0x171caf["target"]['closest']('input'))return;_0x9beb1=!![],_0x3f3366=_0x171caf['clientX'],_0x2478b8=_0x171caf["clientY"];const _0x2b9e75=_0x1db43f["getBoundingClientRect"]();_0x410cfb=_0x2b9e75["left"],_0x2c54f1=_0x2b9e75["top"],_0x1db43f['style']["transition"]="none";try{_0x48346a["setPointerCapture"](_0x171caf["pointerId"]);}catch(_0x3c1633){}_0x171caf["preventDefault"]();}),_0x48346a["addEventListener"]("pointermove",_0x2ff456=>{const _0xb1c488=_0x168f5e,_0x3b7394=_0x14b68c;if(!_0x9beb1)return;const _0x57bdcc=Math["max"](0x0,window["innerWidth"]-_0x1db43f["offsetWidth"]),_0x516b39=Math["max"](0x0,window["innerHeight"]-_0x1db43f['offsetHeight']),_0x171a9c=Math["min"](Math['max'](0x0,_0x410cfb+(_0x2ff456["clientX"]-_0x3f3366)),_0x57bdcc),_0x417561=Math["min"](Math["max"](0x0,_0x2c54f1+(_0x2ff456["clientY"]-_0x2478b8)),_0x516b39);_0x1db43f["style"]['setProperty']('right','unset',"important"),_0x1db43f["style"]['setProperty']("left",''['concat'](_0x171a9c,'px'),"important"),_0x1db43f["style"]["setProperty"]("top",''["concat"](_0x417561,'px'),"important");});const _0x1c6a8a=_0xce98ee=>{const _0xf55d6a=_0x168f5e;if(_0x9beb1){_0x9beb1=![];try{_0x48346a["releasePointerCapture"](_0xce98ee['pointerId']);}catch(_0x2e3345){}}};_0x48346a["addEventListener"]('pointerup',_0x1c6a8a),_0x48346a["addEventListener"]('pointercancel',_0x1c6a8a);const _0xcfd744=_0x1db43f['querySelector']("#mega-collapse");_0xcfd744&&(_0xcfd744["addEventListener"]("pointerdown",_0x5c2de6=>{const _0x1609a3=_0x14b68c;_0x5c2de6["stopPropagation"]();}),_0xcfd744["addEventListener"]("click",_0x761f3e=>{const _0x306047=_0x168f5e;_0x761f3e["preventDefault"](),_0x761f3e["stopPropagation"](),_0x406bcb();}));const _0x3acc6a=_0x1db43f["querySelector"]("#mega-close");_0x3acc6a&&(_0x3acc6a["addEventListener"]("pointerdown",_0x53226d=>{const _0x5e53bd=_0x168f5e;_0x53226d["stopPropagation"]();}),_0x3acc6a["addEventListener"]("click",_0x505f03=>{const _0x2a45f2=_0x168f5e;_0x505f03["preventDefault"](),_0x505f03["stopPropagation"](),_0xd4bb6b();}));const _0xca2c99=_0x1db43f['querySelector']("#ahmed-btn-reset-spent");_0xca2c99&&_0xca2c99["addEventListener"]("click",()=>{const _0x1c39fe=_0x14b68c;_0x11b36a["spentEnergy"]=0x0,_0x31c137();});const _0x5d7480=_0x1db43f["querySelector"]("#ahmed-check-use-all"),_0x342ec0=_0x1db43f["querySelector"]("#ahmed-slider-energy"),_0x38533e=_0x1db43f["querySelector"]("#ahmed-slider-energy-val");_0x342ec0&&(_0x342ec0["addEventListener"]('input',()=>{const _0x4a30d6=_0x168f5e,_0x104620=_0x14b68c;_0x11b36a["useAllEnergy"]=![],_0x5d7480&&(_0x5d7480["checked"]=![]),_0x11b36a["maxEnergyToSpend"]=Number(_0x342ec0["value"]),_0x38533e&&(_0x38533e["textContent"]=''["concat"](_0x11b36a["maxEnergyToSpend"],'\x20⚡'));}),_0x342ec0["addEventListener"]("change",()=>{const _0x300c3d=_0x14b68c,_0xf0cd66=_0x168f5e;_0x5df032(),_0x3d6ea9("طاقة",("تم تحديد ميزانية الطاقة: ")["concat"](_0x11b36a["maxEnergyToSpend"],'\x20⚡'));}));_0x5d7480&&_0x5d7480["addEventListener"]("change",()=>{const _0x5abd07=_0x168f5e,_0x16c550=_0x14b68c;_0x11b36a["useAllEnergy"]=_0x5d7480["checked"];const _0x310895=Math["max"](0x0,_0x1002ac((_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"])?.["energy"])),_0x513b76=Math["max"](0x1,_0x310895);(_0x11b36a['useAllEnergy']||_0x11b36a["maxEnergyToSpend"]>_0x513b76)&&(_0x11b36a["maxEnergyToSpend"]=_0x513b76),_0x342ec0&&(_0x342ec0["max"]=String(_0x513b76),_0x342ec0['value']=String(_0x11b36a["useAllEnergy"]?_0x513b76:Math['min'](Math["max"](0x1,_0x11b36a["maxEnergyToSpend"]),_0x513b76))),_0x38533e&&(_0x38533e["textContent"]=_0x11b36a["useAllEnergy"]?''["concat"](_0x310895," (كامل الرصيد)"):''["concat"](_0x11b36a["maxEnergyToSpend"],'\x20⚡')),_0x5df032(),_0x3d6ea9("طاقة",_0x11b36a['useAllEnergy']?"تم تفعيل استخدام كل الطاقة المتاحة":("ميزانية محددة: ")["concat"](_0x11b36a["maxEnergyToSpend"],'\x20⚡'));});_0x1db43f["querySelectorAll"](".ahmed-btn-num")["forEach"](_0x38ea6c=>{const _0x165b19=_0x168f5e;_0x38ea6c["addEventListener"]('click',()=>{const _0x1fd02d=_0x165b19,_0x1585e1=_0x4e21,_0x4c5001=_0x38ea6c["getAttribute"]("data-val"),_0xda842e=Math["max"](0x0,_0x1002ac((_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"])?.["energy"])),_0x24e8f4=Math["max"](0x1,_0xda842e);if(_0x4c5001==='all')_0x11b36a["useAllEnergy"]=!![],_0x11b36a["maxEnergyToSpend"]=_0x24e8f4,_0x5d7480&&(_0x5d7480["checked"]=!![]),_0x342ec0&&(_0x342ec0['max']=String(_0x24e8f4),_0x342ec0["value"]=String(_0x24e8f4)),_0x38533e&&(_0x38533e["textContent"]=''["concat"](_0xda842e," (كامل الرصيد)")),_0x5df032(),_0x3d6ea9('طاقة',"تم تفعيل استخدام كل الطاقة المتاحة");else{const _0x3f34d1=parseInt(_0x4c5001,0xa)||0x64,_0x452373=_0xda842e>=0x23?Math['min'](_0x3f34d1,_0x24e8f4):_0x3f34d1;_0x11b36a['useAllEnergy']=![],_0x11b36a["maxEnergyToSpend"]=_0x452373,_0x5d7480&&(_0x5d7480["checked"]=![]),_0x342ec0&&(_0x342ec0["max"]=String(Math["max"](_0x24e8f4,_0x452373)),_0x342ec0['value']=String(_0x452373)),_0x38533e&&(_0x38533e["textContent"]=''["concat"](_0x452373,'\x20⚡')),_0x5df032(),_0x3d6ea9("طاقة",("تم تحديد ميزانية استهلاك الطاقة: ")['concat'](_0x452373,'\x20⚡'));}});});const _0x502f69=_0x1db43f["querySelector"]("#ahmed-input-min-energy"),_0x3d4493=_0x1db43f['querySelector']("#ahmed-input-max-obstacle"),_0x2841de=_0x1db43f["querySelector"]("#ahmed-check-unlimited-both"),_0x15bb75=()=>{const _0x47a32f=_0x14b68c,_0x1cfa4b=_0x168f5e;_0x11b36a["minEnergyAllowed"]=Math["max"](0x0,Number(_0x502f69["value"])||0x0),_0x5df032();},_0x433bf6=()=>{const _0x2b8a20=_0x14b68c,_0x89f3a=_0x168f5e;_0x11b36a["maxCostPerObstacle"]=Math["max"](0x1,Number(_0x3d4493["value"])||0x23),_0x5df032(),_0x11ce7a["routeCache"]=null,_0x11ce7a["blockerIndexCache"]=null;};_0x502f69["addEventListener"]("input",_0x15bb75),_0x502f69["addEventListener"]('change',_0x15bb75),_0x3d4493["addEventListener"]("input",_0x433bf6),_0x3d4493["addEventListener"]("change",_0x433bf6),_0x2841de["addEventListener"]("change",()=>{const _0x1441b9=_0x14b68c,_0x162a21=_0x168f5e,_0xaf443d=_0x2841de["checked"];_0x11b36a["unlimitedMinEnergy"]=_0xaf443d,_0x11b36a["unlimitedObstacleCost"]=_0xaf443d,_0x502f69["disabled"]=_0xaf443d,_0x3d4493["disabled"]=_0xaf443d,_0x11ce7a["routeCache"]=null,_0x11ce7a["blockerIndexCache"]=null,_0x5df032(),_0x3d6ea9("طاقة",_0xaf443d?"حدود الطاقة (أقل وأعلى): بدون حد":("احتياطي الطاقة: ")['concat'](_0x11b36a["minEnergyAllowed"]," ⚡ | حد تكلفة العائق: ")["concat"](_0x11b36a["maxCostPerObstacle"],'\x20⚡'));}),_0x1db43f["querySelector"]("#ahmed-btn-step")["addEventListener"]('click',()=>{_0x38a813();});const _0x28c22e=_0x1db43f["querySelector"]("#ahmed-btn-refresh-online");_0x28c22e&&_0x28c22e["addEventListener"]('click',()=>{_0x274088();});const _0x45cb64=_0x1db43f["querySelectorAll"](".ahmed-btn-speed"),_0x3f496e=_0x1db43f["querySelector"]("#ahmed-speed-badge");_0x45cb64["forEach"](_0x407292=>{const _0xc1a37f=_0x14b68c,_0x39441f=_0x168f5e;_0x407292["addEventListener"]("click",()=>{const _0x27354e=_0xc1a37f,_0x3a776f=_0x39441f,_0xf79cc2=_0x407292["getAttribute"]("data-level");_0x5f0c82[_0xf79cc2]&&(_0x11b36a['speedLevel']=_0xf79cc2,_0x11b36a["actionDelay"]=_0x5f0c82[_0xf79cc2]["delay"],_0x11ce7a["tickMs"]=_0x5f0c82[_0xf79cc2]["delay"],_0x45cb64["forEach"](_0x5de79d=>_0x5de79d["classList"]["toggle"]("active",_0x5de79d===_0x407292)),_0x3f496e&&(_0x3f496e["textContent"]=_0x5f0c82[_0xf79cc2]["name"]),_0x11b36a["isRunning"]&&(_0x5633c5(),_0x421148(_0x11b36a['actionDelay'])),_0x5df032(),_0x3d6ea9("نظام",("تم ضبط السرعة على: ")["concat"](_0x5f0c82[_0xf79cc2]["name"],'\x20(انتظار:\x20')["concat"](_0x11b36a['actionDelay'],"ms)")));});});const _0x17f7bf=_0x1db43f["querySelector"]("#ahmed-toggle-free-gifts");_0x17f7bf&&_0x17f7bf["addEventListener"]("click",()=>{const _0xb16749=_0x168f5e,_0x4f611e=_0x14b68c;_0x11b36a["collectFreeGifts"]=!_0x11b36a["collectFreeGifts"],_0x17f7bf["classList"]["toggle"]("active",_0x11b36a["collectFreeGifts"]),!_0x11b36a["collectFreeGifts"]&&(_0x11ce7a["activeGiftTarget"]=null),_0x5df032(),_0x3d6ea9('نظام',("جمع الهدايا المجانية: ")["concat"](_0x11b36a["collectFreeGifts"]?"مفعل":'معطل'));});const _0x316cbd=_0x1db43f["querySelector"]("#ahmed-toggle-claim-tasks");_0x316cbd&&_0x316cbd["addEventListener"]("click",()=>{const _0x15f4a4=_0x168f5e,_0xd08c60=_0x14b68c;_0x11b36a["claimTasks"]=!_0x11b36a["claimTasks"],_0x316cbd["classList"]["toggle"]("active",_0x11b36a["claimTasks"]),_0x5df032(),_0x3d6ea9("نظام",("المطالبة التلقائية بالجوائز: ")["concat"](_0x11b36a["claimTasks"]?"مفعل":"معطل"));});const _0x2cbfdf=_0x1db43f['querySelector']("#ahmed-select-task-target");_0x2cbfdf&&_0x2cbfdf["addEventListener"]("change",_0x3737ba=>{const _0xcfe3f9=_0x14b68c,_0x4f6d01=_0x168f5e;_0x11b36a["targetTaskId"]=_0x3737ba["target"]["value"],_0x11ce7a["routeSession"]=null,_0x11ce7a['routeCache']=null,_0x5df032(),_0x11b36a["targetTaskId"]==="mega"?_0x3d6ea9("توجيه","الوضع التلقائي: التركيز على مهام الرحلة أولاً ثم المهام الجانبية"):_0x3d6ea9("توجيه",("تم تحديد العمل على المهمة [")["concat"](_0x11b36a["targetTaskId"],']')),_0x31c137();});const _0x1b82f8=_0x1db43f["querySelector"]("#ahmed-btn-refresh-tasks");_0x1b82f8&&_0x1b82f8["addEventListener"]('click',()=>{const _0x23aa80=_0x168f5e,_0x5dab46=_0x14b68c;try{_0x564a89['GF']?.["mapCleanController"]?.["checkActiveTask"]?.();}catch(_0xac8a00){}try{(_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"])?.["updateTaskState"]?.();}catch(_0x1c4ece){}_0x11ce7a["routeSession"]=null,_0x11ce7a["routeCache"]=null,_0x50cfbc(_0x1db43f),_0x31c137(),_0x3d6ea9("تحديث","تم فحص وتحديث قائمة المهام المتاحة على الخريطة");});const _0x113faa=_0x1db43f["querySelector"]("#ahmed-check-hooks-section"),_0x20529b=_0x1db43f['querySelector']("#ahmed-hooks-grid");_0x113faa&&_0x113faa["addEventListener"]("change",()=>{const _0x40ea0d=_0x14b68c,_0x452e93=_0x168f5e;_0x11b36a["hooksSectionEnabled"]=_0x113faa["checked"],_0x20529b&&(_0x20529b["style"]["display"]=_0x11b36a["hooksSectionEnabled"]?"grid":"none"),!_0x11b36a["hooksSectionEnabled"]?(_0x3fbe84(!![]),_0x3d6ea9("حقن","تم إيقاف قسم حقن الخريطة واستعادة العرض الطبيعي")):_0x5df032();});_0x1db43f["querySelectorAll"](".ahmed-hook-btn")["forEach"](_0x10cb5a=>{const _0x39c6cf=_0x14b68c;_0x10cb5a["addEventListener"]("click",()=>{const _0x52e757=_0x48b7,_0x1be19f=_0x39c6cf,_0x5a9017=Number(_0x10cb5a["getAttribute"]("data-hook"));_0x5a9017&&_0x41776d(_0x5a9017,!_0x11b36a['hooks']?.[_0x5a9017]);});});const _0x4862d9=_0x1db43f["querySelector"]("#ahmed-btn-reset-settings");_0x4862d9&&_0x4862d9["addEventListener"]('click',()=>{_0x19cf19(_0x1db43f);});const _0x2cfa09=_0x1db43f["querySelector"]("#ahmed-btn-toggle");_0x2cfa09["addEventListener"]("click",()=>{const _0x429c43=_0x168f5e;_0x11b36a["isRunning"]?_0xf25f77():_0x25b1e3();});}function _0x19cf19(_0x2dccba){const _0x880584=_0x29d22a,_0x1f7fae=_0x513f57,_0x34754c=Math["max"](0x0,_0x1002ac((_0x564a89['GF']?.['mapCleanModel']||_0x564a89['GF']?.["mapCleanController"]?.["myModel"])?.['energy'])),_0x27f4bf=_0x130c70(_0x34754c);_0x3fbe84(!![]),_0x11b36a["useAllEnergy"]=_0x27f4bf["useAllEnergy"],_0x11b36a["minEnergyAllowed"]=_0x27f4bf["minEnergyAllowed"],_0x11b36a["unlimitedMinEnergy"]=_0x27f4bf["unlimitedMinEnergy"],_0x11b36a["maxEnergyToSpend"]=_0x27f4bf["maxEnergyToSpend"],_0x11b36a["spentEnergy"]=0x0,_0x11b36a["maxCostPerObstacle"]=_0x27f4bf["maxCostPerObstacle"],_0x11b36a["unlimitedObstacleCost"]=_0x27f4bf["unlimitedObstacleCost"],_0x11b36a["collectFreeGifts"]=_0x27f4bf["collectFreeGifts"],_0x11b36a["claimTasks"]=_0x27f4bf["claimTasks"],_0x11b36a['targetTaskId']=_0x27f4bf["targetTaskId"],_0x11b36a["speedLevel"]=_0x27f4bf["speedLevel"],_0x11b36a["actionDelay"]=_0x5f0c82[_0x27f4bf["speedLevel"]]["delay"],_0x11b36a["isCollapsed"]=_0x27f4bf["isCollapsed"],_0x11ce7a['tickMs']=_0x11b36a['actionDelay'],_0x11ce7a["routeCache"]=null,_0x11ce7a["blockerIndexCache"]=null,_0x11ce7a["routeSession"]=null;try{_0x564a89["localStorage"]&&_0x564a89["localStorage"]["removeItem"]("megaahmedmega_Settings_v1");}catch(_0x439fd5){}_0x5df032();const _0xea6133=_0x2dccba||document["getElementById"]('mega-panel');if(_0xea6133){const _0x26f268=_0xea6133["querySelector"]("#ahmed-check-use-all"),_0x469454=_0xea6133["querySelector"]("#ahmed-slider-energy"),_0x544abd=_0xea6133['querySelector']("#ahmed-slider-energy-val"),_0xbe18b2=_0xea6133["querySelector"]("#ahmed-input-min-energy"),_0x22ff33=_0xea6133["querySelector"]("#ahmed-input-max-obstacle"),_0x16e230=_0xea6133['querySelector']("#ahmed-check-unlimited-both"),_0x39b47c=_0xea6133["querySelector"]("#ahmed-toggle-free-gifts"),_0x22feab=_0xea6133["querySelector"]("#ahmed-toggle-claim-tasks"),_0x2e44ec=_0xea6133["querySelector"]("#ahmed-select-task-target"),_0x423f8c=_0xea6133["querySelectorAll"](".ahmed-btn-speed"),_0x16cd4b=_0xea6133["querySelector"]("#ahmed-speed-badge");_0x26f268&&(_0x26f268["checked"]=_0x11b36a["useAllEnergy"]);_0x469454&&(_0x469454["max"]=String(Math["max"](0x1,_0x34754c)),_0x469454["value"]=String(Math['max'](0x1,_0x34754c)));_0x544abd&&(_0x544abd["textContent"]=''["concat"](_0x34754c," (كامل الرصيد)"));_0xbe18b2&&(_0xbe18b2["value"]=String(_0x11b36a["minEnergyAllowed"]),_0xbe18b2["disabled"]=_0x11b36a["unlimitedMinEnergy"]);_0x22ff33&&(_0x22ff33['value']=String(_0x11b36a["maxCostPerObstacle"]),_0x22ff33['disabled']=_0x11b36a["unlimitedObstacleCost"]);_0x16e230&&(_0x16e230["checked"]=_0x11b36a["unlimitedMinEnergy"]&&_0x11b36a["unlimitedObstacleCost"]);_0x39b47c&&_0x39b47c["classList"]["toggle"]("active",_0x11b36a["collectFreeGifts"]);_0x22feab&&_0x22feab["classList"]["toggle"]('active',_0x11b36a['claimTasks']);_0x2e44ec&&(_0x2e44ec["value"]='mega');_0x423f8c['forEach'](_0x2932a3=>_0x2932a3["classList"]["toggle"]("active",_0x2932a3["getAttribute"]("data-level")===_0x11b36a["speedLevel"]));_0x16cd4b&&(_0x16cd4b["textContent"]=(_0x5f0c82[_0x11b36a['speedLevel']]||_0x5f0c82["fast"])['name']);_0xea6133['classList']["toggle"]("ahmed-collapsed",_0x11b36a["isCollapsed"]);const _0x2b5cf7=_0xea6133["querySelector"]("#mega-collapse");_0x2b5cf7&&(_0x2b5cf7['textContent']=_0x11b36a["isCollapsed"]?"▼ اعدادات":"▲ اعدادات");}_0x18196b(),_0x50cfbc(_0xea6133),_0x31c137(),_0x3d6ea9("نظام","تمت إعادة ضبط جميع الإعدادات إلى الوضع الافتراضي");}function _0x52cd3d(){const _0x314b02=_0x29d22a,_0x574c10=_0x513f57,_0x33bc31=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.["myModel"],_0x380c88={'mainTasks':[],'sideTasks':[]};if(!_0x33bc31)return _0x380c88;try{_0x33bc31["updateTaskState"]();}catch(_0x266516){}const _0x52e372=_0x33bc31['taskData']||{},_0x46c109=[],_0x47319d=[];for(const _0x50c137 in _0x52e372){const _0x186565=_0x52e372[_0x50c137];if(!_0x186565||_0x186565["finish"])continue;const _0x1d1970=Number(_0x50c137),_0xb006ae=_0x33bc31['getTaskCfg']?_0x33bc31['getTaskCfg'](_0x1d1970):_0x33bc31["taskConf"]?.[_0x50c137];if(!_0xb006ae)continue;const _0x2e3bc8=_0x33bc31["getTaskName"]?_0x33bc31['getTaskName'](_0x1d1970):"مهمة "["concat"](_0x1d1970),_0x37ddae=Boolean(_0xb006ae["is_main_task"]),_0x48182a=Boolean(_0x33bc31["taskIsFinished"]&&_0x33bc31["taskIsFinished"](_0x1d1970));let _0x422e08='';if(_0x48182a)_0x422e08="✓ [مكتملة - بانتظار الاستلام]";else{const _0x2c0d65=String(_0xb006ae["sub_ids"]||'')["split"](',')['filter'](Boolean);for(const _0x71dded of _0x2c0d65){const _0x51e4fa=_0x33bc31["getTaskSubCfg"]?_0x33bc31['getTaskSubCfg'](Number(_0x71dded)):_0x33bc31["taskSubConf"]?.[_0x71dded];if(!_0x51e4fa)continue;let _0x5e9459=_0x1002ac(_0x186565["task"]?.[_0x71dded]);_0x51e4fa["type"]==="have"&&_0x33bc31["getItemQty"]&&(_0x5e9459=Math["max"](_0x5e9459,_0x1002ac(_0x33bc31["getItemQty"](_0x51e4fa["target_id"]))));const _0x4622f8=_0x1002ac(_0x51e4fa["count"])||0x1;if(_0x5e9459<_0x4622f8){_0x422e08='['["concat"](_0x5e9459,'/')["concat"](_0x4622f8,']');break;}}}const _0x25cc98={'id':_0x1d1970,'name':_0x2e3bc8,'isMain':_0x37ddae,'progress':_0x422e08,'isDone':_0x48182a};_0x37ddae?_0x46c109["push"](_0x25cc98):_0x47319d['push'](_0x25cc98);}_0x46c109["sort"]((_0x5c3159,_0x1693ea)=>_0x5c3159['id']-_0x1693ea['id']),_0x47319d["sort"]((_0x4ed6aa,_0x226b9e)=>_0x4ed6aa['id']-_0x226b9e['id']);const _0x54211a={'mainTasks':_0x46c109,'sideTasks':_0x47319d};return _0x54211a;}function _0x50cfbc(_0x3c6256){const _0xc43227=_0x29d22a,_0x25aa5a=_0x513f57,_0x410423=_0x3c6256||document["getElementById"]('mega-panel');if(!_0x410423)return;const _0x4e1793=_0x410423["querySelector"]("#ahmed-select-task-target");if(!_0x4e1793)return;const {mainTasks:_0x50983c,sideTasks:_0x3d42ae}=_0x52cd3d(),_0x57b537=_0x11b36a['targetTaskId'],_0x2a76bb=_0x50983c["length"]>0x0?("🧭 متابعة مهام الرحلة أولًا — المتبقي ")['concat'](_0x50983c["length"],')'):_0x3d42ae["length"]>0x0?("🧭 الرحلة مكتملة — متابعة المهام الجانبية (متبقي ")["concat"](_0x3d42ae["length"],')'):"🧭 اختيار المهمة حسب الأولوية";let _0x57309a=("<option value=\"mega\" ")["concat"](_0x57b537==="mega"?"selected":'','>')["concat"](_0x2a76bb,"</option>");if(_0x50983c["length"]>0x0){_0x57309a+="<optgroup label=\"🔷 مهام الرحلة والتقدم الرئيسي\">";for(const _0x5a1c67 of _0x50983c){const _0x379b5c=String(_0x57b537)===String(_0x5a1c67['id'])?"selected":'';_0x57309a+=("<option value=\"")["concat"](_0x5a1c67['id'],'\x22\x20')["concat"](_0x379b5c,">🔹 ")['concat'](_0x5a1c67['name'],'\x20')["concat"](_0x5a1c67["progress"],"</option>");}_0x57309a+="</optgroup>";}if(_0x3d42ae["length"]>0x0){_0x57309a+="<optgroup label=\"📌 المهام الجانبية (اختيار إضافي)\">";for(const _0x15638d of _0x3d42ae){const _0x163ea0=String(_0x57b537)===String(_0x15638d['id'])?"selected":'';_0x57309a+=("<option value=\"")["concat"](_0x15638d['id'],'\x22\x20')["concat"](_0x163ea0,'>📋\x20')["concat"](_0x15638d["name"],'\x20')['concat'](_0x15638d["progress"],"</option>");}_0x57309a+='</optgroup>';}if(_0x4e1793["__ahmedLastTaskHtml"]!==_0x57309a){_0x4e1793["__ahmedLastTaskHtml"]=_0x57309a,_0x4e1793["innerHTML"]=_0x57309a;}}function _0x31c137(){const _0x41a3d9=_0x513f57,_0x2ccc22=_0x29d22a;try{if(!document["getElementById"]('mega-panel'))return;const _0x4550f6=_0x564a89['GF']?.["mapCleanModel"]||_0x564a89['GF']?.["mapCleanController"]?.['myModel'],_0x189a05=_0x564a89['GF']?.["mapCleanController"];if(!_0x4550f6)return;const _0xsetTxt=(_0xel,_0xval)=>{const _0xs=String(_0xval);if(_0xel&&_0xel["textContent"]!==_0xs)_0xel["textContent"]=_0xs;};const _0x14aa08=document["getElementById"]("ahmed-scene-name"),_0x377377=document["getElementById"]("ahmed-current-energy"),_0x53b344=document["getElementById"]("ahmed-active-task"),_0x1625da=document["getElementById"]("ahmed-task-progress"),_0x31851e=document["getElementById"]("ahmed-spent-energy"),_0xe592a1=document["getElementById"]("ahmed-slider-energy"),_0x39b1b6=document["getElementById"]("ahmed-slider-energy-val");if(_0x14aa08){const _0x549caf=_0x189a05?.['currSceneId']!==undefined?_0x1002ac(_0x189a05["currSceneId"]):_0x1002ac(_0x4550f6['currSceneData']?.['id']);let _0x441f43='';if(_0x549caf>0x0){try{const _0x5982d6=_0x4550f6["getSceneConfById"]?_0x4550f6["getSceneConfById"](_0x549caf):_0x4550f6['sceneConf']?.[_0x549caf];_0x5982d6&&_0x4550f6["getSceneName"]&&(_0x441f43=_0x4550f6["getSceneName"](_0x549caf));}catch(_0x4d8c0f){}_0xsetTxt(_0x14aa08,_0x441f43||"مشهد "["concat"](_0x549caf));}else _0xsetTxt(_0x14aa08,"خارج الخريطة (المزرعة)");}const _0x3d0a78=Math['max'](0x0,_0x1002ac(_0x4550f6['energy']));_0xsetTxt(_0x377377,''["concat"](_0x3d0a78,'\x20⚡'));if(_0xe592a1){const _0x5908a0=String(Math["max"](0x1,_0x3d0a78,_0x11b36a['useAllEnergy']?0x1:_0x1002ac(_0x11b36a["maxEnergyToSpend"])));if(_0xe592a1['max']!==_0x5908a0)_0xe592a1['max']=_0x5908a0;if(_0x11b36a['useAllEnergy']){_0x11b36a["maxEnergyToSpend"]=Math["max"](0x64,_0x3d0a78);const _0xnv=String(Math["max"](0x1,_0x3d0a78));document["activeElement"]!==_0xe592a1&&_0xe592a1["value"]!==_0xnv&&(_0xe592a1["value"]=_0xnv),_0xsetTxt(_0x39b1b6,''["concat"](_0x3d0a78," (كامل الرصيد)"));}else{const _0xf36d6f=Math["max"](0x1,_0x11b36a["maxEnergyToSpend"]),_0xnv=String(_0xf36d6f);document["activeElement"]!==_0xe592a1&&_0xe592a1['value']!==_0xnv&&(_0xe592a1['value']=_0xnv),_0xsetTxt(_0x39b1b6,''['concat'](_0xf36d6f,'\x20⚡'));}}_0xsetTxt(_0x31851e,''["concat"](_0x11b36a['spentEnergy'],'\x20⚡'));const _0x3aaf10=_0xdb0839()[0x0]||null;if(_0x3aaf10){const _0x2f56f2=_0x4550f6['getTaskName']?_0x4550f6["getTaskName"](Number(_0x3aaf10["mainTaskId"])):'مهمة\x20'["concat"](_0x3aaf10["mainTaskId"]),_0x1201f2=_0x3aaf10['isMainTask']?'🔷\x20قصة':'📋\x20جانبية';_0xsetTxt(_0x53b344,''["concat"](_0x1201f2,':\x20')["concat"](_0x2f56f2));if(_0x1625da){const _0x226ec9=_0x4550f6["getTaskDesc"]&&_0x3aaf10['subCfg']?_0x4550f6["getTaskDesc"](_0x3aaf10["subCfg"]):_0x3aaf10['type'];_0xsetTxt(_0x1625da,''['concat'](_0x226ec9,'\x20(')["concat"](_0x3aaf10["done"],'/')["concat"](_0x3aaf10["count"],')'));}}else _0xsetTxt(_0x53b344,"لا توجد مهام نشطة"),_0xsetTxt(_0x1625da,"الكل مكتمل أو في انتظار التفعيل");const _0x5c6f41=document["getElementById"]("ahmed-bot-status-bar");_0xsetTxt(_0x5c6f41,"جاهز للتشغيل");const _0x3daa99=document["getElementById"]("ahmed-select-task-target");_0x3daa99&&document['activeElement']!==_0x3daa99&&_0x50cfbc();}catch(_0x5a3eff){}}function _0x513cf3(_0x3ad072){const _0x956fdc=_0x513f57,_0x4d745f=_0x29d22a;if(_0x3ad072==="set"||_0x3ad072==="settings"||_0x3ad072===![])_0x11b36a["isCollapsed"]=![];else(_0x3ad072==="normal"||_0x3ad072===!![])&&(_0x11b36a['isCollapsed']=!![]);_0x5df032(),!document["getElementById"]('mega-panel')?_0x2890c9():(_0x406bcb(_0x11b36a["isCollapsed"]?"normal":'set'),_0x18196b(),_0x50cfbc(),_0x31c137());}_0x564a89['megaahmedmega']={'start':_0x25b1e3,'stop':_0xf25f77,'openUI':_0x513cf3,'cleanup':_0xd4bb6b,'restoreHooks':_0x4405a9,'ahmedHooks':_0x41776d,'setMode':_0x406bcb,'resetSettings':()=>_0x19cf19(),'toggle':()=>_0x11b36a["isRunning"]?_0xf25f77():_0x25b1e3(),'cycleSpeed':()=>{const _0x207650=_0x29d22a,_0x43c9fd=_0x513f57,_0x149a7d=['normal',"medium",'fast',"hyper"],_0xf83dc6=Math["max"](0x0,_0x149a7d["indexOf"](_0x11b36a["speedLevel"])),_0xce0832=_0x149a7d[(_0xf83dc6+0x1)%_0x149a7d['length']];return _0x11b36a["speedLevel"]=_0xce0832,_0x11b36a["actionDelay"]=_0x5f0c82[_0xce0832]["delay"],_0x11ce7a["tickMs"]=_0x5f0c82[_0xce0832]["delay"],_0x11b36a["isRunning"]&&(_0x5633c5(),_0x421148(_0x11b36a['actionDelay'])),_0x5df032(),_0x3d6ea9("نظام","تم ضبط السرعة على: "+_0x5f0c82[_0xce0832]["name"]),_0xce0832;},'setLog':_0x2fee77=>{_0x24d326=Boolean(_0x2fee77);},'state':()=>({..._0x11b36a,'showLog':_0x24d326,'running':_0x11ce7a["running"],'pendingAreaMove':_0x11ce7a["pendingAreaMove"],'routeSession':_0x11ce7a["routeSession"],'lastFailureReason':_0x11ce7a["lastFailureReason"],'stats':{..._0x11ce7a["stats"]},'perf':{..._0x11ce7a["perf"]}}),'task':()=>_0xdb0839()[0x0]||null,'tasks':()=>_0xdb0839(),'step':_0x38a813,'one':_0x38a813,'refresh':_0x274088,'relode':_0x274088,'reload':_0x274088,'syncBg':_0x2dc9fc},_0x564a89["megaJourney"]=_0x37e118,_0x3fae7(),_0x2dc9fc();if(_0x32ec4a==='on')return _0x25b1e3(),!![];if(_0x32ec4a==="one"||_0x32ec4a==="step")return _0x38a813(),!![];if(_0x32ec4a==="relode"||_0x32ec4a==='reload'||_0x32ec4a==='refresh')return _0x274088(),!![];if(_0x32ec4a==='init'||_0x32ec4a==='bg')return _0x564a89["megaahmedmega"];if(_0x32ec4a==="hook"||_0x32ec4a==="hooks")return _0x41776d(_0x5f3f24,_0x393216);return _0x2890c9(),!![];}function _0x17e2b8(){const _0x3dacde=_0x35c60c,_0x2717d1=document["getElementById"]("mega-standalone");if(_0x2717d1)_0x2717d1["remove"]();return;}function _0x3e1d56(){const _0x1e7f72=_0x46afd8,_0x5a7dea=_0x35c60c,_0x211164=_0x5cb070["MapCleanController"];if(!_0x211164?.['prototype']||_0x211164["prototype"]["__megaNativeButtonsHooked"])return;const _0x34d749=_0x211164["prototype"]['openGameView'];if(typeof _0x34d749!=="function")return;_0x211164["prototype"]["__megaNativeButtonsHooked"]=!![],_0x211164["prototype"]["openGameView"]=function(..._0x396f4e){const _0x3c9f56=_0x5a7dea,_0x3af45d=_0x34d749["apply"](this,_0x396f4e);try{_0x167081();_0x5cb070["megaahmedmega"]?.["syncBg"]?.();}catch(_0x492849){}return _0x3af45d;};function _0x346de6(_0x586b6d,_0x3c54df){const _0x1dfcef=_0x1e7f72,_0x9711da=_0x5a7dea;try{const _0x2fe463=Number(_0x586b6d['width'])||0x32,_0x1192ee=Number(_0x586b6d["height"])||0x2a,_0x50d643=_0x586b6d["__bg"];if(!_0x50d643)return;_0x50d643["graphics"]["clear"](),_0x50d643["graphics"]["beginFill"](_0x3c54df,0x1);if(_0x586b6d["__spec"]?.['circular'])_0x50d643["graphics"]["drawCircle"](_0x2fe463/0x2,_0x1192ee/0x2,Math["min"](_0x2fe463,_0x1192ee)/0x2);else _0x50d643["graphics"]['drawRoundRect'](0x0,0x0,_0x2fe463,_0x1192ee,0x9);_0x50d643['graphics']['endFill'](),_0x50d643["graphics"]["lineStyle"](0x2,0xffffff,0.95);if(_0x586b6d['__spec']?.["circular"])_0x50d643["graphics"]["drawCircle"](_0x2fe463/0x2,_0x1192ee/0x2,Math["min"](_0x2fe463,_0x1192ee)/0x2-0x1);else _0x50d643["graphics"]["drawRoundRect"](0x1,0x1,_0x2fe463-0x2,_0x1192ee-0x2,0x9);_0x50d643['graphics']["endFill"]();}catch(_0x5b8d1e){}}function _0x1f312c(_0xc81670,_0x27e429){const _0x13c9fb=_0x5a7dea,_0x38e377=_0x1e7f72,_0x33b7fb=new _0x27e429[("Sprite")]();_0x33b7fb["name"]='mega_native_'+_0xc81670["key"],_0x33b7fb["width"]=_0xc81670['w'],_0x33b7fb["height"]=_0xc81670['h'],_0x33b7fb["touchEnabled"]=!![],_0x33b7fb['touchChildren']=![];const _0x6efff0=new _0x27e429[("Shape")]();_0x33b7fb["addChild"](_0x6efff0);const _0x1fbdd6=new _0x27e429[("TextField")]();return _0x1fbdd6['text']=_0xc81670['label'],_0x1fbdd6["size"]=_0xc81670["circular"]?0xf:0xc,_0x1fbdd6["textColor"]=0xffffff,_0x1fbdd6['bold']=!![],_0x1fbdd6["fontFamily"]="Cairo",_0x1fbdd6["width"]=_0x33b7fb['width'],_0x1fbdd6['height']=_0x33b7fb["height"],_0x1fbdd6['textAlign']="center",_0x1fbdd6["verticalAlign"]="middle",_0x1fbdd6["touchEnabled"]=![],_0x33b7fb["addChild"](_0x1fbdd6),_0x33b7fb["__bg"]=_0x6efff0,_0x33b7fb["__textField"]=_0x1fbdd6,_0x33b7fb["__spec"]=_0xc81670,_0x346de6(_0x33b7fb,_0xc81670["color"]),_0x33b7fb["addEventListener"](_0x27e429['TouchEvent']['TOUCH_BEGIN'],()=>{const _0x464fc9=_0x38e377,_0x56a3ad=_0x13c9fb;_0x33b7fb["scaleX"]=_0x33b7fb["scaleY"]=0.96;},null),_0x33b7fb["addEventListener"](_0x27e429["TouchEvent"]["TOUCH_END"],()=>{const _0x899d44=_0x13c9fb;_0x33b7fb['scaleX']=_0x33b7fb["scaleY"]=0x1;},null),_0x33b7fb["addEventListener"](_0x27e429["TouchEvent"]["TOUCH_TAP"],_0x54e717=>{const _0x47b5ae=_0x13c9fb,_0xe5c19a=_0x38e377;try{_0x54e717?.["stopPropagation"]?.(),_0x54e717?.["stopImmediatePropagation"]?.();}catch(_0x4edf71){}try{const _0x2c6e42=_0x33b7fb["__spec"];if(_0x2c6e42&&typeof _0x2c6e42["click"]==='function')_0x2c6e42["click"]();}catch(_0x5216a4){}setTimeout(()=>{try{_0x167081();}catch(_0xd47616){}},0x64);},null),_0x33b7fb;}function _0x167081(){const _0x5794d6=_0x5a7dea,_0x33b659=_0x1e7f72,_0x36be20=_0x5cb070["egret"],_0x139f93=_0x5cb070["ViewConst"],_0x42acce=_0x5cb070["App"]?.["ViewManager"];if(!_0x36be20?.["Sprite"]||!_0x36be20?.["Shape"]||!_0x36be20?.["TextField"]||!_0x42acce?.["getView"]||!_0x139f93?.["MapCleanView"])return;const _0x1b550b=_0x42acce["getView"](_0x139f93["MapCleanView"])||_0x5cb070['GF']?.["mapCleanController"]?.['mapCleanView'];if(!_0x1b550b?.["addChild"]||!_0x1b550b["stage"]||_0x1b550b["visible"]===![])return;const _0x3ac224=_0x5cb070['megaahmedmega'],_0x205cb7=_0x3ac224?.['state']?.()||{},_0x26e7e8=_0x205cb7['hooks']||{},_0x5077dd=0x28,_0x4eab8e=0x32,_0x4278ff=0x13,_0x3161fd=_0x36be20["MainContext"]?.["instance"]?.["stage"]||_0x5cb070["stage"]||null,_0x13a8d7=Number(_0x3161fd?.["stageWidth"])||Number(_0x1b550b["stage"]?.['stageWidth'])||Number(_0x1b550b['width'])||0x0,_0x15c24f=[{'key':"settings",'label':'⚙','w':0x30,'h':0x24,'dx':-0x6e,'dy':0x0,'color':0x2471a3,'info':"تفضيلات",'click':()=>_0x3ac224?.["openUI"]?.("set")},{'key':'home','label':'🏠','w':0x30,'h':0x24,'dx':-0x38,'dy':0x0,'color':0x2e8b57,'info':"فتح لوحة الرحلة",'click':()=>_0x3ac224?.["openUI"]?.('normal')},{'key':"gifts",'label':'🎁','w':0x30,'h':0x24,'dx':-0x6e,'dy':0x2a,'color':_0x26e7e8[0x2]?0x8e44ad:0x566573,'info':"كشف الهدايا",'click':()=>_0x3ac224?.['ahmedHooks']?.(0x2,!Boolean((_0x3ac224["state"]?.()||{})["hooks"]?.[0x2]))},{'key':'fog','label':'✨','w':0x30,'h':0x24,'dx':-0x38,'dy':0x2a,'color':_0x26e7e8[0x3]?0x16a085:0x566573,'info':"كشف الضباب",'click':()=>_0x3ac224?.['ahmedHooks']?.(0x3,!Boolean((_0x3ac224["state"]?.()||{})["hooks"]?.[0x3]))},{'key':"run",'label':_0x205cb7["isRunning"]?'إيقاف':"لعب تلقائي",'w':0x4c,'h':0x4e,'dx':0x8,'dy':0x0,'color':_0x205cb7["isRunning"]?0xc0392b:0x2e8b57,'info':"تشغيل ميجا",'click':()=>_0x3ac224?.["toggle"]?.()},{'key':"step",'label':{'normal':'1×','medium':'2×','fast':'3×','hyper':'4×'}[_0x205cb7["speedLevel"]]||'3×','w':0x2a,'h':0x2a,'dx':0x5a,'dy':0x12,'circular':!![],'color':0x2471a3,'info':"تغيير السرعة: 1× - 2× - 3× - 4×",'click':()=>_0x3ac224?.["cycleSpeed"]?.()}];for(const _0x5986e9 of _0x15c24f){const _0x4d861c="mega_native_"+_0x5986e9["key"];let _0x43aa09=_0x1b550b[_0x4d861c];if(_0x43aa09&&_0x43aa09["parent"]!==_0x1b550b){try{_0x43aa09["parent"]?.["removeChild"](_0x43aa09);}catch(_0x3315d5){}_0x43aa09=null;}const _0x27e0f1=!_0x43aa09;!_0x43aa09&&(_0x43aa09=_0x1f312c(_0x5986e9,_0x36be20),_0x1b550b["addChild"](_0x43aa09),_0x1b550b[_0x4d861c]=_0x43aa09);_0x43aa09["__spec"]=_0x5986e9,_0x43aa09["width"]=_0x5986e9['w'],_0x43aa09["height"]=_0x5986e9['h'];_0x43aa09["__textField"]&&(_0x43aa09['__textField']["text"]=_0x5986e9["label"],_0x43aa09['__textField']["width"]=_0x5986e9['w'],_0x43aa09["__textField"]["height"]=_0x5986e9['h']);_0x346de6(_0x43aa09,_0x5986e9["color"]),_0x43aa09['x']=Math['round'](_0x13a8d7/0x2+_0x5986e9['dx']+_0x4eab8e),_0x43aa09['y']=_0x5077dd+_0x5986e9['dy']+_0x4278ff,_0x43aa09["visible"]=!![],_0x43aa09['touchEnabled']=!![];if(_0x5cb070["App"]?.["TipsManager"]&&_0x5986e9["info"])try{_0x5cb070["App"]["TipsManager"]["add"](_0x43aa09,_0x5cb070["TipsConst"]?.["NORMAL"]??0x0,_0x5986e9["info"]);}catch(_0x3e45b2){}}}if(_0x5cb070["__sfMegaBtnTimer"]){clearTimeout(_0x5cb070["__sfMegaBtnTimer"]);_0x5cb070["__sfMegaBtnTimer"]=null;}}function _0x3d2667(){const _0x35798b=_0x46afd8,_0x511551=_0x35c60c;_0x17e2b8();const _0xtryInitMc=()=>{try{_0x3e1d56();}catch(_0x1b8d48){}try{if(_0x5cb070['GF']?.["mapCleanController"]&&_0x5cb070['GF']?.['mapCleanModel']&&!_0x5cb070["megaahmedmega"])_0x37e118("init");}catch(_0x2a614f){}try{_0x167081();}catch(_0x14f886){}return Boolean(_0x5cb070["MapCleanController"]?.["prototype"]?.["__megaNativeButtonsHooked"]&&_0x5cb070["megaahmedmega"]);};if(typeof SF!=="undefined"&&typeof SF["whenReady"]==="function"){SF["whenReady"](_0xtryInitMc,()=>{});}else{_0xtryInitMc();}try{const _0xncMc=_0x5cb070["App"]?.["NotificationCenter"];if(_0xncMc&&typeof _0xncMc["addListener"]==="function"&&!_0xncMc["__sfMcBootNotif"]){_0xncMc["__sfMcBootNotif"]=!![];const _0xonMcEvent=()=>{if(!_0x5cb070["megaahmedmega"]||!_0x5cb070["MapCleanController"]?.["prototype"]?.["__megaNativeButtonsHooked"]){_0xtryInitMc();return;}try{_0x167081();}catch(_0x14f887){}};_0xncMc["addListener"](_0x5cb070["NotificationConst"]?.["OPEN_VIEW"]||"OPEN_VIEW",_0xonMcEvent,null);_0xncMc["addListener"]("MAP_CLEAN_CHANGE_SCENE",_0xonMcEvent,null);_0xncMc["addListener"]("MAP_CLEAN_UI_VIEW_OPEN",_0xonMcEvent,null);}}catch(_0x1b558f){}}if(document["readyState"]==="loading")document["addEventListener"]("DOMContentLoaded",_0x3d2667,{'once':!![]});else _0x3d2667();}());
-    } catch(err98) {
-        console.error("[SupremeFarm] MapClean Engine Error:", err98);
+        (function() {
+            'use strict';
+            const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+            if (uw.__MEGA_JOURNEY_DESK_INSTALLED__) return;
+            uw.__MEGA_JOURNEY_DESK_INSTALLED__ = true;
+
+            const STORAGE_KEY = 'megaahmedmega_Settings_v1';
+            const SPEED_PRESETS = {
+                normal: { name: 'طبيعي', delay: 380, animTimeScale: 1.0 },
+                medium: { name: 'متوسط', delay: 220, animTimeScale: 1.6 },
+                fast:   { name: 'سريع',  delay: 110, animTimeScale: 2.6 },
+                hyper:  { name: 'اندفاع', delay: 45,  animTimeScale: 4.5 }
+            };
+            const SPEED_ORDER = ['normal', 'medium', 'fast', 'hyper'];
+            const SPEED_LABELS = { normal: '1×', medium: '2×', fast: '3×', hyper: '4×' };
+
+            const toNum = (v) => {
+                const n = Number(v);
+                return Number.isFinite(n) ? n : 0;
+            };
+
+            // --- Default & Persisted State ---
+            function loadState() {
+                const defaults = {
+                    isRunning: false,
+                    useAllEnergy: true,
+                    minEnergyAllowed: 0,
+                    maxCostPerObstacle: 35,
+                    unlimitedObstacleCost: true,
+                    collectFreeGifts: true,
+                    claimTasks: true,
+                    speedLevel: 'fast',
+                    isCollapsed: true,
+                    hooks: { 1: false, 2: false, 3: false, 4: false }
+                };
+                try {
+                    if (uw.localStorage) {
+                        const raw = uw.localStorage.getItem(STORAGE_KEY);
+                        if (raw) {
+                            const saved = JSON.parse(raw);
+                            if (saved && typeof saved === 'object') {
+                                return {
+                                    isRunning: false,
+                                    useAllEnergy: saved.useAllEnergy !== undefined ? Boolean(saved.useAllEnergy) : defaults.useAllEnergy,
+                                    minEnergyAllowed: Math.max(0, toNum(saved.minEnergyAllowed)),
+                                    maxCostPerObstacle: Math.max(1, toNum(saved.maxCostPerObstacle) || defaults.maxCostPerObstacle),
+                                    unlimitedObstacleCost: saved.unlimitedObstacleCost !== undefined ? Boolean(saved.unlimitedObstacleCost) : defaults.unlimitedObstacleCost,
+                                    collectFreeGifts: saved.collectFreeGifts !== undefined ? Boolean(saved.collectFreeGifts) : defaults.collectFreeGifts,
+                                    claimTasks: saved.claimTasks !== undefined ? Boolean(saved.claimTasks) : defaults.claimTasks,
+                                    speedLevel: SPEED_PRESETS[saved.speedLevel] ? saved.speedLevel : defaults.speedLevel,
+                                    isCollapsed: true,
+                                    hooks: {
+                                        1: Boolean(saved.hooks && saved.hooks[1]),
+                                        2: Boolean(saved.hooks && saved.hooks[2]),
+                                        3: Boolean(saved.hooks && saved.hooks[3]),
+                                        4: Boolean(saved.hooks && saved.hooks[4])
+                                    }
+                                };
+                            }
+                        }
+                    }
+                } catch (e) {}
+                return defaults;
+            }
+
+            const state = loadState();
+            uw.megaahmedState = state;
+            uw.megaahmedHistory = uw.megaahmedHistory || [];
+
+            function saveState() {
+                try {
+                    if (!uw.localStorage) return;
+                    uw.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                        useAllEnergy: state.useAllEnergy,
+                        minEnergyAllowed: state.minEnergyAllowed,
+                        maxCostPerObstacle: state.maxCostPerObstacle,
+                        unlimitedObstacleCost: state.unlimitedObstacleCost,
+                        collectFreeGifts: state.collectFreeGifts,
+                        claimTasks: state.claimTasks,
+                        speedLevel: state.speedLevel,
+                        hooks: state.hooks
+                    }));
+                } catch (e) {}
+            }
+
+            // --- Runtime State (event-driven, zero polling) ---
+            const runtime = {
+                busy: false,
+                pendingCleanKey: null,
+                pendingTimer: null,
+                stepMode: false,
+                statusText: 'جاهز للتشغيل',
+                spentEnergy: 0,
+                unreachable: new Set(),
+                stats: {
+                    cleans: 0,
+                    serverConfirmed: 0,
+                    builds: 0,
+                    gifts: 0,
+                    tasksClaimed: 0,
+                    finds: 0,
+                    sends: 0,
+                    tunnels: 0,
+                    energyGained: 0,
+                    itemsGained: 0,
+                    failed: 0
+                },
+                hooksInstalled: false,
+                origHandlerCleanResult: null,
+                origOnPlayerCleanFinish: null,
+                origMapClose: null,
+                zoomOrig: null,
+                fogOrigItems: new WeakMap(),
+                giftHighlighted: new Set(),
+                uiRoot: null,
+                uiRefs: null,
+                busUnsub: []
+            };
+
+            function getRefs() {
+                const GF = uw.GF;
+                const ctr = GF && GF.mapCleanController;
+                const model = (GF && GF.mapCleanModel) || (ctr && ctr.myModel);
+                const view = ctr && ctr.mapCleanView;
+                const uiView = ctr && ctr.mapCleanUIView;
+                return { GF, ctr, model, view, uiView };
+            }
+
+            function isSceneReady() {
+                const { ctr, model, view } = getRefs();
+                return Boolean(ctr && model && view && view.mPlayer && view.mapItemDic && model.itemsConf);
+            }
+
+            function logEvent(action, message) {
+                const now = new Date();
+                const time = [
+                    String(now.getHours()).padStart(2, '0'),
+                    String(now.getMinutes()).padStart(2, '0'),
+                    String(now.getSeconds()).padStart(2, '0')
+                ].join(':');
+                const entry = { time, action, message };
+                uw.megaahmedHistory.unshift(entry);
+                if (uw.megaahmedHistory.length > 100) uw.megaahmedHistory.pop();
+            }
+
+            function setStatus(text) {
+                if (!text || runtime.statusText === text) return;
+                runtime.statusText = text;
+                if (runtime.uiRefs && runtime.uiRefs.status) {
+                    runtime.uiRefs.status.textContent = text;
+                }
+            }
+
+            function updateStatsUI() {
+                if (!runtime.uiRefs) return;
+                const { model } = getRefs();
+                const r = runtime.uiRefs;
+                if (r.energy) r.energy.textContent = model ? String(toNum(model.energy)) : '--';
+                if (r.cleans) r.cleans.textContent = `${runtime.stats.cleans} (✓${runtime.stats.serverConfirmed})`;
+                if (r.builds) r.builds.textContent = String(runtime.stats.builds);
+                if (r.tasks) r.tasks.textContent = String(runtime.stats.tasksClaimed);
+                if (r.gifts) r.gifts.textContent = String(runtime.stats.gifts);
+                if (r.spent) r.spent.textContent = String(runtime.spentEnergy);
+                if (r.runBtn) {
+                    r.runBtn.textContent = state.isRunning ? 'إيقاف' : 'تشغيل';
+                    r.runBtn.style.background = state.isRunning ? '#c0392b' : '#2e8b57';
+                }
+                if (r.speedBtn) {
+                    r.speedBtn.textContent = `السرعة: ${SPEED_LABELS[state.speedLevel] || '3×'}`;
+                }
+            }
+
+            function syncGameEnergyUI() {
+                try {
+                    const { ctr, uiView } = getRefs();
+                    if (ctr && ctr.entryView && typeof ctr.entryView.updateEnergy === 'function') {
+                        ctr.entryView.updateEnergy();
+                    }
+                    if (uiView && typeof uiView.updateEnergy === 'function') {
+                        uiView.updateEnergy();
+                    }
+                } catch (e) {}
+            }
+
+            // --- Exact Game Energy Cost Calculation (mirrors MapCleanController.callServerForClean L296-L303) ---
+            function computeEffectiveEnergyCost(item) {
+                const { ctr, model } = getRefs();
+                if (!ctr || !model || !item || !item.conf) return 0;
+                const base = toNum(item.conf.energy);
+                if (base <= 0) return 0;
+
+                // If FATR token mode is active, game uses original cost against tokenQty
+                if (uw.GF && uw.GF.fatrMapModel && typeof uw.GF.fatrMapModel.canUse === 'function' && uw.GF.fatrMapModel.canUse()) {
+                    return base;
+                }
+
+                let cost = base;
+                if (ctr.energyBlastModel && ctr.energyBlastModel.isActived && ctr.energyBlastModel.isActived()) {
+                    cost = toNum(ctr.energyBlastModel.getDiscountEnergy(base));
+                } else if (ctr.newEnergyBlastModel && ctr.newEnergyBlastModel.isVisible && ctr.newEnergyBlastModel.isVisible()) {
+                    cost = toNum(ctr.newEnergyBlastModel.getDiscountEnergy(base));
+                } else if (ctr.buffWheelModel && ctr.buffWheelModel.getEnergyBuff && ctr.buffWheelModel.getEnergyBuff()) {
+                    cost = toNum(ctr.buffWheelModel.getDiscountEnergy(base));
+                }
+                if (ctr.energyMultipleModel && ctr.energyMultipleModel.canUse && ctr.energyMultipleModel.canUse(item.conf)) {
+                    cost = toNum(ctr.energyMultipleModel.getMultiple()) * cost;
+                }
+                return Math.max(0, cost);
+            }
+
+            function getAvailableEnergy() {
+                const { model } = getRefs();
+                if (uw.GF && uw.GF.fatrMapModel && typeof uw.GF.fatrMapModel.canUse === 'function' && uw.GF.fatrMapModel.canUse()) {
+                    return toNum(uw.GF.fatrMapModel.tokenQty);
+                }
+                return model ? toNum(model.energy) : 0;
+            }
+
+            function hasOpenKey(item) {
+                const { model } = getRefs();
+                const openKey = item && item.conf && item.conf.open_key;
+                if (!openKey) return true;
+                const parts = String(openKey).split(':');
+                const keyId = Number(parts[0]);
+                const needQty = Number(parts[1]) || 0;
+                return model ? toNum(model.getItemQty(keyId)) >= needQty : false;
+            }
+
+            function canAffordItem(item) {
+                if (!item || !item.conf) return false;
+                if (!hasOpenKey(item)) return false;
+                const cost = computeEffectiveEnergyCost(item);
+                if (cost <= 0) return true;
+                if (!state.unlimitedObstacleCost && cost > state.maxCostPerObstacle) return false;
+                const avail = getAvailableEnergy();
+                if (avail < cost) return false;
+                if (!state.useAllEnergy && (avail - cost) < state.minEnergyAllowed) return false;
+                return true;
+            }
+
+            // --- Exact Item Key & State Helpers ---
+            function itemKey(item) {
+                const { model } = getRefs();
+                if (!item) return '';
+                if (model && typeof model.getKey === 'function') {
+                    return model.getKey(item.gridX, item.gridY);
+                }
+                return `${item.gridX}_${item.gridY}`;
+            }
+
+            function isFreeGiftItem(item) {
+                const { model } = getRefs();
+                if (!item || !item.parent || !item.conf || !model) return false;
+                if (!item.canBeClicked) return false;
+                const type = String(item.conf.type || '');
+                const T = uw.MapCleanDiyItemType || {};
+                if (type === (T.Obstacle || 'Obstacle') || type === (T.FixedDeco || 'FixedDeco') ||
+                    type === (T.Ground || 'Ground') || type === (T.StoryNPC || 'StoryNPC')) {
+                    return false;
+                }
+                if (toNum(item.conf.energy) > 0) return false;
+                const data = model.getMapItemDataByGrid ? model.getMapItemDataByGrid(item.gridX, item.gridY) : null;
+                const cleanCount = data ? toNum(data.cleanCount) : toNum(item.cleanCount);
+                const dropTimes = toNum(item.conf.drop_times) || 1;
+                const dropCd = toNum(item.conf.drop_cd);
+                if (dropCd <= 0 && cleanCount >= dropTimes) return false;
+
+                if (type === (T.OnceDropItem || 'OnceDropItem') ||
+                    type === (T.TreasureChest || 'TreasureChest') ||
+                    type === (T.DropDeco || 'DropDeco')) {
+                    if (typeof item.needTask === 'function' && item.needTask() &&
+                        typeof item.currentTaskIsFinish === 'function' && !item.currentTaskIsFinish()) {
+                        return false;
+                    }
+                    return true;
+                }
+                if (type === (T.Contruction || 'Construction')) {
+                    if (typeof item.isBuildFinished === 'function' && item.isBuildFinished() &&
+                        item.constuctionConf && uw.MapCleanConstructionType &&
+                        item.constuctionConf.type === uw.MapCleanConstructionType.Drop) {
+                        if (typeof item.reachMaxDropTimes === 'function' && item.reachMaxDropTimes()) return false;
+                        return true;
+                    }
+                    return false;
+                }
+                return false;
+            }
+
+            // --- Bind Exact Server Response & Controller Hooks ---
+            function installGameHooks() {
+                const { ctr, view } = getRefs();
+                const ctrProto = uw.MapCleanController && uw.MapCleanController.prototype;
+                const viewProto = uw.MapCleanView && uw.MapCleanView.prototype;
+
+                // 1) Hook handlerCleanResult — exact S2C response for MapCleanup/Clean
+                if (ctrProto && typeof ctrProto.handlerCleanResult === 'function' && !ctrProto.handlerCleanResult.__sfCleanHooked) {
+                    const orig = ctrProto.handlerCleanResult;
+                    runtime.origHandlerCleanResult = orig;
+                    const wrapped = function(res) {
+                        const ret = orig.apply(this, arguments);
+                        try {
+                            if (res && res.x !== undefined && res.y !== undefined) {
+                                const k = `${res.x}_${res.y}`;
+                                runtime.stats.serverConfirmed++;
+                                if (res.addEnergy) runtime.stats.energyGained += toNum(res.addEnergy);
+                                if (res.addPlayerItem) {
+                                    for (const id in res.addPlayerItem) runtime.stats.itemsGained += toNum(res.addPlayerItem[id]);
+                                }
+                                if (res.addSceneItem) {
+                                    for (const id in res.addSceneItem) runtime.stats.itemsGained += toNum(res.addSceneItem[id]);
+                                }
+                                logEvent('CLEAN_OK', `MapCleanup/Clean ✓ ${k} (count=${res.newCleanCount})`);
+                                if (runtime.pendingCleanKey === k) {
+                                    runtime.pendingCleanKey = null;
+                                    runtime.busy = false;
+                                    syncGameEnergyUI();
+                                    updateStatsUI();
+                                    if (state.isRunning) scheduleNextStep();
+                                }
+                            }
+                        } catch (e) {}
+                        return ret;
+                    };
+                    wrapped.__sfCleanHooked = true;
+                    ctrProto.handlerCleanResult = wrapped;
+                }
+
+                // 2) Hook onPlayerCleanFinish — exact moment player finishes walking & clicks target
+                if (viewProto && typeof viewProto.onPlayerCleanFinish === 'function' && !viewProto.onPlayerCleanFinish.__sfCleanHooked) {
+                    const orig = viewProto.onPlayerCleanFinish;
+                    runtime.origOnPlayerCleanFinish = orig;
+                    const wrapped = function() {
+                        const ret = orig.apply(this, arguments);
+                        if (state.isRunning && !runtime.pendingCleanKey) {
+                            runtime.busy = false;
+                            scheduleNextStep();
+                        }
+                        return ret;
+                    };
+                    wrapped.__sfCleanHooked = true;
+                    viewProto.onPlayerCleanFinish = wrapped;
+                }
+
+                // 3) Hook MapCleanView.close to cleanly stop when leaving the map
+                if (viewProto && typeof viewProto.close === 'function' && !viewProto.close.__sfCleanHooked) {
+                    const orig = viewProto.close;
+                    runtime.origMapClose = orig;
+                    const wrapped = function() {
+                        if (state.isRunning) stopEngine('تم إغلاق الخريطة');
+                        return orig.apply(this, arguments);
+                    };
+                    wrapped.__sfCleanHooked = true;
+                    viewProto.close = wrapped;
+                }
+
+                // 4) Hook SF.bus RPC event for MapCleanup/Clean & MapCleanup/Build errors/confirmations
+                if (uw.SF && uw.SF.bus && typeof uw.SF.bus.on === 'function' && runtime.busUnsub.length === 0) {
+                    const onCleanRpc = (payload) => {
+                        if (!payload) return;
+                        const k = payload.params && payload.params.key;
+                        if (!payload.ok) {
+                            runtime.stats.failed++;
+                            logEvent('CLEAN_ERR', `MapCleanup/Clean فشل ${k || ''}`);
+                            if (k && runtime.pendingCleanKey === k) {
+                                runtime.unreachable.add(k);
+                                runtime.pendingCleanKey = null;
+                                runtime.busy = false;
+                                if (state.isRunning) scheduleNextStep();
+                            }
+                            return;
+                        }
+                        // Exact server rejection guard (if server returns non-ok msg)
+                        if (payload.data && payload.data.msg && payload.data.msg !== 'ok' && k) {
+                            runtime.stats.failed++;
+                            runtime.unreachable.add(k);
+                            if (runtime.pendingCleanKey === k) {
+                                runtime.pendingCleanKey = null;
+                                runtime.busy = false;
+                                if (state.isRunning) scheduleNextStep();
+                            }
+                        }
+                    };
+                    uw.SF.bus.on('rpc:MapCleanup/Clean', onCleanRpc);
+                    runtime.busUnsub.push(() => {
+                        if (uw.SF.bus.off) uw.SF.bus.off('rpc:MapCleanup/Clean', onCleanRpc);
+                    });
+                }
+
+                // 5) Hook native button injection into MapCleanController.openGameView
+                if (ctrProto && typeof ctrProto.openGameView === 'function' && !ctrProto.__megaNativeButtonsHooked) {
+                    const origOpen = ctrProto.openGameView;
+                    ctrProto.openGameView = function() {
+                        const r = origOpen.apply(this, arguments);
+                        try { injectNativeButtons(); } catch (e) {}
+                        try { applyAllHooks(); } catch (e) {}
+                        return r;
+                    };
+                    ctrProto.__megaNativeButtonsHooked = true;
+                }
+
+                if (ctr && view) applyAnimationSpeed();
+                runtime.hooksInstalled = true;
+            }
+
+            function applyAnimationSpeed() {
+                try {
+                    const { view } = getRefs();
+                    const clock = view && view.mPlayer && view.mPlayer.anim && typeof view.mPlayer.anim.getClock === 'function'
+                        ? view.mPlayer.anim.getClock()
+                        : null;
+                    if (clock) {
+                        clock.timeScale = state.isRunning ? (SPEED_PRESETS[state.speedLevel] || SPEED_PRESETS.fast).animTimeScale : 1;
+                    }
+                } catch (e) {}
+            }
+
+            // --- Exact Action Executors (strictly calling core game methods) ---
+            function executeClean(item) {
+                const { ctr, model } = getRefs();
+                if (!ctr || !model || !item || !item.conf) return false;
+                const k = itemKey(item);
+                if (!item.canBeClicked) return false;
+                if (!canAffordItem(item)) return false;
+
+                const cost = computeEffectiveEnergyCost(item);
+                const needsServerWait = Boolean(item.conf.reward_random1);
+
+                runtime.busy = true;
+                runtime.pendingCleanKey = needsServerWait ? k : null;
+                runtime.stats.cleans++;
+                runtime.spentEnergy += cost;
+
+                setStatus(`تنظيف ${item.conf.name || item.conf.id} [${k}] (⚡${cost})`);
+                logEvent('CLEAN', `MapCleanup/Clean ${k} (cost=${cost}, async=${needsServerWait})`);
+
+                // Exact game function — handles discounts, buffs, open_key, energy, packet & local state
+                ctr.callServerForClean(item);
+                syncGameEnergyUI();
+                updateStatsUI();
+
+                if (!needsServerWait) {
+                    // Enqueued save_data — no server promise to await, schedule next step after preset delay
+                    runtime.busy = false;
+                    return true;
+                }
+                // For async MapCleanup/Clean request, wait for handlerCleanResult / rpc:MapCleanup/Clean callback.
+                // Safety fallback timer ONLY for dropped network requests (not a polling loop).
+                clearPendingTimer();
+                runtime.pendingTimer = setTimeout(() => {
+                    if (runtime.pendingCleanKey === k) {
+                        runtime.pendingCleanKey = null;
+                        runtime.busy = false;
+                        if (state.isRunning) scheduleNextStep();
+                    }
+                }, 4000);
+                return true;
+            }
+
+            function executeBuild(item) {
+                const { ctr, model } = getRefs();
+                if (!ctr || !model || !item) return false;
+                const pre = ctr.checkPreTaskId(uw.MapCleanTaskType.Build, item.conf.id, item.cleanCount);
+                if (pre !== 0) return false;
+                if (!model.constructionMaterialsIsEnough(item)) return false;
+
+                const k = itemKey(item);
+                runtime.stats.builds++;
+                setStatus(`بناء ${item.conf.name || item.conf.id} [${k}]`);
+                logEvent('BUILD', `MapCleanup/Build ${k}`);
+                ctr.callServerForBuild(item, 0);
+                updateStatsUI();
+                return true;
+            }
+
+            function executeHarvestCrop(item) {
+                const { ctr } = getRefs();
+                if (!ctr || !item) return false;
+                if (typeof item.checkOnClick === 'function' && item.checkOnClick()) {
+                    const k = itemKey(item);
+                    runtime.stats.cleans++;
+                    setStatus(`حصاد محصول [${k}]`);
+                    logEvent('HARVEST', `cropHarvest ${k}`);
+                    return true;
+                }
+                return false;
+            }
+
+            function executeSendOrTunnel(item, mode) {
+                const { ctr } = getRefs();
+                if (!ctr || !item) return false;
+                const k = itemKey(item);
+                if (mode === 'tunnel') {
+                    runtime.stats.tunnels++;
+                    setStatus(`عبور بوابة [${k}]`);
+                    logEvent('PASS', `MapCleanup/Pass ${k}`);
+                    ctr.callServerForPassTunnel(item);
+                    return true;
+                }
+                if (mode === 'send') {
+                    runtime.stats.sends++;
+                    setStatus(`إرسال [${k}]`);
+                    logEvent('SEND', `MapCleanup/Send ${k}`);
+                    ctr.callServerForSend(item);
+                    return true;
+                }
+                return false;
+            }
+
+            // --- Claim Finished Tasks (strictly via MapCleanController.callServerForFinishTask) ---
+            function tryClaimFinishedTask() {
+                if (!state.claimTasks) return false;
+                const { ctr, model } = getRefs();
+                if (!ctr || !model || !model.taskData) return false;
+                for (const taskIdStr in model.taskData) {
+                    const td = model.taskData[taskIdStr];
+                    if (!td || td.finish) continue;
+                    const taskId = Number(taskIdStr);
+                    if (typeof model.taskIsFinished === 'function' && model.taskIsFinished(taskId)) {
+                        td.finish = 1;
+                        ctr.callServerForFinishTask(taskId);
+                        runtime.stats.tasksClaimed++;
+                        setStatus(`استلام مهمة #${taskId}`);
+                        logEvent('TASK_CLAIM', `MapCleanup/FinishTask #${taskId}`);
+                        updateStatsUI();
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            // --- On-Demand Single Target Picker (NO background scanning) ---
+            function pickFreeGiftTarget() {
+                if (!state.collectFreeGifts) return null;
+                const { ctr, view } = getRefs();
+                if (!ctr || !view || !view.mapItemDic) return null;
+                const dic = view.mapItemDic;
+                for (const k in dic) {
+                    if (runtime.unreachable.has(k)) continue;
+                    const item = dic[k];
+                    if (!isFreeGiftItem(item)) continue;
+                    if (!ctr.canFindPath(item, true)) {
+                        runtime.unreachable.add(k);
+                        continue;
+                    }
+                    return item;
+                }
+                return null;
+            }
+
+            function pickActiveTaskTarget() {
+                const { ctr, model } = getRefs();
+                if (!ctr || !model || !model.taskData) return null;
+                const T = uw.MapCleanTaskType || {};
+
+                for (const taskIdStr in model.taskData) {
+                    const td = model.taskData[taskIdStr];
+                    if (!td || td.finish) continue;
+                    const cfg = model.getTaskCfg ? model.getTaskCfg(Number(taskIdStr)) : null;
+                    if (!cfg || !cfg.is_main_task || !cfg.sub_ids) continue;
+
+                    const subIds = String(cfg.sub_ids).split(',');
+                    for (let i = 0; i < subIds.length; i++) {
+                        const subId = Number(subIds[i]);
+                        const sub = model.getTaskSubCfg ? model.getTaskSubCfg(subId) : null;
+                        if (!sub) continue;
+                        const done = toNum(td.task && td.task[subId]);
+                        if (done >= toNum(sub.count)) continue;
+
+                        let item = null;
+                        switch (sub.type) {
+                            case (T.Clean || 'clean'):
+                                item = ctr.getCleanItem(sub.target_id);
+                                break;
+                            case (T.Collect || 'collect'):
+                                item = ctr.getClosestMapItemByRewardId(sub.target_id);
+                                break;
+                            case (T.Build || 'build'):
+                                item = ctr.getUnConstructionItemById(sub.target_id);
+                                break;
+                            case (T.Find || 'find'):
+                                item = ctr.getCanFindMapItemById(sub.target_id);
+                                break;
+                            case (T.Send || 'send'):
+                            case (T.OpenChest || 'openChest'):
+                                item = ctr.getClosestMapItemById(sub.target_id, false);
+                                break;
+                            case (T.Complete || 'complete'):
+                                item = ctr.getAnimGroupChild(sub.target_id);
+                                break;
+                            default:
+                                break;
+                        }
+                        if (item && !runtime.unreachable.has(itemKey(item))) {
+                            return { item, taskType: sub.type, sub };
+                        }
+                    }
+                }
+                return null;
+            }
+
+            // --- Execute Single Step (called strictly on user click or after previous action finishes) ---
+            function performStep() {
+                if (runtime.busy) return false;
+                if (!isSceneReady()) {
+                    setStatus('افتح خريطة رحلة المنطاد أولاً');
+                    return false;
+                }
+
+                const { ctr, model, view } = getRefs();
+                const T = uw.MapCleanTaskType || {};
+
+                // 1) Claim any finished task immediately
+                if (tryClaimFinishedTask()) {
+                    if (state.isRunning) scheduleNextStep();
+                    return true;
+                }
+
+                // 2) Collect reachable free gifts/chests/drops (cost = 0)
+                const gift = pickFreeGiftTarget();
+                if (gift) {
+                    const ok = executeClean(gift);
+                    if (ok) {
+                        runtime.stats.gifts++;
+                        updateStatsUI();
+                        if (!runtime.busy && state.isRunning) scheduleNextStep();
+                        return true;
+                    }
+                }
+
+                // 3) Resolve current main task using game's exact controller helpers
+                const taskTarget = pickActiveTaskTarget();
+                if (!taskTarget) {
+                    setStatus('لا توجد مهام قابلة للتنفيذ حالياً');
+                    stopEngine('تم إيقاف التشغيل — لا توجد مهام متاحة');
+                    return false;
+                }
+
+                const { item, taskType } = taskTarget;
+                const k = itemKey(item);
+
+                // Ensure item is reachable via game's own pathfinder
+                if (!ctr.canFindPath(item, true)) {
+                    runtime.unreachable.add(k);
+                    setStatus(`العنصر [${k}] غير متاح للوصول حالياً`);
+                    if (state.isRunning) scheduleNextStep();
+                    return false;
+                }
+
+                // Handle Construction items
+                if (uw.MapCleanConstuctionItem && item instanceof uw.MapCleanConstuctionItem) {
+                    if (!item.isBuildFinished()) {
+                        if (executeBuild(item)) {
+                            if (state.isRunning) scheduleNextStep();
+                            return true;
+                        }
+                        setStatus(`نقص مواد البناء [${k}]`);
+                        runtime.unreachable.add(k);
+                        if (state.isRunning) scheduleNextStep();
+                        return false;
+                    }
+                    if (typeof item.isTunnel === 'function' && item.isTunnel()) {
+                        executeSendOrTunnel(item, 'tunnel');
+                        if (state.isRunning) scheduleNextStep();
+                        return true;
+                    }
+                    if (executeClean(item)) {
+                        if (!runtime.busy && state.isRunning) scheduleNextStep();
+                        return true;
+                    }
+                    return false;
+                }
+
+                // Handle Crops
+                if (uw.MapCleanCropItem && item instanceof uw.MapCleanCropItem) {
+                    if (executeHarvestCrop(item)) {
+                        if (state.isRunning) scheduleNextStep();
+                        return true;
+                    }
+                }
+
+                // Handle Send
+                if (taskType === (T.Send || 'send')) {
+                    executeSendOrTunnel(item, 'send');
+                    if (state.isRunning) scheduleNextStep();
+                    return true;
+                }
+
+                // Handle Find
+                if (taskType === (T.Find || 'find')) {
+                    ctr.callServerForFind(item.conf.id);
+                    runtime.stats.finds++;
+                    setStatus(`اكتشاف ${item.conf.name || item.conf.id} [${k}]`);
+                    logEvent('FIND', `MapCleanup/Find id=${item.conf.id}`);
+                    if (typeof view.moveToCenter === 'function') view.moveToCenter(item.x, item.y);
+                    runtime.unreachable.add(k);
+                    if (state.isRunning) scheduleNextStep();
+                    return true;
+                }
+
+                // Default: Exact MapCleanup/Clean flow
+                if (!canAffordItem(item)) {
+                    const cost = computeEffectiveEnergyCost(item);
+                    const avail = getAvailableEnergy();
+                    setStatus(`الطاقة غير كافية (${avail} / المطلوب ${cost})`);
+                    stopEngine(`توقف: الطاقة غير كافية (${avail}/${cost})`);
+                    return false;
+                }
+
+                if (executeClean(item)) {
+                    if (!runtime.busy && state.isRunning) scheduleNextStep();
+                    return true;
+                }
+
+                return false;
+            }
+
+            function clearPendingTimer() {
+                if (runtime.pendingTimer) {
+                    clearTimeout(runtime.pendingTimer);
+                    runtime.pendingTimer = null;
+                }
+            }
+
+            function scheduleNextStep() {
+                clearPendingTimer();
+                if (!state.isRunning || runtime.busy) return;
+                const delay = (SPEED_PRESETS[state.speedLevel] || SPEED_PRESETS.fast).delay;
+                runtime.pendingTimer = setTimeout(() => {
+                    runtime.pendingTimer = null;
+                    if (state.isRunning && !runtime.busy) performStep();
+                }, delay);
+            }
+
+            function startEngine() {
+                if (!isSceneReady()) {
+                    setStatus('افتح خريطة رحلة المنطاد أولاً');
+                    return false;
+                }
+                installGameHooks();
+                state.isRunning = true;
+                runtime.unreachable.clear();
+                runtime.busy = false;
+                runtime.pendingCleanKey = null;
+                applyAnimationSpeed();
+                setStatus('يعمل الآن (مرتبط برد السيرفر)...');
+                updateStatsUI();
+                injectNativeButtons();
+                performStep();
+                return true;
+            }
+
+            function stopEngine(reason) {
+                state.isRunning = false;
+                runtime.busy = false;
+                runtime.pendingCleanKey = null;
+                clearPendingTimer();
+                applyAnimationSpeed();
+                if (reason) setStatus(reason);
+                else setStatus('متوقف');
+                updateStatsUI();
+                injectNativeButtons();
+            }
+
+            function toggleEngine() {
+                if (state.isRunning) stopEngine('تم الإيقاف يدوياً');
+                else startEngine();
+            }
+
+            function cycleSpeed() {
+                const idx = SPEED_ORDER.indexOf(state.speedLevel);
+                state.speedLevel = SPEED_ORDER[(idx + 1) % SPEED_ORDER.length];
+                saveState();
+                applyAnimationSpeed();
+                updateStatsUI();
+                injectNativeButtons();
+            }
+
+            // --- Optional Visual Hooks (manual toggle, zero polling) ---
+            function applyZoomHook(enabled) {
+                const { ctr, view, uiView } = getRefs();
+                if (!ctr || !view || !uiView || !uiView.zoomSlider) return false;
+                if (enabled) {
+                    if (!runtime.zoomOrig) {
+                        runtime.zoomOrig = {
+                            uiMinScale: uiView.minScale,
+                            ctrMinScale: ctr.minScale,
+                            ctrMaxScale: ctr.maxScale,
+                            forceEnableZoom: uiView.forceEnableZoom,
+                            sliderMin: uiView.zoomSlider.minimum,
+                            sliderMax: uiView.zoomSlider.maximum
+                        };
+                    }
+                    uiView.minScale = 0.15;
+                    uiView.forceEnableZoom = true;
+                    ctr.minScale = 0.15;
+                    ctr.maxScale = 2;
+                    uiView.zoomSlider.minimum = 0;
+                    uiView.zoomSlider.maximum = 200;
+                    return true;
+                }
+                if (runtime.zoomOrig) {
+                    uiView.minScale = runtime.zoomOrig.uiMinScale;
+                    ctr.minScale = runtime.zoomOrig.ctrMinScale;
+                    ctr.maxScale = runtime.zoomOrig.ctrMaxScale;
+                    uiView.forceEnableZoom = runtime.zoomOrig.forceEnableZoom;
+                    uiView.zoomSlider.minimum = runtime.zoomOrig.sliderMin;
+                    uiView.zoomSlider.maximum = runtime.zoomOrig.sliderMax;
+                    runtime.zoomOrig = null;
+                }
+                return true;
+            }
+
+            function applyGiftHighlight(enabled) {
+                const { view } = getRefs();
+                for (const item of runtime.giftHighlighted) {
+                    try {
+                        if (item.__sfGiftFilterTarget && Array.isArray(item.__sfGiftFilterTarget.filters)) {
+                            const next = item.__sfGiftFilterTarget.filters.filter(f => !f || !f.__sfGiftGlow);
+                            item.__sfGiftFilterTarget.filters = next.length ? next : null;
+                        }
+                        delete item.__sfGiftFilterTarget;
+                    } catch (e) {}
+                }
+                runtime.giftHighlighted.clear();
+                if (!enabled || !view || !view.mapItemDic || !uw.egret || !uw.egret.GlowFilter) return false;
+
+                for (const k in view.mapItemDic) {
+                    const item = view.mapItemDic[k];
+                    if (!isFreeGiftItem(item)) continue;
+                    const target = item.animDB || item.icon || item;
+                    const glow = new uw.egret.GlowFilter(0x00e676, 1, 10, 10, 4, 2, false);
+                    glow.__sfGiftGlow = true;
+                    const filters = Array.isArray(target.filters) ? target.filters.slice() : [];
+                    filters.push(glow);
+                    target.filters = filters;
+                    item.__sfGiftFilterTarget = target;
+                    runtime.giftHighlighted.add(item);
+                }
+                return true;
+            }
+
+            function applyFogReveal(enabled) {
+                const { view } = getRefs();
+                if (!view) return false;
+                if (view.upCloudGroup) view.upCloudGroup.visible = !enabled;
+                if (view.downCloudGroup) view.downCloudGroup.visible = !enabled;
+                if (view.mapItemDic) {
+                    for (const k in view.mapItemDic) {
+                        const item = view.mapItemDic[k];
+                        if (!item || !item.parent) continue;
+                        if (enabled) {
+                            if (item.alpha < 1) {
+                                if (!runtime.fogOrigItems.has(item)) runtime.fogOrigItems.set(item, item.alpha);
+                                item.alpha = 0.85;
+                            }
+                        } else if (runtime.fogOrigItems.has(item)) {
+                            item.alpha = runtime.fogOrigItems.get(item);
+                            runtime.fogOrigItems.delete(item);
+                        }
+                    }
+                }
+                return true;
+            }
+
+            function setHook(id, val) {
+                const num = Number(id);
+                if (num < 1 || num > 4) return false;
+                state.hooks[num] = Boolean(val);
+                saveState();
+                if (num === 1) applyZoomHook(state.hooks[1]);
+                if (num === 2) applyGiftHighlight(state.hooks[2]);
+                if (num === 3) applyFogReveal(state.hooks[3]);
+                injectNativeButtons();
+                return true;
+            }
+
+            function applyAllHooks() {
+                if (state.hooks[1]) applyZoomHook(true);
+                if (state.hooks[2]) applyGiftHighlight(true);
+                if (state.hooks[3]) applyFogReveal(true);
+            }
+
+            // --- GPU-Lightweight Floating Panel (zero backdrop-filter, zero animations) ---
+            function buildUI() {
+                if (runtime.uiRoot && runtime.uiRoot.parentNode) return runtime.uiRoot;
+                const doc = uw.document || document;
+                const existing = doc.getElementById('sf-mapclean-panel');
+                if (existing) {
+                    runtime.uiRoot = existing;
+                    return existing;
+                }
+
+                const panel = doc.createElement('div');
+                panel.id = 'sf-mapclean-panel';
+                panel.dir = 'rtl';
+                panel.style.cssText = [
+                    'position:fixed',
+                    'top:72px',
+                    'right:12px',
+                    'width:248px',
+                    'background:#121821',
+                    'color:#eef2f7',
+                    'border:1px solid #2c3e50',
+                    'border-radius:10px',
+                    'font-family:Segoe UI,Tahoma,sans-serif',
+                    'font-size:12px',
+                    'z-index:999999',
+                    'padding:10px',
+                    'display:none'
+                ].join(';');
+
+                panel.innerHTML = [
+                    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid #263445;padding-bottom:6px;">',
+                    '  <strong style="color:#4ade80;">رحلة المنطاد (MapCleanup/Clean)</strong>',
+                    '  <button id="sf-mc-close" style="background:#334155;color:#fff;border:none;border-radius:4px;padding:2px 7px;cursor:pointer;">✕</button>',
+                    '</div>',
+                    '<div id="ahmed-bot-status-bar" style="background:#0b1118;border:1px solid #263445;border-radius:6px;padding:5px 8px;margin-bottom:8px;color:#93c5fd;">جاهز للتشغيل</div>',
+                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;margin-bottom:8px;font-size:11px;">',
+                    '  <div>الطاقة: <strong id="sf-mc-energy">--</strong></div>',
+                    '  <div>مستهلك: <strong id="sf-mc-spent">0</strong></div>',
+                    '  <div>تنظيف: <strong id="sf-mc-cleans">0</strong></div>',
+                    '  <div>بناء: <strong id="sf-mc-builds">0</strong></div>',
+                    '  <div>هدايا: <strong id="sf-mc-gifts">0</strong></div>',
+                    '  <div>مهام: <strong id="sf-mc-tasks">0</strong></div>',
+                    '</div>',
+                    '<div style="display:flex;gap:6px;margin-bottom:6px;">',
+                    '  <button id="sf-mc-run" style="flex:1;background:#2e8b57;color:#fff;border:none;border-radius:6px;padding:6px;cursor:pointer;font-weight:bold;">تشغيل</button>',
+                    '  <button id="sf-mc-step" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:6px;cursor:pointer;">خطوة</button>',
+                    '</div>',
+                    '<div style="display:flex;gap:6px;margin-bottom:6px;">',
+                    '  <button id="sf-mc-speed" style="flex:1;background:#334155;color:#fff;border:none;border-radius:6px;padding:5px;cursor:pointer;">السرعة: 3×</button>',
+                    '  <button id="sf-mc-clear" style="flex:1;background:#475569;color:#fff;border:none;border-radius:6px;padding:5px;cursor:pointer;">تحديث المسارات</button>',
+                    '</div>',
+                    '<div style="display:flex;gap:4px;font-size:11px;">',
+                    '  <label style="flex:1;display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-gifts-chk">هدايا</label>',
+                    '  <label style="flex:1;display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-tasks-chk">مهام</label>',
+                    '  <label style="flex:1;display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="sf-mc-fog-chk">ضباب</label>',
+                    '</div>'
+                ].join('');
+
+                doc.body.appendChild(panel);
+                runtime.uiRoot = panel;
+                runtime.uiRefs = {
+                    status: panel.querySelector('#ahmed-bot-status-bar'),
+                    energy: panel.querySelector('#sf-mc-energy'),
+                    spent: panel.querySelector('#sf-mc-spent'),
+                    cleans: panel.querySelector('#sf-mc-cleans'),
+                    builds: panel.querySelector('#sf-mc-builds'),
+                    gifts: panel.querySelector('#sf-mc-gifts'),
+                    tasks: panel.querySelector('#sf-mc-tasks'),
+                    runBtn: panel.querySelector('#sf-mc-run'),
+                    speedBtn: panel.querySelector('#sf-mc-speed')
+                };
+
+                panel.querySelector('#sf-mc-close').addEventListener('click', () => {
+                    panel.style.display = 'none';
+                });
+                panel.querySelector('#sf-mc-run').addEventListener('click', toggleEngine);
+                panel.querySelector('#sf-mc-step').addEventListener('click', () => performStep());
+                panel.querySelector('#sf-mc-speed').addEventListener('click', cycleSpeed);
+                panel.querySelector('#sf-mc-clear').addEventListener('click', () => {
+                    runtime.unreachable.clear();
+                    setStatus('تم تصفير قائمة العناصر المحجوبة');
+                });
+
+                const gChk = panel.querySelector('#sf-mc-gifts-chk');
+                const tChk = panel.querySelector('#sf-mc-tasks-chk');
+                const fChk = panel.querySelector('#sf-mc-fog-chk');
+                gChk.checked = state.collectFreeGifts;
+                tChk.checked = state.claimTasks;
+                fChk.checked = Boolean(state.hooks[3]);
+
+                gChk.addEventListener('change', () => { state.collectFreeGifts = gChk.checked; saveState(); });
+                tChk.addEventListener('change', () => { state.claimTasks = tChk.checked; saveState(); });
+                fChk.addEventListener('change', () => { setHook(3, fChk.checked); });
+
+                updateStatsUI();
+                return panel;
+            }
+
+            function openUI() {
+                const panel = buildUI();
+                panel.style.display = 'block';
+                updateStatsUI();
+            }
+
+            // --- Native Egret Buttons inside MapCleanView ---
+            function createNativeBtn(spec, egret) {
+                const container = new egret.Sprite();
+                container.touchEnabled = true;
+                container.touchChildren = false;
+                container.width = spec.w;
+                container.height = spec.h;
+
+                const bg = new egret.Shape();
+                bg.graphics.beginFill(spec.color, 0.92);
+                if (spec.circular) bg.graphics.drawCircle(spec.w / 2, spec.h / 2, spec.w / 2);
+                else bg.graphics.drawRoundRect(0, 0, spec.w, spec.h, 10, 10);
+                bg.graphics.endFill();
+                container.addChild(bg);
+                container.__bg = bg;
+
+                const tf = new egret.TextField();
+                tf.text = spec.label;
+                tf.size = spec.circular ? 14 : 13;
+                tf.bold = true;
+                tf.textColor = 0xffffff;
+                tf.width = spec.w;
+                tf.height = spec.h;
+                tf.textAlign = egret.HorizontalAlign ? egret.HorizontalAlign.CENTER : 'center';
+                tf.verticalAlign = egret.VerticalAlign ? egret.VerticalAlign.MIDDLE : 'middle';
+                container.addChild(tf);
+                container.__textField = tf;
+
+                container.__spec = spec;
+                container.addEventListener(egret.TouchEvent.TOUCH_TAP, () => {
+                    if (container.__spec && typeof container.__spec.click === 'function') {
+                        container.__spec.click();
+                    }
+                }, container);
+                return container;
+            }
+
+            function repaintNativeBtn(btn, color) {
+                if (!btn || !btn.__bg || !btn.__spec) return;
+                const s = btn.__spec;
+                const g = btn.__bg.graphics;
+                g.clear();
+                g.beginFill(color, 0.92);
+                if (s.circular) g.drawCircle(s.w / 2, s.h / 2, s.w / 2);
+                else g.drawRoundRect(0, 0, s.w, s.h, 10, 10);
+                g.endFill();
+            }
+
+            function injectNativeButtons() {
+                const egret = uw.egret;
+                const ViewConst = uw.ViewConst;
+                const vm = uw.App && uw.App.ViewManager;
+                if (!egret || !egret.Sprite || !egret.Shape || !egret.TextField || !vm || !ViewConst || !ViewConst.MapCleanView) return;
+                const view = vm.getView(ViewConst.MapCleanView) || (uw.GF && uw.GF.mapCleanController && uw.GF.mapCleanController.mapCleanView);
+                if (!view || !view.addChild || !view.stage || view.visible === false) return;
+
+                const stage = (egret.MainContext && egret.MainContext.instance && egret.MainContext.instance.stage) || uw.stage || view.stage;
+                const stageW = toNum(stage && stage.stageWidth) || toNum(view.width) || 0;
+                const baseTop = 40, baseDx = 50, baseDy = 19;
+
+                const specs = [
+                    { key: 'home',  label: 'لوحة', w: 54, h: 36, dx: -56, dy: 0, color: 0x2e8b57, click: () => openUI() },
+                    { key: 'gifts', label: '🎁',   w: 44, h: 36, dx: -104, dy: 0, color: state.hooks[2] ? 0x8e44ad : 0x566573, click: () => setHook(2, !state.hooks[2]) },
+                    { key: 'fog',   label: '✨',   w: 44, h: 36, dx: -104, dy: 42, color: state.hooks[3] ? 0x16a085 : 0x566573, click: () => setHook(3, !state.hooks[3]) },
+                    { key: 'run',   label: state.isRunning ? 'إيقاف' : 'تشغيل', w: 72, h: 78, dx: 4, dy: 0, color: state.isRunning ? 0xc0392b : 0x2e8b57, click: () => toggleEngine() },
+                    { key: 'step',  label: SPEED_LABELS[state.speedLevel] || '3×', w: 40, h: 40, dx: 82, dy: 19, circular: true, color: 0x2471a3, click: () => cycleSpeed() }
+                ];
+
+                for (let i = 0; i < specs.length; i++) {
+                    const spec = specs[i];
+                    const name = `mega_native_${spec.key}`;
+                    let btn = view[name];
+                    if (btn && btn.parent !== view) {
+                        try { if (btn.parent) btn.parent.removeChild(btn); } catch (e) {}
+                        btn = null;
+                    }
+                    if (!btn) {
+                        btn = createNativeBtn(spec, egret);
+                        view.addChild(btn);
+                        view[name] = btn;
+                    }
+                    btn.__spec = spec;
+                    if (btn.__textField) btn.__textField.text = spec.label;
+                    repaintNativeBtn(btn, spec.color);
+                    btn.x = Math.round(stageW / 2 + spec.dx + baseDx);
+                    btn.y = baseTop + spec.dy + baseDy;
+                    btn.visible = true;
+                }
+            }
+
+            // --- Public API (preserves uw.megaahmedmega contract) ---
+            const api = {
+                start: startEngine,
+                stop: stopEngine,
+                toggle: toggleEngine,
+                step: performStep,
+                refresh: () => { runtime.unreachable.clear(); updateStatsUI(); injectNativeButtons(); },
+                cycleSpeed,
+                openUI,
+                ahmedHooks: setHook,
+                state: () => state,
+                stats: () => ({ ...runtime.stats }),
+                cleanItem: executeClean
+            };
+            uw.megaahmedmega = api;
+
+            // --- Event-Driven Bootstrap (zero polling) ---
+            function boot() {
+                const tryInit = () => {
+                    installGameHooks();
+                    try { injectNativeButtons(); } catch (e) {}
+                    return Boolean(uw.MapCleanController && uw.MapCleanController.prototype && uw.MapCleanController.prototype.__megaNativeButtonsHooked);
+                };
+                if (typeof SF !== 'undefined' && typeof SF.whenReady === 'function') {
+                    SF.whenReady(tryInit, () => {});
+                } else {
+                    tryInit();
+                }
+                try {
+                    const nc = uw.App && uw.App.NotificationCenter;
+                    if (nc && typeof nc.addListener === 'function' && !nc.__sfMcBootNotif) {
+                        nc.__sfMcBootNotif = true;
+                        const onEvt = () => {
+                            tryInit();
+                        };
+                        nc.addListener((uw.NotificationConst && uw.NotificationConst.OPEN_VIEW) || 'OPEN_VIEW', onEvt, null);
+                        nc.addListener('MAP_CLEAN_CHANGE_SCENE', onEvt, null);
+                        nc.addListener('MAP_CLEAN_UI_VIEW_OPEN', onEvt, null);
+                    }
+                } catch (e) {}
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', boot, { once: true });
+            } else {
+                boot();
+            }
+        })();
+    } catch (err98) {
+        console.error('[SupremeFarm] MapClean Engine Error:', err98);
     }
 
     // --- Engine Core: SkyAdventure Balloon Engine (Mod #107) ---
@@ -13349,6 +14575,12 @@ if (window.SF && window.SF.modules) {
     } catch (e) {}
 })();
 
+
+
+
+
+
+// --- File: features/CombinationExpertModule.js ---
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -13899,6 +15131,8 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
+
+// --- File: features/CropinatorModule.js ---
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -14326,6 +15560,10 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
+
+
+
+// --- File: features/CustomBackgroundModule.js ---
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -14451,6 +15689,12 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 
 new SF.CustomBackgroundModule();
 
+
+
+
+
+
+// --- File: features/DhikrNotificationsModule.js ---
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
     'use strict';
@@ -14712,6 +15956,8 @@ new SF.CustomBackgroundModule();
     }
 })();
 
+
+// --- File: features/DryMachineAutoModule.js ---
 // --- File: features/DryMachineAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -15861,6 +17107,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.DryMachineAutoModule());
 }
 
+
+// --- File: features/EventsListModule.js ---
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -17228,6 +18476,7 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
+
 
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -22200,6 +23449,8 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
+
+// --- File: features/GrandSpinAutoModule.js ---
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -22590,6 +23841,8 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GrandSpinAutoModule());
 
+
+// --- File: features/GroupedHousesModule.js ---
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
 
@@ -24619,6 +25872,8 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+
+// --- File: features/HalloweenEventHelperModule.js ---
 // --- File: features/HalloweenEventHelperModule.js ---
 window.SF = window.SF || {};
 
@@ -27081,6 +28336,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
 SF.modules.register(new SF.HalloweenEventHelperModule());
 
+
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -28169,6 +29425,9 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
+
+
+// --- File: features/InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -28926,6 +30185,8 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
+
+// --- File: features/IslandPointBuyerModule.js ---
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -29220,6 +30481,10 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.IslandPointBuyerModule());
 
+
+
+
+// --- File: features/LevelUpToolsModule.js ---
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -30396,6 +31661,8 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
 
+
+// --- File: features/LuckyPlantAutoModule.js ---
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -36136,6 +37403,8 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
 
+
+// --- File: features/MachineBuilderModule.js ---
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -37137,6 +38406,9 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
+
+
+
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -37185,6 +38457,8 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
+
 
 // --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -37885,6 +39159,547 @@ SF.modules.register(new SF.MachineBuilderModule());
     } catch(e) {}
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
+
+
+
+
+
+
+// --- File: features/MiniSlot2AutoModule.js ---
+// --- File: features/MiniSlot2AutoModule.js ---
+// ==========================================
+// 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
+// شريط تحكم ذكي للعب التلقائي بعدد محدد
+// ==========================================
+(function() {
+    'use strict';
+
+    let topBarUI = null;
+    let isPlaying = false;
+    let spinTimeout = null;
+    let currentFreeSpins = 0;
+    let currentTokens = 0;
+    let todaySpinTimes = 0;
+    let targetSpins = 0;
+    let completedSpins = 0;
+    let totalRewards = {};
+    let spinLock = false; // قفل لمنع إرسال أكثر من spin في نفس الوقت
+
+    const CMD = '/Activity/MiniSlot2.save_data';
+    const TOKEN_ID = 225463; // عملة سلوت الخاصة بـ MiniSlot2
+
+    let isUIHidden = false; // لمنع إعادة الفتح التلقائي بعد الإغلاق
+
+    // ==========================================
+    // 1. نظام كشف الفعالية (Auto-Detect)
+    // ==========================================
+    function setupInterceptor() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        if (SF.bus && typeof SF.bus.on === 'function' && !setupInterceptor.__sfBusBound) {
+            setupInterceptor.__sfBusBound = true;
+            SF.bus.on('rpc:response', ({ cmd, data: res, params: data, ok }) => {
+                if (!ok || !cmd || !String(cmd).includes('MiniSlot2')) return;
+                let resData = res && res.data ? res.data : res;
+                if (resData) {
+                    if (cmd === CMD) {
+                        onMiniSlot2Response(gw, resData, data);
+                    } else {
+                        setTimeout(() => refreshFreeSpins(gw), 500);
+                    }
+                }
+            });
+        }
+
+        const tryInit = () => {
+            if (!gw.GF?.loginModel?.AppData) return false;
+            readInitialData(gw);
+            console.log('[MiniSlot2Auto] ✅ تم تفعيل مستمع SF.bus للشبكة.');
+            return true;
+        };
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(tryInit, () => {});
+        } else {
+            tryInit();
+        }
+    }
+
+    // ==========================================
+    // 2. قراءة البيانات الحية (Live Data Reading)
+    // ==========================================
+    function readInitialData(gw) {
+        try {
+            refreshFreeSpins(gw);
+            if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.AppData) {
+                let appData = gw.GF.loginModel.AppData;
+                if (appData.miniSlot2Data) {
+                    todaySpinTimes = appData.miniSlot2Data.todaySpinTimes || 0;
+                }
+            }
+        } catch (e) {
+            console.warn('[MiniSlot2Auto] خطأ في قراءة البيانات:', e);
+        }
+    }
+
+    function refreshFreeSpins(gw) {
+        try {
+            currentFreeSpins = 0;
+            currentTokens = 0;
+            
+            if (gw.GF && gw.GF.loginModel) {
+                if (gw.GF.loginModel.AppData) {
+                    currentFreeSpins = gw.GF.loginModel.AppData.free_spins || 0;
+                }
+                
+                // البحث عن معرف العملة الديناميكي من الإعدادات بدلاً من الاعتماد على رقم ثابت
+                let activeTokenID = TOKEN_ID;
+                try {
+                    let cfg = gw.Config.GetData('MiniSlot2') || gw.Config.GetData('minislot2');
+                    if (cfg && cfg.item_id) {
+                        activeTokenID = Number(cfg.item_id);
+                    }
+                } catch(e) {}
+
+                // الطريقة الأصلية والمضمونة للعبة
+                if (typeof gw.GF.loginModel.get_gifts_num_by_id === 'function') {
+                    currentTokens = gw.GF.loginModel.get_gifts_num_by_id(activeTokenID) || 0;
+                }
+                
+                // قراءة احتياطية مباشرة من الذاكرة إذا فشلت الطريقة الأولى
+                if (currentTokens === 0 && gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.gifts) {
+                    let gifts = gw.GF.loginModel.AppData.gifts;
+                    if (gifts && gifts[String(activeTokenID)] !== undefined) {
+                        currentTokens = Number(gifts[String(activeTokenID)]);
+                    }
+                }
+            }
+        } catch (e) {
+            console.error("[MiniSlot2Auto] خطأ في قراءة الرصيد:", e);
+        }
+        
+        // مهم جداً: تحديث الواجهة فوراً بعد قراءة الرقم الجديد
+        updateUIData();
+    }
+
+    function onMiniSlot2Response(gw, data, requestData) {
+        // تحديث من رد السيرفر مباشرة
+        if (data.load) {
+            todaySpinTimes = data.load.todaySpinTimes || 0;
+        }
+        if (data.spin) {
+            todaySpinTimes = data.spin.todaySpinTimes || todaySpinTimes;
+            
+            // استخراج وصف الجائزة
+            let rewards = data.spin.rewards || [];
+            let rewardDesc = rewards.map(r => {
+                let name = r.id;
+                try {
+                    let item = gw.Config.Store_GetItemData(Number(r.id));
+                    if (item && item.name) name = item.name;
+                } catch(e) {}
+                return name + ' x' + r.qty;
+            }).join(', ');
+            
+            // تحديث سجل اللعب الفعلي
+            if (isPlaying) {
+                completedSpins++; // زيادة العداد فقط عند التأكد من نجاح الدورة من السيرفر
+                logMessage('🎁 (' + completedSpins + '/' + targetSpins + ') النتيجة: ' + (rewardDesc || 'لا شيء'), true);
+                
+                if (completedSpins >= targetSpins) {
+                    logMessage('✅ اكتملت الدفعة (' + completedSpins + ') بنجاح!', true);
+                    stopAutoSpin();
+                }
+            }
+        }
+
+        // تحديث الذاكرة بعد تأخير قصير جداً لضمان تحديث الـ Bag
+        setTimeout(() => {
+            refreshFreeSpins(gw);
+            updateUIData();
+        }, 300);
+    }
+
+    // ==========================================
+    // 3. تصميم الشريط العلوي الاحترافي
+    // ==========================================
+    function showTopBarUI() {
+        if (topBarUI) {
+            updateUIData();
+            topBarUI.style.display = 'flex';
+            return;
+        }
+
+        topBarUI = document.createElement('div');
+        topBarUI.id = 'sf-minislot2-topbar';
+
+        topBarUI.innerHTML = `
+            <style>
+                #sf-minislot2-topbar {
+                    position: absolute;
+                    top: 43%; /* تم التنزيل قليلاً ليكون فوق الشريط الأسود مباشرة */
+                    left: 50%;
+                    transform: translate(-50%, -50%);
+                    background: rgba(0, 0, 0, 0.85);
+                    border: 1px solid #737373;
+                    border-radius: 8px;
+                    padding: 3px 8px;
+                    display: flex;
+                    flex-direction: row;
+                    align-items: center;
+                    justify-content: space-between;
+                    color: #fff;
+                    font-family: 'Segoe UI', Tahoma, sans-serif;
+                    z-index: 9999999;
+                    direction: rtl;
+                    gap: 8px;
+                    width: 220px; /* أصغر جداً */
+                    height: 30px; /* أنحف */
+                    box-shadow: none;
+                }
+                .sf-ms-item {
+                    display: flex; align-items: center; gap: 3px;
+                }
+                .sf-ms-label { font-size: 10px; color: #d4b896; }
+                .sf-ms-value { font-size: 12px; font-weight: bold; color: #fbbf24; }
+                .sf-ms-input {
+                    background: rgba(255,255,255,0.1); border: 1px solid #f59e0b;
+                    color: #fff; padding: 1px 3px; border-radius: 3px;
+                    width: 30px; text-align: center; font-weight: bold; font-size: 11px;
+                }
+                .sf-ms-btn-play {
+                    background: linear-gradient(180deg, #10b981, #059669);
+                    color: white; border: 1px solid #047857; border-radius: 6px;
+                    padding: 2px 8px; font-weight: bold; cursor: pointer;
+                    font-size: 10px; transition: 0.2s;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+                }
+                .sf-ms-btn-play.stop { background: linear-gradient(180deg, #ef4444, #b91c1c); border-color: #991b1b; }
+                .sf-ms-btn-play:hover { transform: scale(1.05); }
+                .sf-ms-close {
+                    background: rgba(239, 68, 68, 0.8); color: white; border: 1px solid #fff;
+                    border-radius: 50%; width: 20px; height: 20px; line-height: 18px;
+                    font-size: 10px; cursor: pointer; text-align: center;
+                    position: absolute; left: -8px; top: -8px;
+                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+                }
+                #sf-ms-reward-box {
+                    position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%);
+                    font-size: 13px; color: #a7f3d0; background: rgba(16, 185, 129, 0.85);
+                    padding: 5px 15px; border-radius: 8px; white-space: nowrap;
+                    display: none; border: 1px solid #10b981; font-weight: bold;
+                }
+                #sf-ms-log {
+                    position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%);
+                    font-size: 11px; color: #fca5a5; background: rgba(0,0,0,0.8);
+                    padding: 3px 8px; border-radius: 4px; display: none; white-space: nowrap;
+                }
+                #sf-ms-log.show { display: block; }
+            </style>
+
+            <div class="sf-ms-close" id="sf-ms-hide-btn">✖</div>
+
+            <div class="sf-ms-item">
+                <span class="sf-ms-label">🎰 رصيد:</span>
+                <span class="sf-ms-value" id="sf-ms-free-val">0</span>
+            </div>
+
+            <div class="sf-ms-item">
+                <span class="sf-ms-label">🔢 ألعب:</span>
+                <input type="number" id="sf-ms-count-input" class="sf-ms-input" value="1" min="1" max="999">
+            </div>
+
+            <button id="sf-ms-play-btn" class="sf-ms-btn-play">▶️ تشغيل</button>
+
+            <div id="sf-ms-log"></div>
+        `;
+
+        document.body.appendChild(topBarUI);
+
+        // ربط الأحداث
+        document.getElementById('sf-ms-hide-btn').onclick = () => {
+            topBarUI.style.display = 'none';
+            isUIHidden = true; // نمنع ظهورها مجدداً حتى يتم إعادة تحميل الصفحة
+            stopAutoSpin();
+            logMessage('تم إخفاء الواجهة وإيقاف اللعب.', true);
+        };
+
+        document.getElementById('sf-ms-play-btn').onclick = () => {
+            if (isPlaying) {
+                stopAutoSpin();
+            } else {
+                startAutoSpin();
+            }
+        };
+
+        updateUIData();
+    }
+
+    function updateUIData() {
+        if (!topBarUI) return;
+        let freeEl = document.getElementById('sf-ms-free-val');
+        let progressEl = document.getElementById('sf-ms-progress');
+
+        // عرض رصيد العملات الحقيقي ليتطابق مع اللعبة 100%
+        if (freeEl) freeEl.innerText = currentTokens;
+        
+        if (progressEl && isPlaying) {
+            progressEl.innerText = `(${completedSpins}/${targetSpins})`;
+        } else if (progressEl) {
+            progressEl.innerText = '';
+        }
+    }
+
+    function logMessage(msg, keep) {
+        if (keep === undefined) keep = false;
+        console.log('[MiniSlot2Auto] ' + msg);
+        let logEl = document.getElementById('sf-ms-log');
+        if (logEl) {
+            logEl.innerText = msg;
+            logEl.classList.add('show');
+            if (!keep) {
+                setTimeout(() => logEl.classList.remove('show'), 4000);
+            }
+        }
+    }
+
+    // ==========================================
+    // 4. محرك اللعب التلقائي (Auto-Spin Engine)
+    // ==========================================
+    function startAutoSpin() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        refreshFreeSpins(gw);
+
+        let countInput = document.getElementById('sf-ms-count-input');
+        targetSpins = parseInt(countInput.value) || 1;
+
+        if (targetSpins <= 0) {
+            logMessage('⚠️ أدخل عدد دورات صحيح!');
+            return;
+        }
+
+        if ((currentFreeSpins + currentTokens) <= 0) {
+            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!');
+            return;
+        }
+
+        isPlaying = true;
+        completedSpins = 0;
+        totalRewards = {};
+        
+        // إخفاء صندوق الجائزة السابق
+        let rewardBox = document.getElementById('sf-ms-reward-box');
+        if (rewardBox) rewardBox.style.display = 'none';
+
+        let playBtn = document.getElementById('sf-ms-play-btn');
+        playBtn.innerText = '⏸️ إيقاف';
+        playBtn.classList.add('stop');
+        countInput.disabled = true;
+
+        logMessage('▶️ جاري اللعب التلقائي... (0/' + targetSpins + ')', true);
+        updateUIData();
+        executeSpinCycle();
+    }
+
+    function stopAutoSpin() {
+        isPlaying = false;
+        if (spinTimeout) {
+            clearTimeout(spinTimeout);
+            spinTimeout = null;
+        }
+        spinLock = false;
+
+        let playBtn = document.getElementById('sf-ms-play-btn');
+        let countInput = document.getElementById('sf-ms-count-input');
+        if (playBtn) {
+            playBtn.innerText = '▶️ تشغيل';
+            playBtn.classList.remove('stop');
+        }
+        if (countInput) countInput.disabled = false;
+
+        // ملخص النتائج
+        if (completedSpins > 0) {
+            let summary = '⏸️ انتهى! ' + completedSpins + ' دورة';
+            let rewardList = Object.keys(totalRewards);
+            if (rewardList.length > 0) {
+                let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+                let names = rewardList.map(id => {
+                    let name = id;
+                    try {
+                        let item = gw.Config.Store_GetItemData(Number(id));
+                        if (item && item.name) name = item.name;
+                    } catch(e) { /* fallback to id */ }
+                    return name + ' x' + totalRewards[id];
+                });
+                summary += ' | 🎁 ' + names.join(', ');
+            }
+            logMessage(summary, true);
+        } else {
+            logMessage('⏸️ تم الإيقاف.');
+        }
+
+        updateUIData();
+    }
+
+    async function executeSpinCycle() {
+        if (!isPlaying) return;
+        if (spinLock) return;
+
+        let inputEl = document.getElementById('sf-ms-count-input');
+        let targetSpins = inputEl ? Number(inputEl.value) : 1;
+        if (isNaN(targetSpins) || targetSpins <= 0) targetSpins = 99999;
+
+        if (completedSpins >= targetSpins) {
+            logMessage('✅ اكتملت جميع الدورات! (' + completedSpins + ')', true);
+            stopAutoSpin();
+            return;
+        }
+
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        refreshFreeSpins(gw);
+
+        if ((currentFreeSpins + currentTokens) <= 0) {
+            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!', true);
+            stopAutoSpin();
+            return;
+        }
+
+        spinLock = true;
+
+        try {
+            // البحث عن اللوحة والزر
+            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
+            let slotPanel = null;
+            for (let i = 0; i < popups.length; i++) {
+                let skin = popups[i].skinName || '';
+                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
+                    slotPanel = popups[i];
+                    break;
+                }
+            }
+
+            if (slotPanel && slotPanel.btnSpin) {
+                // التحقق من حالة الزر الطبيعية (لا يمكننا تخطي الأنميشن لأن السيرفر يحظر السرعة العالية)
+                let isLocked = (slotPanel.btnSpin.touchEnabled === false) || (slotPanel.btnSpin.enabled === false) || slotPanel.isSpinning;
+                
+                if (isLocked) {
+                    spinLock = false;
+                    spinTimeout = setTimeout(executeSpinCycle, 500); // انتظر حتى يفك السيرفر واللعبة القفل طبيعياً
+                    return;
+                }
+
+                // محاكاة النقر البشري الطبيعي
+                slotPanel.btnSpin.dispatchEventWith("touchTap");
+                
+                // ننتظر 1.5 ثانية. إذا كانت الضغطة حقيقية، سيتم قفل الزر تلقائياً.
+                // وإذا كانت مجرد إغلاق لنافذة جائزة، سيبقى مفتوحاً وسنضغط مجدداً بسرعة!
+                spinLock = false;
+                spinTimeout = setTimeout(executeSpinCycle, 1500);
+
+            } else {
+                spinLock = false;
+                logMessage('⚠️ تعذر العثور على زر التشغيل الأصلي!', true);
+                stopAutoSpin();
+            }
+
+        } catch (e) {
+            spinLock = false;
+            console.error("[MiniSlot2Auto]", e);
+            logMessage('⚠️ حدث خطأ غير متوقع.', true);
+            stopAutoSpin();
+        }
+    }
+
+    // ==========================================
+    // 5. نظام رصد النوافذ الدقيق (Native Panel Detection)
+    // ==========================================
+    function setupPanelDetector() {
+        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
+        function checkSlotPanelState() {
+            if (!gw.LayerManager || !gw.LayerManager.UI_Popup) return;
+            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
+            let isSlotOpen = false;
+
+            for (let i = 0; i < popups.length; i++) {
+                let skin = popups[i].skinName || '';
+                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
+                    isSlotOpen = true;
+                    break;
+                }
+            }
+
+            if (isSlotOpen) {
+                if (!isUIHidden && (!topBarUI || topBarUI.style.display === 'none')) {
+                    refreshFreeSpins(gw);
+                    showTopBarUI();
+                }
+            } else {
+                if (topBarUI && topBarUI.style.display !== 'none') {
+                    topBarUI.style.display = 'none';
+                    isUIHidden = false;
+                    if (typeof stopAutoSpin === 'function') stopAutoSpin();
+                }
+            }
+        }
+
+        function bindEventHooks() {
+            let hooked = false;
+            try {
+                const nc = gw.App && gw.App.NotificationCenter;
+                const NC = gw.NotificationConst || {};
+                if (nc && typeof nc.addListener === 'function' && !nc.__sfMiniSlotHooked) {
+                    nc.__sfMiniSlotHooked = true;
+                    const schedule = () => setTimeout(checkSlotPanelState, 120);
+                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', schedule, null);
+                    nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, null);
+                    hooked = true;
+                }
+                const BaseView = gw.BaseGameEuiView || (gw.egret?.getDefinitionByName && gw.egret.getDefinitionByName('BaseGameEuiView'));
+                if (BaseView && BaseView.prototype && !BaseView.prototype.__sfMiniSlotHooked) {
+                    BaseView.prototype.__sfMiniSlotHooked = true;
+                    const origOpen = BaseView.prototype.open;
+                    const origClose = BaseView.prototype.close;
+                    if (typeof origOpen === 'function') {
+                        BaseView.prototype.open = function() {
+                            const res = origOpen.apply(this, arguments);
+                            setTimeout(checkSlotPanelState, 120);
+                            return res;
+                        };
+                    }
+                    if (typeof origClose === 'function') {
+                        BaseView.prototype.close = function() {
+                            const res = origClose.apply(this, arguments);
+                            setTimeout(checkSlotPanelState, 80);
+                            return res;
+                        };
+                    }
+                    hooked = true;
+                }
+            } catch(e) {}
+            return hooked;
+        }
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(bindEventHooks, () => checkSlotPanelState());
+        } else if (bindEventHooks()) {
+            checkSlotPanelState();
+        }
+
+        console.log('[MiniSlot2Auto] ✅ تم تفعيل رصد النوافذ الداخلي بدقة بدون استطلاع مستمر.');
+    }
+
+    // ==========================================
+    // 6. التشغيل الأساسي
+    // ==========================================
+    setupInterceptor();
+    setupPanelDetector();
+
+    console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
+
+})();
+
+
+
 
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -39442,538 +41257,8 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-// --- File: features/MiniSlot2AutoModule.js ---
-// ==========================================
-// 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
-// شريط تحكم ذكي للعب التلقائي بعدد محدد
-// ==========================================
-(function() {
-    'use strict';
 
-    let topBarUI = null;
-    let isPlaying = false;
-    let spinTimeout = null;
-    let currentFreeSpins = 0;
-    let currentTokens = 0;
-    let todaySpinTimes = 0;
-    let targetSpins = 0;
-    let completedSpins = 0;
-    let totalRewards = {};
-    let spinLock = false; // قفل لمنع إرسال أكثر من spin في نفس الوقت
-
-    const CMD = '/Activity/MiniSlot2.save_data';
-    const TOKEN_ID = 225463; // عملة سلوت الخاصة بـ MiniSlot2
-
-    let isUIHidden = false; // لمنع إعادة الفتح التلقائي بعد الإغلاق
-
-    // ==========================================
-    // 1. نظام كشف الفعالية (Auto-Detect)
-    // ==========================================
-    function setupInterceptor() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        if (SF.bus && typeof SF.bus.on === 'function' && !setupInterceptor.__sfBusBound) {
-            setupInterceptor.__sfBusBound = true;
-            SF.bus.on('rpc:response', ({ cmd, data: res, params: data, ok }) => {
-                if (!ok || !cmd || !String(cmd).includes('MiniSlot2')) return;
-                let resData = res && res.data ? res.data : res;
-                if (resData) {
-                    if (cmd === CMD) {
-                        onMiniSlot2Response(gw, resData, data);
-                    } else {
-                        setTimeout(() => refreshFreeSpins(gw), 500);
-                    }
-                }
-            });
-        }
-
-        const tryInit = () => {
-            if (!gw.GF?.loginModel?.AppData) return false;
-            readInitialData(gw);
-            console.log('[MiniSlot2Auto] ✅ تم تفعيل مستمع SF.bus للشبكة.');
-            return true;
-        };
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(tryInit, () => {});
-        } else {
-            tryInit();
-        }
-    }
-
-    // ==========================================
-    // 2. قراءة البيانات الحية (Live Data Reading)
-    // ==========================================
-    function readInitialData(gw) {
-        try {
-            refreshFreeSpins(gw);
-            if (gw.GF && gw.GF.loginModel && gw.GF.loginModel.AppData) {
-                let appData = gw.GF.loginModel.AppData;
-                if (appData.miniSlot2Data) {
-                    todaySpinTimes = appData.miniSlot2Data.todaySpinTimes || 0;
-                }
-            }
-        } catch (e) {
-            console.warn('[MiniSlot2Auto] خطأ في قراءة البيانات:', e);
-        }
-    }
-
-    function refreshFreeSpins(gw) {
-        try {
-            currentFreeSpins = 0;
-            currentTokens = 0;
-            
-            if (gw.GF && gw.GF.loginModel) {
-                if (gw.GF.loginModel.AppData) {
-                    currentFreeSpins = gw.GF.loginModel.AppData.free_spins || 0;
-                }
-                
-                // البحث عن معرف العملة الديناميكي من الإعدادات بدلاً من الاعتماد على رقم ثابت
-                let activeTokenID = TOKEN_ID;
-                try {
-                    let cfg = gw.Config.GetData('MiniSlot2') || gw.Config.GetData('minislot2');
-                    if (cfg && cfg.item_id) {
-                        activeTokenID = Number(cfg.item_id);
-                    }
-                } catch(e) {}
-
-                // الطريقة الأصلية والمضمونة للعبة
-                if (typeof gw.GF.loginModel.get_gifts_num_by_id === 'function') {
-                    currentTokens = gw.GF.loginModel.get_gifts_num_by_id(activeTokenID) || 0;
-                }
-                
-                // قراءة احتياطية مباشرة من الذاكرة إذا فشلت الطريقة الأولى
-                if (currentTokens === 0 && gw.GF.loginModel.AppData && gw.GF.loginModel.AppData.gifts) {
-                    let gifts = gw.GF.loginModel.AppData.gifts;
-                    if (gifts && gifts[String(activeTokenID)] !== undefined) {
-                        currentTokens = Number(gifts[String(activeTokenID)]);
-                    }
-                }
-            }
-        } catch (e) {
-            console.error("[MiniSlot2Auto] خطأ في قراءة الرصيد:", e);
-        }
-        
-        // مهم جداً: تحديث الواجهة فوراً بعد قراءة الرقم الجديد
-        updateUIData();
-    }
-
-    function onMiniSlot2Response(gw, data, requestData) {
-        // تحديث من رد السيرفر مباشرة
-        if (data.load) {
-            todaySpinTimes = data.load.todaySpinTimes || 0;
-        }
-        if (data.spin) {
-            todaySpinTimes = data.spin.todaySpinTimes || todaySpinTimes;
-            
-            // استخراج وصف الجائزة
-            let rewards = data.spin.rewards || [];
-            let rewardDesc = rewards.map(r => {
-                let name = r.id;
-                try {
-                    let item = gw.Config.Store_GetItemData(Number(r.id));
-                    if (item && item.name) name = item.name;
-                } catch(e) {}
-                return name + ' x' + r.qty;
-            }).join(', ');
-            
-            // تحديث سجل اللعب الفعلي
-            if (isPlaying) {
-                completedSpins++; // زيادة العداد فقط عند التأكد من نجاح الدورة من السيرفر
-                logMessage('🎁 (' + completedSpins + '/' + targetSpins + ') النتيجة: ' + (rewardDesc || 'لا شيء'), true);
-                
-                if (completedSpins >= targetSpins) {
-                    logMessage('✅ اكتملت الدفعة (' + completedSpins + ') بنجاح!', true);
-                    stopAutoSpin();
-                }
-            }
-        }
-
-        // تحديث الذاكرة بعد تأخير قصير جداً لضمان تحديث الـ Bag
-        setTimeout(() => {
-            refreshFreeSpins(gw);
-            updateUIData();
-        }, 300);
-    }
-
-    // ==========================================
-    // 3. تصميم الشريط العلوي الاحترافي
-    // ==========================================
-    function showTopBarUI() {
-        if (topBarUI) {
-            updateUIData();
-            topBarUI.style.display = 'flex';
-            return;
-        }
-
-        topBarUI = document.createElement('div');
-        topBarUI.id = 'sf-minislot2-topbar';
-
-        topBarUI.innerHTML = `
-            <style>
-                #sf-minislot2-topbar {
-                    position: absolute;
-                    top: 43%; /* تم التنزيل قليلاً ليكون فوق الشريط الأسود مباشرة */
-                    left: 50%;
-                    transform: translate(-50%, -50%);
-                    background: rgba(0, 0, 0, 0.85);
-                    border: 1px solid #737373;
-                    border-radius: 8px;
-                    padding: 3px 8px;
-                    display: flex;
-                    flex-direction: row;
-                    align-items: center;
-                    justify-content: space-between;
-                    color: #fff;
-                    font-family: 'Segoe UI', Tahoma, sans-serif;
-                    z-index: 9999999;
-                    direction: rtl;
-                    gap: 8px;
-                    width: 220px; /* أصغر جداً */
-                    height: 30px; /* أنحف */
-                    box-shadow: none;
-                }
-                .sf-ms-item {
-                    display: flex; align-items: center; gap: 3px;
-                }
-                .sf-ms-label { font-size: 10px; color: #d4b896; }
-                .sf-ms-value { font-size: 12px; font-weight: bold; color: #fbbf24; }
-                .sf-ms-input {
-                    background: rgba(255,255,255,0.1); border: 1px solid #f59e0b;
-                    color: #fff; padding: 1px 3px; border-radius: 3px;
-                    width: 30px; text-align: center; font-weight: bold; font-size: 11px;
-                }
-                .sf-ms-btn-play {
-                    background: linear-gradient(180deg, #10b981, #059669);
-                    color: white; border: 1px solid #047857; border-radius: 6px;
-                    padding: 2px 8px; font-weight: bold; cursor: pointer;
-                    font-size: 10px; transition: 0.2s;
-                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-                }
-                .sf-ms-btn-play.stop { background: linear-gradient(180deg, #ef4444, #b91c1c); border-color: #991b1b; }
-                .sf-ms-btn-play:hover { transform: scale(1.05); }
-                .sf-ms-close {
-                    background: rgba(239, 68, 68, 0.8); color: white; border: 1px solid #fff;
-                    border-radius: 50%; width: 20px; height: 20px; line-height: 18px;
-                    font-size: 10px; cursor: pointer; text-align: center;
-                    position: absolute; left: -8px; top: -8px;
-                    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-                }
-                #sf-ms-reward-box {
-                    position: absolute; bottom: -45px; left: 50%; transform: translateX(-50%);
-                    font-size: 13px; color: #a7f3d0; background: rgba(16, 185, 129, 0.85);
-                    padding: 5px 15px; border-radius: 8px; white-space: nowrap;
-                    display: none; border: 1px solid #10b981; font-weight: bold;
-                }
-                #sf-ms-log {
-                    position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%);
-                    font-size: 11px; color: #fca5a5; background: rgba(0,0,0,0.8);
-                    padding: 3px 8px; border-radius: 4px; display: none; white-space: nowrap;
-                }
-                #sf-ms-log.show { display: block; }
-            </style>
-
-            <div class="sf-ms-close" id="sf-ms-hide-btn">✖</div>
-
-            <div class="sf-ms-item">
-                <span class="sf-ms-label">🎰 رصيد:</span>
-                <span class="sf-ms-value" id="sf-ms-free-val">0</span>
-            </div>
-
-            <div class="sf-ms-item">
-                <span class="sf-ms-label">🔢 ألعب:</span>
-                <input type="number" id="sf-ms-count-input" class="sf-ms-input" value="1" min="1" max="999">
-            </div>
-
-            <button id="sf-ms-play-btn" class="sf-ms-btn-play">▶️ تشغيل</button>
-
-            <div id="sf-ms-log"></div>
-        `;
-
-        document.body.appendChild(topBarUI);
-
-        // ربط الأحداث
-        document.getElementById('sf-ms-hide-btn').onclick = () => {
-            topBarUI.style.display = 'none';
-            isUIHidden = true; // نمنع ظهورها مجدداً حتى يتم إعادة تحميل الصفحة
-            stopAutoSpin();
-            logMessage('تم إخفاء الواجهة وإيقاف اللعب.', true);
-        };
-
-        document.getElementById('sf-ms-play-btn').onclick = () => {
-            if (isPlaying) {
-                stopAutoSpin();
-            } else {
-                startAutoSpin();
-            }
-        };
-
-        updateUIData();
-    }
-
-    function updateUIData() {
-        if (!topBarUI) return;
-        let freeEl = document.getElementById('sf-ms-free-val');
-        let progressEl = document.getElementById('sf-ms-progress');
-
-        // عرض رصيد العملات الحقيقي ليتطابق مع اللعبة 100%
-        if (freeEl) freeEl.innerText = currentTokens;
-        
-        if (progressEl && isPlaying) {
-            progressEl.innerText = `(${completedSpins}/${targetSpins})`;
-        } else if (progressEl) {
-            progressEl.innerText = '';
-        }
-    }
-
-    function logMessage(msg, keep) {
-        if (keep === undefined) keep = false;
-        console.log('[MiniSlot2Auto] ' + msg);
-        let logEl = document.getElementById('sf-ms-log');
-        if (logEl) {
-            logEl.innerText = msg;
-            logEl.classList.add('show');
-            if (!keep) {
-                setTimeout(() => logEl.classList.remove('show'), 4000);
-            }
-        }
-    }
-
-    // ==========================================
-    // 4. محرك اللعب التلقائي (Auto-Spin Engine)
-    // ==========================================
-    function startAutoSpin() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        refreshFreeSpins(gw);
-
-        let countInput = document.getElementById('sf-ms-count-input');
-        targetSpins = parseInt(countInput.value) || 1;
-
-        if (targetSpins <= 0) {
-            logMessage('⚠️ أدخل عدد دورات صحيح!');
-            return;
-        }
-
-        if ((currentFreeSpins + currentTokens) <= 0) {
-            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!');
-            return;
-        }
-
-        isPlaying = true;
-        completedSpins = 0;
-        totalRewards = {};
-        
-        // إخفاء صندوق الجائزة السابق
-        let rewardBox = document.getElementById('sf-ms-reward-box');
-        if (rewardBox) rewardBox.style.display = 'none';
-
-        let playBtn = document.getElementById('sf-ms-play-btn');
-        playBtn.innerText = '⏸️ إيقاف';
-        playBtn.classList.add('stop');
-        countInput.disabled = true;
-
-        logMessage('▶️ جاري اللعب التلقائي... (0/' + targetSpins + ')', true);
-        updateUIData();
-        executeSpinCycle();
-    }
-
-    function stopAutoSpin() {
-        isPlaying = false;
-        if (spinTimeout) {
-            clearTimeout(spinTimeout);
-            spinTimeout = null;
-        }
-        spinLock = false;
-
-        let playBtn = document.getElementById('sf-ms-play-btn');
-        let countInput = document.getElementById('sf-ms-count-input');
-        if (playBtn) {
-            playBtn.innerText = '▶️ تشغيل';
-            playBtn.classList.remove('stop');
-        }
-        if (countInput) countInput.disabled = false;
-
-        // ملخص النتائج
-        if (completedSpins > 0) {
-            let summary = '⏸️ انتهى! ' + completedSpins + ' دورة';
-            let rewardList = Object.keys(totalRewards);
-            if (rewardList.length > 0) {
-                let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-                let names = rewardList.map(id => {
-                    let name = id;
-                    try {
-                        let item = gw.Config.Store_GetItemData(Number(id));
-                        if (item && item.name) name = item.name;
-                    } catch(e) { /* fallback to id */ }
-                    return name + ' x' + totalRewards[id];
-                });
-                summary += ' | 🎁 ' + names.join(', ');
-            }
-            logMessage(summary, true);
-        } else {
-            logMessage('⏸️ تم الإيقاف.');
-        }
-
-        updateUIData();
-    }
-
-    async function executeSpinCycle() {
-        if (!isPlaying) return;
-        if (spinLock) return;
-
-        let inputEl = document.getElementById('sf-ms-count-input');
-        let targetSpins = inputEl ? Number(inputEl.value) : 1;
-        if (isNaN(targetSpins) || targetSpins <= 0) targetSpins = 99999;
-
-        if (completedSpins >= targetSpins) {
-            logMessage('✅ اكتملت جميع الدورات! (' + completedSpins + ')', true);
-            stopAutoSpin();
-            return;
-        }
-
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        refreshFreeSpins(gw);
-
-        if ((currentFreeSpins + currentTokens) <= 0) {
-            logMessage('⚠️ لا يوجد رصيد أو دورات مجانية!', true);
-            stopAutoSpin();
-            return;
-        }
-
-        spinLock = true;
-
-        try {
-            // البحث عن اللوحة والزر
-            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
-            let slotPanel = null;
-            for (let i = 0; i < popups.length; i++) {
-                let skin = popups[i].skinName || '';
-                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
-                    slotPanel = popups[i];
-                    break;
-                }
-            }
-
-            if (slotPanel && slotPanel.btnSpin) {
-                // التحقق من حالة الزر الطبيعية (لا يمكننا تخطي الأنميشن لأن السيرفر يحظر السرعة العالية)
-                let isLocked = (slotPanel.btnSpin.touchEnabled === false) || (slotPanel.btnSpin.enabled === false) || slotPanel.isSpinning;
-                
-                if (isLocked) {
-                    spinLock = false;
-                    spinTimeout = setTimeout(executeSpinCycle, 500); // انتظر حتى يفك السيرفر واللعبة القفل طبيعياً
-                    return;
-                }
-
-                // محاكاة النقر البشري الطبيعي
-                slotPanel.btnSpin.dispatchEventWith("touchTap");
-                
-                // ننتظر 1.5 ثانية. إذا كانت الضغطة حقيقية، سيتم قفل الزر تلقائياً.
-                // وإذا كانت مجرد إغلاق لنافذة جائزة، سيبقى مفتوحاً وسنضغط مجدداً بسرعة!
-                spinLock = false;
-                spinTimeout = setTimeout(executeSpinCycle, 1500);
-
-            } else {
-                spinLock = false;
-                logMessage('⚠️ تعذر العثور على زر التشغيل الأصلي!', true);
-                stopAutoSpin();
-            }
-
-        } catch (e) {
-            spinLock = false;
-            console.error("[MiniSlot2Auto]", e);
-            logMessage('⚠️ حدث خطأ غير متوقع.', true);
-            stopAutoSpin();
-        }
-    }
-
-    // ==========================================
-    // 5. نظام رصد النوافذ الدقيق (Native Panel Detection)
-    // ==========================================
-    function setupPanelDetector() {
-        let gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-
-        function checkSlotPanelState() {
-            if (!gw.LayerManager || !gw.LayerManager.UI_Popup) return;
-            let popups = gw.LayerManager.UI_Popup.$children || gw.LayerManager.UI_Popup.children || [];
-            let isSlotOpen = false;
-
-            for (let i = 0; i < popups.length; i++) {
-                let skin = popups[i].skinName || '';
-                if (typeof skin === 'string' && skin.toLowerCase().includes('minislot2')) {
-                    isSlotOpen = true;
-                    break;
-                }
-            }
-
-            if (isSlotOpen) {
-                if (!isUIHidden && (!topBarUI || topBarUI.style.display === 'none')) {
-                    refreshFreeSpins(gw);
-                    showTopBarUI();
-                }
-            } else {
-                if (topBarUI && topBarUI.style.display !== 'none') {
-                    topBarUI.style.display = 'none';
-                    isUIHidden = false;
-                    if (typeof stopAutoSpin === 'function') stopAutoSpin();
-                }
-            }
-        }
-
-        function bindEventHooks() {
-            let hooked = false;
-            try {
-                const nc = gw.App && gw.App.NotificationCenter;
-                const NC = gw.NotificationConst || {};
-                if (nc && typeof nc.addListener === 'function' && !nc.__sfMiniSlotHooked) {
-                    nc.__sfMiniSlotHooked = true;
-                    const schedule = () => setTimeout(checkSlotPanelState, 120);
-                    nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', schedule, null);
-                    nc.addListener(NC.CLOSE_VIEW || 'CLOSE_VIEW', schedule, null);
-                    hooked = true;
-                }
-                const BaseView = gw.BaseGameEuiView || (gw.egret?.getDefinitionByName && gw.egret.getDefinitionByName('BaseGameEuiView'));
-                if (BaseView && BaseView.prototype && !BaseView.prototype.__sfMiniSlotHooked) {
-                    BaseView.prototype.__sfMiniSlotHooked = true;
-                    const origOpen = BaseView.prototype.open;
-                    const origClose = BaseView.prototype.close;
-                    if (typeof origOpen === 'function') {
-                        BaseView.prototype.open = function() {
-                            const res = origOpen.apply(this, arguments);
-                            setTimeout(checkSlotPanelState, 120);
-                            return res;
-                        };
-                    }
-                    if (typeof origClose === 'function') {
-                        BaseView.prototype.close = function() {
-                            const res = origClose.apply(this, arguments);
-                            setTimeout(checkSlotPanelState, 80);
-                            return res;
-                        };
-                    }
-                    hooked = true;
-                }
-            } catch(e) {}
-            return hooked;
-        }
-
-        if (typeof SF.whenReady === 'function') {
-            SF.whenReady(bindEventHooks, () => checkSlotPanelState());
-        } else if (bindEventHooks()) {
-            checkSlotPanelState();
-        }
-
-        console.log('[MiniSlot2Auto] ✅ تم تفعيل رصد النوافذ الداخلي بدقة بدون استطلاع مستمر.');
-    }
-
-    // ==========================================
-    // 6. التشغيل الأساسي
-    // ==========================================
-    setupInterceptor();
-    setupPanelDetector();
-
-    console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
-
-})();
-
+// --- File: features/MonopolySmartHelper.js ---
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -40381,6 +41666,10 @@ SF.modules.register(new SF.MachineBuilderModule());
     setupInterceptor();
 })();
 
+
+
+
+// --- File: features/OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
 
@@ -47198,6 +48487,3824 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
+
+// --- File: features/ProExtraToolsModule.js ---
+// --- File: features/ProExtraToolsModule.js ---
+window.SF = window.SF || {};
+
+SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
+    constructor() {
+        super('pro_extra_tools', 'أدوات برو المتقدمة', '🧰');
+        this.skipMenuTab = true;
+        this._uniqueSeq = Date.now() % 100000000;
+        this._progressCancel = false;
+        this._scanningFriendUid = null;
+        this._mailboxBusy = false;
+        this._lastMailboxAutoTs = 0;
+        this._ensureModalStyles();
+        this._exposeNeighborHelpApi();
+        this._bindNeighborEquipAutoHook();
+        this._exposeMailboxApi();
+        this._bindMailboxAutoHook();
+        this._exposeEvej3And4Api();
+        this._bindAirshipOffersHook();
+        this._bindConstructionAskHook();
+        this._exposeTentSkipTimerApi();
+        this._bindTentSkipTimerHook();
+        this._bindHappyEliminationHooks();
+    }
+
+    _exposeNeighborHelpApi() {
+        const uw = this._uw;
+        window.SF = window.SF || {};
+        window.SF.isAutoHelpNeighborEquipEnabled = () => {
+            try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; }
+        };
+        window.SF.setAutoHelpNeighborEquipEnabled = (enabled) => {
+            try { localStorage.setItem('sf_auto_help_neighbors_enabled', enabled ? '1' : '0'); } catch (e) {}
+            return !!enabled;
+        };
+        try {
+            uw.SF = uw.SF || window.SF;
+            uw.SF.isAutoHelpNeighborEquipEnabled = window.SF.isAutoHelpNeighborEquipEnabled;
+            uw.SF.setAutoHelpNeighborEquipEnabled = window.SF.setAutoHelpNeighborEquipEnabled;
+        } catch (e) {}
+    }
+
+    /** Subscribes directly to App.MessageCenter dealMsg (LOAD_FARM) for zero-polling auto-help on neighbor visits (pro_t_10 / JID 10). */
+    _bindNeighborEquipAutoHook() {
+        const bus = window.SF?.bus || this._uw.SF?.bus;
+        if (!bus || typeof bus.on !== 'function' || bus.__sfProT10Bound) return;
+        bus.__sfProT10Bound = true;
+
+        bus.on('dealmsg:cmd:load_farm.load_farm', async (payload) => {
+            try {
+                const on = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
+                    ? window.SF.isAutoHelpNeighborEquipEnabled()
+                    : true;
+                if (!on || this._autoHelpBusy) return;
+
+                const reqParams = payload?.params || {};
+                const resp = payload?.data;
+                const data = resp?.data || resp;
+                if (!data?.farm?.map) return;
+
+                const uw = this._uw;
+                const gf = this._gf;
+                const myUid = String(uw.App?.Platform?.snsID?.() || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid || '');
+                const targetUid = String(reqParams.id || data?.user?.uid || data?.user?.snsid || '');
+                if (!targetUid || targetUid === myUid) return;
+                if (!reqParams.tofriendfarm && gf?.friendsController?.model?.atMyHome) return;
+                if (this._scanningFriendUid && String(this._scanningFriendUid) === targetUid) return;
+
+                this._autoHelpBusy = true;
+                try {
+                    const friendUser = gf?.friendsController?.model?.getUser?.(targetUid) || gf?.friendsController?.model?.friendHomeUser;
+                    if (friendUser?.isNpc || targetUid === '10001' || targetUid === '10002') return;
+                    const sceneId = Number(reqParams.sceneid ?? data.farm?.scene_select ?? 0);
+                    const res = await this._sendFriendMaterialsForFarmData(targetUid, friendUser?.name || 'الجار', data, sceneId);
+                    if (res.sent > 0) {
+                        try {
+                            const fData = gf?.friendsController?.model?.friendsFarmData;
+                            if (fData?.fertilizer?.friend && typeof fData.fertilizer.friend.free_material_quota_used === 'number') {
+                                fData.fertilizer.friend.free_material_quota_used += res.sent;
+                            }
+                        } catch (e) {}
+                        this._toast(`🛠️ تم مساعدة ${friendUser?.name || targetUid} بـ ${res.sent} قطعة معدات تلقائياً`, 'success', 3200);
+                    }
+                } finally {
+                    this._autoHelpBusy = false;
+                }
+            } catch (e) {}
+        });
+    }
+
+    _exposeMailboxApi() {
+        const uw = this._uw;
+        window.SF = window.SF || {};
+        window.SF.isAutoMailboxEnabled = () => {
+            try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; }
+        };
+        window.SF.setAutoMailboxEnabled = (enabled) => {
+            try { localStorage.setItem('sf_auto_mailbox_enabled', enabled ? '1' : '0'); } catch (e) {}
+            return !!enabled;
+        };
+        try {
+            uw.SF = uw.SF || window.SF;
+            uw.SF.isAutoMailboxEnabled = window.SF.isAutoMailboxEnabled;
+            uw.SF.setAutoMailboxEnabled = window.SF.setAutoMailboxEnabled;
+        } catch (e) {}
+    }
+
+    /** Binds pro_t_24 directly to dealMsg mailbox/login packets & ENTER_GAME_SCENE (zero background polling). */
+    _bindMailboxAutoHook() {
+        const uw = this._uw;
+        const bus = window.SF?.bus || uw.SF?.bus;
+        if (bus && typeof bus.on === 'function' && !bus.__sfProT24Bound) {
+            bus.__sfProT24Bound = true;
+            const triggerIfOn = () => {
+                const on = typeof window.SF?.isAutoMailboxEnabled === 'function' ? window.SF.isAutoMailboxEnabled() : true;
+                const gf = this._gf;
+                if (!on || this._mailboxBusy) return;
+                if (!gf?.loginModel?.atMyHom || gf?.loginModel?.isChangeSceneing) return;
+                if (uw.NetUtils?.sendable === false || !uw.NetUtils?.netManager?.batchUrl) return;
+                if (Date.now() - this._lastMailboxAutoTs < 45000) return;
+                this._runMailboxPass({ interactive: false });
+            };
+
+            bus.on('dealmsg:cmd:accept_gift.save_data', triggerIfOn);
+            bus.on('dealmsg:cmd:get_neighbors_wish.get_neighbors_wish', triggerIfOn);
+            bus.on('dealmsg:cmd:load_farm.load_farm', (payload) => {
+                if (payload?.params?.tofriendfarm) return;
+                triggerIfOn();
+            });
+        }
+
+        const bindSceneNotif = () => {
+            const nc = uw.App?.NotificationCenter;
+            const enterEvt = uw.NotificationConst?.ENTER_GAME_SCENE;
+            if (!nc || !enterEvt || nc.__sfProT24NotifBound) return false;
+            nc.__sfProT24NotifBound = true;
+            nc.addListener(enterEvt, () => {
+                const on = typeof window.SF?.isAutoMailboxEnabled === 'function' ? window.SF.isAutoMailboxEnabled() : true;
+                if (!on || this._mailboxBusy) return;
+                if (Date.now() - this._lastMailboxAutoTs < 45000) return;
+                this._runMailboxPass({ interactive: false });
+            }, this);
+            return true;
+        };
+        if (typeof window.SF?.whenReady === 'function') {
+            window.SF.whenReady(bindSceneNotif, () => {});
+        } else {
+            bindSceneNotif();
+        }
+    }
+
+    get _uw() {
+        return (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
+    }
+
+    get _gf() {
+        try { return this._uw.GF || null; } catch (e) { return null; }
+    }
+
+    get _appData() {
+        try { return this._gf?.loginModel?.AppData || null; } catch (e) { return null; }
+    }
+
+    _nextUid() {
+        return ++this._uniqueSeq;
+    }
+
+    _sleep(ms) {
+        return new Promise(r => setTimeout(r, ms));
+    }
+
+    _esc(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    _getItemData(id) {
+        try {
+            return this._uw.Config?.Store_GetItemData?.(Number(id)) || null;
+        } catch (e) { return null; }
+    }
+
+    _getItemIcon(id) {
+        try {
+            const cfg = this._getItemData(id);
+            if (!cfg?.url || cfg.url === 'undefined' || cfg.url === 'Rivet_ws') return '';
+            const resUrl = String(this._gf?.resUrl || '');
+            const host = /akamaized|cloudfront/i.test(resUrl) ? 'ffh5.akamaized.net' : 'farm-cdn-cf-two.centurygame.com';
+            return `https://${host}/static/v3/resource/assets/Module/images_75/${cfg.url}.webp`;
+        } catch (e) { return ''; }
+    }
+
+    _getGiftsNum(id) {
+        try {
+            const lm = this._gf?.loginModel;
+            if (!lm) return 0;
+            if (typeof lm.getGiftsNumById === 'function') return Number(lm.getGiftsNumById(Number(id)) || 0);
+            if (typeof lm.get_gifts_num_by_id === 'function') return Number(lm.get_gifts_num_by_id(Number(id)) || 0);
+            return Number(lm.AppData?.gifts?.[id] || 0);
+        } catch (e) { return 0; }
+    }
+
+    _getMapLimits() {
+        try {
+            const ad = this._appData;
+            const topMap = Number(ad?.top_map_size || 0);
+            const mapXY = Math.max(Number(ad?.size_x || 0), Number(ad?.size_y || 0), 38);
+            return { topMap, mapXY };
+        } catch (e) {
+            return { topMap: 0, mapXY: 38 };
+        }
+    }
+
+    _canPlaceOnMap(x, y, sx, sy) {
+        try {
+            const ad = this._appData;
+            if (!ad) return false;
+            const top = ad.top_map_size ? -Number(ad.top_map_size) : 0;
+            if (x < top || x + sx > Number(ad.size_x || 0) || y < top || y + sy > Number(ad.size_y || 0)) return false;
+            const map = Array.isArray(ad.map) ? ad.map : [];
+            for (const obj of map) {
+                const cfg = this._getItemData(obj?.id);
+                if (!cfg) continue;
+                const ox = parseInt(obj.x, 10), oy = parseInt(obj.y, 10);
+                const ow = Number(cfg.size_x || 1), oh = Number(cfg.size_y || 1);
+                if (x < ox + ow && x + sx > ox && y < oy + oh && y + sy > oy) return false;
+            }
+            return true;
+        } catch (e) { return false; }
+    }
+
+    async _flushNet() {
+        try {
+            const nu = this._uw.NetUtils;
+            const nm = nu?.netManager;
+            if (!nm) return true;
+            if (nm.curBatch?.cmdLen === 0 && (!nm._batchList || nm._batchList.length === 0)) return true;
+            const batch = nm.curBatch;
+            if (typeof nu.flush === 'function') nu.flush(() => {});
+            for (let i = 0; i < 100; i++) {
+                if (batch?.state === 3) return true;
+                if (batch?.state === 4) return false;
+                await this._sleep(50);
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    async _reloadFarm(sceneId = null) {
+        try {
+            const gf = this._gf;
+            const curScene = gf?.loginModel?.AppData?.scene_select;
+            const targetScene = sceneId == null ? curScene : sceneId;
+            const selfUid = this._uw.App?.Platform?.snsID?.() || this._uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || this._uw.flashVars?.uid;
+            await this._flushNet();
+            if (selfUid && gf?.loginController?.loginProxy?.send && this._uw.HttpConst?.LOAD_FARM) {
+                if (gf.loginModel && gf.loginModel.atMyHom === false) {
+                    gf.loginModel.farmOtherData = null;
+                    if (gf.friendsController?.model) gf.friendsController.model.friendHomeUser = null;
+                }
+                await gf.loginController.loginProxy.send(this._uw.HttpConst.LOAD_FARM, {
+                    id: selfUid,
+                    sceneid: targetScene
+                });
+            }
+            await this._sleep(350);
+        } catch (e) {}
+    }
+
+    _toast(msg, type = 'info', duration = 3500) {
+        try {
+            let box = document.getElementById('sf-pet-toast-box');
+            if (!box && document.body) {
+                box = document.createElement('div');
+                box.id = 'sf-pet-toast-box';
+                box.style.cssText = 'position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;flex-direction:column;gap:6px;pointer-events:none;direction:rtl;font-family:Segoe UI,Tahoma,sans-serif;';
+                document.body.appendChild(box);
+            }
+            if (!box) return;
+            const colors = {
+                success: 'rgba(22, 101, 52, 0.94)',
+                warning: 'rgba(154, 52, 18, 0.94)',
+                error: 'rgba(153, 27, 27, 0.94)',
+                info: 'rgba(15, 23, 42, 0.94)'
+            };
+            const pill = document.createElement('div');
+            pill.textContent = String(msg || '');
+            pill.style.cssText = `background:${colors[type] || colors.info};color:#f8fafc;padding:9px 18px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid rgba(56,189,248,0.4);box-shadow:0 8px 24px rgba(2,6,23,0.6);white-space:pre-wrap;text-align:center;transition:opacity 0.25s;`;
+            box.appendChild(pill);
+            setTimeout(() => {
+                pill.style.opacity = '0';
+                setTimeout(() => pill.remove(), 260);
+            }, Math.max(1200, duration));
+        } catch (e) {}
+    }
+
+    _ensureModalStyles() {
+        if (document.getElementById('sf-pet-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-pet-styles';
+        style.textContent = `
+            .sf-pet-overlay {
+                position: fixed; inset: 0; z-index: 2147483647;
+                background: rgba(15, 20, 28, 0.94);
+                display: flex; align-items: center; justify-content: center;
+                padding: 14px; direction: rtl;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            }
+            .sf-pet-modal {
+                width: min(470px, 95vw); max-height: 84vh;
+                display: flex; flex-direction: column; overflow: hidden;
+                background: rgba(15, 20, 28, 0.98);
+                border: 1px solid rgba(56, 189, 248, 0.35);
+                border-radius: 14px; color: #f1f5f9;
+                box-shadow: none;
+                animation: sf-menuIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+            .sf-pet-head {
+                display: flex; align-items: center; justify-content: space-between; gap: 10px;
+                padding: 12px 15px;
+                background: linear-gradient(180deg, rgba(14, 165, 233, 0.16), rgba(15, 23, 42, 0.35));
+                border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+            }
+            .sf-pet-title { font-size: 14.5px; font-weight: 700; color: #7dd3fc; }
+            .sf-pet-close {
+                background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.5);
+                color: #fca5a5; border-radius: 8px; padding: 3px 10px;
+                cursor: pointer; font-weight: 700; font-size: 12px; font-family: inherit;
+            }
+            .sf-pet-close:hover { background: #ef4444; color: #fff; }
+            .sf-pet-body {
+                padding: 14px 15px; overflow-y: auto;
+                display: flex; flex-direction: column; gap: 10px;
+                font-size: 13px; line-height: 1.55;
+            }
+            .sf-pet-body::-webkit-scrollbar { width: 6px; }
+            .sf-pet-body::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
+            .sf-pet-msg {
+                white-space: pre-wrap; color: #e2e8f0;
+                background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(148, 163, 184, 0.16);
+                padding: 10px 12px; border-radius: 10px; font-size: 12.5px;
+            }
+            .sf-pet-list { display: flex; flex-direction: column; gap: 6px; }
+            .sf-pet-item {
+                display: flex; align-items: center; gap: 10px; width: 100%;
+                background: rgba(30, 41, 59, 0.72); border: 1px solid rgba(148, 163, 184, 0.18);
+                color: #e2e8f0; padding: 9px 11px; border-radius: 10px;
+                cursor: pointer; text-align: right; font-family: inherit; font-size: 12.5px; font-weight: 600;
+                transition: background 0.16s, border-color 0.16s, transform 0.12s;
+            }
+            .sf-pet-item:hover {
+                background: rgba(51, 65, 85, 0.9); border-color: rgba(56, 189, 248, 0.55);
+                color: #fff; transform: translateY(-1px);
+            }
+            .sf-pet-item img { width: 26px; height: 26px; object-fit: contain; border-radius: 6px; flex-shrink: 0; }
+            .sf-pet-item-txt { flex: 1; white-space: pre-wrap; }
+            .sf-pet-note {
+                text-align: center; font-size: 12px; font-weight: 700; color: #fde047;
+                padding: 5px 8px; border-radius: 8px; background: rgba(234, 179, 8, 0.12);
+                border: 1px solid rgba(234, 179, 8, 0.25);
+            }
+            .sf-pet-input {
+                width: 100%; box-sizing: border-box; padding: 9px 12px;
+                background: rgba(15, 23, 42, 0.9); color: #f8fafc;
+                border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 9px;
+                font-family: inherit; font-size: 13px; outline: none;
+            }
+            .sf-pet-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
+            .sf-pet-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+            .sf-pet-chip {
+                background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.25);
+                color: #7dd3fc; padding: 5px 10px; border-radius: 999px;
+                cursor: pointer; font-size: 11.5px; font-weight: 700; font-family: inherit;
+            }
+            .sf-pet-chip:hover { background: rgba(14, 165, 233, 0.25); border-color: #38bdf8; color: #fff; }
+            .sf-pet-foot {
+                display: flex; justify-content: flex-end; gap: 8px;
+                padding: 10px 15px; border-top: 1px solid rgba(148, 163, 184, 0.16);
+                background: rgba(15, 23, 42, 0.6);
+            }
+            .sf-pet-btn {
+                padding: 7px 16px; border-radius: 9px; cursor: pointer;
+                font-family: inherit; font-size: 12.5px; font-weight: 700;
+                border: 1px solid rgba(148, 163, 184, 0.3);
+                background: rgba(30, 41, 59, 0.9); color: #e2e8f0;
+            }
+            .sf-pet-btn:hover { background: rgba(51, 65, 85, 0.95); }
+            .sf-pet-btn-primary {
+                background: linear-gradient(135deg, #0284c7, #2563eb);
+                border-color: rgba(125, 211, 252, 0.55); color: #fff;
+            }
+            .sf-pet-btn-danger {
+                background: linear-gradient(135deg, #dc2626, #991b1b);
+                border-color: rgba(252, 165, 165, 0.45); color: #fff;
+            }
+            .sf-pet-bar-bg { width: 100%; height: 10px; border-radius: 999px; background: rgba(30, 41, 59, 0.9); overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.2); }
+            .sf-pet-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #22c55e); transition: width 0.15s; }
+        `;
+        document.head.appendChild(style);
+    }
+
+    _showListModal(title, items) {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body"><div class="sf-pet-list"></div></div>
+                </div>
+            `;
+            const listEl = overlay.querySelector('.sf-pet-list');
+            const finish = (val) => { overlay.remove(); resolve(val); };
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
+            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
+
+            (items || []).forEach((it) => {
+                if (!it) return;
+                if (it.add === 'txt') {
+                    const txt = String(it.data || '').trim();
+                    if (!txt) return;
+                    const note = document.createElement('div');
+                    note.className = 'sf-pet-note';
+                    note.textContent = txt;
+                    listEl.appendChild(note);
+                    return;
+                }
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'sf-pet-item';
+                if (it.ico && /^https?:\/\//.test(it.ico)) {
+                    const img = document.createElement('img');
+                    img.src = it.ico;
+                    img.onerror = () => { img.style.display = 'none'; };
+                    btn.appendChild(img);
+                } else if (it.ico) {
+                    const spIco = document.createElement('span');
+                    spIco.textContent = it.ico;
+                    btn.appendChild(spIco);
+                }
+                const spTxt = document.createElement('span');
+                spTxt.className = 'sf-pet-item-txt';
+                spTxt.textContent = String(it.data || '');
+                btn.appendChild(spTxt);
+                btn.onclick = () => finish(it.add);
+                listEl.appendChild(btn);
+            });
+            document.body.appendChild(overlay);
+        });
+    }
+
+    _showInputModal(title, message, presets = [], defaultVal = '') {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body">
+                        ${message ? `<div class="sf-pet-msg">${this._esc(message)}</div>` : ''}
+                        <div class="sf-pet-chips"></div>
+                        <input type="text" class="sf-pet-input" value="${this._esc(defaultVal)}" placeholder="أدخل القيمة هنا..." />
+                    </div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">تأكيد ✔</button>
+                    </div>
+                </div>
+            `;
+            const inp = overlay.querySelector('.sf-pet-input');
+            const chips = overlay.querySelector('.sf-pet-chips');
+            const finish = (val) => { overlay.remove(); resolve(val); };
+            (presets || []).forEach(p => {
+                if (p === '' || p === ' ' || p == null) return;
+                const c = document.createElement('button');
+                c.type = 'button';
+                c.className = 'sf-pet-chip';
+                c.textContent = String(p);
+                c.onclick = () => { inp.value = String(p); inp.focus(); };
+                chips.appendChild(c);
+            });
+            if (!chips.children.length) chips.remove();
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
+            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
+            overlay.querySelector('[data-act="ok"]').onclick = () => finish(inp.value.trim());
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') finish(inp.value.trim());
+                if (e.key === 'Escape') finish(null);
+            });
+            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
+            document.body.appendChild(overlay);
+            setTimeout(() => inp.focus(), 30);
+        });
+    }
+
+    _showConfirmModal(title, message) {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">متابعة ✔</button>
+                    </div>
+                </div>
+            `;
+            const finish = (val) => { overlay.remove(); resolve(val); };
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(false);
+            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(false);
+            overlay.querySelector('[data-act="ok"]').onclick = () => finish(true);
+            overlay.onclick = (e) => { if (e.target === overlay) finish(false); };
+            document.body.appendChild(overlay);
+        });
+    }
+
+    _showAlertModal(title, message) {
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">حسناً</button>
+                    </div>
+                </div>
+            `;
+            const finish = () => { overlay.remove(); resolve(true); };
+            overlay.querySelector('.sf-pet-close').onclick = finish;
+            overlay.querySelector('[data-act="ok"]').onclick = finish;
+            overlay.onclick = (e) => { if (e.target === overlay) finish(); };
+            document.body.appendChild(overlay);
+        });
+    }
+
+    _createProgress(title, label, iconUrl = '') {
+        this._ensureModalStyles();
+        this._progressCancel = false;
+        const overlay = document.createElement('div');
+        overlay.className = 'sf-pet-overlay';
+        overlay.innerHTML = `
+            <div class="sf-pet-modal">
+                <div class="sf-pet-head">
+                    <div class="sf-pet-title">${this._esc(title)}</div>
+                </div>
+                <div class="sf-pet-body">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        ${iconUrl ? `<img src="${this._esc(iconUrl)}" style="width:32px;height:32px;object-fit:contain;border-radius:6px;" onerror="this.style.display='none'">` : ''}
+                        <div class="sf-pet-prog-lbl" style="font-weight:700;color:#e2e8f0;flex:1;">${this._esc(label)}</div>
+                    </div>
+                    <div class="sf-pet-bar-bg"><div class="sf-pet-bar-fill"></div></div>
+                    <div class="sf-pet-prog-num" style="text-align:center;font-size:12px;color:#7dd3fc;font-weight:700;">0 / 0</div>
+                </div>
+                <div class="sf-pet-foot">
+                    <button type="button" class="sf-pet-btn sf-pet-btn-danger" data-act="stop">إيقاف ⏹️</button>
+                </div>
+            </div>
+        `;
+        const fill = overlay.querySelector('.sf-pet-bar-fill');
+        const numEl = overlay.querySelector('.sf-pet-prog-num');
+        const lblEl = overlay.querySelector('.sf-pet-prog-lbl');
+        overlay.querySelector('[data-act="stop"]').onclick = () => { this._progressCancel = true; };
+        document.body.appendChild(overlay);
+        return {
+            update: (cur, total, text) => {
+                const pct = total > 0 ? Math.min(100, Math.round((cur / total) * 100)) : 0;
+                fill.style.width = `${pct}%`;
+                numEl.textContent = `${cur} / ${total} (${pct}%)`;
+                if (text) lblEl.textContent = text;
+            },
+            isCancelled: () => this._progressCancel,
+            close: () => overlay.remove()
+        };
+    }
+
+    async _pickMapOrStoreItem(title, mode) {
+        const ad = this._appData;
+        const items = [];
+        const seen = new Set();
+        try {
+            if (mode === 'new_cash') {
+                const store = this._uw.Config?.Store || {};
+                for (const k in store) {
+                    const it = store[k];
+                    if (it && (Number(it.new_cash1) > 0 || Number(it.new_cash2) > 0 || Number(it.new_cash3) > 0)) {
+                        items.push({ id: Number(it.id), name: it.name || `#${it.id}`, extra: `🟡${it.new_cash1||0} 🟣${it.new_cash2||0} 🟢${it.new_cash3||0}` });
+                    }
+                }
+            } else if (mode === 'storg') {
+                const sh = this._uw.GameGridData?.getMOInAllScene?.(30005);
+                const shItems = sh?.storehouse_items || {};
+                for (const k in shItems) {
+                    const arr = shItems[k];
+                    const cnt = Array.isArray(arr) ? arr.length : Number(arr || 0);
+                    if (cnt > 0) {
+                        const cfg = this._getItemData(k);
+                        items.push({ id: Number(k), name: cfg?.name || `#${k}`, extra: `الكمية: ${cnt}` });
+                    }
+                }
+            } else if (mode === 'mps_see' || mode === 'mps_tre' || mode === 'mps_wsee' || mode === 'mps_wtree') {
+                const map = Array.isArray(ad?.map) ? ad.map : [];
+                const isWater = mode === 'mps_wsee' || mode === 'mps_wtree';
+                const isTree = mode === 'mps_tre' || mode === 'mps_wtree';
+                const matchWaterCfg = (cfg) => isWater
+                    ? Boolean(cfg.water_exp || cfg.water_ranch)
+                    : (!cfg.water_exp && !cfg.water_ranch);
+
+                if (isTree) {
+                    for (const obj of map) {
+                        const cfg = this._getItemData(obj?.id);
+                        if (!cfg || cfg.type !== 'trees' || !matchWaterCfg(cfg)) continue;
+                        items.push({
+                            id: Number(obj.id),
+                            x: Number(obj.x),
+                            y: Number(obj.y),
+                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
+                            scr: ad?.scene_select || 0,
+                            name: cfg.name || `#${obj.id}`,
+                            extra: `X:${obj.x} Y:${obj.y}`,
+                            raw: obj
+                        });
+                    }
+                } else {
+                    const targetSoilId = isWater ? 203527 : 1;
+                    const defaultSoil = map.find(o => Number(o?.id) === targetSoilId)
+                        || map.find(o => {
+                            const c = this._getItemData(o?.id);
+                            return c && /soil/i.test(c.type || '') && (isWater ? Boolean(c.water_ranch) : !c.water_ranch);
+                        });
+                    const soilCfg = defaultSoil ? this._getItemData(defaultSoil.id) : null;
+
+                    for (const obj of map) {
+                        const cfg = this._getItemData(obj?.id);
+                        if (!cfg || cfg.type !== 'seeds' || !matchWaterCfg(cfg)) continue;
+                        seen.add(Number(obj.id));
+                        items.push({
+                            id: Number(obj.id),
+                            x: Number(obj.x),
+                            y: Number(obj.y),
+                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
+                            scr: ad?.scene_select || 0,
+                            name: cfg.name || `#${obj.id}`,
+                            extra: `X:${obj.x} Y:${obj.y}`,
+                            raw: obj
+                        });
+                    }
+
+                    const store = this._uw.Config?.Store || {};
+                    for (const k in store) {
+                        const cfg = store[k];
+                        if (!cfg || cfg.type !== 'seeds' || !cfg.product || cfg.not_in_store) continue;
+                        if (!matchWaterCfg(cfg) || seen.has(Number(cfg.id))) continue;
+                        seen.add(Number(cfg.id));
+                        items.push({
+                            id: Number(cfg.id),
+                            x: defaultSoil ? Number(defaultSoil.x) : undefined,
+                            y: defaultSoil ? Number(defaultSoil.y) : undefined,
+                            superSoil: Boolean(defaultSoil?.superSoil || soilCfg?.superSoil),
+                            scr: ad?.scene_select || 0,
+                            name: cfg.name || `#${cfg.id}`,
+                            extra: defaultSoil ? `X:${defaultSoil.x} Y:${defaultSoil.y}` : `ID:${cfg.id}`
+                        });
+                    }
+                }
+            } else {
+                const map = Array.isArray(ad?.map) ? ad.map : [];
+                for (const obj of map) {
+                    const cfg = this._getItemData(obj?.id);
+                    if (!cfg) continue;
+                    if (mode === 'mps_gear' && (!Array.isArray(cfg.product) || !cfg.product.length)) continue;
+                    if (seen.has(Number(obj.id))) continue;
+                    seen.add(Number(obj.id));
+                    items.push({ id: Number(obj.id), name: cfg.name || `#${obj.id}`, extra: `ID: ${obj.id}`, raw: obj });
+                }
+            }
+        } catch (e) {}
+
+        return new Promise((resolve) => {
+            this._ensureModalStyles();
+            const overlay = document.createElement('div');
+            overlay.className = 'sf-pet-overlay';
+            overlay.innerHTML = `
+                <div class="sf-pet-modal">
+                    <div class="sf-pet-head">
+                        <div class="sf-pet-title">${this._esc(title)}</div>
+                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
+                    </div>
+                    <div class="sf-pet-body">
+                        <input type="text" class="sf-pet-input sf-pet-search" placeholder="ابحث بالاسم أو أدخل الـ ID مباشرة..." />
+                        <div class="sf-pet-list" style="max-height:46vh;overflow-y:auto;"></div>
+                    </div>
+                    <div class="sf-pet-foot">
+                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
+                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="use-id">استخدام الـ ID المدخل ✔</button>
+                    </div>
+                </div>
+            `;
+            const searchInp = overlay.querySelector('.sf-pet-search');
+            const listEl = overlay.querySelector('.sf-pet-list');
+            const finish = (val) => { overlay.remove(); resolve(val); };
+
+            const renderRows = (q = '') => {
+                listEl.innerHTML = '';
+                const ql = q.trim().toLowerCase();
+                const filtered = items.filter(it => !ql || String(it.id).includes(ql) || String(it.name).toLowerCase().includes(ql)).slice(0, 80);
+                if (!filtered.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'sf-pet-note';
+                    empty.textContent = 'لا توجد نتائج مطابقة — يمكنك إدخال الـ ID مباشرة والضغط على "استخدام الـ ID المدخل"';
+                    listEl.appendChild(empty);
+                    return;
+                }
+                filtered.forEach(it => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'sf-pet-item';
+                    const ico = this._getItemIcon(it.id);
+                    if (ico) {
+                        const img = document.createElement('img');
+                        img.src = ico;
+                        img.onerror = () => { img.style.display = 'none'; };
+                        btn.appendChild(img);
+                    }
+                    const sp = document.createElement('span');
+                    sp.className = 'sf-pet-item-txt';
+                    sp.textContent = `${it.name} (${it.extra})`;
+                    btn.appendChild(sp);
+                    btn.onclick = () => finish(it);
+                    listEl.appendChild(btn);
+                });
+            };
+            renderRows();
+            searchInp.addEventListener('input', () => renderRows(searchInp.value));
+            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
+            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
+            overlay.querySelector('[data-act="use-id"]').onclick = () => {
+                const n = parseInt(searchInp.value.trim(), 10);
+                if (!n || n <= 0) return finish(null);
+                finish({ id: n });
+            };
+            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
+            document.body.appendChild(overlay);
+            setTimeout(() => searchInp.focus(), 30);
+        });
+    }
+
+    getToolsList() {
+        const autoProdOn = typeof window.SF?.isAutoProductSearchEnabled === 'function'
+            ? window.SF.isAutoProductSearchEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_product_search_enabled') !== '0'; } catch (e) { return true; } })();
+        const copyInfoOn = typeof window.SF?.isAutoCopyProductInfoEnabled === 'function'
+            ? window.SF.isAutoCopyProductInfoEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0'; } catch (e) { return true; } })();
+        const helpNeighOn = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
+            ? window.SF.isAutoHelpNeighborEquipEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; } })();
+        const mailboxOn = typeof window.SF?.isAutoMailboxEnabled === 'function'
+            ? window.SF.isAutoMailboxEnabled()
+            : (() => { try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; } })();
+        const airshipOffersOn = typeof window.SF?.isAirshipOffersAlertEnabled === 'function'
+            ? window.SF.isAirshipOffersAlertEnabled()
+            : (() => { try { return localStorage.getItem('sf_airship_offers_alert_enabled') !== '0'; } catch (e) { return true; } })();
+        const quickAskOn = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
+            ? window.SF.isQuickMaterialAskEnabled()
+            : (() => { try { return localStorage.getItem('sf_quick_material_ask_enabled') !== '0'; } catch (e) { return true; } })();
+        const tentSkipOn = typeof window.SF?.isTentSkipTimerEnabled === 'function'
+            ? window.SF.isTentSkipTimerEnabled()
+            : (() => { try { return localStorage.getItem('sf_tent_skip_timer_enabled') !== '0'; } catch (e) { return true; } })();
+        return [
+            { id: 'spin_bulk', icon: '⚡', label: 'تدوير (للكميات)' },
+            { id: 'donor_trees', icon: '🦖', label: 'تبديل أشجار مانحة بحفريات/ذهب' },
+            { id: 'build_storage', icon: '🍷', label: 'تركيب (بيوت-تربة-مرشات) + المستودع' },
+            { id: 'add_remove_id', icon: '🌳', label: 'حذف و إضافة (ID-أشجار-آلات-مباني-تربة)' },
+            { id: 'coupon_shop', icon: '🛒', label: 'شراء من متجر القسائم (للكميات)' },
+            { id: 'limited_gifts', icon: '🎁', label: 'هدايا الروابط (محدود)' },
+            { id: 'repeat_fert', icon: '🛩️', label: 'تكرار تسميد وسقاية' },
+            { id: 'machine_prod', icon: '🎰', label: 'تغيير منتجات الالات' },
+            { id: 'exclusive_cal', icon: '🏆', label: 'فتح التقويم الحصري' },
+            { id: 'gas_to_pts', icon: '⛽', label: 'تبديل بنقاط تشغيل (بنزين الي نقاط)' },
+            { id: 'transfer_fert', icon: '🎀', label: 'نقل سماد إلى المخزن أو الأرض' },
+            { id: 'weekly_refuel', icon: '🎁', label: 'التفويل الأسبوعي (×700)' },
+            { id: 'mailbox_auto_run', icon: '📫', label: 'إرسال واستقبال صندوق البريد الآن' },
+            { id: 'pro_auto_mailbox', icon: mailboxOn ? '🟢' : '⚪', label: 'إرسال واستقبال تلقائي للبريد (JID 24)' },
+            { id: 'help_neighbors_equip_now', icon: '🛠️', label: 'مساعدة الجيران في إكمال المعدات (تنفيذ الآن)' },
+            { id: 'pro_auto_help_neighbors', icon: helpNeighOn ? '🟢' : '⚪', label: 'مساعدة الجيران تلقائياً عند الزيارة (JID 10)' },
+            { id: 'pro_airship_offers', icon: airshipOffersOn ? '🟢' : '⚪', label: '📌 تنبيه لعروض المنطاد (JID j3)' },
+            { id: 'pro_quick_material_ask', icon: quickAskOn ? '🟢' : '⚪', label: '📭 زر طلب معدات من الجيران (JID j4)' },
+            { id: 'pro_tent_skip_timer', icon: tentSkipOn ? '🟢' : '⚪', label: '⏱️ إلغاء وقت انتظار الخيمة بدون دينار (JID 15)' },
+            { id: 'pro_auto_product_search', icon: autoProdOn ? '🟢' : '⚪', label: 'البحث الآلي عن المنتجات في المباني والمخازن' },
+            { id: 'pro_copy_product_info', icon: copyInfoOn ? '🟢' : '⚪', label: 'نسخ اسم المنتجات + بيانات المصدر ⓘ' },
+            { id: 'mine_level_missions', icon: '⛏️', label: 'إنهاء مهمات رفع مستوى المنجم (+5)' }
+        ];
+    }
+
+    async runTool(toolId) {
+        try {
+            switch (toolId) {
+                case 'spin_bulk': return await this._toolSpinBulk();
+                case 'donor_trees': return await this._toolDonorTrees();
+                case 'build_storage': return await this._toolBuildStorage();
+                case 'add_remove_id': return await this._toolAddRemoveById();
+                case 'coupon_shop': return await this._toolCouponShop();
+                case 'limited_gifts': return await this._toolLimitedGifts();
+                case 'repeat_fert': return await this._toolRepeatFertilize();
+                case 'machine_prod': return await this._toolMachineProducts();
+                case 'exclusive_cal': return await this._toolExclusiveCalendar();
+                case 'gas_to_pts': return await this._toolGasToTimePoints();
+                case 'transfer_fert': return await this._toolTransferFertilizer();
+                case 'weekly_refuel': return await this._toolWeeklyRefuel();
+                case 'mailbox_auto_run': return await this._toolAutoMailboxNow();
+                case 'pro_auto_mailbox': {
+                    const cur = typeof window.SF?.isAutoMailboxEnabled === 'function'
+                        ? window.SF.isAutoMailboxEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoMailboxEnabled === 'function') {
+                        window.SF.setAutoMailboxEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_mailbox_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل الإرسال والاستقبال التلقائي للبريد (JID 24)' : '⚪ تم إيقاف التفريغ التلقائي للبريد (JID 24)', next ? 'success' : 'info');
+                    if (next) await this._runMailboxPass({ interactive: false });
+                    return;
+                }
+                case 'help_neighbors_equip_now': return await this._toolAutoHelpNeighborsEquip();
+                case 'pro_auto_help_neighbors': {
+                    const cur = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
+                        ? window.SF.isAutoHelpNeighborEquipEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoHelpNeighborEquipEnabled === 'function') {
+                        window.SF.setAutoHelpNeighborEquipEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_help_neighbors_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل مساعدة الجيران تلقائياً عند الزيارة (JID 10)' : '⚪ تم إيقاف مساعدة الجيران التلقائية عند الزيارة (JID 10)', next ? 'success' : 'info');
+                    return;
+                }
+                case 'pro_airship_offers': {
+                    const next = this._toggleBoolSetting('isAirshipOffersAlertEnabled', 'setAirshipOffersAlertEnabled', 'sf_airship_offers_alert_enabled');
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '📌 تم تفعيل تنبيه عروض المنطاد (JID j3)' : '⚪ تم إيقاف تنبيه عروض المنطاد (JID j3)', next ? 'success' : 'info');
+                    if (!next) this._removeAirshipOffersBar();
+                    else this._evaluateAirshipOffers('toggle');
+                    return;
+                }
+                case 'pro_quick_material_ask': {
+                    const next = this._toggleBoolSetting('isQuickMaterialAskEnabled', 'setQuickMaterialAskEnabled', 'sf_quick_material_ask_enabled');
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '📭 تم تفعيل زر طلب المعدات السريع (JID j4)' : '⚪ تم إيقاف زر طلب المعدات السريع (JID j4)', next ? 'success' : 'info');
+                    if (!next) this._removeConstructionAskBar();
+                    return;
+                }
+                case 'pro_tent_skip_timer': {
+                    const next = this._toggleBoolSetting('isTentSkipTimerEnabled', 'setTentSkipTimerEnabled', 'sf_tent_skip_timer_enabled');
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '⏱️ تم تفعيل إلغاء وقت انتظار الخيمة بدون دينار (JID 15)' : '⚪ تم إيقاف إلغاء وقت انتظار الخيمة (JID 15)', next ? 'success' : 'info');
+                    return;
+                }
+                case 'pro_auto_product_search': {
+                    const cur = typeof window.SF?.isAutoProductSearchEnabled === 'function'
+                        ? window.SF.isAutoProductSearchEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_product_search_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoProductSearchEnabled === 'function') {
+                        window.SF.setAutoProductSearchEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_product_search_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل البحث الآلي عن المنتجات (JID 37)' : '⚪ تم إيقاف البحث الآلي عن المنتجات (JID 37)', next ? 'success' : 'info');
+                    return;
+                }
+                case 'pro_copy_product_info': {
+                    const cur = typeof window.SF?.isAutoCopyProductInfoEnabled === 'function'
+                        ? window.SF.isAutoCopyProductInfoEnabled()
+                        : (() => { try { return localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0'; } catch (e) { return true; } })();
+                    const next = !cur;
+                    if (typeof window.SF?.setAutoCopyProductInfoEnabled === 'function') {
+                        window.SF.setAutoCopyProductInfoEnabled(next);
+                    } else {
+                        try { localStorage.setItem('sf_auto_copy_product_info_enabled', next ? '1' : '0'); } catch (e) {}
+                    }
+                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
+                    this._toast(next ? '✅ تم تفعيل نسخ اسم المنتجات وبيانات المصدر ⓘ (JID 38)' : '⚪ تم إيقاف نسخ اسم المنتجات وبيانات المصدر ⓘ (JID 38)', next ? 'success' : 'info');
+                    return;
+                }
+                case 'mine_level_missions': return await this._toolMineLevelMissions();
+                default: this._toast('أداة غير معروفة', 'warning');
+            }
+        } catch (err) {
+            console.error('[ProExtraToolsModule] Error in tool', toolId, err);
+            this._toast('حدث خطأ أثناء تنفيذ الأداة', 'error');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. ⚡ تدوير (للكميات)
+    // -------------------------------------------------------------------------
+    async _toolSpinBulk() {
+        const choice = await this._showListModal('⚡ تدوير (للكميات)', [
+            { add: 'txt', data: 'يستخدم للكميات ⚠️' },
+            { add: 1, ico: this._getItemIcon(225463), data: 'دور واربح' },
+            { add: 2, ico: this._getItemIcon(211365), data: 'حدث النرد' },
+            { add: 3, ico: this._getItemIcon(232302), data: 'حدث النرد (مفاتيح)' },
+            { add: 4, ico: this._getItemIcon(244401), data: 'عملات الدوب' },
+            { add: 5, ico: this._getItemIcon(237131), data: 'تدوير حدث هيدرا (استدعاءات)' },
+            { add: 6, ico: this._getItemIcon(208588), data: 'حدث التلوين' },
+            { add: 9, ico: this._getItemIcon(251131), data: 'حدث عملة بستان التخفيضات' }
+        ]);
+        if (choice == null) return;
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!gf || !uw.NetUtils) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        if (choice === 1) {
+            const tokenId = gf.miniSlot2Model?.voucherItemId || 225463;
+            const avail = this._getGiftsNum(tokenId);
+            const raw = await this._showInputModal('دور واربح', `لديك ${avail} عملة\nأضف العدد المطلوب:`, [30, 10, 5, 3, 1, avail]);
+            if (raw == null) return;
+            const count = parseInt(raw, 10);
+            if (isNaN(count) || count <= 0) return this._toast('❌ يرجى إدخال رقم صحيح!', 'warning');
+            if (!(await this._showConfirmModal('تأكيد', `متابعة تدوير ${count} مرة؟`))) return;
+            const prog = this._createProgress('دور واربح', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0;
+            while (done < count && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request(uw.HttpConst?.ACTIVITY_MINISLOT2, { action: 'spin', useGift: true, rc: 0 });
+                if (!res?.data?.spin) { this._toast('❌ انتهت العملات أو حدث خطأ!', 'warning'); break; }
+                if (res.data.load && gf.miniSlot2Model) gf.miniSlot2Model.data = res.data.load;
+                const rew = res.data.spin.rewards?.[0];
+                if (rew) {
+                    if (rew.id === 'rc') gf.loginModel?.addTreasure?.(uw.TreasureType?.RC, rew.qty);
+                    else gf.loginModel?.addGift?.(rew.id, rew.qty);
+                }
+                gf.loginModel?.useGift?.(tokenId);
+                const view = gf.miniSlot2Controller?.miniSlot2View;
+                if (view?.isShow?.()) {
+                    view.updateTokenInfo?.(); view.updateGotRcInfo?.(); view.updateGlobalInfo?.();
+                    view.updateRewardItems?.(); view.checkHasStepReward?.();
+                }
+                done++;
+                prog.update(done, count);
+                await this._sleep(250);
+            }
+            prog.close();
+            this._toast(`✅ تم تدوير ${done} مرة`, 'success');
+        } else if (choice === 2) {
+            const ldm = gf.luckyDrawModel;
+            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
+            const tokenId = ldm.tokenId || 224989;
+            const avail = this._getGiftsNum(tokenId);
+            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك نقاط النرد الكافية');
+            const raw = await this._showInputModal('حدث النرد', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
+            if (raw == null) return;
+            const count = Math.min(avail, parseInt(raw, 10) || 0);
+            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
+            const prog = this._createProgress('حدث النرد', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0;
+            while (done < count && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request('Activity/Monopoly', { action: 'play' });
+                const rew = res?.data?.reward;
+                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
+                if (res?.data && ldm.activeData) {
+                    ldm.activeData.pos = res.data.pos;
+                    ldm.activeData.score = (ldm.activeData.score || 0) + 1;
+                }
+                gf.loginModel?.useGift?.(tokenId, 1);
+                done++;
+                prog.update(done, count);
+                await this._sleep(200);
+            }
+            prog.close();
+            gf.luckyDrawController?.onOpen?.();
+        } else if (choice === 3) {
+            const ldm = gf.luckyDrawModel;
+            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
+            const tokenId = ldm.spinVoucherId || 232302;
+            const avail = this._getGiftsNum(tokenId);
+            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك مفاتيح النرد الكافية');
+            const raw = await this._showInputModal('حدث النرد (مفاتيح)', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
+            if (raw == null) return;
+            const count = Math.min(avail, parseInt(raw, 10) || 0);
+            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
+            const prog = this._createProgress('حدث النرد (مفاتيح)', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0;
+            while (done < count && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request('Activity/Turntable', { action: 'play' });
+                const rew = res?.data?.reward;
+                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
+                if (res?.data && ldm.spinServerData) {
+                    ldm.spinServerData.data = res.data.data;
+                    ldm.spinServerData.finish = res.data.finish;
+                    ldm.analysisSpinData?.();
+                }
+                gf.loginModel?.useGift?.(tokenId, 1);
+                done++;
+                prog.update(done, count);
+                await this._sleep(200);
+            }
+            prog.close();
+            this._toast(`✅ تم تجميع ${done} جولة`, 'success');
+            gf.luckyDrawController?.onOpen?.();
+        } else if (choice === 4) {
+            const dropData = this._appData?.universalDrop?.dropData;
+            const currCfg = uw.UniversalDropManager?.prototype?.currConfig;
+            if (!dropData || !currCfg) return this._showAlertModal('تنبيه', '⚠️ حدث الدوب غير متاح حالياً');
+            const voucherId = currCfg.voucher_id;
+            const avail = this._getGiftsNum(voucherId);
+            const rem = gf.rouletteEventModel;
+            const dtc = gf.deliciousToppingsController;
+            const evName = rem?.iconTips || dtc?.deliciousToppingsModel?.iconTips || 'عملات الدوب';
+            const sub = await this._showListModal(`عملات الدوب (${evName})`, [
+                { add: 1, ico: '1 ▪', data: 'تجميع عملات - عدد محدد' },
+                { add: 3, ico: '3 ▪', data: `تدوير عملات الحدث ♻️ = ${avail}` }
+            ]);
+            if (sub === 1) {
+                const raw = await this._showInputModal('تجميع عملات الدوب', 'في اليوم 100 ~ 150 عملة\nعدد العملات المطلوب:', [150, 100, 50]);
+                const qty = parseInt(raw, 10) || 0;
+                if (qty <= 0) return;
+                const prog = this._createProgress('تجميع عملات الدوب', evName, this._getItemIcon(voucherId));
+                const types = ['seeds', 'trees', 'neighbor_trees', 'neighbor_seeds'];
+                let done = 0;
+                while (done < qty && !prog.isCancelled()) {
+                    for (const t of types) {
+                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: true, type: t, action: 'getDrop' });
+                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: false, type: t, action: 'getDrop' });
+                    }
+                    if (done > 0 && done % 20 === 0) {
+                        await uw.NetUtils.request('/Activity/UniversalDrop.save_data', { isDouble: false, type: 'seeds', action: 'getDrop' });
+                    }
+                    done++;
+                    prog.update(done, qty);
+                    await this._sleep(50);
+                }
+                prog.close();
+                this._toast('✅ تم إرسال طلبات تجميع عملات الدوب', 'success');
+            } else if (sub === 3) {
+                if (!rem?.endTimeTo) return this._showAlertModal('تنبيه', '⚠️ التدوير متاح في حدث الدوب فقط');
+                const raw = await this._showInputModal('تدوير عملات الدوب', `تملك: ${avail} عملة\nأضف العدد المطلوب:`, [avail, 100, 30, 10]);
+                const qty = parseInt(raw, 10) || 0;
+                if (qty < 1 || qty > avail) return this._showAlertModal('خطأ', 'العدد غير صالح');
+                const prog = this._createProgress('تدوير عملات الدوب', evName, this._getItemIcon(voucherId));
+                let done = 0;
+                while (done < qty && !prog.isCancelled()) {
+                    const res = await uw.NetUtils.request('Activity/RouletteEvent', { action: 'play' });
+                    const d = res?.data;
+                    if (!d) break;
+                    if (d.hit) {
+                        const [k, v] = d.hit.split(':');
+                        const add = Number(v) * (d.multi || 1);
+                        const ad = rem.activeData || rem.actData;
+                        if (ad) {
+                            if (k === 'step') ad.steps = (ad.steps || 0) + add;
+                            else ad.cards = (ad.cards || 0) + add;
+                        }
+                    }
+                    const rewards = [d.cardReward, ...(d.stepReward ? d.stepReward.split(';') : [])].filter(Boolean);
+                    for (const r of rewards) {
+                        const [rid, rqty] = r.split(':');
+                        gf.loginModel?.addGift?.(Number(rid), Number(rqty));
+                    }
+                    gf.loginModel?.useGift?.(voucherId, 1);
+                    try { if (gf.rouletteEventController?.panel?.isShow?.()) gf.rouletteEventController.panel.updateView?.(); } catch (e) {}
+                    done++;
+                    prog.update(done, qty);
+                    await this._sleep(150);
+                }
+                prog.close();
+                this._toast('✅ تم تدوير عملات الدوب', 'success');
+            }
+        } else if (choice === 5) {
+            const hbm = gf.hitBirdModel;
+            const hbc = gf.hitBirdController;
+            if (!hbm?.isVisible?.()) return this._toast('⚠️ حدث هيدرا غير متاح حالياً!', 'warning');
+            const ammo = this._getGiftsNum(hbm.zhaDanId);
+            const refs = this._getGiftsNum(hbm.refreshId);
+            const raw = await this._showInputModal('تدوير حدث هيدرا', `القذائف: ${ammo} | أدوات الاستدعاء: ${refs}\nأضف عدد مرات الاستدعاء:`, [30, 20, 10, 5, 1, refs]);
+            const count = parseInt(raw, 10) || 0;
+            if (count <= 0) return;
+            await hbc?.openHitBirdView?.();
+            await this._sleep(800);
+            const view = hbc?.hitBirdView;
+            if (!view?.isShow?.()) return this._toast('⚠️ يجب فتح واجهة الحدث أولاً!', 'warning');
+            const prog = this._createProgress('حدث هيدرا', 'جاري الاستدعاء...', this._getItemIcon(hbm.zhaDanId));
+            let refDone = 0, giftsTotal = 0;
+            while (!prog.isCancelled()) {
+                const list = hbm.getBarrelList?.() || [];
+                let hitAny = false;
+                for (let pos = 0; pos < list.length; pos++) {
+                    const b = list[pos];
+                    if (b && b.items && !b.hit) {
+                        if (this._getGiftsNum(hbm.zhaDanId) <= 0) { hitAny = false; break; }
+                        hitAny = true;
+                        view.currentBallIsZhadan = true;
+                        const res = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'shoot', pos });
+                        if (res?.status) {
+                            b.hit = 1;
+                            hbm.useGift?.(hbm.zhaDanId, 1);
+                            for (const it of b.items) {
+                                const q = Number(it.qty) || 1;
+                                giftsTotal += q;
+                                hbm.addGiftBoxCount?.(it.id, q);
+                            }
+                            view.updateView?.();
+                            await this._sleep(200);
+                        } else if (res?.msg === 'not enough req') {
+                            hitAny = false; break;
+                        }
+                    }
+                }
+                if (!hitAny) {
+                    if (this._getGiftsNum(hbm.zhaDanId) <= 0 || refDone >= count) break;
+                    const useCrab = hbm.isInUseCrab ? hbm.isInUseCrab() : false;
+                    if (!useCrab && this._getGiftsNum(hbm.refreshId) <= 0) break;
+                    const r = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'refresh', useCrab });
+                    if (r?.status && r?.data?.barrel) {
+                        if (!useCrab) hbm.useGift?.(hbm.refreshId, 1);
+                        hbm.data.barrel = r.data.barrel;
+                        hbm.barrelList = r.data.barrel;
+                        view.updateView?.();
+                        refDone++;
+                        prog.update(refDone, count);
+                    } else break;
+                }
+                await this._sleep(200);
+            }
+            prog.close();
+            this._toast(`🎯 تم إكمال ${refDone} استدعاء | 🎁 كسب ${giftsTotal} هدية`, 'success');
+        } else if (choice === 6) {
+            const hem = gf.happyEliminationModel;
+            const hec = gf.happyEliminationController;
+            if (!hem || hem.endTimeTo === 0 || hem.endTimeTo <= (uw.ServerTime?.timestamp || 0)) {
+                return this._toast('⚠️ حدث التلوين غير متاح حالياً!', 'warning');
+            }
+            await hec?.openMainView?.();
+            await this._sleep(250);
+            await this._runHappyEliminationBatch({ luckyNum: hem.luckyNum || 1 });
+        } else if (choice === 9) {
+            const lpm = gf.luckyPlantModel;
+            const lpc = gf.luckyPlantController;
+            if (!lpm || lpm.endTimeTo === 0) return this._showAlertModal('تنبيه', '🚫 حدث بستان التخفيضات غير متاح');
+            const tokenId = lpm.tokenId || 251131;
+            const tokenQty = lpm.tokenQty || 10;
+            const maxSpins = Math.floor(this._getGiftsNum(tokenId) / tokenQty);
+            if (maxSpins <= 0) return this._showAlertModal('تنبيه', `🚫 لا تملك ما يكفي من العملات (الجولة = ${tokenQty})`);
+            const raw = await this._showInputModal('بستان التخفيضات', `المتوفر: ${maxSpins} لفة\nأضف عدد اللفات:`, [50, 30, 10, 5, maxSpins]);
+            const spins = Math.min(maxSpins, parseInt(raw, 10) || 0);
+            if (spins <= 0) return;
+            const prog = this._createProgress('بستان التخفيضات', 'جاري التدوير...', this._getItemIcon(tokenId));
+            let done = 0, pts = 0;
+            while (done < spins && !prog.isCancelled()) {
+                const res = await uw.NetUtils.request('Activity/LuckyPlant', { action: 'spin', multi: 0 });
+                done++;
+                prog.update(done, spins);
+                if (res && res.status !== false && res.data) {
+                    const addPts = +(res.data.add || 0);
+                    pts += addPts;
+                    lpm.tureScore = (lpm.tureScore || 0) + addPts;
+                    if (lpm.activeData) lpm.activeData.score = (lpm.activeData.score || 0) + addPts;
+                    gf.loginModel?.useGift?.(tokenId, tokenQty);
+                    const parts = String(res.data.result || '').split(',').filter(Boolean);
+                    for (const p of parts) {
+                        const sd = lpm.spinData?.[Number(p) - 1];
+                        if (sd?.reward && String(sd.reward).includes(':')) {
+                            const [rid, rq] = String(sd.reward).split(':');
+                            gf.loginModel?.addGift?.(+rid, +rq);
+                        }
+                    }
+                }
+                await this._sleep(250);
+            }
+            prog.close();
+            lpm.spinRewardData = null;
+            if (lpc?.luckyPlantView?.spinView) lpc.luckyPlantView.spinView.isPlaying = false;
+            lpc?.updateTokenNum?.(); lpc?.updateSpinScore?.(); lpc?.udpateBP?.();
+            this._toast(`🪙 تم تجميع ${pts} نقطة`, 'success');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. 🦖 تبديل أشجار مانحة بحفريات/ذهب
+    // -------------------------------------------------------------------------
+    async _toolDonorTrees() {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+        let treesRaw = [];
+        try {
+            const selfUid = uw.App?.Platform?.snsID?.() || uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid;
+            const res = await uw.NetUtils.loadAmfUrl(uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm', {
+                id: selfUid,
+                sceneid: 4
+            });
+            treesRaw = res?.data?.channel5?.treehouse_rich || [];
+        } catch (e) {
+            return this._showAlertModal('تنبيه', '❗ لا تملك بلاد الأمل أو أنك لا تملك مستودع');
+        }
+        if (!Array.isArray(treesRaw) || !treesRaw.length) {
+            return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
+        }
+        const donorSet = treesRaw.filter(t => t?.current_phase == 1);
+        const nobleSet = treesRaw.filter(t => t?.current_phase == 2);
+
+        const mode = await this._showListModal('🦖 تبديل أشجار مانحة', [
+            { add: 'txt', data: `شجر مانح (${donorSet.length}) :: شجر نبيل (${nobleSet.length})` },
+            { add: 1, ico: this._getItemIcon(209062), data: 'تبديل بذهب 81,000' },
+            { add: 2, ico: this._getItemIcon(371736), data: 'تبديل بحفريات 1,200' }
+        ]);
+        if (!mode) return;
+
+        const list = mode === 2 ? nobleSet : donorSet;
+        if (!list.length) return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
+
+        const menu = [{ add: -1, ico: '💸', data: `بيع الكل (${list.length})` }];
+        list.forEach((t, idx) => {
+            const cfg = this._getItemData(t.item_id);
+            menu.push({ add: idx, ico: this._getItemIcon(t.item_id), data: `${idx + 1} ▪ ${cfg?.name || '#' + t.item_id}` });
+        });
+        const pick = await this._showListModal('اختر الشجرة للبيع', menu);
+        if (pick == null) return;
+
+        const targetId = pick === -1 ? 0 : list[pick]?.item_id;
+        for (const t of list) {
+            if (targetId === 0 || t.item_id === targetId) {
+                const sellId = mode === 1 ? 235919 : 200747;
+                if (mode === 1) gf.loginModel?.addTreasure?.(uw.TreasureType?.Coins, 81000);
+                else gf.loginModel?.addTreasure?.(uw.TreasureType?.AncientCoins, 1200);
+                await uw.NetUtils.enqueue('sell_storage_item.save_data', {
+                    id: sellId,
+                    qty: 1,
+                    guid: t.guid,
+                    from_treehouse: true,
+                    cur_sceneid: 4
+                });
+            }
+        }
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast('✅ تم تبديل الأشجار بنجاح', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. 🍷 تركيب (بيوت-تربة-مرشات) + المستودع
+    // -------------------------------------------------------------------------
+    async _toolBuildStorage() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const scene = ad.scene_select;
+        const { topMap, mapXY } = this._getMapLimits();
+        const startMin = scene == 2 ? -topMap : 0;
+
+        const action = await this._showListModal('🍷 تركيب (بيوت-تربة-مرشات) + المستودع', [
+            { add: 11, ico: this._getItemIcon(1422), data: 'مرشات - من الهدايا / من المتجر (5000 ذهب)' },
+            { add: 12, ico: this._getItemIcon(203976), data: 'قصب - من الهدايا (المزرعة المائية)' },
+            { add: 6, ico: this._getItemIcon(30005), data: '+ تخزين في المستودع' },
+            { add: 13, ico: this._getItemIcon(30005), data: '- استخراج من المستودع' },
+            { add: 7, ico: this._getItemIcon(1), data: 'إضافة تربة عادية' },
+            { add: 8, ico: this._getItemIcon(39999), data: 'إضافة تربة مائية' },
+            { add: 9, ico: this._getItemIcon(1), data: 'حذف كل التربة العادية' },
+            { add: 10, ico: this._getItemIcon(39999), data: 'حذف كل التربة المائية' },
+            { add: 1, ico: this._getItemIcon(93), data: 'من المتجر مباشر (بيت زجاجي عادي 25%)' },
+            { add: 2, ico: this._getItemIcon(209736), data: 'من المتجر مباشر (بيت زجاجي مائي 25%)' },
+            { add: 3, ico: this._getItemIcon(93), data: 'من المستودع (بيت زجاجي عادي 25%)' },
+            { add: 4, ico: this._getItemIcon(209736), data: 'من المستودع (بيت زجاجي مائي 25%)' },
+            { add: 5, ico: this._getItemIcon(206590), data: 'من المستودع (بيت زجاجي كبير 40%)' }
+        ]);
+        if (action == null) return;
+
+        let count = 0;
+        if (action === 1 || action === 2 || action === 3 || action === 4 || action === 5) {
+            const cfgMap = {
+                1: { msg: '⚠️ سعر البيت الزجاجي = 15,000 ذهب (عادي 25%)\nيفضل حذف التربة لتجنب الفراغات', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'add_object.save_data', store: false },
+                2: { msg: '⚠️ سعر البيت الزجاجي المائي = 50,000 ذهب (مائي 25%)', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'add_object.save_data', store: false },
+                3: { msg: '⚠️ سحب بيت زجاجي عادي (25%) من المستودع', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'use_storehouse_item.save_data', store: true },
+                4: { msg: '⚠️ سحب بيت زجاجي مائي (25%) من المستودع', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'use_storehouse_item.save_data', store: true },
+                5: { msg: '⚠️ سحب بيت زجاجي كبير (40%) من المستودع', id: 206590, sx: 26, sy: 30, s: startMin, cmd: 'use_storehouse_item.save_data', store: true }
+            }[action];
+            if (!(await this._showConfirmModal('تأكيد التركيب', cfgMap.msg))) return;
+            for (let x = cfgMap.s; x <= mapXY; x += cfgMap.sx) {
+                for (let y = cfgMap.s; y <= mapXY; y += cfgMap.sy) {
+                    const payload = cfgMap.store
+                        ? { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, plants: '[]' }
+                        : { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, is_storage: 0 };
+                    await uw.NetUtils.enqueue(cfgMap.cmd, payload);
+                    count++;
+                }
+            }
+        } else if (action === 7 || action === 8) {
+            const isWater = action === 8;
+            if (!(await this._showConfirmModal('تأكيد', isWater ? '⚠️ سعر تربة مائية 15 ذهب' : '⚠️ سعر تربة عادية 15 ذهب'))) return;
+            const s = isWater ? 0 : startMin;
+            const id = isWater ? 203527 : 1;
+            for (let x = s; x <= mapXY; x += 4) {
+                for (let y = s; y <= mapXY; y += 4) {
+                    await uw.NetUtils.enqueue('plow_soils.save_data', { soils: [{ id, x, y, daily_limit: false }] });
+                    count++;
+                }
+            }
+        } else if (action === 9 || action === 10) {
+            const id = action === 10 ? 203527 : 1;
+            if (!(await this._showConfirmModal('تأكيد الحذف', '⚠️ سيتم حذف كل التربة المحددة!'))) return;
+            for (let x = startMin; x <= mapXY; x += 4) {
+                for (let y = startMin; y <= mapXY; y += 4) {
+                    await uw.NetUtils.enqueue('remove_object.save_data', { unique_id: this._nextUid(), id, x, y, flip: 0 });
+                    count++;
+                }
+            }
+        } else if (action === 6) {
+            const picked = await this._pickMapOrStoreItem('أدخل ID للتخزين في المستودع', 'mps_stor');
+            const itemId = Number(picked?.id || 0);
+            if (!itemId) return;
+            const cfg = this._getItemData(itemId);
+            const mapObjs = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
+            if (!(await this._showConfirmModal('تأكيد التخزين', `تخزين ${cfg?.name || itemId} (${mapObjs.length} متاح) في المستودع؟`))) return;
+            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${mapObjs.length} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, mapObjs.length]);
+            const qty = parseInt(qtyRaw, 10) || 0;
+            for (const o of mapObjs) {
+                if (count >= qty) break;
+                await uw.NetUtils.enqueue(uw.HttpConst?.MOVE_TO_STOREHOUSE || 'move_to_storehouse.save_data', {
+                    id: o.id, x: o.x, y: o.y, flip: o.flip || 0, flipped: o.flipped || 0
+                });
+                count++;
+            }
+        } else if (action === 13) {
+            const picked = await this._pickMapOrStoreItem('أدخل ID للاستخراج من المستودع', 'storg');
+            const itemId = Number(picked?.id || 0);
+            if (!itemId) return;
+            const cfg = this._getItemData(itemId);
+            const sh = uw.GameGridData?.getMOInAllScene?.(30005);
+            const rawAvail = sh?.storehouse_items?.[itemId];
+            const avail = Array.isArray(rawAvail) ? rawAvail.length : Number(rawAvail || 0);
+            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${avail} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, avail]);
+            const qty = Math.min(avail, parseInt(qtyRaw, 10) || 0);
+            if (qty <= 0) return;
+
+            let minCoord = 0;
+            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg?.type)) {
+                const area = await this._showListModal('اختر المنطقة', [
+                    { add: 1, ico: '1 ▪', data: 'منطقة الآلات' },
+                    { add: 2, ico: '2 ▪', data: 'منطقة التربة' }
+                ]);
+                if (area == null) return;
+                minCoord = area === 1 ? -topMap : 0;
+            }
+            const dir = await this._showListModal('اتجاه التركيب', [
+                { add: 1, ico: '1 ▪', data: 'رأسي' },
+                { add: 2, ico: '2 ▪', data: 'أفقي' }
+            ]);
+            if (dir == null) return;
+            if (!(await this._showConfirmModal('تأكيد', `استخراج ${qty} من ${cfg?.name || itemId}؟`))) return;
+
+            const sx = Number(cfg?.size_x || 1), sy = Number(cfg?.size_y || 1);
+            const placed = [];
+            for (let a = minCoord; a <= mapXY && count < qty; a++) {
+                for (let b = minCoord; b <= mapXY && count < qty; b++) {
+                    const x = dir === 2 ? b : a;
+                    const y = dir === 2 ? a : b;
+                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
+                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
+                    await uw.NetUtils.enqueue(uw.HttpConst?.USE_STOREHOUSE_ITEM || 'use_storehouse_item.save_data', {
+                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0
+                    });
+                    placed.push({ x, y, w: sx, h: sy });
+                    count++;
+                }
+            }
+        } else if (action === 11) {
+            let g142 = this._getGiftsNum(142), g1422 = this._getGiftsNum(1422);
+            const soils = (Array.isArray(ad.map) ? ad.map : []).filter(o => {
+                const c = this._getItemData(o?.id);
+                return c && /soil/i.test(c.type || '') && !o.water_pipe;
+            });
+            const src = await this._showListModal('تركيب مرشات', [
+                { add: 'txt', data: `الهدايا: ${g142 + g1422} | تربة بدون مرشات: ${soils.length}` },
+                { add: 1, ico: '1 ▪', data: 'من صندوق الهدايا' },
+                { add: 2, ico: '2 ▪', data: `من المتجر (5000 ذهب للواحدة)` }
+            ]);
+            if (!src) return;
+            for (const s of soils) {
+                if (src === 1) {
+                    let wp = 0;
+                    if (g142 > 0) { g142--; wp = 142; }
+                    else if (g1422 > 0) { g1422--; wp = 1422; }
+                    else break;
+                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: wp, is_gift: 1 });
+                } else {
+                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 1422, is_gift: 0 });
+                }
+                count++;
+            }
+        } else if (action === 12) {
+            if (scene !== 2) return this._showAlertModal('تنبيه', '⚠️ متاح في المزرعة المائية فقط!');
+            let g203976 = this._getGiftsNum(203976);
+            const wSoils = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === 203527 && !o.water_pipe);
+            if (!(await this._showConfirmModal('تركيب قصب', `لديك: ${g203976} قصب | تربة مائية شاغرة: ${wSoils.length}`))) return;
+            for (const s of wSoils) {
+                if (g203976 <= 0) break;
+                g203976--;
+                await uw.NetUtils.enqueue('install_third_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 203976, is_gift: 1, well_sceneid: 2 });
+                count++;
+            }
+        }
+
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast(`✅ تم تنفيذ العملية (${count})`, 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. 🌳 حذف و إضافة (ID-أشجار-آلات-مباني-تربة)
+    // -------------------------------------------------------------------------
+    async _toolAddRemoveById() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const mode = await this._showListModal('🌳 حذف و إضافة بالـ ID', [
+            { add: 'txt', data: 'يستخدم بحذر (خصم ذهب أو حذف عناصر) ⚠️' },
+            { add: 1, ico: '1 ▪', data: 'أضف: ID شراء من المتجر (سريع)' },
+            { add: 2, ico: '2 ▪', data: 'حذف: ID حذف من الخريطة (سريع)' },
+            { add: 3, ico: '3 ▪', data: 'أضف: ID شراء من المتجر (بطيء)' },
+            { add: 4, ico: '4 ▪', data: 'حذف: ID حذف من الخريطة (بطيء)' }
+        ]);
+        if (!mode) return;
+
+        const isDelete = mode === 2 || mode === 4;
+        const picked = await this._pickMapOrStoreItem('أدخل المعرف (ID)', isDelete ? 'mps_map' : 'map');
+        const itemId = Number(picked?.id || 0);
+        if (!itemId) return;
+
+        const cfg = this._getItemData(itemId);
+        if (!cfg || !cfg.map_object) return this._showAlertModal('خطأ', 'خطأ: المعرف غير صالح أو لا يمكن وضعه على الخريطة ⚠️');
+
+        const qtyRaw = await this._showInputModal('الكمية', 'أدخل العدد المطلوب:', [200, 100, 50, 30, 20, 10, 5]);
+        const qty = parseInt(qtyRaw, 10) || 0;
+        if (qty <= 0) return;
+
+        const { topMap, mapXY } = this._getMapLimits();
+        const sx = Number(cfg.size_x || 1), sy = Number(cfg.size_y || 1);
+
+        if (!isDelete) {
+            let area = 1;
+            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg.type)) {
+                area = await this._showListModal(`${cfg.name} (${sx}×${sy})`, [
+                    { add: 'txt', data: `السعر للقطعة: ${cfg.price || 0} ذهب` },
+                    { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
+                    { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
+                    { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' }
+                ]);
+                if (!area) return;
+            }
+            const dir = await this._showListModal('اتجاه الإضافة', [
+                { add: 1, ico: '1 ▪', data: 'رأسي' },
+                { add: 2, ico: '2 ▪', data: 'أفقي' }
+            ]);
+            if (!dir) return;
+
+            const totalCost = (cfg.price || 0) * qty;
+            if (!(await this._showConfirmModal('تأكيد الشراء', `⚠️ سيتم خصم ${totalCost} ذهب لشراء ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
+
+            const prog = this._createProgress('شراء و إضافة', cfg.name, this._getItemIcon(itemId));
+            const minC = area <= 2 ? -topMap : 0;
+            const placed = [];
+            let done = 0;
+            const needsWid = Boolean(cfg.wid || (cfg.kind && /workshop|beehouse|circleofanimals|machinehouse|harvestableitemhouse|treehaven/i.test(cfg.kind)));
+
+            for (let a = minC; a <= mapXY && done < qty && !prog.isCancelled(); a++) {
+                for (let b = minC; b <= mapXY && done < qty && !prog.isCancelled(); b++) {
+                    const x = dir === 2 ? b : a;
+                    const y = dir === 2 ? a : b;
+                    if (area === 2 && x >= 0 && y >= 0) continue;
+                    if (area === 3 && (x < 0 || y < 0)) continue;
+                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
+                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
+
+                    const payload = {
+                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0,
+                        is_storage: 0, is_gift: 0, is_circle: 0,
+                        daily_limit: Number(ad.buyTimes || 0) >= Number(ad.buyLimit || 0) + 1,
+                        cur_sceneid: ad.scene_select || 1
+                    };
+                    if (needsWid) {
+                        payload.wid = uw.WidUtil?.ins?.getNewWid?.() || cfg.wid || Math.floor(1000 + Math.random() * 8999);
+                    }
+                    if (mode === 3) await uw.NetUtils.request('add_object.save_data', payload);
+                    else await uw.NetUtils.enqueue('add_object.save_data', payload);
+
+                    placed.push({ x, y, w: sx, h: sy });
+                    done++;
+                    gf.loginModel?.shopBuy?.(cfg, 1);
+                    prog.update(done, qty);
+                    await this._sleep(1);
+                }
+            }
+            prog.close();
+        } else {
+            const sellGain = (cfg.sell_price || cfg.sell_for || 0) * qty;
+            const area = await this._showListModal(`حذف ${cfg.name}`, [
+                { add: 'txt', data: `سعر البيع المتوقع: ${sellGain} ذهب` },
+                { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
+                { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
+                { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' },
+                { add: 4, ico: '4 ▪', data: 'خارج الحدود' }
+            ]);
+            if (!area) return;
+            if (!(await this._showConfirmModal('تأكيد الحذف', `⚠️ سيتم إضافة ${sellGain} ذهب عند حذف ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
+
+            const targets = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
+            const prog = this._createProgress('حذف و إزالة', cfg.name, this._getItemIcon(itemId));
+            let done = 0;
+            for (const o of targets) {
+                if (done >= qty || prog.isCancelled()) break;
+                const x = parseInt(o.x, 10), y = parseInt(o.y, 10);
+                if (area === 2 && x >= 0 && y >= 0) continue;
+                if (area === 3 && (x < 0 || y < 0)) continue;
+                if (area === 4 && !(x > mapXY - sx || y > mapXY - sy || x < -topMap || y < -topMap)) continue;
+                const payload = { unique_id: this._nextUid(), id: itemId, x, y, flip: 0 };
+                if (mode === 4) await uw.NetUtils.request('remove_object.save_data', payload);
+                else await uw.NetUtils.enqueue('remove_object.save_data', payload);
+                done++;
+                prog.update(done, qty);
+                await this._sleep(1);
+            }
+            prog.close();
+        }
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast('✅ تمت العملية بنجاح', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. 🛒 شراء من متجر القسائم (للكميات)
+    // -------------------------------------------------------------------------
+    async _toolCouponShop() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const picked = await this._pickMapOrStoreItem('🛒 شراء من متجر القسائم', 'new_cash');
+        const itemId = Number(picked?.id || 0);
+        if (!itemId) return;
+        const cfg = this._getItemData(itemId);
+        if (!cfg) return this._showAlertModal('خطأ', 'العنصر غير موجود!');
+
+        const p1 = Number(cfg.new_cash1 || 0), p2 = Number(cfg.new_cash2 || 0), p3 = Number(cfg.new_cash3 || 0);
+        const h1 = Number(ad.new_cash1 || 0), h2 = Number(ad.new_cash2 || 0), h3 = Number(ad.new_cash3 || 0);
+
+        const raw = await this._showInputModal('الكمية المطلوبة',
+            `تمتلك: 🟡 ${h1} | 🟣 ${h2} | 🟢 ${h3}\nالاسم: ${cfg.name}\nالسعر: 🟡 ${p1} | 🟣 ${p2} | 🟢 ${p3}`,
+            [50, 20, 10, 5, 1]
+        );
+        if (raw == null) return;
+        const qty = Number(raw);
+        if (!qty || qty <= 0) return this._showAlertModal('خطأ', '⚠️ أدخل كمية صحيحة!');
+
+        if (h1 < p1 * qty || h2 < p2 * qty || h3 < p3 * qty) {
+            return this._showAlertModal('رصيد غير كافٍ', `⚠️ لا تملك قسائم كافية:\nالمطلوب: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`);
+        }
+        if (!(await this._showConfirmModal('تأكيد الشراء', `شراء ${cfg.name} × ${qty}\nالتكلفة: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`))) return;
+
+        const prog = this._createProgress('شراء من متجر القسائم', cfg.name, this._getItemIcon(itemId));
+        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
+            await uw.NetUtils.enqueue(uw.HttpConst?.SHIP_ORDER_SHOP_BUY || 'ship_order_shop_buy.save_data', { id: itemId });
+            await gf.loginModel?.addGift?.(itemId, 1);
+            prog.update(i, qty);
+            await this._sleep(150);
+        }
+        prog.close();
+        this._showAlertModal('تم الشراء', '✅ تم الشراء وإضافة العناصر إلى صندوق الهدايا');
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. 🎁 هدايا الروابط (محدود)
+    // -------------------------------------------------------------------------
+    async _toolLimitedGifts() {
+        const gifts = [
+            { add: 1, id: 9409, name: 'شجرة الشوكولاتة', url: 'https://www.facebook.com/Darryl.adventure/posts/132174229135216' },
+            { add: 2, id: 205004, name: 'شجرة قلب القرفة', ref: 'FP_8hjuw' },
+            { add: 3, id: 20058, name: 'جمل عربي', ref: 'mena2us' },
+            { add: 4, id: 201537, name: 'مثلجات مقلية', ref: 'FP_6dav' },
+            { add: 5, id: 205930, name: 'مادة مغذية للنبات', ref: 'FP_5adv' },
+            { add: 6, id: 203891, name: 'خشب أحمر', ref: 'FP_wrtgqh' },
+            { add: 7, id: 202805, name: 'بيت قزوم', ref: 'ak3iO0' },
+            { add: 8, id: 200487, name: 'مزهرية حجرية', ref: 'FP_kieikdqf1' },
+            { add: 9, id: 202387, name: 'ملابس سباحة', ref: 'FP_wu4f' },
+            { add: 10, id: 40066, name: 'بركة سباحة', ref: 'FP_ab23f' }
+        ];
+        const menu = [{ add: 'txt', data: 'يستخدم لمرة واحدة ⚠️' }];
+        gifts.forEach(g => menu.push({ add: g.add, ico: this._getItemIcon(g.id), data: g.name }));
+        const pick = await this._showListModal('🎁 هدايا الروابط (محدود)', menu);
+        if (!pick) return;
+        const g = gifts.find(x => x.add === pick);
+        if (!g) return;
+        const targetUrl = g.url || `https://farm.centurygames.com/play?gv=us&ref=${g.ref}`;
+        if (typeof GM_openInTab === 'function') GM_openInTab(targetUrl, { active: true });
+        else window.open(targetUrl, '_blank');
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. 🛩️ تكرار تسميد وسقاية
+    // -------------------------------------------------------------------------
+    async _toolRepeatFertilize() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+        const fertHouse = ad.fertilizer_house;
+        if (!Array.isArray(fertHouse)) return this._showAlertModal('تنبيه', '⚠️ آلة السماد غير موجودة في المزرعة!');
+
+        const classify = (cfg) => ({
+            isseed: cfg.kind === 'fertilizer' || cfg.kind === 'plantfertilizer' || cfg.kind === 'reward_fertilizer',
+            istree: cfg.action === 'kettle' || cfg.kind === 'water' || cfg.kind === 'doublefertilizer',
+            iswater: Boolean(cfg.show_water_tag && cfg.water_ranch),
+            isuper: cfg.percent === 1,
+            isdubl: cfg.percent === 0
+        });
+
+        const list = [];
+        fertHouse.forEach(f => {
+            const id = Number(f?.id);
+            const cfg = this._getItemData(id);
+            if (!cfg) return;
+            const cls = classify(cfg);
+            if (!cls.isseed && !cls.istree) return;
+            const pct = cfg.percent || 'x2';
+            const label = pct === 'x2' ? `${cfg.name} (x2)` : `${cfg.name} (${Number(pct) * 100}%)`;
+            const num = Math.max(0, Number(cfg.uses || 0) - (parseInt(f.times_used, 10) || 0));
+            list.push({ id, name: label, gnum: this._getGiftsNum(id), num, percent: pct, action: cfg.action, ...cls });
+        });
+        if (!list.length) return this._showAlertModal('تنبيه', 'لا يوجد سماد في آلة المزرعة');
+
+        const menu = [{ add: 'txt', data: 'اختر السماد (الآلة / الهدايا)' }];
+        list.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${idx} ▪ ${f.name}\nالآلة: ${f.num} / الهدايا: ${f.gnum}` }));
+        const pickIdx = await this._showListModal('🛩️ تكرار تسميد وسقاية', menu);
+        if (pickIdx == null) return;
+        const mainFert = list[pickIdx];
+        if (!mainFert) return;
+
+        const src = await this._showListModal('مصدر السماد', [
+            { add: 2, ico: this._getItemIcon(203138), data: `آلة المزرعة (${mainFert.num})` },
+            { add: 1, ico: this._getItemIcon(29999), data: `صندوق الهدايا (${mainFert.gnum})` }
+        ]);
+        if (!src) return;
+        if (src === 1 && mainFert.gnum <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في صندوق الهدايا!');
+        if (src === 1 && mainFert.gnum > 9999) return this._showAlertModal('تنبيه', '⚠️ رصيد الهدايا يتجاوز 9999! شغّل أداة نقل السماد أولاً.');
+        if (src === 2 && mainFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في آلة السماد!');
+
+        let helperFert = mainFert, isSuper = mainFert.isuper;
+        let helperEntry = null;
+        if (mainFert.isdubl) {
+            const superOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && f.isuper);
+            const normOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && !f.isuper && !f.isdubl);
+            const hPick = await this._showListModal('حدد السماد المساعد (للمضاعفة)', [
+                { add: 1, ico: this._getItemIcon(superOpt?.id || 10003), data: `سماد خارق ← ${superOpt?.num || 0}` },
+                { add: 2, ico: this._getItemIcon(normOpt?.id || 10000), data: `سماد عادي ← ${normOpt?.num || 0}` }
+            ]);
+            if (!hPick) return;
+            helperFert = hPick === 1 ? superOpt : normOpt;
+            isSuper = hPick === 1;
+            if (!helperFert || helperFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد المساعد غير متوفر في آلة السماد!');
+            helperEntry = fertHouse.find(x => Number(x.id) === helperFert.id) || null;
+        }
+
+        const cellMode = mainFert.isseed
+            ? (mainFert.iswater ? 'mps_wsee' : 'mps_see')
+            : (mainFert.iswater ? 'mps_wtree' : 'mps_tre');
+        const cell = await this._pickMapOrStoreItem('حدد الخلية المستهدفة من المزرعة', cellMode);
+        if (!cell?.id) return;
+
+        const cellCfg = this._getItemData(cell.id);
+        if (!cellCfg) return this._showAlertModal('تنبيه', '⚠️ رقم العنصر غير معروف!');
+        if (cellCfg.water_ranch && !mainFert.iswater) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المزرعة المائية!');
+        if (cellCfg.type === 'trees' && !mainFert.istree) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد الأشجار!');
+        if (cellCfg.type === 'seeds' && !mainFert.isseed) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المحاصيل!');
+        if (cellCfg.type !== 'trees' && cellCfg.type !== 'seeds') {
+            return this._showAlertModal('تنبيه', '⚠️ العنصر المحدد ليس بذرة أو شجرة صالحة!');
+        }
+
+        if (cell.x == null || cell.y == null) {
+            const map = Array.isArray(ad.map) ? ad.map : [];
+            if (cellCfg.type === 'seeds') {
+                const isWaterCell = Boolean(cellCfg.water_exp || cellCfg.water_ranch);
+                const soilId = isWaterCell ? 203527 : 1;
+                const soilObj = map.find(o => Number(o?.id) === soilId)
+                    || map.find(o => {
+                        const c = this._getItemData(o?.id);
+                        return c && /soil/i.test(c.type || '') && (isWaterCell ? Boolean(c.water_ranch) : !c.water_ranch);
+                    });
+                if (!soilObj) return this._showAlertModal('تنبيه', '⚠️ لا توجد تربة فارغة متاحة في المزرعة!');
+                const soilCfg = this._getItemData(soilObj.id);
+                cell.x = Number(soilObj.x);
+                cell.y = Number(soilObj.y);
+                cell.superSoil = Boolean(soilObj.superSoil || soilCfg?.superSoil);
+            } else {
+                const treeObj = map.find(o => Number(o?.id) === Number(cell.id));
+                if (!treeObj) return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على هذه الشجرة في المزرعة!');
+                cell.x = Number(treeObj.x);
+                cell.y = Number(treeObj.y);
+                cell.superSoil = Boolean(treeObj.superSoil || cellCfg.superSoil);
+            }
+        }
+
+        const soilMult = cell.superSoil ? 5 : 1;
+        const dblMult = mainFert.isdubl ? 2 : 1;
+        const mainCost = mainFert.isdubl ? soilMult : soilMult * (isSuper ? 1 : 4);
+        const helperCost = mainFert.isdubl ? soilMult * (isSuper ? 1 : 4) : 0;
+        const initialMainNum = Number(mainFert.num);
+
+        const repRaw = await this._showInputModal('عدد التكرار',
+            `السماد: ${mainFert.name}\nالخلية: ${cellCfg.name} (X:${cell.x}, Y:${cell.y})\nحجم الخلية: ${soilMult * dblMult}`,
+            [100, 70, 50, 30, 20, 10]
+        );
+        const loops = parseInt(repRaw, 10) || 0;
+        if (loops <= 0) return;
+
+        const coins = Number(ad.coins || 0);
+        const seedTotalCost = mainFert.isseed ? (cellCfg.price || 0) * soilMult * loops : 0;
+        if (mainFert.isseed && seedTotalCost > coins) {
+            return this._showAlertModal('رصيد غير كافٍ', `⚠️ رصيدك (${coins}) غير كافٍ لتكلفة البذور (${seedTotalCost})`);
+        }
+        if (!(await this._showConfirmModal('تأكيد التشغيل', `بدء ${loops} دورة على ${cellCfg.name}؟\nالإنتاج المتوقع: ${soilMult * dblMult * loops}`))) return;
+
+        const prog = this._createProgress('تكرار تسميد وسقاية', `${mainFert.name} × ${cellCfg.name}`, this._getItemIcon(cell.id));
+        const ghInfo = { greenhouse_id: 100249, greenhouse_x: cell.x, greenhouse_y: cell.y };
+        let houseEntry = fertHouse.find(x => Number(x.id) === mainFert.id);
+        const mainCfg = this._getItemData(mainFert.id);
+        let houseAvail = houseEntry ? Number(mainCfg?.uses || 0) - (parseInt(houseEntry.times_used, 10) || 0) : 0;
+        let doneLoops = 0;
+
+        for (let i = 1; i <= loops && !prog.isCancelled(); i++) {
+            prog.update(i, loops);
+            if (src === 1 && mainFert.gnum + houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الهدايا!', 'warning'); break; }
+            if (src === 2 && houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الآلة!', 'warning'); break; }
+            if (mainFert.isdubl && helperFert.num < helperCost) { this._toast('⚠️ نفد السماد المساعد!', 'warning'); break; }
+
+            if (src === 1 && houseAvail < mainCost) {
+                const moveQty = Math.min(9999 - houseAvail, mainFert.gnum);
+                if (moveQty >= mainCost) {
+                    await gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(mainFert.id, moveQty);
+                    gf.loginModel?.useGift?.(mainFert.id, moveQty);
+                    try {
+                        uw.App?.Controller?.applyFunc?.(uw.AppConst?.GiftBox, uw.ViewConst?.UPDATE_GIFT_BOX_VIEW, gf.loginModel?.giftBoxModel);
+                        gf.fertilizerMergeController?.fertilizerMergeModel?.setDataByAddInfo?.(mainFert.id, moveQty);
+                    } catch (e) {}
+                    mainFert.gnum -= moveQty;
+                    mainFert.num += moveQty;
+                    houseAvail += moveQty;
+                    houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
+                    if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) - moveQty);
+                }
+            }
+
+            if (mainFert.isseed) {
+                const stepCost = (cellCfg.price || 0) * soilMult;
+                if (stepCost > Number(ad.coins || 0)) {
+                    this._toast('⚠️ نفدت العملات الذهبية!', 'warning');
+                    break;
+                }
+                gf.loginModel?.shopBuy?.(cellCfg, soilMult);
+                uw.NetUtils.enqueue('add_plant.save_data', {
+                    unique_id: this._nextUid(),
+                    plant_id: cell.id,
+                    soil_x: cell.x,
+                    soil_y: cell.y,
+                    isOnSuperSoil: false,
+                    qty: soilMult,
+                    ...ghInfo
+                });
+            }
+
+            const proxy = gf.loginController?.loginProxy;
+            if (mainFert.isdubl && mainFert.isseed) proxy?.fertilizerDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            if (mainFert.isseed) {
+                const reps = isSuper ? 1 : 4;
+                for (let r = 0; r < reps; r++) proxy?.fertilizer?.({ id: helperFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            }
+            if (mainFert.isdubl && mainFert.istree) proxy?.waterTreeDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            if (mainFert.istree) {
+                const reps = isSuper ? 1 : 4;
+                for (let r = 0; r < reps; r++) proxy?.waterTree?.({ id: helperFert.id, uses_left: initialMainNum }, { map_unique_id: cell.id, id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
+            }
+
+            houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
+            if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) + mainCost);
+            mainFert.num -= mainCost;
+            houseAvail -= mainCost;
+            if (mainFert.isdubl && helperFert) {
+                helperFert.num -= helperCost;
+                helperEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === helperFert.id) || helperEntry;
+                if (helperEntry) helperEntry.times_used = String((parseInt(helperEntry.times_used, 10) || 0) + helperCost);
+            }
+
+            const outQty = soilMult * dblMult;
+            if (!mainFert.iswater) gf.loginModel?.addStorage?.(cellCfg.product, outQty);
+            else gf.loginModel?.addStorageOrDryMachine?.(cellCfg.product, outQty, uw.dry?.TipsType?.BarnNewGoods);
+            gf.loginModel?.addTreasure?.(uw.TreasureType?.Exp, outQty);
+
+            const collectPayload = mainFert.isseed
+                ? { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, isOnSuperSoil: Boolean(cell.superSoil), automatic: false, flip: 0, ...ghInfo }
+                : { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, tree_product: cellCfg.product, automatic: false, flip: 0, startTime_log: Date.now(), ...ghInfo };
+            uw.NetUtils.enqueue('collect_product.save_data', collectPayload);
+
+            doneLoops = i;
+            await this._sleep(10);
+
+            if (houseEntry && String(houseEntry.times_used) === '9999') {
+                this._toast('⚠️ وصل السماد للحد الأقصى (9999)!', 'warning');
+                break;
+            }
+            if (mainFert.isdubl && helperEntry && String(helperEntry.times_used) === '9999') {
+                this._toast('⚠️ وصل السماد المساعد للحد الأقصى (9999)!', 'warning');
+                break;
+            }
+        }
+        const wasCancelled = prog.isCancelled();
+        prog.close();
+        await this._flushNet();
+        const totalOut = doneLoops * soilMult * dblMult;
+        if (wasCancelled) {
+            this._toast(`⏹️ تم الإيقاف — تم تنفيذ ${doneLoops}/${loops} دورة (+${totalOut} ${cellCfg.name})`, 'warning');
+        } else {
+            this._toast(`✅ انتهت عملية التسميد والسقاية (${doneLoops} دورة / +${totalOut} ${cellCfg.name})`, 'success');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. 🎰 تغيير منتجات الالات
+    // -------------------------------------------------------------------------
+    async _toolMachineProducts() {
+        const uw = this._uw;
+        const ad = this._appData;
+        if (!uw.NetUtils || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const picked = await this._pickMapOrStoreItem('🎰 حدد آلة لتغيير المنتج', 'mps_gear');
+        const machineId = Number(picked?.id || 0);
+        if (!machineId) return;
+
+        const cfg = this._getItemData(machineId);
+        const prods = Array.isArray(cfg?.product) ? cfg.product : [];
+        if (!prods.length) return this._showAlertModal('تنبيه', '⚠️ هذه الآلة لا تحتوي على منتجات!');
+
+        const menu = [{ add: 'txt', data: `اختر منتج لآلة ${cfg.name}` }];
+        prods.forEach((pid, idx) => {
+            const pCfg = this._getItemData(pid);
+            menu.push({ add: pid, ico: this._getItemIcon(pid), data: `${idx + 1} ▪ ${pCfg?.name || '#' + pid}` });
+        });
+        const prodId = await this._showListModal('اختر المنتج الجديد', menu);
+        if (prodId == null) return;
+        const prodIdx = prods.indexOf(prodId);
+        if (prodIdx === -1) return;
+
+        const machines = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === machineId);
+        const rawQty = await this._showInputModal('عدد الآلات', `الآلات المتاحة: ${machines.length}\nأدخل العدد المطلوب (أو 999 للكل):`, [999, machines.length]);
+        if (rawQty == null) return;
+        const limit = parseInt(rawQty, 10) || 0;
+
+        let changed = 0;
+        for (let i = 0; i < machines.length; i++) {
+            if (limit > 0 && i >= limit) break;
+            const m = machines[i];
+            uw.NetUtils.enqueue(uw.HttpConst?.SAVE_MATERIAL || 'save_selected_material.save_data', {
+                id: m.id, x: m.x, y: m.y, flip: m.flipped || 0, material: prodIdx
+            });
+            changed++;
+        }
+        await this._flushNet();
+        await this._reloadFarm();
+        this._toast(`✅ تم تغيير منتج ${changed} آلة`, 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. 🏆 فتح التقويم الحصري
+    // -------------------------------------------------------------------------
+    async _toolExclusiveCalendar() {
+        const gf = this._gf;
+        const uw = this._uw;
+        try {
+            if (!gf?.webOfficialEntranceController || !uw.WebOfficialEntranceConst?.OPEN_SIGN) {
+                return this._showAlertModal('تنبيه', '⚠️ متاحة على نسخة الويب فقط 🛑');
+            }
+            await gf.webOfficialEntranceController.applyFunc(uw.WebOfficialEntranceConst.OPEN_SIGN);
+        } catch (e) {
+            this._showAlertModal('تنبيه', '⚠️ تعذر فتح التقويم الحصري حالياً');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. ⛽ تبديل بنقاط تشغيل (بنزين الي نقاط)
+    // -------------------------------------------------------------------------
+    async _toolGasToTimePoints() {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const pick = await this._showListModal('⛽ تبديل بنزين إلى نقاط تشغيل', [
+            { add: 'txt', data: 'حدد الباقة المطلوبة' },
+            { add: 1, ico: this._getItemIcon(100254), data: '⚙️ 60 نقطة تشغيل ✕ ⛽ 1 بنزين' },
+            { add: 2, ico: this._getItemIcon(203233), data: '⚙️ 330 نقطة تشغيل ✕ ⛽ 5 بنزين' },
+            { add: 3, ico: this._getItemIcon(200508), data: '⚙️ 700 نقطة تشغيل ✕ ⛽ 10 بنزين' }
+        ]);
+        if (!pick) return;
+
+        const map = {
+            1: { id: 300051, pts: 60, gas: 1 },
+            2: { id: 300052, pts: 330, gas: 5 },
+            3: { id: 300053, pts: 700, gas: 10 }
+        }[pick];
+        if (!map) return;
+
+        const raw = await this._showInputModal('العدد المطلوب', `النقاط: ${map.pts} | خصم بنزين: ${map.gas}\nأضف العدد المطلوب:`, [20, 10, 5, 3, 1]);
+        const qty = parseInt(raw, 10) || 0;
+        if (qty <= 0) return;
+
+        if (!(await this._showConfirmModal('تأكيد التبديل', `⛽ خصم ${map.gas * qty} بنزين\nمقابل ${map.pts * qty} نقطة تشغيل ⚙️\nمتابعة؟`))) return;
+
+        const cfg = this._getItemData(map.id) || { gas: map.gas, time_points: map.pts };
+        const prog = this._createProgress('تبديل بنزين إلى نقاط', `${map.pts} نقطة × ${qty}`, this._getItemIcon(100254));
+        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
+            if (gf.loginModel?.treasureIsMeet?.(uw.TreasureType?.Gasoline, cfg.gas)) {
+                gf.loginModel.costTreasure?.(uw.TreasureType?.Gasoline, cfg.gas);
+                gf.loginModel.addTreasure?.(uw.TreasureType?.TimePoints, cfg.time_points);
+                uw.NetUtils.enqueue(uw.HttpConst?.ITEM_EXCHANGE_ITEM || 'item_exchange_item.save_data', { id: map.id });
+            } else {
+                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst?.Cropinator, uw.CropinatorConst?.OPEN_GASOLINE_INSUFFICIENT);
+                this._toast('⚠️ نفد رصيد البنزين!', 'warning');
+                break;
+            }
+            prog.update(i, qty);
+            await this._sleep(350);
+        }
+        prog.close();
+        this._toast('✅ تم تبديل النقاط بنجاح', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. 🎀 نقل سماد إلى المخزن أو الأرض
+    // -------------------------------------------------------------------------
+    async _toolTransferFertilizer() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+        if (ad.scene_select === 2) return this._showAlertModal('تنبيه', '⚠️ غير متاح في المزرعة المائية!');
+
+        const fertHouse = Array.isArray(ad.fertilizer_house) ? ad.fertilizer_house : [];
+        const gifts = ad.gifts || {};
+        const ids = new Set();
+        for (const gid in gifts) {
+            const c = this._getItemData(gid);
+            if (c && c.type === 'special_events' && c.map_object === true && c.percent !== null) ids.add(Number(gid));
+        }
+        fertHouse.forEach(f => ids.add(Number(f.id)));
+
+        const ferts = [];
+        ids.forEach(id => {
+            const c = this._getItemData(id);
+            if (!c) return;
+            const gnum = this._getGiftsNum(id);
+            const entry = fertHouse.find(x => Number(x.id) === id);
+            let num = 0;
+            if (entry) {
+                let tu = parseInt(entry.times_used, 10);
+                if (isNaN(tu) || tu < 0 || tu > 9999) tu = Number(c.uses || 0);
+                num = Math.max(0, 9999 - tu);
+            }
+            ferts.push({ id, name: c.name, gnum, num, uses: Number(c.uses || 25) });
+        });
+        if (!ferts.length) return this._showAlertModal('تنبيه', '⚠️ لا يوجد سماد في الآلة أو الهدايا!');
+
+        const menu = [
+            { add: 'txt', data: 'العدد: الهدايا / آلة المزرعة' },
+            { add: 'all', ico: '📦', data: 'نقل الكل' }
+        ];
+        ferts.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${f.name}\nهدايا: ${f.gnum} | آلة: ${f.num}` }));
+        const pick = await this._showListModal('🎀 نقل سماد إلى المخزن أو الأرض', menu);
+        if (pick == null) return;
+
+        const dest = await this._showListModal('وجهة النقل', [
+            { add: 1, ico: this._getItemIcon(203138), data: 'نقل إلى آلة المزرعة' },
+            { add: 2, ico: this._getItemIcon(30000), data: 'نقل ونشر على الأرض مباشرة' }
+        ]);
+        if (!dest) return;
+
+        const targets = (pick === 'all' ? ferts.filter(f => f.gnum > 0) : [ferts[pick]]).filter(Boolean);
+        if (!targets.length || targets.every(t => t.gnum <= 0)) return this._showAlertModal('تنبيه', '⚠️ صندوق الهدايا فارغ!');
+
+        const qtyRaw = pick === 'all' ? 9999 : await this._showInputModal('الكمية', 'الكمية المراد نقلها:', [9999, 1000, 500, 100, 50]);
+        const qtyReq = parseInt(qtyRaw, 10) || 0;
+        if (qtyReq <= 0) return;
+
+        let dir = 1;
+        if (dest === 2) {
+            dir = await this._showListModal('اتجاه النشر على الأرض', [
+                { add: 1, ico: '1 ▪', data: 'أفقي ====' },
+                { add: 2, ico: '2 ▪', data: 'رأسي ||||' }
+            ]);
+            if (!dir) return;
+        }
+        if (!(await this._showConfirmModal('تأكيد', dest === 1 ? 'تأكيد نقل السماد إلى آلة المزرعة؟' : 'تأكيد نشر السماد على الأرض؟'))) return;
+
+        const { mapXY } = this._getMapLimits();
+        const prog = this._createProgress('نقل السماد', dest === 1 ? 'نقل للآلة...' : 'نشر على الأرض...', this._getItemIcon(targets[0].id));
+        let idx = 0;
+
+        for (const f of targets) {
+            if (prog.isCancelled()) break;
+            idx++;
+            prog.update(idx, targets.length, f.name);
+            const perUnit = f.uses === 9999 ? 1 : f.uses;
+
+            if (dest === 1) {
+                const availSpace = Math.max(0, 9999 - f.num);
+                const maxUnits = Math.floor(availSpace / perUnit);
+                const toMove = Math.min(qtyReq, f.gnum, maxUnits);
+                if (toMove > 0) {
+                    if (f.uses === 9999 && f.gnum > 9999) {
+                        for (let x = 0; x <= mapXY; x++) {
+                            let placed = false;
+                            for (let y = 0; y <= mapXY; y++) {
+                                if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
+                                await uw.NetUtils.request(uw.HttpConst?.ADD_MAP_OBJECT || 'add_object.save_data', {
+                                    unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: toMove
+                                });
+                                uw.NetUtils.enqueue(uw.HttpConst?.MOVE_TO_FERTILIZER_HOUSE || 'move_to_fertilizer_house.save_data', { id: f.id, x, y, flip: 0, flipped: 0 });
+                                await this._flushNet();
+                                gf.loginModel?.useGift?.(f.id, toMove);
+                                placed = true; break;
+                            }
+                            if (placed) break;
+                        }
+                    } else {
+                        gf.loginModel?.useGift?.(f.id, toMove);
+                        gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(f.id, toMove);
+                    }
+                    const addUses = toMove * perUnit;
+                    if (gf.fertilizerMergeController?.fertilizerMergeModel) {
+                        gf.fertilizerMergeController.fertilizerMergeModel.setDataByAddInfo?.(f.id, addUses);
+                    }
+                    await this._sleep(350);
+                }
+            } else {
+                const toPlace = Math.min(qtyReq, f.gnum);
+                let rem = toPlace;
+                for (let a = 0; a <= mapXY && rem > 0; a++) {
+                    for (let b = 0; b <= mapXY && rem > 0; b++) {
+                        const x = dir === 1 ? b : a;
+                        const y = dir === 1 ? a : b;
+                        if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
+                        const q = f.uses === 9999 ? rem : 1;
+                        await uw.NetUtils.request('add_object.save_data', {
+                            unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: q
+                        });
+                        gf.loginModel?.useGift?.(f.id, q);
+                        rem -= q;
+                    }
+                }
+            }
+        }
+        prog.close();
+        this._toast(dest === 1 ? '✅ تم نقل السماد للآلة' : '✅ تم نشر السماد على الأرض', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. 🎁 التفويل الأسبوعي (×700)
+    // -------------------------------------------------------------------------
+    /** Executes a user-triggered weekly feed gift claim batch and syncs native giftbox state. */
+    async _claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog, diagOut) {
+        const results = [];
+        const baseTime = Date.now() - 600000;
+        const runSalt = Math.floor(1000 + Math.random() * 9000);
+        let seq = 0;
+        const uw = this._uw;
+        const sameOrigin = (uw.location?.hostname || location.hostname) === 'farm.centurygames.com';
+        const hasGmXhr = typeof GM_xmlhttpRequest === 'function';
+
+        const buildUrl = () => {
+            const id = seq++;
+            const time = baseTime + id * 20;
+            const uid = Number('100000' + String(runSalt) + String(id));
+            const key = md5Hex(`${uid}_${type}${time}`);
+            return `https://farm.centurygames.com/getCoins/?s=${time}&key=${key}&uid=${uid}&type=${type}&gv=${encodeURIComponent(server)}&ref=feed`;
+        };
+
+        const classifyText = (text) => {
+            if (!text) return 0;
+            if (text.includes('better') || (isWeb && text.includes('images_75'))) return 200;
+            if (text.includes('accepted')) return 404;
+            return 0;
+        };
+
+        const sendViaGm = (url) => new Promise((resolve) => {
+            try {
+                GM_xmlhttpRequest({
+                    method: 'GET',
+                    url,
+                    timeout: 12000,
+                    onload: (res) => {
+                        const finalUrl = res.finalUrl || url;
+                        if (finalUrl && !finalUrl.includes('/getCoins/')) {
+                            if (diagOut && !diagOut.reason) diagOut.reason = `redirect -> ${finalUrl.slice(0, 80)}`;
+                            return resolve(-1);
+                        }
+                        if (res.status === 200) {
+                            const code = classifyText(res.responseText || '');
+                            if (code === 0 && diagOut && !diagOut.reason) {
+                                diagOut.reason = `http=200 body=${String(res.responseText || '').replace(/\s+/g, ' ').slice(0, 80)}`;
+                            }
+                            return resolve(code);
+                        }
+                        if (diagOut && !diagOut.reason) diagOut.reason = `http=${res.status}`;
+                        resolve(0);
+                    },
+                    onerror: () => {
+                        if (diagOut && !diagOut.reason) diagOut.reason = 'gm_xhr error';
+                        resolve(0);
+                    },
+                    ontimeout: () => {
+                        if (diagOut && !diagOut.reason) diagOut.reason = 'timeout';
+                        resolve(0);
+                    }
+                });
+            } catch (e) {
+                if (diagOut && !diagOut.reason) diagOut.reason = `gm_ex=${e?.message || e}`;
+                resolve(0);
+            }
+        });
+
+        const sendOne = async (url) => {
+            if (!sameOrigin && hasGmXhr) return sendViaGm(url);
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 12000);
+            try {
+                const res = await fetch(url, { signal: ctrl.signal, credentials: 'include' });
+                clearTimeout(timer);
+                if (res.redirected) {
+                    if (diagOut && !diagOut.reason) diagOut.reason = `redirect -> ${String(res.url || '').slice(0, 80)}`;
+                    return -1;
+                }
+                if (res.status === 200) {
+                    const text = await res.text();
+                    const code = classifyText(text);
+                    if (code === 0 && diagOut && !diagOut.reason) {
+                        diagOut.reason = `http=200 body=${text.replace(/\s+/g, ' ').slice(0, 80)}`;
+                    }
+                    return code;
+                }
+                if (diagOut && !diagOut.reason) diagOut.reason = `http=${res.status}`;
+            } catch (e) {
+                clearTimeout(timer);
+                if (hasGmXhr) return sendViaGm(url);
+                if (diagOut && !diagOut.reason) diagOut.reason = `fetch=${e?.message || e}`;
+            }
+            return 0;
+        };
+
+        let successCount = 0;
+        let consecutiveLimit = 0;
+        let consecutiveRedir = 0;
+        let consecutiveErrors = 0;
+
+        prog.update(0, qty, 'بحث 🔎 : تفويل أسبوعي');
+
+        // Strictly sequential (1-by-1) to eliminate server-side lost-update race conditions on giftbox writes
+        while (successCount < qty && !prog.isCancelled()) {
+            const st = await sendOne(buildUrl());
+            results.push(st);
+
+            if (st === 200) {
+                successCount++;
+                consecutiveLimit = 0;
+                consecutiveRedir = 0;
+                consecutiveErrors = 0;
+                if (successCount === 1 || successCount % 5 === 0 || successCount === qty) {
+                    prog.update(successCount, qty, `تجميع 🧺 | ${successCount} / ${qty}`);
+                }
+            } else if (st === 404) {
+                consecutiveLimit++;
+                if (consecutiveLimit >= 3) break;
+            } else if (st === -1) {
+                consecutiveRedir++;
+                if (consecutiveRedir >= 3) break;
+            } else {
+                consecutiveErrors++;
+                if (consecutiveErrors >= 15) break;
+                await new Promise(r => setTimeout(r, 250));
+            }
+        }
+
+        prog.update(Math.min(successCount, qty), qty, `تجميع 🧺 | ${successCount} / ${qty}`);
+        return results;
+    }
+
+    /** UI flow for Weekly Refuel (التفويل الأسبوعي): selects gift type, quantity, and claims via server feed endpoint. */
+    async _toolWeeklyRefuel() {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!gf || !gf.loginModel) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const isWeb = Boolean(uw.flashVars?.isWeb || uw.App?.Platform?.isWeb?.());
+        if (!isWeb) return this._showAlertModal('تنبيه', '⚠️ متاحة على نسخة الويب فقط 🛑');
+
+        const md5Hex = uw.md5?.hex;
+        if (typeof md5Hex !== 'function') return this._showAlertModal('تنبيه', '⚠️ مكتبة التشفير غير جاهزة بعد!');
+
+        const type = await this._showListModal('🎁 التفويل الأسبوعي (×700)', [
+            { add: 'txt', data: 'عدد الهدايا المتاح 700 كل أسبوع\n⚠️ تحذير: لن تستلم أي طلبات من الجيران خلال الأسبوع' },
+            { add: 'normalfertilizer', ico: this._getItemIcon(10000), data: 'سماد عادي' },
+            { add: 'normalcan', ico: this._getItemIcon(10004), data: 'دلو عادي' },
+            { add: 'freegifts', ico: this._getItemIcon(29999) || '🎁', data: 'محاصيل / أشجار' }
+        ]);
+        if (!type) return;
+
+        const qtyRaw = await this._showInputModal('🎁 التفويل الأسبوعي', 'أضف العدد المطلوب (يتوقف تلقائياً عند حد السيرفر):', [100, 300, 500, 710, 1000], '1000');
+        const qty = parseInt(qtyRaw, 10) || 0;
+        if (qty <= 0) return;
+
+        const vm = uw.App?.VersionManager;
+        const server = gf.loginModel?._serverData?.gameVersion
+            || (vm?.GameVersionNoPrefix && vm.GameVersionNoPrefix !== 'test' ? vm.GameVersionNoPrefix : '')
+            || String(uw.flashVars?.GameVersion || 'farm-us').replace(/^farm-/, '')
+            || 'us';
+
+        const iconMap = { normalfertilizer: 10000, normalcan: 10004, freegifts: 29999 };
+        const prog = this._createProgress('🎁 التفويل الأسبوعي', 'جاري التحضير...', this._getItemIcon(iconMap[type]));
+        const diag = { reason: '' };
+        let results = [];
+        try {
+            results = await this._claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog, diag);
+        } finally {
+            prog.close();
+        }
+
+        const successCount = results.filter(s => s === 200).length;
+        if (successCount > 0) {
+            const rewardItemMap = { normalfertilizer: 10000, normalcan: 10004 };
+            const itemId = rewardItemMap[type];
+            if (itemId) {
+                try { gf.loginModel.addGift?.(itemId, successCount); } catch (e) {}
+                try {
+                    gf.taskController?.openShowItemView?.({
+                        data: { items: [{ id: itemId, qty: successCount }], pack_name: 'التفويل الأسبوعي' },
+                        type: 'onlyShow'
+                    });
+                } catch (e) {}
+            } else {
+                await this._showAlertModal('التفويل الأسبوعي', `✅ تم استلام ${successCount} هدية (محاصيل / أشجار) بنجاح!`);
+            }
+            this._toast(`✅ تم استلام ${successCount} هدية بنجاح`, 'success');
+        } else if (results.includes(404) || results.includes(-1)) {
+            this._markWeeklyRefuelConsumed();
+            const st = this.getWeeklyRefuelStatus();
+            const msg = st && !st.available
+                ? `⚠️ تم الوصول للحد الأسبوعي — ${st.text}\n${st.title}`
+                : '⚠️ تم الوصول للحد الأسبوعي من الروابط! عد الأسبوع القادم.';
+            this._toast(st && !st.available ? `⚠️ تم الوصول للحد الأسبوعي — ${st.text}` : '⚠️ تم الوصول للحد الأسبوعي', 'warning');
+            await this._showAlertModal('التفويل الأسبوعي', msg);
+        } else if (results.length > 0) {
+            this._toast('⚠️ تعذر الاتصال بالخادم — حاول مرة أخرى', 'warning');
+            const detail = diag.reason ? `\n(${diag.reason})` : '';
+            await this._showAlertModal('التفويل الأسبوعي', `⚠️ تعذر الاتصال بالخادم، حاول مرة أخرى.${detail}`);
+        }
+        if (successCount > 0 && (results.includes(404) || results.includes(-1))) {
+            this._markWeeklyRefuelConsumed();
+        }
+        try { uw.SF?.ui?._refreshWeeklyRefuelBadge?.(); } catch (e) {}
+    }
+
+    /** Returns the per-account localStorage key for weekly refuel reset timestamp. */
+    _getWeeklyRefuelStorageKey() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const uid = String(
+            gf?.loginModel?.AppData?.uid
+            || gf?.loginModel?.AppData?.snsid
+            || uw.App?.Platform?.snsID?.()
+            || uw.flashVars?.uid
+            || 'default'
+        ).replace(/[^a-zA-Z0-9_-]/g, '_');
+        return `sf_weekly_refuel_reset_ts_${uid}`;
+    }
+
+    /** Computes the next weekly reset Unix timestamp (Monday 00:00 in ServerTime) and persists it. */
+    _getNextWeeklyResetTs() {
+        const uw = this._uw;
+        const st = uw.ServerTime;
+        const nowSec = Number(st?.timestamp || Math.floor(Date.now() / 1000));
+        const offsetSec = Number(st?.timeOffset || 0);
+        const d = new Date((nowSec + offsetSec) * 1000);
+        const day = d.getUTCDay(); // 0=Sun .. 6=Sat
+        const daysUntilMon = (8 - day) % 7 || 7;
+        const nextMonLocalMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + daysUntilMon, 0, 0, 0);
+        return Math.floor(nextMonLocalMs / 1000) - offsetSec;
+    }
+
+    _markWeeklyRefuelConsumed() {
+        try {
+            const nextResetTs = this._getNextWeeklyResetTs();
+            localStorage.setItem(this._getWeeklyRefuelStorageKey(), String(nextResetTs));
+        } catch (e) {}
+    }
+
+    /** Returns current weekly refuel availability, countdown text, and exact reset date tooltip. */
+    getWeeklyRefuelStatus() {
+        const uw = this._uw;
+        const nowSec = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        const key = this._getWeeklyRefuelStorageKey();
+        let resetTs = 0;
+        try { resetTs = Number(localStorage.getItem(key) || 0); } catch (e) {}
+        if (!resetTs || resetTs <= nowSec) {
+            if (resetTs > 0) {
+                try { localStorage.removeItem(key); } catch (e) {}
+            }
+            return { available: true, text: 'متاح الآن', title: 'التفويل الأسبوعي متاح الآن' };
+        }
+        const diff = resetTs - nowSec;
+        const days = Math.floor(diff / 86400);
+        const hours = Math.floor((diff % 86400) / 3600);
+        const mins = Math.floor((diff % 3600) / 60);
+        const parts = [];
+        if (days > 0) parts.push(`${days}ي`);
+        if (hours > 0 || days > 0) parts.push(`${hours}س`);
+        parts.push(`${mins}د`);
+        const exactDate = new Date(resetTs * 1000).toLocaleString('ar-EG', {
+            weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+        return {
+            available: false,
+            text: `يتجدد خلال: ${parts.join(' ')}`,
+            title: `موعد التجدد القادم: ${exactDate}`
+        };
+    }
+
+    // -------------------------------------------------------------------------
+    // 13. 🛠️ مساعدة الجيران في إكمال المعدات تلقائياً (pro_t_10 / JID 10)
+    // -------------------------------------------------------------------------
+
+    /** Computes missing giftable materials for an under-construction map object. */
+    _extractMissingGiftableMaterials(mapObj) {
+        const uw = this._uw;
+        if (!mapObj || !mapObj.under_construction) return [];
+        const cfg = this._getItemData(mapObj.id);
+        const rawMats = mapObj.currentMaterials || cfg?.materials || [];
+        if (!Array.isArray(rawMats) || !rawMats.length) return [];
+
+        const obtained = mapObj.obtained_materials || {};
+        const neighborGot = mapObj.neighbor_materials?.materials || {};
+        const missingList = [];
+
+        for (const mat of rawMats) {
+            const matId = Number(mat?.id || 0);
+            const reqQty = Number(mat?.qty || 0);
+            if (!matId || reqQty <= 0) continue;
+            const matCfg = uw.Config?.Store_GetItemData?.(matId);
+            if (!matCfg?.giftable) continue;
+            const have = Number(obtained[String(matId)] || 0) + Number(neighborGot[String(matId)] || 0);
+            const diff = reqQty - have;
+            if (diff > 0) missingList.push({ id: matId, qty: diff });
+        }
+        return missingList;
+    }
+
+    /** Sends missing giftable construction parts to a neighbor farm via HttpConst.FRIEND_SEND_MATERIAL. */
+    async _sendFriendMaterialsForFarmData(friendUid, friendName, farmData, sceneId = 0) {
+        const uw = this._uw;
+        const gf = this._gf;
+        const reqFn = uw.NetUtils?.netManager?.request
+            ? (cmd, p) => uw.NetUtils.netManager.request(cmd, p)
+            : (cmd, p) => uw.NetUtils.request(cmd, p);
+        const sendCmd = uw.HttpConst?.FRIEND_SEND_MATERIAL || 'Friend/SendMaterial';
+        const maxQuota = Number(uw.FriendsModel?.FREE_MATERIAL_QUOTA || 5);
+        const usedQuota = Number(farmData?.fertilizer?.friend?.free_material_quota_used ?? 0);
+        let quota = Math.max(maxQuota - usedQuota, 0);
+        if (quota <= 0) return { sent: 0, quotaExhausted: true };
+
+        const mapObjs = Object.values(farmData?.farm?.map || {});
+        if (!mapObjs.length) return { sent: 0, quotaExhausted: false };
+
+        const selfName = String(gf?.loginModel?.selfName || gf?.friendsController?.model?.self?.name || friendName || 'Neighbor');
+        let sent = 0;
+
+        for (const obj of mapObjs) {
+            if (quota <= 0) break;
+            const missing = this._extractMissingGiftableMaterials(obj);
+            if (!missing.length) continue;
+
+            const x = Number(obj.map_x ?? obj.grid_x ?? obj.x ?? 0);
+            const y = Number(obj.map_y ?? obj.grid_y ?? obj.y ?? 0);
+            const machineId = Number(obj.id);
+
+            for (const mat of missing) {
+                if (quota <= 0) break;
+                const count = Math.min(mat.qty, quota, 5);
+                for (let k = 0; k < count; k++) {
+                    if (quota <= 0) break;
+                    const resp = await reqFn(sendCmd, {
+                        machineId,
+                        x,
+                        y,
+                        cur_sceneid: sceneId,
+                        friend_id: String(friendUid),
+                        friendName: selfName,
+                        materialId: mat.id
+                    });
+                    const err = resp?.objects_to_update?.[0]?.error || resp?.error || (Array.isArray(resp) ? resp[0]?.error : null);
+                    if (err === 'quota used all') {
+                        return { sent, quotaExhausted: true };
+                    }
+                    if (err === 'machine moved') {
+                        break;
+                    }
+                    const matState = resp?.material || (Array.isArray(resp) ? resp[0]?.material : null);
+                    if (matState === 'no need') {
+                        break;
+                    }
+                    if (resp?.success || resp?.[0]?.success || resp?.objects_to_update?.[0]?.mid || !err) {
+                        sent++;
+                        quota--;
+                    }
+                }
+            }
+        }
+        return { sent, quotaExhausted: quota <= 0 };
+    }
+
+    /** Collects native neighbor list cleanly from GF.friendsController.model without background polling. */
+    _collectNativeNeighbors() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const fm = gf?.friendsModel || gf?.friendsController?.model;
+        if (!fm) return [];
+
+        const myUid = String(uw.App?.Platform?.snsID?.() || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid || '');
+        const sources = [
+            fm.allNeighbors,
+            fm._allUserList,
+            fm._userDict ? Object.values(fm._userDict) : null,
+            fm.backendFriendsData?.neighbors,
+            fm._backendFriendsData?.neighbors
+        ];
+        const map = new Map();
+        const favDict = fm.favorDict || {};
+
+        for (const list of sources) {
+            if (!Array.isArray(list)) continue;
+            for (const u of list) {
+                if (!u) continue;
+                const uid = String(u.uid || u.snsid || u.id || '');
+                if (!uid || uid === myUid || u.isNpc || uid === '10001' || uid === '10002' || map.has(uid)) continue;
+                map.set(uid, {
+                    uid,
+                    name: String(u.name || `جار #${uid}`),
+                    isFav: Boolean(favDict[uid])
+                });
+            }
+        }
+        return Array.from(map.values()).sort((a, b) => Number(b.isFav) - Number(a.isFav));
+    }
+
+    /** User-triggered batch flow: scans selected neighbors' farms via LOAD_FARM and sends missing giftable parts. */
+    async _toolAutoHelpNeighborsEquip() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const nm = uw.NetUtils?.netManager;
+        if (!gf || !nm?.loadUrl) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const neighbors = this._collectNativeNeighbors();
+        if (!neighbors.length) return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على جيران في القائمة!');
+
+        const limitChoice = await this._showListModal('🛠️ إكمال معدات الجيران تلقائياً', [
+            { add: 'txt', data: `تم العثور على ${neighbors.length} جار (المفضلة أولاً)\nيتم إرسال حتى 5 قطع مجانية لكل جار لديه مبانٍ تحت الإنشاء:` },
+            { add: Math.min(25, neighbors.length), ico: '⚡', data: `فحص أول ${Math.min(25, neighbors.length)} جار` },
+            { add: Math.min(100, neighbors.length), ico: '🏘️', data: `فحص أول ${Math.min(100, neighbors.length)} جار` },
+            { add: neighbors.length, ico: '🌍', data: `فحص جميع الجيران (${neighbors.length})` }
+        ]);
+        const targetCount = Number(limitChoice || 0);
+        if (targetCount <= 0) return;
+
+        const targets = neighbors.slice(0, targetCount);
+        const loadCmd = uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm';
+        const prog = this._createProgress('🛠️ مساعدة الجيران في المعدات', 'بدء الفحص...');
+        let totalSent = 0;
+        let helpedNeighbors = 0;
+
+        try {
+            for (let i = 0; i < targets.length && !prog.isCancelled(); i++) {
+                const n = targets[i];
+                prog.update(i + 1, targets.length, `${n.name} (أُرسل: ${totalSent})`);
+                this._scanningFriendUid = n.uid;
+                try {
+                    const resp = await nm.loadUrl(loadCmd, { id: n.uid, sceneid: 0, tofriendfarm: true });
+                    const data = resp?.data || resp;
+                    if (data?.farm?.map) {
+                        const r = await this._sendFriendMaterialsForFarmData(n.uid, n.name, data, 0);
+                        if (r.sent > 0) {
+                            totalSent += r.sent;
+                            helpedNeighbors++;
+                        }
+                    }
+                } catch (e) {}
+            }
+        } finally {
+            this._scanningFriendUid = null;
+            prog.close();
+        }
+
+        await this._showAlertModal(
+            '🛠️ مساعدة الجيران في المعدات',
+            totalSent > 0
+                ? `✅ تم إرسال ${totalSent} قطعة معدات بنجاح إلى ${helpedNeighbors} جار!`
+                : 'ℹ️ لم يتم العثور على مبانٍ تحت الإنشاء تحتاج قطعاً مجانية حالياً.'
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // 14. 📫 إرسال واستقبال تلقائي لصندوق البريد (pro_t_24 / JID 24)
+    // -------------------------------------------------------------------------
+
+    /** Executes one event-driven mailbox collect/send pass across InBox, Web Batch APIs, and System Email. */
+    async _runMailboxPass({ interactive = false, prog = null } = {}) {
+        if (this._mailboxBusy) return { collected: 0, sysClaimed: 0, ranAny: false };
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!gf || !gf.loginModel) return { collected: 0, sysClaimed: 0, ranAny: false };
+
+        this._mailboxBusy = true;
+        this._lastMailboxAutoTs = Date.now();
+        let beforeGifts = 0;
+        let sysClaimed = 0;
+        let ranAny = false;
+        const msgCntEl = document.getElementById('message_cnt');
+
+        try {
+            beforeGifts = Number(gf.giftBoxModel?.getGiftTotalNum?.() || 0);
+            if (msgCntEl) msgCntEl.textContent = '#';
+
+            // 1. HTML5 InBoxModel path (when client defines GF.inBoxModel)
+            if (gf.inBoxModel) {
+                ranAny = true;
+                for (let page = 0; page < 4 && !prog?.isCancelled?.(); page++) {
+                    prog?.update?.(page + 1, 6, 'جلب طلبات وهدايا صندوق البريد...');
+                    await Promise.allSettled([
+                        Promise.resolve(gf.inBoxModel.callServerSeeMoreAssists?.()),
+                        Promise.resolve(gf.inBoxModel.callServerSeeMoreWishes?.()),
+                        Promise.resolve(gf.inBoxModel.callServerSeeMoreGifts?.())
+                    ]);
+                    await this._sleep(300);
+                }
+                if (!prog?.isCancelled?.()) {
+                    prog?.update?.(5, 6, 'قبول وإرسال هدايا الجيران...');
+                    try { gf.inBoxModel.callServerAllAccept?.(); } catch (e) {}
+                    try { gf.inBoxModel.callServerSendDailyGift?.(); } catch (e) {}
+                    await this._sleep(400);
+                }
+            }
+
+            // 2. CenturyGames Web Portal Batch APIs (when hosted in web portal frame)
+            if (uw.VillageGiftsBatch) {
+                ranAny = true;
+                const webBatches = [
+                    ['قبول وإرسال هدايا القرية...', () => uw.VillageGiftsBatch?.acceptAndSendAll?.(true)],
+                    ['إرسال أمنيات الجيران...', () => uw.VillageWishesBatch?.sendAll?.(true)],
+                    ['إرسال دعوات المجتمع...', () => uw.CommunityInvitesBatch?.sendAll?.(true)],
+                    ['إرسال مساعدات القرية...', () => uw.VillageAssistsBatch?.sendAll?.(true)]
+                ];
+                for (let i = 0; i < webBatches.length && !prog?.isCancelled?.(); i++) {
+                    prog?.update?.(i + 1, webBatches.length, webBatches[i][0]);
+                    try { webBatches[i][1](); } catch (e) {}
+                    await this._sleep(interactive ? 450 : 250);
+                }
+            }
+
+            // 3. System Email letters (HttpConst.GAME_EMAIL)
+            const sysModel = gf.systemEmailController?.model || gf.systemEmailController?.systemEmailModel;
+            if (sysModel && sysModel.AppData && gf.systemEmailController?.entranc && !prog?.isCancelled?.()) {
+                try {
+                    const hasMailArr = Array.isArray(sysModel.mailArr);
+                    const totalMailsArr = Array.isArray(sysModel.totalMails)
+                        ? sysModel.totalMails
+                        : (Array.isArray(sysModel.AppData?.gameMail) ? sysModel.AppData.gameMail : null);
+                    if (!hasMailArr && totalMailsArr && totalMailsArr.length > 0 && typeof sysModel.init === 'function') {
+                        sysModel.init();
+                    }
+                    let guard = 0;
+                    while (guard++ < 50 && Array.isArray(sysModel.mailArr)) {
+                        if (typeof sysModel.getMailCount === 'function' && sysModel.getMailCount() === 0) {
+                            const curTotal = Array.isArray(sysModel.totalMails) ? sysModel.totalMails : null;
+                            if (curTotal && curTotal.length > 0 && typeof sysModel.fetchPartMail === 'function') {
+                                sysModel.fetchPartMail();
+                            } else {
+                                break;
+                            }
+                        }
+                        if (!Array.isArray(sysModel.mailArr) || sysModel.mailArr.length === 0) break;
+                        const curMail = typeof sysModel.getCurrentData === 'function' ? sysModel.getCurrentData() : null;
+                        if (!curMail) break;
+                        ranAny = true;
+                        sysModel.callServerForClaim?.();
+                        sysClaimed++;
+                    }
+                    if (sysClaimed > 0) await this._flushNet();
+                } catch (_) { /* SystemEmailModel not ready yet */ }
+            }
+
+            const afterGifts = Number(gf.giftBoxModel?.getGiftTotalNum?.() || beforeGifts);
+            const collected = Math.max(afterGifts - beforeGifts, 0);
+            if (msgCntEl) msgCntEl.textContent = '✔';
+            if (collected > 0 || sysClaimed > 0) {
+                const parts = [];
+                if (collected > 0) parts.push(`${collected} هدية`);
+                if (sysClaimed > 0) parts.push(`${sysClaimed} رسالة نظام`);
+                this._toast(`📫 تم تفريغ صندوق البريد (${parts.join(' • ')})`, 'success', 3400);
+            } else if (interactive) {
+                this._toast(ranAny ? '📫 تم فحص وتحديث صندوق البريد بنجاح' : 'ℹ️ لا توجد واجهة بريد معلّقة حالياً', 'info');
+            }
+            return { collected, sysClaimed, ranAny };
+        } finally {
+            this._mailboxBusy = false;
+        }
+    }
+
+    /** User-triggered single pass for mailbox collect & daily gift send (pro_t_24 / JID 24). */
+    async _toolAutoMailboxNow() {
+        const gf = this._gf;
+        if (!gf || !gf.loginModel) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+
+        const prog = this._createProgress('📫 صندوق البريد', 'جاري تفريغ وإرسال الهدايا...');
+        let res = { collected: 0, sysClaimed: 0, ranAny: false };
+        try {
+            res = await this._runMailboxPass({ interactive: true, prog });
+        } finally {
+            prog.close();
+        }
+        if (res.collected > 0 || res.sysClaimed > 0) {
+            await this._showAlertModal(
+                '📫 صندوق البريد',
+                `✅ تم بنجاح:\n• الهدايا المضافة لصندوق الهدايا: ${res.collected}\n• رسائل النظام المستلمة: ${res.sysClaimed}`
+            );
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 15. 📌 تنبيه لعروض المنطاد (evej_3 / j3) & 📭 طلب معدات من الجيران (evej_4 / j4)
+    // -------------------------------------------------------------------------
+
+    _bindToggleApi(getFnName, setFnName, storageKey) {
+        const uw = this._uw;
+        window.SF = window.SF || {};
+        window.SF[getFnName] = () => {
+            try { return localStorage.getItem(storageKey) !== '0'; } catch (e) { return true; }
+        };
+        window.SF[setFnName] = (enabled) => {
+            try { localStorage.setItem(storageKey, enabled ? '1' : '0'); } catch (e) {}
+            return !!enabled;
+        };
+        try {
+            uw.SF = uw.SF || window.SF;
+            uw.SF[getFnName] = window.SF[getFnName];
+            uw.SF[setFnName] = window.SF[setFnName];
+        } catch (e) {}
+    }
+
+    _toggleBoolSetting(getFnName, setFnName, storageKey) {
+        const cur = typeof window.SF?.[getFnName] === 'function'
+            ? window.SF[getFnName]()
+            : (() => { try { return localStorage.getItem(storageKey) !== '0'; } catch (e) { return true; } })();
+        const next = !cur;
+        if (typeof window.SF?.[setFnName] === 'function') window.SF[setFnName](next);
+        else { try { localStorage.setItem(storageKey, next ? '1' : '0'); } catch (e) {} }
+        return next;
+    }
+
+    _exposeEvej3And4Api() {
+        this._bindToggleApi('isAirshipOffersAlertEnabled', 'setAirshipOffersAlertEnabled', 'sf_airship_offers_alert_enabled');
+        this._bindToggleApi('isQuickMaterialAskEnabled', 'setQuickMaterialAskEnabled', 'sf_quick_material_ask_enabled');
+    }
+
+    _ensureQuickBarStyles() {
+        if (document.getElementById('sf-evej-quick-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-evej-quick-styles';
+        style.textContent = `
+            .sf-evej-bar {
+                position: fixed; left: 50%; transform: translateX(-50%);
+                z-index: 2147483646; display: flex; flex-wrap: wrap; align-items: center;
+                justify-content: center; gap: 6px; max-width: min(92vw, 680px);
+                padding: 7px 11px; border-radius: 12px; direction: rtl;
+                background: #0f172a; border: 1px solid #38bdf8;
+                color: #f8fafc; font-family: Segoe UI, Tahoma, sans-serif; font-size: 12px;
+            }
+            #sf-airship-offers-bar { top: 48px; border-color: #f59e0b; }
+            #sf-construction-ask-bar { bottom: 68px; border-color: #22c55e; }
+            .sf-evej-head {
+                display: inline-flex; align-items: center; gap: 6px;
+                font-weight: 700; color: #fde047; padding-inline: 4px;
+            }
+            .sf-evej-btn {
+                display: inline-flex; align-items: center; gap: 5px;
+                background: #1e293b; color: #f8fafc; border: 1px solid #475569;
+                border-radius: 8px; padding: 4px 9px; font-size: 12px; font-weight: 700;
+                cursor: pointer; font-family: inherit;
+            }
+            .sf-evej-btn:hover { background: #334155; border-color: #38bdf8; }
+            .sf-evej-btn-primary { background: #15803d; border-color: #4ade80; }
+            .sf-evej-btn-primary:hover { background: #16a34a; }
+            .sf-evej-btn img { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; }
+            .sf-evej-close {
+                background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444;
+                border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700;
+                cursor: pointer; font-family: inherit;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    /** Subscribes evej_3 directly to SkyAdventure dealMsg packets & SkyAdventureView lifecycle (zero polling). */
+    _bindAirshipOffersHook() {
+        const uw = this._uw;
+        const bus = window.SF?.bus || uw.SF?.bus;
+        if (bus && typeof bus.on === 'function' && !bus.__sfEvej3Bound) {
+            bus.__sfEvej3Bound = true;
+            bus.on('dealmsg', (snap) => {
+                try {
+                    if (!snap || !snap.type) return;
+                    const t = String(snap.type);
+                    let isSkyPacket = t.startsWith('SkyAdventure/');
+                    if (!isSkyPacket && t === 'HTTP_SUCCESS' && Array.isArray(snap.param)) {
+                        const [cmd, data, reqParams] = snap.param;
+                        const cmdStr = String(cmd || '');
+                        if (cmdStr.startsWith('SkyAdventure/')) {
+                            isSkyPacket = true;
+                        } else if (cmdStr === 'execute_batch.save_data') {
+                            const q = reqParams?.queue;
+                            const objs = data?.objects_to_update;
+                            isSkyPacket = (Array.isArray(q) && q.some(x => String(x?.method || '').startsWith('SkyAdventure/')))
+                                || (Array.isArray(objs) && objs.some(o => String(o?.needResponse?.channel || '').startsWith('SkyAdventure/')));
+                        }
+                    }
+                    if (isSkyPacket) {
+                        queueMicrotask(() => this._evaluateAirshipOffers('dealmsg'));
+                    }
+                } catch (e) {}
+            });
+        }
+
+        const self = this;
+        const hookSkyView = () => {
+            try {
+                const cls = uw.SkyAdventureView || uw.egret?.getDefinitionByName?.('SkyAdventureView');
+                if (!cls?.prototype) return false;
+                if (!cls.prototype.__sfEvej3Hooked) {
+                    cls.prototype.__sfEvej3Hooked = true;
+                    const origOpen = cls.prototype.open;
+                    if (typeof origOpen === 'function') {
+                        cls.prototype.open = function() {
+                            const res = origOpen.apply(this, arguments);
+                            queueMicrotask(() => self._evaluateAirshipOffers('view'));
+                            return res;
+                        };
+                    }
+                    const origClose = cls.prototype.close;
+                    if (typeof origClose === 'function') {
+                        cls.prototype.close = function() {
+                            self._removeAirshipOffersBar();
+                            return origClose.apply(this, arguments);
+                        };
+                    }
+                }
+                return true;
+            } catch (e) { return false; }
+        };
+        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookSkyView, () => {});
+        else hookSkyView();
+    }
+
+    _getAirshipConstructionOffers() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const saData = gf?.skyAdventureModel?.data;
+        if (!saData || !Array.isArray(saData.shop)) return { token: 0, offers: [], saData: null };
+
+        const token = Number(saData.token || 0);
+        const shopCfgMap = uw.Config?.SkyAdventure?.shop || {};
+        const offers = [];
+
+        for (let i = 0; i < saData.shop.length; i++) {
+            const entry = saData.shop[i];
+            const id = Number(entry?.id || 0);
+            const stock = Number(entry?.stock ?? 0);
+            if (!id || stock < 1) continue;
+            const itemCfg = this._getItemData(id);
+            const shopCfg = shopCfgMap[id];
+            if (!itemCfg || itemCfg.type !== 'materials' || itemCfg.action !== 'construction') continue;
+            if (!shopCfg || shopCfg.token == null) continue;
+            const cost = Number(shopCfg.token);
+            if (token >= cost) {
+                offers.push({
+                    id,
+                    idx: i,
+                    name: String(itemCfg.name || `#${id}`),
+                    tokenCost: cost,
+                    stock,
+                    icon: this._getItemIcon(id)
+                });
+            }
+        }
+        return { token, offers, saData };
+    }
+
+    _removeAirshipOffersBar() {
+        const el = document.getElementById('sf-airship-offers-bar');
+        if (el) el.remove();
+    }
+
+    _evaluateAirshipOffers(source = 'dealmsg') {
+        const on = typeof window.SF?.isAirshipOffersAlertEnabled === 'function'
+            ? window.SF.isAirshipOffersAlertEnabled()
+            : true;
+        if (!on) {
+            this._removeAirshipOffersBar();
+            return;
+        }
+        const { token, offers, saData } = this._getAirshipConstructionOffers();
+        if (!saData || !offers.length) {
+            this._removeAirshipOffersBar();
+            return;
+        }
+        const viewOpen = Boolean(this._gf?.skyAdventureController?.skyAdventureView?.isShow?.());
+        const sig = `${saData.stage || 0}|${saData.level || 0}|${token}|${offers.map(o => `${o.id}:${o.stock}`).join(',')}`;
+        if (source === 'dealmsg' && !viewOpen && this._lastAirshipOfferSig === sig) return;
+        this._lastAirshipOfferSig = sig;
+        this._renderAirshipOffersBar(offers, token);
+    }
+
+    _renderAirshipOffersBar(offers, token) {
+        if (!document.body) return;
+        this._ensureQuickBarStyles();
+        let bar = document.getElementById('sf-airship-offers-bar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'sf-airship-offers-bar';
+            bar.className = 'sf-evej-bar';
+            document.body.appendChild(bar);
+        }
+
+        const frag = document.createDocumentFragment();
+        const head = document.createElement('span');
+        head.className = 'sf-evej-head';
+        head.textContent = `📌 عروض المنطاد (${offers.length}) • 🪙 ${token}`;
+        frag.appendChild(head);
+
+        const maxShow = Math.min(offers.length, 20);
+        for (let i = 0; i < maxShow; i++) {
+            const offer = offers[i];
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sf-evej-btn';
+            btn.title = `${offer.name} (${offer.tokenCost} نقطة | المتاح: ${offer.stock})`;
+            if (offer.icon) {
+                const img = document.createElement('img');
+                img.src = offer.icon;
+                img.onerror = () => { img.style.display = 'none'; };
+                btn.appendChild(img);
+            }
+            const lbl = document.createElement('span');
+            lbl.textContent = `${offer.name} (${offer.tokenCost} نقطة)`;
+            btn.appendChild(lbl);
+            btn.onclick = () => this._buyAirshipOffer(offer);
+            frag.appendChild(btn);
+        }
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'sf-evej-close';
+        closeBtn.textContent = '✖';
+        closeBtn.onclick = () => this._removeAirshipOffersBar();
+        frag.appendChild(closeBtn);
+
+        bar.replaceChildren(frag);
+    }
+
+    async _buyAirshipOffer(offer) {
+        const uw = this._uw;
+        const gf = this._gf;
+        const saData = gf?.skyAdventureModel?.data;
+        if (!saData || !uw.NetUtils) return;
+
+        const shopEntry = saData.shop?.[offer.idx];
+        if (!shopEntry || Number(shopEntry.stock ?? 0) < 1) {
+            this._toast(`⚠️ العرض (${offer.name}) تم شراؤه بالفعل`, 'warning');
+            this._evaluateAirshipOffers('buy');
+            return;
+        }
+        const curToken = Number(saData.token || 0);
+        if (curToken < offer.tokenCost) {
+            this._toast('⚠️ رصيد نقاط المنطاد غير كافٍ!', 'warning');
+            return;
+        }
+
+        const ok = await this._showConfirmModal(
+            '📌 شراء عرض المنطاد',
+            `لديك: ${curToken} نقطة جوية\nشراء: ${offer.name}\nالتكلفة: ${offer.tokenCost} نقطة\n\nهل تريد تأكيد الشراء؟`
+        );
+        if (!ok) return;
+
+        const cmd = uw.HttpConst?.SKY_ADVENTURE_SHOP_BUY || 'SkyAdventure/ShopBuy.save_data';
+        const res = await uw.NetUtils.request(cmd, { id: offer.id, action: 'Null' });
+        if (res === false || res?.error) {
+            this._toast('❌ تعذر إتمام شراء عرض المنطاد', 'error');
+            return;
+        }
+
+        saData.token = Math.max(0, Number(saData.token || 0) - offer.tokenCost);
+        shopEntry.stock = Math.max(0, Number(shopEntry.stock || 0) - 1);
+        try { gf.loginModel?.addGift?.(offer.id, 1); } catch (e) {}
+        try {
+            const saView = gf.skyAdventureController?.skyAdventureView;
+            if (saView?.isShow?.()) saView.updateAttView?.();
+        } catch (e) {}
+
+        this._toast(`✅ تم شراء ${offer.name} وإضافته لصندوق الهدايا`, 'success');
+        this._evaluateAirshipOffers('buy');
+    }
+
+    /** Hooks ConstructionView directly for zero-polling quick neighbor material requests (evej_4 / j4). */
+    _bindConstructionAskHook() {
+        const uw = this._uw;
+        const self = this;
+        const hookConstruction = () => {
+            try {
+                const cls = uw.ConstructionView || uw.egret?.getDefinitionByName?.('ConstructionView');
+                if (!cls?.prototype) return false;
+                if (!cls.prototype.__sfEvej4Hooked) {
+                    cls.prototype.__sfEvej4Hooked = true;
+                    const origGetMats = cls.prototype.getCurMaterials;
+                    if (typeof origGetMats === 'function') {
+                        cls.prototype.getCurMaterials = function() {
+                            const res = origGetMats.apply(this, arguments);
+                            try {
+                                const on = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
+                                    ? window.SF.isQuickMaterialAskEnabled()
+                                    : true;
+                                if (on && this?.targetMo && !this.onlyAskData) {
+                                    const viewRef = this;
+                                    queueMicrotask(() => self._onConstructionMaterialsOpen(viewRef));
+                                } else {
+                                    self._removeConstructionAskBar();
+                                }
+                            } catch (e) {}
+                            return res;
+                        };
+                    }
+                    const origOnClose = cls.prototype.onClose;
+                    if (typeof origOnClose === 'function') {
+                        cls.prototype.onClose = function() {
+                            self._removeConstructionAskBar();
+                            return origOnClose.apply(this, arguments);
+                        };
+                    }
+                }
+                return true;
+            } catch (e) { return false; }
+        };
+        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookConstruction, () => {});
+        else hookConstruction();
+    }
+
+    /** Hooks HappyEliminationTaskItem.onJump to focus exact machine & open ProductionScheduler on required item. */
+    _bindHappyEliminationHooks() {
+        const uw = this._uw;
+        const hookHeTask = () => {
+            try {
+                const cls = uw.HappyEliminationTaskItem || uw.egret?.getDefinitionByName?.('HappyEliminationTaskItem');
+                if (!cls?.prototype) return false;
+                if (!cls.prototype.__sfHeJumpHooked) {
+                    cls.prototype.__sfHeJumpHooked = true;
+                    const origOnJump = cls.prototype.onJump;
+                    cls.prototype.onJump = function() {
+                        try {
+                            const item = this?.itemData;
+                            const pid = Number(item?.filter || item?.goanimalworkshop || 0);
+                            const prep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+                            if (pid > 0 && prep && typeof prep.openProductScheduler === 'function') {
+                                const total = Number(this.taskModel?.getSubTaskTotalCount?.(item) || 1);
+                                const done = Number(this.taskModel?.getSubTaskCompletedCount?.(this.parentId, item) || 0);
+                                const needed = Math.max(1, total - done);
+                                try { uw.GF?.happyEliminationController?.closeMainView?.(); } catch (e) {}
+                                if (prep.openProductScheduler(pid, { requiredQty: needed })) {
+                                    return;
+                                }
+                            }
+                        } catch (e) {}
+                        if (typeof origOnJump === 'function') return origOnJump.apply(this, arguments);
+                    };
+                }
+                return true;
+            } catch (e) { return false; }
+        };
+        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookHeTask, () => {});
+        else hookHeTask();
+
+        const self = this;
+        const hookHeSelect = () => {
+            try {
+                const cls = uw.HappyEliminationGameSelectView || uw.egret?.getDefinitionByName?.('HappyEliminationGameSelectView');
+                if (!cls?.prototype) return false;
+                if (!cls.prototype.__sfHeSelectHooked) {
+                    cls.prototype.__sfHeSelectHooked = true;
+                    const origOpen = cls.prototype.open;
+                    if (typeof origOpen === 'function') {
+                        cls.prototype.open = function() {
+                            const res = origOpen.apply(this, arguments);
+                            const viewRef = this;
+                            queueMicrotask(() => self._mountHeSelectBar(viewRef));
+                            return res;
+                        };
+                    }
+                    const origClose = cls.prototype.close;
+                    if (typeof origClose === 'function') {
+                        cls.prototype.close = function() {
+                            self._unmountHeSelectBar();
+                            return origClose.apply(this, arguments);
+                        };
+                    }
+                }
+                return true;
+            } catch (e) { return false; }
+        };
+        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookHeSelect, () => {});
+        else hookHeSelect();
+    }
+
+    _unmountHeSelectBar() {
+        try { document.getElementById('sf-he-select-bar')?.remove(); } catch (e) {}
+    }
+
+    _mountHeSelectBar(viewRef) {
+        const hem = this._gf?.happyEliminationModel;
+        if (!hem) return;
+        this._unmountHeSelectBar();
+        if (!document.getElementById('sf-he-select-style')) {
+            const st = document.createElement('style');
+            st.id = 'sf-he-select-style';
+            st.textContent = '#sf-he-select-bar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;align-items:center;gap:8px;background:#1e293b;color:#f8fafc;border:1px solid #38bdf8;border-radius:10px;padding:7px 12px;font:600 12px/1.2 Tahoma,Arial,sans-serif}#sf-he-select-bar button{background:#0284c7;color:#fff;border:none;border-radius:6px;padding:6px 11px;cursor:pointer;font:700 12px/1 Tahoma,Arial,sans-serif}#sf-he-select-bar button:hover{background:#0369a1}';
+            document.head.appendChild(st);
+        }
+        const tokenId = hem.eventConf?.tokenId || hem.tokenId || 0;
+        const cost = hem.fruitGameCost || 5;
+        const avail = this._getGiftsNum(tokenId);
+        const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
+        const bar = document.createElement('div');
+        bar.id = 'sf-he-select-bar';
+        const info = document.createElement('span');
+        info.textContent = `العملات: ${avail} | المتاح: ${maxSpins} جولة`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '⚡ لعب كمية (اختياري)';
+        btn.addEventListener('click', async () => {
+            const idx = Number(viewRef?.list?.selectedIndex);
+            const luckyNum = idx >= 0 ? idx + 1 : (hem.luckyNum || 1);
+            await this._runHappyEliminationBatch({ luckyNum, selectView: viewRef });
+        });
+        bar.appendChild(info);
+        bar.appendChild(btn);
+        (document.body || document.documentElement).appendChild(bar);
+    }
+
+    async _runHappyEliminationBatch(opts = {}) {
+        const uw = this._uw;
+        const gf = this._gf;
+        const hem = gf?.happyEliminationModel;
+        const hec = gf?.happyEliminationController;
+        if (!hem || hem.endTimeTo === 0 || hem.endTimeTo <= (uw.ServerTime?.timestamp || 0)) {
+            return this._toast('⚠️ حدث التلوين غير متاح حالياً!', 'warning');
+        }
+        const tokenId = hem.eventConf?.tokenId || hem.tokenId || 0;
+        const cost = hem.fruitGameCost || 5;
+        const avail = this._getGiftsNum(tokenId);
+        const hasPending = hem.gameState === 1 && Array.isArray(hem.game_op_arr) && hem.game_op_arr.length > 0;
+        const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
+        if (maxSpins <= 0 && !hasPending) {
+            return this._toast('⚠️ لا تملك عملات كافية أو محاولات مجانية!', 'warning');
+        }
+        const luckyNum = Math.max(1, Number(opts.luckyNum || hem.luckyNum || 1));
+        const presets = Array.from(new Set([maxSpins, 50, 30, 10, 5, 1].filter((n) => n > 0 && n <= maxSpins)));
+        const raw = maxSpins > 0
+            ? await this._showInputModal('حدث التلوين', `النقاط: ${hem.score || 0} | العملات: ${avail} (الجولة = ${cost})\nالعنصر المحظوظ: #${luckyNum} | الحد الأقصى: ${maxSpins}\nأضف عدد التدويرات:`, presets)
+            : '0';
+        const spins = Math.min(maxSpins, Math.max(0, parseInt(raw, 10) || 0));
+        if (spins <= 0 && !hasPending) return;
+        const totalRuns = spins + (hasPending ? 1 : 0);
+        const prog = this._createProgress('حدث التلوين', 'جاري اللعب والاستلام...', this._getItemIcon(tokenId));
+        let done = 0;
+        let gainedPts = 0;
+        if (hasPending && !prog.isCancelled()) {
+            const ops = hem.game_op_arr || [];
+            const startOff = Math.max(1, (Number(hem.game_op_offset) || 0) + 1);
+            for (let offset = startOff; offset <= ops.length; offset++) {
+                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
+            }
+            await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
+            const pts = Array.isArray(hem.game_result_arr) ? hem.game_result_arr.length : 0;
+            hem.gameState = 0;
+            hem.game_op_offset = ops.length;
+            hem.round_count = (hem.round_count || 0) + 1;
+            hem.score = (hem.score || 0) + pts;
+            gainedPts += pts;
+            done++;
+            prog.update(done, totalRuns);
+            await this._sleep(200);
+        }
+        for (let i = 0; i < spins && !prog.isCancelled(); i++) {
+            let isFree = false;
+            if (hem.free_times > 0) { isFree = true; hem.free_times -= 1; }
+            else { gf.loginModel?.useGift?.(tokenId, cost); }
+            const startRes = await uw.NetUtils.request('Activity/HappyElimination', { action: 'gameStart', luckyNum, free: isFree });
+            if (startRes?.status && startRes?.data) {
+                const ops = Array.isArray(startRes.data.level_op_sequence) ? startRes.data.level_op_sequence : [];
+                const nums = Array.isArray(startRes.data.level_numbers) ? startRes.data.level_numbers : [];
+                hem.game_op_arr = ops;
+                hem.game_result_arr = nums;
+                hem.game_op_offset = ops.length;
+                for (let offset = 1; offset <= ops.length; offset++) {
+                    uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
+                }
+                await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
+                hem.gameState = 0;
+                hem.round_count = (hem.round_count || 0) + 1;
+                hem.score = (hem.score || 0) + nums.length;
+                gainedPts += nums.length;
+            }
+            done++;
+            prog.update(done, totalRuns);
+            await this._sleep(200);
+        }
+        const claimedCount = this._autoClaimHappyEliminationRewards(hem);
+        try {
+            hec?.mainView?.updateView?.();
+            hec?.mainView?.updateBtnAll?.();
+            if (opts.selectView && document.getElementById('sf-he-select-bar')) {
+                this._mountHeSelectBar(opts.selectView);
+            }
+        } catch (e) {}
+        prog.close();
+        this._toast(`🍁 تم إنهاء ${done} جولة (+${gainedPts} نقطة) | النقاط: ${hem.score || 0}${claimedCount > 0 ? ` | 🎁 استلام ${claimedCount} جائزة` : ''}`, 'success');
+    }
+
+    _autoClaimHappyEliminationRewards(hem) {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!hem) return 0;
+        let claimed = 0;
+        const score = Number(hem.score || 0);
+        const drawConf = hem.drawConf || {};
+        hem.paint_history = Array.isArray(hem.paint_history) ? hem.paint_history : [];
+        hem.reward_history = Array.isArray(hem.reward_history) ? hem.reward_history : [];
+        for (let id = 1; id <= 6; id++) {
+            const cfg = drawConf[id];
+            if (!cfg || score < Number(cfg.needPigment || 0)) continue;
+            if (!hem.paint_history.includes(id)) {
+                hem.paint_history.push(id);
+                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'paint', id });
+            }
+            if (!hem.reward_history.includes(id)) {
+                hem.reward_history.push(id);
+                String(cfg.rewards || '').split(',').forEach((pair) => {
+                    const [gid, qty] = pair.split(':');
+                    if (Number(gid) > 0 && Number(qty) > 0) gf.loginModel?.addGift?.(+gid, +qty);
+                });
+                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'reward', id });
+                claimed++;
+            }
+        }
+        const bpArr = Array.isArray(hem.bpConfArr) ? hem.bpConfArr : [];
+        hem.bp_history = Array.isArray(hem.bp_history) ? hem.bp_history : [];
+        hem.bp_vip_history = Array.isArray(hem.bp_vip_history) ? hem.bp_vip_history : [];
+        for (let i = 0; i < bpArr.length; i++) {
+            const bp = bpArr[i];
+            if (!bp || score < Number(bp.needPigment || 0)) continue;
+            if (!hem.bp_history.includes(bp.id) && bp.rewards) {
+                hem.bp_history.push(bp.id);
+                String(bp.rewards).split(',').forEach((pair) => {
+                    const [gid, qty] = pair.split(':');
+                    if (Number(gid) > 0 && Number(qty) > 0) gf.loginModel?.addGift?.(+gid, +qty);
+                });
+                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'bpReward', id: bp.id, vip: false });
+                claimed++;
+            }
+            if (hem.isBp && !hem.bp_vip_history.includes(bp.id) && bp.vipRewards) {
+                hem.bp_vip_history.push(bp.id);
+                String(bp.vipRewards).split(',').forEach((pair) => {
+                    const [gid, qty] = pair.split(':');
+                    if (Number(gid) > 0 && Number(qty) > 0) gf.loginModel?.addGift?.(+gid, +qty);
+                });
+                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'bpReward', id: bp.id, vip: true });
+                claimed++;
+            }
+        }
+        return claimed;
+    }
+
+    _extractConstructionMissingGiftables(targetMo, isUpgrade = false) {
+        const uw = this._uw;
+        if (!targetMo) return [];
+        const serverData = targetMo.data?.server_data || targetMo.serverData || {};
+        const cfg = targetMo.configData || this._getItemData(targetMo.id);
+        let rawMats = [];
+        if (isUpgrade && typeof targetMo.can_upgrade === 'function' && targetMo.can_upgrade()) {
+            rawMats = cfg?.upgrade_levels?.[Number(targetMo.upgrade_level || 0) + 1] || [];
+        } else {
+            rawMats = serverData.currentMaterials || cfg?.materials || [];
+        }
+        if (!Array.isArray(rawMats) || !rawMats.length) return [];
+
+        const obtained = targetMo.obtained_materials || serverData.obtained_materials || {};
+        const neighborGot = targetMo.neighbor_materials?.materials || serverData.neighbor_materials?.materials || {};
+        const missing = [];
+
+        for (const mat of rawMats) {
+            const id = Number(mat?.id || 0);
+            const qty = Number(mat?.qty || 0);
+            if (!id || qty <= 0) continue;
+            const mCfg = uw.Config?.Store_GetItemData?.(id);
+            if (!mCfg?.giftable) continue;
+            const have = Number(obtained[String(id)] || 0) + Number(neighborGot[String(id)] || 0);
+            const need = qty - have;
+            if (need > 0) {
+                missing.push({
+                    id,
+                    name: String(mCfg.name || `#${id}`),
+                    qty: need,
+                    icon: this._getItemIcon(id)
+                });
+            }
+        }
+        return missing;
+    }
+
+    _removeConstructionAskBar() {
+        const el = document.getElementById('sf-construction-ask-bar');
+        if (el) el.remove();
+    }
+
+    _onConstructionMaterialsOpen(view) {
+        const on = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
+            ? window.SF.isQuickMaterialAskEnabled()
+            : true;
+        if (!on || !view?.targetMo || view.onlyAskData) {
+            this._removeConstructionAskBar();
+            return;
+        }
+        const missing = this._extractConstructionMissingGiftables(view.targetMo, Boolean(view.isUpgrade));
+        if (!missing.length) {
+            this._removeConstructionAskBar();
+            return;
+        }
+        if (!document.body) return;
+        this._ensureQuickBarStyles();
+
+        let bar = document.getElementById('sf-construction-ask-bar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'sf-construction-ask-bar';
+            bar.className = 'sf-evej-bar';
+            document.body.appendChild(bar);
+        }
+
+        const totalQty = missing.reduce((acc, m) => acc + m.qty, 0);
+        const moName = String(view.targetMo.configData?.name || view.targetMo.name || 'المبنى');
+        const frag = document.createDocumentFragment();
+
+        const askBtn = document.createElement('button');
+        askBtn.type = 'button';
+        askBtn.className = 'sf-evej-btn sf-evej-btn-primary';
+        const iconUrl = this._getItemIcon(view.targetMo.id);
+        if (iconUrl) {
+            const img = document.createElement('img');
+            img.src = iconUrl;
+            img.onerror = () => { img.style.display = 'none'; };
+            askBtn.appendChild(img);
+        }
+        const txt = document.createElement('span');
+        txt.textContent = `📭 طلب معدات من الجيران: ${moName} (${missing.length} نوع / ${totalQty} قطعة)`;
+        askBtn.appendChild(txt);
+        askBtn.onclick = () => this._sendQuickMaterialAsk(view.targetMo, missing);
+        frag.appendChild(askBtn);
+
+        if (this._uw.App?.VersionManager?.is_facebook && typeof this._gf?.friendsController?.openAskDialog === 'function') {
+            const fbBtn = document.createElement('button');
+            fbBtn.type = 'button';
+            fbBtn.className = 'sf-evej-btn';
+            fbBtn.textContent = `📣 إرسال لائحة الأصدقاء (${missing[0].name})`;
+            fbBtn.onclick = () => {
+                try { this._gf.friendsController.openAskDialog({ giftid: missing[0].id }); } catch (e) {}
+            };
+            frag.appendChild(fbBtn);
+        }
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'sf-evej-close';
+        closeBtn.textContent = '✖';
+        closeBtn.onclick = () => this._removeConstructionAskBar();
+        frag.appendChild(closeBtn);
+
+        bar.replaceChildren(frag);
+    }
+
+    async _sendQuickMaterialAsk(targetMo, missing) {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!uw.NetUtils || !gf?.loginModel) {
+            this._toast('⚠️ اللعبة غير جاهزة بعد!', 'warning');
+            return;
+        }
+        if (!Array.isArray(missing) || !missing.length) {
+            this._toast('ℹ️ لا توجد معدات قابلة للطلب ناقصة', 'info');
+            return;
+        }
+
+        // Wish list accepts up to 3 giftable IDs via HttpConst.SET_WISH (set_gift_wish.save_data)
+        const selected = missing.slice(0, 3);
+        const wishIds = selected.map(m => Number(m.id));
+        const cmd = uw.HttpConst?.SET_WISH || 'set_gift_wish.save_data';
+
+        uw.NetUtils.enqueue(cmd, { gifts: wishIds.join(',') });
+        const ok = await this._flushNet();
+        try {
+            if (gf.loginModel.AppData) gf.loginModel.AppData.gift_wish_data = wishIds.slice();
+            if (gf.wishGiftController) gf.wishGiftController.chooseItems = wishIds.slice();
+        } catch (e) {}
+
+        const names = selected.map(m => `${m.name} (×${m.qty})`).join(' • ');
+        if (ok) {
+            this._toast(`✅ تم إرسال طلب المعدات للجيران: ${names}`, 'success', 3800);
+        } else {
+            this._toast(`⚠️ تعذر تأكيد إرسال الطلب عبر الشبكة (${names})`, 'warning', 3800);
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // PRO_T_15 (JID 15): Tent / AnimalRegCenter Zero-RC Timer Skip
+    // ═══════════════════════════════════════════════════════════════
+
+    /** Expose tent timer skip settings on window.SF. */
+    _exposeTentSkipTimerApi() {
+        const SF = window.SF = window.SF || {};
+        SF.isTentSkipTimerEnabled = () => {
+            try { return localStorage.getItem('sf_tent_skip_timer_enabled') !== '0'; } catch (e) { return true; }
+        };
+        SF.setTentSkipTimerEnabled = (on) => {
+            try { localStorage.setItem('sf_tent_skip_timer_enabled', on ? '1' : '0'); } catch (e) {}
+        };
+    }
+
+    /** Hook AnimalRegCenterController & /AnimalRegisterCenter/Collect to skip wait time with 0 RC. */
+    _bindTentSkipTimerHook() {
+        const self = this;
+        const applyHook = () => {
+            const Ctor = window.AnimalRegCenterController;
+            const proto = Ctor && Ctor.prototype;
+            if (!proto || proto.__sfTentSkipHooked) return;
+            const origCollect = proto.collectLocation;
+            const origSpeed = proto.trySpeedCollectionLocation;
+            if (typeof origCollect !== 'function' || typeof origSpeed !== 'function') return;
+
+            proto.__sfTentSkipHooked = true;
+
+            proto.collectLocation = async function (location, rc = 0) {
+                if (window.SF?.isTentSkipTimerEnabled && !window.SF.isTentSkipTimerEnabled()) {
+                    return origCollect.call(this, location, rc);
+                }
+                const model = this.model;
+                const locKey = 'loc_' + location;
+                const prevMake = model?.data?.makeList?.[locKey] ? { ...model.data.makeList[locKey] } : null;
+                const key = model.collectLocation(location);
+                const req = { location, rc: rc ? -Math.abs(rc) : 0 };
+                let resp = null;
+                try {
+                    resp = await window.NetUtils.request('/AnimalRegisterCenter/Collect', req);
+                } catch (err) {
+                    if (prevMake && model?.data?.makeList) model.data.makeList[locKey] = prevMake;
+                    self._toast('⚠️ تعذر الاتصال بالخيمة، حاول بعد قليل', 'warning', 3200);
+                    return;
+                }
+                if (resp && resp.status !== 0) {
+                    model.updateFinishedRank(key, resp.rank);
+                    await new Promise((resolve) => this.openRewardPanel({ key, rank: resp.rank, onClose: resolve }));
+                    self._toast('🎁 تم إنهاء وقت الخيمة بدون دينار بنجاح', 'success', 3200);
+                } else {
+                    if (prevMake && model?.data?.makeList) model.data.makeList[locKey] = prevMake;
+                    self._toast('⚠️ غير متاح الآن، حاول بعد قليل', 'warning', 3200);
+                }
+            };
+
+            proto.trySpeedCollectionLocation = async function (location) {
+                if (window.SF?.isTentSkipTimerEnabled && !window.SF.isTentSkipTimerEnabled()) {
+                    return origSpeed.call(this, location);
+                }
+                const model = this.model;
+                const info = model?.getLocationInfoByIndex?.(location);
+                if (!info || !info.key) return;
+                const cfg = model?.config?.data?.[info.key];
+                const collectIn = cfg ? Number(cfg.collectIn || 0) : 0;
+                const timeLeft = typeof window.ServerTime?.getTimeLeft === 'function'
+                    ? window.ServerTime.getTimeLeft(info.time + collectIn)
+                    : 0;
+                if (timeLeft < 0) return;
+
+                const confirmed = await new Promise((resolve) => {
+                    if (typeof window.ConfirmView?.Show === 'function') {
+                        window.ConfirmView.Show('جمع الآن بدون خصم 🟢', () => resolve(true), this, () => resolve(false));
+                    } else {
+                        resolve(true);
+                    }
+                });
+                if (!confirmed) return;
+
+                const loginModel = window.GF?.loginModel;
+                if (!loginModel || loginModel.isMeetUseRC(-1)) {
+                    try { loginModel?.costTreasure?.(window.TreasureType?.RC, 0); } catch (e) {}
+                    await this.collectLocation(location, 1);
+                }
+            };
+        };
+
+        if (window.SF?.whenReady) {
+            window.SF.whenReady(() => !!window.AnimalRegCenterController?.prototype?.collectLocation, applyHook);
+        } else {
+            applyHook();
+        }
+        if (window.SF?.bus?.on && !this._tentBusBound) {
+            this._tentBusBound = true;
+            window.SF.bus.on('dealmsg:http', (msg) => {
+                if (msg?.cmd === '/AnimalRegisterCenter/LoadData' || msg?.cmd === '/AnimalRegisterCenter/Collect') {
+                    applyHook();
+                }
+            });
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // ⛏️ إنهاء مهمات رفع مستوى المنجم (+5 فقط في كل تكرار)
+    // -------------------------------------------------------------------------
+    _extractMineRewards(obj, rewardMap) {
+        if (!obj || typeof obj !== 'object') return;
+        const addReward = (rawId, rawQty) => {
+            const qty = Number(rawQty);
+            if (!Number.isFinite(qty) || qty <= 0) return;
+            const key = String(rawId);
+            const existing = rewardMap.get(key);
+            if (existing) {
+                existing.qty += qty;
+                return;
+            }
+            let name = key;
+            if (key === 'coins') name = 'ذهب';
+            else if (key === 'rc' || key === 'reward_ponumbers') name = 'دينار';
+            else if (key === 'experience' || key === 'exp') name = 'خبرة';
+            else if (/^\d+$/.test(key)) {
+                const cfg = this._getItemData(Number(key));
+                if (cfg?.name) name = cfg.name;
+            }
+            rewardMap.set(key, { id: key, name, qty });
+        };
+
+        const parseBucket = (bucket) => {
+            if (!bucket) return;
+            if (Array.isArray(bucket)) {
+                for (const it of bucket) {
+                    if (it && typeof it === 'object') {
+                        const id = it.id ?? it.item_id ?? it.gift_id ?? it.type;
+                        const qty = it.qty ?? it.num ?? it.count ?? it.amount ?? 1;
+                        if (id != null) addReward(id, qty);
+                    }
+                }
+            } else if (typeof bucket === 'object') {
+                for (const [k, v] of Object.entries(bucket)) {
+                    if (v && typeof v === 'object') {
+                        const id = v.id ?? v.item_id ?? k;
+                        const qty = v.qty ?? v.num ?? v.count ?? v.amount ?? 1;
+                        addReward(id, qty);
+                    } else {
+                        addReward(k, v);
+                    }
+                }
+            }
+        };
+
+        const root = (obj.data && typeof obj.data === 'object') ? obj.data : obj;
+        parseBucket(root.rewards);
+        parseBucket(root.reward);
+        parseBucket(root.items);
+        parseBucket(root.item);
+        parseBucket(root.gifts);
+        parseBucket(root.initMineAdd?.gifts);
+        if (root.coins != null) addReward('coins', root.coins);
+        if (root.rc != null) addReward('rc', root.rc);
+        if (root.exp != null) addReward('exp', root.exp);
+
+        const ce = root.ChallengeEvent;
+        if (ce && typeof ce === 'object') {
+            [ce.reward, ce.bonus].forEach((ceMap) => {
+                if (!ceMap || typeof ceMap !== 'object') return;
+                for (const val of Object.values(ceMap)) {
+                    if (typeof val === 'string' && val.includes(':')) {
+                        const [idStr, qtyStr] = val.split(':');
+                        addReward(idStr.trim(), qtyStr.trim());
+                    }
+                }
+            });
+        }
+    }
+
+    async _toolMineLevelMissions() {
+        const uw = this._uw;
+        const gf = this._gf;
+        if (!uw.NetUtils || !gf) {
+            return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+        }
+
+        const existing = document.getElementById('sf-mine-mission-win');
+        if (existing) {
+            existing.remove();
+        }
+
+        this._ensureModalStyles();
+        const ceModel = gf.challengeEventModel;
+        let ceOpen = false;
+        let ceAlreadyDone = false;
+        try {
+            ceOpen = Boolean(ceModel?.isOpen?.());
+            ceAlreadyDone = Boolean(ceOpen && ceModel?.milestoneArr?.length && ceModel.allComplete?.());
+        } catch (e) {}
+
+        const overlay = document.createElement('div');
+        overlay.id = 'sf-mine-mission-win';
+        overlay.style.cssText = 'position:fixed;top:72px;left:16px;z-index:2147483647;direction:rtl;font-family:"Segoe UI",Tahoma,Geneva,Verdana,sans-serif;';
+        overlay.innerHTML = `
+            <div class="sf-pet-modal" style="width:min(330px,92vw);box-shadow:0 10px 28px rgba(2,6,23,0.65);">
+                <div class="sf-pet-head" style="cursor:move;user-select:none;padding:9px 12px;">
+                    <div class="sf-pet-title" style="font-size:13px;">⛏️ مهمات المنجم (+5 × 99 + الأصل)</div>
+                    <button type="button" class="sf-pet-close" data-act="close">✖</button>
+                </div>
+                <div class="sf-pet-body" style="padding:10px 12px;gap:8px;font-size:12px;">
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+                            <input type="radio" name="sf-mine-mode" value="inf" checked>
+                            <span>♾️ إلى ما لا نهاية</span>
+                        </label>
+                        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+                            <input type="radio" name="sf-mine-mode" value="count">
+                            <span>🔢 عدد معين:</span>
+                        </label>
+                        <input type="number" class="sf-pet-input" data-act="count" min="1" value="5" disabled style="width:68px;padding:4px 6px;font-size:12px;text-align:center;">
+                    </div>
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:${ceOpen ? '#fde047' : '#94a3b8'};">
+                        <input type="checkbox" data-act="ce-link" ${(ceOpen && !ceAlreadyDone) ? 'checked' : ''} ${ceOpen ? '' : 'disabled'}>
+                        <span>🏆 ربط بـ ChallengeEvent ${ceOpen ? (ceAlreadyDone ? '(مكتمل حالياً)' : '(متاح — جمع الجوائز)') : '(غير متاح حالياً)'}</span>
+                    </label>
+                    <div class="sf-pet-prog-lbl" style="font-weight:700;color:#e2e8f0;">جاهز للتشغيل...</div>
+                    <div class="sf-pet-msg sf-mine-rewards" style="padding:6px 8px;font-size:11.5px;max-height:72px;overflow-y:auto;color:#bbf7d0;">🎁 الجوائز: لا توجد بعد</div>
+                    <div class="sf-pet-msg sf-mine-last" style="padding:5px 8px;font-size:11px;direction:ltr;text-align:left;font-family:Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#7dd3fc;">📡 آخر رد: -</div>
+                </div>
+                <div class="sf-pet-foot" style="padding:8px 12px;justify-content:center;">
+                    <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="toggle" style="width:100%;">▶️ تشغيل</button>
+                </div>
+            </div>
+        `;
+
+        const lblEl = overlay.querySelector('.sf-pet-prog-lbl');
+        const rewardsEl = overlay.querySelector('.sf-mine-rewards');
+        const lastEl = overlay.querySelector('.sf-mine-last');
+        const toggleBtn = overlay.querySelector('[data-act="toggle"]');
+        const closeBtn = overlay.querySelector('[data-act="close"]');
+        const countInput = overlay.querySelector('[data-act="count"]');
+        const ceCheck = overlay.querySelector('[data-act="ce-link"]');
+        const modeRadios = overlay.querySelectorAll('input[name="sf-mine-mode"]');
+
+        modeRadios.forEach((r) => {
+            r.addEventListener('change', () => {
+                countInput.disabled = r.value !== 'count' || !r.checked;
+            });
+        });
+
+        const headEl = overlay.querySelector('.sf-pet-head');
+        headEl.addEventListener('mousedown', (ev) => {
+            if (ev.target.closest('button')) return;
+            const rect = overlay.getBoundingClientRect();
+            const offX = ev.clientX - rect.left;
+            const offY = ev.clientY - rect.top;
+            const onMove = (m) => {
+                overlay.style.left = `${Math.max(4, m.clientX - offX)}px`;
+                overlay.style.top = `${Math.max(4, m.clientY - offY)}px`;
+            };
+            const onUp = () => {
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+            };
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
+
+        document.body.appendChild(overlay);
+
+        let isRunning = false;
+        let stopRequested = false;
+        const rewardMap = new Map();
+
+        const renderRewards = () => {
+            if (rewardMap.size === 0) return;
+            const parts = [];
+            rewardMap.forEach((r) => parts.push(`${r.name} ×${r.qty}`));
+            rewardsEl.textContent = `🎁 الجوائز: ${parts.join(' | ')}`;
+        };
+
+        const setRunningUI = (running) => {
+            isRunning = running;
+            toggleBtn.textContent = running ? '⏹️ إيقاف' : '▶️ تشغيل';
+            toggleBtn.className = running ? 'sf-pet-btn sf-pet-btn-danger' : 'sf-pet-btn sf-pet-btn-primary';
+            modeRadios.forEach((r) => { r.disabled = running; });
+            if (running) {
+                countInput.disabled = true;
+            } else {
+                const isCountMode = overlay.querySelector('input[name="sf-mine-mode"]:checked')?.value === 'count';
+                countInput.disabled = !isCountMode;
+            }
+        };
+
+        closeBtn.onclick = () => {
+            stopRequested = true;
+            overlay.remove();
+        };
+
+        toggleBtn.onclick = async () => {
+            if (isRunning) {
+                stopRequested = true;
+                toggleBtn.textContent = '⏳ جاري الإيقاف...';
+                return;
+            }
+
+            const mode = overlay.querySelector('input[name="sf-mine-mode"]:checked')?.value || 'inf';
+            const maxBatches = mode === 'count' ? Math.max(1, parseInt(countInput.value, 10) || 1) : Infinity;
+            const linkCE = Boolean(ceCheck.checked && gf.challengeEventModel?.isOpen?.());
+
+            stopRequested = false;
+            setRunningUI(true);
+
+            const bus = window.SF?.bus || uw.SF?.bus;
+            const unsubBus = (bus && typeof bus.on === 'function')
+                ? bus.on('dealmsg:http', (msg) => {
+                    if (!msg || typeof msg !== 'object') return;
+                    this._extractMineRewards(msg.data, rewardMap);
+                    renderRewards();
+                })
+                : null;
+
+            const BATCH_SIZE = 100;
+            const sceneId = Number(uw.NetUtils?.netManager?.sceneId ?? gf.loginModel?.AppData?.scene_select ?? 2) || 2;
+            let completed = 0;
+
+            const isCeComplete = () => {
+                try {
+                    return Boolean(gf.challengeEventModel?.milestoneArr?.length && gf.challengeEventModel.allComplete?.());
+                } catch (e) { return false; }
+            };
+
+            try {
+                while (!stopRequested && completed < maxBatches) {
+                    if (linkCE && completed > 0 && isCeComplete()) {
+                        lblEl.textContent = '🏆 اكتمل ChallengeEvent بالكامل!';
+                        break;
+                    }
+
+                    await this._flushNet();
+                    const loadRes = await uw.NetUtils.request('Mine/Load', {});
+                    const loadData = (loadRes && typeof loadRes === 'object' && loadRes.data && typeof loadRes.data === 'object')
+                        ? loadRes.data
+                        : loadRes;
+                    this._extractMineRewards(loadRes, rewardMap);
+                    if (loadData !== loadRes) this._extractMineRewards(loadData, rewardMap);
+
+                    if (!loadData || typeof loadData !== 'object') {
+                        lblEl.textContent = '⚠️ فشل قراءة المستوى من Mine/Load';
+                        break;
+                    }
+                    if (Array.isArray(loadData.levelData)) {
+                        try { gf.digMiningModel?.mineDataReady?.(loadData); } catch (e) {}
+                    }
+
+                    if (stopRequested) break;
+
+                    const baseMx = Number(loadData.mx ?? gf.digMiningModel?.getCurrDepth?.() ?? 0) || 0;
+                    const plus5Mx = baseMx + 5;
+                    const portArr = gf.digMiningModel?.getCurrPort?.();
+                    const portStr = String(loadData.port || (Array.isArray(portArr) ? portArr.join('_') : '') || '1_1_0_1_1_1_1');
+
+                    completed++;
+                    const ceScoreTxt = (gf.challengeEventModel?.isOpen?.())
+                        ? ` | 🏆 ${gf.challengeEventModel.getScore?.() ?? 0}`
+                        : '';
+                    lblEl.textContent = `دفعة #${completed}${maxBatches < Infinity ? '/' + maxBatches : ''} | 99×(${plus5Mx}) + 1×(${baseMx})${ceScoreTxt}`;
+
+                    const makePayload = (mxVal) => ({
+                        mx: String(mxVal),
+                        port: portStr,
+                        needResponse: 'Mine/SetPos',
+                        cur_sceneid: sceneId,
+                        achievement_add: 'mining_16618_7700'
+                    });
+
+                    await this._flushNet();
+                    const nm = uw.NetUtils.netManager;
+                    for (let k = 0; k < BATCH_SIZE - 1; k++) {
+                        uw.NetUtils.enqueue('Mine/SetPos', makePayload(plus5Mx));
+                    }
+                    const lastPayload = makePayload(baseMx);
+                    if (nm && typeof nm.enqueue === 'function') {
+                        nm.enqueue('Mine/SetPos', lastPayload, false);
+                        try { uw.NetUtils.dealTaskAndAchievement?.('Mine/SetPos', lastPayload); } catch (e) {}
+                    } else {
+                        uw.NetUtils.enqueue('Mine/SetPos', lastPayload);
+                    }
+
+                    const res = await new Promise((resolve) => {
+                        let settled = false;
+                        const timer = setTimeout(() => {
+                            if (!settled) { settled = true; resolve({ timeout: true }); }
+                        }, 15000);
+                        uw.NetUtils.flush((resp) => {
+                            if (!settled) {
+                                settled = true;
+                                clearTimeout(timer);
+                                resolve(resp);
+                            }
+                        });
+                    });
+                    const resData = (res && typeof res === 'object' && res.data && typeof res.data === 'object')
+                        ? res.data
+                        : res;
+
+                    this._extractMineRewards(res, rewardMap);
+                    if (resData !== res) this._extractMineRewards(resData, rewardMap);
+                    renderRewards();
+
+                    try {
+                        if (gf.digMiningModel) gf.digMiningModel._currDepth = baseMx;
+                    } catch (e) {}
+
+                    let respText = '';
+                    try { respText = JSON.stringify(resData ?? res ?? {}); } catch (e) { respText = String(resData); }
+                    lastEl.textContent = `📡 #${completed}: ${respText}`;
+
+                    if (linkCE && isCeComplete()) {
+                        lblEl.textContent = `🏆 اكتمل ChallengeEvent! (دفعة #${completed})`;
+                        break;
+                    }
+
+                    if (!stopRequested && completed < maxBatches) {
+                        await this._sleep(180);
+                    }
+                }
+
+                if (stopRequested) {
+                    lblEl.textContent = `⏹️ متوقف عند الدفعة #${completed}`;
+                } else if (completed >= maxBatches && maxBatches < Infinity) {
+                    lblEl.textContent = `✅ اكتمل ${completed} / ${maxBatches}`;
+                }
+            } catch (err) {
+                lastEl.textContent = `❌ ${err?.message || err}`;
+                lblEl.textContent = `⚠️ توقف عند الدفعة #${completed}`;
+            } finally {
+                if (typeof unsubBus === 'function') {
+                    try { unsubBus(); } catch (e) {}
+                }
+                setRunningUI(false);
+            }
+        };
+    }
+};
+
+SF.proExtraTools = new SF.ProExtraToolsModule();
+SF.modules.register(SF.proExtraTools);
+
+
+// --- File: features/ProductionSchedulerModule.js ---
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -56077,3820 +61184,8 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
-// --- File: features/ProExtraToolsModule.js ---
-window.SF = window.SF || {};
 
-SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
-    constructor() {
-        super('pro_extra_tools', 'أدوات برو المتقدمة', '🧰');
-        this.skipMenuTab = true;
-        this._uniqueSeq = Date.now() % 100000000;
-        this._progressCancel = false;
-        this._scanningFriendUid = null;
-        this._mailboxBusy = false;
-        this._lastMailboxAutoTs = 0;
-        this._ensureModalStyles();
-        this._exposeNeighborHelpApi();
-        this._bindNeighborEquipAutoHook();
-        this._exposeMailboxApi();
-        this._bindMailboxAutoHook();
-        this._exposeEvej3And4Api();
-        this._bindAirshipOffersHook();
-        this._bindConstructionAskHook();
-        this._exposeTentSkipTimerApi();
-        this._bindTentSkipTimerHook();
-        this._bindHappyEliminationHooks();
-    }
-
-    _exposeNeighborHelpApi() {
-        const uw = this._uw;
-        window.SF = window.SF || {};
-        window.SF.isAutoHelpNeighborEquipEnabled = () => {
-            try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; }
-        };
-        window.SF.setAutoHelpNeighborEquipEnabled = (enabled) => {
-            try { localStorage.setItem('sf_auto_help_neighbors_enabled', enabled ? '1' : '0'); } catch (e) {}
-            return !!enabled;
-        };
-        try {
-            uw.SF = uw.SF || window.SF;
-            uw.SF.isAutoHelpNeighborEquipEnabled = window.SF.isAutoHelpNeighborEquipEnabled;
-            uw.SF.setAutoHelpNeighborEquipEnabled = window.SF.setAutoHelpNeighborEquipEnabled;
-        } catch (e) {}
-    }
-
-    /** Subscribes directly to App.MessageCenter dealMsg (LOAD_FARM) for zero-polling auto-help on neighbor visits (pro_t_10 / JID 10). */
-    _bindNeighborEquipAutoHook() {
-        const bus = window.SF?.bus || this._uw.SF?.bus;
-        if (!bus || typeof bus.on !== 'function' || bus.__sfProT10Bound) return;
-        bus.__sfProT10Bound = true;
-
-        bus.on('dealmsg:cmd:load_farm.load_farm', async (payload) => {
-            try {
-                const on = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
-                    ? window.SF.isAutoHelpNeighborEquipEnabled()
-                    : true;
-                if (!on || this._autoHelpBusy) return;
-
-                const reqParams = payload?.params || {};
-                const resp = payload?.data;
-                const data = resp?.data || resp;
-                if (!data?.farm?.map) return;
-
-                const uw = this._uw;
-                const gf = this._gf;
-                const myUid = String(uw.App?.Platform?.snsID?.() || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid || '');
-                const targetUid = String(reqParams.id || data?.user?.uid || data?.user?.snsid || '');
-                if (!targetUid || targetUid === myUid) return;
-                if (!reqParams.tofriendfarm && gf?.friendsController?.model?.atMyHome) return;
-                if (this._scanningFriendUid && String(this._scanningFriendUid) === targetUid) return;
-
-                this._autoHelpBusy = true;
-                try {
-                    const friendUser = gf?.friendsController?.model?.getUser?.(targetUid) || gf?.friendsController?.model?.friendHomeUser;
-                    if (friendUser?.isNpc || targetUid === '10001' || targetUid === '10002') return;
-                    const sceneId = Number(reqParams.sceneid ?? data.farm?.scene_select ?? 0);
-                    const res = await this._sendFriendMaterialsForFarmData(targetUid, friendUser?.name || 'الجار', data, sceneId);
-                    if (res.sent > 0) {
-                        try {
-                            const fData = gf?.friendsController?.model?.friendsFarmData;
-                            if (fData?.fertilizer?.friend && typeof fData.fertilizer.friend.free_material_quota_used === 'number') {
-                                fData.fertilizer.friend.free_material_quota_used += res.sent;
-                            }
-                        } catch (e) {}
-                        this._toast(`🛠️ تم مساعدة ${friendUser?.name || targetUid} بـ ${res.sent} قطعة معدات تلقائياً`, 'success', 3200);
-                    }
-                } finally {
-                    this._autoHelpBusy = false;
-                }
-            } catch (e) {}
-        });
-    }
-
-    _exposeMailboxApi() {
-        const uw = this._uw;
-        window.SF = window.SF || {};
-        window.SF.isAutoMailboxEnabled = () => {
-            try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; }
-        };
-        window.SF.setAutoMailboxEnabled = (enabled) => {
-            try { localStorage.setItem('sf_auto_mailbox_enabled', enabled ? '1' : '0'); } catch (e) {}
-            return !!enabled;
-        };
-        try {
-            uw.SF = uw.SF || window.SF;
-            uw.SF.isAutoMailboxEnabled = window.SF.isAutoMailboxEnabled;
-            uw.SF.setAutoMailboxEnabled = window.SF.setAutoMailboxEnabled;
-        } catch (e) {}
-    }
-
-    /** Binds pro_t_24 directly to dealMsg mailbox/login packets & ENTER_GAME_SCENE (zero background polling). */
-    _bindMailboxAutoHook() {
-        const uw = this._uw;
-        const bus = window.SF?.bus || uw.SF?.bus;
-        if (bus && typeof bus.on === 'function' && !bus.__sfProT24Bound) {
-            bus.__sfProT24Bound = true;
-            const triggerIfOn = () => {
-                const on = typeof window.SF?.isAutoMailboxEnabled === 'function' ? window.SF.isAutoMailboxEnabled() : true;
-                const gf = this._gf;
-                if (!on || this._mailboxBusy) return;
-                if (!gf?.loginModel?.atMyHom || gf?.loginModel?.isChangeSceneing) return;
-                if (uw.NetUtils?.sendable === false || !uw.NetUtils?.netManager?.batchUrl) return;
-                if (Date.now() - this._lastMailboxAutoTs < 45000) return;
-                this._runMailboxPass({ interactive: false });
-            };
-
-            bus.on('dealmsg:cmd:accept_gift.save_data', triggerIfOn);
-            bus.on('dealmsg:cmd:get_neighbors_wish.get_neighbors_wish', triggerIfOn);
-            bus.on('dealmsg:cmd:load_farm.load_farm', (payload) => {
-                if (payload?.params?.tofriendfarm) return;
-                triggerIfOn();
-            });
-        }
-
-        const bindSceneNotif = () => {
-            const nc = uw.App?.NotificationCenter;
-            const enterEvt = uw.NotificationConst?.ENTER_GAME_SCENE;
-            if (!nc || !enterEvt || nc.__sfProT24NotifBound) return false;
-            nc.__sfProT24NotifBound = true;
-            nc.addListener(enterEvt, () => {
-                const on = typeof window.SF?.isAutoMailboxEnabled === 'function' ? window.SF.isAutoMailboxEnabled() : true;
-                if (!on || this._mailboxBusy) return;
-                if (Date.now() - this._lastMailboxAutoTs < 45000) return;
-                this._runMailboxPass({ interactive: false });
-            }, this);
-            return true;
-        };
-        if (typeof window.SF?.whenReady === 'function') {
-            window.SF.whenReady(bindSceneNotif, () => {});
-        } else {
-            bindSceneNotif();
-        }
-    }
-
-    get _uw() {
-        return (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
-    }
-
-    get _gf() {
-        try { return this._uw.GF || null; } catch (e) { return null; }
-    }
-
-    get _appData() {
-        try { return this._gf?.loginModel?.AppData || null; } catch (e) { return null; }
-    }
-
-    _nextUid() {
-        return ++this._uniqueSeq;
-    }
-
-    _sleep(ms) {
-        return new Promise(r => setTimeout(r, ms));
-    }
-
-    _esc(str) {
-        return String(str == null ? '' : str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
-
-    _getItemData(id) {
-        try {
-            return this._uw.Config?.Store_GetItemData?.(Number(id)) || null;
-        } catch (e) { return null; }
-    }
-
-    _getItemIcon(id) {
-        try {
-            const cfg = this._getItemData(id);
-            if (!cfg?.url || cfg.url === 'undefined' || cfg.url === 'Rivet_ws') return '';
-            const resUrl = String(this._gf?.resUrl || '');
-            const host = /akamaized|cloudfront/i.test(resUrl) ? 'ffh5.akamaized.net' : 'farm-cdn-cf-two.centurygame.com';
-            return `https://${host}/static/v3/resource/assets/Module/images_75/${cfg.url}.webp`;
-        } catch (e) { return ''; }
-    }
-
-    _getGiftsNum(id) {
-        try {
-            const lm = this._gf?.loginModel;
-            if (!lm) return 0;
-            if (typeof lm.getGiftsNumById === 'function') return Number(lm.getGiftsNumById(Number(id)) || 0);
-            if (typeof lm.get_gifts_num_by_id === 'function') return Number(lm.get_gifts_num_by_id(Number(id)) || 0);
-            return Number(lm.AppData?.gifts?.[id] || 0);
-        } catch (e) { return 0; }
-    }
-
-    _getMapLimits() {
-        try {
-            const ad = this._appData;
-            const topMap = Number(ad?.top_map_size || 0);
-            const mapXY = Math.max(Number(ad?.size_x || 0), Number(ad?.size_y || 0), 38);
-            return { topMap, mapXY };
-        } catch (e) {
-            return { topMap: 0, mapXY: 38 };
-        }
-    }
-
-    _canPlaceOnMap(x, y, sx, sy) {
-        try {
-            const ad = this._appData;
-            if (!ad) return false;
-            const top = ad.top_map_size ? -Number(ad.top_map_size) : 0;
-            if (x < top || x + sx > Number(ad.size_x || 0) || y < top || y + sy > Number(ad.size_y || 0)) return false;
-            const map = Array.isArray(ad.map) ? ad.map : [];
-            for (const obj of map) {
-                const cfg = this._getItemData(obj?.id);
-                if (!cfg) continue;
-                const ox = parseInt(obj.x, 10), oy = parseInt(obj.y, 10);
-                const ow = Number(cfg.size_x || 1), oh = Number(cfg.size_y || 1);
-                if (x < ox + ow && x + sx > ox && y < oy + oh && y + sy > oy) return false;
-            }
-            return true;
-        } catch (e) { return false; }
-    }
-
-    async _flushNet() {
-        try {
-            const nu = this._uw.NetUtils;
-            const nm = nu?.netManager;
-            if (!nm) return true;
-            if (nm.curBatch?.cmdLen === 0 && (!nm._batchList || nm._batchList.length === 0)) return true;
-            const batch = nm.curBatch;
-            if (typeof nu.flush === 'function') nu.flush(() => {});
-            for (let i = 0; i < 100; i++) {
-                if (batch?.state === 3) return true;
-                if (batch?.state === 4) return false;
-                await this._sleep(50);
-            }
-        } catch (e) {}
-        return false;
-    }
-
-    async _reloadFarm(sceneId = null) {
-        try {
-            const gf = this._gf;
-            const curScene = gf?.loginModel?.AppData?.scene_select;
-            const targetScene = sceneId == null ? curScene : sceneId;
-            const selfUid = this._uw.App?.Platform?.snsID?.() || this._uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || this._uw.flashVars?.uid;
-            await this._flushNet();
-            if (selfUid && gf?.loginController?.loginProxy?.send && this._uw.HttpConst?.LOAD_FARM) {
-                if (gf.loginModel && gf.loginModel.atMyHom === false) {
-                    gf.loginModel.farmOtherData = null;
-                    if (gf.friendsController?.model) gf.friendsController.model.friendHomeUser = null;
-                }
-                await gf.loginController.loginProxy.send(this._uw.HttpConst.LOAD_FARM, {
-                    id: selfUid,
-                    sceneid: targetScene
-                });
-            }
-            await this._sleep(350);
-        } catch (e) {}
-    }
-
-    _toast(msg, type = 'info', duration = 3500) {
-        try {
-            let box = document.getElementById('sf-pet-toast-box');
-            if (!box && document.body) {
-                box = document.createElement('div');
-                box.id = 'sf-pet-toast-box';
-                box.style.cssText = 'position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;flex-direction:column;gap:6px;pointer-events:none;direction:rtl;font-family:Segoe UI,Tahoma,sans-serif;';
-                document.body.appendChild(box);
-            }
-            if (!box) return;
-            const colors = {
-                success: 'rgba(22, 101, 52, 0.94)',
-                warning: 'rgba(154, 52, 18, 0.94)',
-                error: 'rgba(153, 27, 27, 0.94)',
-                info: 'rgba(15, 23, 42, 0.94)'
-            };
-            const pill = document.createElement('div');
-            pill.textContent = String(msg || '');
-            pill.style.cssText = `background:${colors[type] || colors.info};color:#f8fafc;padding:9px 18px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid rgba(56,189,248,0.4);box-shadow:0 8px 24px rgba(2,6,23,0.6);white-space:pre-wrap;text-align:center;transition:opacity 0.25s;`;
-            box.appendChild(pill);
-            setTimeout(() => {
-                pill.style.opacity = '0';
-                setTimeout(() => pill.remove(), 260);
-            }, Math.max(1200, duration));
-        } catch (e) {}
-    }
-
-    _ensureModalStyles() {
-        if (document.getElementById('sf-pet-styles')) return;
-        const style = document.createElement('style');
-        style.id = 'sf-pet-styles';
-        style.textContent = `
-            .sf-pet-overlay {
-                position: fixed; inset: 0; z-index: 2147483647;
-                background: rgba(15, 20, 28, 0.94);
-                display: flex; align-items: center; justify-content: center;
-                padding: 14px; direction: rtl;
-                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            }
-            .sf-pet-modal {
-                width: min(470px, 95vw); max-height: 84vh;
-                display: flex; flex-direction: column; overflow: hidden;
-                background: rgba(15, 20, 28, 0.98);
-                border: 1px solid rgba(56, 189, 248, 0.35);
-                border-radius: 14px; color: #f1f5f9;
-                box-shadow: none;
-                animation: sf-menuIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-            }
-            .sf-pet-head {
-                display: flex; align-items: center; justify-content: space-between; gap: 10px;
-                padding: 12px 15px;
-                background: linear-gradient(180deg, rgba(14, 165, 233, 0.16), rgba(15, 23, 42, 0.35));
-                border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-            }
-            .sf-pet-title { font-size: 14.5px; font-weight: 700; color: #7dd3fc; }
-            .sf-pet-close {
-                background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.5);
-                color: #fca5a5; border-radius: 8px; padding: 3px 10px;
-                cursor: pointer; font-weight: 700; font-size: 12px; font-family: inherit;
-            }
-            .sf-pet-close:hover { background: #ef4444; color: #fff; }
-            .sf-pet-body {
-                padding: 14px 15px; overflow-y: auto;
-                display: flex; flex-direction: column; gap: 10px;
-                font-size: 13px; line-height: 1.55;
-            }
-            .sf-pet-body::-webkit-scrollbar { width: 6px; }
-            .sf-pet-body::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 999px; }
-            .sf-pet-msg {
-                white-space: pre-wrap; color: #e2e8f0;
-                background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(148, 163, 184, 0.16);
-                padding: 10px 12px; border-radius: 10px; font-size: 12.5px;
-            }
-            .sf-pet-list { display: flex; flex-direction: column; gap: 6px; }
-            .sf-pet-item {
-                display: flex; align-items: center; gap: 10px; width: 100%;
-                background: rgba(30, 41, 59, 0.72); border: 1px solid rgba(148, 163, 184, 0.18);
-                color: #e2e8f0; padding: 9px 11px; border-radius: 10px;
-                cursor: pointer; text-align: right; font-family: inherit; font-size: 12.5px; font-weight: 600;
-                transition: background 0.16s, border-color 0.16s, transform 0.12s;
-            }
-            .sf-pet-item:hover {
-                background: rgba(51, 65, 85, 0.9); border-color: rgba(56, 189, 248, 0.55);
-                color: #fff; transform: translateY(-1px);
-            }
-            .sf-pet-item img { width: 26px; height: 26px; object-fit: contain; border-radius: 6px; flex-shrink: 0; }
-            .sf-pet-item-txt { flex: 1; white-space: pre-wrap; }
-            .sf-pet-note {
-                text-align: center; font-size: 12px; font-weight: 700; color: #fde047;
-                padding: 5px 8px; border-radius: 8px; background: rgba(234, 179, 8, 0.12);
-                border: 1px solid rgba(234, 179, 8, 0.25);
-            }
-            .sf-pet-input {
-                width: 100%; box-sizing: border-box; padding: 9px 12px;
-                background: rgba(15, 23, 42, 0.9); color: #f8fafc;
-                border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 9px;
-                font-family: inherit; font-size: 13px; outline: none;
-            }
-            .sf-pet-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
-            .sf-pet-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-            .sf-pet-chip {
-                background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.25);
-                color: #7dd3fc; padding: 5px 10px; border-radius: 999px;
-                cursor: pointer; font-size: 11.5px; font-weight: 700; font-family: inherit;
-            }
-            .sf-pet-chip:hover { background: rgba(14, 165, 233, 0.25); border-color: #38bdf8; color: #fff; }
-            .sf-pet-foot {
-                display: flex; justify-content: flex-end; gap: 8px;
-                padding: 10px 15px; border-top: 1px solid rgba(148, 163, 184, 0.16);
-                background: rgba(15, 23, 42, 0.6);
-            }
-            .sf-pet-btn {
-                padding: 7px 16px; border-radius: 9px; cursor: pointer;
-                font-family: inherit; font-size: 12.5px; font-weight: 700;
-                border: 1px solid rgba(148, 163, 184, 0.3);
-                background: rgba(30, 41, 59, 0.9); color: #e2e8f0;
-            }
-            .sf-pet-btn:hover { background: rgba(51, 65, 85, 0.95); }
-            .sf-pet-btn-primary {
-                background: linear-gradient(135deg, #0284c7, #2563eb);
-                border-color: rgba(125, 211, 252, 0.55); color: #fff;
-            }
-            .sf-pet-btn-danger {
-                background: linear-gradient(135deg, #dc2626, #991b1b);
-                border-color: rgba(252, 165, 165, 0.45); color: #fff;
-            }
-            .sf-pet-bar-bg { width: 100%; height: 10px; border-radius: 999px; background: rgba(30, 41, 59, 0.9); overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.2); }
-            .sf-pet-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #22c55e); transition: width 0.15s; }
-        `;
-        document.head.appendChild(style);
-    }
-
-    _showListModal(title, items) {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body"><div class="sf-pet-list"></div></div>
-                </div>
-            `;
-            const listEl = overlay.querySelector('.sf-pet-list');
-            const finish = (val) => { overlay.remove(); resolve(val); };
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
-            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
-
-            (items || []).forEach((it) => {
-                if (!it) return;
-                if (it.add === 'txt') {
-                    const txt = String(it.data || '').trim();
-                    if (!txt) return;
-                    const note = document.createElement('div');
-                    note.className = 'sf-pet-note';
-                    note.textContent = txt;
-                    listEl.appendChild(note);
-                    return;
-                }
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'sf-pet-item';
-                if (it.ico && /^https?:\/\//.test(it.ico)) {
-                    const img = document.createElement('img');
-                    img.src = it.ico;
-                    img.onerror = () => { img.style.display = 'none'; };
-                    btn.appendChild(img);
-                } else if (it.ico) {
-                    const spIco = document.createElement('span');
-                    spIco.textContent = it.ico;
-                    btn.appendChild(spIco);
-                }
-                const spTxt = document.createElement('span');
-                spTxt.className = 'sf-pet-item-txt';
-                spTxt.textContent = String(it.data || '');
-                btn.appendChild(spTxt);
-                btn.onclick = () => finish(it.add);
-                listEl.appendChild(btn);
-            });
-            document.body.appendChild(overlay);
-        });
-    }
-
-    _showInputModal(title, message, presets = [], defaultVal = '') {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body">
-                        ${message ? `<div class="sf-pet-msg">${this._esc(message)}</div>` : ''}
-                        <div class="sf-pet-chips"></div>
-                        <input type="text" class="sf-pet-input" value="${this._esc(defaultVal)}" placeholder="أدخل القيمة هنا..." />
-                    </div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">تأكيد ✔</button>
-                    </div>
-                </div>
-            `;
-            const inp = overlay.querySelector('.sf-pet-input');
-            const chips = overlay.querySelector('.sf-pet-chips');
-            const finish = (val) => { overlay.remove(); resolve(val); };
-            (presets || []).forEach(p => {
-                if (p === '' || p === ' ' || p == null) return;
-                const c = document.createElement('button');
-                c.type = 'button';
-                c.className = 'sf-pet-chip';
-                c.textContent = String(p);
-                c.onclick = () => { inp.value = String(p); inp.focus(); };
-                chips.appendChild(c);
-            });
-            if (!chips.children.length) chips.remove();
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
-            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
-            overlay.querySelector('[data-act="ok"]').onclick = () => finish(inp.value.trim());
-            inp.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') finish(inp.value.trim());
-                if (e.key === 'Escape') finish(null);
-            });
-            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
-            document.body.appendChild(overlay);
-            setTimeout(() => inp.focus(), 30);
-        });
-    }
-
-    _showConfirmModal(title, message) {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">متابعة ✔</button>
-                    </div>
-                </div>
-            `;
-            const finish = (val) => { overlay.remove(); resolve(val); };
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(false);
-            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(false);
-            overlay.querySelector('[data-act="ok"]').onclick = () => finish(true);
-            overlay.onclick = (e) => { if (e.target === overlay) finish(false); };
-            document.body.appendChild(overlay);
-        });
-    }
-
-    _showAlertModal(title, message) {
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body"><div class="sf-pet-msg">${this._esc(message)}</div></div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="ok">حسناً</button>
-                    </div>
-                </div>
-            `;
-            const finish = () => { overlay.remove(); resolve(true); };
-            overlay.querySelector('.sf-pet-close').onclick = finish;
-            overlay.querySelector('[data-act="ok"]').onclick = finish;
-            overlay.onclick = (e) => { if (e.target === overlay) finish(); };
-            document.body.appendChild(overlay);
-        });
-    }
-
-    _createProgress(title, label, iconUrl = '') {
-        this._ensureModalStyles();
-        this._progressCancel = false;
-        const overlay = document.createElement('div');
-        overlay.className = 'sf-pet-overlay';
-        overlay.innerHTML = `
-            <div class="sf-pet-modal">
-                <div class="sf-pet-head">
-                    <div class="sf-pet-title">${this._esc(title)}</div>
-                </div>
-                <div class="sf-pet-body">
-                    <div style="display:flex;align-items:center;gap:10px;">
-                        ${iconUrl ? `<img src="${this._esc(iconUrl)}" style="width:32px;height:32px;object-fit:contain;border-radius:6px;" onerror="this.style.display='none'">` : ''}
-                        <div class="sf-pet-prog-lbl" style="font-weight:700;color:#e2e8f0;flex:1;">${this._esc(label)}</div>
-                    </div>
-                    <div class="sf-pet-bar-bg"><div class="sf-pet-bar-fill"></div></div>
-                    <div class="sf-pet-prog-num" style="text-align:center;font-size:12px;color:#7dd3fc;font-weight:700;">0 / 0</div>
-                </div>
-                <div class="sf-pet-foot">
-                    <button type="button" class="sf-pet-btn sf-pet-btn-danger" data-act="stop">إيقاف ⏹️</button>
-                </div>
-            </div>
-        `;
-        const fill = overlay.querySelector('.sf-pet-bar-fill');
-        const numEl = overlay.querySelector('.sf-pet-prog-num');
-        const lblEl = overlay.querySelector('.sf-pet-prog-lbl');
-        overlay.querySelector('[data-act="stop"]').onclick = () => { this._progressCancel = true; };
-        document.body.appendChild(overlay);
-        return {
-            update: (cur, total, text) => {
-                const pct = total > 0 ? Math.min(100, Math.round((cur / total) * 100)) : 0;
-                fill.style.width = `${pct}%`;
-                numEl.textContent = `${cur} / ${total} (${pct}%)`;
-                if (text) lblEl.textContent = text;
-            },
-            isCancelled: () => this._progressCancel,
-            close: () => overlay.remove()
-        };
-    }
-
-    async _pickMapOrStoreItem(title, mode) {
-        const ad = this._appData;
-        const items = [];
-        const seen = new Set();
-        try {
-            if (mode === 'new_cash') {
-                const store = this._uw.Config?.Store || {};
-                for (const k in store) {
-                    const it = store[k];
-                    if (it && (Number(it.new_cash1) > 0 || Number(it.new_cash2) > 0 || Number(it.new_cash3) > 0)) {
-                        items.push({ id: Number(it.id), name: it.name || `#${it.id}`, extra: `🟡${it.new_cash1||0} 🟣${it.new_cash2||0} 🟢${it.new_cash3||0}` });
-                    }
-                }
-            } else if (mode === 'storg') {
-                const sh = this._uw.GameGridData?.getMOInAllScene?.(30005);
-                const shItems = sh?.storehouse_items || {};
-                for (const k in shItems) {
-                    const arr = shItems[k];
-                    const cnt = Array.isArray(arr) ? arr.length : Number(arr || 0);
-                    if (cnt > 0) {
-                        const cfg = this._getItemData(k);
-                        items.push({ id: Number(k), name: cfg?.name || `#${k}`, extra: `الكمية: ${cnt}` });
-                    }
-                }
-            } else if (mode === 'mps_see' || mode === 'mps_tre' || mode === 'mps_wsee' || mode === 'mps_wtree') {
-                const map = Array.isArray(ad?.map) ? ad.map : [];
-                const isWater = mode === 'mps_wsee' || mode === 'mps_wtree';
-                const isTree = mode === 'mps_tre' || mode === 'mps_wtree';
-                const matchWaterCfg = (cfg) => isWater
-                    ? Boolean(cfg.water_exp || cfg.water_ranch)
-                    : (!cfg.water_exp && !cfg.water_ranch);
-
-                if (isTree) {
-                    for (const obj of map) {
-                        const cfg = this._getItemData(obj?.id);
-                        if (!cfg || cfg.type !== 'trees' || !matchWaterCfg(cfg)) continue;
-                        items.push({
-                            id: Number(obj.id),
-                            x: Number(obj.x),
-                            y: Number(obj.y),
-                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
-                            scr: ad?.scene_select || 0,
-                            name: cfg.name || `#${obj.id}`,
-                            extra: `X:${obj.x} Y:${obj.y}`,
-                            raw: obj
-                        });
-                    }
-                } else {
-                    const targetSoilId = isWater ? 203527 : 1;
-                    const defaultSoil = map.find(o => Number(o?.id) === targetSoilId)
-                        || map.find(o => {
-                            const c = this._getItemData(o?.id);
-                            return c && /soil/i.test(c.type || '') && (isWater ? Boolean(c.water_ranch) : !c.water_ranch);
-                        });
-                    const soilCfg = defaultSoil ? this._getItemData(defaultSoil.id) : null;
-
-                    for (const obj of map) {
-                        const cfg = this._getItemData(obj?.id);
-                        if (!cfg || cfg.type !== 'seeds' || !matchWaterCfg(cfg)) continue;
-                        seen.add(Number(obj.id));
-                        items.push({
-                            id: Number(obj.id),
-                            x: Number(obj.x),
-                            y: Number(obj.y),
-                            superSoil: Boolean(obj.superSoil || cfg.superSoil),
-                            scr: ad?.scene_select || 0,
-                            name: cfg.name || `#${obj.id}`,
-                            extra: `X:${obj.x} Y:${obj.y}`,
-                            raw: obj
-                        });
-                    }
-
-                    const store = this._uw.Config?.Store || {};
-                    for (const k in store) {
-                        const cfg = store[k];
-                        if (!cfg || cfg.type !== 'seeds' || !cfg.product || cfg.not_in_store) continue;
-                        if (!matchWaterCfg(cfg) || seen.has(Number(cfg.id))) continue;
-                        seen.add(Number(cfg.id));
-                        items.push({
-                            id: Number(cfg.id),
-                            x: defaultSoil ? Number(defaultSoil.x) : undefined,
-                            y: defaultSoil ? Number(defaultSoil.y) : undefined,
-                            superSoil: Boolean(defaultSoil?.superSoil || soilCfg?.superSoil),
-                            scr: ad?.scene_select || 0,
-                            name: cfg.name || `#${cfg.id}`,
-                            extra: defaultSoil ? `X:${defaultSoil.x} Y:${defaultSoil.y}` : `ID:${cfg.id}`
-                        });
-                    }
-                }
-            } else {
-                const map = Array.isArray(ad?.map) ? ad.map : [];
-                for (const obj of map) {
-                    const cfg = this._getItemData(obj?.id);
-                    if (!cfg) continue;
-                    if (mode === 'mps_gear' && (!Array.isArray(cfg.product) || !cfg.product.length)) continue;
-                    if (seen.has(Number(obj.id))) continue;
-                    seen.add(Number(obj.id));
-                    items.push({ id: Number(obj.id), name: cfg.name || `#${obj.id}`, extra: `ID: ${obj.id}`, raw: obj });
-                }
-            }
-        } catch (e) {}
-
-        return new Promise((resolve) => {
-            this._ensureModalStyles();
-            const overlay = document.createElement('div');
-            overlay.className = 'sf-pet-overlay';
-            overlay.innerHTML = `
-                <div class="sf-pet-modal">
-                    <div class="sf-pet-head">
-                        <div class="sf-pet-title">${this._esc(title)}</div>
-                        <button type="button" class="sf-pet-close">إغلاق ✖</button>
-                    </div>
-                    <div class="sf-pet-body">
-                        <input type="text" class="sf-pet-input sf-pet-search" placeholder="ابحث بالاسم أو أدخل الـ ID مباشرة..." />
-                        <div class="sf-pet-list" style="max-height:46vh;overflow-y:auto;"></div>
-                    </div>
-                    <div class="sf-pet-foot">
-                        <button type="button" class="sf-pet-btn" data-act="cancel">إلغاء</button>
-                        <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="use-id">استخدام الـ ID المدخل ✔</button>
-                    </div>
-                </div>
-            `;
-            const searchInp = overlay.querySelector('.sf-pet-search');
-            const listEl = overlay.querySelector('.sf-pet-list');
-            const finish = (val) => { overlay.remove(); resolve(val); };
-
-            const renderRows = (q = '') => {
-                listEl.innerHTML = '';
-                const ql = q.trim().toLowerCase();
-                const filtered = items.filter(it => !ql || String(it.id).includes(ql) || String(it.name).toLowerCase().includes(ql)).slice(0, 80);
-                if (!filtered.length) {
-                    const empty = document.createElement('div');
-                    empty.className = 'sf-pet-note';
-                    empty.textContent = 'لا توجد نتائج مطابقة — يمكنك إدخال الـ ID مباشرة والضغط على "استخدام الـ ID المدخل"';
-                    listEl.appendChild(empty);
-                    return;
-                }
-                filtered.forEach(it => {
-                    const btn = document.createElement('button');
-                    btn.type = 'button';
-                    btn.className = 'sf-pet-item';
-                    const ico = this._getItemIcon(it.id);
-                    if (ico) {
-                        const img = document.createElement('img');
-                        img.src = ico;
-                        img.onerror = () => { img.style.display = 'none'; };
-                        btn.appendChild(img);
-                    }
-                    const sp = document.createElement('span');
-                    sp.className = 'sf-pet-item-txt';
-                    sp.textContent = `${it.name} (${it.extra})`;
-                    btn.appendChild(sp);
-                    btn.onclick = () => finish(it);
-                    listEl.appendChild(btn);
-                });
-            };
-            renderRows();
-            searchInp.addEventListener('input', () => renderRows(searchInp.value));
-            overlay.querySelector('.sf-pet-close').onclick = () => finish(null);
-            overlay.querySelector('[data-act="cancel"]').onclick = () => finish(null);
-            overlay.querySelector('[data-act="use-id"]').onclick = () => {
-                const n = parseInt(searchInp.value.trim(), 10);
-                if (!n || n <= 0) return finish(null);
-                finish({ id: n });
-            };
-            overlay.onclick = (e) => { if (e.target === overlay) finish(null); };
-            document.body.appendChild(overlay);
-            setTimeout(() => searchInp.focus(), 30);
-        });
-    }
-
-    getToolsList() {
-        const autoProdOn = typeof window.SF?.isAutoProductSearchEnabled === 'function'
-            ? window.SF.isAutoProductSearchEnabled()
-            : (() => { try { return localStorage.getItem('sf_auto_product_search_enabled') !== '0'; } catch (e) { return true; } })();
-        const copyInfoOn = typeof window.SF?.isAutoCopyProductInfoEnabled === 'function'
-            ? window.SF.isAutoCopyProductInfoEnabled()
-            : (() => { try { return localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0'; } catch (e) { return true; } })();
-        const helpNeighOn = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
-            ? window.SF.isAutoHelpNeighborEquipEnabled()
-            : (() => { try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; } })();
-        const mailboxOn = typeof window.SF?.isAutoMailboxEnabled === 'function'
-            ? window.SF.isAutoMailboxEnabled()
-            : (() => { try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; } })();
-        const airshipOffersOn = typeof window.SF?.isAirshipOffersAlertEnabled === 'function'
-            ? window.SF.isAirshipOffersAlertEnabled()
-            : (() => { try { return localStorage.getItem('sf_airship_offers_alert_enabled') !== '0'; } catch (e) { return true; } })();
-        const quickAskOn = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
-            ? window.SF.isQuickMaterialAskEnabled()
-            : (() => { try { return localStorage.getItem('sf_quick_material_ask_enabled') !== '0'; } catch (e) { return true; } })();
-        const tentSkipOn = typeof window.SF?.isTentSkipTimerEnabled === 'function'
-            ? window.SF.isTentSkipTimerEnabled()
-            : (() => { try { return localStorage.getItem('sf_tent_skip_timer_enabled') !== '0'; } catch (e) { return true; } })();
-        return [
-            { id: 'spin_bulk', icon: '⚡', label: 'تدوير (للكميات)' },
-            { id: 'donor_trees', icon: '🦖', label: 'تبديل أشجار مانحة بحفريات/ذهب' },
-            { id: 'build_storage', icon: '🍷', label: 'تركيب (بيوت-تربة-مرشات) + المستودع' },
-            { id: 'add_remove_id', icon: '🌳', label: 'حذف و إضافة (ID-أشجار-آلات-مباني-تربة)' },
-            { id: 'coupon_shop', icon: '🛒', label: 'شراء من متجر القسائم (للكميات)' },
-            { id: 'limited_gifts', icon: '🎁', label: 'هدايا الروابط (محدود)' },
-            { id: 'repeat_fert', icon: '🛩️', label: 'تكرار تسميد وسقاية' },
-            { id: 'machine_prod', icon: '🎰', label: 'تغيير منتجات الالات' },
-            { id: 'exclusive_cal', icon: '🏆', label: 'فتح التقويم الحصري' },
-            { id: 'gas_to_pts', icon: '⛽', label: 'تبديل بنقاط تشغيل (بنزين الي نقاط)' },
-            { id: 'transfer_fert', icon: '🎀', label: 'نقل سماد إلى المخزن أو الأرض' },
-            { id: 'weekly_refuel', icon: '🎁', label: 'التفويل الأسبوعي (×700)' },
-            { id: 'mailbox_auto_run', icon: '📫', label: 'إرسال واستقبال صندوق البريد الآن' },
-            { id: 'pro_auto_mailbox', icon: mailboxOn ? '🟢' : '⚪', label: 'إرسال واستقبال تلقائي للبريد (JID 24)' },
-            { id: 'help_neighbors_equip_now', icon: '🛠️', label: 'مساعدة الجيران في إكمال المعدات (تنفيذ الآن)' },
-            { id: 'pro_auto_help_neighbors', icon: helpNeighOn ? '🟢' : '⚪', label: 'مساعدة الجيران تلقائياً عند الزيارة (JID 10)' },
-            { id: 'pro_airship_offers', icon: airshipOffersOn ? '🟢' : '⚪', label: '📌 تنبيه لعروض المنطاد (JID j3)' },
-            { id: 'pro_quick_material_ask', icon: quickAskOn ? '🟢' : '⚪', label: '📭 زر طلب معدات من الجيران (JID j4)' },
-            { id: 'pro_tent_skip_timer', icon: tentSkipOn ? '🟢' : '⚪', label: '⏱️ إلغاء وقت انتظار الخيمة بدون دينار (JID 15)' },
-            { id: 'pro_auto_product_search', icon: autoProdOn ? '🟢' : '⚪', label: 'البحث الآلي عن المنتجات في المباني والمخازن' },
-            { id: 'pro_copy_product_info', icon: copyInfoOn ? '🟢' : '⚪', label: 'نسخ اسم المنتجات + بيانات المصدر ⓘ' },
-            { id: 'mine_level_missions', icon: '⛏️', label: 'إنهاء مهمات رفع مستوى المنجم (+5)' }
-        ];
-    }
-
-    async runTool(toolId) {
-        try {
-            switch (toolId) {
-                case 'spin_bulk': return await this._toolSpinBulk();
-                case 'donor_trees': return await this._toolDonorTrees();
-                case 'build_storage': return await this._toolBuildStorage();
-                case 'add_remove_id': return await this._toolAddRemoveById();
-                case 'coupon_shop': return await this._toolCouponShop();
-                case 'limited_gifts': return await this._toolLimitedGifts();
-                case 'repeat_fert': return await this._toolRepeatFertilize();
-                case 'machine_prod': return await this._toolMachineProducts();
-                case 'exclusive_cal': return await this._toolExclusiveCalendar();
-                case 'gas_to_pts': return await this._toolGasToTimePoints();
-                case 'transfer_fert': return await this._toolTransferFertilizer();
-                case 'weekly_refuel': return await this._toolWeeklyRefuel();
-                case 'mailbox_auto_run': return await this._toolAutoMailboxNow();
-                case 'pro_auto_mailbox': {
-                    const cur = typeof window.SF?.isAutoMailboxEnabled === 'function'
-                        ? window.SF.isAutoMailboxEnabled()
-                        : (() => { try { return localStorage.getItem('sf_auto_mailbox_enabled') !== '0'; } catch (e) { return true; } })();
-                    const next = !cur;
-                    if (typeof window.SF?.setAutoMailboxEnabled === 'function') {
-                        window.SF.setAutoMailboxEnabled(next);
-                    } else {
-                        try { localStorage.setItem('sf_auto_mailbox_enabled', next ? '1' : '0'); } catch (e) {}
-                    }
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '✅ تم تفعيل الإرسال والاستقبال التلقائي للبريد (JID 24)' : '⚪ تم إيقاف التفريغ التلقائي للبريد (JID 24)', next ? 'success' : 'info');
-                    if (next) await this._runMailboxPass({ interactive: false });
-                    return;
-                }
-                case 'help_neighbors_equip_now': return await this._toolAutoHelpNeighborsEquip();
-                case 'pro_auto_help_neighbors': {
-                    const cur = typeof window.SF?.isAutoHelpNeighborEquipEnabled === 'function'
-                        ? window.SF.isAutoHelpNeighborEquipEnabled()
-                        : (() => { try { return localStorage.getItem('sf_auto_help_neighbors_enabled') !== '0'; } catch (e) { return true; } })();
-                    const next = !cur;
-                    if (typeof window.SF?.setAutoHelpNeighborEquipEnabled === 'function') {
-                        window.SF.setAutoHelpNeighborEquipEnabled(next);
-                    } else {
-                        try { localStorage.setItem('sf_auto_help_neighbors_enabled', next ? '1' : '0'); } catch (e) {}
-                    }
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '✅ تم تفعيل مساعدة الجيران تلقائياً عند الزيارة (JID 10)' : '⚪ تم إيقاف مساعدة الجيران التلقائية عند الزيارة (JID 10)', next ? 'success' : 'info');
-                    return;
-                }
-                case 'pro_airship_offers': {
-                    const next = this._toggleBoolSetting('isAirshipOffersAlertEnabled', 'setAirshipOffersAlertEnabled', 'sf_airship_offers_alert_enabled');
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '📌 تم تفعيل تنبيه عروض المنطاد (JID j3)' : '⚪ تم إيقاف تنبيه عروض المنطاد (JID j3)', next ? 'success' : 'info');
-                    if (!next) this._removeAirshipOffersBar();
-                    else this._evaluateAirshipOffers('toggle');
-                    return;
-                }
-                case 'pro_quick_material_ask': {
-                    const next = this._toggleBoolSetting('isQuickMaterialAskEnabled', 'setQuickMaterialAskEnabled', 'sf_quick_material_ask_enabled');
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '📭 تم تفعيل زر طلب المعدات السريع (JID j4)' : '⚪ تم إيقاف زر طلب المعدات السريع (JID j4)', next ? 'success' : 'info');
-                    if (!next) this._removeConstructionAskBar();
-                    return;
-                }
-                case 'pro_tent_skip_timer': {
-                    const next = this._toggleBoolSetting('isTentSkipTimerEnabled', 'setTentSkipTimerEnabled', 'sf_tent_skip_timer_enabled');
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '⏱️ تم تفعيل إلغاء وقت انتظار الخيمة بدون دينار (JID 15)' : '⚪ تم إيقاف إلغاء وقت انتظار الخيمة (JID 15)', next ? 'success' : 'info');
-                    return;
-                }
-                case 'pro_auto_product_search': {
-                    const cur = typeof window.SF?.isAutoProductSearchEnabled === 'function'
-                        ? window.SF.isAutoProductSearchEnabled()
-                        : (() => { try { return localStorage.getItem('sf_auto_product_search_enabled') !== '0'; } catch (e) { return true; } })();
-                    const next = !cur;
-                    if (typeof window.SF?.setAutoProductSearchEnabled === 'function') {
-                        window.SF.setAutoProductSearchEnabled(next);
-                    } else {
-                        try { localStorage.setItem('sf_auto_product_search_enabled', next ? '1' : '0'); } catch (e) {}
-                    }
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '✅ تم تفعيل البحث الآلي عن المنتجات (JID 37)' : '⚪ تم إيقاف البحث الآلي عن المنتجات (JID 37)', next ? 'success' : 'info');
-                    return;
-                }
-                case 'pro_copy_product_info': {
-                    const cur = typeof window.SF?.isAutoCopyProductInfoEnabled === 'function'
-                        ? window.SF.isAutoCopyProductInfoEnabled()
-                        : (() => { try { return localStorage.getItem('sf_auto_copy_product_info_enabled') !== '0'; } catch (e) { return true; } })();
-                    const next = !cur;
-                    if (typeof window.SF?.setAutoCopyProductInfoEnabled === 'function') {
-                        window.SF.setAutoCopyProductInfoEnabled(next);
-                    } else {
-                        try { localStorage.setItem('sf_auto_copy_product_info_enabled', next ? '1' : '0'); } catch (e) {}
-                    }
-                    try { window.SF?.ui?._refreshProExtraTools?.(); } catch (e) {}
-                    this._toast(next ? '✅ تم تفعيل نسخ اسم المنتجات وبيانات المصدر ⓘ (JID 38)' : '⚪ تم إيقاف نسخ اسم المنتجات وبيانات المصدر ⓘ (JID 38)', next ? 'success' : 'info');
-                    return;
-                }
-                case 'mine_level_missions': return await this._toolMineLevelMissions();
-                default: this._toast('أداة غير معروفة', 'warning');
-            }
-        } catch (err) {
-            console.error('[ProExtraToolsModule] Error in tool', toolId, err);
-            this._toast('حدث خطأ أثناء تنفيذ الأداة', 'error');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 1. ⚡ تدوير (للكميات)
-    // -------------------------------------------------------------------------
-    async _toolSpinBulk() {
-        const choice = await this._showListModal('⚡ تدوير (للكميات)', [
-            { add: 'txt', data: 'يستخدم للكميات ⚠️' },
-            { add: 1, ico: this._getItemIcon(225463), data: 'دور واربح' },
-            { add: 2, ico: this._getItemIcon(211365), data: 'حدث النرد' },
-            { add: 3, ico: this._getItemIcon(232302), data: 'حدث النرد (مفاتيح)' },
-            { add: 4, ico: this._getItemIcon(244401), data: 'عملات الدوب' },
-            { add: 5, ico: this._getItemIcon(237131), data: 'تدوير حدث هيدرا (استدعاءات)' },
-            { add: 6, ico: this._getItemIcon(208588), data: 'حدث التلوين' },
-            { add: 9, ico: this._getItemIcon(251131), data: 'حدث عملة بستان التخفيضات' }
-        ]);
-        if (choice == null) return;
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!gf || !uw.NetUtils) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        if (choice === 1) {
-            const tokenId = gf.miniSlot2Model?.voucherItemId || 225463;
-            const avail = this._getGiftsNum(tokenId);
-            const raw = await this._showInputModal('دور واربح', `لديك ${avail} عملة\nأضف العدد المطلوب:`, [30, 10, 5, 3, 1, avail]);
-            if (raw == null) return;
-            const count = parseInt(raw, 10);
-            if (isNaN(count) || count <= 0) return this._toast('❌ يرجى إدخال رقم صحيح!', 'warning');
-            if (!(await this._showConfirmModal('تأكيد', `متابعة تدوير ${count} مرة؟`))) return;
-            const prog = this._createProgress('دور واربح', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0;
-            while (done < count && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request(uw.HttpConst?.ACTIVITY_MINISLOT2, { action: 'spin', useGift: true, rc: 0 });
-                if (!res?.data?.spin) { this._toast('❌ انتهت العملات أو حدث خطأ!', 'warning'); break; }
-                if (res.data.load && gf.miniSlot2Model) gf.miniSlot2Model.data = res.data.load;
-                const rew = res.data.spin.rewards?.[0];
-                if (rew) {
-                    if (rew.id === 'rc') gf.loginModel?.addTreasure?.(uw.TreasureType?.RC, rew.qty);
-                    else gf.loginModel?.addGift?.(rew.id, rew.qty);
-                }
-                gf.loginModel?.useGift?.(tokenId);
-                const view = gf.miniSlot2Controller?.miniSlot2View;
-                if (view?.isShow?.()) {
-                    view.updateTokenInfo?.(); view.updateGotRcInfo?.(); view.updateGlobalInfo?.();
-                    view.updateRewardItems?.(); view.checkHasStepReward?.();
-                }
-                done++;
-                prog.update(done, count);
-                await this._sleep(250);
-            }
-            prog.close();
-            this._toast(`✅ تم تدوير ${done} مرة`, 'success');
-        } else if (choice === 2) {
-            const ldm = gf.luckyDrawModel;
-            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
-            const tokenId = ldm.tokenId || 224989;
-            const avail = this._getGiftsNum(tokenId);
-            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك نقاط النرد الكافية');
-            const raw = await this._showInputModal('حدث النرد', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
-            if (raw == null) return;
-            const count = Math.min(avail, parseInt(raw, 10) || 0);
-            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
-            const prog = this._createProgress('حدث النرد', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0;
-            while (done < count && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request('Activity/Monopoly', { action: 'play' });
-                const rew = res?.data?.reward;
-                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
-                if (res?.data && ldm.activeData) {
-                    ldm.activeData.pos = res.data.pos;
-                    ldm.activeData.score = (ldm.activeData.score || 0) + 1;
-                }
-                gf.loginModel?.useGift?.(tokenId, 1);
-                done++;
-                prog.update(done, count);
-                await this._sleep(200);
-            }
-            prog.close();
-            gf.luckyDrawController?.onOpen?.();
-        } else if (choice === 3) {
-            const ldm = gf.luckyDrawModel;
-            if (!ldm || ldm.endTime === 0) return this._showAlertModal('تنبيه', '🚫 الحدث غير متاح حالياً');
-            const tokenId = ldm.spinVoucherId || 232302;
-            const avail = this._getGiftsNum(tokenId);
-            if (avail <= 0) return this._showAlertModal('تنبيه', '🚫 لا تملك مفاتيح النرد الكافية');
-            const raw = await this._showInputModal('حدث النرد (مفاتيح)', `أضف العدد المطلوب (المتوفر: ${avail}):`, [50, 30, 10, 5, avail]);
-            if (raw == null) return;
-            const count = Math.min(avail, parseInt(raw, 10) || 0);
-            if (count <= 0) return this._showAlertModal('خطأ', 'أدخل رقم صحيح');
-            const prog = this._createProgress('حدث النرد (مفاتيح)', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0;
-            while (done < count && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request('Activity/Turntable', { action: 'play' });
-                const rew = res?.data?.reward;
-                if (rew) gf.loginModel?.addGift?.(+Object.keys(rew)[0], +Object.values(rew)[0]);
-                if (res?.data && ldm.spinServerData) {
-                    ldm.spinServerData.data = res.data.data;
-                    ldm.spinServerData.finish = res.data.finish;
-                    ldm.analysisSpinData?.();
-                }
-                gf.loginModel?.useGift?.(tokenId, 1);
-                done++;
-                prog.update(done, count);
-                await this._sleep(200);
-            }
-            prog.close();
-            this._toast(`✅ تم تجميع ${done} جولة`, 'success');
-            gf.luckyDrawController?.onOpen?.();
-        } else if (choice === 4) {
-            const dropData = this._appData?.universalDrop?.dropData;
-            const currCfg = uw.UniversalDropManager?.prototype?.currConfig;
-            if (!dropData || !currCfg) return this._showAlertModal('تنبيه', '⚠️ حدث الدوب غير متاح حالياً');
-            const voucherId = currCfg.voucher_id;
-            const avail = this._getGiftsNum(voucherId);
-            const rem = gf.rouletteEventModel;
-            const dtc = gf.deliciousToppingsController;
-            const evName = rem?.iconTips || dtc?.deliciousToppingsModel?.iconTips || 'عملات الدوب';
-            const sub = await this._showListModal(`عملات الدوب (${evName})`, [
-                { add: 1, ico: '1 ▪', data: 'تجميع عملات - عدد محدد' },
-                { add: 3, ico: '3 ▪', data: `تدوير عملات الحدث ♻️ = ${avail}` }
-            ]);
-            if (sub === 1) {
-                const raw = await this._showInputModal('تجميع عملات الدوب', 'في اليوم 100 ~ 150 عملة\nعدد العملات المطلوب:', [150, 100, 50]);
-                const qty = parseInt(raw, 10) || 0;
-                if (qty <= 0) return;
-                const prog = this._createProgress('تجميع عملات الدوب', evName, this._getItemIcon(voucherId));
-                const types = ['seeds', 'trees', 'neighbor_trees', 'neighbor_seeds'];
-                let done = 0;
-                while (done < qty && !prog.isCancelled()) {
-                    for (const t of types) {
-                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: true, type: t, action: 'getDrop' });
-                        uw.NetUtils.enqueue('/Activity/UniversalDrop.save_data', { isDouble: false, type: t, action: 'getDrop' });
-                    }
-                    if (done > 0 && done % 20 === 0) {
-                        await uw.NetUtils.request('/Activity/UniversalDrop.save_data', { isDouble: false, type: 'seeds', action: 'getDrop' });
-                    }
-                    done++;
-                    prog.update(done, qty);
-                    await this._sleep(50);
-                }
-                prog.close();
-                this._toast('✅ تم إرسال طلبات تجميع عملات الدوب', 'success');
-            } else if (sub === 3) {
-                if (!rem?.endTimeTo) return this._showAlertModal('تنبيه', '⚠️ التدوير متاح في حدث الدوب فقط');
-                const raw = await this._showInputModal('تدوير عملات الدوب', `تملك: ${avail} عملة\nأضف العدد المطلوب:`, [avail, 100, 30, 10]);
-                const qty = parseInt(raw, 10) || 0;
-                if (qty < 1 || qty > avail) return this._showAlertModal('خطأ', 'العدد غير صالح');
-                const prog = this._createProgress('تدوير عملات الدوب', evName, this._getItemIcon(voucherId));
-                let done = 0;
-                while (done < qty && !prog.isCancelled()) {
-                    const res = await uw.NetUtils.request('Activity/RouletteEvent', { action: 'play' });
-                    const d = res?.data;
-                    if (!d) break;
-                    if (d.hit) {
-                        const [k, v] = d.hit.split(':');
-                        const add = Number(v) * (d.multi || 1);
-                        const ad = rem.activeData || rem.actData;
-                        if (ad) {
-                            if (k === 'step') ad.steps = (ad.steps || 0) + add;
-                            else ad.cards = (ad.cards || 0) + add;
-                        }
-                    }
-                    const rewards = [d.cardReward, ...(d.stepReward ? d.stepReward.split(';') : [])].filter(Boolean);
-                    for (const r of rewards) {
-                        const [rid, rqty] = r.split(':');
-                        gf.loginModel?.addGift?.(Number(rid), Number(rqty));
-                    }
-                    gf.loginModel?.useGift?.(voucherId, 1);
-                    try { if (gf.rouletteEventController?.panel?.isShow?.()) gf.rouletteEventController.panel.updateView?.(); } catch (e) {}
-                    done++;
-                    prog.update(done, qty);
-                    await this._sleep(150);
-                }
-                prog.close();
-                this._toast('✅ تم تدوير عملات الدوب', 'success');
-            }
-        } else if (choice === 5) {
-            const hbm = gf.hitBirdModel;
-            const hbc = gf.hitBirdController;
-            if (!hbm?.isVisible?.()) return this._toast('⚠️ حدث هيدرا غير متاح حالياً!', 'warning');
-            const ammo = this._getGiftsNum(hbm.zhaDanId);
-            const refs = this._getGiftsNum(hbm.refreshId);
-            const raw = await this._showInputModal('تدوير حدث هيدرا', `القذائف: ${ammo} | أدوات الاستدعاء: ${refs}\nأضف عدد مرات الاستدعاء:`, [30, 20, 10, 5, 1, refs]);
-            const count = parseInt(raw, 10) || 0;
-            if (count <= 0) return;
-            await hbc?.openHitBirdView?.();
-            await this._sleep(800);
-            const view = hbc?.hitBirdView;
-            if (!view?.isShow?.()) return this._toast('⚠️ يجب فتح واجهة الحدث أولاً!', 'warning');
-            const prog = this._createProgress('حدث هيدرا', 'جاري الاستدعاء...', this._getItemIcon(hbm.zhaDanId));
-            let refDone = 0, giftsTotal = 0;
-            while (!prog.isCancelled()) {
-                const list = hbm.getBarrelList?.() || [];
-                let hitAny = false;
-                for (let pos = 0; pos < list.length; pos++) {
-                    const b = list[pos];
-                    if (b && b.items && !b.hit) {
-                        if (this._getGiftsNum(hbm.zhaDanId) <= 0) { hitAny = false; break; }
-                        hitAny = true;
-                        view.currentBallIsZhadan = true;
-                        const res = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'shoot', pos });
-                        if (res?.status) {
-                            b.hit = 1;
-                            hbm.useGift?.(hbm.zhaDanId, 1);
-                            for (const it of b.items) {
-                                const q = Number(it.qty) || 1;
-                                giftsTotal += q;
-                                hbm.addGiftBoxCount?.(it.id, q);
-                            }
-                            view.updateView?.();
-                            await this._sleep(200);
-                        } else if (res?.msg === 'not enough req') {
-                            hitAny = false; break;
-                        }
-                    }
-                }
-                if (!hitAny) {
-                    if (this._getGiftsNum(hbm.zhaDanId) <= 0 || refDone >= count) break;
-                    const useCrab = hbm.isInUseCrab ? hbm.isInUseCrab() : false;
-                    if (!useCrab && this._getGiftsNum(hbm.refreshId) <= 0) break;
-                    const r = await uw.NetUtils.request('Activity/OctopusTreasure', { action: 'refresh', useCrab });
-                    if (r?.status && r?.data?.barrel) {
-                        if (!useCrab) hbm.useGift?.(hbm.refreshId, 1);
-                        hbm.data.barrel = r.data.barrel;
-                        hbm.barrelList = r.data.barrel;
-                        view.updateView?.();
-                        refDone++;
-                        prog.update(refDone, count);
-                    } else break;
-                }
-                await this._sleep(200);
-            }
-            prog.close();
-            this._toast(`🎯 تم إكمال ${refDone} استدعاء | 🎁 كسب ${giftsTotal} هدية`, 'success');
-        } else if (choice === 6) {
-            const hem = gf.happyEliminationModel;
-            const hec = gf.happyEliminationController;
-            if (!hem || hem.endTimeTo === 0 || hem.endTimeTo <= (uw.ServerTime?.timestamp || 0)) {
-                return this._toast('⚠️ حدث التلوين غير متاح حالياً!', 'warning');
-            }
-            await hec?.openMainView?.();
-            await this._sleep(250);
-            await this._runHappyEliminationBatch({ luckyNum: hem.luckyNum || 1 });
-        } else if (choice === 9) {
-            const lpm = gf.luckyPlantModel;
-            const lpc = gf.luckyPlantController;
-            if (!lpm || lpm.endTimeTo === 0) return this._showAlertModal('تنبيه', '🚫 حدث بستان التخفيضات غير متاح');
-            const tokenId = lpm.tokenId || 251131;
-            const tokenQty = lpm.tokenQty || 10;
-            const maxSpins = Math.floor(this._getGiftsNum(tokenId) / tokenQty);
-            if (maxSpins <= 0) return this._showAlertModal('تنبيه', `🚫 لا تملك ما يكفي من العملات (الجولة = ${tokenQty})`);
-            const raw = await this._showInputModal('بستان التخفيضات', `المتوفر: ${maxSpins} لفة\nأضف عدد اللفات:`, [50, 30, 10, 5, maxSpins]);
-            const spins = Math.min(maxSpins, parseInt(raw, 10) || 0);
-            if (spins <= 0) return;
-            const prog = this._createProgress('بستان التخفيضات', 'جاري التدوير...', this._getItemIcon(tokenId));
-            let done = 0, pts = 0;
-            while (done < spins && !prog.isCancelled()) {
-                const res = await uw.NetUtils.request('Activity/LuckyPlant', { action: 'spin', multi: 0 });
-                done++;
-                prog.update(done, spins);
-                if (res && res.status !== false && res.data) {
-                    const addPts = +(res.data.add || 0);
-                    pts += addPts;
-                    lpm.tureScore = (lpm.tureScore || 0) + addPts;
-                    if (lpm.activeData) lpm.activeData.score = (lpm.activeData.score || 0) + addPts;
-                    gf.loginModel?.useGift?.(tokenId, tokenQty);
-                    const parts = String(res.data.result || '').split(',').filter(Boolean);
-                    for (const p of parts) {
-                        const sd = lpm.spinData?.[Number(p) - 1];
-                        if (sd?.reward && String(sd.reward).includes(':')) {
-                            const [rid, rq] = String(sd.reward).split(':');
-                            gf.loginModel?.addGift?.(+rid, +rq);
-                        }
-                    }
-                }
-                await this._sleep(250);
-            }
-            prog.close();
-            lpm.spinRewardData = null;
-            if (lpc?.luckyPlantView?.spinView) lpc.luckyPlantView.spinView.isPlaying = false;
-            lpc?.updateTokenNum?.(); lpc?.updateSpinScore?.(); lpc?.udpateBP?.();
-            this._toast(`🪙 تم تجميع ${pts} نقطة`, 'success');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 2. 🦖 تبديل أشجار مانحة بحفريات/ذهب
-    // -------------------------------------------------------------------------
-    async _toolDonorTrees() {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-        let treesRaw = [];
-        try {
-            const selfUid = uw.App?.Platform?.snsID?.() || uw.snsid || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid;
-            const res = await uw.NetUtils.loadAmfUrl(uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm', {
-                id: selfUid,
-                sceneid: 4
-            });
-            treesRaw = res?.data?.channel5?.treehouse_rich || [];
-        } catch (e) {
-            return this._showAlertModal('تنبيه', '❗ لا تملك بلاد الأمل أو أنك لا تملك مستودع');
-        }
-        if (!Array.isArray(treesRaw) || !treesRaw.length) {
-            return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
-        }
-        const donorSet = treesRaw.filter(t => t?.current_phase == 1);
-        const nobleSet = treesRaw.filter(t => t?.current_phase == 2);
-
-        const mode = await this._showListModal('🦖 تبديل أشجار مانحة', [
-            { add: 'txt', data: `شجر مانح (${donorSet.length}) :: شجر نبيل (${nobleSet.length})` },
-            { add: 1, ico: this._getItemIcon(209062), data: 'تبديل بذهب 81,000' },
-            { add: 2, ico: this._getItemIcon(371736), data: 'تبديل بحفريات 1,200' }
-        ]);
-        if (!mode) return;
-
-        const list = mode === 2 ? nobleSet : donorSet;
-        if (!list.length) return this._showAlertModal('تنبيه', 'المستودع الخارق فارغ / مستودع الأشجار فارغ');
-
-        const menu = [{ add: -1, ico: '💸', data: `بيع الكل (${list.length})` }];
-        list.forEach((t, idx) => {
-            const cfg = this._getItemData(t.item_id);
-            menu.push({ add: idx, ico: this._getItemIcon(t.item_id), data: `${idx + 1} ▪ ${cfg?.name || '#' + t.item_id}` });
-        });
-        const pick = await this._showListModal('اختر الشجرة للبيع', menu);
-        if (pick == null) return;
-
-        const targetId = pick === -1 ? 0 : list[pick]?.item_id;
-        for (const t of list) {
-            if (targetId === 0 || t.item_id === targetId) {
-                const sellId = mode === 1 ? 235919 : 200747;
-                if (mode === 1) gf.loginModel?.addTreasure?.(uw.TreasureType?.Coins, 81000);
-                else gf.loginModel?.addTreasure?.(uw.TreasureType?.AncientCoins, 1200);
-                await uw.NetUtils.enqueue('sell_storage_item.save_data', {
-                    id: sellId,
-                    qty: 1,
-                    guid: t.guid,
-                    from_treehouse: true,
-                    cur_sceneid: 4
-                });
-            }
-        }
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast('✅ تم تبديل الأشجار بنجاح', 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 3. 🍷 تركيب (بيوت-تربة-مرشات) + المستودع
-    // -------------------------------------------------------------------------
-    async _toolBuildStorage() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const scene = ad.scene_select;
-        const { topMap, mapXY } = this._getMapLimits();
-        const startMin = scene == 2 ? -topMap : 0;
-
-        const action = await this._showListModal('🍷 تركيب (بيوت-تربة-مرشات) + المستودع', [
-            { add: 11, ico: this._getItemIcon(1422), data: 'مرشات - من الهدايا / من المتجر (5000 ذهب)' },
-            { add: 12, ico: this._getItemIcon(203976), data: 'قصب - من الهدايا (المزرعة المائية)' },
-            { add: 6, ico: this._getItemIcon(30005), data: '+ تخزين في المستودع' },
-            { add: 13, ico: this._getItemIcon(30005), data: '- استخراج من المستودع' },
-            { add: 7, ico: this._getItemIcon(1), data: 'إضافة تربة عادية' },
-            { add: 8, ico: this._getItemIcon(39999), data: 'إضافة تربة مائية' },
-            { add: 9, ico: this._getItemIcon(1), data: 'حذف كل التربة العادية' },
-            { add: 10, ico: this._getItemIcon(39999), data: 'حذف كل التربة المائية' },
-            { add: 1, ico: this._getItemIcon(93), data: 'من المتجر مباشر (بيت زجاجي عادي 25%)' },
-            { add: 2, ico: this._getItemIcon(209736), data: 'من المتجر مباشر (بيت زجاجي مائي 25%)' },
-            { add: 3, ico: this._getItemIcon(93), data: 'من المستودع (بيت زجاجي عادي 25%)' },
-            { add: 4, ico: this._getItemIcon(209736), data: 'من المستودع (بيت زجاجي مائي 25%)' },
-            { add: 5, ico: this._getItemIcon(206590), data: 'من المستودع (بيت زجاجي كبير 40%)' }
-        ]);
-        if (action == null) return;
-
-        let count = 0;
-        if (action === 1 || action === 2 || action === 3 || action === 4 || action === 5) {
-            const cfgMap = {
-                1: { msg: '⚠️ سعر البيت الزجاجي = 15,000 ذهب (عادي 25%)\nيفضل حذف التربة لتجنب الفراغات', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'add_object.save_data', store: false },
-                2: { msg: '⚠️ سعر البيت الزجاجي المائي = 50,000 ذهب (مائي 25%)', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'add_object.save_data', store: false },
-                3: { msg: '⚠️ سحب بيت زجاجي عادي (25%) من المستودع', id: 93, sx: 18, sy: 26, s: startMin, cmd: 'use_storehouse_item.save_data', store: true },
-                4: { msg: '⚠️ سحب بيت زجاجي مائي (25%) من المستودع', id: 209736, sx: 14, sy: 14, s: 0, cmd: 'use_storehouse_item.save_data', store: true },
-                5: { msg: '⚠️ سحب بيت زجاجي كبير (40%) من المستودع', id: 206590, sx: 26, sy: 30, s: startMin, cmd: 'use_storehouse_item.save_data', store: true }
-            }[action];
-            if (!(await this._showConfirmModal('تأكيد التركيب', cfgMap.msg))) return;
-            for (let x = cfgMap.s; x <= mapXY; x += cfgMap.sx) {
-                for (let y = cfgMap.s; y <= mapXY; y += cfgMap.sy) {
-                    const payload = cfgMap.store
-                        ? { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, plants: '[]' }
-                        : { unique_id: this._nextUid(), id: cfgMap.id, x, y, flip: 0, is_storage: 0 };
-                    await uw.NetUtils.enqueue(cfgMap.cmd, payload);
-                    count++;
-                }
-            }
-        } else if (action === 7 || action === 8) {
-            const isWater = action === 8;
-            if (!(await this._showConfirmModal('تأكيد', isWater ? '⚠️ سعر تربة مائية 15 ذهب' : '⚠️ سعر تربة عادية 15 ذهب'))) return;
-            const s = isWater ? 0 : startMin;
-            const id = isWater ? 203527 : 1;
-            for (let x = s; x <= mapXY; x += 4) {
-                for (let y = s; y <= mapXY; y += 4) {
-                    await uw.NetUtils.enqueue('plow_soils.save_data', { soils: [{ id, x, y, daily_limit: false }] });
-                    count++;
-                }
-            }
-        } else if (action === 9 || action === 10) {
-            const id = action === 10 ? 203527 : 1;
-            if (!(await this._showConfirmModal('تأكيد الحذف', '⚠️ سيتم حذف كل التربة المحددة!'))) return;
-            for (let x = startMin; x <= mapXY; x += 4) {
-                for (let y = startMin; y <= mapXY; y += 4) {
-                    await uw.NetUtils.enqueue('remove_object.save_data', { unique_id: this._nextUid(), id, x, y, flip: 0 });
-                    count++;
-                }
-            }
-        } else if (action === 6) {
-            const picked = await this._pickMapOrStoreItem('أدخل ID للتخزين في المستودع', 'mps_stor');
-            const itemId = Number(picked?.id || 0);
-            if (!itemId) return;
-            const cfg = this._getItemData(itemId);
-            const mapObjs = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
-            if (!(await this._showConfirmModal('تأكيد التخزين', `تخزين ${cfg?.name || itemId} (${mapObjs.length} متاح) في المستودع؟`))) return;
-            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${mapObjs.length} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, mapObjs.length]);
-            const qty = parseInt(qtyRaw, 10) || 0;
-            for (const o of mapObjs) {
-                if (count >= qty) break;
-                await uw.NetUtils.enqueue(uw.HttpConst?.MOVE_TO_STOREHOUSE || 'move_to_storehouse.save_data', {
-                    id: o.id, x: o.x, y: o.y, flip: o.flip || 0, flipped: o.flipped || 0
-                });
-                count++;
-            }
-        } else if (action === 13) {
-            const picked = await this._pickMapOrStoreItem('أدخل ID للاستخراج من المستودع', 'storg');
-            const itemId = Number(picked?.id || 0);
-            if (!itemId) return;
-            const cfg = this._getItemData(itemId);
-            const sh = uw.GameGridData?.getMOInAllScene?.(30005);
-            const rawAvail = sh?.storehouse_items?.[itemId];
-            const avail = Array.isArray(rawAvail) ? rawAvail.length : Number(rawAvail || 0);
-            const qtyRaw = await this._showInputModal('العدد المطلوب', `لديك ${avail} من ${cfg?.name || itemId}`, [100, 50, 30, 10, 5, avail]);
-            const qty = Math.min(avail, parseInt(qtyRaw, 10) || 0);
-            if (qty <= 0) return;
-
-            let minCoord = 0;
-            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg?.type)) {
-                const area = await this._showListModal('اختر المنطقة', [
-                    { add: 1, ico: '1 ▪', data: 'منطقة الآلات' },
-                    { add: 2, ico: '2 ▪', data: 'منطقة التربة' }
-                ]);
-                if (area == null) return;
-                minCoord = area === 1 ? -topMap : 0;
-            }
-            const dir = await this._showListModal('اتجاه التركيب', [
-                { add: 1, ico: '1 ▪', data: 'رأسي' },
-                { add: 2, ico: '2 ▪', data: 'أفقي' }
-            ]);
-            if (dir == null) return;
-            if (!(await this._showConfirmModal('تأكيد', `استخراج ${qty} من ${cfg?.name || itemId}؟`))) return;
-
-            const sx = Number(cfg?.size_x || 1), sy = Number(cfg?.size_y || 1);
-            const placed = [];
-            for (let a = minCoord; a <= mapXY && count < qty; a++) {
-                for (let b = minCoord; b <= mapXY && count < qty; b++) {
-                    const x = dir === 2 ? b : a;
-                    const y = dir === 2 ? a : b;
-                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
-                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
-                    await uw.NetUtils.enqueue(uw.HttpConst?.USE_STOREHOUSE_ITEM || 'use_storehouse_item.save_data', {
-                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0
-                    });
-                    placed.push({ x, y, w: sx, h: sy });
-                    count++;
-                }
-            }
-        } else if (action === 11) {
-            let g142 = this._getGiftsNum(142), g1422 = this._getGiftsNum(1422);
-            const soils = (Array.isArray(ad.map) ? ad.map : []).filter(o => {
-                const c = this._getItemData(o?.id);
-                return c && /soil/i.test(c.type || '') && !o.water_pipe;
-            });
-            const src = await this._showListModal('تركيب مرشات', [
-                { add: 'txt', data: `الهدايا: ${g142 + g1422} | تربة بدون مرشات: ${soils.length}` },
-                { add: 1, ico: '1 ▪', data: 'من صندوق الهدايا' },
-                { add: 2, ico: '2 ▪', data: `من المتجر (5000 ذهب للواحدة)` }
-            ]);
-            if (!src) return;
-            for (const s of soils) {
-                if (src === 1) {
-                    let wp = 0;
-                    if (g142 > 0) { g142--; wp = 142; }
-                    else if (g1422 > 0) { g1422--; wp = 1422; }
-                    else break;
-                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: wp, is_gift: 1 });
-                } else {
-                    await uw.NetUtils.enqueue('install_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 1422, is_gift: 0 });
-                }
-                count++;
-            }
-        } else if (action === 12) {
-            if (scene !== 2) return this._showAlertModal('تنبيه', '⚠️ متاح في المزرعة المائية فقط!');
-            let g203976 = this._getGiftsNum(203976);
-            const wSoils = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === 203527 && !o.water_pipe);
-            if (!(await this._showConfirmModal('تركيب قصب', `لديك: ${g203976} قصب | تربة مائية شاغرة: ${wSoils.length}`))) return;
-            for (const s of wSoils) {
-                if (g203976 <= 0) break;
-                g203976--;
-                await uw.NetUtils.enqueue('install_third_irrigation.save_data', { id: s.id, x: s.x, y: s.y, water_pipe: 203976, is_gift: 1, well_sceneid: 2 });
-                count++;
-            }
-        }
-
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast(`✅ تم تنفيذ العملية (${count})`, 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 4. 🌳 حذف و إضافة (ID-أشجار-آلات-مباني-تربة)
-    // -------------------------------------------------------------------------
-    async _toolAddRemoveById() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const mode = await this._showListModal('🌳 حذف و إضافة بالـ ID', [
-            { add: 'txt', data: 'يستخدم بحذر (خصم ذهب أو حذف عناصر) ⚠️' },
-            { add: 1, ico: '1 ▪', data: 'أضف: ID شراء من المتجر (سريع)' },
-            { add: 2, ico: '2 ▪', data: 'حذف: ID حذف من الخريطة (سريع)' },
-            { add: 3, ico: '3 ▪', data: 'أضف: ID شراء من المتجر (بطيء)' },
-            { add: 4, ico: '4 ▪', data: 'حذف: ID حذف من الخريطة (بطيء)' }
-        ]);
-        if (!mode) return;
-
-        const isDelete = mode === 2 || mode === 4;
-        const picked = await this._pickMapOrStoreItem('أدخل المعرف (ID)', isDelete ? 'mps_map' : 'map');
-        const itemId = Number(picked?.id || 0);
-        if (!itemId) return;
-
-        const cfg = this._getItemData(itemId);
-        if (!cfg || !cfg.map_object) return this._showAlertModal('خطأ', 'خطأ: المعرف غير صالح أو لا يمكن وضعه على الخريطة ⚠️');
-
-        const qtyRaw = await this._showInputModal('الكمية', 'أدخل العدد المطلوب:', [200, 100, 50, 30, 20, 10, 5]);
-        const qty = parseInt(qtyRaw, 10) || 0;
-        if (qty <= 0) return;
-
-        const { topMap, mapXY } = this._getMapLimits();
-        const sx = Number(cfg.size_x || 1), sy = Number(cfg.size_y || 1);
-
-        if (!isDelete) {
-            let area = 1;
-            if (!['Soil', 'Soil2', 'Soil3'].includes(cfg.type)) {
-                area = await this._showListModal(`${cfg.name} (${sx}×${sy})`, [
-                    { add: 'txt', data: `السعر للقطعة: ${cfg.price || 0} ذهب` },
-                    { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
-                    { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
-                    { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' }
-                ]);
-                if (!area) return;
-            }
-            const dir = await this._showListModal('اتجاه الإضافة', [
-                { add: 1, ico: '1 ▪', data: 'رأسي' },
-                { add: 2, ico: '2 ▪', data: 'أفقي' }
-            ]);
-            if (!dir) return;
-
-            const totalCost = (cfg.price || 0) * qty;
-            if (!(await this._showConfirmModal('تأكيد الشراء', `⚠️ سيتم خصم ${totalCost} ذهب لشراء ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
-
-            const prog = this._createProgress('شراء و إضافة', cfg.name, this._getItemIcon(itemId));
-            const minC = area <= 2 ? -topMap : 0;
-            const placed = [];
-            let done = 0;
-            const needsWid = Boolean(cfg.wid || (cfg.kind && /workshop|beehouse|circleofanimals|machinehouse|harvestableitemhouse|treehaven/i.test(cfg.kind)));
-
-            for (let a = minC; a <= mapXY && done < qty && !prog.isCancelled(); a++) {
-                for (let b = minC; b <= mapXY && done < qty && !prog.isCancelled(); b++) {
-                    const x = dir === 2 ? b : a;
-                    const y = dir === 2 ? a : b;
-                    if (area === 2 && x >= 0 && y >= 0) continue;
-                    if (area === 3 && (x < 0 || y < 0)) continue;
-                    if (!this._canPlaceOnMap(x, y, sx, sy)) continue;
-                    if (placed.some(p => x < p.x + p.w && x + sx > p.x && y < p.y + p.h && y + sy > p.y)) continue;
-
-                    const payload = {
-                        unique_id: this._nextUid(), id: itemId, x, y, flip: 0,
-                        is_storage: 0, is_gift: 0, is_circle: 0,
-                        daily_limit: Number(ad.buyTimes || 0) >= Number(ad.buyLimit || 0) + 1,
-                        cur_sceneid: ad.scene_select || 1
-                    };
-                    if (needsWid) {
-                        payload.wid = uw.WidUtil?.ins?.getNewWid?.() || cfg.wid || Math.floor(1000 + Math.random() * 8999);
-                    }
-                    if (mode === 3) await uw.NetUtils.request('add_object.save_data', payload);
-                    else await uw.NetUtils.enqueue('add_object.save_data', payload);
-
-                    placed.push({ x, y, w: sx, h: sy });
-                    done++;
-                    gf.loginModel?.shopBuy?.(cfg, 1);
-                    prog.update(done, qty);
-                    await this._sleep(1);
-                }
-            }
-            prog.close();
-        } else {
-            const sellGain = (cfg.sell_price || cfg.sell_for || 0) * qty;
-            const area = await this._showListModal(`حذف ${cfg.name}`, [
-                { add: 'txt', data: `سعر البيع المتوقع: ${sellGain} ذهب` },
-                { add: 1, ico: '1 ▪', data: 'الخريطة كاملة' },
-                { add: 2, ico: '2 ▪', data: 'منطقة الآلات (العلوية)' },
-                { add: 3, ico: '3 ▪', data: 'منطقة التربة (الأساسية)' },
-                { add: 4, ico: '4 ▪', data: 'خارج الحدود' }
-            ]);
-            if (!area) return;
-            if (!(await this._showConfirmModal('تأكيد الحذف', `⚠️ سيتم إضافة ${sellGain} ذهب عند حذف ${qty} من ${cfg.name}.\nهل تريد الاستمرار؟`))) return;
-
-            const targets = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === itemId);
-            const prog = this._createProgress('حذف و إزالة', cfg.name, this._getItemIcon(itemId));
-            let done = 0;
-            for (const o of targets) {
-                if (done >= qty || prog.isCancelled()) break;
-                const x = parseInt(o.x, 10), y = parseInt(o.y, 10);
-                if (area === 2 && x >= 0 && y >= 0) continue;
-                if (area === 3 && (x < 0 || y < 0)) continue;
-                if (area === 4 && !(x > mapXY - sx || y > mapXY - sy || x < -topMap || y < -topMap)) continue;
-                const payload = { unique_id: this._nextUid(), id: itemId, x, y, flip: 0 };
-                if (mode === 4) await uw.NetUtils.request('remove_object.save_data', payload);
-                else await uw.NetUtils.enqueue('remove_object.save_data', payload);
-                done++;
-                prog.update(done, qty);
-                await this._sleep(1);
-            }
-            prog.close();
-        }
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast('✅ تمت العملية بنجاح', 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 5. 🛒 شراء من متجر القسائم (للكميات)
-    // -------------------------------------------------------------------------
-    async _toolCouponShop() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const picked = await this._pickMapOrStoreItem('🛒 شراء من متجر القسائم', 'new_cash');
-        const itemId = Number(picked?.id || 0);
-        if (!itemId) return;
-        const cfg = this._getItemData(itemId);
-        if (!cfg) return this._showAlertModal('خطأ', 'العنصر غير موجود!');
-
-        const p1 = Number(cfg.new_cash1 || 0), p2 = Number(cfg.new_cash2 || 0), p3 = Number(cfg.new_cash3 || 0);
-        const h1 = Number(ad.new_cash1 || 0), h2 = Number(ad.new_cash2 || 0), h3 = Number(ad.new_cash3 || 0);
-
-        const raw = await this._showInputModal('الكمية المطلوبة',
-            `تمتلك: 🟡 ${h1} | 🟣 ${h2} | 🟢 ${h3}\nالاسم: ${cfg.name}\nالسعر: 🟡 ${p1} | 🟣 ${p2} | 🟢 ${p3}`,
-            [50, 20, 10, 5, 1]
-        );
-        if (raw == null) return;
-        const qty = Number(raw);
-        if (!qty || qty <= 0) return this._showAlertModal('خطأ', '⚠️ أدخل كمية صحيحة!');
-
-        if (h1 < p1 * qty || h2 < p2 * qty || h3 < p3 * qty) {
-            return this._showAlertModal('رصيد غير كافٍ', `⚠️ لا تملك قسائم كافية:\nالمطلوب: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`);
-        }
-        if (!(await this._showConfirmModal('تأكيد الشراء', `شراء ${cfg.name} × ${qty}\nالتكلفة: 🟡 ${p1 * qty} | 🟣 ${p2 * qty} | 🟢 ${p3 * qty}`))) return;
-
-        const prog = this._createProgress('شراء من متجر القسائم', cfg.name, this._getItemIcon(itemId));
-        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
-            await uw.NetUtils.enqueue(uw.HttpConst?.SHIP_ORDER_SHOP_BUY || 'ship_order_shop_buy.save_data', { id: itemId });
-            await gf.loginModel?.addGift?.(itemId, 1);
-            prog.update(i, qty);
-            await this._sleep(150);
-        }
-        prog.close();
-        this._showAlertModal('تم الشراء', '✅ تم الشراء وإضافة العناصر إلى صندوق الهدايا');
-    }
-
-    // -------------------------------------------------------------------------
-    // 6. 🎁 هدايا الروابط (محدود)
-    // -------------------------------------------------------------------------
-    async _toolLimitedGifts() {
-        const gifts = [
-            { add: 1, id: 9409, name: 'شجرة الشوكولاتة', url: 'https://www.facebook.com/Darryl.adventure/posts/132174229135216' },
-            { add: 2, id: 205004, name: 'شجرة قلب القرفة', ref: 'FP_8hjuw' },
-            { add: 3, id: 20058, name: 'جمل عربي', ref: 'mena2us' },
-            { add: 4, id: 201537, name: 'مثلجات مقلية', ref: 'FP_6dav' },
-            { add: 5, id: 205930, name: 'مادة مغذية للنبات', ref: 'FP_5adv' },
-            { add: 6, id: 203891, name: 'خشب أحمر', ref: 'FP_wrtgqh' },
-            { add: 7, id: 202805, name: 'بيت قزوم', ref: 'ak3iO0' },
-            { add: 8, id: 200487, name: 'مزهرية حجرية', ref: 'FP_kieikdqf1' },
-            { add: 9, id: 202387, name: 'ملابس سباحة', ref: 'FP_wu4f' },
-            { add: 10, id: 40066, name: 'بركة سباحة', ref: 'FP_ab23f' }
-        ];
-        const menu = [{ add: 'txt', data: 'يستخدم لمرة واحدة ⚠️' }];
-        gifts.forEach(g => menu.push({ add: g.add, ico: this._getItemIcon(g.id), data: g.name }));
-        const pick = await this._showListModal('🎁 هدايا الروابط (محدود)', menu);
-        if (!pick) return;
-        const g = gifts.find(x => x.add === pick);
-        if (!g) return;
-        const targetUrl = g.url || `https://farm.centurygames.com/play?gv=us&ref=${g.ref}`;
-        if (typeof GM_openInTab === 'function') GM_openInTab(targetUrl, { active: true });
-        else window.open(targetUrl, '_blank');
-    }
-
-    // -------------------------------------------------------------------------
-    // 7. 🛩️ تكرار تسميد وسقاية
-    // -------------------------------------------------------------------------
-    async _toolRepeatFertilize() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-        const fertHouse = ad.fertilizer_house;
-        if (!Array.isArray(fertHouse)) return this._showAlertModal('تنبيه', '⚠️ آلة السماد غير موجودة في المزرعة!');
-
-        const classify = (cfg) => ({
-            isseed: cfg.kind === 'fertilizer' || cfg.kind === 'plantfertilizer' || cfg.kind === 'reward_fertilizer',
-            istree: cfg.action === 'kettle' || cfg.kind === 'water' || cfg.kind === 'doublefertilizer',
-            iswater: Boolean(cfg.show_water_tag && cfg.water_ranch),
-            isuper: cfg.percent === 1,
-            isdubl: cfg.percent === 0
-        });
-
-        const list = [];
-        fertHouse.forEach(f => {
-            const id = Number(f?.id);
-            const cfg = this._getItemData(id);
-            if (!cfg) return;
-            const cls = classify(cfg);
-            if (!cls.isseed && !cls.istree) return;
-            const pct = cfg.percent || 'x2';
-            const label = pct === 'x2' ? `${cfg.name} (x2)` : `${cfg.name} (${Number(pct) * 100}%)`;
-            const num = Math.max(0, Number(cfg.uses || 0) - (parseInt(f.times_used, 10) || 0));
-            list.push({ id, name: label, gnum: this._getGiftsNum(id), num, percent: pct, action: cfg.action, ...cls });
-        });
-        if (!list.length) return this._showAlertModal('تنبيه', 'لا يوجد سماد في آلة المزرعة');
-
-        const menu = [{ add: 'txt', data: 'اختر السماد (الآلة / الهدايا)' }];
-        list.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${idx} ▪ ${f.name}\nالآلة: ${f.num} / الهدايا: ${f.gnum}` }));
-        const pickIdx = await this._showListModal('🛩️ تكرار تسميد وسقاية', menu);
-        if (pickIdx == null) return;
-        const mainFert = list[pickIdx];
-        if (!mainFert) return;
-
-        const src = await this._showListModal('مصدر السماد', [
-            { add: 2, ico: this._getItemIcon(203138), data: `آلة المزرعة (${mainFert.num})` },
-            { add: 1, ico: this._getItemIcon(29999), data: `صندوق الهدايا (${mainFert.gnum})` }
-        ]);
-        if (!src) return;
-        if (src === 1 && mainFert.gnum <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في صندوق الهدايا!');
-        if (src === 1 && mainFert.gnum > 9999) return this._showAlertModal('تنبيه', '⚠️ رصيد الهدايا يتجاوز 9999! شغّل أداة نقل السماد أولاً.');
-        if (src === 2 && mainFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد غير متوفر في آلة السماد!');
-
-        let helperFert = mainFert, isSuper = mainFert.isuper;
-        let helperEntry = null;
-        if (mainFert.isdubl) {
-            const superOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && f.isuper);
-            const normOpt = list.find(f => f.isseed === mainFert.isseed && f.istree === mainFert.istree && f.iswater === mainFert.iswater && !f.isuper && !f.isdubl);
-            const hPick = await this._showListModal('حدد السماد المساعد (للمضاعفة)', [
-                { add: 1, ico: this._getItemIcon(superOpt?.id || 10003), data: `سماد خارق ← ${superOpt?.num || 0}` },
-                { add: 2, ico: this._getItemIcon(normOpt?.id || 10000), data: `سماد عادي ← ${normOpt?.num || 0}` }
-            ]);
-            if (!hPick) return;
-            helperFert = hPick === 1 ? superOpt : normOpt;
-            isSuper = hPick === 1;
-            if (!helperFert || helperFert.num <= 0) return this._showAlertModal('تنبيه', '⚠️ السماد المساعد غير متوفر في آلة السماد!');
-            helperEntry = fertHouse.find(x => Number(x.id) === helperFert.id) || null;
-        }
-
-        const cellMode = mainFert.isseed
-            ? (mainFert.iswater ? 'mps_wsee' : 'mps_see')
-            : (mainFert.iswater ? 'mps_wtree' : 'mps_tre');
-        const cell = await this._pickMapOrStoreItem('حدد الخلية المستهدفة من المزرعة', cellMode);
-        if (!cell?.id) return;
-
-        const cellCfg = this._getItemData(cell.id);
-        if (!cellCfg) return this._showAlertModal('تنبيه', '⚠️ رقم العنصر غير معروف!');
-        if (cellCfg.water_ranch && !mainFert.iswater) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المزرعة المائية!');
-        if (cellCfg.type === 'trees' && !mainFert.istree) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد الأشجار!');
-        if (cellCfg.type === 'seeds' && !mainFert.isseed) return this._showAlertModal('تنبيه', '⚠️ استخدم سماد المحاصيل!');
-        if (cellCfg.type !== 'trees' && cellCfg.type !== 'seeds') {
-            return this._showAlertModal('تنبيه', '⚠️ العنصر المحدد ليس بذرة أو شجرة صالحة!');
-        }
-
-        if (cell.x == null || cell.y == null) {
-            const map = Array.isArray(ad.map) ? ad.map : [];
-            if (cellCfg.type === 'seeds') {
-                const isWaterCell = Boolean(cellCfg.water_exp || cellCfg.water_ranch);
-                const soilId = isWaterCell ? 203527 : 1;
-                const soilObj = map.find(o => Number(o?.id) === soilId)
-                    || map.find(o => {
-                        const c = this._getItemData(o?.id);
-                        return c && /soil/i.test(c.type || '') && (isWaterCell ? Boolean(c.water_ranch) : !c.water_ranch);
-                    });
-                if (!soilObj) return this._showAlertModal('تنبيه', '⚠️ لا توجد تربة فارغة متاحة في المزرعة!');
-                const soilCfg = this._getItemData(soilObj.id);
-                cell.x = Number(soilObj.x);
-                cell.y = Number(soilObj.y);
-                cell.superSoil = Boolean(soilObj.superSoil || soilCfg?.superSoil);
-            } else {
-                const treeObj = map.find(o => Number(o?.id) === Number(cell.id));
-                if (!treeObj) return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على هذه الشجرة في المزرعة!');
-                cell.x = Number(treeObj.x);
-                cell.y = Number(treeObj.y);
-                cell.superSoil = Boolean(treeObj.superSoil || cellCfg.superSoil);
-            }
-        }
-
-        const soilMult = cell.superSoil ? 5 : 1;
-        const dblMult = mainFert.isdubl ? 2 : 1;
-        const mainCost = mainFert.isdubl ? soilMult : soilMult * (isSuper ? 1 : 4);
-        const helperCost = mainFert.isdubl ? soilMult * (isSuper ? 1 : 4) : 0;
-        const initialMainNum = Number(mainFert.num);
-
-        const repRaw = await this._showInputModal('عدد التكرار',
-            `السماد: ${mainFert.name}\nالخلية: ${cellCfg.name} (X:${cell.x}, Y:${cell.y})\nحجم الخلية: ${soilMult * dblMult}`,
-            [100, 70, 50, 30, 20, 10]
-        );
-        const loops = parseInt(repRaw, 10) || 0;
-        if (loops <= 0) return;
-
-        const coins = Number(ad.coins || 0);
-        const seedTotalCost = mainFert.isseed ? (cellCfg.price || 0) * soilMult * loops : 0;
-        if (mainFert.isseed && seedTotalCost > coins) {
-            return this._showAlertModal('رصيد غير كافٍ', `⚠️ رصيدك (${coins}) غير كافٍ لتكلفة البذور (${seedTotalCost})`);
-        }
-        if (!(await this._showConfirmModal('تأكيد التشغيل', `بدء ${loops} دورة على ${cellCfg.name}؟\nالإنتاج المتوقع: ${soilMult * dblMult * loops}`))) return;
-
-        const prog = this._createProgress('تكرار تسميد وسقاية', `${mainFert.name} × ${cellCfg.name}`, this._getItemIcon(cell.id));
-        const ghInfo = { greenhouse_id: 100249, greenhouse_x: cell.x, greenhouse_y: cell.y };
-        let houseEntry = fertHouse.find(x => Number(x.id) === mainFert.id);
-        const mainCfg = this._getItemData(mainFert.id);
-        let houseAvail = houseEntry ? Number(mainCfg?.uses || 0) - (parseInt(houseEntry.times_used, 10) || 0) : 0;
-        let doneLoops = 0;
-
-        for (let i = 1; i <= loops && !prog.isCancelled(); i++) {
-            prog.update(i, loops);
-            if (src === 1 && mainFert.gnum + houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الهدايا!', 'warning'); break; }
-            if (src === 2 && houseAvail < mainCost) { this._toast('⚠️ نفد السماد من الآلة!', 'warning'); break; }
-            if (mainFert.isdubl && helperFert.num < helperCost) { this._toast('⚠️ نفد السماد المساعد!', 'warning'); break; }
-
-            if (src === 1 && houseAvail < mainCost) {
-                const moveQty = Math.min(9999 - houseAvail, mainFert.gnum);
-                if (moveQty >= mainCost) {
-                    await gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(mainFert.id, moveQty);
-                    gf.loginModel?.useGift?.(mainFert.id, moveQty);
-                    try {
-                        uw.App?.Controller?.applyFunc?.(uw.AppConst?.GiftBox, uw.ViewConst?.UPDATE_GIFT_BOX_VIEW, gf.loginModel?.giftBoxModel);
-                        gf.fertilizerMergeController?.fertilizerMergeModel?.setDataByAddInfo?.(mainFert.id, moveQty);
-                    } catch (e) {}
-                    mainFert.gnum -= moveQty;
-                    mainFert.num += moveQty;
-                    houseAvail += moveQty;
-                    houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
-                    if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) - moveQty);
-                }
-            }
-
-            if (mainFert.isseed) {
-                const stepCost = (cellCfg.price || 0) * soilMult;
-                if (stepCost > Number(ad.coins || 0)) {
-                    this._toast('⚠️ نفدت العملات الذهبية!', 'warning');
-                    break;
-                }
-                gf.loginModel?.shopBuy?.(cellCfg, soilMult);
-                uw.NetUtils.enqueue('add_plant.save_data', {
-                    unique_id: this._nextUid(),
-                    plant_id: cell.id,
-                    soil_x: cell.x,
-                    soil_y: cell.y,
-                    isOnSuperSoil: false,
-                    qty: soilMult,
-                    ...ghInfo
-                });
-            }
-
-            const proxy = gf.loginController?.loginProxy;
-            if (mainFert.isdubl && mainFert.isseed) proxy?.fertilizerDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            if (mainFert.isseed) {
-                const reps = isSuper ? 1 : 4;
-                for (let r = 0; r < reps; r++) proxy?.fertilizer?.({ id: helperFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            }
-            if (mainFert.isdubl && mainFert.istree) proxy?.waterTreeDouble?.({ id: mainFert.id }, { id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            if (mainFert.istree) {
-                const reps = isSuper ? 1 : 4;
-                for (let r = 0; r < reps; r++) proxy?.waterTree?.({ id: helperFert.id, uses_left: initialMainNum }, { map_unique_id: cell.id, id: cell.id, grid_x: cell.x, grid_y: cell.y }, 'fusor');
-            }
-
-            houseEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === mainFert.id) || houseEntry;
-            if (houseEntry) houseEntry.times_used = String((parseInt(houseEntry.times_used, 10) || 0) + mainCost);
-            mainFert.num -= mainCost;
-            houseAvail -= mainCost;
-            if (mainFert.isdubl && helperFert) {
-                helperFert.num -= helperCost;
-                helperEntry = (ad.fertilizer_house || []).find(x => Number(x.id) === helperFert.id) || helperEntry;
-                if (helperEntry) helperEntry.times_used = String((parseInt(helperEntry.times_used, 10) || 0) + helperCost);
-            }
-
-            const outQty = soilMult * dblMult;
-            if (!mainFert.iswater) gf.loginModel?.addStorage?.(cellCfg.product, outQty);
-            else gf.loginModel?.addStorageOrDryMachine?.(cellCfg.product, outQty, uw.dry?.TipsType?.BarnNewGoods);
-            gf.loginModel?.addTreasure?.(uw.TreasureType?.Exp, outQty);
-
-            const collectPayload = mainFert.isseed
-                ? { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, isOnSuperSoil: Boolean(cell.superSoil), automatic: false, flip: 0, ...ghInfo }
-                : { unique_id: this._nextUid(), id: cell.id, x: cell.x, y: cell.y, qty: outQty, tree_product: cellCfg.product, automatic: false, flip: 0, startTime_log: Date.now(), ...ghInfo };
-            uw.NetUtils.enqueue('collect_product.save_data', collectPayload);
-
-            doneLoops = i;
-            await this._sleep(10);
-
-            if (houseEntry && String(houseEntry.times_used) === '9999') {
-                this._toast('⚠️ وصل السماد للحد الأقصى (9999)!', 'warning');
-                break;
-            }
-            if (mainFert.isdubl && helperEntry && String(helperEntry.times_used) === '9999') {
-                this._toast('⚠️ وصل السماد المساعد للحد الأقصى (9999)!', 'warning');
-                break;
-            }
-        }
-        const wasCancelled = prog.isCancelled();
-        prog.close();
-        await this._flushNet();
-        const totalOut = doneLoops * soilMult * dblMult;
-        if (wasCancelled) {
-            this._toast(`⏹️ تم الإيقاف — تم تنفيذ ${doneLoops}/${loops} دورة (+${totalOut} ${cellCfg.name})`, 'warning');
-        } else {
-            this._toast(`✅ انتهت عملية التسميد والسقاية (${doneLoops} دورة / +${totalOut} ${cellCfg.name})`, 'success');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 8. 🎰 تغيير منتجات الالات
-    // -------------------------------------------------------------------------
-    async _toolMachineProducts() {
-        const uw = this._uw;
-        const ad = this._appData;
-        if (!uw.NetUtils || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const picked = await this._pickMapOrStoreItem('🎰 حدد آلة لتغيير المنتج', 'mps_gear');
-        const machineId = Number(picked?.id || 0);
-        if (!machineId) return;
-
-        const cfg = this._getItemData(machineId);
-        const prods = Array.isArray(cfg?.product) ? cfg.product : [];
-        if (!prods.length) return this._showAlertModal('تنبيه', '⚠️ هذه الآلة لا تحتوي على منتجات!');
-
-        const menu = [{ add: 'txt', data: `اختر منتج لآلة ${cfg.name}` }];
-        prods.forEach((pid, idx) => {
-            const pCfg = this._getItemData(pid);
-            menu.push({ add: pid, ico: this._getItemIcon(pid), data: `${idx + 1} ▪ ${pCfg?.name || '#' + pid}` });
-        });
-        const prodId = await this._showListModal('اختر المنتج الجديد', menu);
-        if (prodId == null) return;
-        const prodIdx = prods.indexOf(prodId);
-        if (prodIdx === -1) return;
-
-        const machines = (Array.isArray(ad.map) ? ad.map : []).filter(o => Number(o?.id) === machineId);
-        const rawQty = await this._showInputModal('عدد الآلات', `الآلات المتاحة: ${machines.length}\nأدخل العدد المطلوب (أو 999 للكل):`, [999, machines.length]);
-        if (rawQty == null) return;
-        const limit = parseInt(rawQty, 10) || 0;
-
-        let changed = 0;
-        for (let i = 0; i < machines.length; i++) {
-            if (limit > 0 && i >= limit) break;
-            const m = machines[i];
-            uw.NetUtils.enqueue(uw.HttpConst?.SAVE_MATERIAL || 'save_selected_material.save_data', {
-                id: m.id, x: m.x, y: m.y, flip: m.flipped || 0, material: prodIdx
-            });
-            changed++;
-        }
-        await this._flushNet();
-        await this._reloadFarm();
-        this._toast(`✅ تم تغيير منتج ${changed} آلة`, 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 9. 🏆 فتح التقويم الحصري
-    // -------------------------------------------------------------------------
-    async _toolExclusiveCalendar() {
-        const gf = this._gf;
-        const uw = this._uw;
-        try {
-            if (!gf?.webOfficialEntranceController || !uw.WebOfficialEntranceConst?.OPEN_SIGN) {
-                return this._showAlertModal('تنبيه', '⚠️ متاحة على نسخة الويب فقط 🛑');
-            }
-            await gf.webOfficialEntranceController.applyFunc(uw.WebOfficialEntranceConst.OPEN_SIGN);
-        } catch (e) {
-            this._showAlertModal('تنبيه', '⚠️ تعذر فتح التقويم الحصري حالياً');
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 10. ⛽ تبديل بنقاط تشغيل (بنزين الي نقاط)
-    // -------------------------------------------------------------------------
-    async _toolGasToTimePoints() {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!uw.NetUtils || !gf) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const pick = await this._showListModal('⛽ تبديل بنزين إلى نقاط تشغيل', [
-            { add: 'txt', data: 'حدد الباقة المطلوبة' },
-            { add: 1, ico: this._getItemIcon(100254), data: '⚙️ 60 نقطة تشغيل ✕ ⛽ 1 بنزين' },
-            { add: 2, ico: this._getItemIcon(203233), data: '⚙️ 330 نقطة تشغيل ✕ ⛽ 5 بنزين' },
-            { add: 3, ico: this._getItemIcon(200508), data: '⚙️ 700 نقطة تشغيل ✕ ⛽ 10 بنزين' }
-        ]);
-        if (!pick) return;
-
-        const map = {
-            1: { id: 300051, pts: 60, gas: 1 },
-            2: { id: 300052, pts: 330, gas: 5 },
-            3: { id: 300053, pts: 700, gas: 10 }
-        }[pick];
-        if (!map) return;
-
-        const raw = await this._showInputModal('العدد المطلوب', `النقاط: ${map.pts} | خصم بنزين: ${map.gas}\nأضف العدد المطلوب:`, [20, 10, 5, 3, 1]);
-        const qty = parseInt(raw, 10) || 0;
-        if (qty <= 0) return;
-
-        if (!(await this._showConfirmModal('تأكيد التبديل', `⛽ خصم ${map.gas * qty} بنزين\nمقابل ${map.pts * qty} نقطة تشغيل ⚙️\nمتابعة؟`))) return;
-
-        const cfg = this._getItemData(map.id) || { gas: map.gas, time_points: map.pts };
-        const prog = this._createProgress('تبديل بنزين إلى نقاط', `${map.pts} نقطة × ${qty}`, this._getItemIcon(100254));
-        for (let i = 1; i <= qty && !prog.isCancelled(); i++) {
-            if (gf.loginModel?.treasureIsMeet?.(uw.TreasureType?.Gasoline, cfg.gas)) {
-                gf.loginModel.costTreasure?.(uw.TreasureType?.Gasoline, cfg.gas);
-                gf.loginModel.addTreasure?.(uw.TreasureType?.TimePoints, cfg.time_points);
-                uw.NetUtils.enqueue(uw.HttpConst?.ITEM_EXCHANGE_ITEM || 'item_exchange_item.save_data', { id: map.id });
-            } else {
-                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst?.Cropinator, uw.CropinatorConst?.OPEN_GASOLINE_INSUFFICIENT);
-                this._toast('⚠️ نفد رصيد البنزين!', 'warning');
-                break;
-            }
-            prog.update(i, qty);
-            await this._sleep(350);
-        }
-        prog.close();
-        this._toast('✅ تم تبديل النقاط بنجاح', 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 11. 🎀 نقل سماد إلى المخزن أو الأرض
-    // -------------------------------------------------------------------------
-    async _toolTransferFertilizer() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const ad = this._appData;
-        if (!uw.NetUtils || !gf || !ad) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-        if (ad.scene_select === 2) return this._showAlertModal('تنبيه', '⚠️ غير متاح في المزرعة المائية!');
-
-        const fertHouse = Array.isArray(ad.fertilizer_house) ? ad.fertilizer_house : [];
-        const gifts = ad.gifts || {};
-        const ids = new Set();
-        for (const gid in gifts) {
-            const c = this._getItemData(gid);
-            if (c && c.type === 'special_events' && c.map_object === true && c.percent !== null) ids.add(Number(gid));
-        }
-        fertHouse.forEach(f => ids.add(Number(f.id)));
-
-        const ferts = [];
-        ids.forEach(id => {
-            const c = this._getItemData(id);
-            if (!c) return;
-            const gnum = this._getGiftsNum(id);
-            const entry = fertHouse.find(x => Number(x.id) === id);
-            let num = 0;
-            if (entry) {
-                let tu = parseInt(entry.times_used, 10);
-                if (isNaN(tu) || tu < 0 || tu > 9999) tu = Number(c.uses || 0);
-                num = Math.max(0, 9999 - tu);
-            }
-            ferts.push({ id, name: c.name, gnum, num, uses: Number(c.uses || 25) });
-        });
-        if (!ferts.length) return this._showAlertModal('تنبيه', '⚠️ لا يوجد سماد في الآلة أو الهدايا!');
-
-        const menu = [
-            { add: 'txt', data: 'العدد: الهدايا / آلة المزرعة' },
-            { add: 'all', ico: '📦', data: 'نقل الكل' }
-        ];
-        ferts.forEach((f, idx) => menu.push({ add: idx, ico: this._getItemIcon(f.id), data: `${f.name}\nهدايا: ${f.gnum} | آلة: ${f.num}` }));
-        const pick = await this._showListModal('🎀 نقل سماد إلى المخزن أو الأرض', menu);
-        if (pick == null) return;
-
-        const dest = await this._showListModal('وجهة النقل', [
-            { add: 1, ico: this._getItemIcon(203138), data: 'نقل إلى آلة المزرعة' },
-            { add: 2, ico: this._getItemIcon(30000), data: 'نقل ونشر على الأرض مباشرة' }
-        ]);
-        if (!dest) return;
-
-        const targets = (pick === 'all' ? ferts.filter(f => f.gnum > 0) : [ferts[pick]]).filter(Boolean);
-        if (!targets.length || targets.every(t => t.gnum <= 0)) return this._showAlertModal('تنبيه', '⚠️ صندوق الهدايا فارغ!');
-
-        const qtyRaw = pick === 'all' ? 9999 : await this._showInputModal('الكمية', 'الكمية المراد نقلها:', [9999, 1000, 500, 100, 50]);
-        const qtyReq = parseInt(qtyRaw, 10) || 0;
-        if (qtyReq <= 0) return;
-
-        let dir = 1;
-        if (dest === 2) {
-            dir = await this._showListModal('اتجاه النشر على الأرض', [
-                { add: 1, ico: '1 ▪', data: 'أفقي ====' },
-                { add: 2, ico: '2 ▪', data: 'رأسي ||||' }
-            ]);
-            if (!dir) return;
-        }
-        if (!(await this._showConfirmModal('تأكيد', dest === 1 ? 'تأكيد نقل السماد إلى آلة المزرعة؟' : 'تأكيد نشر السماد على الأرض؟'))) return;
-
-        const { mapXY } = this._getMapLimits();
-        const prog = this._createProgress('نقل السماد', dest === 1 ? 'نقل للآلة...' : 'نشر على الأرض...', this._getItemIcon(targets[0].id));
-        let idx = 0;
-
-        for (const f of targets) {
-            if (prog.isCancelled()) break;
-            idx++;
-            prog.update(idx, targets.length, f.name);
-            const perUnit = f.uses === 9999 ? 1 : f.uses;
-
-            if (dest === 1) {
-                const availSpace = Math.max(0, 9999 - f.num);
-                const maxUnits = Math.floor(availSpace / perUnit);
-                const toMove = Math.min(qtyReq, f.gnum, maxUnits);
-                if (toMove > 0) {
-                    if (f.uses === 9999 && f.gnum > 9999) {
-                        for (let x = 0; x <= mapXY; x++) {
-                            let placed = false;
-                            for (let y = 0; y <= mapXY; y++) {
-                                if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
-                                await uw.NetUtils.request(uw.HttpConst?.ADD_MAP_OBJECT || 'add_object.save_data', {
-                                    unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: toMove
-                                });
-                                uw.NetUtils.enqueue(uw.HttpConst?.MOVE_TO_FERTILIZER_HOUSE || 'move_to_fertilizer_house.save_data', { id: f.id, x, y, flip: 0, flipped: 0 });
-                                await this._flushNet();
-                                gf.loginModel?.useGift?.(f.id, toMove);
-                                placed = true; break;
-                            }
-                            if (placed) break;
-                        }
-                    } else {
-                        gf.loginModel?.useGift?.(f.id, toMove);
-                        gf.loginController?.loginProxy?.moveToFertilizerHouseFromGifts?.(f.id, toMove);
-                    }
-                    const addUses = toMove * perUnit;
-                    if (gf.fertilizerMergeController?.fertilizerMergeModel) {
-                        gf.fertilizerMergeController.fertilizerMergeModel.setDataByAddInfo?.(f.id, addUses);
-                    }
-                    await this._sleep(350);
-                }
-            } else {
-                const toPlace = Math.min(qtyReq, f.gnum);
-                let rem = toPlace;
-                for (let a = 0; a <= mapXY && rem > 0; a++) {
-                    for (let b = 0; b <= mapXY && rem > 0; b++) {
-                        const x = dir === 1 ? b : a;
-                        const y = dir === 1 ? a : b;
-                        if (!this._canPlaceOnMap(x, y, 1, 1)) continue;
-                        const q = f.uses === 9999 ? rem : 1;
-                        await uw.NetUtils.request('add_object.save_data', {
-                            unique_id: this._nextUid(), id: f.id, x, y, flip: 0, is_storage: 0, is_gift: 1, is_circle: 0, daily_limit: false, qty: q
-                        });
-                        gf.loginModel?.useGift?.(f.id, q);
-                        rem -= q;
-                    }
-                }
-            }
-        }
-        prog.close();
-        this._toast(dest === 1 ? '✅ تم نقل السماد للآلة' : '✅ تم نشر السماد على الأرض', 'success');
-    }
-
-    // -------------------------------------------------------------------------
-    // 12. 🎁 التفويل الأسبوعي (×700)
-    // -------------------------------------------------------------------------
-    /** Executes a user-triggered weekly feed gift claim batch and syncs native giftbox state. */
-    async _claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog, diagOut) {
-        const results = [];
-        const baseTime = Date.now() - 600000;
-        const runSalt = Math.floor(1000 + Math.random() * 9000);
-        let seq = 0;
-        const uw = this._uw;
-        const sameOrigin = (uw.location?.hostname || location.hostname) === 'farm.centurygames.com';
-        const hasGmXhr = typeof GM_xmlhttpRequest === 'function';
-
-        const buildUrl = () => {
-            const id = seq++;
-            const time = baseTime + id * 20;
-            const uid = Number('100000' + String(runSalt) + String(id));
-            const key = md5Hex(`${uid}_${type}${time}`);
-            return `https://farm.centurygames.com/getCoins/?s=${time}&key=${key}&uid=${uid}&type=${type}&gv=${encodeURIComponent(server)}&ref=feed`;
-        };
-
-        const classifyText = (text) => {
-            if (!text) return 0;
-            if (text.includes('better') || (isWeb && text.includes('images_75'))) return 200;
-            if (text.includes('accepted')) return 404;
-            return 0;
-        };
-
-        const sendViaGm = (url) => new Promise((resolve) => {
-            try {
-                GM_xmlhttpRequest({
-                    method: 'GET',
-                    url,
-                    timeout: 12000,
-                    onload: (res) => {
-                        const finalUrl = res.finalUrl || url;
-                        if (finalUrl && !finalUrl.includes('/getCoins/')) {
-                            if (diagOut && !diagOut.reason) diagOut.reason = `redirect -> ${finalUrl.slice(0, 80)}`;
-                            return resolve(-1);
-                        }
-                        if (res.status === 200) {
-                            const code = classifyText(res.responseText || '');
-                            if (code === 0 && diagOut && !diagOut.reason) {
-                                diagOut.reason = `http=200 body=${String(res.responseText || '').replace(/\s+/g, ' ').slice(0, 80)}`;
-                            }
-                            return resolve(code);
-                        }
-                        if (diagOut && !diagOut.reason) diagOut.reason = `http=${res.status}`;
-                        resolve(0);
-                    },
-                    onerror: () => {
-                        if (diagOut && !diagOut.reason) diagOut.reason = 'gm_xhr error';
-                        resolve(0);
-                    },
-                    ontimeout: () => {
-                        if (diagOut && !diagOut.reason) diagOut.reason = 'timeout';
-                        resolve(0);
-                    }
-                });
-            } catch (e) {
-                if (diagOut && !diagOut.reason) diagOut.reason = `gm_ex=${e?.message || e}`;
-                resolve(0);
-            }
-        });
-
-        const sendOne = async (url) => {
-            if (!sameOrigin && hasGmXhr) return sendViaGm(url);
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 12000);
-            try {
-                const res = await fetch(url, { signal: ctrl.signal, credentials: 'include' });
-                clearTimeout(timer);
-                if (res.redirected) {
-                    if (diagOut && !diagOut.reason) diagOut.reason = `redirect -> ${String(res.url || '').slice(0, 80)}`;
-                    return -1;
-                }
-                if (res.status === 200) {
-                    const text = await res.text();
-                    const code = classifyText(text);
-                    if (code === 0 && diagOut && !diagOut.reason) {
-                        diagOut.reason = `http=200 body=${text.replace(/\s+/g, ' ').slice(0, 80)}`;
-                    }
-                    return code;
-                }
-                if (diagOut && !diagOut.reason) diagOut.reason = `http=${res.status}`;
-            } catch (e) {
-                clearTimeout(timer);
-                if (hasGmXhr) return sendViaGm(url);
-                if (diagOut && !diagOut.reason) diagOut.reason = `fetch=${e?.message || e}`;
-            }
-            return 0;
-        };
-
-        let successCount = 0;
-        let consecutiveLimit = 0;
-        let consecutiveRedir = 0;
-        let consecutiveErrors = 0;
-
-        prog.update(0, qty, 'بحث 🔎 : تفويل أسبوعي');
-
-        // Strictly sequential (1-by-1) to eliminate server-side lost-update race conditions on giftbox writes
-        while (successCount < qty && !prog.isCancelled()) {
-            const st = await sendOne(buildUrl());
-            results.push(st);
-
-            if (st === 200) {
-                successCount++;
-                consecutiveLimit = 0;
-                consecutiveRedir = 0;
-                consecutiveErrors = 0;
-                if (successCount === 1 || successCount % 5 === 0 || successCount === qty) {
-                    prog.update(successCount, qty, `تجميع 🧺 | ${successCount} / ${qty}`);
-                }
-            } else if (st === 404) {
-                consecutiveLimit++;
-                if (consecutiveLimit >= 3) break;
-            } else if (st === -1) {
-                consecutiveRedir++;
-                if (consecutiveRedir >= 3) break;
-            } else {
-                consecutiveErrors++;
-                if (consecutiveErrors >= 15) break;
-                await new Promise(r => setTimeout(r, 250));
-            }
-        }
-
-        prog.update(Math.min(successCount, qty), qty, `تجميع 🧺 | ${successCount} / ${qty}`);
-        return results;
-    }
-
-    /** UI flow for Weekly Refuel (التفويل الأسبوعي): selects gift type, quantity, and claims via server feed endpoint. */
-    async _toolWeeklyRefuel() {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!gf || !gf.loginModel) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const isWeb = Boolean(uw.flashVars?.isWeb || uw.App?.Platform?.isWeb?.());
-        if (!isWeb) return this._showAlertModal('تنبيه', '⚠️ متاحة على نسخة الويب فقط 🛑');
-
-        const md5Hex = uw.md5?.hex;
-        if (typeof md5Hex !== 'function') return this._showAlertModal('تنبيه', '⚠️ مكتبة التشفير غير جاهزة بعد!');
-
-        const type = await this._showListModal('🎁 التفويل الأسبوعي (×700)', [
-            { add: 'txt', data: 'عدد الهدايا المتاح 700 كل أسبوع\n⚠️ تحذير: لن تستلم أي طلبات من الجيران خلال الأسبوع' },
-            { add: 'normalfertilizer', ico: this._getItemIcon(10000), data: 'سماد عادي' },
-            { add: 'normalcan', ico: this._getItemIcon(10004), data: 'دلو عادي' },
-            { add: 'freegifts', ico: this._getItemIcon(29999) || '🎁', data: 'محاصيل / أشجار' }
-        ]);
-        if (!type) return;
-
-        const qtyRaw = await this._showInputModal('🎁 التفويل الأسبوعي', 'أضف العدد المطلوب (يتوقف تلقائياً عند حد السيرفر):', [100, 300, 500, 710, 1000], '1000');
-        const qty = parseInt(qtyRaw, 10) || 0;
-        if (qty <= 0) return;
-
-        const vm = uw.App?.VersionManager;
-        const server = gf.loginModel?._serverData?.gameVersion
-            || (vm?.GameVersionNoPrefix && vm.GameVersionNoPrefix !== 'test' ? vm.GameVersionNoPrefix : '')
-            || String(uw.flashVars?.GameVersion || 'farm-us').replace(/^farm-/, '')
-            || 'us';
-
-        const iconMap = { normalfertilizer: 10000, normalcan: 10004, freegifts: 29999 };
-        const prog = this._createProgress('🎁 التفويل الأسبوعي', 'جاري التحضير...', this._getItemIcon(iconMap[type]));
-        const diag = { reason: '' };
-        let results = [];
-        try {
-            results = await this._claimWeeklyFeedBatch(type, qty, isWeb, server, md5Hex, prog, diag);
-        } finally {
-            prog.close();
-        }
-
-        const successCount = results.filter(s => s === 200).length;
-        if (successCount > 0) {
-            const rewardItemMap = { normalfertilizer: 10000, normalcan: 10004 };
-            const itemId = rewardItemMap[type];
-            if (itemId) {
-                try { gf.loginModel.addGift?.(itemId, successCount); } catch (e) {}
-                try {
-                    gf.taskController?.openShowItemView?.({
-                        data: { items: [{ id: itemId, qty: successCount }], pack_name: 'التفويل الأسبوعي' },
-                        type: 'onlyShow'
-                    });
-                } catch (e) {}
-            } else {
-                await this._showAlertModal('التفويل الأسبوعي', `✅ تم استلام ${successCount} هدية (محاصيل / أشجار) بنجاح!`);
-            }
-            this._toast(`✅ تم استلام ${successCount} هدية بنجاح`, 'success');
-        } else if (results.includes(404) || results.includes(-1)) {
-            this._markWeeklyRefuelConsumed();
-            const st = this.getWeeklyRefuelStatus();
-            const msg = st && !st.available
-                ? `⚠️ تم الوصول للحد الأسبوعي — ${st.text}\n${st.title}`
-                : '⚠️ تم الوصول للحد الأسبوعي من الروابط! عد الأسبوع القادم.';
-            this._toast(st && !st.available ? `⚠️ تم الوصول للحد الأسبوعي — ${st.text}` : '⚠️ تم الوصول للحد الأسبوعي', 'warning');
-            await this._showAlertModal('التفويل الأسبوعي', msg);
-        } else if (results.length > 0) {
-            this._toast('⚠️ تعذر الاتصال بالخادم — حاول مرة أخرى', 'warning');
-            const detail = diag.reason ? `\n(${diag.reason})` : '';
-            await this._showAlertModal('التفويل الأسبوعي', `⚠️ تعذر الاتصال بالخادم، حاول مرة أخرى.${detail}`);
-        }
-        if (successCount > 0 && (results.includes(404) || results.includes(-1))) {
-            this._markWeeklyRefuelConsumed();
-        }
-        try { uw.SF?.ui?._refreshWeeklyRefuelBadge?.(); } catch (e) {}
-    }
-
-    /** Returns the per-account localStorage key for weekly refuel reset timestamp. */
-    _getWeeklyRefuelStorageKey() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const uid = String(
-            gf?.loginModel?.AppData?.uid
-            || gf?.loginModel?.AppData?.snsid
-            || uw.App?.Platform?.snsID?.()
-            || uw.flashVars?.uid
-            || 'default'
-        ).replace(/[^a-zA-Z0-9_-]/g, '_');
-        return `sf_weekly_refuel_reset_ts_${uid}`;
-    }
-
-    /** Computes the next weekly reset Unix timestamp (Monday 00:00 in ServerTime) and persists it. */
-    _getNextWeeklyResetTs() {
-        const uw = this._uw;
-        const st = uw.ServerTime;
-        const nowSec = Number(st?.timestamp || Math.floor(Date.now() / 1000));
-        const offsetSec = Number(st?.timeOffset || 0);
-        const d = new Date((nowSec + offsetSec) * 1000);
-        const day = d.getUTCDay(); // 0=Sun .. 6=Sat
-        const daysUntilMon = (8 - day) % 7 || 7;
-        const nextMonLocalMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + daysUntilMon, 0, 0, 0);
-        return Math.floor(nextMonLocalMs / 1000) - offsetSec;
-    }
-
-    _markWeeklyRefuelConsumed() {
-        try {
-            const nextResetTs = this._getNextWeeklyResetTs();
-            localStorage.setItem(this._getWeeklyRefuelStorageKey(), String(nextResetTs));
-        } catch (e) {}
-    }
-
-    /** Returns current weekly refuel availability, countdown text, and exact reset date tooltip. */
-    getWeeklyRefuelStatus() {
-        const uw = this._uw;
-        const nowSec = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
-        const key = this._getWeeklyRefuelStorageKey();
-        let resetTs = 0;
-        try { resetTs = Number(localStorage.getItem(key) || 0); } catch (e) {}
-        if (!resetTs || resetTs <= nowSec) {
-            if (resetTs > 0) {
-                try { localStorage.removeItem(key); } catch (e) {}
-            }
-            return { available: true, text: 'متاح الآن', title: 'التفويل الأسبوعي متاح الآن' };
-        }
-        const diff = resetTs - nowSec;
-        const days = Math.floor(diff / 86400);
-        const hours = Math.floor((diff % 86400) / 3600);
-        const mins = Math.floor((diff % 3600) / 60);
-        const parts = [];
-        if (days > 0) parts.push(`${days}ي`);
-        if (hours > 0 || days > 0) parts.push(`${hours}س`);
-        parts.push(`${mins}د`);
-        const exactDate = new Date(resetTs * 1000).toLocaleString('ar-EG', {
-            weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-        });
-        return {
-            available: false,
-            text: `يتجدد خلال: ${parts.join(' ')}`,
-            title: `موعد التجدد القادم: ${exactDate}`
-        };
-    }
-
-    // -------------------------------------------------------------------------
-    // 13. 🛠️ مساعدة الجيران في إكمال المعدات تلقائياً (pro_t_10 / JID 10)
-    // -------------------------------------------------------------------------
-
-    /** Computes missing giftable materials for an under-construction map object. */
-    _extractMissingGiftableMaterials(mapObj) {
-        const uw = this._uw;
-        if (!mapObj || !mapObj.under_construction) return [];
-        const cfg = this._getItemData(mapObj.id);
-        const rawMats = mapObj.currentMaterials || cfg?.materials || [];
-        if (!Array.isArray(rawMats) || !rawMats.length) return [];
-
-        const obtained = mapObj.obtained_materials || {};
-        const neighborGot = mapObj.neighbor_materials?.materials || {};
-        const missingList = [];
-
-        for (const mat of rawMats) {
-            const matId = Number(mat?.id || 0);
-            const reqQty = Number(mat?.qty || 0);
-            if (!matId || reqQty <= 0) continue;
-            const matCfg = uw.Config?.Store_GetItemData?.(matId);
-            if (!matCfg?.giftable) continue;
-            const have = Number(obtained[String(matId)] || 0) + Number(neighborGot[String(matId)] || 0);
-            const diff = reqQty - have;
-            if (diff > 0) missingList.push({ id: matId, qty: diff });
-        }
-        return missingList;
-    }
-
-    /** Sends missing giftable construction parts to a neighbor farm via HttpConst.FRIEND_SEND_MATERIAL. */
-    async _sendFriendMaterialsForFarmData(friendUid, friendName, farmData, sceneId = 0) {
-        const uw = this._uw;
-        const gf = this._gf;
-        const reqFn = uw.NetUtils?.netManager?.request
-            ? (cmd, p) => uw.NetUtils.netManager.request(cmd, p)
-            : (cmd, p) => uw.NetUtils.request(cmd, p);
-        const sendCmd = uw.HttpConst?.FRIEND_SEND_MATERIAL || 'Friend/SendMaterial';
-        const maxQuota = Number(uw.FriendsModel?.FREE_MATERIAL_QUOTA || 5);
-        const usedQuota = Number(farmData?.fertilizer?.friend?.free_material_quota_used ?? 0);
-        let quota = Math.max(maxQuota - usedQuota, 0);
-        if (quota <= 0) return { sent: 0, quotaExhausted: true };
-
-        const mapObjs = Object.values(farmData?.farm?.map || {});
-        if (!mapObjs.length) return { sent: 0, quotaExhausted: false };
-
-        const selfName = String(gf?.loginModel?.selfName || gf?.friendsController?.model?.self?.name || friendName || 'Neighbor');
-        let sent = 0;
-
-        for (const obj of mapObjs) {
-            if (quota <= 0) break;
-            const missing = this._extractMissingGiftableMaterials(obj);
-            if (!missing.length) continue;
-
-            const x = Number(obj.map_x ?? obj.grid_x ?? obj.x ?? 0);
-            const y = Number(obj.map_y ?? obj.grid_y ?? obj.y ?? 0);
-            const machineId = Number(obj.id);
-
-            for (const mat of missing) {
-                if (quota <= 0) break;
-                const count = Math.min(mat.qty, quota, 5);
-                for (let k = 0; k < count; k++) {
-                    if (quota <= 0) break;
-                    const resp = await reqFn(sendCmd, {
-                        machineId,
-                        x,
-                        y,
-                        cur_sceneid: sceneId,
-                        friend_id: String(friendUid),
-                        friendName: selfName,
-                        materialId: mat.id
-                    });
-                    const err = resp?.objects_to_update?.[0]?.error || resp?.error || (Array.isArray(resp) ? resp[0]?.error : null);
-                    if (err === 'quota used all') {
-                        return { sent, quotaExhausted: true };
-                    }
-                    if (err === 'machine moved') {
-                        break;
-                    }
-                    const matState = resp?.material || (Array.isArray(resp) ? resp[0]?.material : null);
-                    if (matState === 'no need') {
-                        break;
-                    }
-                    if (resp?.success || resp?.[0]?.success || resp?.objects_to_update?.[0]?.mid || !err) {
-                        sent++;
-                        quota--;
-                    }
-                }
-            }
-        }
-        return { sent, quotaExhausted: quota <= 0 };
-    }
-
-    /** Collects native neighbor list cleanly from GF.friendsController.model without background polling. */
-    _collectNativeNeighbors() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const fm = gf?.friendsModel || gf?.friendsController?.model;
-        if (!fm) return [];
-
-        const myUid = String(uw.App?.Platform?.snsID?.() || gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.flashVars?.uid || '');
-        const sources = [
-            fm.allNeighbors,
-            fm._allUserList,
-            fm._userDict ? Object.values(fm._userDict) : null,
-            fm.backendFriendsData?.neighbors,
-            fm._backendFriendsData?.neighbors
-        ];
-        const map = new Map();
-        const favDict = fm.favorDict || {};
-
-        for (const list of sources) {
-            if (!Array.isArray(list)) continue;
-            for (const u of list) {
-                if (!u) continue;
-                const uid = String(u.uid || u.snsid || u.id || '');
-                if (!uid || uid === myUid || u.isNpc || uid === '10001' || uid === '10002' || map.has(uid)) continue;
-                map.set(uid, {
-                    uid,
-                    name: String(u.name || `جار #${uid}`),
-                    isFav: Boolean(favDict[uid])
-                });
-            }
-        }
-        return Array.from(map.values()).sort((a, b) => Number(b.isFav) - Number(a.isFav));
-    }
-
-    /** User-triggered batch flow: scans selected neighbors' farms via LOAD_FARM and sends missing giftable parts. */
-    async _toolAutoHelpNeighborsEquip() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const nm = uw.NetUtils?.netManager;
-        if (!gf || !nm?.loadUrl) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const neighbors = this._collectNativeNeighbors();
-        if (!neighbors.length) return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على جيران في القائمة!');
-
-        const limitChoice = await this._showListModal('🛠️ إكمال معدات الجيران تلقائياً', [
-            { add: 'txt', data: `تم العثور على ${neighbors.length} جار (المفضلة أولاً)\nيتم إرسال حتى 5 قطع مجانية لكل جار لديه مبانٍ تحت الإنشاء:` },
-            { add: Math.min(25, neighbors.length), ico: '⚡', data: `فحص أول ${Math.min(25, neighbors.length)} جار` },
-            { add: Math.min(100, neighbors.length), ico: '🏘️', data: `فحص أول ${Math.min(100, neighbors.length)} جار` },
-            { add: neighbors.length, ico: '🌍', data: `فحص جميع الجيران (${neighbors.length})` }
-        ]);
-        const targetCount = Number(limitChoice || 0);
-        if (targetCount <= 0) return;
-
-        const targets = neighbors.slice(0, targetCount);
-        const loadCmd = uw.HttpConst?.LOAD_FARM || 'load_farm.load_farm';
-        const prog = this._createProgress('🛠️ مساعدة الجيران في المعدات', 'بدء الفحص...');
-        let totalSent = 0;
-        let helpedNeighbors = 0;
-
-        try {
-            for (let i = 0; i < targets.length && !prog.isCancelled(); i++) {
-                const n = targets[i];
-                prog.update(i + 1, targets.length, `${n.name} (أُرسل: ${totalSent})`);
-                this._scanningFriendUid = n.uid;
-                try {
-                    const resp = await nm.loadUrl(loadCmd, { id: n.uid, sceneid: 0, tofriendfarm: true });
-                    const data = resp?.data || resp;
-                    if (data?.farm?.map) {
-                        const r = await this._sendFriendMaterialsForFarmData(n.uid, n.name, data, 0);
-                        if (r.sent > 0) {
-                            totalSent += r.sent;
-                            helpedNeighbors++;
-                        }
-                    }
-                } catch (e) {}
-            }
-        } finally {
-            this._scanningFriendUid = null;
-            prog.close();
-        }
-
-        await this._showAlertModal(
-            '🛠️ مساعدة الجيران في المعدات',
-            totalSent > 0
-                ? `✅ تم إرسال ${totalSent} قطعة معدات بنجاح إلى ${helpedNeighbors} جار!`
-                : 'ℹ️ لم يتم العثور على مبانٍ تحت الإنشاء تحتاج قطعاً مجانية حالياً.'
-        );
-    }
-
-    // -------------------------------------------------------------------------
-    // 14. 📫 إرسال واستقبال تلقائي لصندوق البريد (pro_t_24 / JID 24)
-    // -------------------------------------------------------------------------
-
-    /** Executes one event-driven mailbox collect/send pass across InBox, Web Batch APIs, and System Email. */
-    async _runMailboxPass({ interactive = false, prog = null } = {}) {
-        if (this._mailboxBusy) return { collected: 0, sysClaimed: 0, ranAny: false };
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!gf || !gf.loginModel) return { collected: 0, sysClaimed: 0, ranAny: false };
-
-        this._mailboxBusy = true;
-        this._lastMailboxAutoTs = Date.now();
-        let beforeGifts = 0;
-        let sysClaimed = 0;
-        let ranAny = false;
-        const msgCntEl = document.getElementById('message_cnt');
-
-        try {
-            beforeGifts = Number(gf.giftBoxModel?.getGiftTotalNum?.() || 0);
-            if (msgCntEl) msgCntEl.textContent = '#';
-
-            // 1. HTML5 InBoxModel path (when client defines GF.inBoxModel)
-            if (gf.inBoxModel) {
-                ranAny = true;
-                for (let page = 0; page < 4 && !prog?.isCancelled?.(); page++) {
-                    prog?.update?.(page + 1, 6, 'جلب طلبات وهدايا صندوق البريد...');
-                    await Promise.allSettled([
-                        Promise.resolve(gf.inBoxModel.callServerSeeMoreAssists?.()),
-                        Promise.resolve(gf.inBoxModel.callServerSeeMoreWishes?.()),
-                        Promise.resolve(gf.inBoxModel.callServerSeeMoreGifts?.())
-                    ]);
-                    await this._sleep(300);
-                }
-                if (!prog?.isCancelled?.()) {
-                    prog?.update?.(5, 6, 'قبول وإرسال هدايا الجيران...');
-                    try { gf.inBoxModel.callServerAllAccept?.(); } catch (e) {}
-                    try { gf.inBoxModel.callServerSendDailyGift?.(); } catch (e) {}
-                    await this._sleep(400);
-                }
-            }
-
-            // 2. CenturyGames Web Portal Batch APIs (when hosted in web portal frame)
-            if (uw.VillageGiftsBatch) {
-                ranAny = true;
-                const webBatches = [
-                    ['قبول وإرسال هدايا القرية...', () => uw.VillageGiftsBatch?.acceptAndSendAll?.(true)],
-                    ['إرسال أمنيات الجيران...', () => uw.VillageWishesBatch?.sendAll?.(true)],
-                    ['إرسال دعوات المجتمع...', () => uw.CommunityInvitesBatch?.sendAll?.(true)],
-                    ['إرسال مساعدات القرية...', () => uw.VillageAssistsBatch?.sendAll?.(true)]
-                ];
-                for (let i = 0; i < webBatches.length && !prog?.isCancelled?.(); i++) {
-                    prog?.update?.(i + 1, webBatches.length, webBatches[i][0]);
-                    try { webBatches[i][1](); } catch (e) {}
-                    await this._sleep(interactive ? 450 : 250);
-                }
-            }
-
-            // 3. System Email letters (HttpConst.GAME_EMAIL)
-            const sysModel = gf.systemEmailController?.model || gf.systemEmailController?.systemEmailModel;
-            if (sysModel && sysModel.AppData && gf.systemEmailController?.entranc && !prog?.isCancelled?.()) {
-                try {
-                    const hasMailArr = Array.isArray(sysModel.mailArr);
-                    const totalMailsArr = Array.isArray(sysModel.totalMails)
-                        ? sysModel.totalMails
-                        : (Array.isArray(sysModel.AppData?.gameMail) ? sysModel.AppData.gameMail : null);
-                    if (!hasMailArr && totalMailsArr && totalMailsArr.length > 0 && typeof sysModel.init === 'function') {
-                        sysModel.init();
-                    }
-                    let guard = 0;
-                    while (guard++ < 50 && Array.isArray(sysModel.mailArr)) {
-                        if (typeof sysModel.getMailCount === 'function' && sysModel.getMailCount() === 0) {
-                            const curTotal = Array.isArray(sysModel.totalMails) ? sysModel.totalMails : null;
-                            if (curTotal && curTotal.length > 0 && typeof sysModel.fetchPartMail === 'function') {
-                                sysModel.fetchPartMail();
-                            } else {
-                                break;
-                            }
-                        }
-                        if (!Array.isArray(sysModel.mailArr) || sysModel.mailArr.length === 0) break;
-                        const curMail = typeof sysModel.getCurrentData === 'function' ? sysModel.getCurrentData() : null;
-                        if (!curMail) break;
-                        ranAny = true;
-                        sysModel.callServerForClaim?.();
-                        sysClaimed++;
-                    }
-                    if (sysClaimed > 0) await this._flushNet();
-                } catch (_) { /* SystemEmailModel not ready yet */ }
-            }
-
-            const afterGifts = Number(gf.giftBoxModel?.getGiftTotalNum?.() || beforeGifts);
-            const collected = Math.max(afterGifts - beforeGifts, 0);
-            if (msgCntEl) msgCntEl.textContent = '✔';
-            if (collected > 0 || sysClaimed > 0) {
-                const parts = [];
-                if (collected > 0) parts.push(`${collected} هدية`);
-                if (sysClaimed > 0) parts.push(`${sysClaimed} رسالة نظام`);
-                this._toast(`📫 تم تفريغ صندوق البريد (${parts.join(' • ')})`, 'success', 3400);
-            } else if (interactive) {
-                this._toast(ranAny ? '📫 تم فحص وتحديث صندوق البريد بنجاح' : 'ℹ️ لا توجد واجهة بريد معلّقة حالياً', 'info');
-            }
-            return { collected, sysClaimed, ranAny };
-        } finally {
-            this._mailboxBusy = false;
-        }
-    }
-
-    /** User-triggered single pass for mailbox collect & daily gift send (pro_t_24 / JID 24). */
-    async _toolAutoMailboxNow() {
-        const gf = this._gf;
-        if (!gf || !gf.loginModel) return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-
-        const prog = this._createProgress('📫 صندوق البريد', 'جاري تفريغ وإرسال الهدايا...');
-        let res = { collected: 0, sysClaimed: 0, ranAny: false };
-        try {
-            res = await this._runMailboxPass({ interactive: true, prog });
-        } finally {
-            prog.close();
-        }
-        if (res.collected > 0 || res.sysClaimed > 0) {
-            await this._showAlertModal(
-                '📫 صندوق البريد',
-                `✅ تم بنجاح:\n• الهدايا المضافة لصندوق الهدايا: ${res.collected}\n• رسائل النظام المستلمة: ${res.sysClaimed}`
-            );
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 15. 📌 تنبيه لعروض المنطاد (evej_3 / j3) & 📭 طلب معدات من الجيران (evej_4 / j4)
-    // -------------------------------------------------------------------------
-
-    _bindToggleApi(getFnName, setFnName, storageKey) {
-        const uw = this._uw;
-        window.SF = window.SF || {};
-        window.SF[getFnName] = () => {
-            try { return localStorage.getItem(storageKey) !== '0'; } catch (e) { return true; }
-        };
-        window.SF[setFnName] = (enabled) => {
-            try { localStorage.setItem(storageKey, enabled ? '1' : '0'); } catch (e) {}
-            return !!enabled;
-        };
-        try {
-            uw.SF = uw.SF || window.SF;
-            uw.SF[getFnName] = window.SF[getFnName];
-            uw.SF[setFnName] = window.SF[setFnName];
-        } catch (e) {}
-    }
-
-    _toggleBoolSetting(getFnName, setFnName, storageKey) {
-        const cur = typeof window.SF?.[getFnName] === 'function'
-            ? window.SF[getFnName]()
-            : (() => { try { return localStorage.getItem(storageKey) !== '0'; } catch (e) { return true; } })();
-        const next = !cur;
-        if (typeof window.SF?.[setFnName] === 'function') window.SF[setFnName](next);
-        else { try { localStorage.setItem(storageKey, next ? '1' : '0'); } catch (e) {} }
-        return next;
-    }
-
-    _exposeEvej3And4Api() {
-        this._bindToggleApi('isAirshipOffersAlertEnabled', 'setAirshipOffersAlertEnabled', 'sf_airship_offers_alert_enabled');
-        this._bindToggleApi('isQuickMaterialAskEnabled', 'setQuickMaterialAskEnabled', 'sf_quick_material_ask_enabled');
-    }
-
-    _ensureQuickBarStyles() {
-        if (document.getElementById('sf-evej-quick-styles')) return;
-        const style = document.createElement('style');
-        style.id = 'sf-evej-quick-styles';
-        style.textContent = `
-            .sf-evej-bar {
-                position: fixed; left: 50%; transform: translateX(-50%);
-                z-index: 2147483646; display: flex; flex-wrap: wrap; align-items: center;
-                justify-content: center; gap: 6px; max-width: min(92vw, 680px);
-                padding: 7px 11px; border-radius: 12px; direction: rtl;
-                background: #0f172a; border: 1px solid #38bdf8;
-                color: #f8fafc; font-family: Segoe UI, Tahoma, sans-serif; font-size: 12px;
-            }
-            #sf-airship-offers-bar { top: 48px; border-color: #f59e0b; }
-            #sf-construction-ask-bar { bottom: 68px; border-color: #22c55e; }
-            .sf-evej-head {
-                display: inline-flex; align-items: center; gap: 6px;
-                font-weight: 700; color: #fde047; padding-inline: 4px;
-            }
-            .sf-evej-btn {
-                display: inline-flex; align-items: center; gap: 5px;
-                background: #1e293b; color: #f8fafc; border: 1px solid #475569;
-                border-radius: 8px; padding: 4px 9px; font-size: 12px; font-weight: 700;
-                cursor: pointer; font-family: inherit;
-            }
-            .sf-evej-btn:hover { background: #334155; border-color: #38bdf8; }
-            .sf-evej-btn-primary { background: #15803d; border-color: #4ade80; }
-            .sf-evej-btn-primary:hover { background: #16a34a; }
-            .sf-evej-btn img { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; }
-            .sf-evej-close {
-                background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444;
-                border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700;
-                cursor: pointer; font-family: inherit;
-            }
-        `;
-        document.head.appendChild(style);
-    }
-
-    /** Subscribes evej_3 directly to SkyAdventure dealMsg packets & SkyAdventureView lifecycle (zero polling). */
-    _bindAirshipOffersHook() {
-        const uw = this._uw;
-        const bus = window.SF?.bus || uw.SF?.bus;
-        if (bus && typeof bus.on === 'function' && !bus.__sfEvej3Bound) {
-            bus.__sfEvej3Bound = true;
-            bus.on('dealmsg', (snap) => {
-                try {
-                    if (!snap || !snap.type) return;
-                    const t = String(snap.type);
-                    let isSkyPacket = t.startsWith('SkyAdventure/');
-                    if (!isSkyPacket && t === 'HTTP_SUCCESS' && Array.isArray(snap.param)) {
-                        const [cmd, data, reqParams] = snap.param;
-                        const cmdStr = String(cmd || '');
-                        if (cmdStr.startsWith('SkyAdventure/')) {
-                            isSkyPacket = true;
-                        } else if (cmdStr === 'execute_batch.save_data') {
-                            const q = reqParams?.queue;
-                            const objs = data?.objects_to_update;
-                            isSkyPacket = (Array.isArray(q) && q.some(x => String(x?.method || '').startsWith('SkyAdventure/')))
-                                || (Array.isArray(objs) && objs.some(o => String(o?.needResponse?.channel || '').startsWith('SkyAdventure/')));
-                        }
-                    }
-                    if (isSkyPacket) {
-                        queueMicrotask(() => this._evaluateAirshipOffers('dealmsg'));
-                    }
-                } catch (e) {}
-            });
-        }
-
-        const self = this;
-        const hookSkyView = () => {
-            try {
-                const cls = uw.SkyAdventureView || uw.egret?.getDefinitionByName?.('SkyAdventureView');
-                if (!cls?.prototype) return false;
-                if (!cls.prototype.__sfEvej3Hooked) {
-                    cls.prototype.__sfEvej3Hooked = true;
-                    const origOpen = cls.prototype.open;
-                    if (typeof origOpen === 'function') {
-                        cls.prototype.open = function() {
-                            const res = origOpen.apply(this, arguments);
-                            queueMicrotask(() => self._evaluateAirshipOffers('view'));
-                            return res;
-                        };
-                    }
-                    const origClose = cls.prototype.close;
-                    if (typeof origClose === 'function') {
-                        cls.prototype.close = function() {
-                            self._removeAirshipOffersBar();
-                            return origClose.apply(this, arguments);
-                        };
-                    }
-                }
-                return true;
-            } catch (e) { return false; }
-        };
-        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookSkyView, () => {});
-        else hookSkyView();
-    }
-
-    _getAirshipConstructionOffers() {
-        const uw = this._uw;
-        const gf = this._gf;
-        const saData = gf?.skyAdventureModel?.data;
-        if (!saData || !Array.isArray(saData.shop)) return { token: 0, offers: [], saData: null };
-
-        const token = Number(saData.token || 0);
-        const shopCfgMap = uw.Config?.SkyAdventure?.shop || {};
-        const offers = [];
-
-        for (let i = 0; i < saData.shop.length; i++) {
-            const entry = saData.shop[i];
-            const id = Number(entry?.id || 0);
-            const stock = Number(entry?.stock ?? 0);
-            if (!id || stock < 1) continue;
-            const itemCfg = this._getItemData(id);
-            const shopCfg = shopCfgMap[id];
-            if (!itemCfg || itemCfg.type !== 'materials' || itemCfg.action !== 'construction') continue;
-            if (!shopCfg || shopCfg.token == null) continue;
-            const cost = Number(shopCfg.token);
-            if (token >= cost) {
-                offers.push({
-                    id,
-                    idx: i,
-                    name: String(itemCfg.name || `#${id}`),
-                    tokenCost: cost,
-                    stock,
-                    icon: this._getItemIcon(id)
-                });
-            }
-        }
-        return { token, offers, saData };
-    }
-
-    _removeAirshipOffersBar() {
-        const el = document.getElementById('sf-airship-offers-bar');
-        if (el) el.remove();
-    }
-
-    _evaluateAirshipOffers(source = 'dealmsg') {
-        const on = typeof window.SF?.isAirshipOffersAlertEnabled === 'function'
-            ? window.SF.isAirshipOffersAlertEnabled()
-            : true;
-        if (!on) {
-            this._removeAirshipOffersBar();
-            return;
-        }
-        const { token, offers, saData } = this._getAirshipConstructionOffers();
-        if (!saData || !offers.length) {
-            this._removeAirshipOffersBar();
-            return;
-        }
-        const viewOpen = Boolean(this._gf?.skyAdventureController?.skyAdventureView?.isShow?.());
-        const sig = `${saData.stage || 0}|${saData.level || 0}|${token}|${offers.map(o => `${o.id}:${o.stock}`).join(',')}`;
-        if (source === 'dealmsg' && !viewOpen && this._lastAirshipOfferSig === sig) return;
-        this._lastAirshipOfferSig = sig;
-        this._renderAirshipOffersBar(offers, token);
-    }
-
-    _renderAirshipOffersBar(offers, token) {
-        if (!document.body) return;
-        this._ensureQuickBarStyles();
-        let bar = document.getElementById('sf-airship-offers-bar');
-        if (!bar) {
-            bar = document.createElement('div');
-            bar.id = 'sf-airship-offers-bar';
-            bar.className = 'sf-evej-bar';
-            document.body.appendChild(bar);
-        }
-
-        const frag = document.createDocumentFragment();
-        const head = document.createElement('span');
-        head.className = 'sf-evej-head';
-        head.textContent = `📌 عروض المنطاد (${offers.length}) • 🪙 ${token}`;
-        frag.appendChild(head);
-
-        const maxShow = Math.min(offers.length, 20);
-        for (let i = 0; i < maxShow; i++) {
-            const offer = offers[i];
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'sf-evej-btn';
-            btn.title = `${offer.name} (${offer.tokenCost} نقطة | المتاح: ${offer.stock})`;
-            if (offer.icon) {
-                const img = document.createElement('img');
-                img.src = offer.icon;
-                img.onerror = () => { img.style.display = 'none'; };
-                btn.appendChild(img);
-            }
-            const lbl = document.createElement('span');
-            lbl.textContent = `${offer.name} (${offer.tokenCost} نقطة)`;
-            btn.appendChild(lbl);
-            btn.onclick = () => this._buyAirshipOffer(offer);
-            frag.appendChild(btn);
-        }
-
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.className = 'sf-evej-close';
-        closeBtn.textContent = '✖';
-        closeBtn.onclick = () => this._removeAirshipOffersBar();
-        frag.appendChild(closeBtn);
-
-        bar.replaceChildren(frag);
-    }
-
-    async _buyAirshipOffer(offer) {
-        const uw = this._uw;
-        const gf = this._gf;
-        const saData = gf?.skyAdventureModel?.data;
-        if (!saData || !uw.NetUtils) return;
-
-        const shopEntry = saData.shop?.[offer.idx];
-        if (!shopEntry || Number(shopEntry.stock ?? 0) < 1) {
-            this._toast(`⚠️ العرض (${offer.name}) تم شراؤه بالفعل`, 'warning');
-            this._evaluateAirshipOffers('buy');
-            return;
-        }
-        const curToken = Number(saData.token || 0);
-        if (curToken < offer.tokenCost) {
-            this._toast('⚠️ رصيد نقاط المنطاد غير كافٍ!', 'warning');
-            return;
-        }
-
-        const ok = await this._showConfirmModal(
-            '📌 شراء عرض المنطاد',
-            `لديك: ${curToken} نقطة جوية\nشراء: ${offer.name}\nالتكلفة: ${offer.tokenCost} نقطة\n\nهل تريد تأكيد الشراء؟`
-        );
-        if (!ok) return;
-
-        const cmd = uw.HttpConst?.SKY_ADVENTURE_SHOP_BUY || 'SkyAdventure/ShopBuy.save_data';
-        const res = await uw.NetUtils.request(cmd, { id: offer.id, action: 'Null' });
-        if (res === false || res?.error) {
-            this._toast('❌ تعذر إتمام شراء عرض المنطاد', 'error');
-            return;
-        }
-
-        saData.token = Math.max(0, Number(saData.token || 0) - offer.tokenCost);
-        shopEntry.stock = Math.max(0, Number(shopEntry.stock || 0) - 1);
-        try { gf.loginModel?.addGift?.(offer.id, 1); } catch (e) {}
-        try {
-            const saView = gf.skyAdventureController?.skyAdventureView;
-            if (saView?.isShow?.()) saView.updateAttView?.();
-        } catch (e) {}
-
-        this._toast(`✅ تم شراء ${offer.name} وإضافته لصندوق الهدايا`, 'success');
-        this._evaluateAirshipOffers('buy');
-    }
-
-    /** Hooks ConstructionView directly for zero-polling quick neighbor material requests (evej_4 / j4). */
-    _bindConstructionAskHook() {
-        const uw = this._uw;
-        const self = this;
-        const hookConstruction = () => {
-            try {
-                const cls = uw.ConstructionView || uw.egret?.getDefinitionByName?.('ConstructionView');
-                if (!cls?.prototype) return false;
-                if (!cls.prototype.__sfEvej4Hooked) {
-                    cls.prototype.__sfEvej4Hooked = true;
-                    const origGetMats = cls.prototype.getCurMaterials;
-                    if (typeof origGetMats === 'function') {
-                        cls.prototype.getCurMaterials = function() {
-                            const res = origGetMats.apply(this, arguments);
-                            try {
-                                const on = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
-                                    ? window.SF.isQuickMaterialAskEnabled()
-                                    : true;
-                                if (on && this?.targetMo && !this.onlyAskData) {
-                                    const viewRef = this;
-                                    queueMicrotask(() => self._onConstructionMaterialsOpen(viewRef));
-                                } else {
-                                    self._removeConstructionAskBar();
-                                }
-                            } catch (e) {}
-                            return res;
-                        };
-                    }
-                    const origOnClose = cls.prototype.onClose;
-                    if (typeof origOnClose === 'function') {
-                        cls.prototype.onClose = function() {
-                            self._removeConstructionAskBar();
-                            return origOnClose.apply(this, arguments);
-                        };
-                    }
-                }
-                return true;
-            } catch (e) { return false; }
-        };
-        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookConstruction, () => {});
-        else hookConstruction();
-    }
-
-    /** Hooks HappyEliminationTaskItem.onJump to focus exact machine & open ProductionScheduler on required item. */
-    _bindHappyEliminationHooks() {
-        const uw = this._uw;
-        const hookHeTask = () => {
-            try {
-                const cls = uw.HappyEliminationTaskItem || uw.egret?.getDefinitionByName?.('HappyEliminationTaskItem');
-                if (!cls?.prototype) return false;
-                if (!cls.prototype.__sfHeJumpHooked) {
-                    cls.prototype.__sfHeJumpHooked = true;
-                    const origOnJump = cls.prototype.onJump;
-                    cls.prototype.onJump = function() {
-                        try {
-                            const item = this?.itemData;
-                            const pid = Number(item?.filter || item?.goanimalworkshop || 0);
-                            const prep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
-                            if (pid > 0 && prep && typeof prep.openProductScheduler === 'function') {
-                                const total = Number(this.taskModel?.getSubTaskTotalCount?.(item) || 1);
-                                const done = Number(this.taskModel?.getSubTaskCompletedCount?.(this.parentId, item) || 0);
-                                const needed = Math.max(1, total - done);
-                                try { uw.GF?.happyEliminationController?.closeMainView?.(); } catch (e) {}
-                                if (prep.openProductScheduler(pid, { requiredQty: needed })) {
-                                    return;
-                                }
-                            }
-                        } catch (e) {}
-                        if (typeof origOnJump === 'function') return origOnJump.apply(this, arguments);
-                    };
-                }
-                return true;
-            } catch (e) { return false; }
-        };
-        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookHeTask, () => {});
-        else hookHeTask();
-
-        const self = this;
-        const hookHeSelect = () => {
-            try {
-                const cls = uw.HappyEliminationGameSelectView || uw.egret?.getDefinitionByName?.('HappyEliminationGameSelectView');
-                if (!cls?.prototype) return false;
-                if (!cls.prototype.__sfHeSelectHooked) {
-                    cls.prototype.__sfHeSelectHooked = true;
-                    const origOpen = cls.prototype.open;
-                    if (typeof origOpen === 'function') {
-                        cls.prototype.open = function() {
-                            const res = origOpen.apply(this, arguments);
-                            const viewRef = this;
-                            queueMicrotask(() => self._mountHeSelectBar(viewRef));
-                            return res;
-                        };
-                    }
-                    const origClose = cls.prototype.close;
-                    if (typeof origClose === 'function') {
-                        cls.prototype.close = function() {
-                            self._unmountHeSelectBar();
-                            return origClose.apply(this, arguments);
-                        };
-                    }
-                }
-                return true;
-            } catch (e) { return false; }
-        };
-        if (typeof window.SF?.whenReady === 'function') window.SF.whenReady(hookHeSelect, () => {});
-        else hookHeSelect();
-    }
-
-    _unmountHeSelectBar() {
-        try { document.getElementById('sf-he-select-bar')?.remove(); } catch (e) {}
-    }
-
-    _mountHeSelectBar(viewRef) {
-        const hem = this._gf?.happyEliminationModel;
-        if (!hem) return;
-        this._unmountHeSelectBar();
-        if (!document.getElementById('sf-he-select-style')) {
-            const st = document.createElement('style');
-            st.id = 'sf-he-select-style';
-            st.textContent = '#sf-he-select-bar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;align-items:center;gap:8px;background:#1e293b;color:#f8fafc;border:1px solid #38bdf8;border-radius:10px;padding:7px 12px;font:600 12px/1.2 Tahoma,Arial,sans-serif}#sf-he-select-bar button{background:#0284c7;color:#fff;border:none;border-radius:6px;padding:6px 11px;cursor:pointer;font:700 12px/1 Tahoma,Arial,sans-serif}#sf-he-select-bar button:hover{background:#0369a1}';
-            document.head.appendChild(st);
-        }
-        const tokenId = hem.eventConf?.tokenId || hem.tokenId || 0;
-        const cost = hem.fruitGameCost || 5;
-        const avail = this._getGiftsNum(tokenId);
-        const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
-        const bar = document.createElement('div');
-        bar.id = 'sf-he-select-bar';
-        const info = document.createElement('span');
-        info.textContent = `العملات: ${avail} | المتاح: ${maxSpins} جولة`;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = '⚡ لعب كمية (اختياري)';
-        btn.addEventListener('click', async () => {
-            const idx = Number(viewRef?.list?.selectedIndex);
-            const luckyNum = idx >= 0 ? idx + 1 : (hem.luckyNum || 1);
-            await this._runHappyEliminationBatch({ luckyNum, selectView: viewRef });
-        });
-        bar.appendChild(info);
-        bar.appendChild(btn);
-        (document.body || document.documentElement).appendChild(bar);
-    }
-
-    async _runHappyEliminationBatch(opts = {}) {
-        const uw = this._uw;
-        const gf = this._gf;
-        const hem = gf?.happyEliminationModel;
-        const hec = gf?.happyEliminationController;
-        if (!hem || hem.endTimeTo === 0 || hem.endTimeTo <= (uw.ServerTime?.timestamp || 0)) {
-            return this._toast('⚠️ حدث التلوين غير متاح حالياً!', 'warning');
-        }
-        const tokenId = hem.eventConf?.tokenId || hem.tokenId || 0;
-        const cost = hem.fruitGameCost || 5;
-        const avail = this._getGiftsNum(tokenId);
-        const hasPending = hem.gameState === 1 && Array.isArray(hem.game_op_arr) && hem.game_op_arr.length > 0;
-        const maxSpins = Math.floor(avail / cost) + (hem.free_times > 0 ? 1 : 0);
-        if (maxSpins <= 0 && !hasPending) {
-            return this._toast('⚠️ لا تملك عملات كافية أو محاولات مجانية!', 'warning');
-        }
-        const luckyNum = Math.max(1, Number(opts.luckyNum || hem.luckyNum || 1));
-        const presets = Array.from(new Set([maxSpins, 50, 30, 10, 5, 1].filter((n) => n > 0 && n <= maxSpins)));
-        const raw = maxSpins > 0
-            ? await this._showInputModal('حدث التلوين', `النقاط: ${hem.score || 0} | العملات: ${avail} (الجولة = ${cost})\nالعنصر المحظوظ: #${luckyNum} | الحد الأقصى: ${maxSpins}\nأضف عدد التدويرات:`, presets)
-            : '0';
-        const spins = Math.min(maxSpins, Math.max(0, parseInt(raw, 10) || 0));
-        if (spins <= 0 && !hasPending) return;
-        const totalRuns = spins + (hasPending ? 1 : 0);
-        const prog = this._createProgress('حدث التلوين', 'جاري اللعب والاستلام...', this._getItemIcon(tokenId));
-        let done = 0;
-        let gainedPts = 0;
-        if (hasPending && !prog.isCancelled()) {
-            const ops = hem.game_op_arr || [];
-            const startOff = Math.max(1, (Number(hem.game_op_offset) || 0) + 1);
-            for (let offset = startOff; offset <= ops.length; offset++) {
-                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
-            }
-            await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
-            const pts = Array.isArray(hem.game_result_arr) ? hem.game_result_arr.length : 0;
-            hem.gameState = 0;
-            hem.game_op_offset = ops.length;
-            hem.round_count = (hem.round_count || 0) + 1;
-            hem.score = (hem.score || 0) + pts;
-            gainedPts += pts;
-            done++;
-            prog.update(done, totalRuns);
-            await this._sleep(200);
-        }
-        for (let i = 0; i < spins && !prog.isCancelled(); i++) {
-            let isFree = false;
-            if (hem.free_times > 0) { isFree = true; hem.free_times -= 1; }
-            else { gf.loginModel?.useGift?.(tokenId, cost); }
-            const startRes = await uw.NetUtils.request('Activity/HappyElimination', { action: 'gameStart', luckyNum, free: isFree });
-            if (startRes?.status && startRes?.data) {
-                const ops = Array.isArray(startRes.data.level_op_sequence) ? startRes.data.level_op_sequence : [];
-                const nums = Array.isArray(startRes.data.level_numbers) ? startRes.data.level_numbers : [];
-                hem.game_op_arr = ops;
-                hem.game_result_arr = nums;
-                hem.game_op_offset = ops.length;
-                for (let offset = 1; offset <= ops.length; offset++) {
-                    uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'gamePlay', offset });
-                }
-                await uw.NetUtils.request('Activity/HappyElimination.save_data', { action: 'gameOver' });
-                hem.gameState = 0;
-                hem.round_count = (hem.round_count || 0) + 1;
-                hem.score = (hem.score || 0) + nums.length;
-                gainedPts += nums.length;
-            }
-            done++;
-            prog.update(done, totalRuns);
-            await this._sleep(200);
-        }
-        const claimedCount = this._autoClaimHappyEliminationRewards(hem);
-        try {
-            hec?.mainView?.updateView?.();
-            hec?.mainView?.updateBtnAll?.();
-            if (opts.selectView && document.getElementById('sf-he-select-bar')) {
-                this._mountHeSelectBar(opts.selectView);
-            }
-        } catch (e) {}
-        prog.close();
-        this._toast(`🍁 تم إنهاء ${done} جولة (+${gainedPts} نقطة) | النقاط: ${hem.score || 0}${claimedCount > 0 ? ` | 🎁 استلام ${claimedCount} جائزة` : ''}`, 'success');
-    }
-
-    _autoClaimHappyEliminationRewards(hem) {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!hem) return 0;
-        let claimed = 0;
-        const score = Number(hem.score || 0);
-        const drawConf = hem.drawConf || {};
-        hem.paint_history = Array.isArray(hem.paint_history) ? hem.paint_history : [];
-        hem.reward_history = Array.isArray(hem.reward_history) ? hem.reward_history : [];
-        for (let id = 1; id <= 6; id++) {
-            const cfg = drawConf[id];
-            if (!cfg || score < Number(cfg.needPigment || 0)) continue;
-            if (!hem.paint_history.includes(id)) {
-                hem.paint_history.push(id);
-                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'paint', id });
-            }
-            if (!hem.reward_history.includes(id)) {
-                hem.reward_history.push(id);
-                String(cfg.rewards || '').split(',').forEach((pair) => {
-                    const [gid, qty] = pair.split(':');
-                    if (Number(gid) > 0 && Number(qty) > 0) gf.loginModel?.addGift?.(+gid, +qty);
-                });
-                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'reward', id });
-                claimed++;
-            }
-        }
-        const bpArr = Array.isArray(hem.bpConfArr) ? hem.bpConfArr : [];
-        hem.bp_history = Array.isArray(hem.bp_history) ? hem.bp_history : [];
-        hem.bp_vip_history = Array.isArray(hem.bp_vip_history) ? hem.bp_vip_history : [];
-        for (let i = 0; i < bpArr.length; i++) {
-            const bp = bpArr[i];
-            if (!bp || score < Number(bp.needPigment || 0)) continue;
-            if (!hem.bp_history.includes(bp.id) && bp.rewards) {
-                hem.bp_history.push(bp.id);
-                String(bp.rewards).split(',').forEach((pair) => {
-                    const [gid, qty] = pair.split(':');
-                    if (Number(gid) > 0 && Number(qty) > 0) gf.loginModel?.addGift?.(+gid, +qty);
-                });
-                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'bpReward', id: bp.id, vip: false });
-                claimed++;
-            }
-            if (hem.isBp && !hem.bp_vip_history.includes(bp.id) && bp.vipRewards) {
-                hem.bp_vip_history.push(bp.id);
-                String(bp.vipRewards).split(',').forEach((pair) => {
-                    const [gid, qty] = pair.split(':');
-                    if (Number(gid) > 0 && Number(qty) > 0) gf.loginModel?.addGift?.(+gid, +qty);
-                });
-                uw.NetUtils.enqueue('Activity/HappyElimination.save_data', { action: 'bpReward', id: bp.id, vip: true });
-                claimed++;
-            }
-        }
-        return claimed;
-    }
-
-    _extractConstructionMissingGiftables(targetMo, isUpgrade = false) {
-        const uw = this._uw;
-        if (!targetMo) return [];
-        const serverData = targetMo.data?.server_data || targetMo.serverData || {};
-        const cfg = targetMo.configData || this._getItemData(targetMo.id);
-        let rawMats = [];
-        if (isUpgrade && typeof targetMo.can_upgrade === 'function' && targetMo.can_upgrade()) {
-            rawMats = cfg?.upgrade_levels?.[Number(targetMo.upgrade_level || 0) + 1] || [];
-        } else {
-            rawMats = serverData.currentMaterials || cfg?.materials || [];
-        }
-        if (!Array.isArray(rawMats) || !rawMats.length) return [];
-
-        const obtained = targetMo.obtained_materials || serverData.obtained_materials || {};
-        const neighborGot = targetMo.neighbor_materials?.materials || serverData.neighbor_materials?.materials || {};
-        const missing = [];
-
-        for (const mat of rawMats) {
-            const id = Number(mat?.id || 0);
-            const qty = Number(mat?.qty || 0);
-            if (!id || qty <= 0) continue;
-            const mCfg = uw.Config?.Store_GetItemData?.(id);
-            if (!mCfg?.giftable) continue;
-            const have = Number(obtained[String(id)] || 0) + Number(neighborGot[String(id)] || 0);
-            const need = qty - have;
-            if (need > 0) {
-                missing.push({
-                    id,
-                    name: String(mCfg.name || `#${id}`),
-                    qty: need,
-                    icon: this._getItemIcon(id)
-                });
-            }
-        }
-        return missing;
-    }
-
-    _removeConstructionAskBar() {
-        const el = document.getElementById('sf-construction-ask-bar');
-        if (el) el.remove();
-    }
-
-    _onConstructionMaterialsOpen(view) {
-        const on = typeof window.SF?.isQuickMaterialAskEnabled === 'function'
-            ? window.SF.isQuickMaterialAskEnabled()
-            : true;
-        if (!on || !view?.targetMo || view.onlyAskData) {
-            this._removeConstructionAskBar();
-            return;
-        }
-        const missing = this._extractConstructionMissingGiftables(view.targetMo, Boolean(view.isUpgrade));
-        if (!missing.length) {
-            this._removeConstructionAskBar();
-            return;
-        }
-        if (!document.body) return;
-        this._ensureQuickBarStyles();
-
-        let bar = document.getElementById('sf-construction-ask-bar');
-        if (!bar) {
-            bar = document.createElement('div');
-            bar.id = 'sf-construction-ask-bar';
-            bar.className = 'sf-evej-bar';
-            document.body.appendChild(bar);
-        }
-
-        const totalQty = missing.reduce((acc, m) => acc + m.qty, 0);
-        const moName = String(view.targetMo.configData?.name || view.targetMo.name || 'المبنى');
-        const frag = document.createDocumentFragment();
-
-        const askBtn = document.createElement('button');
-        askBtn.type = 'button';
-        askBtn.className = 'sf-evej-btn sf-evej-btn-primary';
-        const iconUrl = this._getItemIcon(view.targetMo.id);
-        if (iconUrl) {
-            const img = document.createElement('img');
-            img.src = iconUrl;
-            img.onerror = () => { img.style.display = 'none'; };
-            askBtn.appendChild(img);
-        }
-        const txt = document.createElement('span');
-        txt.textContent = `📭 طلب معدات من الجيران: ${moName} (${missing.length} نوع / ${totalQty} قطعة)`;
-        askBtn.appendChild(txt);
-        askBtn.onclick = () => this._sendQuickMaterialAsk(view.targetMo, missing);
-        frag.appendChild(askBtn);
-
-        if (this._uw.App?.VersionManager?.is_facebook && typeof this._gf?.friendsController?.openAskDialog === 'function') {
-            const fbBtn = document.createElement('button');
-            fbBtn.type = 'button';
-            fbBtn.className = 'sf-evej-btn';
-            fbBtn.textContent = `📣 إرسال لائحة الأصدقاء (${missing[0].name})`;
-            fbBtn.onclick = () => {
-                try { this._gf.friendsController.openAskDialog({ giftid: missing[0].id }); } catch (e) {}
-            };
-            frag.appendChild(fbBtn);
-        }
-
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.className = 'sf-evej-close';
-        closeBtn.textContent = '✖';
-        closeBtn.onclick = () => this._removeConstructionAskBar();
-        frag.appendChild(closeBtn);
-
-        bar.replaceChildren(frag);
-    }
-
-    async _sendQuickMaterialAsk(targetMo, missing) {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!uw.NetUtils || !gf?.loginModel) {
-            this._toast('⚠️ اللعبة غير جاهزة بعد!', 'warning');
-            return;
-        }
-        if (!Array.isArray(missing) || !missing.length) {
-            this._toast('ℹ️ لا توجد معدات قابلة للطلب ناقصة', 'info');
-            return;
-        }
-
-        // Wish list accepts up to 3 giftable IDs via HttpConst.SET_WISH (set_gift_wish.save_data)
-        const selected = missing.slice(0, 3);
-        const wishIds = selected.map(m => Number(m.id));
-        const cmd = uw.HttpConst?.SET_WISH || 'set_gift_wish.save_data';
-
-        uw.NetUtils.enqueue(cmd, { gifts: wishIds.join(',') });
-        const ok = await this._flushNet();
-        try {
-            if (gf.loginModel.AppData) gf.loginModel.AppData.gift_wish_data = wishIds.slice();
-            if (gf.wishGiftController) gf.wishGiftController.chooseItems = wishIds.slice();
-        } catch (e) {}
-
-        const names = selected.map(m => `${m.name} (×${m.qty})`).join(' • ');
-        if (ok) {
-            this._toast(`✅ تم إرسال طلب المعدات للجيران: ${names}`, 'success', 3800);
-        } else {
-            this._toast(`⚠️ تعذر تأكيد إرسال الطلب عبر الشبكة (${names})`, 'warning', 3800);
-        }
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // PRO_T_15 (JID 15): Tent / AnimalRegCenter Zero-RC Timer Skip
-    // ═══════════════════════════════════════════════════════════════
-
-    /** Expose tent timer skip settings on window.SF. */
-    _exposeTentSkipTimerApi() {
-        const SF = window.SF = window.SF || {};
-        SF.isTentSkipTimerEnabled = () => {
-            try { return localStorage.getItem('sf_tent_skip_timer_enabled') !== '0'; } catch (e) { return true; }
-        };
-        SF.setTentSkipTimerEnabled = (on) => {
-            try { localStorage.setItem('sf_tent_skip_timer_enabled', on ? '1' : '0'); } catch (e) {}
-        };
-    }
-
-    /** Hook AnimalRegCenterController & /AnimalRegisterCenter/Collect to skip wait time with 0 RC. */
-    _bindTentSkipTimerHook() {
-        const self = this;
-        const applyHook = () => {
-            const Ctor = window.AnimalRegCenterController;
-            const proto = Ctor && Ctor.prototype;
-            if (!proto || proto.__sfTentSkipHooked) return;
-            const origCollect = proto.collectLocation;
-            const origSpeed = proto.trySpeedCollectionLocation;
-            if (typeof origCollect !== 'function' || typeof origSpeed !== 'function') return;
-
-            proto.__sfTentSkipHooked = true;
-
-            proto.collectLocation = async function (location, rc = 0) {
-                if (window.SF?.isTentSkipTimerEnabled && !window.SF.isTentSkipTimerEnabled()) {
-                    return origCollect.call(this, location, rc);
-                }
-                const model = this.model;
-                const locKey = 'loc_' + location;
-                const prevMake = model?.data?.makeList?.[locKey] ? { ...model.data.makeList[locKey] } : null;
-                const key = model.collectLocation(location);
-                const req = { location, rc: rc ? -Math.abs(rc) : 0 };
-                let resp = null;
-                try {
-                    resp = await window.NetUtils.request('/AnimalRegisterCenter/Collect', req);
-                } catch (err) {
-                    if (prevMake && model?.data?.makeList) model.data.makeList[locKey] = prevMake;
-                    self._toast('⚠️ تعذر الاتصال بالخيمة، حاول بعد قليل', 'warning', 3200);
-                    return;
-                }
-                if (resp && resp.status !== 0) {
-                    model.updateFinishedRank(key, resp.rank);
-                    await new Promise((resolve) => this.openRewardPanel({ key, rank: resp.rank, onClose: resolve }));
-                    self._toast('🎁 تم إنهاء وقت الخيمة بدون دينار بنجاح', 'success', 3200);
-                } else {
-                    if (prevMake && model?.data?.makeList) model.data.makeList[locKey] = prevMake;
-                    self._toast('⚠️ غير متاح الآن، حاول بعد قليل', 'warning', 3200);
-                }
-            };
-
-            proto.trySpeedCollectionLocation = async function (location) {
-                if (window.SF?.isTentSkipTimerEnabled && !window.SF.isTentSkipTimerEnabled()) {
-                    return origSpeed.call(this, location);
-                }
-                const model = this.model;
-                const info = model?.getLocationInfoByIndex?.(location);
-                if (!info || !info.key) return;
-                const cfg = model?.config?.data?.[info.key];
-                const collectIn = cfg ? Number(cfg.collectIn || 0) : 0;
-                const timeLeft = typeof window.ServerTime?.getTimeLeft === 'function'
-                    ? window.ServerTime.getTimeLeft(info.time + collectIn)
-                    : 0;
-                if (timeLeft < 0) return;
-
-                const confirmed = await new Promise((resolve) => {
-                    if (typeof window.ConfirmView?.Show === 'function') {
-                        window.ConfirmView.Show('جمع الآن بدون خصم 🟢', () => resolve(true), this, () => resolve(false));
-                    } else {
-                        resolve(true);
-                    }
-                });
-                if (!confirmed) return;
-
-                const loginModel = window.GF?.loginModel;
-                if (!loginModel || loginModel.isMeetUseRC(-1)) {
-                    try { loginModel?.costTreasure?.(window.TreasureType?.RC, 0); } catch (e) {}
-                    await this.collectLocation(location, 1);
-                }
-            };
-        };
-
-        if (window.SF?.whenReady) {
-            window.SF.whenReady(() => !!window.AnimalRegCenterController?.prototype?.collectLocation, applyHook);
-        } else {
-            applyHook();
-        }
-        if (window.SF?.bus?.on && !this._tentBusBound) {
-            this._tentBusBound = true;
-            window.SF.bus.on('dealmsg:http', (msg) => {
-                if (msg?.cmd === '/AnimalRegisterCenter/LoadData' || msg?.cmd === '/AnimalRegisterCenter/Collect') {
-                    applyHook();
-                }
-            });
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // ⛏️ إنهاء مهمات رفع مستوى المنجم (+5 فقط في كل تكرار)
-    // -------------------------------------------------------------------------
-    _extractMineRewards(obj, rewardMap) {
-        if (!obj || typeof obj !== 'object') return;
-        const addReward = (rawId, rawQty) => {
-            const qty = Number(rawQty);
-            if (!Number.isFinite(qty) || qty <= 0) return;
-            const key = String(rawId);
-            const existing = rewardMap.get(key);
-            if (existing) {
-                existing.qty += qty;
-                return;
-            }
-            let name = key;
-            if (key === 'coins') name = 'ذهب';
-            else if (key === 'rc' || key === 'reward_ponumbers') name = 'دينار';
-            else if (key === 'experience' || key === 'exp') name = 'خبرة';
-            else if (/^\d+$/.test(key)) {
-                const cfg = this._getItemData(Number(key));
-                if (cfg?.name) name = cfg.name;
-            }
-            rewardMap.set(key, { id: key, name, qty });
-        };
-
-        const parseBucket = (bucket) => {
-            if (!bucket) return;
-            if (Array.isArray(bucket)) {
-                for (const it of bucket) {
-                    if (it && typeof it === 'object') {
-                        const id = it.id ?? it.item_id ?? it.gift_id ?? it.type;
-                        const qty = it.qty ?? it.num ?? it.count ?? it.amount ?? 1;
-                        if (id != null) addReward(id, qty);
-                    }
-                }
-            } else if (typeof bucket === 'object') {
-                for (const [k, v] of Object.entries(bucket)) {
-                    if (v && typeof v === 'object') {
-                        const id = v.id ?? v.item_id ?? k;
-                        const qty = v.qty ?? v.num ?? v.count ?? v.amount ?? 1;
-                        addReward(id, qty);
-                    } else {
-                        addReward(k, v);
-                    }
-                }
-            }
-        };
-
-        const root = (obj.data && typeof obj.data === 'object') ? obj.data : obj;
-        parseBucket(root.rewards);
-        parseBucket(root.reward);
-        parseBucket(root.items);
-        parseBucket(root.item);
-        parseBucket(root.gifts);
-        parseBucket(root.initMineAdd?.gifts);
-        if (root.coins != null) addReward('coins', root.coins);
-        if (root.rc != null) addReward('rc', root.rc);
-        if (root.exp != null) addReward('exp', root.exp);
-
-        const ce = root.ChallengeEvent;
-        if (ce && typeof ce === 'object') {
-            [ce.reward, ce.bonus].forEach((ceMap) => {
-                if (!ceMap || typeof ceMap !== 'object') return;
-                for (const val of Object.values(ceMap)) {
-                    if (typeof val === 'string' && val.includes(':')) {
-                        const [idStr, qtyStr] = val.split(':');
-                        addReward(idStr.trim(), qtyStr.trim());
-                    }
-                }
-            });
-        }
-    }
-
-    async _toolMineLevelMissions() {
-        const uw = this._uw;
-        const gf = this._gf;
-        if (!uw.NetUtils || !gf) {
-            return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
-        }
-
-        const existing = document.getElementById('sf-mine-mission-win');
-        if (existing) {
-            existing.remove();
-        }
-
-        this._ensureModalStyles();
-        const ceModel = gf.challengeEventModel;
-        let ceOpen = false;
-        let ceAlreadyDone = false;
-        try {
-            ceOpen = Boolean(ceModel?.isOpen?.());
-            ceAlreadyDone = Boolean(ceOpen && ceModel?.milestoneArr?.length && ceModel.allComplete?.());
-        } catch (e) {}
-
-        const overlay = document.createElement('div');
-        overlay.id = 'sf-mine-mission-win';
-        overlay.style.cssText = 'position:fixed;top:72px;left:16px;z-index:2147483647;direction:rtl;font-family:"Segoe UI",Tahoma,Geneva,Verdana,sans-serif;';
-        overlay.innerHTML = `
-            <div class="sf-pet-modal" style="width:min(330px,92vw);box-shadow:0 10px 28px rgba(2,6,23,0.65);">
-                <div class="sf-pet-head" style="cursor:move;user-select:none;padding:9px 12px;">
-                    <div class="sf-pet-title" style="font-size:13px;">⛏️ مهمات المنجم (+5 × 99 + الأصل)</div>
-                    <button type="button" class="sf-pet-close" data-act="close">✖</button>
-                </div>
-                <div class="sf-pet-body" style="padding:10px 12px;gap:8px;font-size:12px;">
-                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
-                            <input type="radio" name="sf-mine-mode" value="inf" checked>
-                            <span>♾️ إلى ما لا نهاية</span>
-                        </label>
-                        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
-                            <input type="radio" name="sf-mine-mode" value="count">
-                            <span>🔢 عدد معين:</span>
-                        </label>
-                        <input type="number" class="sf-pet-input" data-act="count" min="1" value="5" disabled style="width:68px;padding:4px 6px;font-size:12px;text-align:center;">
-                    </div>
-                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:${ceOpen ? '#fde047' : '#94a3b8'};">
-                        <input type="checkbox" data-act="ce-link" ${(ceOpen && !ceAlreadyDone) ? 'checked' : ''} ${ceOpen ? '' : 'disabled'}>
-                        <span>🏆 ربط بـ ChallengeEvent ${ceOpen ? (ceAlreadyDone ? '(مكتمل حالياً)' : '(متاح — جمع الجوائز)') : '(غير متاح حالياً)'}</span>
-                    </label>
-                    <div class="sf-pet-prog-lbl" style="font-weight:700;color:#e2e8f0;">جاهز للتشغيل...</div>
-                    <div class="sf-pet-msg sf-mine-rewards" style="padding:6px 8px;font-size:11.5px;max-height:72px;overflow-y:auto;color:#bbf7d0;">🎁 الجوائز: لا توجد بعد</div>
-                    <div class="sf-pet-msg sf-mine-last" style="padding:5px 8px;font-size:11px;direction:ltr;text-align:left;font-family:Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#7dd3fc;">📡 آخر رد: -</div>
-                </div>
-                <div class="sf-pet-foot" style="padding:8px 12px;justify-content:center;">
-                    <button type="button" class="sf-pet-btn sf-pet-btn-primary" data-act="toggle" style="width:100%;">▶️ تشغيل</button>
-                </div>
-            </div>
-        `;
-
-        const lblEl = overlay.querySelector('.sf-pet-prog-lbl');
-        const rewardsEl = overlay.querySelector('.sf-mine-rewards');
-        const lastEl = overlay.querySelector('.sf-mine-last');
-        const toggleBtn = overlay.querySelector('[data-act="toggle"]');
-        const closeBtn = overlay.querySelector('[data-act="close"]');
-        const countInput = overlay.querySelector('[data-act="count"]');
-        const ceCheck = overlay.querySelector('[data-act="ce-link"]');
-        const modeRadios = overlay.querySelectorAll('input[name="sf-mine-mode"]');
-
-        modeRadios.forEach((r) => {
-            r.addEventListener('change', () => {
-                countInput.disabled = r.value !== 'count' || !r.checked;
-            });
-        });
-
-        const headEl = overlay.querySelector('.sf-pet-head');
-        headEl.addEventListener('mousedown', (ev) => {
-            if (ev.target.closest('button')) return;
-            const rect = overlay.getBoundingClientRect();
-            const offX = ev.clientX - rect.left;
-            const offY = ev.clientY - rect.top;
-            const onMove = (m) => {
-                overlay.style.left = `${Math.max(4, m.clientX - offX)}px`;
-                overlay.style.top = `${Math.max(4, m.clientY - offY)}px`;
-            };
-            const onUp = () => {
-                document.removeEventListener('mousemove', onMove);
-                document.removeEventListener('mouseup', onUp);
-            };
-            document.addEventListener('mousemove', onMove);
-            document.addEventListener('mouseup', onUp);
-        });
-
-        document.body.appendChild(overlay);
-
-        let isRunning = false;
-        let stopRequested = false;
-        const rewardMap = new Map();
-
-        const renderRewards = () => {
-            if (rewardMap.size === 0) return;
-            const parts = [];
-            rewardMap.forEach((r) => parts.push(`${r.name} ×${r.qty}`));
-            rewardsEl.textContent = `🎁 الجوائز: ${parts.join(' | ')}`;
-        };
-
-        const setRunningUI = (running) => {
-            isRunning = running;
-            toggleBtn.textContent = running ? '⏹️ إيقاف' : '▶️ تشغيل';
-            toggleBtn.className = running ? 'sf-pet-btn sf-pet-btn-danger' : 'sf-pet-btn sf-pet-btn-primary';
-            modeRadios.forEach((r) => { r.disabled = running; });
-            if (running) {
-                countInput.disabled = true;
-            } else {
-                const isCountMode = overlay.querySelector('input[name="sf-mine-mode"]:checked')?.value === 'count';
-                countInput.disabled = !isCountMode;
-            }
-        };
-
-        closeBtn.onclick = () => {
-            stopRequested = true;
-            overlay.remove();
-        };
-
-        toggleBtn.onclick = async () => {
-            if (isRunning) {
-                stopRequested = true;
-                toggleBtn.textContent = '⏳ جاري الإيقاف...';
-                return;
-            }
-
-            const mode = overlay.querySelector('input[name="sf-mine-mode"]:checked')?.value || 'inf';
-            const maxBatches = mode === 'count' ? Math.max(1, parseInt(countInput.value, 10) || 1) : Infinity;
-            const linkCE = Boolean(ceCheck.checked && gf.challengeEventModel?.isOpen?.());
-
-            stopRequested = false;
-            setRunningUI(true);
-
-            const bus = window.SF?.bus || uw.SF?.bus;
-            const unsubBus = (bus && typeof bus.on === 'function')
-                ? bus.on('dealmsg:http', (msg) => {
-                    if (!msg || typeof msg !== 'object') return;
-                    this._extractMineRewards(msg.data, rewardMap);
-                    renderRewards();
-                })
-                : null;
-
-            const BATCH_SIZE = 100;
-            const sceneId = Number(uw.NetUtils?.netManager?.sceneId ?? gf.loginModel?.AppData?.scene_select ?? 2) || 2;
-            let completed = 0;
-
-            const isCeComplete = () => {
-                try {
-                    return Boolean(gf.challengeEventModel?.milestoneArr?.length && gf.challengeEventModel.allComplete?.());
-                } catch (e) { return false; }
-            };
-
-            try {
-                while (!stopRequested && completed < maxBatches) {
-                    if (linkCE && completed > 0 && isCeComplete()) {
-                        lblEl.textContent = '🏆 اكتمل ChallengeEvent بالكامل!';
-                        break;
-                    }
-
-                    await this._flushNet();
-                    const loadRes = await uw.NetUtils.request('Mine/Load', {});
-                    const loadData = (loadRes && typeof loadRes === 'object' && loadRes.data && typeof loadRes.data === 'object')
-                        ? loadRes.data
-                        : loadRes;
-                    this._extractMineRewards(loadRes, rewardMap);
-                    if (loadData !== loadRes) this._extractMineRewards(loadData, rewardMap);
-
-                    if (!loadData || typeof loadData !== 'object') {
-                        lblEl.textContent = '⚠️ فشل قراءة المستوى من Mine/Load';
-                        break;
-                    }
-                    if (Array.isArray(loadData.levelData)) {
-                        try { gf.digMiningModel?.mineDataReady?.(loadData); } catch (e) {}
-                    }
-
-                    if (stopRequested) break;
-
-                    const baseMx = Number(loadData.mx ?? gf.digMiningModel?.getCurrDepth?.() ?? 0) || 0;
-                    const plus5Mx = baseMx + 5;
-                    const portArr = gf.digMiningModel?.getCurrPort?.();
-                    const portStr = String(loadData.port || (Array.isArray(portArr) ? portArr.join('_') : '') || '1_1_0_1_1_1_1');
-
-                    completed++;
-                    const ceScoreTxt = (gf.challengeEventModel?.isOpen?.())
-                        ? ` | 🏆 ${gf.challengeEventModel.getScore?.() ?? 0}`
-                        : '';
-                    lblEl.textContent = `دفعة #${completed}${maxBatches < Infinity ? '/' + maxBatches : ''} | 99×(${plus5Mx}) + 1×(${baseMx})${ceScoreTxt}`;
-
-                    const makePayload = (mxVal) => ({
-                        mx: String(mxVal),
-                        port: portStr,
-                        needResponse: 'Mine/SetPos',
-                        cur_sceneid: sceneId,
-                        achievement_add: 'mining_16618_7700'
-                    });
-
-                    await this._flushNet();
-                    const nm = uw.NetUtils.netManager;
-                    for (let k = 0; k < BATCH_SIZE - 1; k++) {
-                        uw.NetUtils.enqueue('Mine/SetPos', makePayload(plus5Mx));
-                    }
-                    const lastPayload = makePayload(baseMx);
-                    if (nm && typeof nm.enqueue === 'function') {
-                        nm.enqueue('Mine/SetPos', lastPayload, false);
-                        try { uw.NetUtils.dealTaskAndAchievement?.('Mine/SetPos', lastPayload); } catch (e) {}
-                    } else {
-                        uw.NetUtils.enqueue('Mine/SetPos', lastPayload);
-                    }
-
-                    const res = await new Promise((resolve) => {
-                        let settled = false;
-                        const timer = setTimeout(() => {
-                            if (!settled) { settled = true; resolve({ timeout: true }); }
-                        }, 15000);
-                        uw.NetUtils.flush((resp) => {
-                            if (!settled) {
-                                settled = true;
-                                clearTimeout(timer);
-                                resolve(resp);
-                            }
-                        });
-                    });
-                    const resData = (res && typeof res === 'object' && res.data && typeof res.data === 'object')
-                        ? res.data
-                        : res;
-
-                    this._extractMineRewards(res, rewardMap);
-                    if (resData !== res) this._extractMineRewards(resData, rewardMap);
-                    renderRewards();
-
-                    try {
-                        if (gf.digMiningModel) gf.digMiningModel._currDepth = baseMx;
-                    } catch (e) {}
-
-                    let respText = '';
-                    try { respText = JSON.stringify(resData ?? res ?? {}); } catch (e) { respText = String(resData); }
-                    lastEl.textContent = `📡 #${completed}: ${respText}`;
-
-                    if (linkCE && isCeComplete()) {
-                        lblEl.textContent = `🏆 اكتمل ChallengeEvent! (دفعة #${completed})`;
-                        break;
-                    }
-
-                    if (!stopRequested && completed < maxBatches) {
-                        await this._sleep(180);
-                    }
-                }
-
-                if (stopRequested) {
-                    lblEl.textContent = `⏹️ متوقف عند الدفعة #${completed}`;
-                } else if (completed >= maxBatches && maxBatches < Infinity) {
-                    lblEl.textContent = `✅ اكتمل ${completed} / ${maxBatches}`;
-                }
-            } catch (err) {
-                lastEl.textContent = `❌ ${err?.message || err}`;
-                lblEl.textContent = `⚠️ توقف عند الدفعة #${completed}`;
-            } finally {
-                if (typeof unsubBus === 'function') {
-                    try { unsubBus(); } catch (e) {}
-                }
-                setRunningUI(false);
-            }
-        };
-    }
-};
-
-SF.proExtraTools = new SF.ProExtraToolsModule();
-SF.modules.register(SF.proExtraTools);
-
+// --- File: features/SessionExtractorModule.js ---
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -60046,6 +61341,9 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
+
+
 
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
@@ -61595,6 +62893,8 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
+
+// --- File: features/StoreFlipFixModule.js ---
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -61701,6 +63001,10 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
 
+
+
+
+// --- File: features/StoreRevealModule.js ---
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -61902,6 +63206,10 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
 
+
+
+
+// --- File: features/TeamUpEventModule.js ---
 // --- File: features/TeamUpEventModule.js ---
 window.SF = window.SF || {};
 
@@ -63174,6 +64482,8 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.TeamUpEventModule());
 
+
+// --- File: features/UnionMissionUnlockModule.js ---
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -63496,6 +64806,8 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
 
+
+// --- File: features/VirtualBuildModule.js ---
 // --- File: features/VirtualBuildModule.js ---
 window.SF = window.SF || {};
 
@@ -63955,6 +65267,8 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.VirtualBuildModule());
 
+
+// --- File: features/ZeroGasModule.js ---
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -64403,6 +65717,9 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
+
+
+
 
 // --- File: 99_init.js ---
 // --- System Initialization ---
@@ -64934,3 +66251,7 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
+
+
+
+
