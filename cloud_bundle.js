@@ -24383,7 +24383,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._renderScheduled = false;
         this._openingWids = new Set();
         this._pendingManualClose = new Map();
-        this._strictCdTsByWid = new Map();
         this._iconCache = new Map();
         this._nextReadyTimer = null;
         this._nextReadyAt = 0;
@@ -24463,12 +24462,19 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             autoOrders: true,
             autoRefreshMissing: true,
             autoSignIn: true,
-            autoShare: true,
-            reduceCd5m: false
+            autoShare: true
         };
         try {
             const raw = localStorage.getItem('sf_he_prefs_v2');
-            if (raw) return Object.assign(defaults, JSON.parse(raw));
+            if (raw) {
+                const p = JSON.parse(raw);
+                if (p && typeof p === 'object') {
+                    if (typeof p.autoOrders === 'boolean') defaults.autoOrders = p.autoOrders;
+                    if (typeof p.autoRefreshMissing === 'boolean') defaults.autoRefreshMissing = p.autoRefreshMissing;
+                    if (typeof p.autoSignIn === 'boolean') defaults.autoSignIn = p.autoSignIn;
+                    if (typeof p.autoShare === 'boolean') defaults.autoShare = p.autoShare;
+                }
+            }
         } catch (e) {}
         return defaults;
     }
@@ -24581,18 +24587,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         return new Promise((r) => setTimeout(r, ms));
     }
 
-    _getRawOrderCd(model) {
-        return Number(model?.config?.order?.order_cd || 1800);
-    }
-
-    _getEffectiveOrderCd(model, wid) {
-        const rawCd = this._getRawOrderCd(model);
-        if (!this._prefs.reduceCd5m) return rawCd;
-        const win = model?.data?.windows?.[wid];
-        if (win && this._strictCdTsByWid.get(Number(wid)) === Number(win.ts || 0)) {
-            return rawCd;
-        }
-        return Math.max(0, rawCd - 300);
+    _getOrderCd(model) {
+        return Number(model?.order_cd || model?.config?.order?.order_cd || 1800);
     }
 
     _bindLifecycleHooks() {
@@ -24680,6 +24676,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             }, this);
             if (NC?.STORAGE_NUM_CHANGED) {
                 nc.addListener(NC.STORAGE_NUM_CHANGED, () => {
+                    this._pruneFulfilledMissing(true);
                     if (this._activeView?.isShow?.()) {
                         this._refreshBarHeader();
                         if (this._notebookVisible) this._scheduleNotebookRefresh();
@@ -24744,7 +24741,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
         const self = this;
 
-        // 1. Model: safe config getter + order_cd (-5m) + buyItem sync + post guard
+        // 1. Model: safe config getter + buyItem sync + post guard (native order_cd untouched)
         if (Model.prototype && !Model.prototype.__sfHePatched) {
             Model.prototype.__sfHePatched = true;
 
@@ -24757,19 +24754,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                         const t = uw.Config?.HalloweenEvent;
                         if (!t || !t.use || !t[t.use]) return null;
                         return Model.prototype.__sfHeOrigConfigGet.call(this);
-                    },
-                    enumerable: true,
-                    configurable: true
-                });
-            }
-
-            const origOrderCdDesc = Object.getOwnPropertyDescriptor(Model.prototype, 'order_cd');
-            if (origOrderCdDesc && typeof origOrderCdDesc.get === 'function') {
-                Model.prototype.__sfHeOrigOrderCdGet = origOrderCdDesc.get;
-                Object.defineProperty(Model.prototype, 'order_cd', {
-                    get: function() {
-                        const raw = Number(Model.prototype.__sfHeOrigOrderCdGet.call(this) || 0);
-                        return self._prefs.reduceCd5m ? Math.max(0, raw - 300) : raw;
                     },
                     enumerable: true,
                     configurable: true
@@ -24919,57 +24903,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             }
         }
 
-        // 3. View1Item: per-window fallback if server rejected -5m on specific wid+ts
-        if (View1Item.prototype && !View1Item.prototype.__sfHePatched) {
-            View1Item.prototype.__sfHePatched = true;
-            const origUpdateView = View1Item.prototype.updateView;
-            const origOnCd = View1Item.prototype.onCd;
-
-            if (typeof origUpdateView === 'function') {
-                View1Item.prototype.__sfHeOrigUpdateView = origUpdateView;
-                View1Item.prototype.updateView = function() {
-                    const model = this.selfController?.selfModel;
-                    const effCd = self._getEffectiveOrderCd(model, this.id);
-                    const fakeModel = model ? Object.create(model, { order_cd: { value: effCd } }) : null;
-                    if (fakeModel && this.data && Number(this.data.status) === 0) {
-                        this.stopCd?.();
-                        this.armature_bg?.removeCompleteCallFunc?.(this.updateView, this);
-                        const now = self._nowSec();
-                        if (now > Number(this.data.ts || 0) + effCd) {
-                            this.currentState = 'wait_open';
-                        } else {
-                            this.currentState = 'cd';
-                            const uw = self._uw();
-                            this.btnSkipCd.label = uw.Language?.GetString?.('rc_msg', model.order_skip_rc) || `${model.order_skip_rc}`;
-                            this.btnSkipCd.labelAutoSize?.(14);
-                            uw.App?.TipsManager?.add?.(this.btnSkipCd, uw.TipsConst?.NORMAL, uw.Language?.GetString?.('BassFishing_speedup_order', model.order_skip_rc));
-                            this.startCd?.();
-                        }
-                        this.updateDb?.();
-                        return;
-                    }
-                    return origUpdateView.apply(this, arguments);
-                };
-            }
-
-            if (typeof origOnCd === 'function') {
-                View1Item.prototype.__sfHeOrigOnCd = origOnCd;
-                View1Item.prototype.onCd = function() {
-                    const model = this.selfController?.selfModel;
-                    if (!model || !this.data) return origOnCd.apply(this, arguments);
-                    const effCd = self._getEffectiveOrderCd(model, this.id);
-                    const left = Number(this.data.ts || 0) + effCd - self._nowSec();
-                    if (left < 0) {
-                        this.updateView();
-                    } else {
-                        const uw = self._uw();
-                        this.lblCdTime.text = uw.App?.DateUtils?.getFormatBySecond?.(left, 1) || String(left);
-                    }
-                };
-            }
-        }
-
-        // 4. View & View1 lifecycle hooks
+        // 3. View & View1 lifecycle hooks (View1Item native timers preserved)
         if (View.prototype && !View.prototype.__sfHePatched) {
             View.prototype.__sfHePatched = true;
             const origOpen = View.prototype.open;
@@ -25603,8 +25537,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             if (this._nbBtnEl.textContent !== t) this._nbBtnEl.textContent = t;
         }
         if (this._cdNoteEl && model) {
-            const eff = this._getEffectiveOrderCd(model, 1);
-            const mins = Math.round(eff / 60);
+            const mins = Math.round(this._getOrderCd(model) / 60);
             const txt = `🗝️ ${model.voucher_num || 0} | ⏳ ${mins}د`;
             if (this._cdNoteEl.textContent !== txt) this._cdNoteEl.textContent = txt;
         }
@@ -25772,7 +25705,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const need = Math.max(1, Number(parts[1]) || 1);
             if (id <= 0) continue;
             const have = Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
-            items.push({ id, need, haveAtDelete: have });
+            if (have < need) {
+                items.push({ id, need, haveAtDelete: have });
+            }
         }
         if (items.length === 0) return;
 
@@ -25796,18 +25731,21 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
     _buildMissingItemsSummary() {
         const uw = this._uw();
-        const getQty = (id) => Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
+        const loginModel = uw.GF?.loginModel;
+        const getQty = (id) => Number(loginModel?.getStorageQtyById?.(id) || 0);
         const map = new Map();
 
         const touch = (id, need, wid, ts, isLive) => {
+            const have = getQty(id);
+            const miss = Math.max(0, need - have);
+            if (miss <= 0) return;
             let rec = map.get(id);
             if (!rec) {
-                const have = getQty(id);
                 rec = {
                     id,
                     need,
                     have,
-                    missing: Math.max(0, need - have),
+                    missing: miss,
                     liveWids: [],
                     delWids: [],
                     latestTs: ts || 0,
@@ -25859,9 +25797,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         const list = Array.from(map.values());
         list.sort((a, b) => {
             if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
-            const am = a.missing > 0 ? 1 : 0;
-            const bm = b.missing > 0 ? 1 : 0;
-            if (am !== bm) return bm - am;
             if (b.missing !== a.missing) return b.missing - a.missing;
             return b.latestTs - a.latestTs;
         });
@@ -25869,12 +25804,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     }
 
     _getLiveMissingCount() {
-        const list = this._buildMissingItemsSummary();
-        let cnt = 0;
-        for (let i = 0; i < list.length; i++) {
-            if (list[i].missing > 0) cnt++;
-        }
-        return cnt;
+        return this._buildMissingItemsSummary().length;
     }
 
     _dismissMissingItem(itemId) {
@@ -25892,19 +25822,27 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._renderNotebook();
     }
 
-    _pruneFulfilledMissing() {
+    _pruneFulfilledMissing(silent) {
         const uw = this._uw();
-        const getQty = (id) => Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
+        const loginModel = uw.GF?.loginModel;
+        if (!loginModel || typeof loginModel.getStorageQtyById !== 'function' || this._notebook.length === 0) return false;
         const next = [];
+        let changed = false;
         for (let i = 0; i < this._notebook.length; i++) {
             const e = this._notebook[i];
-            const rem = (e.items || []).filter((x) => getQty(Number(x.id)) < Math.max(1, Number(x.need) || 1));
+            const origItems = Array.isArray(e.items) ? e.items : [];
+            const rem = origItems.filter((x) => Number(loginModel.getStorageQtyById(Number(x.id)) || 0) < Math.max(1, Number(x.need) || 1));
+            if (rem.length !== origItems.length) changed = true;
             if (rem.length > 0) next.push(Object.assign({}, e, { items: rem }));
         }
+        if (!changed) return false;
         this._notebook = next;
         this._saveNotebook();
-        this._refreshBarHeader();
-        this._renderNotebook();
+        if (!silent) {
+            this._refreshBarHeader();
+            this._renderNotebook();
+        }
+        return true;
     }
 
     _clearActiveTab() {
@@ -25935,12 +25873,10 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         if (!this._nbEl) return;
         if (!this._nbBodyEl) this._buildNotebookShell();
 
+        this._pruneFulfilledMissing(true);
         const uw = this._uw();
         const missingList = this._buildMissingItemsSummary();
-        let activeMissCount = 0;
-        for (let i = 0; i < missingList.length; i++) {
-            if (missingList[i].missing > 0) activeMissCount++;
-        }
+        const activeMissCount = missingList.length;
 
         if (this._nbTabBtns) {
             const counts = {
@@ -25973,7 +25909,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         if (this._nbTab === 'frequent') {
             this._renderTabFrequent(uw, sub, body, snapMap);
         } else if (this._nbTab === 'missing') {
-            this._renderTabMissing(uw, sub, body, snapMap, missingList, activeMissCount);
+            this._renderTabMissing(uw, sub, body, snapMap, missingList);
         } else {
             this._renderTabClosed(uw, sub, body);
         }
@@ -26059,14 +25995,21 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const acts = document.createElement('div');
             acts.className = 'sf-he-item-acts';
 
-            const schedQty = Math.max(1, it.lastQty > have ? (it.lastQty - have) : it.lastQty);
-            const goBtn = document.createElement('button');
-            goBtn.type = 'button';
-            goBtn.className = 'sf-he-btn sm primary';
-            goBtn.textContent = `🎯 جدولة (${schedQty})`;
-            goBtn.title = 'الانتقال للمنتج/الآلة وفتح الجدولة';
-            goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, schedQty));
-            acts.appendChild(goBtn);
+            const deficit = Math.max(0, it.lastQty - have);
+            if (deficit > 0) {
+                const goBtn = document.createElement('button');
+                goBtn.type = 'button';
+                goBtn.className = 'sf-he-btn sm primary';
+                goBtn.textContent = `🎯 جدولة (${deficit})`;
+                goBtn.title = 'الانتقال للمنتج/الآلة وفتح الجدولة';
+                goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, deficit));
+                acts.appendChild(goBtn);
+            } else {
+                const okPill = document.createElement('span');
+                okPill.className = 'sf-he-pill sf-he-pill-ok';
+                okPill.textContent = '✅ متوفر';
+                acts.appendChild(okPill);
+            }
 
             const srcBtn = document.createElement('button');
             srcBtn.type = 'button';
@@ -26086,25 +26029,15 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         body.appendChild(frag);
     }
 
-    _renderTabMissing(uw, sub, body, snapMap, missingList, activeMissCount) {
-        const fulfilledCount = missingList.length - activeMissCount;
+    _renderTabMissing(uw, sub, body, snapMap, missingList) {
         const sSpan = document.createElement('span');
-        sSpan.textContent = `نواقص فعلية: ${activeMissCount} • متوفر حالياً: ${fulfilledCount}`;
+        sSpan.textContent = `نواقص فعلية من المخزن: ${missingList.length} صنف`;
         sub.appendChild(sSpan);
-
-        if (fulfilledCount > 0 && this._notebook.length > 0) {
-            const cleanBtn = document.createElement('button');
-            cleanBtn.type = 'button';
-            cleanBtn.className = 'sf-he-btn sm on';
-            cleanBtn.textContent = '🧹 مسح المتوفر';
-            cleanBtn.addEventListener('click', () => this._pruneFulfilledMissing());
-            sub.appendChild(cleanBtn);
-        }
 
         if (missingList.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'sf-he-empty';
-            empty.textContent = 'لا توجد نواقص حالياً. كل الطلبات المفتوحة والمسجلة مكتفية من المخزن ✓';
+            empty.textContent = 'لا توجد نواقص فعلية حالياً. كل الطلبات المفتوحة والمسجلة مكتفية من المخزن ✓';
             body.appendChild(empty);
             return;
         }
@@ -26156,8 +26089,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             counts.appendChild(haveSpan);
 
             const missSpan = document.createElement('span');
-            missSpan.className = `sf-he-pill ${it.missing > 0 ? 'sf-he-pill-miss' : 'sf-he-pill-ok'}`;
-            missSpan.textContent = it.missing > 0 ? `الناقص: ${it.missing}` : '✅ متوفر';
+            missSpan.className = 'sf-he-pill sf-he-pill-miss';
+            missSpan.textContent = `الناقص: ${it.missing}`;
             counts.appendChild(missSpan);
 
             const snap = snapMap?.get?.(it.id);
@@ -26173,13 +26106,12 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const acts = document.createElement('div');
             acts.className = 'sf-he-item-acts';
 
-            const schedQty = it.missing > 0 ? it.missing : it.need;
             const goBtn = document.createElement('button');
             goBtn.type = 'button';
             goBtn.className = 'sf-he-btn sm primary';
-            goBtn.textContent = `🎯 جدولة (${schedQty})`;
+            goBtn.textContent = `🎯 جدولة (${it.missing})`;
             goBtn.title = 'الانتقال للمنتج/الآلة وفتح الجدولة بالعدد الناقص بدقة';
-            goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, schedQty));
+            goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, it.missing));
             acts.appendChild(goBtn);
 
             const srcBtn = document.createElement('button');
@@ -26434,6 +26366,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         const numWid = Number(wid);
         const win = model?.data?.windows?.[numWid];
         if (!ctrl || !model || !win || Number(win.status) !== 0) return false;
+        if (this._nowSec() <= Number(win.ts || 0) + this._getOrderCd(model)) return false;
         if (this._openingWids.has(numWid)) return false;
 
         this._openingWids.add(numWid);
@@ -26448,13 +26381,10 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 } else {
                     win.status = 1;
                 }
-                this._strictCdTsByWid.delete(numWid);
                 this._recordOrderObservation(numWid, model.data.windows[numWid]);
                 ctrl.$mainView?.view1?.[`item${numWid}`]?.updateView?.();
                 return true;
             }
-            // السيرفر رفض الفتح المبكر: نعود للوقت الأصلي لهذه النافذة بدقة
-            this._strictCdTsByWid.set(numWid, Number(win.ts || 0));
             ctrl.$mainView?.view1?.[`item${numWid}`]?.updateView?.();
             return false;
         } catch (e) {
@@ -26499,7 +26429,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             this._recordClosedOrder(o, win, 'auto', n);
             model.data.windows[o] = n;
             model.data.count = Number(model.data.count || 0) + 1;
-            this._strictCdTsByWid.delete(Number(o));
 
             const itemView = ctrl.$mainView?.view1?.[`item${o}`];
             itemView?.setData?.(o, n);
@@ -26529,7 +26458,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const o = res.data.wid != null ? res.data.wid : numWid;
             const n = res.data['new'];
             model.data.windows[o] = n;
-            this._strictCdTsByWid.delete(Number(o));
             this._recordOrderObservation(o, n);
 
             const itemView = ctrl.$mainView?.view1?.[`item${o}`];
@@ -26556,7 +26484,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 if (!win) continue;
 
                 if (Number(win.status) === 0) {
-                    const readyAt = Number(win.ts || 0) + this._getEffectiveOrderCd(model, wid);
+                    const readyAt = Number(win.ts || 0) + this._getOrderCd(model);
                     if (this._nowSec() > readyAt) {
                         this._setStatus(`فتح صندوق #${wid}...`);
                         await this._safeOpenWindow(wid);
@@ -26624,7 +26552,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         for (let wid = 1; wid <= 5; wid++) {
             const w = model.data?.windows?.[wid];
             if (!w || Number(w.status) !== 0) continue;
-            const readyAt = Number(w.ts || 0) + this._getEffectiveOrderCd(model, wid);
+            const readyAt = Number(w.ts || 0) + this._getOrderCd(model);
             if (!earliest || readyAt < earliest) earliest = readyAt;
         }
         if (!earliest) return;
