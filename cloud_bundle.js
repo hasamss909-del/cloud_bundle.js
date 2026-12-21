@@ -5040,7 +5040,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const egretClass = o.__class__ || (o.constructor && o.constructor.prototype && o.constructor.prototype.__class__) || '';
         if (egretClass === 'Soil' || egretClass === 'Soil2' || egretClass === 'Soil3') return true;
         if (o.constructor && (o.constructor.name === 'Soil' || o.constructor.name === 'Soil2' || o.constructor.name === 'Soil3')) return true;
-        const gw = unsafeWindow;
+        const gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
         if (gw.Soil && o instanceof gw.Soil) return true;
         if (gw.Soil2 && o instanceof gw.Soil2) return true;
         if (gw.Soil3 && o instanceof gw.Soil3) return true;
@@ -5050,7 +5050,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
     }
 
     _findEmptySoilsByWater(isWater) {
-        const gw = unsafeWindow;
+        const gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
         let soilList = [];
 
         // Strategy 1: Use GameGridData.moList (used by CropinatorModule - proven to work)
@@ -5087,7 +5087,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
     }
 
     _findEmptySoils(seedId) {
-        const gw = unsafeWindow;
+        const gw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
         const seedConfig = gw.Config ? gw.Config.Store_GetItemData(seedId) : null;
         const isSeedWater = seedConfig ? !!seedConfig.water_ranch : false;
         return this._findEmptySoilsByWater(isSeedWater);
@@ -5378,7 +5378,8 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 
     _hasValidReadyProducts(mo) {
         if (!mo || mo.isDestroyed) return false;
-        const stNow = Number(unsafeWindow?.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        const stNow = Number(uw?.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
         if (stNow > 0 && Number(mo._sfSafeCollectAt || 0) > stNow) return false;
         const countVal = (v) => {
             if (Array.isArray(v)) return v.length;
@@ -5892,10 +5893,13 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const appData = lm && lm.AppData;
         if (!appData) return [0];
 
-        const guildId = uw.FarmScene ? uw.FarmScene.SCENE_GUILD : 99;
-        const seen = new Set([0]);
-        const list = [0];
-        const isValidFarmScene = (sc) => !isNaN(sc) && sc >= 0 && sc < 99 && sc !== guildId;
+        const mainId = uw.FarmScene ? uw.FarmScene.SCENE_MAIN : 0;
+        const gardenId = uw.FarmScene ? uw.FarmScene.SCENE_GARDEN : 1;
+        const waterId = uw.FarmScene ? uw.FarmScene.SCENE_WATER : 2;
+        const cropScenes = new Set([mainId, gardenId, waterId]);
+        const seen = new Set([mainId]);
+        const list = [mainId];
+        const isValidFarmScene = (sc) => !isNaN(sc) && cropScenes.has(sc);
 
         if (Array.isArray(appData.multi_scene_data)) {
             for (let i = 0; i < appData.multi_scene_data.length; i++) {
@@ -5942,7 +5946,8 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const waterLevel = Number(appData.water_level) || 1;
         const vipLevel = Number(appData.vip_level) || 0;
         const waterSceneId = uw.FarmScene ? uw.FarmScene.SCENE_WATER : 2;
-        const hasWaterScene = typeof lm.hasFarmTheme === 'function' ? lm.hasFarmTheme(waterSceneId) : true;
+        const hasWaterScene = (typeof lm.hasFarmTheme === 'function' ? lm.hasFarmTheme(waterSceneId) : true)
+            || Number(appData.scene_select) === waterSceneId;
         const rcType = uw.TreasureType ? uw.TreasureType.RC : 'reward_points';
         const actUtil = uw.ActivityUnlockSeedUtil && uw.ActivityUnlockSeedUtil.instance;
 
@@ -5957,7 +5962,8 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 all.push(item);
             }
             all.sort((a, b) => Number(a.id) - Number(b.id));
-            this._seedCatalogCache = all;
+            if (all.length > 0) this._seedCatalogCache = all;
+            else return [];
         }
 
         const wantWater = !!isWater;
@@ -5971,8 +5977,10 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 if (!actUtil || typeof actUtil.checkCanShow !== 'function' || !actUtil.checkCanShow(seed.id)) continue;
             }
             if (seed.pack_rp_price) {
-                const rcUnlocked = typeof lm.RcStoreIsUnlock === 'function' ? lm.RcStoreIsUnlock(seed.id) : false;
-                const actUnlocked = actUtil && typeof actUtil.checkCanShow === 'function' ? actUtil.checkCanShow(seed.id) : false;
+                let rcUnlocked = false;
+                let actUnlocked = false;
+                try { rcUnlocked = typeof lm.RcStoreIsUnlock === 'function' ? lm.RcStoreIsUnlock(seed.id) : false; } catch (e) {}
+                try { actUnlocked = actUtil && typeof actUtil.checkCanShow === 'function' ? actUtil.checkCanShow(seed.id) : false; } catch (e) {}
                 if (!rcUnlocked && !actUnlocked) continue;
             }
             if (wantWater) {
@@ -6006,7 +6014,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         let minQty = Infinity;
         for (let i = 0; i < seeds.length; i++) {
             const seed = seeds[i];
-            if (typeof lm.isMeetBuyCondition === 'function' && !lm.isMeetBuyCondition(seed, 1, false)) continue;
+            try {
+                if (typeof lm.isMeetBuyCondition === 'function' && !lm.isMeetBuyCondition(seed, 1, false)) continue;
+            } catch (e) {}
             const qty = typeof lm.getStorageQtyById === 'function'
                 ? (Number(lm.getStorageQtyById(seed.product)) || 0)
                 : (Number(lm.AppData && lm.AppData.storage && lm.AppData.storage[seed.product]) || 0);
@@ -6522,15 +6532,19 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         if (lm && typeof lm.isMeetBuyCondition === 'function') {
             let affordableSoils = [];
             let totalQty = 0;
-            for (let i = 0; i < emptySoils.length; i++) {
-                const q = Number(emptySoils[i].defaultPlantNum || 1);
-                if (!lm.isMeetBuyCondition(seedCfg, totalQty + q, false)) break;
-                totalQty += q;
-                affordableSoils.push(emptySoils[i]);
+            try {
+                for (let i = 0; i < emptySoils.length; i++) {
+                    const q = Number(emptySoils[i].defaultPlantNum || 1);
+                    if (!lm.isMeetBuyCondition(seedCfg, totalQty + q, false)) break;
+                    totalQty += q;
+                    affordableSoils.push(emptySoils[i]);
+                }
+                if (affordableSoils.length === 0) return 0;
+                if (typeof lm.shopBuy === 'function') lm.shopBuy(seedCfg, totalQty, false);
+                targetSoils = affordableSoils;
+            } catch (e) {
+                targetSoils = emptySoils;
             }
-            if (affordableSoils.length === 0) return 0;
-            if (typeof lm.shopBuy === 'function') lm.shopBuy(seedCfg, totalQty, false);
-            targetSoils = affordableSoils;
         }
 
         let planted = 0;
@@ -6583,7 +6597,10 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             const lm = uw.GF && uw.GF.loginModel;
             const lc = uw.GF && uw.GF.loginController;
             if (!lm || !lc || !lm.AppData) return resolve(false);
-            if (Number(lm.AppData.scene_select) === Number(sceneId)) return resolve(true);
+            const isInGameScene = () => !uw.App?.SceneManager || !uw.SceneConsts || uw.App.SceneManager.getCurrScene() === uw.SceneConsts.Game;
+            if (Number(lm.AppData.scene_select) === Number(sceneId) && !lm.isChangeSceneing && isInGameScene()) {
+                return resolve(true);
+            }
 
             const selfUid = (uw.App && uw.App.Platform && typeof uw.App.Platform.snsID === 'function')
                 ? uw.App.Platform.snsID()
@@ -6604,10 +6621,17 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 setTimeout(() => {
                     this._internalSceneSwitch = false;
                     resolve(ok);
-                }, 120);
+                }, 250);
             };
-            const onInit = () => finish(Number(lm.AppData.scene_select) === Number(sceneId));
-            const timer = setTimeout(() => finish(Number(lm.AppData.scene_select) === Number(sceneId)), 7000);
+            const onInit = () => {
+                if (Number(lm.AppData.scene_select) === Number(sceneId) && isInGameScene()) {
+                    finish(true);
+                }
+            };
+            const timer = setTimeout(() => {
+                const ok = Number(lm.AppData.scene_select) === Number(sceneId) && !lm.isChangeSceneing && isInGameScene();
+                finish(ok);
+            }, 20000);
 
             if (uw.App && uw.App.NotificationCenter && uw.NotificationConst && uw.NotificationConst.GAME_OBJECT_INIT_COMPLETE) {
                 uw.App.NotificationCenter.addListener(uw.NotificationConst.GAME_OBJECT_INIT_COMPLETE, onInit, this);
@@ -6722,7 +6746,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 statusEl.textContent = `❌ خطأ: ${e.message}`;
             }
         } finally {
-            this._ignoreLoadFarmUntil = Date.now() + 1500;
+            this._ignoreLoadFarmUntil = Date.now() + (this._smartCfg.multiFarmEnabled ? 5000 : 1500);
             this._smartAutoRunning = false;
         }
     }
@@ -6734,13 +6758,16 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 
         const hookPlantProd = () => {
             const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+            const plantCls = uw.Plant || (uw.egret && uw.egret.getDefinitionByName && uw.egret.getDefinitionByName('Plant'));
             const cls = uw.CollectObject || (uw.egret && uw.egret.getDefinitionByName && uw.egret.getDefinitionByName('CollectObject'));
             if (cls && cls.prototype && typeof cls.prototype.onProduction === 'function') {
                 if (!cls.prototype.onProduction.__sfSmartAutoHooked) {
                     const orig = cls.prototype.onProduction;
                     const wrapped = function() {
                         const r = orig.apply(this, arguments);
-                        if (self._smartAutoActive && !self._smartAutoRunning && !self._internalSceneSwitch && Date.now() >= self._ignoreLoadFarmUntil) {
+                        const isPlant = !plantCls || (this instanceof plantCls);
+                        const inGame = !uw.App?.SceneManager || !uw.SceneConsts || uw.App.SceneManager.getCurrScene() === uw.SceneConsts.Game;
+                        if (isPlant && inGame && self._smartAutoActive && !self._smartAutoRunning && !self._internalSceneSwitch && !uw.GF?.loginModel?.isChangeSceneing && Date.now() >= self._ignoreLoadFarmUntil) {
                             self._scheduleSmartPass();
                         }
                         return r;
@@ -6762,7 +6789,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 'multi_fertilize.save_data', 'multi_doubleFertilize.save_data', 'speed_up.save_data'
             ]);
             const batchMethods = new Set([
-                'fertilize', 'doubleplantfertilizer', 'multi_fertilize', 'multi_doubleFertilize', 'speed_up', 'add_plant'
+                'fertilize', 'doubleplantfertilizer', 'multi_fertilize', 'multi_doubleFertilize', 'speed_up'
             ]);
             SF.bus.on('dealmsg:http', (ev) => {
                 if (!this._smartAutoActive || this._smartAutoRunning || this._internalSceneSwitch || !ev) return;
@@ -6803,6 +6830,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 statusEl.textContent = '⏹️ تم إيقاف التلقائي الشامل.';
             }
         } else {
+            this._ignoreLoadFarmUntil = 0;
             this._smartAutoActive = true;
             this._bindSmartHooks();
             if (btn) {
