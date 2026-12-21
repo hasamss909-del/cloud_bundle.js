@@ -9,8 +9,6 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
-
-
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -165,10 +163,6 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
-
-
-
-
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -199,10 +193,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
-
-
-
 
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
@@ -246,10 +236,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
-
-
-
 
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
@@ -322,10 +308,6 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
-
-
-
-
 
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
@@ -656,10 +638,6 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
-
-
-
-
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -697,10 +675,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
-
-
-
 
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
@@ -1333,10 +1307,6 @@ SF.Styles = `
     }
 `;
 
-
-
-
-
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1502,8 +1472,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
-
 
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
@@ -2235,11 +2203,6 @@ SF.UIManager = class UIManager {
     }
 };
 
-
-
-
-
-
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2283,8 +2246,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
-
 
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
@@ -4621,6 +4582,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         this._lowestBuilt = false;
         this._lowestCardMap = null;
         this._multiFarmWakeTimer = null;
+        this._cropIconCache = new Map();
         this._smartCfg = this._loadSmartConfig();
     }
 
@@ -4756,6 +4718,246 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 .sf-mix-seed-card.sf-checked:hover {
                     background: rgba(46,204,113,0.22);
                 }
+                .sf-smart-auto-box {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 10px;
+                    padding: 9px 11px;
+                    border-radius: 9px;
+                    background: rgba(15, 23, 42, 0.72);
+                    border: 1px solid rgba(148, 163, 184, 0.25);
+                    cursor: pointer;
+                    transition: border-color 0.16s ease, background 0.16s ease;
+                }
+                .sf-smart-auto-box.sf-active {
+                    background: rgba(16, 68, 44, 0.78);
+                    border-color: rgba(46, 204, 113, 0.75);
+                }
+                .sf-smart-auto-badge {
+                    font-size: 11px;
+                    font-weight: 800;
+                    padding: 3px 9px;
+                    border-radius: 999px;
+                    flex-shrink: 0;
+                    background: rgba(148, 163, 184, 0.18);
+                    color: #cbd5e1;
+                    border: 1px solid rgba(148, 163, 184, 0.3);
+                }
+                .sf-smart-auto-box.sf-active .sf-smart-auto-badge {
+                    background: rgba(46, 204, 113, 0.22);
+                    color: #4ade80;
+                    border-color: rgba(46, 204, 113, 0.6);
+                }
+                .sf-farm-card {
+                    padding: 11px 13px;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 8px;
+                    border: 1px solid rgba(255, 255, 255, 0.14);
+                    transition: border-color 0.15s ease;
+                }
+                .sf-farm-card.sf-farm-main {
+                    background: linear-gradient(135deg, rgba(16, 56, 36, 0.92), rgba(14, 24, 22, 0.96));
+                    border-radius: 13px;
+                    border-color: rgba(46, 204, 113, 0.38);
+                    border-right: 5px solid #2ecc71;
+                }
+                .sf-farm-card.sf-farm-garden {
+                    background: linear-gradient(135deg, rgba(64, 42, 12, 0.92), rgba(26, 20, 14, 0.96));
+                    border-radius: 18px 4px 18px 4px;
+                    border-color: rgba(245, 158, 11, 0.42);
+                    border-right: 5px solid #f59e0b;
+                }
+                .sf-farm-card.sf-farm-water {
+                    background: linear-gradient(135deg, rgba(10, 50, 74, 0.92), rgba(11, 22, 36, 0.96));
+                    border-radius: 4px 18px 4px 18px;
+                    border-color: rgba(56, 189, 248, 0.45);
+                    border-right: 5px solid #38bdf8;
+                }
+                .sf-farm-card.sf-farm-other {
+                    background: linear-gradient(135deg, rgba(46, 26, 68, 0.92), rgba(18, 14, 28, 0.96));
+                    border-radius: 11px;
+                    border-color: rgba(168, 85, 247, 0.42);
+                    border-right: 5px solid #a855f7;
+                }
+                .sf-farm-card.sf-farm-current {
+                    border-width: 2px;
+                    border-right-width: 6px;
+                }
+                .sf-farm-card.sf-farm-main.sf-farm-current { border-color: #2ecc71; }
+                .sf-farm-card.sf-farm-garden.sf-farm-current { border-color: #f59e0b; }
+                .sf-farm-card.sf-farm-water.sf-farm-current { border-color: #38bdf8; }
+                .sf-farm-card.sf-farm-other.sf-farm-current { border-color: #a855f7; }
+                .sf-farm-header {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 8px;
+                    flex-wrap: wrap;
+                }
+                .sf-farm-title-wrap {
+                    display: flex;
+                    align-items: center;
+                    gap: 9px;
+                    min-width: 0;
+                }
+                .sf-farm-emblem {
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 9px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-size: 19px;
+                    background: rgba(0, 0, 0, 0.36);
+                    border: 1px solid rgba(255, 255, 255, 0.16);
+                    flex-shrink: 0;
+                }
+                .sf-farm-title {
+                    font-size: 16px;
+                    font-weight: 800;
+                    letter-spacing: 0.1px;
+                    line-height: 1.2;
+                }
+                .sf-farm-current-badge {
+                    font-size: 11px;
+                    font-weight: 800;
+                    padding: 2px 8px;
+                    border-radius: 999px;
+                    background: rgba(255, 255, 255, 0.14);
+                    color: #ffffff;
+                    border: 1px solid rgba(255, 255, 255, 0.25);
+                }
+                .sf-farm-stats {
+                    display: flex;
+                    align-items: center;
+                    gap: 5px;
+                    flex-wrap: wrap;
+                }
+                .sf-farm-pill {
+                    font-size: 12px;
+                    font-weight: 700;
+                    padding: 3px 8px;
+                    border-radius: 7px;
+                    background: rgba(0, 0, 0, 0.34);
+                    border: 1px solid rgba(255, 255, 255, 0.12);
+                    color: #cbd5e1;
+                }
+                .sf-farm-pill.is-ready { color: #4ade80; border-color: rgba(74, 222, 128, 0.4); background: rgba(22, 101, 52, 0.35); }
+                .sf-farm-pill.is-growing { color: #7dd3fc; border-color: rgba(125, 211, 252, 0.3); }
+                .sf-farm-pill.is-empty { color: #fbbf24; border-color: rgba(251, 191, 36, 0.4); background: rgba(120, 53, 15, 0.35); }
+                .sf-farm-crops-list {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 5px;
+                }
+                .sf-farm-crop-row {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 10px;
+                    padding: 6px 10px;
+                    border-radius: 8px;
+                    background: rgba(0, 0, 0, 0.34);
+                    border: 1px solid rgba(255, 255, 255, 0.08);
+                }
+                .sf-farm-crop-left {
+                    display: flex;
+                    align-items: center;
+                    gap: 9px;
+                    min-width: 0;
+                    flex: 1;
+                }
+                .sf-farm-crop-img-wrap {
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 8px;
+                    background: rgba(255, 255, 255, 0.07);
+                    border: 1px solid rgba(255, 255, 255, 0.14);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    flex-shrink: 0;
+                    overflow: hidden;
+                }
+                .sf-farm-crop-img {
+                    width: 32px;
+                    height: 32px;
+                    object-fit: contain;
+                }
+                .sf-farm-crop-name {
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #f8fafc;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                }
+                .sf-farm-crop-count {
+                    font-size: 12.5px;
+                    font-weight: 800;
+                    padding: 2px 7px;
+                    border-radius: 6px;
+                    background: rgba(255, 255, 255, 0.1);
+                    color: #e2e8f0;
+                    flex-shrink: 0;
+                }
+                .sf-farm-crop-time {
+                    font-family: Consolas, monospace;
+                    font-size: 15px;
+                    font-weight: 800;
+                    flex-shrink: 0;
+                    letter-spacing: 0.4px;
+                }
+                .sf-lowest-item {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 6px;
+                    padding: 4px 7px;
+                    border-radius: 6px;
+                    font-size: 12px;
+                    cursor: pointer;
+                    background: rgba(255, 255, 255, 0.04);
+                    border: 1px solid rgba(255, 255, 255, 0.06);
+                }
+                .sf-lowest-item.sf-checked {
+                    background: rgba(46, 204, 113, 0.18);
+                    border-color: rgba(46, 204, 113, 0.52);
+                }
+                .sf-lowest-thumb-wrap {
+                    width: 26px;
+                    height: 26px;
+                    border-radius: 5px;
+                    background: rgba(0, 0, 0, 0.32);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    flex-shrink: 0;
+                    overflow: hidden;
+                }
+                .sf-lowest-thumb {
+                    width: 24px;
+                    height: 24px;
+                    object-fit: contain;
+                }
+                .sf-sched-thumb-wrap {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 5px;
+                    background: rgba(0, 0, 0, 0.32);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    flex-shrink: 0;
+                    overflow: hidden;
+                }
+                .sf-sched-thumb {
+                    width: 22px;
+                    height: 22px;
+                    object-fit: contain;
+                }
             </style>
             <div class="sf-card">
                 <p style="color: var(--sf-text-muted); font-size: 13px; margin-bottom: 15px; text-align: center;">
@@ -4817,6 +5019,16 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 <!-- Smart Automation & Schedule View -->
                 <div id="sf-view-smart" style="display:none; flex-direction:column; gap:10px;">
                     <div style="background:rgba(0,0,0,0.28); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.08); display:flex; flex-direction:column; gap:8px;">
+                        <label id="sf-smart-auto-ripen-box" class="sf-smart-auto-box">
+                            <span style="display:flex; align-items:flex-start; gap:8px; min-width:0;">
+                                <input type="checkbox" id="sf-smart-auto-ripen" style="margin-top:3px; width:15px; height:15px; cursor:pointer;" />
+                                <span style="display:flex; flex-direction:column; gap:2px; min-width:0;">
+                                    <span style="font-size:13px; font-weight:800; color:#f8fafc;">⚡ حصاد وزراعة تلقائية فور نضج الزرع (اختياري)</span>
+                                    <span style="font-size:11px; color:#94a3b8;">يحصد أول ما ينضج ويزرع أقل محصول في الحظيرة بعد الحصاد تلقائياً</span>
+                                </span>
+                            </span>
+                            <span id="sf-smart-auto-ripen-badge" class="sf-smart-auto-badge">⚪ متوقف</span>
+                        </label>
                         <label style="font-size:12px; color:#ddd; display:flex; align-items:center; justify-content:space-between; gap:8px;">
                             <span>🌱 وضع الزراعة التلقائية:</span>
                             <select id="sf-smart-mode" style="background:rgba(0,0,0,0.6); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:6px; padding:5px 8px; font-size:12px;">
@@ -4837,12 +5049,12 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                     </div>
 
                     <!-- Live 3-Farm Crop & Remaining Time Monitor -->
-                    <div id="sf-smart-farms-live-box" style="background:rgba(0,0,0,0.28); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.08); display:flex; flex-direction:column; gap:6px;">
+                    <div id="sf-smart-farms-live-box" style="background:rgba(0,0,0,0.28); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.08); display:flex; flex-direction:column; gap:8px;">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                            <span style="font-size:12px; color:#74b9ff; font-weight:bold;">🌾 حالة المزروع الآن في المزارع (الوقت المتبقي الدقيق)</span>
-                            <button class="sf-btn" id="sf-btn-refresh-farms-live" style="padding:3px 8px; font-size:11px; background:#2d3436; border-color:rgba(255,255,255,0.15);">🔄 تحديث</button>
+                            <span style="font-size:13.5px; color:#74b9ff; font-weight:800;">🌾 حالة المزروع الآن في المزارع (الوقت المتبقي الدقيق)</span>
+                            <button class="sf-btn" id="sf-btn-refresh-farms-live" style="padding:4px 10px; font-size:11.5px; background:#2d3436; border-color:rgba(255,255,255,0.18);">🔄 تحديث</button>
                         </div>
-                        <div id="sf-smart-farms-live" style="display:flex; flex-direction:column; gap:5px;"></div>
+                        <div id="sf-smart-farms-live" style="display:flex; flex-direction:column; gap:8px;"></div>
                     </div>
 
                     <!-- Optional Lowest-in-Barn Crop Selector -->
@@ -4858,7 +5070,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                                 <span>💧 احتساب المجفف</span>
                             </label>
                         </div>
-                        <div id="sf-lowest-list" style="max-height:115px; overflow-y:auto; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px; padding:4px; background:rgba(0,0,0,0.22); border-radius:6px;"></div>
+                        <div id="sf-lowest-list" style="max-height:145px; overflow-y:auto; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:5px; padding:5px; background:rgba(0,0,0,0.22); border-radius:6px;"></div>
                     </div>
 
                     <!-- Schedule Configurator -->
@@ -4961,39 +5173,6 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const mixListDiv = this.container.querySelector('#sf-mix-list');
         const mixStatus = this.container.querySelector('#sf-mix-status');
 
-        const resolveIconUrl = (seed) => {
-            let iconKey = seed.icon || seed.image || seed.url || "";
-            iconKey = iconKey.replace(/^Achieve_/, '').replace(/_p$/, '');
-
-            let b64 = "";
-            try {
-                const gw = this._gw();
-                if (gw.RES && typeof gw.RES.getRes === 'function') {
-                    const texKey = seed.icon || seed.url || (iconKey + "_png");
-                    const tex = gw.RES.getRes(texKey);
-                    if (tex) {
-                        if (typeof tex.toDataURL === 'function') {
-                            b64 = tex.toDataURL("image/png");
-                        } else if (tex.bitmapData) {
-                            let img = tex.bitmapData.source || tex.bitmapData;
-                            if (img && (img instanceof HTMLImageElement || img instanceof HTMLCanvasElement)) {
-                                const canvas = document.createElement("canvas");
-                                canvas.width = tex.textureWidth || img.width || 48;
-                                canvas.height = tex.textureHeight || img.height || 48;
-                                const ctx = canvas.getContext("2d");
-                                ctx.drawImage(img, tex.bitmapX || 0, tex.bitmapY || 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
-                                b64 = canvas.toDataURL("image/png");
-                            }
-                        }
-                    }
-                }
-            } catch(e) {}
-
-            if (b64) return b64;
-            if (iconKey) return `https://fso-en.img.centurygames.com/items/${iconKey}.png`;
-            return `https://fso-en.img.centurygames.com/items/${seed.id}.png`;
-        };
-
         const getStockCount = (seedId) => {
             try {
                 const gw = this._gw();
@@ -5040,7 +5219,6 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 allSeeds.forEach(seed => {
                     const baseName = seed.name_ar || seed.name || `بذرة ${seed.id}`;
                     const name = seed.water_ranch ? `💧 ${baseName}` : baseName;
-                    const imgUrl = resolveIconUrl(seed);
                     const stock = getStockCount(seed.id);
 
                     const card = document.createElement('div');
@@ -5058,22 +5236,10 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                     imgWrap.style.cssText = 'width:48px; height:48px; display:flex; align-items:center; justify-content:center; margin-bottom:4px;';
                     const img = document.createElement('img');
                     img.loading = 'lazy';
-                    img.src = imgUrl;
+                    img.decoding = 'async';
                     img.style.cssText = 'width:48px; height:48px; object-fit:contain;';
-                    img.onerror = function() {
-                        if (!this.dataset.sfFallback) {
-                            this.dataset.sfFallback = '1';
-                            this.src = `https://fso-en.img.centurygames.com/items/${seed.id}.png`;
-                        } else {
-                            this.onerror = null;
-                            this.style.display = 'none';
-                            const ph = document.createElement('div');
-                            ph.style.fontSize = '24px';
-                            ph.textContent = '🌱';
-                            imgWrap.appendChild(ph);
-                        }
-                    };
                     imgWrap.appendChild(img);
+                    this._attachCropImg(img, seed, imgWrap, seed.water_ranch ? '💧' : '🌱');
 
                     const titleEl = document.createElement('div');
                     titleEl.style.cssText = 'font-size:11px; color:#eaeaea; text-align:center; line-height:1.2; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:sans-serif;';
@@ -5187,6 +5353,19 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         if (smartToggleBtn) {
             smartToggleBtn.textContent = this._smartAutoActive ? '⏹️ إيقاف التلقائي الشامل' : '🚀 تشغيل التلقائي الشامل';
             smartToggleBtn.style.background = this._smartAutoActive ? '#c0392b' : '#8e44ad';
+        }
+        this._syncSmartAutoControls();
+        if (this._smartCfg.autoPlantLowestOnRipen && !this.autoHarvestActive && !this._smartAutoActive) {
+            const armAuto = () => {
+                if (this._smartCfg.autoPlantLowestOnRipen && !this.autoHarvestActive && !this._smartAutoActive) {
+                    this._setSmartAutoActive(true, { persist: false });
+                }
+            };
+            if (typeof SF.whenReady === 'function') {
+                SF.whenReady(() => this._isAtHomeGame(), armAuto);
+            } else if (this._isAtHomeGame()) {
+                armAuto();
+            }
         }
     }
 
@@ -5789,17 +5968,8 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 return;
             }
             if (this._smartAutoActive) {
-                this._smartAutoActive = false;
-                if (this._multiFarmWakeTimer) {
-                    clearTimeout(this._multiFarmWakeTimer);
-                    this._multiFarmWakeTimer = null;
-                }
-                const smartBtn = this.container?.querySelector('#sf-btn-smart-toggle');
+                this._setSmartAutoActive(false, { persist: true, silentStatus: true });
                 const smartStatus = this.container?.querySelector('#sf-smart-status');
-                if (smartBtn) {
-                    smartBtn.textContent = '🚀 تشغيل التلقائي الشامل';
-                    smartBtn.style.background = '#8e44ad';
-                }
                 if (smartStatus) {
                     smartStatus.style.color = '#f39c12';
                     smartStatus.textContent = '⏹️ تم الإيقاف لتفعيل الحصاد التلقائي.';
@@ -6031,8 +6201,186 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
     // Smart Automation: Lowest-in-Barn, Instant Bees, Multi-Farm & Schedule
     // ═══════════════════════════════════════════════════════════════════════
 
+    _extractCropTexUrl(tex) {
+        if (!tex) return '';
+        try {
+            const src = tex.bitmapData?.source;
+            if (src && typeof src.src === 'string' && src.src && !tex.bitmapX && !tex.bitmapY) {
+                return src.src;
+            }
+        } catch (e) {}
+        try {
+            if (typeof tex.toDataURL === 'function') {
+                const b64 = tex.toDataURL('image/png');
+                if (b64 && b64.startsWith('data:image/')) return b64;
+            }
+        } catch (e) {}
+        try {
+            const src = tex.bitmapData?.source || tex.bitmapData;
+            if (src && (src instanceof HTMLImageElement || src instanceof HTMLCanvasElement || (typeof ImageBitmap !== 'undefined' && src instanceof ImageBitmap))) {
+                const w = tex.textureWidth || tex.$bitmapWidth || src.width || 64;
+                const h = tex.textureHeight || tex.$bitmapHeight || src.height || 64;
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(src, tex.bitmapX || 0, tex.bitmapY || 0, w, h, 0, 0, w, h);
+                const b64 = canvas.toDataURL('image/png');
+                if (b64 && b64.startsWith('data:image/')) return b64;
+            }
+        } catch (e) {}
+        return '';
+    }
+
+    _resolveCropIconInfo(seedOrId) {
+        const uw = this._gw();
+        const isObj = seedOrId && typeof seedOrId === 'object';
+        const cfg = isObj
+            ? seedOrId
+            : (Number(seedOrId) > 0 && uw.Config && typeof uw.Config.Store_GetItemData === 'function' ? uw.Config.Store_GetItemData(Number(seedOrId)) : null);
+        const itemId = Number(isObj ? seedOrId.id : seedOrId) || 0;
+        const prodId = Number(cfg?.product || 0);
+        const cacheKey = String(itemId || cfg?.url || '');
+        if (cacheKey && this._cropIconCache && this._cropIconCache.has(cacheKey)) {
+            return { url: this._cropIconCache.get(cacheKey), resKey: '', cacheKey };
+        }
+
+        const normalizeUrl = (u) => {
+            if (!u) return '';
+            const s = String(u).trim();
+            if (s.startsWith('//')) return `${window.location?.protocol || 'https:'}${s}`;
+            return /^(https?:\/\/|data:)/i.test(s) ? s : '';
+        };
+
+        let resKey = '';
+        let resolved = '';
+        try {
+            if (uw.Url) {
+                if (typeof uw.Url.Store_GetUrl_75 === 'function') {
+                    if (cfg) resKey = uw.Url.Store_GetUrl_75(cfg) || '';
+                    if (!resKey && itemId > 0) resKey = uw.Url.Store_GetUrl_75(itemId) || '';
+                    if (!resKey && prodId > 0) resKey = uw.Url.Store_GetUrl_75(prodId) || '';
+                }
+                if (!resKey && typeof uw.Url.Store_DealUrl_75_AUTO === 'function' && itemId > 0) {
+                    resKey = uw.Url.Store_DealUrl_75_AUTO(itemId) || '';
+                }
+            }
+            if (resKey && /^(https?:\/\/|data:)/i.test(resKey)) {
+                resolved = resKey;
+            }
+            if (!resolved && resKey && uw.RES && typeof uw.RES.getResourceInfo === 'function' && typeof uw.RES.getVirtualUrl === 'function') {
+                const info = uw.RES.getResourceInfo(resKey);
+                if (info && info.url && info.type !== 'sheet' && !/\.json($|\?)/i.test(info.url)) {
+                    resolved = normalizeUrl(uw.RES.getVirtualUrl((info.root || '') + info.url));
+                }
+            }
+            if (!resolved && resKey && uw.RES && typeof uw.RES.getRes === 'function') {
+                const tex = uw.RES.getRes(resKey);
+                const directSrc = tex && tex.bitmapData && tex.bitmapData.source && tex.bitmapData.source.src;
+                if (directSrc && !tex.bitmapX && !tex.bitmapY) {
+                    resolved = normalizeUrl(directSrc);
+                } else if (tex) {
+                    resolved = normalizeUrl(this._extractCropTexUrl(tex));
+                }
+            }
+            if (!resolved) {
+                let urlPart = '';
+                if (cfg && cfg.url) {
+                    urlPart = cfg.uses ? `${cfg.url}_${cfg.uses}` : String(cfg.url);
+                } else if (resKey) {
+                    const m = String(resKey).match(/^images_75_(.+)_png$/);
+                    if (m && m[1] && m[1] !== 'undefined') urlPart = m[1];
+                }
+                if (urlPart && urlPart !== 'undefined' && urlPart !== 'Rivet_ws') {
+                    const rel = `resource/assets/Module/images_75/${urlPart}.png`;
+                    if (uw.RES && typeof uw.RES.getVirtualUrl === 'function') {
+                        resolved = normalizeUrl(uw.RES.getVirtualUrl(rel));
+                    }
+                    if (!resolved) {
+                        const base = normalizeUrl(uw.flashVars?.host || uw.GF?.resUrl || 'https://ffh5.akamaized.net/static/v3/').replace(/\/+$/, '');
+                        const ext = uw.RES?.VersionController?.isSupportWebp?.() === false ? 'png' : 'webp';
+                        resolved = `${base}/resource/assets/Module/images_75/${urlPart}.${ext}`;
+                    }
+                }
+            }
+        } catch (e) {}
+
+        if (resolved && cacheKey && this._cropIconCache) {
+            this._cropIconCache.set(cacheKey, resolved);
+        }
+        return { url: resolved, resKey, cacheKey };
+    }
+
+    _attachCropImg(imgEl, seedOrId, fallbackWrap, emoji = '🌱') {
+        if (!imgEl) return;
+        const uw = this._gw();
+        const showFallback = () => {
+            imgEl.onerror = null;
+            imgEl.style.display = 'none';
+            if (fallbackWrap && !fallbackWrap.querySelector('.sf-crop-fallback-emoji')) {
+                const ph = document.createElement('span');
+                ph.className = 'sf-crop-fallback-emoji';
+                ph.style.fontSize = '16px';
+                ph.textContent = emoji;
+                fallbackWrap.appendChild(ph);
+            }
+        };
+
+        const info = this._resolveCropIconInfo(seedOrId);
+        if (info.url) {
+            imgEl.onload = () => {
+                if (info.cacheKey && this._cropIconCache && imgEl.src) {
+                    this._cropIconCache.set(info.cacheKey, imgEl.src);
+                }
+            };
+            imgEl.onerror = () => {
+                if (!imgEl.dataset.sfResTried && info.resKey && uw.RES && typeof uw.RES.getResAsync === 'function' && (!uw.RES.hasRes || uw.RES.hasRes(info.resKey))) {
+                    imgEl.dataset.sfResTried = '1';
+                    uw.RES.getResAsync(info.resKey, (tex) => {
+                        const b64 = this._extractCropTexUrl(tex);
+                        if (b64) {
+                            if (info.cacheKey && this._cropIconCache) this._cropIconCache.set(info.cacheKey, b64);
+                            imgEl.onerror = null;
+                            imgEl.src = b64;
+                        } else {
+                            showFallback();
+                        }
+                    }, this);
+                } else {
+                    showFallback();
+                }
+            };
+            imgEl.src = info.url;
+        } else if (info.resKey && uw.RES && typeof uw.RES.getResAsync === 'function' && (!uw.RES.hasRes || uw.RES.hasRes(info.resKey))) {
+            uw.RES.getResAsync(info.resKey, (tex) => {
+                const b64 = this._extractCropTexUrl(tex);
+                if (b64) {
+                    if (info.cacheKey && this._cropIconCache) this._cropIconCache.set(info.cacheKey, b64);
+                    imgEl.src = b64;
+                } else {
+                    showFallback();
+                }
+            }, this);
+        } else {
+            showFallback();
+        }
+    }
+
+    _getFarmTheme(sceneId) {
+        const uw = this._gw();
+        const mainId = uw.FarmScene ? uw.FarmScene.SCENE_MAIN : 0;
+        const gardenId = uw.FarmScene ? uw.FarmScene.SCENE_GARDEN : 1;
+        const waterId = uw.FarmScene ? uw.FarmScene.SCENE_WATER : 2;
+        const sc = Number(sceneId);
+        if (sc === mainId) return { cls: 'sf-farm-main', icon: '🏡', titleColor: '#86efac' };
+        if (sc === gardenId) return { cls: 'sf-farm-garden', icon: '🌻', titleColor: '#fde68a' };
+        if (sc === waterId) return { cls: 'sf-farm-water', icon: '🌊', titleColor: '#7dd3fc' };
+        return { cls: 'sf-farm-other', icon: '🏝️', titleColor: '#d8b4fe' };
+    }
+
     _loadSmartConfig() {
         const defaults = {
+            autoPlantLowestOnRipen: false,
             mode: 'lowest_barn',
             useBeesBeforeHarvest: true,
             multiFarmEnabled: false,
@@ -6347,6 +6695,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 
     _bindSmartEvents() {
         const uw = this._gw();
+        const autoRipenEl = this.container.querySelector('#sf-smart-auto-ripen');
         const modeEl = this.container.querySelector('#sf-smart-mode');
         const beesEl = this.container.querySelector('#sf-smart-bees');
         const multiEl = this.container.querySelector('#sf-smart-multifarm');
@@ -6367,6 +6716,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 
         if (!modeEl) return;
 
+        if (autoRipenEl) {
+            autoRipenEl.onchange = () => {
+                this._setSmartAutoActive(!!autoRipenEl.checked, { persist: true, ensurePlantMode: true });
+            };
+        }
         modeEl.onchange = () => {
             this._smartCfg.mode = modeEl.value;
             this._saveSmartConfig();
@@ -6444,6 +6798,22 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         toggleBtn.onclick = () => this._toggleSmartAuto();
     }
 
+    _syncSmartAutoControls() {
+        if (!this.container) return;
+        const active = !!this._smartAutoActive;
+        const autoRipenEl = this.container.querySelector('#sf-smart-auto-ripen');
+        const autoRipenBox = this.container.querySelector('#sf-smart-auto-ripen-box');
+        const autoRipenBadge = this.container.querySelector('#sf-smart-auto-ripen-badge');
+        const toggleBtn = this.container.querySelector('#sf-btn-smart-toggle');
+        if (autoRipenEl) autoRipenEl.checked = active;
+        if (autoRipenBox) autoRipenBox.classList.toggle('sf-active', active);
+        if (autoRipenBadge) autoRipenBadge.textContent = active ? '🟢 مفعّل' : '⚪ متوقف';
+        if (toggleBtn) {
+            toggleBtn.textContent = active ? '⏹️ إيقاف التلقائي الشامل' : '🚀 تشغيل التلقائي الشامل';
+            toggleBtn.style.background = active ? '#c0392b' : '#8e44ad';
+        }
+    }
+
     _refreshSmartUI() {
         const uw = this._gw();
         const cfg = this._smartCfg;
@@ -6458,13 +6828,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const farmWrapEl = this.container.querySelector('#sf-sched-farm-wrap');
         const farmSelectEl = this.container.querySelector('#sf-sched-farm-select');
         const afterEl = this.container.querySelector('#sf-sched-after');
-        const toggleBtn = this.container.querySelector('#sf-btn-smart-toggle');
 
         if (!modeEl) return;
-        if (toggleBtn) {
-            toggleBtn.textContent = this._smartAutoActive ? '⏹️ إيقاف التلقائي الشامل' : '🚀 تشغيل التلقائي الشامل';
-            toggleBtn.style.background = this._smartAutoActive ? '#c0392b' : '#8e44ad';
-        }
+        this._syncSmartAutoControls();
         modeEl.value = cfg.mode;
         beesEl.checked = !!cfg.useBeesBeforeHarvest;
         multiEl.checked = !!cfg.multiFarmEnabled;
@@ -6575,10 +6941,10 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 const checked = wlSet.has(sid);
 
                 const lbl = document.createElement('label');
-                lbl.style.cssText = `display:flex; align-items:center; justify-content:space-between; gap:4px; padding:3px 6px; border-radius:4px; font-size:11px; cursor:pointer; background:${checked ? 'rgba(46,204,113,0.18)' : 'rgba(255,255,255,0.04)'}; border:1px solid ${checked ? 'rgba(46,204,113,0.45)' : 'transparent'};`;
+                lbl.className = `sf-lowest-item${checked ? ' sf-checked' : ''}`;
 
                 const left = document.createElement('span');
-                left.style.cssText = 'display:flex; align-items:center; gap:4px; min-width:0; overflow:hidden;';
+                left.style.cssText = 'display:flex; align-items:center; gap:5px; min-width:0; overflow:hidden;';
                 const cb = document.createElement('input');
                 cb.type = 'checkbox';
                 cb.checked = checked;
@@ -6590,14 +6956,24 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                     this._saveSmartConfig();
                     this._renderLowestBarnSelector();
                 };
+                const thumbWrap = document.createElement('span');
+                thumbWrap.className = 'sf-lowest-thumb-wrap';
+                const thumbImg = document.createElement('img');
+                thumbImg.className = 'sf-lowest-thumb';
+                thumbImg.loading = 'lazy';
+                thumbImg.decoding = 'async';
+                thumbWrap.appendChild(thumbImg);
+                this._attachCropImg(thumbImg, seed, thumbWrap, seed.water_ranch ? '💧' : '🌱');
+
                 const nameSpan = document.createElement('span');
-                nameSpan.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#eee;';
+                nameSpan.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#f1f5f9; font-weight:600;';
                 nameSpan.textContent = `${seed.water_ranch ? '💧 ' : ''}${baseName}`;
                 left.appendChild(cb);
+                left.appendChild(thumbWrap);
                 left.appendChild(nameSpan);
 
                 const qtySpan = document.createElement('span');
-                qtySpan.style.cssText = 'color:#95a5a6; font-size:10.5px; flex-shrink:0;';
+                qtySpan.style.cssText = 'color:#94a3b8; font-size:11px; font-weight:700; flex-shrink:0;';
                 qtySpan.textContent = String(qty);
 
                 lbl.appendChild(left);
@@ -6635,8 +7011,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 if (entry.lastChecked !== isChecked) {
                     entry.lastChecked = isChecked;
                     entry.cb.checked = isChecked;
-                    entry.lbl.style.background = isChecked ? 'rgba(46,204,113,0.18)' : 'rgba(255,255,255,0.04)';
-                    entry.lbl.style.borderColor = isChecked ? 'rgba(46,204,113,0.45)' : 'transparent';
+                    entry.lbl.classList.toggle('sf-checked', isChecked);
                 }
                 const qtyStr = String(this._getSeedBarnQty(entry.seed));
                 if (entry.lastQty !== qtyStr) {
@@ -6906,54 +7281,114 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         for (let i = 0; i < scenes.length; i++) {
             const sc = scenes[i];
             const snap = this._getFarmSnapshot(sc);
+            const theme = this._getFarmTheme(sc);
 
             const card = document.createElement('div');
-            card.style.cssText = `background:rgba(255,255,255,0.04); border:1px solid ${snap.isCurrent ? 'rgba(52,152,219,0.55)' : 'rgba(255,255,255,0.08)'}; border-radius:6px; padding:6px 8px; display:flex; flex-direction:column; gap:3px;`;
+            card.className = `sf-farm-card ${theme.cls}${snap.isCurrent ? ' sf-farm-current' : ''}`;
 
             const header = document.createElement('div');
-            header.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11.5px;';
+            header.className = 'sf-farm-header';
+
+            const titleWrap = document.createElement('div');
+            titleWrap.className = 'sf-farm-title-wrap';
+
+            const emblem = document.createElement('span');
+            emblem.className = 'sf-farm-emblem';
+            emblem.textContent = theme.icon;
 
             const title = document.createElement('span');
-            title.style.cssText = 'color:#fff; font-weight:bold;';
-            title.textContent = `${this._getFarmLabel(sc)}${snap.isCurrent ? ' (الحالية)' : ''}`;
+            title.className = 'sf-farm-title';
+            title.style.color = theme.titleColor;
+            title.textContent = this._getFarmLabel(sc);
 
-            const summary = document.createElement('span');
-            summary.style.cssText = 'font-size:10.5px; color:#b2bec3;';
-            summary.textContent = !snap.loaded
-                ? 'غير محملة'
-                : `جاهز: ${snap.readyCount} | ينمو: ${snap.growingCount} | فارغ: ${snap.emptyCount}`;
+            titleWrap.appendChild(emblem);
+            titleWrap.appendChild(title);
+            if (snap.isCurrent) {
+                const curBadge = document.createElement('span');
+                curBadge.className = 'sf-farm-current-badge';
+                curBadge.textContent = '📍 الحالية';
+                titleWrap.appendChild(curBadge);
+            }
 
-            header.appendChild(title);
-            header.appendChild(summary);
+            const statsWrap = document.createElement('div');
+            statsWrap.className = 'sf-farm-stats';
+            if (!snap.loaded) {
+                const unloadedPill = document.createElement('span');
+                unloadedPill.className = 'sf-farm-pill';
+                unloadedPill.textContent = 'غير محملة';
+                statsWrap.appendChild(unloadedPill);
+            } else {
+                const pReady = document.createElement('span');
+                pReady.className = `sf-farm-pill${snap.readyCount > 0 ? ' is-ready' : ''}`;
+                pReady.textContent = `جاهز: ${snap.readyCount}`;
+
+                const pGrow = document.createElement('span');
+                pGrow.className = `sf-farm-pill${snap.growingCount > 0 ? ' is-growing' : ''}`;
+                pGrow.textContent = `ينمو: ${snap.growingCount}`;
+
+                const pEmpty = document.createElement('span');
+                pEmpty.className = `sf-farm-pill${snap.emptyCount > 0 ? ' is-empty' : ''}`;
+                pEmpty.textContent = `فارغ: ${snap.emptyCount}`;
+
+                statsWrap.appendChild(pReady);
+                statsWrap.appendChild(pGrow);
+                statsWrap.appendChild(pEmpty);
+            }
+
+            header.appendChild(titleWrap);
+            header.appendChild(statsWrap);
             card.appendChild(header);
 
             if (!snap.loaded) {
                 const sub = document.createElement('div');
-                sub.style.cssText = 'font-size:11px; color:#95a5a6;';
+                sub.style.cssText = 'font-size:12.5px; color:#94a3b8; padding:4px 2px;';
                 sub.textContent = 'لم تصل بيانات هذه المزرعة بعد.';
                 card.appendChild(sub);
             } else if (snap.crops.length === 0) {
                 const sub = document.createElement('div');
-                sub.style.cssText = 'font-size:11px; color:#f39c12;';
+                sub.style.cssText = 'font-size:13.5px; font-weight:700; color:#fbbf24; padding:6px 8px; background:rgba(0,0,0,0.28); border-radius:8px;';
                 sub.textContent = snap.emptyCount > 0 ? `🌱 ${snap.emptyCount} تربة فارغة جاهزة للزراعة` : 'لا توجد محاصيل أو تربة.';
                 card.appendChild(sub);
             } else {
+                const cropsList = document.createElement('div');
+                cropsList.className = 'sf-farm-crops-list';
                 snap.crops.sort((a, b) => (a.earliestReadyAt || 0) - (b.earliestReadyAt || 0));
                 for (let c = 0; c < snap.crops.length; c++) {
                     const cg = snap.crops[c];
                     const row = document.createElement('div');
-                    row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; padding-right:4px;';
+                    row.className = 'sf-farm-crop-row';
+
+                    const left = document.createElement('div');
+                    left.className = 'sf-farm-crop-left';
+
+                    const imgWrap = document.createElement('div');
+                    imgWrap.className = 'sf-farm-crop-img-wrap';
+                    const img = document.createElement('img');
+                    img.className = 'sf-farm-crop-img';
+                    img.loading = 'lazy';
+                    img.decoding = 'async';
+                    imgWrap.appendChild(img);
+                    this._attachCropImg(img, cg.seedId, imgWrap, theme.icon === '🌊' ? '💧' : '🌱');
 
                     const cName = document.createElement('span');
-                    cName.style.color = '#dfe6e9';
-                    cName.textContent = `• ${cg.name} ×${cg.count}`;
+                    cName.className = 'sf-farm-crop-name';
+                    cName.textContent = cg.name;
+
+                    const cCount = document.createElement('span');
+                    cCount.className = 'sf-farm-crop-count';
+                    cCount.textContent = `×${cg.count}`;
+
+                    left.appendChild(imgWrap);
+                    left.appendChild(cName);
+                    left.appendChild(cCount);
 
                     const rem = cg.earliestReadyAt > 0 ? Math.max(0, cg.earliestReadyAt - stNow) : 0;
                     const doneText = cg.readyCount === cg.count ? '✅ جاهز للحصاد' : `✅ جاهز (${cg.readyCount}/${cg.count})`;
                     const initText = rem > 0 ? this._formatRemainingSec(rem) : doneText;
 
                     const cTime = document.createElement('span');
-                    cTime.style.cssText = `font-family:monospace; font-size:11px; color:${rem > 0 ? '#f1c40f' : '#2ecc71'};`;
+                    cTime.className = 'sf-farm-crop-time';
+                    cTime.style.color = rem > 0 ? '#fbbf24' : '#34d399';
                     cTime.textContent = initText;
 
                     if (rem > 0) {
@@ -6965,10 +7400,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                         });
                     }
 
-                    row.appendChild(cName);
+                    row.appendChild(left);
                     row.appendChild(cTime);
-                    card.appendChild(row);
+                    cropsList.appendChild(row);
                 }
+                card.appendChild(cropsList);
             }
 
             frag.appendChild(card);
@@ -7077,8 +7513,21 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             const name = cfg ? (cfg.name_ar || cfg.name) : `بذرة ${item.seedId}`;
             const unit = item.targetType === 'soils' ? 'أرض' : 'دورة';
 
+            const left = document.createElement('span');
+            left.style.cssText = 'display:flex; align-items:center; gap:6px; min-width:0;';
+            const thumbWrap = document.createElement('span');
+            thumbWrap.className = 'sf-sched-thumb-wrap';
+            const thumbImg = document.createElement('img');
+            thumbImg.className = 'sf-sched-thumb';
+            thumbImg.loading = 'lazy';
+            thumbImg.decoding = 'async';
+            thumbWrap.appendChild(thumbImg);
+            this._attachCropImg(thumbImg, cfg || item.seedId, thumbWrap, '🌱');
+
             const txt = document.createElement('span');
             txt.textContent = `${idx + 1}. ${name} (${item.doneCount || 0}/${item.targetCount} ${unit})`;
+            left.appendChild(thumbWrap);
+            left.appendChild(txt);
 
             const del = document.createElement('button');
             del.textContent = '✖';
@@ -7092,7 +7541,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 this._renderSchedList();
             };
 
-            row.appendChild(txt);
+            row.appendChild(left);
             row.appendChild(del);
             frag.appendChild(row);
         });
@@ -7726,24 +8175,23 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         }, Math.max(100, Number(delayMs) || 150));
     }
 
-    _toggleSmartAuto() {
-        const btn = this.container.querySelector('#sf-btn-smart-toggle');
-        const statusEl = this.container.querySelector('#sf-smart-status');
-        if (this._smartAutoActive) {
-            this._smartAutoActive = false;
-            if (this._multiFarmWakeTimer) {
-                clearTimeout(this._multiFarmWakeTimer);
-                this._multiFarmWakeTimer = null;
+    _setSmartAutoActive(enable, opts = {}) {
+        const shouldEnable = !!enable;
+        const persist = opts.persist !== false;
+        const silentStatus = !!opts.silentStatus;
+        const statusEl = this.container ? this.container.querySelector('#sf-smart-status') : null;
+
+        if (shouldEnable) {
+            if (opts.ensurePlantMode && this._smartCfg.mode === 'harvest_only') {
+                this._smartCfg.mode = 'lowest_barn';
+                const modeEl = this.container?.querySelector('#sf-smart-mode');
+                if (modeEl) modeEl.value = 'lowest_barn';
+                const lowestBoxEl = this.container?.querySelector('#sf-smart-lowest-box');
+                const schedBoxEl = this.container?.querySelector('#sf-smart-schedule-box');
+                if (lowestBoxEl) lowestBoxEl.style.display = 'flex';
+                if (schedBoxEl) schedBoxEl.style.display = 'none';
+                this._renderLowestBarnSelector();
             }
-            if (btn) {
-                btn.textContent = '🚀 تشغيل التلقائي الشامل';
-                btn.style.background = '#8e44ad';
-            }
-            if (statusEl) {
-                statusEl.style.color = '#f39c12';
-                statusEl.textContent = '⏹️ تم إيقاف التلقائي الشامل.';
-            }
-        } else {
             if (this.autoHarvestActive) {
                 this.autoHarvestActive = false;
                 this.autoHarvestNames = [];
@@ -7760,17 +8208,38 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             }
             this._ignoreLoadFarmUntil = 0;
             this._smartAutoActive = true;
-            this._bindSmartHooks();
-            if (btn) {
-                btn.textContent = '⏹️ إيقاف التلقائي الشامل';
-                btn.style.background = '#c0392b';
+            if (persist) {
+                this._smartCfg.autoPlantLowestOnRipen = true;
+                this._saveSmartConfig();
             }
-            if (statusEl) {
+            this._bindSmartHooks();
+            this._syncSmartAutoControls();
+            if (!silentStatus && statusEl) {
                 statusEl.style.color = '#2ecc71';
-                statusEl.textContent = '▶️ التلقائي الشامل يعمل بالأحداث...';
+                statusEl.textContent = '▶️ التلقائي يعمل: يحصد فور النضج ويزرع تلقائياً...';
             }
             this._scheduleSmartPass();
+            this._scheduleNextMultiFarmWakeup();
+        } else {
+            this._smartAutoActive = false;
+            if (this._multiFarmWakeTimer) {
+                clearTimeout(this._multiFarmWakeTimer);
+                this._multiFarmWakeTimer = null;
+            }
+            if (persist) {
+                this._smartCfg.autoPlantLowestOnRipen = false;
+                this._saveSmartConfig();
+            }
+            this._syncSmartAutoControls();
+            if (!silentStatus && statusEl) {
+                statusEl.style.color = '#f39c12';
+                statusEl.textContent = '⏹️ تم إيقاف التلقائي الشامل.';
+            }
         }
+    }
+
+    _toggleSmartAuto() {
+        this._setSmartAutoActive(!this._smartAutoActive, { persist: true });
     }
 };
 
@@ -8763,8 +9232,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
-
 
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -11225,9 +11692,6 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
-
-
-
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -12649,10 +13113,6 @@ if (window.SF && window.SF.modules) {
     } catch (e) {}
 })();
 
-
-
-
-
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -13630,8 +14090,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
-
-
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -13755,10 +14213,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
-
-
-
 
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
@@ -23800,7 +24254,6 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
-
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -24851,8 +25304,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
-
 
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
@@ -32771,8 +33222,6 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
-
-
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -32821,7 +33270,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
-
 
 // --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -33523,10 +33971,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
-
-
-
-
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -34058,8 +34502,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
-
-
 
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -36023,8 +36465,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
-
 
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -55688,8 +56128,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
 
-
-
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
 // ==========================================
@@ -57344,8 +57782,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
 
-
-
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -57546,8 +57982,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
-
 
 // --- File: features/TeamUpEventModule.js ---
 window.SF = window.SF || {};
@@ -60040,8 +60474,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
-
-
 // --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -60572,7 +61004,3 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
-
-
-
-
