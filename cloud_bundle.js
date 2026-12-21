@@ -24463,9 +24463,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             autoOrders: true,
             autoRefreshMissing: true,
             autoSignIn: true,
-            autoShare: true,
-            reduceCd5m: true,
-            cd5mDefaulted: true
+            autoShare: true
         };
         try {
             const raw = localStorage.getItem('sf_he_prefs_v2');
@@ -24476,9 +24474,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     if (typeof p.autoRefreshMissing === 'boolean') defaults.autoRefreshMissing = p.autoRefreshMissing;
                     if (typeof p.autoSignIn === 'boolean') defaults.autoSignIn = p.autoSignIn;
                     if (typeof p.autoShare === 'boolean') defaults.autoShare = p.autoShare;
-                    if (p.cd5mDefaulted && typeof p.reduceCd5m === 'boolean') {
-                        defaults.reduceCd5m = p.reduceCd5m;
-                    }
                 }
             }
         } catch (e) {}
@@ -24606,7 +24601,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
     _getEffectiveOrderCd(model, wid) {
         const rawCd = this._getRawOrderCd(model);
-        if (!this._prefs.reduceCd5m) return rawCd;
         if (wid != null) {
             const win = model?.data?.windows?.[wid];
             if (win && this._strictCdTsByWid.get(Number(wid)) === Number(win.ts || 0)) {
@@ -24798,7 +24792,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 Object.defineProperty(Model.prototype, 'order_cd', {
                     get: function() {
                         const raw = Number(Model.prototype.__sfHeOrigOrderCdGet.call(this) || 0);
-                        return self._prefs.reduceCd5m ? Math.max(0, raw - 300) : raw;
+                        return Math.max(0, raw - 300);
                     },
                     enumerable: true,
                     configurable: true
@@ -25508,21 +25502,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             }
         ));
 
-        row.appendChild(mkBtn(
-            this._prefs.reduceCd5m ? '⏱️ -5د: مفعل' : '⏱️ -5د: متوقف',
-            this._prefs.reduceCd5m ? 'on' : '',
-            () => {
-                this._prefs.reduceCd5m = !this._prefs.reduceCd5m;
-                this._prefs.cd5mDefaulted = true;
-                this._savePrefs();
-                try { this._ctrl()?.$mainView?.view1?.updateItem?.(); } catch (e) {}
-                this._renderBar();
-                if (this._prefs.autoOrders) {
-                    this._runOrdersCycle({ allowRefresh: this._prefs.autoRefreshMissing });
-                }
-            }
-        ));
-
         const nbBtn = mkBtn('📓 الدفتر (0)', this._notebookVisible ? 'primary' : '', () => {
             this._notebookVisible = !this._notebookVisible;
             nbBtn.className = `sf-he-btn ${this._notebookVisible ? 'primary' : ''}`.trim();
@@ -25537,16 +25516,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._nbBtnEl = nbBtn;
         row.appendChild(nbBtn);
 
-        const cdBadge = document.createElement('span');
-        cdBadge.className = 'sf-he-badge';
-        this._cdNoteEl = cdBadge;
-        row.appendChild(cdBadge);
-
-        const status = document.createElement('span');
-        status.id = 'sf-he-status';
-        status.textContent = 'الطلبات تحت المراقبة';
-        this._statusEl = status;
-        row.appendChild(status);
+        this._cdNoteEl = null;
+        this._statusEl = null;
 
         this._barEl.appendChild(row);
         this._refreshBarHeader();
