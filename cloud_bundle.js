@@ -12708,6 +12708,7 @@ if (window.SF && window.SF.modules) {
                 if (cost <= 0) return true;
                 if (!state.unlimitedObstacleCost && cost > state.maxCostPerObstacle) return false;
                 const avail = getAvailableEnergy();
+                if (avail === -1) return true;
                 if (avail < cost) return false;
                 if (!state.useAllEnergy && !state.unlimitedMinEnergy && (avail - cost) < state.minEnergyAllowed) return false;
                 return true;
@@ -12806,70 +12807,157 @@ if (window.SF && window.SF.modules) {
                 }
             }
 
+            // --- Exact AutoHJpro Clean Points (_0x8ca35e) & Pathfinding (_0x5098e5 / _0x5bd9d9) ---
+            function getCleanPoints(item, includePerimeter) {
+                const pts = [];
+                const pushPt = (x, y, tag) => {
+                    const nx = Number(x), ny = Number(y);
+                    if (Number.isFinite(nx) && Number.isFinite(ny)) pts.push({ x: nx, y: ny, tag });
+                };
+                try {
+                    if (item && typeof item.getCleanPos === 'function') {
+                        const cp = item.getCleanPos();
+                        if (Array.isArray(cp) && cp.length >= 2) pushPt(cp[0], cp[1], 'cleanPos');
+                    }
+                } catch (e) {}
+                if (item) pushPt(item.gridX, item.gridY, 'anchor');
+                if (includePerimeter && item && !(uw.MapCleanOnceDropItem && item instanceof uw.MapCleanOnceDropItem)) {
+                    const sx = Math.max(1, Math.floor(toNum(item.size_x || (item.conf && item.conf.size_x) || 1)));
+                    const sy = Math.max(1, Math.floor(toNum(item.size_y || (item.conf && item.conf.size_y) || 1)));
+                    const gx = toNum(item.gridX), gy = toNum(item.gridY);
+                    for (let x = gx - 1; x <= gx + sx; x++) {
+                        pushPt(x, gy - 1, 'perimeter');
+                        pushPt(x, gy + sy, 'perimeter');
+                    }
+                    for (let y = gy; y < gy + sy; y++) {
+                        pushPt(gx - 1, y, 'perimeter');
+                        pushPt(gx + sx, y, 'perimeter');
+                    }
+                }
+                return pts;
+            }
+
+            function findGridPath(tx, ty) {
+                const { model, view } = getRefs();
+                if (!model || !view || !view.mPlayer || typeof model.findPath !== 'function') return [];
+                const getNode = (x, y) => {
+                    if (typeof model.getNode === 'function') return model.getNode(x, y);
+                    if (model.nodeDic) return model.nodeDic[`${x}_${y}`] || null;
+                    return null;
+                };
+                const px = toNum(view.mPlayer.gridX);
+                const py = toNum(view.mPlayer.gridY);
+                const targetNode = getNode(toNum(tx), toNum(ty));
+                const startNode = getNode(px, py);
+                if (!targetNode || !startNode) return [];
+                if (toNum(tx) === px && toNum(ty) === py) return [targetNode];
+                try {
+                    const p = model.findPath(targetNode, startNode);
+                    return Array.isArray(p) ? p : [];
+                } catch (e) {
+                    return [];
+                }
+            }
+
+            function findBestPathToItem(item, optimize) {
+                if (!item) return null;
+                const { view } = getRefs();
+                const px = toNum(view && view.mPlayer && view.mPlayer.gridX);
+                const py = toNum(view && view.mPlayer && view.mPlayer.gridY);
+                let pts = getCleanPoints(item, Boolean(optimize));
+                if (optimize && pts.length > 2) {
+                    const head = pts.slice(0, 2);
+                    const rest = pts.slice(2).sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py));
+                    pts = head.concat(rest.slice(0, 8));
+                }
+                let best = null;
+                for (let i = 0; i < pts.length; i++) {
+                    const pt = pts[i];
+                    const path = findGridPath(pt.x, pt.y);
+                    if (!path.length) continue;
+                    const cand = { path, point: pt, pathLength: path.length };
+                    if (!best || cand.pathLength < best.pathLength ||
+                        (cand.pathLength === best.pathLength && pt.tag === 'cleanPos' && best.point.tag !== 'cleanPos')) {
+                        best = cand;
+                    }
+                }
+                return best;
+            }
+
             // --- Bind Exact Server Response & Core Game Hooks ---
             function installCameraFollowHook() {
                 const { view } = getRefs();
                 if (!view || typeof view.doWalk !== 'function') return false;
                 if (runtime.cameraFollowHookedView === view) return true;
 
-                // 1) Hook doWalk for speed multiplier + smooth camera follow
+                // Exact AutoHJpro doWalk hook: camera follow duration matches walkSpeedMult
                 const origDoWalk = view.doWalk.__origFn || view.doWalk;
                 if (!view.doWalk.__mapCleanCameraFollow) {
                     const wrappedDoWalk = function() {
-                        const preset = SPEED_PRESETS[state.speedLevel] || SPEED_PRESETS.fast;
-                        const prevSpeedMult = preset.walkSpeedMult || 1;
-                        if (state.isRunning && this.mPlayer && prevSpeedMult > 1 && uw.egret && uw.egret.Tween && this.playerWalkList && this.playerWalkList.length > 0) {
-                            const nextNode = this.playerWalkList[0];
-                            if (nextNode && nextNode.position && uw.MapCleanUtils) {
-                                try {
-                                    const ret = origDoWalk.apply(this, arguments);
-                                    if (typeof this.moveToCenter === 'function' && this.mPlayer) {
-                                        this.moveToCenter(this.mPlayer.x, this.mPlayer.y);
-                                    }
-                                    return ret;
-                                } catch (e) {}
-                            }
-                        }
-                        const ret = origDoWalk.apply(this, arguments);
-                        if (state.isRunning && this.mPlayer && typeof this.moveToCenter === 'function') {
-                            try { this.moveToCenter(this.mPlayer.x, this.mPlayer.y); } catch (e) {}
-                        }
-                        return ret;
-                    };
-                    wrappedDoWalk.__mapCleanCameraFollow = true;
-                    wrappedDoWalk.__origFn = origDoWalk;
-                    view.doWalk = wrappedDoWalk;
-                }
-
-                // 2) Hook movePlayer for optional instant walk at hyper speed
-                if (typeof view.movePlayer === 'function' && !view.movePlayer.__mapCleanCameraFollow) {
-                    const origMove = view.movePlayer.__origFn || view.movePlayer;
-                    const wrappedMove = function(pathList) {
-                        const preset = SPEED_PRESETS[state.speedLevel] || SPEED_PRESETS.fast;
-                        if (state.isRunning && preset.tweenMs === 0 && Array.isArray(pathList) && pathList.length > 1 && this.mPlayer) {
+                        if (state.isRunning) {
                             try {
-                                const last = pathList[pathList.length - 1];
-                                if (last && Array.isArray(last.position)) {
-                                    const [gx, gy] = last.position;
-                                    this.mPlayer.alpha = 1;
-                                    this.playerWalkList = [];
-                                    this.mPlayer.setGrid(gx, gy);
-                                    if (typeof this.mapSortChildren === 'function') this.mapSortChildren();
-                                    if (typeof this.moveToCenter === 'function') this.moveToCenter(this.mPlayer.x, this.mPlayer.y);
-                                    runtime.stats.routeAreaMoves++;
-                                    return typeof this.onPlayerCleanFinish === 'function' ? this.onPlayerCleanFinish() : undefined;
+                                const walkList = this.playerWalkList;
+                                const next = Array.isArray(walkList) && walkList.length ? walkList[0] : null;
+                                const pos = next && next.position;
+                                if (Array.isArray(pos) && pos.length >= 2 && uw.MapCleanUtils && this.mPlayer) {
+                                    const preset = SPEED_PRESETS[state.speedLevel] || SPEED_PRESETS.fast;
+                                    const tx = uw.MapCleanUtils.getX(toNum(pos[0]), toNum(pos[1]));
+                                    const ty = uw.MapCleanUtils.getY(toNum(pos[0]), toNum(pos[1]));
+                                    const dx = tx - toNum(this.mPlayer.x);
+                                    const dy = ty - toNum(this.mPlayer.y);
+                                    const rem = Math.max(0, walkList.length - 1);
+                                    const baseSpd = (rem >= 6 ? 25 : (this.cleanArr && this.cleanArr.length < 2 ? 13 : (this.cleanArr && this.cleanArr.length < 4 ? 14 : 15))) * (preset.walkSpeedMult || 1);
+                                    const dur = Math.max(35, Math.floor(Math.hypot(dx, dy) / baseSpd * 100));
+                                    if (typeof this.moveToCenterAnim === 'function') this.moveToCenterAnim(tx, ty);
+                                    else if (typeof this.moveToCenter === 'function') this.moveToCenter(tx, ty);
+                                    void dur;
                                 }
                             } catch (e) {}
                         }
-                        return origMove.apply(this, arguments);
+                        return origDoWalk.apply(this, arguments);
                     };
-                    wrappedMove.__mapCleanCameraFollow = true;
-                    wrappedMove.__origFn = origMove;
-                    view.movePlayer = wrappedMove;
+                    Object.defineProperty(wrappedDoWalk, '__origFn', { value: origDoWalk });
+                    wrappedDoWalk.__mapCleanCameraFollow = true;
+                    view.doWalk = wrappedDoWalk;
                 }
 
                 runtime.cameraFollowHookedView = view;
                 return true;
+            }
+
+            function installBaseItemHooks() {
+                const proto = uw.MapCleanMapBaseItem && uw.MapCleanMapBaseItem.prototype;
+                if (!proto) return;
+
+                // Exact AutoHJpro removeColorRing hook: preserve gift/rare rings
+                if (typeof proto.removeColorRing === 'function' && !proto.removeColorRing.__origFn) {
+                    const origRemove = proto.removeColorRing;
+                    const wrappedRemove = function() {
+                        if ((state.hooks[2] && this.__hjGiftHighlighted) || (state.hooks[4] && this.__hjRareHighlighted)) {
+                            return;
+                        }
+                        return origRemove.apply(this, arguments);
+                    };
+                    Object.defineProperty(wrappedRemove, '__origFn', { value: origRemove });
+                    proto.removeColorRing = wrappedRemove;
+                }
+
+                // Exact AutoHJpro showVisible fog hook: keep hidden items at alpha 0.85
+                if (typeof proto.showVisible === 'function' && !proto.showVisible.__origFn) {
+                    const origShow = proto.showVisible;
+                    const wrappedShow = function(visible) {
+                        const ret = origShow.apply(this, arguments);
+                        if (state.hooks[3] && !visible && this.alpha < 1) {
+                            runtime.fogOrigItems.set(this, this.alpha);
+                            this.alpha = 0.85;
+                        } else if (visible) {
+                            runtime.fogOrigItems.delete(this);
+                        }
+                        return ret;
+                    };
+                    Object.defineProperty(wrappedShow, '__origFn', { value: origShow });
+                    proto.showVisible = wrappedShow;
+                }
             }
 
             function installGameHooks() {
@@ -12976,8 +13064,11 @@ if (window.SF && window.SF.modules) {
                 }
 
                 if (ctr && view) {
+                    installBaseItemHooks();
                     installCameraFollowHook();
                     applyAnimationSpeed();
+                } else {
+                    installBaseItemHooks();
                 }
                 runtime.hooksInstalled = true;
             }
@@ -13064,45 +13155,92 @@ if (window.SF && window.SF.modules) {
                 return false;
             }
 
+            // --- Exact AutoHJpro Move-and-Click Executor (_0x1c39ba) ---
+            // Moves player to last node via native view.movePlayer so the game's own
+            // onPlayerCleanFinish -> targetCleanItem.onClick() -> callServerForClean/Build runs!
+            function executeMoveAndClick(item, precomputedPath, isObstacle) {
+                const { view } = getRefs();
+                if (!view || !item || !item.parent || !view.mPlayer) return false;
+                if (typeof item.isAllowClick === 'function' && !item.isAllowClick()) return false;
+                if (view.targetCleanItem === item) return true;
+                if (Array.isArray(view.cleanArr) && view.cleanArr.some(x => x && x.hashCode === item.hashCode)) return true;
+                if (view.playerIsWorking || view.targetCleanItem || (view.cleanArr && view.cleanArr.length)) return false;
+                if (uw.MapCleanCropItem && item instanceof uw.MapCleanCropItem && typeof item.getStat === 'function') {
+                    const st = item.getStat();
+                    if (st === 1 || st === 2) return false;
+                }
+
+                const route = precomputedPath && precomputedPath.path && precomputedPath.path.length
+                    ? precomputedPath
+                    : findBestPathToItem(item, true);
+                if (!route || !route.path || !route.path.length) return false;
+
+                const lastNode = route.path[route.path.length - 1];
+                const pos = lastNode && lastNode.position;
+                if (!Array.isArray(pos) || pos.length < 2) return false;
+
+                const gx = toNum(pos[0]), gy = toNum(pos[1]);
+                const k = itemKey(item);
+                const cost = computeEffectiveEnergyCost(item);
+
+                try {
+                    if (uw.egret && uw.egret.Tween) uw.egret.Tween.removeTweens(view.mPlayer);
+                    view.mPlayer.setGrid(gx, gy);
+                    const unit = Math.max(1, toNum(uw.Area_Unit_Count) || 10);
+                    if (typeof view.checkAreaVisible === 'function') view.checkAreaVisible(Math.floor(gx / unit), Math.floor(gy / unit), true);
+                    if (typeof view.updateClip === 'function') view.updateClip();
+                    item.visible = true;
+                    if (typeof item.onRollOut === 'function') item.onRollOut();
+                    if (typeof item.showTranslucent === 'function') item.showTranslucent();
+
+                    view.playerIsWorking = true;
+                    view.targetCleanItem = item;
+                    runtime.busy = true;
+                    runtime.pendingCleanKey = item.conf && item.conf.reward_random1 ? k : null;
+                    runtime.stats.cleans++;
+                    if (isObstacle) runtime.stats.obstaclesCleared++;
+                    runtime.spentEnergy += cost;
+                    invalidateCaches();
+
+                    const label = isObstacle ? 'إزالة عائق في المسار' : 'تنظيف';
+                    setStatus(`${label}: ${item.conf && (item.conf.name || item.conf.id)} [${k}] (⚡${cost})`);
+                    logEvent(isObstacle ? 'PATH_CLEAR' : 'CLEAN', `movePlayer→onClick ${k} (cost=${cost})`);
+                    updateStatsUI();
+
+                    const preset = SPEED_PRESETS[state.speedLevel] || SPEED_PRESETS.fast;
+                    if (preset.tweenMs > 0 && uw.egret && uw.egret.Tween) {
+                        view.mPlayer.alpha = 0;
+                        if (typeof view.mapSortChildren === 'function') view.mapSortChildren();
+                        uw.egret.Tween.get(view.mPlayer).to({ alpha: 1 }, preset.tweenMs).call(() => view.movePlayer([lastNode]));
+                    } else {
+                        view.mPlayer.alpha = 1;
+                        if (typeof view.mapSortChildren === 'function') view.mapSortChildren();
+                        view.movePlayer([lastNode]);
+                    }
+
+                    clearPendingTimer();
+                    runtime.pendingTimer = setTimeout(() => {
+                        if (runtime.busy) {
+                            runtime.pendingCleanKey = null;
+                            runtime.busy = false;
+                            if (state.isRunning) scheduleNextStep();
+                        }
+                    }, 4000);
+                    return true;
+                } catch (e) {
+                    try {
+                        view.playerIsWorking = false;
+                        view.targetCleanItem = null;
+                    } catch (err2) {}
+                    runtime.busy = false;
+                    return false;
+                }
+            }
+
             // --- Exact Action Executors (strictly calling core game methods) ---
             function executeClean(item, isObstacle) {
-                const { ctr, model } = getRefs();
-                if (!ctr || !model || !item || !item.conf) return false;
-                const k = itemKey(item);
-                if (!item.canBeClicked) return false;
-                if (!canAffordItem(item)) return false;
-
-                const cost = computeEffectiveEnergyCost(item);
-                const needsServerWait = Boolean(item.conf.reward_random1);
-
-                runtime.busy = true;
-                runtime.pendingCleanKey = needsServerWait ? k : null;
-                runtime.stats.cleans++;
-                if (isObstacle) runtime.stats.obstaclesCleared++;
-                runtime.spentEnergy += cost;
-
-                const label = isObstacle ? 'فتح طريق' : 'تنظيف';
-                setStatus(`${label}: ${item.conf.name || item.conf.id} [${k}] (⚡${cost})`);
-                logEvent(isObstacle ? 'PATH_CLEAR' : 'CLEAN', `MapCleanup/Clean ${k} (cost=${cost}, async=${needsServerWait})`);
-
-                ctr.callServerForClean(item);
-                syncGameEnergyUI();
-                updateStatsUI();
-
-                if (!needsServerWait) {
-                    runtime.busy = false;
-                    invalidateCaches();
-                    return true;
-                }
-                clearPendingTimer();
-                runtime.pendingTimer = setTimeout(() => {
-                    if (runtime.pendingCleanKey === k) {
-                        runtime.pendingCleanKey = null;
-                        runtime.busy = false;
-                        if (state.isRunning) scheduleNextStep();
-                    }
-                }, 4000);
-                return true;
+                if (!item || !item.conf || !canAffordItem(item)) return false;
+                return executeMoveAndClick(item, null, isObstacle);
             }
 
             function executeBuild(item) {
