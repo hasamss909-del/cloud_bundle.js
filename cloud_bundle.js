@@ -9,6 +9,8 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
+
+
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -163,6 +165,10 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
+
+
+
+
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -193,6 +199,10 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
+
+
+
 
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
@@ -236,6 +246,10 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
+
+
+
 
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
@@ -308,6 +322,10 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
+
+
+
 
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
@@ -638,6 +656,10 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
+
+
+
+
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -675,6 +697,10 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
+
+
+
 
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
@@ -1307,6 +1333,10 @@ SF.Styles = `
     }
 `;
 
+
+
+
+
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1472,6 +1502,8 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
+
 
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
@@ -2203,6 +2235,11 @@ SF.UIManager = class UIManager {
     }
 };
 
+
+
+
+
+
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2246,6 +2283,8 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
+
 
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
@@ -8246,6 +8285,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
+
+
+
+
+
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -9232,6 +9276,8 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
+
 
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -11692,6 +11738,9 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
+
+
+
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -13113,6 +13162,10 @@ if (window.SF && window.SF.modules) {
     } catch (e) {}
 })();
 
+
+
+
+
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -14090,6 +14143,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
+
+
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -14213,6 +14268,10 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
+
+
+
 
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
@@ -14474,6 +14533,1155 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
+
+// --- File: features/DryMachineAutoModule.js ---
+window.SF = window.SF || {};
+
+SF.DryMachineAutoModule = class DryMachineAutoModule extends SF.ModuleBase {
+    constructor() {
+        super('dry_machine_auto', 'بيت التجفيف التلقائي', '🔥');
+        this.skipMenuTab = true;
+        this._uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+        this._hooksInstalled = false;
+        this._busInstalled = false;
+        this._running = false;
+        this._drainTimer = null;
+        this._powerWakeTimer = null;
+        this._cooldownUntil = 0;
+        this._cachedSnsId = null;
+        this._selectedSet = new Set();
+        this._catalogCache = null;
+        this._iconCache = new Map();
+        this._modalEl = null;
+        this._prefs = {
+            enabled: false,
+            action: 'dry',   // 'dry' | 'ferment'
+            scope: 'all',    // 'all' | 'selected'
+            selectedIds: []
+        };
+
+        this._injectStyles();
+        this._bootHooks();
+    }
+
+    _getCls(name) {
+        const uw = this._uw;
+        try {
+            return uw[name] || uw.GF?.[name] || uw.egret?.getDefinitionByName?.(name) || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    _getSnsId() {
+        try {
+            const lm = this._uw.GF?.loginModel;
+            return String(
+                lm?.AppData?.snsid ||
+                lm?.ServerData?.data?.snsid ||
+                this._uw.snsid ||
+                this._uw.App?.Platform?.snsID?.() ||
+                'default'
+            );
+        } catch (e) {
+            return 'default';
+        }
+    }
+
+    _storageKey() {
+        return `sf_dry_machine_auto_v1_${this._getSnsId()}`;
+    }
+
+    _ensurePrefsLoaded() {
+        const sid = this._getSnsId();
+        if (this._cachedSnsId === sid) return;
+        this._cachedSnsId = sid;
+        this._prefs = {
+            enabled: false,
+            action: 'dry',
+            scope: 'all',
+            selectedIds: []
+        };
+        try {
+            const raw = localStorage.getItem(this._storageKey());
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    this._prefs.enabled = Boolean(parsed.enabled);
+                    this._prefs.action = parsed.action === 'ferment' ? 'ferment' : 'dry';
+                    this._prefs.scope = parsed.scope === 'selected' ? 'selected' : 'all';
+                    if (Array.isArray(parsed.selectedIds)) {
+                        this._prefs.selectedIds = parsed.selectedIds
+                            .map((x) => Number(x))
+                            .filter((x) => Number.isFinite(x) && x > 0);
+                    }
+                }
+            }
+        } catch (e) {}
+        this._syncSelectedSet();
+    }
+
+    _syncSelectedSet() {
+        this._selectedSet.clear();
+        for (let i = 0; i < this._prefs.selectedIds.length; i++) {
+            this._selectedSet.add(Number(this._prefs.selectedIds[i]));
+        }
+    }
+
+    _savePrefs() {
+        this._cachedSnsId = this._getSnsId();
+        this._prefs.selectedIds = Array.from(this._selectedSet);
+        try {
+            localStorage.setItem(this._storageKey(), JSON.stringify(this._prefs));
+        } catch (e) {}
+        this._refreshDryViewButton();
+    }
+
+    _notify(msg, type = 'info') {
+        try {
+            if (window.SF?.ui?.showToast) {
+                window.SF.ui.showToast(msg, type);
+                return;
+            }
+        } catch (e) {}
+        try {
+            const uw = this._uw;
+            const color = type === 'error'
+                ? uw.TipColorType?.Red
+                : (type === 'success' ? uw.TipColorType?.Green : uw.TipColorType?.Yellow);
+            uw.TipView?.showMsg?.(msg, color);
+        } catch (e) {}
+    }
+
+    _isAtMyFarmReady() {
+        const uw = this._uw;
+        const lm = uw.GF?.loginModel;
+        if (!lm || !lm.AppData || lm.isChangeSceneing) return false;
+        if (lm.atMyHom === false) return false;
+        if (uw.GF?.friendsController?.model?.atMyHome === false) return false;
+        if (uw.NetUtils?.sendable === false) return false;
+        return true;
+    }
+
+    _getDryManager() {
+        const cls = this._getCls('DryMachineManager');
+        return cls?.instance || null;
+    }
+
+    _getDryView() {
+        const uw = this._uw;
+        try {
+            return uw.App?.ViewManager?.getView?.(uw.ViewConst?.DryMachine) || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    _getDryHouseCoords(mgr) {
+        const uw = this._uw;
+        try {
+            const md = mgr?.mapData;
+            if (md && md.x !== undefined && md.y !== undefined) {
+                return { x: Number(md.x), y: Number(md.y), mo: uw.GameGridData?.getDryHouse?.() || null };
+            }
+            const mo = uw.GameGridData?.getDryHouse?.();
+            if (mo && mo.grid_x !== undefined && mo.grid_y !== undefined) {
+                return { x: Number(mo.grid_x), y: Number(mo.grid_y), mo };
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    _isItemMatch(id) {
+        const numId = Number(id);
+        if (!numId) return false;
+        if (this._prefs.scope !== 'selected') return true;
+        return this._selectedSet.has(numId);
+    }
+
+    _hasWaitingMatchingCrops(mgr) {
+        const crops = mgr?.data?.crops;
+        if (!Array.isArray(crops) || crops.length === 0) return false;
+        for (let i = 0; i < crops.length; i++) {
+            const c = crops[i];
+            if (c && Number(c.qty) > 0 && this._isItemMatch(c.id)) return true;
+        }
+        return false;
+    }
+
+    _clearPowerWakeTimer() {
+        if (this._powerWakeTimer) {
+            clearTimeout(this._powerWakeTimer);
+            this._powerWakeTimer = null;
+        }
+    }
+
+    _schedulePowerWake(mgr) {
+        this._clearPowerWakeTimer();
+        if (!this._prefs.enabled) return;
+        if (!this._hasWaitingMatchingCrops(mgr)) return;
+        const rec = Math.max(1, Number(mgr?.RECOVERY) || 60);
+        const nextPassed = Math.max(0, Number(mgr?.getNextPowerTime?.()) || 0);
+        const waitSec = Math.max(2, (rec - (nextPassed % rec)) + 1);
+        this._powerWakeTimer = setTimeout(() => {
+            this._powerWakeTimer = null;
+            if (this._prefs.enabled) {
+                this._runAutoDrain(false);
+            }
+        }, waitSec * 1000);
+    }
+
+    _scheduleDrain(delayMs = 80) {
+        this._ensurePrefsLoaded();
+        if (!this._prefs.enabled) return;
+        if (this._drainTimer) clearTimeout(this._drainTimer);
+        this._drainTimer = setTimeout(() => {
+            this._drainTimer = null;
+            this._runAutoDrain(false);
+        }, delayMs);
+    }
+
+    _runAutoDrain(isManualTrigger = false) {
+        this._ensurePrefsLoaded();
+        if (!isManualTrigger && !this._prefs.enabled) {
+            this._clearPowerWakeTimer();
+            return { ok: false, count: 0, reason: 'disabled' };
+        }
+        if (this._running) return { ok: false, count: 0, reason: 'busy' };
+        if (!isManualTrigger && Date.now() < this._cooldownUntil) {
+            return { ok: false, count: 0, reason: 'cooldown' };
+        }
+        if (!this._isAtMyFarmReady()) return { ok: false, count: 0, reason: 'not_ready' };
+
+        const uw = this._uw;
+        const mgr = this._getDryManager();
+        if (!mgr || !mgr.data || !Array.isArray(mgr.data.crops)) {
+            return { ok: false, count: 0, reason: 'no_manager' };
+        }
+
+        const coords = this._getDryHouseCoords(mgr);
+        if (!coords) return { ok: false, count: 0, reason: 'no_dryhouse' };
+        if (coords.mo && typeof coords.mo.is_under_construction === 'function' && coords.mo.is_under_construction()) {
+            return { ok: false, count: 0, reason: 'under_construction' };
+        }
+
+        if (this._prefs.scope === 'selected' && this._selectedSet.size === 0) {
+            if (isManualTrigger) {
+                this._notify('🎯 اختر نوعاً واحداً على الأقل من قائمة الأنواع أولاً', 'warning');
+            }
+            return { ok: false, count: 0, reason: 'empty_selection' };
+        }
+
+        const availPower = Math.max(0, Math.floor(Number(mgr.getPower?.() || 0)));
+        if (availPower <= 0) {
+            if (this._prefs.enabled) this._schedulePowerWake(mgr);
+            if (isManualTrigger) {
+                this._notify('🔥 لا توجد طاقة نار كافية في بيت التجفيف حالياً', 'warning');
+            }
+            return { ok: false, count: 0, reason: 'no_power' };
+        }
+
+        const action = this._prefs.action === 'ferment' ? 'ferment' : 'dry';
+        const crops = mgr.data.crops;
+        const idsMap = {};
+        let remainingPower = availPower;
+        let totalTake = 0;
+        let itemTypesCount = 0;
+
+        for (let i = 0; i < crops.length && remainingPower > 0; i++) {
+            const c = crops[i];
+            if (!c) continue;
+            const id = Number(c.id);
+            const qty = Math.floor(Number(c.qty) || 0);
+            if (id <= 0 || qty <= 0) continue;
+            if (!this._isItemMatch(id)) continue;
+
+            const cfg = uw.Config?.Store_GetItemData?.(id);
+            if (!cfg) continue;
+
+            const take = Math.min(qty, remainingPower);
+            if (take > 0) {
+                idsMap[id] = take;
+                remainingPower -= take;
+                totalTake += take;
+                itemTypesCount++;
+            }
+        }
+
+        if (totalTake <= 0 || itemTypesCount === 0) {
+            this._clearPowerWakeTimer();
+            if (isManualTrigger) {
+                this._notify('ℹ️ لا توجد مواد مطابقة للتجفيف أو المبادلة حالياً', 'info');
+            }
+            return { ok: false, count: 0, reason: 'nothing_to_process' };
+        }
+
+        this._running = true;
+        try {
+            const packet = {
+                action,
+                ids: idsMap,
+                x: coords.x,
+                y: coords.y
+            };
+
+            if (!uw.NetUtils || !uw.HttpConst?.DRIER_MACHINE_BATCH) {
+                return { ok: false, count: 0, reason: 'no_netutils' };
+            }
+
+            uw.NetUtils.enqueue(uw.HttpConst.DRIER_MACHINE_BATCH, packet);
+            const applied = this._applyLocalDryOrFerment(mgr, action, idsMap, totalTake);
+            if (!applied) return { ok: false, count: 0, reason: 'apply_failed' };
+
+            if (isManualTrigger && typeof uw.NetUtils.flush === 'function') {
+                try { uw.NetUtils.flush(); } catch (e) {}
+            }
+
+            if (this._prefs.enabled && this._hasWaitingMatchingCrops(mgr) && Math.floor(Number(mgr.getPower?.() || 0)) <= 0) {
+                this._schedulePowerWake(mgr);
+            } else {
+                this._clearPowerWakeTimer();
+            }
+
+            const verb = action === 'ferment' ? 'مبادلة' : 'تجفيف';
+            this._notify(`🔥 تم ${verb} ${totalTake} قطعة (${itemTypesCount} نوع) تلقائياً`, 'success');
+            this._refreshDryViewButton();
+            return { ok: true, count: totalTake, types: itemTypesCount, action };
+        } catch (err) {
+            console.error('[DryMachineAuto] Error during auto drain:', err);
+            this._cooldownUntil = Date.now() + 5000;
+            return { ok: false, count: 0, reason: 'error' };
+        } finally {
+            this._running = false;
+        }
+    }
+
+    _applyLocalDryOrFerment(mgr, action, idsMap, totalTake) {
+        const uw = this._uw;
+        const crops = mgr.data?.crops;
+        if (!Array.isArray(crops)) return false;
+
+        let totalGreenery = 0;
+        let totalCoins = 0;
+        let totalWaterExp = 0;
+        const isMaxWaterLv = Boolean(mgr.upgradeModel?.isMaxWaterLv);
+        const processedEntries = [];
+
+        for (const idKey in idsMap) {
+            const id = Number(idKey);
+            const reqQty = Math.floor(Number(idsMap[idKey]) || 0);
+            if (id <= 0 || reqQty <= 0) continue;
+
+            let deducted = 0;
+            for (let i = 0; i < crops.length; i++) {
+                if (Number(crops[i].id) === id) {
+                    const curQty = Math.floor(Number(crops[i].qty) || 0);
+                    deducted = Math.min(curQty, reqQty);
+                    crops[i].qty = curQty - deducted;
+                    if (crops[i].qty <= 0) crops.splice(i, 1);
+                    break;
+                }
+            }
+            if (deducted <= 0) continue;
+
+            processedEntries.push([id, deducted]);
+            const cfg = uw.Config?.Store_GetItemData?.(id);
+            if (action === 'ferment') {
+                totalGreenery += (Number(cfg?.greenery) || 0) * deducted;
+                totalCoins += (Number(cfg?.sell_for) || 0) * deducted;
+                if (!isMaxWaterLv) {
+                    totalWaterExp += deducted * (Number(cfg?.water_exp) || 1);
+                }
+            } else {
+                if (!isMaxWaterLv) {
+                    totalWaterExp += deducted;
+                }
+            }
+        }
+
+        if (processedEntries.length === 0) return false;
+
+        const actualUsed = processedEntries.reduce((acc, pair) => acc + pair[1], 0);
+        mgr.cutPower(actualUsed || totalTake);
+
+        const dryView = this._getDryView();
+        const isDryViewOpen = Boolean(dryView && typeof dryView.isShow === 'function' && dryView.isShow());
+        const isDryViewInited = Boolean(dryView && (dryView._isInit || (typeof dryView.isInit === 'function' && dryView.isInit())));
+
+        if (action === 'ferment') {
+            if (uw.TreasureType) {
+                mgr.loginModel.addTreasure(uw.TreasureType.Coins, totalCoins);
+                if (totalWaterExp > 0) mgr.loginModel.addTreasure(uw.TreasureType.WaterExp, totalWaterExp);
+                mgr.loginModel.addTreasure(uw.TreasureType.Greenery, totalGreenery);
+                if (isDryViewOpen && uw.TipView?.show) {
+                    const tips = [
+                        { type: uw.TreasureType.Coins, num: totalCoins },
+                        { type: uw.TreasureType.Greenery, num: totalGreenery },
+                        { type: uw.TreasureType.Fire, num: -actualUsed }
+                    ];
+                    if (totalWaterExp > 0) tips.splice(1, 0, { type: uw.TreasureType.WaterExp, num: totalWaterExp });
+                    try { uw.TipView.show(tips); } catch (e) {}
+                }
+            }
+        } else {
+            for (let i = 0; i < processedEntries.length; i++) {
+                const [id, qty] = processedEntries[i];
+                mgr.loginModel.addStorage(id, qty);
+                if (isDryViewOpen) {
+                    try {
+                        uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.Game, uw.GameConst.BARN_NEW_GOODS_TIP, id, qty);
+                    } catch (e) {}
+                }
+            }
+            if (uw.TreasureType) {
+                if (totalWaterExp > 0) mgr.loginModel.addTreasure(uw.TreasureType.WaterExp, totalWaterExp);
+                if (isDryViewOpen && uw.TipView?.show) {
+                    const tips = [];
+                    if (totalWaterExp > 0) tips.push({ type: uw.TreasureType.WaterExp, num: totalWaterExp });
+                    tips.push({ type: uw.TreasureType.Fire, num: -actualUsed });
+                    try { uw.TipView.show(tips); } catch (e) {}
+                }
+            }
+        }
+
+        if (isDryViewInited) {
+            try {
+                uw.App?.ControllerManager?.applyFunc?.(uw.ControllerConst.DryMachine, uw.DryMachineConst.UpdateDryMachine);
+            } catch (e) {}
+        }
+
+        return true;
+    }
+
+    _bootHooks() {
+        const uw = this._uw;
+        const installHooks = () => {
+            if (this._hooksInstalled) return true;
+            const DryMgrCls = this._getCls('DryMachineManager');
+            const DryViewCls = this._getCls('DryMachineView');
+            const LoginModelCls = this._getCls('LoginModel');
+            if (!DryMgrCls?.prototype || !DryViewCls?.prototype || !LoginModelCls?.prototype) return false;
+
+            this._hooksInstalled = true;
+            const self = this;
+
+            // 1. DryMachineManager.addProduct -> instantaneous coalesced auto-dry/trade
+            if (typeof DryMgrCls.prototype.addProduct === 'function' && !DryMgrCls.prototype.addProduct.__sfDryAutoHooked) {
+                const origAddProduct = DryMgrCls.prototype.addProduct;
+                const wrappedAddProduct = function(itemId, qty) {
+                    const res = origAddProduct.apply(this, arguments);
+                    try {
+                        if (res) {
+                            self._ensurePrefsLoaded();
+                            if (self._prefs.enabled && self._isItemMatch(itemId)) {
+                                self._scheduleDrain(90);
+                            }
+                        }
+                    } catch (e) {}
+                    return res;
+                };
+                wrappedAddProduct.__sfDryAutoHooked = true;
+                DryMgrCls.prototype.addProduct = wrappedAddProduct;
+            }
+
+            // 2. DryMachineManager.addPower / addFullPower -> trigger drain if items waiting
+            ['addPower', 'addFullPower'].forEach((mName) => {
+                if (typeof DryMgrCls.prototype[mName] === 'function' && !DryMgrCls.prototype[mName].__sfDryAutoHooked) {
+                    const origFn = DryMgrCls.prototype[mName];
+                    const wrappedFn = function() {
+                        const res = origFn.apply(this, arguments);
+                        try {
+                            self._ensurePrefsLoaded();
+                            if (self._prefs.enabled && self._hasWaitingMatchingCrops(this)) {
+                                self._scheduleDrain(60);
+                            }
+                        } catch (e) {}
+                        return res;
+                    };
+                    wrappedFn.__sfDryAutoHooked = true;
+                    DryMgrCls.prototype[mName] = wrappedFn;
+                }
+            });
+
+            // 3. LoginModel.addTreasure / setTreasure -> catch Fire added from GiftBox or rewards
+            ['addTreasure', 'setTreasure'].forEach((mName) => {
+                if (typeof LoginModelCls.prototype[mName] === 'function' && !LoginModelCls.prototype[mName].__sfDryAutoHooked) {
+                    const origFn = LoginModelCls.prototype[mName];
+                    const wrappedFn = function(tType) {
+                        const res = origFn.apply(this, arguments);
+                        try {
+                            if (uw.TreasureType && tType === uw.TreasureType.Fire) {
+                                self._ensurePrefsLoaded();
+                                const mgr = self._getDryManager();
+                                if (self._prefs.enabled && mgr && self._hasWaitingMatchingCrops(mgr)) {
+                                    self._scheduleDrain(60);
+                                }
+                            }
+                        } catch (e) {}
+                        return res;
+                    };
+                    wrappedFn.__sfDryAutoHooked = true;
+                    LoginModelCls.prototype[mName] = wrappedFn;
+                }
+            });
+
+            // 4. DryMachineView.open -> inject toggle & settings button right inside the Drying House
+            if (typeof DryViewCls.prototype.open === 'function' && !DryViewCls.prototype.open.__sfDryAutoHooked) {
+                const origOpen = DryViewCls.prototype.open;
+                const wrappedOpen = function() {
+                    const res = origOpen.apply(this, arguments);
+                    try {
+                        self._ensurePrefsLoaded();
+                        self._injectDryViewButtons(this);
+                        self._refreshDryViewButton(this);
+                        if (self._prefs.enabled) {
+                            self._scheduleDrain(60);
+                        }
+                    } catch (e) {}
+                    return res;
+                };
+                wrappedOpen.__sfDryAutoHooked = true;
+                DryViewCls.prototype.open = wrappedOpen;
+            }
+
+            // 5. DryMachineView.onClose -> clear wake timer only if needed? No, keep wake timer alive in background if enabled; just close modal if desired
+            if (typeof DryViewCls.prototype.onClose === 'function' && !DryViewCls.prototype.onClose.__sfDryAutoHooked) {
+                const origClose = DryViewCls.prototype.onClose;
+                const wrappedClose = function() {
+                    try { self._closeConfigModal(); } catch (e) {}
+                    return origClose.apply(this, arguments);
+                };
+                wrappedClose.__sfDryAutoHooked = true;
+                DryViewCls.prototype.onClose = wrappedClose;
+            }
+
+            return true;
+        };
+
+        if (typeof window.SF?.whenReady === 'function') {
+            window.SF.whenReady(installHooks, () => {});
+        } else {
+            installHooks();
+        }
+
+        this._installBusListeners();
+    }
+
+    _installBusListeners() {
+        const bus = window.SF?.bus || this._uw.SF?.bus;
+        if (!bus || typeof bus.on !== 'function' || this._busInstalled) return;
+        this._busInstalled = true;
+
+        bus.on('dealmsg:http', (ev) => {
+            if (!ev || !ev.cmd) return;
+            if (ev.cmd === 'retrieve_data.retrieve') {
+                this._cachedSnsId = null;
+                this._ensurePrefsLoaded();
+                this._refreshDryViewButton();
+                if (this._prefs.enabled) this._scheduleDrain(300);
+                return;
+            }
+            if (ev.cmd === 'execute_batch.save_data') {
+                const objs = ev.data?.objects_to_update;
+                if (Array.isArray(objs)) {
+                    for (let i = 0; i < objs.length; i++) {
+                        const o = objs[i];
+                        if (o && o.error && String(o.method || '').includes('drier')) {
+                            this._cooldownUntil = Date.now() + 8000;
+                            this._notify(`⚠️ بيت التجفيف: ${o.error}`, 'error');
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    _injectDryViewButtons(view) {
+        if (!view) return;
+        const uw = this._uw;
+        const egret = uw.egret;
+        const eui = uw.eui;
+        if (!egret || !eui) return;
+
+        const target = view.groupContent || view;
+        if (!target || typeof target.addChild !== 'function') return;
+
+        if (!target.getChildByName('sf_dry_auto_btn')) {
+            const toggleGrp = new eui.Group();
+            toggleGrp.name = 'sf_dry_auto_btn';
+            toggleGrp.x = 560;
+            toggleGrp.y = 158;
+            toggleGrp.width = 116;
+            toggleGrp.height = 32;
+            toggleGrp.touchEnabled = true;
+            toggleGrp.touchChildren = false;
+
+            const bg = new egret.Shape();
+            bg.name = 'sf_bg';
+            toggleGrp.addChild(bg);
+
+            const lbl = new eui.Label();
+            lbl.name = 'sf_lbl';
+            lbl.width = 116;
+            lbl.height = 32;
+            lbl.size = 12;
+            lbl.bold = true;
+            lbl.textColor = 0xffffff;
+            lbl.stroke = 2;
+            lbl.strokeColor = 0x0f172a;
+            lbl.textAlign = egret.HorizontalAlign.CENTER;
+            lbl.verticalAlign = egret.VerticalAlign.MIDDLE;
+            toggleGrp.addChild(lbl);
+
+            toggleGrp.addEventListener(egret.TouchEvent.TOUCH_TAP, () => {
+                this._onDryViewToggleTap();
+            }, this);
+
+            target.addChild(toggleGrp);
+        }
+
+        if (!target.getChildByName('sf_dry_auto_cfg_btn')) {
+            const cfgGrp = new eui.Group();
+            cfgGrp.name = 'sf_dry_auto_cfg_btn';
+            cfgGrp.x = 680;
+            cfgGrp.y = 158;
+            cfgGrp.width = 36;
+            cfgGrp.height = 32;
+            cfgGrp.touchEnabled = true;
+            cfgGrp.touchChildren = false;
+
+            const bg = new egret.Shape();
+            bg.name = 'sf_bg';
+            bg.graphics.beginFill(0x1e293b, 0.96);
+            bg.graphics.lineStyle(1.5, 0xf59e0b, 1);
+            bg.graphics.drawRoundRect(0, 0, 36, 32, 9, 9);
+            bg.graphics.endFill();
+            cfgGrp.addChild(bg);
+
+            const lbl = new eui.Label();
+            lbl.name = 'sf_lbl';
+            lbl.text = '⚙️';
+            lbl.width = 36;
+            lbl.height = 32;
+            lbl.size = 15;
+            lbl.textAlign = egret.HorizontalAlign.CENTER;
+            lbl.verticalAlign = egret.VerticalAlign.MIDDLE;
+            cfgGrp.addChild(lbl);
+
+            cfgGrp.addEventListener(egret.TouchEvent.TOUCH_TAP, () => {
+                this._openConfigModal();
+            }, this);
+
+            target.addChild(cfgGrp);
+        }
+
+        try {
+            uw.App?.TipsManager?.add?.(
+                target.getChildByName('sf_dry_auto_btn'),
+                uw.TipsConst?.NORMAL,
+                'تشغيل/إيقاف التجفيف أو المبادلة التلقائية اللحظية'
+            );
+            uw.App?.TipsManager?.add?.(
+                target.getChildByName('sf_dry_auto_cfg_btn'),
+                uw.TipsConst?.NORMAL,
+                'إعدادات بيت التجفيف التلقائي (اختيار تجفيف/مبادلة والأنواع)'
+            );
+        } catch (e) {}
+    }
+
+    _refreshDryViewButton(viewOpt) {
+        const view = viewOpt || this._getDryView();
+        if (!view) return;
+        const target = view.groupContent || view;
+        const btn = target?.getChildByName?.('sf_dry_auto_btn');
+        if (!btn) return;
+
+        const bg = btn.getChildByName('sf_bg');
+        const lbl = btn.getChildByName('sf_lbl');
+        if (!bg || !lbl) return;
+
+        this._ensurePrefsLoaded();
+        let fillColor = 0x334155;
+        let borderColor = 0x94a3b8;
+        let text = '⏸️ تلقائي: إيقاف';
+
+        if (this._prefs.enabled) {
+            const isFerment = this._prefs.action === 'ferment';
+            fillColor = isFerment ? 0x0f766e : 0x15803d;
+            borderColor = isFerment ? 0x5eead4 : 0x86efac;
+            const verb = isFerment ? '🌿 مبادلة' : '⚡ تجفيف';
+            const scopeTag = this._prefs.scope === 'selected'
+                ? `(${this._selectedSet.size})`
+                : 'الكل';
+            text = `${verb}: ${scopeTag}`;
+        }
+
+        bg.graphics.clear();
+        bg.graphics.beginFill(fillColor, 0.96);
+        bg.graphics.lineStyle(1.5, borderColor, 1);
+        bg.graphics.drawRoundRect(0, 0, 116, 32, 9, 9);
+        bg.graphics.endFill();
+        lbl.text = text;
+    }
+
+    _onDryViewToggleTap() {
+        this._ensurePrefsLoaded();
+        if (!this._prefs.enabled && this._prefs.scope === 'selected' && this._selectedSet.size === 0) {
+            this._notify('🎯 حدد الأنواع المطلوبة أولاً ثم فعّل التشغيل التلقائي', 'info');
+            this._openConfigModal();
+            return;
+        }
+        this._prefs.enabled = !this._prefs.enabled;
+        this._savePrefs();
+        if (this._prefs.enabled) {
+            const verb = this._prefs.action === 'ferment' ? 'المبادلة' : 'التجفيف';
+            this._notify(`✅ تم تفعيل ${verb} التلقائي اللحظي`, 'success');
+            this._runAutoDrain(true);
+        } else {
+            this._clearPowerWakeTimer();
+            if (this._drainTimer) {
+                clearTimeout(this._drainTimer);
+                this._drainTimer = null;
+            }
+            this._notify('⏸️ تم إيقاف التشغيل التلقائي لبيت التجفيف', 'info');
+        }
+    }
+
+    _getDryableCatalog() {
+        if (this._catalogCache) return this._catalogCache;
+        const uw = this._uw;
+        const store = uw.Config?.Store;
+        if (!store) return [];
+
+        const list = [];
+        for (const k in store) {
+            const item = store[k];
+            if (!item || !item.water_ranch) continue;
+            if (item.type !== 'products' && item.type !== 'seeds' && item.type !== 'trees') continue;
+            const id = Number(item.id);
+            if (!id) continue;
+            list.push({
+                id,
+                name: String(item.completed_name || item.name || `#${id}`),
+                greenery: Number(item.greenery) || 0,
+                sell_for: Number(item.sell_for) || 0,
+                cfg: item
+            });
+        }
+        list.sort((a, b) => a.id - b.id);
+        this._catalogCache = list;
+        return list;
+    }
+
+    _resolveWaterIconUrl(cfg) {
+        if (!cfg) return '';
+        const cacheKey = String(cfg.id || cfg.url || '');
+        if (this._iconCache.has(cacheKey)) return this._iconCache.get(cacheKey);
+
+        const uw = this._uw;
+        let resolved = '';
+        const normalize = (u) => {
+            if (!u) return '';
+            const s = String(u).trim();
+            if (s.startsWith('//')) return `${window.location?.protocol || 'https:'}${s}`;
+            return /^(https?:\/\/|data:)/i.test(s) ? s : '';
+        };
+
+        try {
+            let resKey = '';
+            if (uw.Url?.getWaterImg75 && cfg.url) {
+                resKey = uw.Url.getWaterImg75(cfg.url) || '';
+            }
+            if (!resKey && uw.Url?.Store_GetUrl_75) {
+                resKey = uw.Url.Store_GetUrl_75(cfg) || '';
+            }
+            if (resKey && /^(https?:\/\/|data:)/i.test(resKey)) {
+                resolved = resKey;
+            }
+            if (!resolved && resKey && uw.RES?.getResourceInfo && uw.RES?.getVirtualUrl) {
+                const info = uw.RES.getResourceInfo(resKey);
+                if (info && info.url && info.type !== 'sheet' && !/\.json($|\?)/i.test(info.url)) {
+                    resolved = normalize(uw.RES.getVirtualUrl((info.root || '') + info.url));
+                }
+            }
+            if (!resolved && cfg.url && uw.RES?.getVirtualUrl) {
+                const urlPart = cfg.uses ? `${cfg.url}_${cfg.uses}` : String(cfg.url);
+                resolved = normalize(uw.RES.getVirtualUrl(`resource/assets/Module/images_75/${urlPart}.png`));
+            }
+        } catch (e) {}
+
+        this._iconCache.set(cacheKey, resolved);
+        return resolved;
+    }
+
+    _injectStyles() {
+        if (typeof document === 'undefined' || document.getElementById('sf-dry-auto-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-dry-auto-styles';
+        style.textContent = `
+            #sf-dry-auto-overlay {
+                position: fixed; inset: 0; z-index: 999995;
+                background: rgba(2, 6, 23, 0.72);
+                display: flex; align-items: center; justify-content: center;
+                direction: rtl; font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+            }
+            .sf-da-modal {
+                width: 680px; max-width: 95vw; max-height: 88vh;
+                background: #0f172a; color: #f8fafc;
+                border: 1px solid #334155; border-radius: 14px;
+                display: flex; flex-direction: column; overflow: hidden;
+            }
+            .sf-da-head {
+                display: flex; align-items: center; justify-content: space-between;
+                padding: 12px 16px; background: #1e293b; border-bottom: 1px solid #334155;
+            }
+            .sf-da-title { font-size: 15px; font-weight: 700; color: #fbbf24; }
+            .sf-da-stats { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+            .sf-da-pill-stat {
+                background: #0f172a; border: 1px solid #475569; border-radius: 999px;
+                padding: 3px 10px; color: #e2e8f0;
+            }
+            .sf-da-close {
+                background: #334155; color: #f8fafc; border: none; border-radius: 8px;
+                padding: 5px 10px; cursor: pointer; font-weight: 700;
+            }
+            .sf-da-close:hover { background: #dc2626; }
+            .sf-da-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+            .sf-da-row {
+                display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+                gap: 10px; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px;
+            }
+            .sf-da-label { font-size: 13px; font-weight: 700; color: #cbd5e1; }
+            .sf-da-seg { display: flex; gap: 6px; flex-wrap: wrap; }
+            .sf-da-opt {
+                background: #0f172a; color: #cbd5e1; border: 1px solid #475569;
+                border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+            }
+            .sf-da-opt.active-dry { background: #15803d; border-color: #4ade80; color: #fff; }
+            .sf-da-opt.active-ferment { background: #0f766e; border-color: #2dd4bf; color: #fff; }
+            .sf-da-opt.active-scope { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+            .sf-da-toggle-btn {
+                border: 1px solid #475569; border-radius: 999px; padding: 6px 16px;
+                font-size: 12px; font-weight: 700; cursor: pointer; color: #fff; background: #475569;
+            }
+            .sf-da-toggle-btn.on { background: #16a34a; border-color: #4ade80; }
+            .sf-da-toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+            .sf-da-search {
+                flex: 1; min-width: 170px; background: #0f172a; color: #f8fafc;
+                border: 1px solid #475569; border-radius: 8px; padding: 6px 10px; font-size: 12px; outline: none;
+            }
+            .sf-da-mini-btn {
+                background: #334155; color: #e2e8f0; border: 1px solid #475569;
+                border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+            }
+            .sf-da-mini-btn:hover { background: #475569; }
+            .sf-da-grid {
+                display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+                gap: 8px; max-height: 290px; overflow-y: auto; padding: 2px;
+            }
+            .sf-da-card {
+                background: #1e293b; border: 1.5px solid #334155; border-radius: 10px;
+                padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+                cursor: pointer; position: relative; text-align: center;
+            }
+            .sf-da-card.selected { border-color: #22c55e; background: #142b23; }
+            .sf-da-card.in-drier { border-color: #f59e0b; }
+            .sf-da-card.in-drier.selected { border-color: #22c55e; }
+            .sf-da-badge {
+                position: absolute; top: 4px; left: 4px;
+                background: #b45309; color: #fff; font-size: 10px; font-weight: 700;
+                padding: 1px 6px; border-radius: 999px;
+            }
+            .sf-da-chk {
+                position: absolute; top: 4px; right: 6px;
+                font-size: 13px; color: #4ade80; font-weight: 700;
+            }
+            .sf-da-icon { width: 40px; height: 40px; object-fit: contain; }
+            .sf-da-name {
+                font-size: 11px; font-weight: 700; color: #f1f5f9;
+                width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            }
+            .sf-da-meta { font-size: 10px; color: #94a3b8; }
+            .sf-da-foot {
+                display: flex; justify-content: space-between; align-items: center; gap: 8px;
+                padding: 10px 16px; background: #1e293b; border-top: 1px solid #334155;
+            }
+            .sf-da-btn-primary {
+                background: #16a34a; color: #fff; border: none; border-radius: 8px;
+                padding: 8px 16px; font-size: 12px; font-weight: 700; cursor: pointer;
+            }
+            .sf-da-btn-run {
+                background: #d97706; color: #fff; border: none; border-radius: 8px;
+                padding: 8px 14px; font-size: 12px; font-weight: 700; cursor: pointer;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    _closeConfigModal() {
+        if (this._modalEl && this._modalEl.parentNode) {
+            this._modalEl.remove();
+        }
+        this._modalEl = null;
+    }
+
+    _openConfigModal() {
+        this._closeConfigModal();
+        this._ensurePrefsLoaded();
+
+        const mgr = this._getDryManager();
+        const curPower = mgr ? Math.floor(Number(mgr.getPower?.() || 0)) : 0;
+        const maxPower = mgr ? Math.floor(Number(mgr.maxPower || 0)) : 0;
+        const curCap = mgr ? Math.floor(Number(mgr.getCapacity?.() || 0)) : 0;
+        const maxCap = mgr ? Math.floor(Number(mgr.maxCapacity || 0)) : 0;
+
+        const inDrierMap = new Map();
+        const crops = mgr?.data?.crops || [];
+        for (let i = 0; i < crops.length; i++) {
+            const c = crops[i];
+            if (c && Number(c.qty) > 0) inDrierMap.set(Number(c.id), Number(c.qty));
+        }
+
+        const overlay = document.createElement('div');
+        overlay.id = 'sf-dry-auto-overlay';
+        overlay.innerHTML = `
+            <div class="sf-da-modal">
+                <div class="sf-da-head">
+                    <div class="sf-da-title">🔥 التشغيل التلقائي لبيت التجفيف</div>
+                    <div class="sf-da-stats">
+                        <span class="sf-da-pill-stat">🔥 النار: ${curPower}/${maxPower}</span>
+                        <span class="sf-da-pill-stat">📦 السعة: ${curCap}/${maxCap}</span>
+                        <button type="button" class="sf-da-close" id="sf-da-close-btn">✖</button>
+                    </div>
+                </div>
+                <div class="sf-da-body">
+                    <div class="sf-da-row">
+                        <span class="sf-da-label">الحالة التلقائية اللحظية:</span>
+                        <button type="button" class="sf-da-toggle-btn ${this._prefs.enabled ? 'on' : ''}" id="sf-da-enabled-btn">
+                            ${this._prefs.enabled ? '✅ مفعّل (يعمل لحظياً)' : '⏸️ متوقف'}
+                        </button>
+                    </div>
+                    <div class="sf-da-row">
+                        <span class="sf-da-label">الإجراء المطلوب:</span>
+                        <div class="sf-da-seg">
+                            <button type="button" class="sf-da-opt ${this._prefs.action === 'dry' ? 'active-dry' : ''}" data-act="dry">💧 تجفيف (للحظيرة)</button>
+                            <button type="button" class="sf-da-opt ${this._prefs.action === 'ferment' ? 'active-ferment' : ''}" data-act="ferment">🌿 مبادلة (خضرة وعملات)</button>
+                        </div>
+                    </div>
+                    <div class="sf-da-row">
+                        <span class="sf-da-label">نطاق الأنواع:</span>
+                        <div class="sf-da-seg">
+                            <button type="button" class="sf-da-opt ${this._prefs.scope === 'all' ? 'active-scope' : ''}" data-scope="all">🌐 الكل</button>
+                            <button type="button" class="sf-da-opt ${this._prefs.scope === 'selected' ? 'active-scope' : ''}" data-scope="selected">🎯 أنواع معينة (<span id="sf-da-sel-count">${this._selectedSet.size}</span>)</button>
+                        </div>
+                    </div>
+                    <div class="sf-da-toolbar">
+                        <input type="text" class="sf-da-search" id="sf-da-search" placeholder="🔍 ابحث باسم المحصول أو رقم ID..." />
+                        <button type="button" class="sf-da-mini-btn" id="sf-da-pick-present">📦 تحديد الموجود بالبيت</button>
+                        <button type="button" class="sf-da-mini-btn" id="sf-da-pick-all">☑️ الكل</button>
+                        <button type="button" class="sf-da-mini-btn" id="sf-da-pick-none">✖️ مسح</button>
+                    </div>
+                    <div class="sf-da-grid" id="sf-da-grid"></div>
+                </div>
+                <div class="sf-da-foot">
+                    <button type="button" class="sf-da-btn-run" id="sf-da-run-now">⚡ تنفيذ فوري الآن</button>
+                    <button type="button" class="sf-da-btn-primary" id="sf-da-save-close">💾 حفظ وتطبيق</button>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(overlay);
+        this._modalEl = overlay;
+
+        const gridEl = overlay.querySelector('#sf-da-grid');
+        const selCountEl = overlay.querySelector('#sf-da-sel-count');
+        const searchInp = overlay.querySelector('#sf-da-search');
+        const enabledBtn = overlay.querySelector('#sf-da-enabled-btn');
+
+        const catalog = this._getDryableCatalog().slice().sort((a, b) => {
+            const qa = inDrierMap.get(a.id) || 0;
+            const qb = inDrierMap.get(b.id) || 0;
+            if ((qb > 0) !== (qa > 0)) return qb > 0 ? 1 : -1;
+            return a.id - b.id;
+        });
+
+        const cardMap = new Map();
+        const frag = document.createDocumentFragment();
+        const loginModel = this._uw.GF?.loginModel;
+
+        for (let i = 0; i < catalog.length; i++) {
+            const item = catalog[i];
+            const inQty = inDrierMap.get(item.id) || 0;
+            const barnQty = loginModel?.getStorageQtyById ? loginModel.getStorageQtyById(item.id) : 0;
+            const isSel = this._selectedSet.has(item.id);
+
+            const card = document.createElement('div');
+            card.className = 'sf-da-card' + (inQty > 0 ? ' in-drier' : '') + (isSel ? ' selected' : '');
+            card.dataset.id = String(item.id);
+            card.dataset.search = `${item.name.toLowerCase()} ${item.id}`;
+
+            if (inQty > 0) {
+                const badge = document.createElement('span');
+                badge.className = 'sf-da-badge';
+                badge.textContent = `x${inQty}`;
+                card.appendChild(badge);
+            }
+
+            const chk = document.createElement('span');
+            chk.className = 'sf-da-chk';
+            chk.textContent = isSel ? '✔' : '';
+            card.appendChild(chk);
+
+            const img = document.createElement('img');
+            img.className = 'sf-da-icon';
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            const iconUrl = this._resolveWaterIconUrl(item.cfg);
+            if (iconUrl) {
+                img.src = iconUrl;
+                img.onerror = () => { img.style.visibility = 'hidden'; };
+            } else {
+                img.style.visibility = 'hidden';
+            }
+            card.appendChild(img);
+
+            const nameEl = document.createElement('div');
+            nameEl.className = 'sf-da-name';
+            nameEl.textContent = item.name;
+            nameEl.title = `${item.name} (#${item.id})`;
+            card.appendChild(nameEl);
+
+            const metaEl = document.createElement('div');
+            metaEl.className = 'sf-da-meta';
+            metaEl.textContent = `🌿${item.greenery} | حظيرة:${barnQty}`;
+            card.appendChild(metaEl);
+
+            cardMap.set(item.id, { card, chk });
+            frag.appendChild(card);
+        }
+        gridEl.appendChild(frag);
+
+        const syncCardsUI = () => {
+            selCountEl.textContent = String(this._selectedSet.size);
+            cardMap.forEach((refs, id) => {
+                const sel = this._selectedSet.has(id);
+                refs.card.classList.toggle('selected', sel);
+                refs.chk.textContent = sel ? '✔' : '';
+            });
+        };
+
+        const syncModeButtons = () => {
+            enabledBtn.classList.toggle('on', this._prefs.enabled);
+            enabledBtn.textContent = this._prefs.enabled ? '✅ مفعّل (يعمل لحظياً)' : '⏸️ متوقف';
+            overlay.querySelectorAll('[data-act]').forEach((b) => {
+                const act = b.getAttribute('data-act');
+                b.classList.toggle('active-dry', act === 'dry' && this._prefs.action === 'dry');
+                b.classList.toggle('active-ferment', act === 'ferment' && this._prefs.action === 'ferment');
+            });
+            overlay.querySelectorAll('[data-scope]').forEach((b) => {
+                b.classList.toggle('active-scope', b.getAttribute('data-scope') === this._prefs.scope);
+            });
+        };
+
+        gridEl.addEventListener('click', (ev) => {
+            const card = ev.target.closest('.sf-da-card');
+            if (!card) return;
+            const id = Number(card.dataset.id);
+            if (!id) return;
+            if (this._selectedSet.has(id)) this._selectedSet.delete(id);
+            else this._selectedSet.add(id);
+            if (this._prefs.scope !== 'selected') {
+                this._prefs.scope = 'selected';
+                syncModeButtons();
+            }
+            this._savePrefs();
+            syncCardsUI();
+        });
+
+        searchInp.addEventListener('input', () => {
+            const q = searchInp.value.trim().toLowerCase();
+            cardMap.forEach((refs, id) => {
+                const match = !q || refs.card.dataset.search.includes(q);
+                refs.card.style.display = match ? '' : 'none';
+            });
+        });
+
+        enabledBtn.addEventListener('click', () => {
+            if (!this._prefs.enabled && this._prefs.scope === 'selected' && this._selectedSet.size === 0) {
+                this._notify('🎯 اختر نوعاً واحداً على الأقل أولاً', 'warning');
+                return;
+            }
+            this._prefs.enabled = !this._prefs.enabled;
+            this._savePrefs();
+            syncModeButtons();
+            if (this._prefs.enabled) this._runAutoDrain(true);
+            else this._clearPowerWakeTimer();
+        });
+
+        overlay.querySelectorAll('[data-act]').forEach((b) => {
+            b.addEventListener('click', () => {
+                this._prefs.action = b.getAttribute('data-act') === 'ferment' ? 'ferment' : 'dry';
+                this._savePrefs();
+                syncModeButtons();
+            });
+        });
+
+        overlay.querySelectorAll('[data-scope]').forEach((b) => {
+            b.addEventListener('click', () => {
+                this._prefs.scope = b.getAttribute('data-scope') === 'selected' ? 'selected' : 'all';
+                this._savePrefs();
+                syncModeButtons();
+            });
+        });
+
+        overlay.querySelector('#sf-da-pick-present').addEventListener('click', () => {
+            inDrierMap.forEach((_, id) => this._selectedSet.add(id));
+            this._prefs.scope = 'selected';
+            this._savePrefs();
+            syncModeButtons();
+            syncCardsUI();
+        });
+
+        overlay.querySelector('#sf-da-pick-all').addEventListener('click', () => {
+            catalog.forEach((c) => this._selectedSet.add(c.id));
+            this._prefs.scope = 'selected';
+            this._savePrefs();
+            syncModeButtons();
+            syncCardsUI();
+        });
+
+        overlay.querySelector('#sf-da-pick-none').addEventListener('click', () => {
+            this._selectedSet.clear();
+            this._savePrefs();
+            syncCardsUI();
+        });
+
+        overlay.querySelector('#sf-da-run-now').addEventListener('click', () => {
+            this._savePrefs();
+            const res = this._runAutoDrain(true);
+            if (res.ok) this._closeConfigModal();
+        });
+
+        overlay.querySelector('#sf-da-save-close').addEventListener('click', () => {
+            if (this._prefs.enabled && this._prefs.scope === 'selected' && this._selectedSet.size === 0) {
+                this._prefs.enabled = false;
+            }
+            this._savePrefs();
+            if (this._prefs.enabled) this._runAutoDrain(true);
+            this._closeConfigModal();
+        });
+
+        overlay.querySelector('#sf-da-close-btn').addEventListener('click', () => this._closeConfigModal());
+        overlay.addEventListener('click', (ev) => {
+            if (ev.target === overlay) this._closeConfigModal();
+        });
+    }
+};
+
+if (window.SF && window.SF.modules) {
+    window.SF.modules.register(new SF.DryMachineAutoModule());
+}
 
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
@@ -24254,6 +25462,7 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
+
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -25304,6 +26513,8 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
+
 
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
@@ -33222,6 +34433,8 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
+
+
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -33270,6 +34483,7 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
+
 
 // --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -33971,6 +35185,10 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
+
+
+
+
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -34502,6 +35720,8 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
+
+
 
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -36465,6 +37685,8 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
+
 
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -56128,6 +57350,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
 
+
+
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
 // ==========================================
@@ -57782,6 +59006,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
 
+
+
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -57982,6 +59208,8 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
+
 
 // --- File: features/TeamUpEventModule.js ---
 window.SF = window.SF || {};
@@ -60474,6 +61702,8 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
+
+
 // --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -61004,3 +62234,8 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
+
+
+
+
+
