@@ -24422,11 +24422,26 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         return st > 0 ? st : Math.floor(Date.now() / 1000);
     }
 
+    _isEventReady(model) {
+        try {
+            const uw = this._uw();
+            const tbl = uw.Config?.HalloweenEvent;
+            if (!model || !tbl || !tbl.use || !tbl[tbl.use]) return false;
+            return Boolean(model.isVisible?.());
+        } catch (e) {
+            return false;
+        }
+    }
+
     _uidKey() {
         const uw = this._uw();
         const gf = uw.GF || {};
         const uid = gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.App?.Platform?.snsID?.() || 'default';
-        const evtKey = this._model()?.config?.key || 'NorthPoleWonders';
+        let evtKey = 'NorthPoleWonders';
+        try {
+            const tbl = uw.Config?.HalloweenEvent;
+            if (tbl && tbl.use && tbl[tbl.use]) evtKey = tbl.use;
+        } catch (e) {}
         return `${String(uid).replace(/[^a-zA-Z0-9_-]/g, '_')}_${String(evtKey).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     }
 
@@ -24565,7 +24580,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     if (this._notebookVisible && this._activeView?.isShow?.()) {
                         this._renderNotebook();
                     }
-                    if (this._prefs.autoOrders && !this._busy && this._model()?.isVisible?.()) {
+                    if (this._prefs.autoOrders && !this._busy && this._isEventReady(this._model())) {
                         this._runOrdersCycle({ allowRefresh: false });
                     }
                 }, this);
@@ -24604,7 +24619,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
     _onLoginOrDayReady() {
         const model = this._model();
-        if (!model || !model.isVisible?.()) return;
+        if (!this._isEventReady(model)) return;
         this._ensureNotebookLoaded();
         if (this._prefs.autoSignIn) {
             this._runSignInAndReward({ silent: true });
@@ -24624,9 +24639,24 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
         const self = this;
 
-        // 1. Model: order_cd (-5m) + buyItem purchase/purchased sync + post undefined guard
+        // 1. Model: safe config getter + order_cd (-5m) + buyItem sync + post guard
         if (Model.prototype && !Model.prototype.__sfHePatched) {
             Model.prototype.__sfHePatched = true;
+
+            const origConfigDesc = Object.getOwnPropertyDescriptor(Model.prototype, 'config');
+            if (origConfigDesc && typeof origConfigDesc.get === 'function') {
+                Model.prototype.__sfHeOrigConfigGet = origConfigDesc.get;
+                Object.defineProperty(Model.prototype, 'config', {
+                    get: function() {
+                        const uw = self._uw();
+                        const t = uw.Config?.HalloweenEvent;
+                        if (!t || !t.use || !t[t.use]) return null;
+                        return Model.prototype.__sfHeOrigConfigGet.call(this);
+                    },
+                    enumerable: true,
+                    configurable: true
+                });
+            }
 
             const origOrderCdDesc = Object.getOwnPropertyDescriptor(Model.prototype, 'order_cd');
             if (origOrderCdDesc && typeof origOrderCdDesc.get === 'function') {
@@ -24876,7 +24906,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             });
         }
         const model = this._model();
-        if (!model || !model.isVisible?.()) return;
+        if (!this._isEventReady(model)) return;
         this._runViewOpenPipeline(model);
     }
 
@@ -25645,7 +25675,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     async _runOrdersCycle(opts) {
         if (this._busy) return;
         const model = this._model();
-        if (!model || !model.isVisible?.() || model.isEnd) return;
+        if (!this._isEventReady(model) || model.isEnd) return;
 
         const allowRefresh = Boolean(opts?.allowRefresh);
         this._busy = true;
@@ -25719,7 +25749,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     _scheduleNextWindowTimer() {
         this._clearNextWindowTimer();
         const model = this._model();
-        if (!this._prefs.autoOrders || !model || !model.isVisible?.() || model.isEnd) return;
+        if (!this._prefs.autoOrders || !this._isEventReady(model) || model.isEnd) return;
 
         const now = this._nowSec();
         let earliest = 0;
@@ -25746,7 +25776,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         const uw = this._uw();
         const ctrl = this._ctrl();
         const model = this._model();
-        if (!ctrl || !model || !model.isVisible?.()) return;
+        if (!ctrl || !this._isEventReady(model)) return;
 
         const list = model.getSignInData?.() || [];
         const today = Number(model.todayDate || 0);
@@ -25788,7 +25818,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         const uw = this._uw();
         const model = this._model();
         const shareModel = uw.GF?.shareXmasModel;
-        if (!model || !shareModel || !model.isVisible?.()) return;
+        if (!shareModel || !this._isEventReady(model)) return;
 
         const shareLimit = model.config?.SHARE_LIMIT || [30, 10];
         const voucherId = model.voucher_itemid || model.voucher_id;
