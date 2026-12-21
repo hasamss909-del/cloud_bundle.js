@@ -9,8 +9,6 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
-
-
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -165,10 +163,6 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
-
-
-
-
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -199,10 +193,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
-
-
-
 
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
@@ -246,10 +236,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
-
-
-
 
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
@@ -322,10 +308,6 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
-
-
-
-
 
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
@@ -656,10 +638,6 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
-
-
-
-
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -697,10 +675,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
-
-
-
 
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
@@ -1333,10 +1307,6 @@ SF.Styles = `
     }
 `;
 
-
-
-
-
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1502,8 +1472,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
-
 
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
@@ -2235,11 +2203,6 @@ SF.UIManager = class UIManager {
     }
 };
 
-
-
-
-
-
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2283,8 +2246,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
-
 
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
@@ -8285,11 +8246,6 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
-
-
-
-
-
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -9276,8 +9232,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
-
 
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -11738,9 +11692,6 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
-
-
-
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -13162,10 +13113,6 @@ if (window.SF && window.SF.modules) {
     } catch (e) {}
 })();
 
-
-
-
-
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -14143,8 +14090,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
-
-
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -14268,10 +14213,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
-
-
-
 
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
@@ -24415,6 +24356,1523 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
+// --- File: features/HalloweenEventHelperModule.js ---
+window.SF = window.SF || {};
+
+/**
+ * وحدة مساعدة حدث القطب الشمالي / الهالوين (/Activity/HalloweenEvent)
+ * المرجع الحرفي:
+ *  - HttpConst.HalloweenEvent = "/Activity/HalloweenEvent"
+ *  - HalloweenEvent2020Controller / HalloweenEvent2020Model / HalloweenEvent2020View / HalloweenEvent2020View1Item
+ *  - ShareXmasModel ("Activity/SharingToken", activity: "HalloweenEvent")
+ *  - الربط: Hooks على دورة حياة النوافذ + SF.bus('rpc:/Activity/HalloweenEvent') + App.NotificationCenter (صفر Polling)
+ */
+SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.ModuleBase {
+    constructor() {
+        super('halloween_event_helper', 'مساعد عجائب القطب', '🎄');
+        this.skipMenuTab = true;
+
+        this._hooksBound = false;
+        this._eventsBound = false;
+        this._styleInjected = false;
+        this._activeView = null;
+        this._busy = false;
+        this._notebookVisible = false;
+        this._openingWids = new Set();
+        this._strictCdTsByWid = new Map();
+        this._iconCache = new Map();
+        this._nextReadyTimer = null;
+        this._nextReadyAt = 0;
+
+        this._barEl = null;
+        this._statusEl = null;
+        this._nbBtnEl = null;
+        this._nbEl = null;
+        this._cdNoteEl = null;
+
+        this._prefs = this._loadPrefs();
+        this._notebookKeyLoaded = '';
+        this._notebook = [];
+        this._bindLifecycleHooks();
+    }
+
+    _uw() {
+        try { return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window; } catch (e) { return window; }
+    }
+
+    _resolveClass(name) {
+        const uw = this._uw();
+        try {
+            return uw[name] || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName(name)) || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    _ctrl() {
+        return this._uw().GF?.halloweenEvent2020Controller || null;
+    }
+
+    _model() {
+        return this._ctrl()?.selfModel || null;
+    }
+
+    _nowSec() {
+        const st = Number(this._uw().ServerTime?.timestamp || 0);
+        return st > 0 ? st : Math.floor(Date.now() / 1000);
+    }
+
+    _uidKey() {
+        const uw = this._uw();
+        const gf = uw.GF || {};
+        const uid = gf?.loginModel?.AppData?.uid || gf?.loginModel?.AppData?.snsid || uw.App?.Platform?.snsID?.() || 'default';
+        const evtKey = this._model()?.config?.key || 'NorthPoleWonders';
+        return `${String(uid).replace(/[^a-zA-Z0-9_-]/g, '_')}_${String(evtKey).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    }
+
+    _loadPrefs() {
+        const defaults = {
+            autoOrders: true,
+            autoRefreshMissing: true,
+            autoSignIn: true,
+            autoShare: true,
+            reduceCd5m: true
+        };
+        try {
+            const raw = localStorage.getItem('sf_he_prefs_v1');
+            if (raw) return Object.assign(defaults, JSON.parse(raw));
+        } catch (e) {}
+        return defaults;
+    }
+
+    _savePrefs() {
+        try { localStorage.setItem('sf_he_prefs_v1', JSON.stringify(this._prefs)); } catch (e) {}
+    }
+
+    _notebookStorageKey() {
+        return `sf_he_notebook_${this._uidKey()}`;
+    }
+
+    _ensureNotebookLoaded() {
+        const key = this._notebookStorageKey();
+        if (this._notebookKeyLoaded !== key) {
+            this._notebookKeyLoaded = key;
+            this._notebook = this._loadNotebook();
+        }
+    }
+
+    _loadNotebook() {
+        try {
+            const raw = localStorage.getItem(this._notebookStorageKey());
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    _saveNotebook() {
+        try {
+            const key = this._notebookStorageKey();
+            this._notebookKeyLoaded = key;
+            if (this._notebook.length > 60) {
+                this._notebook = this._notebook.slice(0, 60);
+            }
+            localStorage.setItem(key, JSON.stringify(this._notebook));
+        } catch (e) {}
+    }
+
+    _sleep(ms) {
+        return new Promise((r) => setTimeout(r, ms));
+    }
+
+    _getRawOrderCd(model) {
+        return Number(model?.config?.order?.order_cd || 1800);
+    }
+
+    _getEffectiveOrderCd(model, wid) {
+        const rawCd = this._getRawOrderCd(model);
+        if (!this._prefs.reduceCd5m) return rawCd;
+        const win = model?.data?.windows?.[wid];
+        if (win && this._strictCdTsByWid.get(Number(wid)) === Number(win.ts || 0)) {
+            return rawCd;
+        }
+        return Math.max(0, rawCd - 300);
+    }
+
+    _bindLifecycleHooks() {
+        const tryBind = () => {
+            this._hookGameClasses();
+            this._bindEvents();
+        };
+        tryBind();
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', tryBind, { once: true });
+        }
+        try { window.addEventListener('load', tryBind, { once: true }); } catch (e) {}
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(() => Boolean(this._resolveClass('HalloweenEvent2020View') && this._resolveClass('HalloweenEvent2020Controller')), tryBind);
+        }
+
+        const uw = this._uw();
+        const bus = uw.SF?.bus || window.SF?.bus;
+        if (bus && typeof bus.on === 'function' && !bus.__sfHalloweenBusBound) {
+            bus.__sfHalloweenBusBound = true;
+            this._busUnsubs = [];
+
+            const onRpc = (payload) => {
+                if (!payload || !payload.ok) return;
+                if (this._activeView?.isShow?.()) {
+                    this._refreshBarHeader();
+                    if (this._notebookVisible) this._renderNotebook();
+                }
+                if (this._prefs.autoOrders && !this._busy) {
+                    this._scheduleNextWindowTimer();
+                }
+            };
+
+            this._busUnsubs.push(bus.on('rpc:/Activity/HalloweenEvent', onRpc));
+            this._busUnsubs.push(bus.on('rpc:Activity/HalloweenEvent', onRpc));
+            this._busUnsubs.push(bus.on('rpc:Activity/SharingToken', () => {
+                if (this._activeView?.isShow?.()) this._refreshBarHeader();
+            }));
+            this._busUnsubs.push(bus.on('rpc:/Activity/SharingToken', () => {
+                if (this._activeView?.isShow?.()) this._refreshBarHeader();
+            }));
+        }
+    }
+
+    _bindEvents() {
+        if (this._eventsBound) return;
+        const uw = this._uw();
+        const nc = uw.App?.NotificationCenter;
+        const NC = uw.NotificationConst;
+        if (!nc || typeof nc.addListener !== 'function') return;
+
+        if (!nc.__sfHalloweenNotifBound) {
+            nc.__sfHalloweenNotifBound = true;
+            nc.addListener(NC?.GAME_UI_VIEW_INIT || 'gameUIViewInit', () => {
+                this._hookGameClasses();
+                this._onLoginOrDayReady();
+            }, this);
+            nc.addListener(NC?.OPEN_VIEW || 'OPEN_VIEW', () => {
+                if (!this._hooksBound) this._hookGameClasses();
+            }, this);
+            if (NC?.STORAGE_NUM_CHANGED) {
+                nc.addListener(NC.STORAGE_NUM_CHANGED, () => {
+                    if (this._notebookVisible && this._activeView?.isShow?.()) {
+                        this._renderNotebook();
+                    }
+                    if (this._prefs.autoOrders && !this._busy && this._model()?.isVisible?.()) {
+                        this._runOrdersCycle({ allowRefresh: false });
+                    }
+                }, this);
+            }
+            if (NC?.GIFT_BOX_NUM_CHANGED) {
+                nc.addListener(NC.GIFT_BOX_NUM_CHANGED, (id) => {
+                    const model = this._model();
+                    if (this._activeView?.isShow?.() && model && Number(id) === Number(model.voucher_id)) {
+                        this._refreshBarHeader();
+                    }
+                }, this);
+            }
+            if (NC?.OVER_24_CLOCK) {
+                nc.addListener(NC.OVER_24_CLOCK, () => {
+                    this._onLoginOrDayReady();
+                }, this);
+            }
+        }
+        this._eventsBound = true;
+        this._onLoginOrDayReady();
+    }
+
+    _onLoginOrDayReady() {
+        const model = this._model();
+        if (!model || !model.isVisible?.()) return;
+        this._ensureNotebookLoaded();
+        if (this._prefs.autoSignIn) {
+            this._runSignInAndReward({ silent: true });
+        }
+        if (this._prefs.autoOrders && !model.isEnd) {
+            this._scheduleNextWindowTimer();
+        }
+    }
+
+    _hookGameClasses() {
+        const Ctrl = this._resolveClass('HalloweenEvent2020Controller');
+        const Model = this._resolveClass('HalloweenEvent2020Model');
+        const View = this._resolveClass('HalloweenEvent2020View');
+        const View1 = this._resolveClass('HalloweenEvent2020View1');
+        const View1Item = this._resolveClass('HalloweenEvent2020View1Item');
+        if (!Ctrl || !Model || !View || !View1Item) return;
+
+        const self = this;
+
+        // 1. Model: order_cd (-5m) + buyItem purchase/purchased sync + post undefined guard
+        if (Model.prototype && !Model.prototype.__sfHePatched) {
+            Model.prototype.__sfHePatched = true;
+
+            const origOrderCdDesc = Object.getOwnPropertyDescriptor(Model.prototype, 'order_cd');
+            if (origOrderCdDesc && typeof origOrderCdDesc.get === 'function') {
+                Model.prototype.__sfHeOrigOrderCdGet = origOrderCdDesc.get;
+                Object.defineProperty(Model.prototype, 'order_cd', {
+                    get: function() {
+                        const raw = Number(Model.prototype.__sfHeOrigOrderCdGet.call(this) || 0);
+                        return self._prefs.reduceCd5m ? Math.max(0, raw - 300) : raw;
+                    },
+                    enumerable: true,
+                    configurable: true
+                });
+            }
+
+            const origBuyItem = Model.prototype.buyItem;
+            if (typeof origBuyItem === 'function') {
+                Model.prototype.__sfHeOrigBuyItem = origBuyItem;
+                Model.prototype.buyItem = function(itemId, rcCost) {
+                    if (this.data) {
+                        if (!this.data.purchase) this.data.purchase = {};
+                        if (!this.data.purchased) this.data.purchased = {};
+                        if (this.data.purchase[itemId] == null) this.data.purchase[itemId] = 0;
+                        if (this.data.purchased[itemId] == null) this.data.purchased[itemId] = 0;
+                    }
+                    const res = origBuyItem.apply(this, arguments);
+                    try {
+                        if (this.data?.purchased) {
+                            this.data.purchased[itemId] = Number(this.data.purchase?.[itemId] || this.data.purchased[itemId] || 0);
+                        }
+                    } catch (e) {}
+                    return res;
+                };
+            }
+
+            const origOnPost = Model.prototype.onPost;
+            if (typeof origOnPost === 'function') {
+                Model.prototype.__sfHeOrigOnPost = origOnPost;
+                Model.prototype.onPost = function() {
+                    if (!this.config?.post) {
+                        self._setStatus('النشر غير مفعّل في هذه الفعالية');
+                        return;
+                    }
+                    return origOnPost.apply(this, arguments);
+                };
+            }
+
+            const origOnGetFree = Model.prototype.onGetFree;
+            if (typeof origOnGetFree === 'function') {
+                Model.prototype.__sfHeOrigOnGetFree = origOnGetFree;
+                Model.prototype.onGetFree = function(t) {
+                    if (!this.config?.post || !t?.data) return;
+                    return origOnGetFree.apply(this, arguments);
+                };
+            }
+
+            const origNextFreeDesc = Object.getOwnPropertyDescriptor(Model.prototype, 'next_free_voucher_time');
+            if (origNextFreeDesc && typeof origNextFreeDesc.get === 'function') {
+                Model.prototype.__sfHeOrigNextFreeGet = origNextFreeDesc.get;
+                Object.defineProperty(Model.prototype, 'next_free_voucher_time', {
+                    get: function() {
+                        if (!this.config?.post) return 0;
+                        return Number(this.data?.postTs || 0) + Number(this.config.post.post_interval || 0);
+                    },
+                    enumerable: true,
+                    configurable: true
+                });
+            }
+        }
+
+        // 2. Controller: safe receiveGhostRewardUseRc, verified openWindow, notebook capture on skipGhostReward
+        if (Ctrl.prototype && !Ctrl.prototype.__sfHePatched) {
+            Ctrl.prototype.__sfHePatched = true;
+
+            const origOpenWin = Ctrl.prototype.openWindow;
+            if (typeof origOpenWin === 'function') {
+                Ctrl.prototype.__sfHeOrigOpenWindow = origOpenWin;
+                Ctrl.prototype.openWindow = function(wid) {
+                    self._safeOpenWindow(wid);
+                };
+            }
+
+            const origUseRc = Ctrl.prototype.receiveGhostRewardUseRc;
+            if (typeof origUseRc === 'function') {
+                Ctrl.prototype.__sfHeOrigUseRc = origUseRc;
+                Ctrl.prototype.receiveGhostRewardUseRc = function(wid, itemView) {
+                    const uw = self._uw();
+                    const skipRc = Number(this.selfModel?.skip_rc || 2);
+                    if (!uw.GF?.loginModel?.isMeetUseRC?.(skipRc)) return;
+
+                    uw.App?.EasyLoading?.showLoading?.();
+                    uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
+                        action: 'closeWindow',
+                        useRc: 1,
+                        wid: wid
+                    }).then((res) => {
+                        uw.App?.EasyLoading?.hideLoading?.();
+                        if (res && res.status && res.data) {
+                            uw.GF.loginModel.costTreasure(uw.TreasureType.RC, skipRc);
+                            const o = res.data.wid;
+                            const n = res.data['new'];
+                            const win = this.selfModel.data.windows[o];
+                            self._grantWindowOutputLocally(win?.output);
+                            this.selfModel.data.windows[o] = n;
+                            this.selfModel.data.count++;
+                            if (win?.output?.length) {
+                                this.openCommonReward(win.output.join(';'));
+                            }
+                            itemView?.setData?.(o, n);
+                            this.mainView?.updateMoney?.();
+                        } else {
+                            self._setStatus('تعذر التخطي بالـ RC — لم يُخصم الرصيد');
+                        }
+                    });
+                };
+            }
+
+            const origSkip = Ctrl.prototype.skipGhostReward;
+            if (typeof origSkip === 'function') {
+                Ctrl.prototype.__sfHeOrigSkipGhostReward = origSkip;
+                Ctrl.prototype.skipGhostReward = function(wid, itemView) {
+                    try {
+                        const win = this.selfModel?.data?.windows?.[wid];
+                        if (win && Array.isArray(win.input) && win.input.length > 0 && !this.selfModel.orderIsComplete(win)) {
+                            self._recordMissingOrder(wid, win, 'manual');
+                        }
+                    } catch (e) {}
+                    return origSkip.apply(this, arguments);
+                };
+            }
+        }
+
+        // 3. View1Item: per-window fallback if server rejected -5m on specific wid+ts
+        if (View1Item.prototype && !View1Item.prototype.__sfHePatched) {
+            View1Item.prototype.__sfHePatched = true;
+            const origUpdateView = View1Item.prototype.updateView;
+            const origOnCd = View1Item.prototype.onCd;
+
+            if (typeof origUpdateView === 'function') {
+                View1Item.prototype.__sfHeOrigUpdateView = origUpdateView;
+                View1Item.prototype.updateView = function() {
+                    const model = this.selfController?.selfModel;
+                    const effCd = self._getEffectiveOrderCd(model, this.id);
+                    const fakeModel = model ? Object.create(model, { order_cd: { value: effCd } }) : null;
+                    if (fakeModel && this.data && Number(this.data.status) === 0) {
+                        this.stopCd?.();
+                        this.armature_bg?.removeCompleteCallFunc?.(this.updateView, this);
+                        const now = self._nowSec();
+                        if (now > Number(this.data.ts || 0) + effCd) {
+                            this.currentState = 'wait_open';
+                        } else {
+                            this.currentState = 'cd';
+                            const uw = self._uw();
+                            this.btnSkipCd.label = uw.Language?.GetString?.('rc_msg', model.order_skip_rc) || `${model.order_skip_rc}`;
+                            this.btnSkipCd.labelAutoSize?.(14);
+                            uw.App?.TipsManager?.add?.(this.btnSkipCd, uw.TipsConst?.NORMAL, uw.Language?.GetString?.('BassFishing_speedup_order', model.order_skip_rc));
+                            this.startCd?.();
+                        }
+                        this.updateDb?.();
+                        return;
+                    }
+                    return origUpdateView.apply(this, arguments);
+                };
+            }
+
+            if (typeof origOnCd === 'function') {
+                View1Item.prototype.__sfHeOrigOnCd = origOnCd;
+                View1Item.prototype.onCd = function() {
+                    const model = this.selfController?.selfModel;
+                    if (!model || !this.data) return origOnCd.apply(this, arguments);
+                    const effCd = self._getEffectiveOrderCd(model, this.id);
+                    const left = Number(this.data.ts || 0) + effCd - self._nowSec();
+                    if (left < 0) {
+                        this.updateView();
+                    } else {
+                        const uw = self._uw();
+                        this.lblCdTime.text = uw.App?.DateUtils?.getFormatBySecond?.(left, 1) || String(left);
+                    }
+                };
+            }
+        }
+
+        // 4. View & View1 lifecycle hooks
+        if (View.prototype && !View.prototype.__sfHePatched) {
+            View.prototype.__sfHePatched = true;
+            const origOpen = View.prototype.open;
+            const origClose = View.prototype.close;
+            const origSetTab = View.prototype.setTabSelectIndex;
+
+            if (typeof origOpen === 'function') {
+                View.prototype.__sfHeOrigOpen = origOpen;
+                View.prototype.open = function() {
+                    const res = origOpen.apply(this, arguments);
+                    try { self._onViewOpen(this); } catch (e) {}
+                    return res;
+                };
+            }
+            if (typeof origClose === 'function') {
+                View.prototype.__sfHeOrigClose = origClose;
+                View.prototype.close = function() {
+                    try { self._onViewClose(this); } catch (e) {}
+                    return origClose.apply(this, arguments);
+                };
+            }
+            if (typeof origSetTab === 'function') {
+                View.prototype.__sfHeOrigSetTab = origSetTab;
+                View.prototype.setTabSelectIndex = function() {
+                    const res = origSetTab.apply(this, arguments);
+                    try {
+                        if (self._activeView === this) self._refreshBarHeader();
+                    } catch (e) {}
+                    return res;
+                };
+            }
+        }
+
+        if (View1?.prototype && !View1.prototype.__sfHePatched) {
+            View1.prototype.__sfHePatched = true;
+            const origUpdateItem = View1.prototype.updateItem;
+            if (typeof origUpdateItem === 'function') {
+                View1.prototype.__sfHeOrigUpdateItem = origUpdateItem;
+                View1.prototype.updateItem = function() {
+                    const res = origUpdateItem.apply(this, arguments);
+                    try {
+                        if (self._activeView?.isShow?.()) self._refreshBarHeader();
+                    } catch (e) {}
+                    return res;
+                };
+            }
+        }
+
+        this._hooksBound = true;
+        const ctrl = this._ctrl();
+        if (ctrl?.$mainView?.isShow?.()) {
+            this._onViewOpen(ctrl.$mainView);
+        }
+    }
+
+    _onViewOpen(view) {
+        this._activeView = view;
+        this._ensureNotebookLoaded();
+        this._ensureStyle();
+        this._renderBar();
+        this._position();
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+                if (this._activeView === view) this._position();
+            });
+        }
+        const model = this._model();
+        if (!model || !model.isVisible?.()) return;
+
+        if (this._prefs.autoSignIn) {
+            this._runSignInAndReward({ silent: true });
+        }
+        if (this._prefs.autoShare) {
+            this._runDailyShare({ silent: true });
+        }
+        if (this._prefs.autoOrders && !model.isEnd) {
+            this._runOrdersCycle({ allowRefresh: this._prefs.autoRefreshMissing });
+        }
+    }
+
+    _onViewClose(view) {
+        if (this._activeView === view) {
+            this._activeView = null;
+            this._notebookVisible = false;
+            this._hideOverlay();
+        }
+    }
+
+    _hideOverlay() {
+        if (this._barEl) this._barEl.style.display = 'none';
+        if (this._nbEl) this._nbEl.style.display = 'none';
+    }
+
+    _position(retries) {
+        const view = this._activeView;
+        const bar = this._barEl;
+        if (!view || !bar) return;
+        try {
+            const uw = this._uw();
+            const target = view.groupContent || view;
+            if (!target || typeof target.localToGlobal !== 'function' || !target.stage) {
+                const n = retries || 0;
+                if (n < 15 && typeof requestAnimationFrame === 'function') {
+                    requestAnimationFrame(() => { if (this._activeView === view) this._position(n + 1); });
+                }
+                return;
+            }
+            const g = target.localToGlobal((Number(target.width) || 800) / 2, Number(target.height) || 630);
+            if (!g || !isFinite(g.x) || !isFinite(g.y)) return;
+
+            let left = g.x;
+            let top = g.y;
+            const canvas = document.querySelector('canvas');
+            const stageW = Number(uw.App?.StageUtils?.getWidth?.()) || 0;
+            const stageH = Number(uw.App?.StageUtils?.getHeight?.()) || 0;
+            if (canvas && stageW > 0 && stageH > 0) {
+                const rect = canvas.getBoundingClientRect();
+                left = rect.left + g.x * (rect.width / stageW);
+                top = rect.top + g.y * (rect.height / stageH);
+            }
+            bar.style.left = `${Math.round(left)}px`;
+            bar.style.top = `${Math.round(top)}px`;
+            bar.style.transform = 'translate(-50%, -6px)';
+        } catch (e) {}
+    }
+
+    _ensureStyle() {
+        if (this._styleInjected || document.getElementById('sf-he-style')) {
+            this._styleInjected = true;
+            return;
+        }
+        const st = document.createElement('style');
+        st.id = 'sf-he-style';
+        st.textContent = `
+#sf-he-bar {
+    position: fixed;
+    z-index: 99998;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
+    direction: rtl;
+    pointer-events: auto;
+}
+#sf-he-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    background: linear-gradient(180deg, #1b3a4b 0%, #0f2532 100%);
+    border: 2px solid #38bdf8;
+    border-radius: 12px;
+    padding: 5px 10px;
+    color: #e0f2fe;
+}
+.sf-he-btn {
+    border: 1px solid #38bdf8;
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    color: #ffffff;
+    background: #164e63;
+}
+.sf-he-btn:hover:not(:disabled) { filter: brightness(1.12); }
+.sf-he-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.sf-he-btn.on { background: linear-gradient(180deg, #16a34a, #15803d); border-color: #86efac; }
+.sf-he-btn.primary { background: linear-gradient(180deg, #0284c7, #0369a1); border-color: #7dd3fc; }
+.sf-he-btn.warn { background: linear-gradient(180deg, #d97706, #b45309); border-color: #fde047; }
+.sf-he-btn.danger { background: linear-gradient(180deg, #dc2626, #991b1b); border-color: #fca5a5; }
+.sf-he-badge {
+    font-size: 11px;
+    font-weight: 700;
+    color: #bae6fd;
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 8px;
+    padding: 3px 8px;
+}
+#sf-he-status {
+    font-size: 11px;
+    font-weight: 700;
+    color: #fde047;
+    padding: 0 4px;
+}
+#sf-he-notebook {
+    display: none;
+    position: fixed;
+    bottom: 100%;
+    margin-bottom: 8px;
+    width: 520px;
+    max-width: 94vw;
+    max-height: 330px;
+    overflow-y: auto;
+    background: #0f172a;
+    border: 2px solid #38bdf8;
+    border-radius: 12px;
+    padding: 10px;
+    color: #f1f5f9;
+}
+.sf-he-nb-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 7px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.3);
+    font-size: 13px;
+    font-weight: 700;
+    color: #7dd3fc;
+}
+.sf-he-card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+}
+.sf-he-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #94a3b8;
+    margin-bottom: 6px;
+}
+.sf-he-card-del {
+    border: 1px solid #475569;
+    background: #334155;
+    color: #e2e8f0;
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-size: 11px;
+    cursor: pointer;
+}
+.sf-he-item-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 6px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.6);
+    margin-top: 4px;
+}
+.sf-he-item-img {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+    border-radius: 6px;
+    background: #0f172a;
+    border: 1px solid #334155;
+    flex-shrink: 0;
+}
+.sf-he-item-info {
+    flex: 1;
+    min-width: 0;
+}
+.sf-he-item-name {
+    font-size: 12px;
+    font-weight: 700;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.sf-he-item-counts {
+    font-size: 11px;
+    margin-top: 2px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.sf-he-pill-req { color: #fde68a; }
+.sf-he-pill-have { color: #93c5fd; }
+.sf-he-pill-miss { color: #fca5a5; font-weight: 700; }
+.sf-he-pill-ok { color: #86efac; font-weight: 700; }
+.sf-he-pill-prod { color: #67e8f9; }
+.sf-he-item-acts {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+}
+`;
+        document.head.appendChild(st);
+        this._styleInjected = true;
+        window.addEventListener('resize', () => {
+            if (this._activeView?.isShow?.()) this._position();
+        });
+    }
+
+    _setStatus(text) {
+        if (this._statusEl && this._statusEl.textContent !== (text || '')) {
+            this._statusEl.textContent = text || '';
+        }
+    }
+
+    _renderBar() {
+        if (!this._barEl) {
+            this._barEl = document.createElement('div');
+            this._barEl.id = 'sf-he-bar';
+            document.body.appendChild(this._barEl);
+        }
+        this._barEl.style.display = 'flex';
+        this._barEl.textContent = '';
+
+        this._nbEl = document.createElement('div');
+        this._nbEl.id = 'sf-he-notebook';
+        this._barEl.appendChild(this._nbEl);
+
+        const row = document.createElement('div');
+        row.id = 'sf-he-row';
+
+        const mkBtn = (label, cls, onClick) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `sf-he-btn ${cls || ''}`.trim();
+            b.textContent = label;
+            b.addEventListener('click', onClick);
+            return b;
+        };
+
+        row.appendChild(mkBtn(
+            this._prefs.autoOrders ? '🤖 تشغيل تلقائي: مفعل' : '🤖 تشغيل تلقائي: متوقف',
+            this._prefs.autoOrders ? 'on' : '',
+            () => {
+                this._prefs.autoOrders = !this._prefs.autoOrders;
+                this._savePrefs();
+                this._renderBar();
+                if (this._prefs.autoOrders) {
+                    this._runOrdersCycle({ allowRefresh: this._prefs.autoRefreshMissing });
+                } else {
+                    this._clearNextWindowTimer();
+                }
+            }
+        ));
+
+        row.appendChild(mkBtn(
+            this._prefs.autoRefreshMissing ? '🔄 حذف الناقص: مفعل' : '🔄 حذف الناقص: متوقف',
+            this._prefs.autoRefreshMissing ? 'on' : '',
+            () => {
+                this._prefs.autoRefreshMissing = !this._prefs.autoRefreshMissing;
+                this._savePrefs();
+                this._renderBar();
+            }
+        ));
+
+        row.appendChild(mkBtn(
+            this._prefs.reduceCd5m ? '⏱️ -5د: مفعل' : '⏱️ -5د: متوقف',
+            this._prefs.reduceCd5m ? 'on' : '',
+            () => {
+                this._prefs.reduceCd5m = !this._prefs.reduceCd5m;
+                this._savePrefs();
+                try { this._ctrl()?.mainView?.view1?.updateItem?.(); } catch (e) {}
+                this._renderBar();
+                this._scheduleNextWindowTimer();
+            }
+        ));
+
+        row.appendChild(mkBtn('⚡ تنفيذ الآن', 'primary', () => {
+            this._runOrdersCycle({ allowRefresh: this._prefs.autoRefreshMissing });
+        }));
+
+        row.appendChild(mkBtn('📅 حضور ومشاركة', 'warn', async () => {
+            await this._runSignInAndReward({ silent: false });
+            await this._runDailyShare({ silent: false });
+        }));
+
+        const nbBtn = mkBtn(`📓 الدفتر (${this._notebook.length})`, this._notebookVisible ? 'primary' : '', () => {
+            this._notebookVisible = !this._notebookVisible;
+            nbBtn.className = `sf-he-btn ${this._notebookVisible ? 'primary' : ''}`.trim();
+            if (this._notebookVisible) {
+                this._renderNotebook();
+                this._nbEl.style.display = 'block';
+            } else {
+                this._nbEl.style.display = 'none';
+            }
+        });
+        this._nbBtnEl = nbBtn;
+        row.appendChild(nbBtn);
+
+        const cdBadge = document.createElement('span');
+        cdBadge.className = 'sf-he-badge';
+        this._cdNoteEl = cdBadge;
+        row.appendChild(cdBadge);
+
+        const status = document.createElement('span');
+        status.id = 'sf-he-status';
+        this._statusEl = status;
+        row.appendChild(status);
+
+        this._barEl.appendChild(row);
+        this._refreshBarHeader();
+        if (this._notebookVisible) {
+            this._renderNotebook();
+            this._nbEl.style.display = 'block';
+        }
+        this._position();
+    }
+
+    _refreshBarHeader() {
+        const model = this._model();
+        if (this._nbBtnEl) {
+            const t = `📓 الدفتر (${this._notebook.length})`;
+            if (this._nbBtnEl.textContent !== t) this._nbBtnEl.textContent = t;
+        }
+        if (this._cdNoteEl && model) {
+            const eff = this._getEffectiveOrderCd(model, 1);
+            const mins = Math.round(eff / 60);
+            const txt = `🗝️ ${model.voucher_num || 0} | ⏳ ${mins}د`;
+            if (this._cdNoteEl.textContent !== txt) this._cdNoteEl.textContent = txt;
+        }
+    }
+
+    _resolveItemIconUrl(itemId) {
+        const idNum = Number(itemId) || 0;
+        if (idNum <= 0) return '';
+        if (this._iconCache.has(idNum)) return this._iconCache.get(idNum);
+
+        const uw = this._uw();
+        const normalizeUrl = (u) => {
+            if (!u) return '';
+            const s = String(u).trim();
+            if (s.startsWith('//')) return `${window.location?.protocol || 'https:'}${s}`;
+            return /^(https?:\/\/|data:)/i.test(s) ? s : '';
+        };
+
+        let resolved = '';
+        try {
+            let resKey = '';
+            if (uw.Url?.Store_DealUrl_75_AUTO) resKey = uw.Url.Store_DealUrl_75_AUTO(idNum) || '';
+            if (!resKey && uw.Url?.Store_GetUrl_75) resKey = uw.Url.Store_GetUrl_75(idNum) || '';
+            if (resKey && /^(https?:\/\/|data:)/i.test(resKey)) {
+                resolved = resKey;
+            }
+            if (!resolved && resKey && uw.RES?.getResourceInfo && uw.RES?.getVirtualUrl) {
+                const info = uw.RES.getResourceInfo(resKey);
+                if (info?.url) {
+                    resolved = normalizeUrl(uw.RES.getVirtualUrl((info.root || '') + info.url));
+                }
+            }
+            if (!resolved) {
+                const cfg = uw.Config?.Store_GetItemData?.(idNum);
+                const urlPart = cfg?.url ? (cfg.uses ? `${cfg.url}_${cfg.uses}` : String(cfg.url)) : '';
+                if (urlPart && urlPart !== 'undefined') {
+                    const rel = `resource/assets/Module/images_75/${urlPart}.png`;
+                    if (uw.RES?.getVirtualUrl) resolved = normalizeUrl(uw.RES.getVirtualUrl(rel));
+                    if (!resolved) {
+                        const base = normalizeUrl(uw.flashVars?.host || uw.GF?.resUrl || 'https://ffh5.akamaized.net/static/v3/').replace(/\/+$/, '');
+                        const ext = uw.RES?.VersionController?.isSupportWebp?.() === false ? 'png' : 'webp';
+                        resolved = `${base}/${rel.replace(/\.png$/i, `.${ext}`)}`;
+                    }
+                }
+            }
+        } catch (e) {}
+        this._iconCache.set(idNum, resolved);
+        return resolved;
+    }
+
+    _recordMissingOrder(wid, win, reason) {
+        if (!win || !Array.isArray(win.input) || win.input.length === 0) return;
+        this._ensureNotebookLoaded();
+        const uw = this._uw();
+        const items = [];
+        for (let i = 0; i < win.input.length; i++) {
+            const parts = String(win.input[i] || '').split(':');
+            const id = Number(parts[0]) || 0;
+            const need = Math.max(1, Number(parts[1]) || 1);
+            if (id <= 0) continue;
+            const have = Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
+            items.push({ id, need, haveAtDelete: have });
+        }
+        if (items.length === 0) return;
+
+        const sig = `${wid}|${win.ts || 0}|${win.input.join(',')}`;
+        if (this._notebook.some((e) => e.sig === sig)) return;
+
+        this._notebook.unshift({
+            uid: `${Date.now()}_${wid}`,
+            sig,
+            wid: Number(wid),
+            ts: this._nowSec(),
+            reason: reason || 'auto',
+            items
+        });
+        this._saveNotebook();
+        this._refreshBarHeader();
+        if (this._notebookVisible && this._activeView?.isShow?.()) {
+            this._renderNotebook();
+        }
+    }
+
+    _renderNotebook() {
+        const nb = this._nbEl;
+        if (!nb) return;
+        nb.textContent = '';
+
+        const uw = this._uw();
+        const head = document.createElement('div');
+        head.className = 'sf-he-nb-head';
+
+        const title = document.createElement('span');
+        title.textContent = `📓 دفتر الطلبات الناقصة المحذوفة (${this._notebook.length})`;
+        head.appendChild(title);
+
+        if (this._notebook.length > 0) {
+            const clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'sf-he-btn danger';
+            clearBtn.textContent = '🗑️ مسح الدفتر';
+            clearBtn.addEventListener('click', () => {
+                this._notebook = [];
+                this._saveNotebook();
+                this._refreshBarHeader();
+                this._renderNotebook();
+            });
+            head.appendChild(clearBtn);
+        }
+        nb.appendChild(head);
+
+        if (this._notebook.length === 0) {
+            const empty = document.createElement('div');
+            empty.style.cssText = 'font-size:12px;color:#94a3b8;text-align:center;padding:14px 4px;';
+            empty.textContent = 'لا توجد طلبات ناقصة مسجلة حتى الآن. أي طلب ينقص من المخزن ويتم حذفه سيظهر هنا بكامل تفاصيله.';
+            nb.appendChild(empty);
+            return;
+        }
+
+        const snapMap = (uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep)?.getInProductionSnapshot?.(false);
+        const frag = document.createDocumentFragment();
+        const limit = Math.min(this._notebook.length, 20);
+
+        for (let i = 0; i < limit; i++) {
+            const entry = this._notebook[i];
+            const card = document.createElement('div');
+            card.className = 'sf-he-card';
+
+            const top = document.createElement('div');
+            top.className = 'sf-he-card-top';
+            const dt = new Date((Number(entry.ts) || 0) * 1000);
+            const timeStr = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+            const meta = document.createElement('span');
+            meta.textContent = `📦 صندوق #${entry.wid} • ${timeStr} • ${entry.reason === 'manual' ? 'حذف يدوي' : 'حذف تلقائي'}`;
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'sf-he-card-del';
+            delBtn.textContent = '✕';
+            delBtn.title = 'إزالة الكرت';
+            delBtn.addEventListener('click', () => {
+                this._notebook = this._notebook.filter((x) => x.uid !== entry.uid);
+                this._saveNotebook();
+                this._refreshBarHeader();
+                this._renderNotebook();
+            });
+            top.appendChild(meta);
+            top.appendChild(delBtn);
+            card.appendChild(top);
+
+            for (let j = 0; j < entry.items.length; j++) {
+                const it = entry.items[j];
+                const have = Number(uw.GF?.loginModel?.getStorageQtyById?.(it.id) || 0);
+                const need = Math.max(1, Number(it.need) || 1);
+                const missing = Math.max(0, need - have);
+                const itemName = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
+
+                const itemRow = document.createElement('div');
+                itemRow.className = 'sf-he-item-row';
+
+                const img = document.createElement('img');
+                img.className = 'sf-he-item-img';
+                img.alt = itemName;
+                const src = this._resolveItemIconUrl(it.id);
+                if (src) img.src = src;
+                itemRow.appendChild(img);
+
+                const info = document.createElement('div');
+                info.className = 'sf-he-item-info';
+
+                const nameEl = document.createElement('div');
+                nameEl.className = 'sf-he-item-name';
+                nameEl.textContent = itemName;
+                info.appendChild(nameEl);
+
+                const counts = document.createElement('div');
+                counts.className = 'sf-he-item-counts';
+
+                const reqSpan = document.createElement('span');
+                reqSpan.className = 'sf-he-pill-req';
+                reqSpan.textContent = `المطلوب: ${need}`;
+                counts.appendChild(reqSpan);
+
+                const haveSpan = document.createElement('span');
+                haveSpan.className = 'sf-he-pill-have';
+                haveSpan.textContent = `المتاح: ${have}`;
+                counts.appendChild(haveSpan);
+
+                const missSpan = document.createElement('span');
+                missSpan.className = missing > 0 ? 'sf-he-pill-miss' : 'sf-he-pill-ok';
+                missSpan.textContent = missing > 0 ? `الناقص: ${missing}` : '✅ متوفر';
+                counts.appendChild(missSpan);
+
+                const snap = snapMap?.get?.(it.id);
+                if (snap && (snap.working > 0 || snap.ready > 0)) {
+                    const pSpan = document.createElement('span');
+                    pSpan.className = 'sf-he-pill-prod';
+                    pSpan.textContent = `⏳ إنتاج: ${snap.working || 0} / جاهز: ${snap.ready || 0}`;
+                    counts.appendChild(pSpan);
+                }
+                info.appendChild(counts);
+                itemRow.appendChild(info);
+
+                const acts = document.createElement('div');
+                acts.className = 'sf-he-item-acts';
+
+                const schedQty = missing > 0 ? missing : need;
+                const goBtn = document.createElement('button');
+                goBtn.type = 'button';
+                goBtn.className = 'sf-he-btn primary';
+                goBtn.textContent = `🎯 جدولة (${schedQty})`;
+                goBtn.title = 'الانتقال للمنتج/الآلة وفتح الجدولة بالعدد المطلوب بدقة';
+                goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, schedQty));
+                acts.appendChild(goBtn);
+
+                const srcBtn = document.createElement('button');
+                srcBtn.type = 'button';
+                srcBtn.className = 'sf-he-btn';
+                srcBtn.textContent = '🔍';
+                srcBtn.title = 'عرض مصدر المنتج';
+                srcBtn.addEventListener('click', () => this._openItemSourceOnly(it.id));
+                acts.appendChild(srcBtn);
+
+                itemRow.appendChild(acts);
+                card.appendChild(itemRow);
+            }
+
+            frag.appendChild(card);
+        }
+
+        nb.appendChild(frag);
+    }
+
+    _openSchedulerForItem(itemId, exactQty) {
+        const uw = this._uw();
+        const pid = Number(itemId) || 0;
+        const qty = Math.max(1, Math.floor(Number(exactQty) || 1));
+        if (pid <= 0) return;
+
+        this._notebookVisible = false;
+        this._hideOverlay();
+        try { this._ctrl()?.closeAll?.(); } catch (e) {}
+
+        const prep = uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep;
+        if (prep && typeof prep.openProductScheduler === 'function') {
+            if (prep.openProductScheduler(pid, { requiredQty: qty })) {
+                return;
+            }
+        }
+        this._openItemSourceOnly(pid);
+    }
+
+    _openItemSourceOnly(itemId) {
+        const uw = this._uw();
+        const pid = Number(itemId) || 0;
+        if (pid <= 0) return;
+
+        this._notebookVisible = false;
+        this._hideOverlay();
+        try { this._ctrl()?.closeAll?.(); } catch (e) {}
+
+        const finder = uw.SF?.ownershipFinder || window.SF?.ownershipFinder;
+        if (finder && typeof finder.locateItemSource === 'function') {
+            const cfg = uw.Config?.Store_GetItemData?.(pid) || null;
+            if (finder.locateItemSource(pid, uw.Config?.Store_GetName?.(pid) || `#${pid}`, cfg)) return;
+        }
+        const infoCtrl = uw.GF?.infoController;
+        const infoModel = uw.GF?.infoModel;
+        if (!infoCtrl) return;
+        const cfg = uw.Config?.Store_GetItemData?.(pid);
+        if (infoModel?.getAllMachines?.(cfg)?.length && typeof infoCtrl.onShowFrom === 'function') {
+            infoCtrl.onShowFrom(pid);
+        } else if (typeof infoCtrl.onShowInfo === 'function') {
+            infoCtrl.onShowInfo(pid);
+        }
+    }
+
+    _grantWindowOutputLocally(outputArr) {
+        if (!Array.isArray(outputArr)) return;
+        const uw = this._uw();
+        const loginModel = uw.GF?.loginModel;
+        if (!loginModel) return;
+
+        const treasureArr = [];
+        for (let i = 0; i < outputArr.length; i++) {
+            const raw = String(outputArr[i] || '').trim();
+            if (!raw) continue;
+            const parts = raw.split(':');
+            if (parts.length < 2) continue;
+            const key = parts[0];
+            const qty = Number(parts[1]) || 0;
+            if (qty <= 0) continue;
+
+            if (isNaN(key)) {
+                let type = null;
+                if (key === 'exp') type = uw.TreasureType?.Exp;
+                else if (key === 'coins') type = uw.TreasureType?.Coins;
+                if (type != null) treasureArr.push({ type, num: qty });
+            } else {
+                loginModel.addGift?.(Number(key), qty);
+            }
+        }
+        if (treasureArr.length > 0) {
+            loginModel.addTreasureByArr?.(treasureArr);
+            uw.TipView?.show?.(treasureArr);
+        }
+    }
+
+    async _safeOpenWindow(wid) {
+        const uw = this._uw();
+        const ctrl = this._ctrl();
+        const model = this._model();
+        const numWid = Number(wid);
+        const win = model?.data?.windows?.[numWid];
+        if (!ctrl || !model || !win || Number(win.status) !== 0) return false;
+        if (this._openingWids.has(numWid)) return false;
+
+        this._openingWids.add(numWid);
+        try {
+            const res = await uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
+                action: 'openWindow',
+                wid: numWid
+            });
+            if (res && res.status) {
+                if (res.data?.['new']) {
+                    model.data.windows[numWid] = res.data['new'];
+                } else {
+                    win.status = 1;
+                }
+                this._strictCdTsByWid.delete(numWid);
+                ctrl.$mainView?.view1?.[`item${numWid}`]?.updateView?.();
+                return true;
+            }
+            // السيرفر رفض الفتح المبكر: نعود للوقت الأصلي لهذه النافذة بدقة
+            this._strictCdTsByWid.set(numWid, Number(win.ts || 0));
+            ctrl.$mainView?.view1?.[`item${numWid}`]?.updateView?.();
+            return false;
+        } catch (e) {
+            return false;
+        } finally {
+            this._openingWids.delete(numWid);
+        }
+    }
+
+    async _safeCloseWindow(wid) {
+        const uw = this._uw();
+        const ctrl = this._ctrl();
+        const model = this._model();
+        const numWid = Number(wid);
+        const win = model?.data?.windows?.[numWid];
+        if (!ctrl || !model || !win || Number(win.status) !== 1) return false;
+
+        const input = Array.isArray(win.input) ? win.input : [];
+        if (input.length > 0 && !model.orderIsComplete(win)) return false;
+
+        try {
+            const res = await uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
+                action: 'closeWindow',
+                useRc: 0,
+                wid: numWid
+            });
+            if (!res || !res.status || !res.data) return false;
+
+            for (let i = 0; i < input.length; i++) {
+                const parts = String(input[i] || '').split(':');
+                const id = Number(parts[0]) || 0;
+                const qty = Number(parts[1]) || 0;
+                if (id > 0 && qty > 0) {
+                    uw.GF?.loginModel?.useStorageItem?.(id, qty);
+                }
+            }
+            this._grantWindowOutputLocally(win.output);
+
+            const o = res.data.wid != null ? res.data.wid : numWid;
+            const n = res.data['new'];
+            model.data.windows[o] = n;
+            model.data.count = Number(model.data.count || 0) + 1;
+            this._strictCdTsByWid.delete(Number(o));
+
+            const itemView = ctrl.$mainView?.view1?.[`item${o}`];
+            itemView?.setData?.(o, n);
+            ctrl.$mainView?.updateMoney?.();
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    async _safeRefreshWindow(wid) {
+        const uw = this._uw();
+        const ctrl = this._ctrl();
+        const model = this._model();
+        const numWid = Number(wid);
+        const win = model?.data?.windows?.[numWid];
+        if (!ctrl || !model || !win || Number(win.status) !== 1) return false;
+
+        this._recordMissingOrder(numWid, win, 'auto');
+        try {
+            const res = await uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
+                action: 'refreshWindow',
+                wid: numWid
+            });
+            if (!res || !res.status || !res.data) return false;
+
+            const o = res.data.wid != null ? res.data.wid : numWid;
+            const n = res.data['new'];
+            model.data.windows[o] = n;
+            this._strictCdTsByWid.delete(Number(o));
+
+            const itemView = ctrl.$mainView?.view1?.[`item${o}`];
+            itemView?.setData?.(o, n);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    async _runOrdersCycle(opts) {
+        if (this._busy) return;
+        const model = this._model();
+        if (!model || !model.isVisible?.() || model.isEnd) return;
+
+        const allowRefresh = Boolean(opts?.allowRefresh);
+        this._busy = true;
+        let delivered = 0;
+        let refreshed = 0;
+
+        try {
+            for (let wid = 1; wid <= 5; wid++) {
+                let win = model.data?.windows?.[wid];
+                if (!win) continue;
+
+                if (Number(win.status) === 0) {
+                    const readyAt = Number(win.ts || 0) + this._getEffectiveOrderCd(model, wid);
+                    if (this._nowSec() > readyAt) {
+                        this._setStatus(`فتح صندوق #${wid}...`);
+                        await this._safeOpenWindow(wid);
+                        win = model.data?.windows?.[wid];
+                        await this._sleep(120);
+                    }
+                }
+
+                // بحد أقصى 3 محاولات تدوير لنفس الصندوق في الدورة لمنع أي حلقة لا نهائية
+                let refreshTries = 0;
+                while (win && Number(win.status) === 1) {
+                    const input = Array.isArray(win.input) ? win.input : [];
+                    if (input.length === 0 || model.orderIsComplete(win)) {
+                        this._setStatus(`تسليم صندوق #${wid}...`);
+                        const ok = await this._safeCloseWindow(wid);
+                        if (ok) delivered++;
+                        win = model.data?.windows?.[wid];
+                        await this._sleep(140);
+                        if (!ok) break;
+                    } else if (allowRefresh && refreshTries < 3) {
+                        refreshTries++;
+                        this._setStatus(`تدوير الناقص #${wid}...`);
+                        const ok = await this._safeRefreshWindow(wid);
+                        if (ok) refreshed++;
+                        win = model.data?.windows?.[wid];
+                        await this._sleep(140);
+                        if (!ok) break;
+                    } else {
+                        break;
+                    }
+                }
+            }
+        } finally {
+            this._busy = false;
+            this._refreshBarHeader();
+            if (this._notebookVisible && this._activeView?.isShow?.()) {
+                this._renderNotebook();
+            }
+            if (delivered > 0 || refreshed > 0) {
+                this._setStatus(`تم: تسليم ${delivered} | تدوير ${refreshed}`);
+            } else {
+                this._setStatus('الطلبات تحت المراقبة');
+            }
+            if (this._prefs.autoOrders && !model.isEnd) {
+                this._scheduleNextWindowTimer();
+            }
+        }
+    }
+
+    _clearNextWindowTimer() {
+        if (this._nextReadyTimer) {
+            clearTimeout(this._nextReadyTimer);
+            this._nextReadyTimer = null;
+        }
+        this._nextReadyAt = 0;
+    }
+
+    _scheduleNextWindowTimer() {
+        this._clearNextWindowTimer();
+        const model = this._model();
+        if (!this._prefs.autoOrders || !model || !model.isVisible?.() || model.isEnd) return;
+
+        const now = this._nowSec();
+        let earliest = 0;
+        for (let wid = 1; wid <= 5; wid++) {
+            const w = model.data?.windows?.[wid];
+            if (!w || Number(w.status) !== 0) continue;
+            const readyAt = Number(w.ts || 0) + this._getEffectiveOrderCd(model, wid);
+            if (!earliest || readyAt < earliest) earliest = readyAt;
+        }
+        if (!earliest) return;
+
+        const delayMs = Math.max(250, (earliest + 1 - now) * 1000);
+        this._nextReadyAt = earliest;
+        this._nextReadyTimer = setTimeout(() => {
+            this._nextReadyTimer = null;
+            this._nextReadyAt = 0;
+            if (this._prefs.autoOrders && !this._busy) {
+                this._runOrdersCycle({ allowRefresh: this._prefs.autoRefreshMissing });
+            }
+        }, delayMs);
+    }
+
+    async _runSignInAndReward(opts) {
+        const uw = this._uw();
+        const ctrl = this._ctrl();
+        const model = this._model();
+        if (!ctrl || !model || !model.isVisible?.()) return;
+
+        const list = model.getSignInData?.() || [];
+        const today = Number(model.todayDate || 0);
+        const todayEntry = list.find((d) => Number(d.date) === today && !d.rewardTime);
+
+        if (todayEntry) {
+            try {
+                const res = await uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
+                    action: 'signIn',
+                    date: todayEntry.date,
+                    rc: 0
+                });
+                if (res && res.status) {
+                    model.data.signIn[todayEntry.date] = uw.ServerTime?.serverDateTime || Date.now();
+                    uw.GF?.loginModel?.addGift?.(todayEntry.rewardId, todayEntry.rewardQty);
+                    ctrl.$mainView?.view3?.updateSign?.();
+                    ctrl.$mainView?.view3?.updateMoney?.();
+                    ctrl.$mainView?.updateMoney?.();
+                    if (!opts?.silent) this._setStatus('تم تسجيل حضور اليوم ✓');
+                }
+            } catch (e) {}
+        }
+
+        const updatedList = model.getSignInData?.() || [];
+        const allSigned = updatedList.length > 0 && updatedList.every((d) => Boolean(d.rewardTime));
+        const big = model.getSignInReward?.();
+        if (allSigned && big && !big.reward) {
+            try {
+                const res = await uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
+                    action: 'signInReward'
+                });
+                if (res && res.status) {
+                    model.data.signInReward = 1;
+                    uw.GF?.loginModel?.addGift?.(big.id, big.qty);
+                    ctrl.$mainView?.view3?.updateSign?.();
+                    if (!opts?.silent) this._setStatus('تم استلام جائزة الـ 14 يوم ✓');
+                }
+            } catch (e) {}
+        }
+    }
+
+    async _runDailyShare(opts) {
+        const uw = this._uw();
+        const model = this._model();
+        const shareModel = uw.GF?.shareXmasModel;
+        if (!model || !shareModel || !model.isVisible?.()) return;
+
+        const shareLimit = model.config?.SHARE_LIMIT || [30, 10];
+        const voucherId = model.voucher_itemid || model.voucher_id;
+        const cmd = shareModel.ACTIVE_CMD || 'Activity/SharingToken';
+
+        try {
+            const loadRes = await uw.NetUtils.request(cmd, { action: shareModel.ACTIVE_LOAD || 'load' });
+            if (!loadRes?.status || !loadRes.data?.HalloweenEvent) return;
+
+            shareModel.shareData = loadRes.data;
+            const gd = loadRes.data.HalloweenEvent;
+            gd.sendMax = shareLimit[0];
+            gd.acceptMax = shareLimit[1];
+            gd.key = 'HalloweenEvent';
+            gd.vid = voucherId;
+            gd.accept_history = Array.isArray(gd.accept_history) ? gd.accept_history : [];
+            gd.send_history = Array.isArray(gd.send_history)
+                ? gd.send_history.map((x) => (typeof x === 'object' && x ? x.id : x))
+                : [];
+            shareModel.gameData = gd;
+
+            // 1. Accept incoming tokens up to acceptMax (10)
+            const remAccept = Math.max(0, Number(gd.acceptMax) - Number(gd.accept_count || 0));
+            if (remAccept > 0 && Array.isArray(gd.inbox) && gd.inbox.length > 0) {
+                const acceptedSet = new Set(gd.accept_history.map(String));
+                const toAccept = [];
+                for (let i = 0; i < gd.inbox.length && toAccept.length < remAccept; i++) {
+                    const senderId = gd.inbox[i]?.id;
+                    if (senderId && !acceptedSet.has(String(senderId)) && shareModel.isFriend(senderId)) {
+                        acceptedSet.add(String(senderId));
+                        toAccept.push(senderId);
+                    }
+                }
+                if (toAccept.length > 0) {
+                    const accRes = await uw.NetUtils.request(cmd, {
+                        action: shareModel.ACTIVE_ACCEPT || 'accept',
+                        activity: 'HalloweenEvent',
+                        fromSnsids: toAccept
+                    });
+                    if (accRes?.status && accRes.data) {
+                        const got = Number(accRes.data.accept || toAccept.length);
+                        uw.GF?.loginModel?.addGift?.(voucherId, got);
+                        gd.accept_count = Number(gd.accept_count || 0) + toAccept.length;
+                        gd.accept_history = gd.accept_history.concat(toAccept);
+                        uw.App?.NotificationCenter?.dispatch?.(uw.NotificationConst?.CHANGE_POST);
+                    }
+                }
+            }
+
+            // 2. Send daily tokens to neighbors up to sendMax (30)
+            const remSend = Math.max(0, Number(gd.sendMax) - gd.send_history.length);
+            if (remSend > 0) {
+                const neighbors = uw.GF?.friendsModel?.allNeighbors || [];
+                const sentSet = new Set(gd.send_history.map(String));
+                const toSend = [];
+                for (let i = 0; i < neighbors.length && toSend.length < remSend; i++) {
+                    const nb = neighbors[i];
+                    if (!nb || !nb.name || nb.isSelf) continue;
+                    const nid = nb.id != null ? nb.id : nb.uid;
+                    if (!nid || String(nid) === '10001' || String(nid) === '10002') continue;
+                    if (sentSet.has(String(nid))) continue;
+                    sentSet.add(String(nid));
+                    toSend.push(nid);
+                }
+                if (toSend.length > 0) {
+                    const sendRes = await uw.NetUtils.request(cmd, {
+                        action: shareModel.ACTIVE_SEND || 'send',
+                        activity: 'HalloweenEvent',
+                        toSnsids: toSend
+                    });
+                    if (sendRes?.status) {
+                        gd.send_history = gd.send_history.concat(toSend);
+                        uw.App?.NotificationCenter?.dispatch?.(uw.NotificationConst?.CHANGE_POST);
+                    }
+                }
+            }
+
+            this._ctrl()?.$mainView?.updateMoney?.();
+            this._refreshBarHeader();
+            if (!opts?.silent) this._setStatus('تمت المشاركة اليومية ✓');
+        } catch (e) {}
+    }
+
+    destroy() {
+        this._clearNextWindowTimer();
+        this._hideOverlay();
+        if (Array.isArray(this._busUnsubs)) {
+            for (const unsub of this._busUnsubs) {
+                try { if (typeof unsub === 'function') unsub(); } catch (e) {}
+            }
+            this._busUnsubs = [];
+        }
+    }
+};
+
+SF.modules.register(new SF.HalloweenEventHelperModule());
+
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -25461,7 +26919,6 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
     console.log('%c[SupremeFarm] 🏝️ تم دمج بوت الدمج الآلي لخريطة أيسلندا (Travel Island Merge Bot) من سكريبت ميجا بنجاح!', 'color:#0284c7;font-weight:bold;font-size:13px;');
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
-
 
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
@@ -26513,8 +27970,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
-
 
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
@@ -34433,8 +35888,6 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
-
-
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -34483,7 +35936,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
-
 
 // --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -35185,10 +36637,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
-
-
-
-
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -35720,8 +37168,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
-
-
 
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -37685,8 +39131,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
-
 
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -57350,8 +58794,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
 
-
-
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
 // ==========================================
@@ -59006,8 +60448,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
 
-
-
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
 window.SF = window.SF || {};
@@ -59208,8 +60648,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
-
 
 // --- File: features/TeamUpEventModule.js ---
 window.SF = window.SF || {};
@@ -61702,8 +63140,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
 
-
-
 // --- File: 99_init.js ---
 // --- System Initialization ---
 (function() {
@@ -62234,8 +63670,3 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
-
-
-
-
-
