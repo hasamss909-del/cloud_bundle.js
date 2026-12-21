@@ -12560,6 +12560,9 @@ if (window.SF && window.SF.modules) {
                 },
                 giftQueue: null,
                 giftQueueSceneId: null,
+                reachableSet: null,
+                reachableSceneId: null,
+                reachableOriginKey: null,
                 hooksInstalled: false,
                 origHandlerCleanResult: null,
                 origOnPlayerCleanFinish: null,
@@ -12768,6 +12771,7 @@ if (window.SF && window.SF.modules) {
                                 if (runtime.pendingCleanKey === k) {
                                     runtime.pendingCleanKey = null;
                                     runtime.busy = false;
+                                    runtime.reachableSet = null; // tile cleared — invalidate BFS cache
                                     syncGameEnergyUI();
                                     updateStatsUI();
                                     if (state.isRunning) scheduleNextStep();
@@ -12896,6 +12900,7 @@ if (window.SF && window.SF.modules) {
                 if (!needsServerWait) {
                     // Enqueued save_data — no server promise to await, schedule next step after preset delay
                     runtime.busy = false;
+                    runtime.reachableSet = null; // tile cleared — invalidate BFS cache
                     return true;
                 }
                 // For async MapCleanup/Clean request, wait for handlerCleanResult / rpc:MapCleanup/Clean callback.
@@ -12920,6 +12925,7 @@ if (window.SF && window.SF.modules) {
 
                 const k = itemKey(item);
                 runtime.stats.builds++;
+                runtime.reachableSet = null; // bridge/building may change walkability
                 setStatus(`بناء ${item.conf.name || item.conf.id} [${k}]`);
                 logEvent('BUILD', `MapCleanup/Build ${k}`);
                 ctr.callServerForBuild(item, 0);
@@ -12983,7 +12989,102 @@ if (window.SF && window.SF.modules) {
                 return false;
             }
 
-            // --- On-Demand Cached Target Picker (NO repeated full-map scans) ---
+            // --- Fast O(V+E) Integer BFS Reachability (replaces game's O(N²) MapCleanModel.findPath) ---
+            function encodeGrid(x, y) {
+                return (x + 2048) * 4096 + (y + 2048);
+            }
+
+            function ensureReachableSet() {
+                const { ctr, model, view } = getRefs();
+                if (!ctr || !model || !view || !view.mPlayer || !model.blockDic) return null;
+                const px = toNum(view.mPlayer.gridX);
+                const py = toNum(view.mPlayer.gridY);
+                const originKey = `${px}_${py}`;
+                if (runtime.reachableSet && runtime.reachableSceneId === ctr.currSceneId && runtime.reachableOriginKey === originKey) {
+                    return runtime.reachableSet;
+                }
+
+                const blockDic = model.blockDic;
+                const tunnelDic = model.tunnelDic;
+                const visited = new Set();
+                const qx = [px];
+                const qy = [py];
+                let head = 0;
+                const startCode = encodeGrid(px, py);
+                visited.add(startCode);
+
+                // Safety cap prevents runaway on corrupted/infinite empty maps
+                const MAX_NODES = 12000;
+                while (head < qx.length && visited.size < MAX_NODES) {
+                    const cx = qx[head];
+                    const cy = qy[head];
+                    head++;
+
+                    for (let dx = -1; dx <= 1; dx++) {
+                        for (let dy = -1; dy <= 1; dy++) {
+                            if (dx === 0 && dy === 0) continue;
+                            const nx = cx + dx;
+                            const ny = cy + dy;
+                            const code = encodeGrid(nx, ny);
+                            if (visited.has(code)) continue;
+
+                            const key = `${nx}_${ny}`;
+                            const blocked = blockDic[key];
+                            if (!blocked || blocked === 0) {
+                                visited.add(code);
+                                qx.push(nx);
+                                qy.push(ny);
+                            }
+
+                            if (tunnelDic && tunnelDic[key]) {
+                                const m = tunnelDic[key];
+                                if (typeof m === 'string') {
+                                    const p = m.split('_');
+                                    const tx = Number(p[0]), ty = Number(p[1]);
+                                    const tc = encodeGrid(tx, ty);
+                                    if (!visited.has(tc)) {
+                                        visited.add(tc);
+                                        qx.push(tx);
+                                        qy.push(ty);
+                                    }
+                                } else if (m && m.gridX !== undefined) {
+                                    const tc = encodeGrid(toNum(m.gridX), toNum(m.gridY));
+                                    if (!visited.has(tc)) {
+                                        visited.add(tc);
+                                        qx.push(toNum(m.gridX));
+                                        qy.push(toNum(m.gridY));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                runtime.reachableSet = visited;
+                runtime.reachableSceneId = ctr.currSceneId;
+                runtime.reachableOriginKey = originKey;
+                return visited;
+            }
+
+            function isItemReachableFast(item) {
+                if (!item) return false;
+                const set = ensureReachableSet();
+                if (!set) return false;
+                const gx = toNum(item.gridX);
+                const gy = toNum(item.gridY);
+                if (set.has(encodeGrid(gx, gy))) return true;
+                const sx = Math.max(1, toNum(item.conf && item.conf.size_x) || 1);
+                const sy = Math.max(1, toNum(item.conf && item.conf.size_y) || 1);
+                for (let x = gx - 1; x <= gx + sx; x++) {
+                    if (set.has(encodeGrid(x, gy - 1)) || set.has(encodeGrid(x, gy + sy))) return true;
+                }
+                for (let y = gy; y < gy + sy; y++) {
+                    if (set.has(encodeGrid(gx - 1, y)) || set.has(encodeGrid(gx + sx, y))) return true;
+                }
+                return false;
+            }
+
+            // --- On-Demand Cached Target Picker (O(1) reachability, ZERO game A* calls) ---
             function buildGiftQueueOnce() {
                 const { ctr, view } = getRefs();
                 if (!ctr || !view || !view.mapItemDic) return [];
@@ -13012,13 +13113,41 @@ if (window.SF && window.SF.modules) {
                     if (runtime.unreachable.has(k)) continue;
                     const item = dic[k];
                     if (!isFreeGiftItem(item)) continue;
-                    if (!ctr.canFindPath(item, true)) {
+                    if (!isItemReachableFast(item)) {
                         runtime.unreachable.add(k);
                         continue;
                     }
                     return item;
                 }
                 return null;
+            }
+
+            function pickClosestByIdsFast(idSet, requireReachable, filterFn) {
+                const { view } = getRefs();
+                if (!view || !view.mapItemDic || !view.mPlayer || !idSet || idSet.size === 0) return null;
+                const px = toNum(view.mPlayer.x);
+                const py = toNum(view.mPlayer.y);
+                const dic = view.mapItemDic;
+                let best = null;
+                let bestScore = Infinity;
+
+                for (const k in dic) {
+                    if (runtime.unreachable.has(k)) continue;
+                    const item = dic[k];
+                    if (!item || !item.conf || !idSet.has(String(item.conf.id))) continue;
+                    if (filterFn && !filterFn(item)) continue;
+                    if (requireReachable && !isItemReachableFast(item)) continue;
+                    const dx = toNum(item.x) - px;
+                    const dy = toNum(item.y) - py;
+                    const dist = dx * dx + dy * dy;
+                    const visPenalty = item.isCompleteDisplay ? 0 : (item.alpha > 0.2 ? 1e8 : 1e10);
+                    const score = visPenalty + dist;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = item;
+                    }
+                }
+                return best;
             }
 
             function pickActiveTaskTarget() {
@@ -13041,22 +13170,37 @@ if (window.SF && window.SF.modules) {
                         if (done >= toNum(sub.count)) continue;
 
                         let item = null;
+                        const idSet = new Set(String(sub.target_id).split(',').filter(Boolean));
                         switch (sub.type) {
                             case (T.Clean || 'clean'):
-                                item = ctr.getCleanItem(sub.target_id);
+                                item = pickClosestByIdsFast(idSet, true, (it) => {
+                                    if (uw.MapCleanCropItem && it instanceof uw.MapCleanCropItem && toNum(it.cleanCount) > 0) return false;
+                                    if (uw.MapCleanClearableDecoItem && it instanceof uw.MapCleanClearableDecoItem && toNum(it.cleanCount) > 0) return false;
+                                    return true;
+                                });
                                 break;
-                            case (T.Collect || 'collect'):
-                                item = ctr.getClosestMapItemByRewardId(sub.target_id);
+                            case (T.Collect || 'collect'): {
+                                const rewardIds = new Set(ctr.getDiyItemsByReward(sub.target_id));
+                                item = pickClosestByIdsFast(rewardIds, true, (it) => {
+                                    if (uw.MapCleanDropDecorationItem && it instanceof uw.MapCleanDropDecorationItem && it.reachMaxDropTimes && it.reachMaxDropTimes()) return false;
+                                    if (uw.MapCleanConstuctionItem && it instanceof uw.MapCleanConstuctionItem && it.reachMaxDropTimes && it.reachMaxDropTimes()) return false;
+                                    if (uw.MapCleanClearableDecoItem && it instanceof uw.MapCleanClearableDecoItem) {
+                                        const d = model.getMapItemDataByGrid(it.gridX, it.gridY);
+                                        if (d && toNum(d.cleanCount) > 0) return false;
+                                    }
+                                    return (uw.MapCleanConstuctionItem && it instanceof uw.MapCleanConstuctionItem) || ctr.checkPreTask(it) !== false;
+                                });
                                 break;
+                            }
                             case (T.Build || 'build'):
-                                item = ctr.getUnConstructionItemById(sub.target_id);
+                                item = pickClosestByIdsFast(idSet, false, (it) => (uw.MapCleanConstuctionItem && it instanceof uw.MapCleanConstuctionItem && !it.isBuildFinished()));
                                 break;
                             case (T.Find || 'find'):
-                                item = ctr.getCanFindMapItemById(sub.target_id);
+                                item = pickClosestByIdsFast(idSet, false, null);
                                 break;
                             case (T.Send || 'send'):
                             case (T.OpenChest || 'openChest'):
-                                item = ctr.getClosestMapItemById(sub.target_id, false);
+                                item = pickClosestByIdsFast(idSet, false, null);
                                 break;
                             case (T.Complete || 'complete'):
                                 item = ctr.getAnimGroupChild(sub.target_id);
@@ -13112,8 +13256,8 @@ if (window.SF && window.SF.modules) {
                 const { item, taskType } = taskTarget;
                 const k = itemKey(item);
 
-                // Ensure item is reachable (avoid double A* when controller already checked)
-                if (taskType !== (T.Clean || 'clean') && taskType !== (T.Collect || 'collect') && !ctr.canFindPath(item, true)) {
+                // Ensure item is reachable using O(1) cached BFS
+                if (!isItemReachableFast(item)) {
                     runtime.unreachable.add(k);
                     setStatus(`العنصر [${k}] غير متاح للوصول حالياً`);
                     if (state.isRunning) scheduleNextStep();
@@ -13214,6 +13358,7 @@ if (window.SF && window.SF.modules) {
                 state.isRunning = true;
                 runtime.unreachable.clear();
                 runtime.giftQueue = null;
+                runtime.reachableSet = null;
                 runtime.busy = false;
                 runtime.pendingCleanKey = null;
                 applyAnimationSpeed();
@@ -13556,7 +13701,7 @@ if (window.SF && window.SF.modules) {
                 stop: stopEngine,
                 toggle: toggleEngine,
                 step: performStep,
-                refresh: () => { runtime.unreachable.clear(); runtime.giftQueue = null; updateStatsUI(); injectNativeButtons(); },
+                refresh: () => { runtime.unreachable.clear(); runtime.giftQueue = null; runtime.reachableSet = null; updateStatsUI(); injectNativeButtons(); },
                 cycleSpeed,
                 openUI,
                 ahmedHooks: setHook,
