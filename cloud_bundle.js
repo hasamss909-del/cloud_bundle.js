@@ -24436,17 +24436,17 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             autoRefreshMissing: true,
             autoSignIn: true,
             autoShare: true,
-            reduceCd5m: true
+            reduceCd5m: false
         };
         try {
-            const raw = localStorage.getItem('sf_he_prefs_v1');
+            const raw = localStorage.getItem('sf_he_prefs_v2');
             if (raw) return Object.assign(defaults, JSON.parse(raw));
         } catch (e) {}
         return defaults;
     }
 
     _savePrefs() {
-        try { localStorage.setItem('sf_he_prefs_v1', JSON.stringify(this._prefs)); } catch (e) {}
+        try { localStorage.setItem('sf_he_prefs_v2', JSON.stringify(this._prefs)); } catch (e) {}
     }
 
     _notebookStorageKey() {
@@ -24580,7 +24580,21 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             }
             if (NC?.OVER_24_CLOCK) {
                 nc.addListener(NC.OVER_24_CLOCK, () => {
+                    this._shareDoneToday = false;
                     this._onLoginOrDayReady();
+                }, this);
+            }
+            const mc = uw.App?.MessageCenter;
+            if (mc && typeof mc.addListener === 'function' && !mc.__sfHeFailBound) {
+                mc.__sfHeFailBound = true;
+                mc.addListener('HTTP_FAIL', (url, reqObj, respObj) => {
+                    const q = reqObj?.queue;
+                    const firstMethod = Array.isArray(q) && q[0] ? `${q[0].method}:${q[0].data?.action || ''}` : '';
+                    if (firstMethod.includes('HalloweenEvent') || firstMethod.includes('SharingToken')) {
+                        const errKey = respObj?.data ? Object.keys(respObj.data).find((k) => k.includes('error')) : '';
+                        console.warn('[SF HalloweenEvent HTTP_FAIL]', firstMethod, errKey, q, respObj?.data);
+                        this._setStatus(`فشل ${firstMethod}${errKey ? ` (${errKey})` : ''}`);
+                    }
                 }, this);
             }
         }
@@ -24863,15 +24877,18 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         }
         const model = this._model();
         if (!model || !model.isVisible?.()) return;
+        this._runViewOpenPipeline(model);
+    }
 
+    async _runViewOpenPipeline(model) {
         if (this._prefs.autoSignIn) {
-            this._runSignInAndReward({ silent: true });
+            await this._runSignInAndReward({ silent: true });
         }
-        if (this._prefs.autoShare) {
-            this._runDailyShare({ silent: true });
+        if (this._prefs.autoShare && !this._shareDoneToday) {
+            await this._runDailyShare({ silent: true });
         }
-        if (this._prefs.autoOrders && !model.isEnd) {
-            this._runOrdersCycle({ allowRefresh: this._prefs.autoRefreshMissing });
+        if (this._prefs.autoOrders && !model.isEnd && this._activeView?.isShow?.()) {
+            await this._runOrdersCycle({ allowRefresh: this._prefs.autoRefreshMissing });
         }
     }
 
@@ -25737,19 +25754,17 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
         if (todayEntry) {
             try {
-                const res = await uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
+                uw.NetUtils.enqueue(uw.HttpConst.HalloweenEvent, {
                     action: 'signIn',
                     date: todayEntry.date,
                     rc: 0
                 });
-                if (res && res.status) {
-                    model.data.signIn[todayEntry.date] = uw.ServerTime?.serverDateTime || Date.now();
-                    uw.GF?.loginModel?.addGift?.(todayEntry.rewardId, todayEntry.rewardQty);
-                    ctrl.$mainView?.view3?.updateSign?.();
-                    ctrl.$mainView?.view3?.updateMoney?.();
-                    ctrl.$mainView?.updateMoney?.();
-                    if (!opts?.silent) this._setStatus('تم تسجيل حضور اليوم ✓');
-                }
+                model.data.signIn[todayEntry.date] = uw.ServerTime?.serverDateTime || Date.now();
+                uw.GF?.loginModel?.addGift?.(todayEntry.rewardId, todayEntry.rewardQty);
+                ctrl.$mainView?.view3?.updateSign?.();
+                ctrl.$mainView?.view3?.updateMoney?.();
+                ctrl.$mainView?.updateMoney?.();
+                if (!opts?.silent) this._setStatus('تم تسجيل حضور اليوم ✓');
             } catch (e) {}
         }
 
@@ -25758,15 +25773,13 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         const big = model.getSignInReward?.();
         if (allSigned && big && !big.reward) {
             try {
-                const res = await uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
+                uw.NetUtils.enqueue(uw.HttpConst.HalloweenEvent, {
                     action: 'signInReward'
                 });
-                if (res && res.status) {
-                    model.data.signInReward = 1;
-                    uw.GF?.loginModel?.addGift?.(big.id, big.qty);
-                    ctrl.$mainView?.view3?.updateSign?.();
-                    if (!opts?.silent) this._setStatus('تم استلام جائزة الـ 14 يوم ✓');
-                }
+                model.data.signInReward = 1;
+                uw.GF?.loginModel?.addGift?.(big.id, big.qty);
+                ctrl.$mainView?.view3?.updateSign?.();
+                if (!opts?.silent) this._setStatus('تم استلام جائزة الـ 14 يوم ✓');
             } catch (e) {}
         }
     }
@@ -25841,18 +25854,17 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     toSend.push(nid);
                 }
                 if (toSend.length > 0) {
-                    const sendRes = await uw.NetUtils.request(cmd, {
+                    uw.NetUtils.enqueue(cmd, {
                         action: shareModel.ACTIVE_SEND || 'send',
                         activity: 'HalloweenEvent',
                         toSnsids: toSend
                     });
-                    if (sendRes?.status) {
-                        gd.send_history = gd.send_history.concat(toSend);
-                        uw.App?.NotificationCenter?.dispatch?.(uw.NotificationConst?.CHANGE_POST);
-                    }
+                    gd.send_history = gd.send_history.concat(toSend);
+                    uw.App?.NotificationCenter?.dispatch?.(uw.NotificationConst?.CHANGE_POST);
                 }
             }
 
+            this._shareDoneToday = true;
             this._ctrl()?.$mainView?.updateMoney?.();
             this._refreshBarHeader();
             if (!opts?.silent) this._setStatus('تمت المشاركة اليومية ✓');
