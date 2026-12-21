@@ -4611,8 +4611,35 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         this._internalSceneSwitch = false;
         this._ignoreLoadFarmUntil = 0;
         this._seedCatalogCache = null;
+        this._plantableCache = new Map();
         this._mixSceneId = null;
+        this._smartViewVisible = false;
+        this._liveTimerNodes = [];
+        this._liveTickTimer = null;
+        this._smartLiveUiTimer = null;
+        this._liveVisCleanup = null;
+        this._lowestBuilt = false;
+        this._lowestCardMap = null;
+        this._multiFarmWakeTimer = null;
         this._smartCfg = this._loadSmartConfig();
+    }
+
+    _isSmartPanelOpen() {
+        if (!this._smartViewVisible || !this.container || !this.container.isConnected) return false;
+        if (typeof document !== 'undefined' && document.hidden) return false;
+        const app = typeof document !== 'undefined' ? document.getElementById('sf-app') : null;
+        if (app && app.classList.contains('sf-hidden')) return false;
+        const mod = this.container.closest('.sf-module');
+        if (mod && !mod.classList.contains('active')) return false;
+        return true;
+    }
+
+    update() {
+        if (this._smartViewVisible && this._isSmartPanelOpen()) {
+            this._scheduleSmartLiveUiRefresh(0, true);
+        } else {
+            this._stopLiveCountdownTimer();
+        }
     }
 
     _gw() {
@@ -4809,6 +4836,31 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                         <div id="sf-smart-farms-filter" style="display:none; flex-wrap:wrap; gap:6px; padding-top:4px; border-top:1px dashed rgba(255,255,255,0.1);"></div>
                     </div>
 
+                    <!-- Live 3-Farm Crop & Remaining Time Monitor -->
+                    <div id="sf-smart-farms-live-box" style="background:rgba(0,0,0,0.28); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.08); display:flex; flex-direction:column; gap:6px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                            <span style="font-size:12px; color:#74b9ff; font-weight:bold;">🌾 حالة المزروع الآن في المزارع (الوقت المتبقي الدقيق)</span>
+                            <button class="sf-btn" id="sf-btn-refresh-farms-live" style="padding:3px 8px; font-size:11px; background:#2d3436; border-color:rgba(255,255,255,0.15);">🔄 تحديث</button>
+                        </div>
+                        <div id="sf-smart-farms-live" style="display:flex; flex-direction:column; gap:5px;"></div>
+                    </div>
+
+                    <!-- Optional Lowest-in-Barn Crop Selector -->
+                    <div id="sf-smart-lowest-box" style="background:rgba(0,0,0,0.28); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.08); display:flex; flex-direction:column; gap:7px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+                            <span style="font-size:11.5px; color:#ccc;">📉 محاصيل أقل الحظيرة (اختياري): <strong id="sf-lowest-badge" style="color:#2ecc71;">الكل تلقائياً</strong></span>
+                            <button class="sf-btn" id="sf-lowest-clear" style="padding:3px 8px; font-size:11px; background:#636e72; border-color:rgba(255,255,255,0.15);">🧹 الكل تلقائياً</button>
+                        </div>
+                        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            <input type="text" id="sf-lowest-search" placeholder="🔍 ابحث عن محصول لإضافته..." style="flex:1; min-width:120px; background:rgba(0,0,0,0.55); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:5px 8px; border-radius:5px; font-size:11.5px;" />
+                            <label style="font-size:11px; color:#bbb; display:flex; align-items:center; gap:4px; cursor:pointer;">
+                                <input type="checkbox" id="sf-lowest-include-drier" />
+                                <span>💧 احتساب المجفف</span>
+                            </label>
+                        </div>
+                        <div id="sf-lowest-list" style="max-height:115px; overflow-y:auto; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px; padding:4px; background:rgba(0,0,0,0.22); border-radius:6px;"></div>
+                    </div>
+
                     <!-- Schedule Configurator -->
                     <div id="sf-smart-schedule-box" style="background:rgba(0,0,0,0.28); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.08); display:flex; flex-direction:column; gap:8px;">
                         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
@@ -4863,6 +4915,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
     bindEvents() {
         this._mixBuilt = false;
         this._mixCardMap = null;
+        this._lowestBuilt = false;
+        this._lowestCardMap = null;
+        this._stopLiveCountdownTimer();
         const tabHarvest = this.container.querySelector('#sf-tab-harvest');
         const tabBees = this.container.querySelector('#sf-tab-bees');
         const tabCrops = this.container.querySelector('#sf-tab-crops');
@@ -4879,6 +4934,8 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             activeTab.style.background = 'var(--sf-primary)';
             activeTab.style.color = 'white';
             activeView.style.display = 'flex';
+            this._smartViewVisible = (activeView === viewSmart);
+            if (!this._smartViewVisible) this._stopLiveCountdownTimer();
         };
 
         tabHarvest.onclick = () => switchSubTab(tabHarvest, viewHarvest);
@@ -4886,6 +4943,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         tabCrops.onclick = () => switchSubTab(tabCrops, viewCrops);
         if (tabSmart) tabSmart.onclick = () => {
             switchSubTab(tabSmart, viewSmart);
+            this._bindSmartHooks();
             this._refreshSmartUI();
         };
 
@@ -5402,13 +5460,13 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 
         try {
             const uw = this._gw();
-            let moList = [];
-            if (uw.GameGridData && uw.GameGridData.uidDictionary) {
-                moList = Object.values(uw.GameGridData.uidDictionary);
-            }
+            const moList = (uw.GameGridData && Array.isArray(uw.GameGridData.moList))
+                ? uw.GameGridData.moList
+                : (uw.GameGridData && uw.GameGridData.uidDictionary ? Object.values(uw.GameGridData.uidDictionary) : []);
 
-            moList.forEach(mo => {
-                if (!this._isHarvestableCandidate(mo)) return;
+            for (let i = 0; i < moList.length; i++) {
+                const mo = moList[i];
+                if (!this._isHarvestableCandidate(mo)) continue;
 
                 let className = mo.className || mo.configData?.className || '';
                 let type = (mo.type || mo.configData?.type || '').toLowerCase();
@@ -5427,7 +5485,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                     this.harvestableGroups[name].count++;
                     this.harvestableGroups[name].items.push(mo);
                 }
-            });
+            }
 
             let keys = Object.keys(this.harvestableGroups);
             if (keys.length === 0) {
@@ -5498,36 +5556,36 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         let toHarvest = [];
 
         // Re-fetch to ensure fresh data
-        let moList = [];
-        if (gw.GameGridData && gw.GameGridData.uidDictionary) {
-            moList = Object.values(gw.GameGridData.uidDictionary);
-        }
+        const moList = (gw.GameGridData && Array.isArray(gw.GameGridData.moList))
+            ? gw.GameGridData.moList
+            : (gw.GameGridData && gw.GameGridData.uidDictionary ? Object.values(gw.GameGridData.uidDictionary) : []);
 
         const selectedSet = new Set(selectedNames);
         let earliestSkewMs = 0;
         const stNow = Number(gw?.ServerTime?.timestamp || 0);
 
-        moList.forEach(mo => {
-            if (!this._isHarvestableCandidate(mo)) return;
+        for (let i = 0; i < moList.length; i++) {
+            const mo = moList[i];
+            if (!this._isHarvestableCandidate(mo)) continue;
 
             let isReady = typeof mo.isReady === 'function' ? !!mo.isReady() : false;
             if (isReady && (typeof mo.getProducts === 'function' || typeof mo.can_collect === 'function' || mo.products !== undefined || mo.multi_products !== undefined || mo.raw_materials !== undefined)) {
                 if (!this._hasValidReadyProducts(mo)) isReady = false;
             }
-            if (!isReady) return;
+            if (!isReady) continue;
 
             const name = this._getHarvestItemName(mo);
-            if (!selectedSet.has(name)) return;
+            if (!selectedSet.has(name)) continue;
 
             const isPlant = (gw.Plant && mo instanceof gw.Plant) || (mo.className === 'Plant') || ((mo.type || mo.configData?.type || '').toLowerCase() === 'seeds');
             if (respectSkew && isPlant && !this._isPlantSafeReady(mo, 3)) {
                 const waitMs = Math.max(150, ((Number(mo.start_time || 0) + Number(mo.collect_in || 0) + 3) - stNow) * 1000 + 150);
                 if (!earliestSkewMs || waitMs < earliestSkewMs) earliestSkewMs = waitMs;
-                return;
+                continue;
             }
 
             toHarvest.push(mo);
-        });
+        }
 
         let count = 0;
         const batchSize = 250;
@@ -5732,6 +5790,10 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             }
             if (this._smartAutoActive) {
                 this._smartAutoActive = false;
+                if (this._multiFarmWakeTimer) {
+                    clearTimeout(this._multiFarmWakeTimer);
+                    this._multiFarmWakeTimer = null;
+                }
                 const smartBtn = this.container?.querySelector('#sf-btn-smart-toggle');
                 const smartStatus = this.container?.querySelector('#sf-smart-status');
                 if (smartBtn) {
@@ -5975,6 +6037,8 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             useBeesBeforeHarvest: true,
             multiFarmEnabled: false,
             excludedScenes: [],
+            lowestBarnWhitelist: [],
+            includeDrierInBarn: false,
             scheduleScope: 'global',
             scheduleAfterAction: 'loop',
             globalSchedule: [],
@@ -6078,6 +6142,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         }
 
         const wantWater = !!isWater;
+        const cacheKey = `${wantWater ? 1 : 0}|${targetSceneId === null ? '' : targetSceneId}|${playerLevel}|${waterLevel}|${vipLevel}|${hasWaterScene ? 1 : 0}`;
+        if (this._plantableCache && this._plantableCache.has(cacheKey)) {
+            return this._plantableCache.get(cacheKey);
+        }
+
         const res = [];
         for (let i = 0; i < this._seedCatalogCache.length; i++) {
             const seed = this._seedCatalogCache[i];
@@ -6111,7 +6180,24 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             } catch (e) {}
             res.push(seed);
         }
+        if (this._plantableCache) {
+            if (this._plantableCache.size > 24) this._plantableCache.clear();
+            this._plantableCache.set(cacheKey, res);
+        }
         return res;
+    }
+
+    _getSeedBarnQty(seed) {
+        const uw = this._gw();
+        const lm = uw.GF && uw.GF.loginModel;
+        if (!lm || !seed) return 0;
+        let qty = typeof lm.getStorageQtyById === 'function'
+            ? (Number(lm.getStorageQtyById(seed.product)) || 0)
+            : (Number(lm.AppData && lm.AppData.storage && lm.AppData.storage[seed.product]) || 0);
+        if (this._smartCfg.includeDrierInBarn && seed.water_ranch && uw.DryMachineManager?.instance && typeof uw.DryMachineManager.instance.getCropsamount === 'function') {
+            qty += Number(uw.DryMachineManager.instance.getCropsamount(seed.product)) || 0;
+        }
+        return qty;
     }
 
     _pickLowestBarnSeed(isWater, targetSceneId = null) {
@@ -6119,8 +6205,15 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const lm = uw.GF && uw.GF.loginModel;
         if (!lm) return null;
 
-        const seeds = this._getPlantableSeeds(isWater, targetSceneId);
+        let seeds = this._getPlantableSeeds(isWater, targetSceneId);
         if (seeds.length === 0) return null;
+
+        const wl = Array.isArray(this._smartCfg.lowestBarnWhitelist) ? this._smartCfg.lowestBarnWhitelist : [];
+        if (wl.length > 0) {
+            const wlSet = new Set(wl.map(Number));
+            seeds = seeds.filter(s => wlSet.has(Number(s.id)));
+            if (seeds.length === 0) return null;
+        }
 
         const coinsType = uw.TreasureType ? uw.TreasureType.Coins : 'coins';
         let bestSeed = null;
@@ -6134,9 +6227,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 }
                 if (typeof lm.isMeetBuyCondition === 'function' && !lm.isMeetBuyCondition(seed, 1, false)) continue;
             } catch (e) {}
-            const qty = typeof lm.getStorageQtyById === 'function'
-                ? (Number(lm.getStorageQtyById(seed.product)) || 0)
-                : (Number(lm.AppData && lm.AppData.storage && lm.AppData.storage[seed.product]) || 0);
+            const qty = this._getSeedBarnQty(seed);
             if (qty < minQty) {
                 minQty = qty;
                 bestSeed = seed;
@@ -6255,13 +6346,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
     }
 
     _bindSmartEvents() {
-        const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        const uw = this._gw();
         const modeEl = this.container.querySelector('#sf-smart-mode');
         const beesEl = this.container.querySelector('#sf-smart-bees');
         const multiEl = this.container.querySelector('#sf-smart-multifarm');
-        const farmsFilterEl = this.container.querySelector('#sf-smart-farms-filter');
         const scopeEl = this.container.querySelector('#sf-sched-scope');
-        const farmWrapEl = this.container.querySelector('#sf-sched-farm-wrap');
         const farmSelectEl = this.container.querySelector('#sf-sched-farm-select');
         const searchEl = this.container.querySelector('#sf-sched-search');
         const seedSelectEl = this.container.querySelector('#sf-sched-seed-select');
@@ -6271,6 +6360,10 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const afterEl = this.container.querySelector('#sf-sched-after');
         const onceBtn = this.container.querySelector('#sf-btn-smart-once');
         const toggleBtn = this.container.querySelector('#sf-btn-smart-toggle');
+        const refreshLiveBtn = this.container.querySelector('#sf-btn-refresh-farms-live');
+        const lowestSearchEl = this.container.querySelector('#sf-lowest-search');
+        const lowestClearEl = this.container.querySelector('#sf-lowest-clear');
+        const lowestDrierEl = this.container.querySelector('#sf-lowest-include-drier');
 
         if (!modeEl) return;
 
@@ -6287,7 +6380,32 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             this._smartCfg.multiFarmEnabled = !!multiEl.checked;
             this._saveSmartConfig();
             this._refreshSmartUI();
+            if (this._smartAutoActive) this._scheduleNextMultiFarmWakeup();
         };
+        if (refreshLiveBtn) {
+            refreshLiveBtn.onclick = () => this._renderFarmsLiveMonitor();
+        }
+        if (lowestSearchEl) {
+            let lowestSearchTimer = null;
+            lowestSearchEl.oninput = () => {
+                clearTimeout(lowestSearchTimer);
+                lowestSearchTimer = setTimeout(() => this._renderLowestBarnSelector(), 120);
+            };
+        }
+        if (lowestClearEl) {
+            lowestClearEl.onclick = () => {
+                this._smartCfg.lowestBarnWhitelist = [];
+                this._saveSmartConfig();
+                this._renderLowestBarnSelector();
+            };
+        }
+        if (lowestDrierEl) {
+            lowestDrierEl.onchange = () => {
+                this._smartCfg.includeDrierInBarn = !!lowestDrierEl.checked;
+                this._saveSmartConfig();
+                this._renderLowestBarnSelector();
+            };
+        }
         scopeEl.onchange = () => {
             this._smartCfg.scheduleScope = scopeEl.value;
             this._saveSmartConfig();
@@ -6304,7 +6422,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             this._saveSmartConfig();
         };
         if (searchEl) {
-            searchEl.oninput = () => this._renderSchedSeedsDropdown();
+            let schedSearchTimer = null;
+            searchEl.oninput = () => {
+                clearTimeout(schedSearchTimer);
+                schedSearchTimer = setTimeout(() => this._renderSchedSeedsDropdown(), 120);
+            };
         }
         addBtn.onclick = () => {
             const seedId = Number(seedSelectEl.value);
@@ -6323,12 +6445,14 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
     }
 
     _refreshSmartUI() {
-        const uw = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        const uw = this._gw();
         const cfg = this._smartCfg;
         const modeEl = this.container.querySelector('#sf-smart-mode');
         const beesEl = this.container.querySelector('#sf-smart-bees');
         const multiEl = this.container.querySelector('#sf-smart-multifarm');
         const farmsFilterEl = this.container.querySelector('#sf-smart-farms-filter');
+        const lowestBoxEl = this.container.querySelector('#sf-smart-lowest-box');
+        const lowestDrierEl = this.container.querySelector('#sf-lowest-include-drier');
         const schedBoxEl = this.container.querySelector('#sf-smart-schedule-box');
         const scopeEl = this.container.querySelector('#sf-sched-scope');
         const farmWrapEl = this.container.querySelector('#sf-sched-farm-wrap');
@@ -6346,6 +6470,8 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         multiEl.checked = !!cfg.multiFarmEnabled;
         scopeEl.value = cfg.scheduleScope;
         afterEl.value = cfg.scheduleAfterAction;
+        if (lowestDrierEl) lowestDrierEl.checked = !!cfg.includeDrierInBarn;
+        if (lowestBoxEl) lowestBoxEl.style.display = cfg.mode === 'lowest_barn' ? 'flex' : 'none';
         if (schedBoxEl) schedBoxEl.style.display = cfg.mode === 'schedule' ? 'flex' : 'none';
         if (farmWrapEl) farmWrapEl.style.display = cfg.scheduleScope === 'per_farm' ? 'flex' : 'none';
         if (farmsFilterEl) farmsFilterEl.style.display = cfg.multiFarmEnabled ? 'flex' : 'none';
@@ -6368,6 +6494,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                     else s.add(sc);
                     this._smartCfg.excludedScenes = Array.from(s);
                     this._saveSmartConfig();
+                    if (this._smartAutoActive) this._scheduleNextMultiFarmWakeup();
                 };
                 lbl.appendChild(cb);
                 lbl.appendChild(document.createTextNode(this._getFarmLabel(sc)));
@@ -6392,8 +6519,501 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             farmSelectEl.value = String(cfg.selectedSchedFarm);
         }
 
-        this._renderSchedSeedsDropdown();
-        this._renderSchedList();
+        this._renderFarmsLiveMonitor();
+        if (cfg.mode === 'lowest_barn') this._renderLowestBarnSelector();
+        if (cfg.mode === 'schedule') {
+            this._renderSchedSeedsDropdown();
+            this._renderSchedList();
+        }
+    }
+
+    _renderLowestBarnSelector() {
+        const uw = this._gw();
+        const listEl = this.container ? this.container.querySelector('#sf-lowest-list') : null;
+        const badgeEl = this.container ? this.container.querySelector('#sf-lowest-badge') : null;
+        const searchEl = this.container ? this.container.querySelector('#sf-lowest-search') : null;
+        if (!listEl) return;
+
+        const wlArr = Array.isArray(this._smartCfg.lowestBarnWhitelist) ? this._smartCfg.lowestBarnWhitelist.map(Number) : [];
+        const wlSet = new Set(wlArr);
+        if (badgeEl) {
+            badgeEl.textContent = wlSet.size > 0 ? `محدد (${wlSet.size})` : 'الكل تلقائياً';
+            badgeEl.style.color = wlSet.size > 0 ? '#f1c40f' : '#2ecc71';
+        }
+
+        if (!uw.Config || !uw.Config.Store || !uw.GF || !uw.GF.loginModel) {
+            listEl.textContent = '';
+            const empty = document.createElement('div');
+            empty.style.cssText = 'grid-column:1/-1; font-size:11px; color:var(--sf-text-muted); text-align:center; padding:8px;';
+            empty.textContent = 'محرك اللعبة غير جاهز.';
+            listEl.appendChild(empty);
+            this._lowestBuilt = false;
+            return;
+        }
+
+        const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+
+        if (!this._lowestBuilt || !this._lowestCardMap) {
+            this._lowestCardMap = new Map();
+            const coinsType = uw.TreasureType ? uw.TreasureType.Coins : 'coins';
+            const lm = uw.GF.loginModel;
+            const allSeeds = this._getPlantableSeeds(false).concat(this._getPlantableSeeds(true));
+
+            listEl.textContent = '';
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < allSeeds.length; i++) {
+                const seed = allSeeds[i];
+                if (typeof lm.getShopCostInfo === 'function') {
+                    try {
+                        const cost = lm.getShopCostInfo(seed, 1);
+                        if (cost && cost.type && cost.type !== coinsType && cost.type !== 'coins') continue;
+                    } catch (e) {}
+                }
+                const sid = Number(seed.id);
+                const baseName = seed.name_ar || seed.name || `بذرة ${sid}`;
+                const qty = this._getSeedBarnQty(seed);
+                const checked = wlSet.has(sid);
+
+                const lbl = document.createElement('label');
+                lbl.style.cssText = `display:flex; align-items:center; justify-content:space-between; gap:4px; padding:3px 6px; border-radius:4px; font-size:11px; cursor:pointer; background:${checked ? 'rgba(46,204,113,0.18)' : 'rgba(255,255,255,0.04)'}; border:1px solid ${checked ? 'rgba(46,204,113,0.45)' : 'transparent'};`;
+
+                const left = document.createElement('span');
+                left.style.cssText = 'display:flex; align-items:center; gap:4px; min-width:0; overflow:hidden;';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = checked;
+                cb.onchange = () => {
+                    const s = new Set((this._smartCfg.lowestBarnWhitelist || []).map(Number));
+                    if (cb.checked) s.add(sid);
+                    else s.delete(sid);
+                    this._smartCfg.lowestBarnWhitelist = Array.from(s);
+                    this._saveSmartConfig();
+                    this._renderLowestBarnSelector();
+                };
+                const nameSpan = document.createElement('span');
+                nameSpan.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#eee;';
+                nameSpan.textContent = `${seed.water_ranch ? '💧 ' : ''}${baseName}`;
+                left.appendChild(cb);
+                left.appendChild(nameSpan);
+
+                const qtySpan = document.createElement('span');
+                qtySpan.style.cssText = 'color:#95a5a6; font-size:10.5px; flex-shrink:0;';
+                qtySpan.textContent = String(qty);
+
+                lbl.appendChild(left);
+                lbl.appendChild(qtySpan);
+                frag.appendChild(lbl);
+
+                this._lowestCardMap.set(sid, {
+                    seed,
+                    lbl,
+                    cb,
+                    qtySpan,
+                    searchText: `${baseName.toLowerCase()} ${sid}`,
+                    lastQty: String(qty),
+                    lastChecked: checked
+                });
+            }
+
+            const emptyEl = document.createElement('div');
+            emptyEl.id = 'sf-lowest-empty-msg';
+            emptyEl.style.cssText = 'grid-column:1/-1; font-size:11px; color:var(--sf-text-muted); text-align:center; padding:8px; display:none;';
+            emptyEl.textContent = 'لا توجد محاصيل مطابقة.';
+            frag.appendChild(emptyEl);
+
+            listEl.appendChild(frag);
+            this._lowestBuilt = true;
+        }
+
+        let shown = 0;
+        this._lowestCardMap.forEach((entry, sid) => {
+            const matches = !q || entry.searchText.includes(q);
+            entry.lbl.style.display = matches ? 'flex' : 'none';
+            if (matches) {
+                shown++;
+                const isChecked = wlSet.has(sid);
+                if (entry.lastChecked !== isChecked) {
+                    entry.lastChecked = isChecked;
+                    entry.cb.checked = isChecked;
+                    entry.lbl.style.background = isChecked ? 'rgba(46,204,113,0.18)' : 'rgba(255,255,255,0.04)';
+                    entry.lbl.style.borderColor = isChecked ? 'rgba(46,204,113,0.45)' : 'transparent';
+                }
+                const qtyStr = String(this._getSeedBarnQty(entry.seed));
+                if (entry.lastQty !== qtyStr) {
+                    entry.lastQty = qtyStr;
+                    entry.qtySpan.textContent = qtyStr;
+                }
+            }
+        });
+
+        const emptyMsg = listEl.querySelector('#sf-lowest-empty-msg');
+        if (emptyMsg) emptyMsg.style.display = shown === 0 ? 'block' : 'none';
+    }
+
+    _formatRemainingSec(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        if (s <= 0) return '✅ جاهز';
+        const d = Math.floor(s / 86400);
+        const h = Math.floor((s % 86400) / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        const pad = (n) => (n < 10 ? '0' + n : String(n));
+        if (d > 0) return `⏳ ${d}ي ${pad(h)}:${pad(m)}:${pad(r)}`;
+        return `⏳ ${pad(h)}:${pad(m)}:${pad(r)}`;
+    }
+
+    _computeRawPlantCollectIn(raw, cfg) {
+        const uw = this._gw();
+        let boost = 0;
+        const irrId = Number(raw.water_pipe || raw.third_water_pipe || 0);
+        if (irrId > 0 && uw.Config && typeof uw.Config.Store_GetItemData === 'function') {
+            const irrCfg = uw.Config.Store_GetItemData(irrId);
+            if (irrCfg && irrCfg.growing_percent) boost += Number(irrCfg.growing_percent);
+        }
+        const ghId = Number(raw.greenhouse_id || 0);
+        if (ghId > 0 && uw.Config && typeof uw.Config.Store_GetItemData === 'function') {
+            const ghCfg = uw.Config.Store_GetItemData(ghId);
+            if (ghCfg && ghCfg.growing_percent) boost += Number(ghCfg.growing_percent);
+        }
+        return Math.ceil(Number(cfg.collect_in || 0) * (1 - boost));
+    }
+
+    _getFarmSnapshot(sceneId) {
+        const uw = this._gw();
+        const lm = uw.GF && uw.GF.loginModel;
+        const appData = lm && lm.AppData;
+        if (!appData || !uw.Config || typeof uw.Config.Store_GetItemData !== 'function') {
+            return { sceneId, loaded: false, emptyCount: 0, readyCount: 0, growingCount: 0, earliestReadyAt: 0, crops: [] };
+        }
+
+        const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        const curScene = Number(appData.scene_select);
+        const isLiveScene = (curScene === Number(sceneId)) && lm.atMyHom !== false && uw.GameGridData && Array.isArray(uw.GameGridData.moList);
+
+        let emptyCount = 0;
+        let readyCount = 0;
+        let growingCount = 0;
+        let earliestReadyAt = 0;
+        const cropGroups = new Map();
+
+        const recordCrop = (seedId, name, readyAt, isReady) => {
+            if (isReady) readyCount++;
+            else {
+                growingCount++;
+                if (readyAt > 0 && (!earliestReadyAt || readyAt < earliestReadyAt)) {
+                    earliestReadyAt = readyAt;
+                }
+            }
+            let g = cropGroups.get(seedId);
+            if (!g) {
+                g = { seedId, name, count: 0, readyCount: 0, earliestReadyAt: 0, latestReadyAt: 0 };
+                cropGroups.set(seedId, g);
+            }
+            g.count++;
+            if (isReady) g.readyCount++;
+            if (readyAt > 0) {
+                if (!g.earliestReadyAt || readyAt < g.earliestReadyAt) g.earliestReadyAt = readyAt;
+                if (readyAt > g.latestReadyAt) g.latestReadyAt = readyAt;
+            }
+        };
+
+        if (isLiveScene) {
+            const list = uw.GameGridData.moList;
+            for (let i = 0; i < list.length; i++) {
+                const o = list[i];
+                if (!o || o.isDestroyed) continue;
+                if (this._isInstanceOfSoil(o)) {
+                    if (o.usable !== false && !(typeof o.is_under_construction === 'function' && o.is_under_construction()) && !(o.plant && !o.plant.isDestroyed) && !(o.crop && !o.crop.isDestroyed) && !(o.plant_id > 0)) {
+                        emptyCount++;
+                    }
+                    continue;
+                }
+                const cls = o.className || o.configData?.className || '';
+                const type = String(o.type || o.configData?.type || '').toLowerCase();
+                const isPlant = (uw.Plant && o instanceof uw.Plant) || cls === 'Plant' || type === 'seeds';
+                if (!isPlant) continue;
+
+                const sid = Number(o.id || o.configData?.id || 0);
+                const name = o.configData?.name_ar || o.configData?.name || uw.Config.Store_GetName?.(sid) || `محصول ${sid}`;
+                const st = Number(o.start_time || 0);
+                const cin = Number(o.collect_in || 0);
+                const readyAt = st > 0 && cin > 0 ? (st + cin) : 0;
+                const isReady = typeof o.isReady === 'function' ? !!o.isReady() : (readyAt > 0 && stNow >= readyAt);
+                recordCrop(sid, name, readyAt, isReady);
+            }
+            return {
+                sceneId,
+                loaded: true,
+                isCurrent: true,
+                emptyCount,
+                readyCount,
+                growingCount,
+                earliestReadyAt,
+                crops: Array.from(cropGroups.values())
+            };
+        }
+
+        const rawMap = appData.allSceneMap && appData.allSceneMap[sceneId];
+        if (!Array.isArray(rawMap)) {
+            return { sceneId, loaded: false, isCurrent: false, emptyCount: 0, readyCount: 0, growingCount: 0, earliestReadyAt: 0, crops: [] };
+        }
+
+        for (let i = 0; i < rawMap.length; i++) {
+            const raw = rawMap[i];
+            if (!raw || !raw.id) continue;
+            const uc = raw.under_construction === true || Number(raw.under_construction) === 1;
+            if (uc) continue;
+            const cfg = uw.Config.Store_GetItemData(raw.id);
+            if (!cfg) continue;
+            const t = String(cfg.type || '').toLowerCase();
+            if (t === 'soil' || t === 'soil2' || t === 'soil3') {
+                emptyCount++;
+            } else if (t === 'seeds') {
+                const st = Number(raw.start_time || 0);
+                const cin = this._computeRawPlantCollectIn(raw, cfg);
+                const readyAt = st > 0 && cin > 0 ? (st + cin) : 0;
+                const isReady = st > 0 && cin > 0 && stNow >= readyAt;
+                const name = cfg.name_ar || cfg.name || `محصول ${cfg.id}`;
+                recordCrop(Number(cfg.id), name, readyAt, isReady);
+            }
+        }
+        return {
+            sceneId,
+            loaded: true,
+            isCurrent: false,
+            emptyCount,
+            readyCount,
+            growingCount,
+            earliestReadyAt,
+            crops: Array.from(cropGroups.values())
+        };
+    }
+
+    _stopLiveCountdownTimer() {
+        if (this._liveTickTimer) {
+            clearTimeout(this._liveTickTimer);
+            this._liveTickTimer = null;
+        }
+        if (this._smartLiveUiTimer) {
+            clearTimeout(this._smartLiveUiTimer);
+            this._smartLiveUiTimer = null;
+        }
+        if (typeof this._liveVisCleanup === 'function') {
+            try { this._liveVisCleanup(); } catch (e) {}
+            this._liveVisCleanup = null;
+        }
+    }
+
+    _scheduleSmartLiveUiRefresh(delayMs = 80, forceImmediate = false) {
+        if (!this._isSmartPanelOpen() || this._smartAutoRunning) return;
+        if (forceImmediate && delayMs <= 0) {
+            if (this._smartLiveUiTimer) {
+                clearTimeout(this._smartLiveUiTimer);
+                this._smartLiveUiTimer = null;
+            }
+            this._renderFarmsLiveMonitor();
+            if (this._smartCfg.mode === 'lowest_barn') this._renderLowestBarnSelector();
+            return;
+        }
+        if (this._smartLiveUiTimer) return;
+        this._smartLiveUiTimer = setTimeout(() => {
+            this._smartLiveUiTimer = null;
+            if (!this._isSmartPanelOpen() || this._smartAutoRunning) return;
+            this._renderFarmsLiveMonitor();
+            if (this._smartCfg.mode === 'lowest_barn') this._renderLowestBarnSelector();
+        }, Math.max(16, Number(delayMs) || 80));
+    }
+
+    _startLiveCountdownTimer() {
+        if (this._liveTickTimer) {
+            clearTimeout(this._liveTickTimer);
+            this._liveTickTimer = null;
+        }
+        if (!this._isSmartPanelOpen() || !this._liveTimerNodes || this._liveTimerNodes.length === 0) return;
+
+        if (!this._liveVisCleanup && typeof document !== 'undefined') {
+            const onVis = () => {
+                if (!this._isSmartPanelOpen()) this._stopLiveCountdownTimer();
+            };
+            document.addEventListener('visibilitychange', onVis);
+            let obs = null;
+            if (typeof MutationObserver === 'function') {
+                obs = new MutationObserver(() => {
+                    if (!this._isSmartPanelOpen()) this._stopLiveCountdownTimer();
+                });
+                const app = document.getElementById('sf-app');
+                const mod = this.container ? this.container.closest('.sf-module') : null;
+                if (app) obs.observe(app, { attributes: true, attributeFilter: ['class'] });
+                if (mod) obs.observe(mod, { attributes: true, attributeFilter: ['class'] });
+            }
+            this._liveVisCleanup = () => {
+                document.removeEventListener('visibilitychange', onVis);
+                if (obs) obs.disconnect();
+            };
+        }
+
+        const uw = this._gw();
+        const tick = () => {
+            this._liveTickTimer = null;
+            if (!this._isSmartPanelOpen()) {
+                this._stopLiveCountdownTimer();
+                return;
+            }
+            const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+            let hasPending = false;
+            for (let i = 0; i < this._liveTimerNodes.length; i++) {
+                const item = this._liveTimerNodes[i];
+                const rem = item.readyAt > 0 ? Math.max(0, item.readyAt - stNow) : 0;
+                if (rem > 0) hasPending = true;
+                const txt = rem > 0 ? this._formatRemainingSec(rem) : item.doneText;
+                if (txt !== item.lastText) {
+                    item.lastText = txt;
+                    item.el.textContent = txt;
+                    if (rem <= 0) item.el.style.color = '#2ecc71';
+                }
+            }
+            if (hasPending) {
+                this._liveTickTimer = setTimeout(tick, 1000);
+            } else {
+                this._stopLiveCountdownTimer();
+            }
+        };
+        this._liveTickTimer = setTimeout(tick, 1000);
+    }
+
+    _renderFarmsLiveMonitor() {
+        const uw = this._gw();
+        const liveEl = this.container ? this.container.querySelector('#sf-smart-farms-live') : null;
+        if (!liveEl) return;
+
+        this._stopLiveCountdownTimer();
+        this._liveTimerNodes = [];
+
+        const lm = uw.GF && uw.GF.loginModel;
+        if (!lm || !lm.AppData) {
+            liveEl.textContent = '';
+            const msg = document.createElement('div');
+            msg.style.cssText = 'font-size:11px; color:var(--sf-text-muted); text-align:center; padding:6px;';
+            msg.textContent = 'في انتظار بيانات الحساب...';
+            liveEl.appendChild(msg);
+            return;
+        }
+
+        const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        const scenes = this._getUnlockedFarmScenes();
+        const frag = document.createDocumentFragment();
+
+        for (let i = 0; i < scenes.length; i++) {
+            const sc = scenes[i];
+            const snap = this._getFarmSnapshot(sc);
+
+            const card = document.createElement('div');
+            card.style.cssText = `background:rgba(255,255,255,0.04); border:1px solid ${snap.isCurrent ? 'rgba(52,152,219,0.55)' : 'rgba(255,255,255,0.08)'}; border-radius:6px; padding:6px 8px; display:flex; flex-direction:column; gap:3px;`;
+
+            const header = document.createElement('div');
+            header.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11.5px;';
+
+            const title = document.createElement('span');
+            title.style.cssText = 'color:#fff; font-weight:bold;';
+            title.textContent = `${this._getFarmLabel(sc)}${snap.isCurrent ? ' (الحالية)' : ''}`;
+
+            const summary = document.createElement('span');
+            summary.style.cssText = 'font-size:10.5px; color:#b2bec3;';
+            summary.textContent = !snap.loaded
+                ? 'غير محملة'
+                : `جاهز: ${snap.readyCount} | ينمو: ${snap.growingCount} | فارغ: ${snap.emptyCount}`;
+
+            header.appendChild(title);
+            header.appendChild(summary);
+            card.appendChild(header);
+
+            if (!snap.loaded) {
+                const sub = document.createElement('div');
+                sub.style.cssText = 'font-size:11px; color:#95a5a6;';
+                sub.textContent = 'لم تصل بيانات هذه المزرعة بعد.';
+                card.appendChild(sub);
+            } else if (snap.crops.length === 0) {
+                const sub = document.createElement('div');
+                sub.style.cssText = 'font-size:11px; color:#f39c12;';
+                sub.textContent = snap.emptyCount > 0 ? `🌱 ${snap.emptyCount} تربة فارغة جاهزة للزراعة` : 'لا توجد محاصيل أو تربة.';
+                card.appendChild(sub);
+            } else {
+                snap.crops.sort((a, b) => (a.earliestReadyAt || 0) - (b.earliestReadyAt || 0));
+                for (let c = 0; c < snap.crops.length; c++) {
+                    const cg = snap.crops[c];
+                    const row = document.createElement('div');
+                    row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; padding-right:4px;';
+
+                    const cName = document.createElement('span');
+                    cName.style.color = '#dfe6e9';
+                    cName.textContent = `• ${cg.name} ×${cg.count}`;
+
+                    const rem = cg.earliestReadyAt > 0 ? Math.max(0, cg.earliestReadyAt - stNow) : 0;
+                    const doneText = cg.readyCount === cg.count ? '✅ جاهز للحصاد' : `✅ جاهز (${cg.readyCount}/${cg.count})`;
+                    const initText = rem > 0 ? this._formatRemainingSec(rem) : doneText;
+
+                    const cTime = document.createElement('span');
+                    cTime.style.cssText = `font-family:monospace; font-size:11px; color:${rem > 0 ? '#f1c40f' : '#2ecc71'};`;
+                    cTime.textContent = initText;
+
+                    if (rem > 0) {
+                        this._liveTimerNodes.push({
+                            el: cTime,
+                            readyAt: cg.earliestReadyAt,
+                            doneText,
+                            lastText: initText
+                        });
+                    }
+
+                    row.appendChild(cName);
+                    row.appendChild(cTime);
+                    card.appendChild(row);
+                }
+            }
+
+            frag.appendChild(card);
+        }
+
+        liveEl.textContent = '';
+        liveEl.appendChild(frag);
+        this._startLiveCountdownTimer();
+    }
+
+    _scheduleNextMultiFarmWakeup() {
+        if (this._multiFarmWakeTimer) {
+            clearTimeout(this._multiFarmWakeTimer);
+            this._multiFarmWakeTimer = null;
+        }
+        if (!this._smartAutoActive) return;
+        const uw = this._gw();
+        const lm = uw.GF && uw.GF.loginModel;
+        if (!lm || !lm.AppData) return;
+
+        const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        const curScene = Number(lm.AppData.scene_select);
+        const excluded = new Set((this._smartCfg.excludedScenes || []).map(Number));
+        const targetScenes = this._smartCfg.multiFarmEnabled
+            ? this._getUnlockedFarmScenes().filter(s => !excluded.has(s))
+            : [curScene];
+
+        let earliestReadyAt = 0;
+        for (let i = 0; i < targetScenes.length; i++) {
+            const snap = this._getFarmSnapshot(targetScenes[i]);
+            if (snap.loaded && snap.earliestReadyAt > 0) {
+                if (!earliestReadyAt || snap.earliestReadyAt < earliestReadyAt) {
+                    earliestReadyAt = snap.earliestReadyAt;
+                }
+            }
+        }
+
+        if (earliestReadyAt > 0) {
+            const delayMs = Math.max(250, (earliestReadyAt + 3 - stNow) * 1000 + 250);
+            const safeDelay = Math.min(delayMs, 2147483000);
+            this._multiFarmWakeTimer = setTimeout(() => {
+                this._multiFarmWakeTimer = null;
+                if (this._smartAutoActive) this._runSmartFarmCycle(true);
+            }, safeDelay);
+        }
     }
 
     _renderSchedSeedsDropdown() {
@@ -6486,7 +7106,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         }
 
         const gc = uw.App && uw.App.ControllerManager ? uw.App.ControllerManager.getController(uw.ControllerConst.Game) : null;
-        const allObjects = Object.values(uw.GameGridData.uidDictionary);
+        const allObjects = Array.isArray(uw.GameGridData.moList)
+            ? uw.GameGridData.moList
+            : Object.values(uw.GameGridData.uidDictionary);
         const cropMap = new Map();
         const touchedCrops = [];
         const beeHouses = [];
@@ -6664,7 +7286,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const gc = uw.GF && uw.GF.gameController;
         if (!gc || !uw.GameGridData || !uw.GameGridData.uidDictionary) return { count: 0, errors: [], deferMs: 0 };
 
-        const moList = Object.values(uw.GameGridData.uidDictionary);
+        const moList = Array.isArray(uw.GameGridData.moList)
+            ? uw.GameGridData.moList
+            : Object.values(uw.GameGridData.uidDictionary);
         const toHarvest = [];
         const stNow = Number(uw?.ServerTime?.timestamp || 0);
         let earliestSkewMs = 0;
@@ -6945,13 +7569,24 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             for (let i = 0; i < targetScenes.length; i++) {
                 if (isAuto && !this._smartAutoActive) break;
                 const sc = targetScenes[i];
+                if (Number(uw.GF.loginModel.AppData.scene_select) !== sc) {
+                    if (isAuto) {
+                        const snap = this._getFarmSnapshot(sc);
+                        const needsPlant = this._smartCfg.mode !== 'harvest_only' && snap.emptyCount > 0;
+                        if (snap.loaded && snap.readyCount === 0 && !needsPlant) {
+                            continue;
+                        }
+                    }
+                    if (statusEl) {
+                        statusEl.style.color = '#3498db';
+                        statusEl.textContent = `⏳ جاري الانتقال إلى: ${this._getFarmLabel(sc)}...`;
+                    }
+                    const ok = await this._switchToSceneAndWait(sc);
+                    if (!ok) continue;
+                }
                 if (statusEl) {
                     statusEl.style.color = '#3498db';
                     statusEl.textContent = `⏳ جاري العمل على: ${this._getFarmLabel(sc)}...`;
-                }
-                if (Number(uw.GF.loginModel.AppData.scene_select) !== sc) {
-                    const ok = await this._switchToSceneAndWait(sc);
-                    if (!ok) continue;
                 }
                 const res = await this._processCurrentSceneSmart(sc, isAuto);
                 totPol += res.pollinated;
@@ -6968,6 +7603,10 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             }
 
             if (this._smartCfg.mode === 'schedule') this._renderSchedList();
+            if (this._isSmartPanelOpen()) {
+                this._renderFarmsLiveMonitor();
+                if (this._smartCfg.mode === 'lowest_barn') this._renderLowestBarnSelector();
+            }
             if (statusEl) {
                 if (allErrors.length > 0) {
                     statusEl.style.color = '#f39c12';
@@ -6985,8 +7624,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         } finally {
             this._ignoreLoadFarmUntil = Date.now() + (this._smartCfg.multiFarmEnabled ? 5000 : 1500);
             this._smartAutoRunning = false;
-            if (isAuto && this._smartAutoActive && minDeferMs > 0) {
-                this._scheduleSmartPass(minDeferMs);
+            if (isAuto && this._smartAutoActive) {
+                if (minDeferMs > 0) this._scheduleSmartPass(minDeferMs);
+                this._scheduleNextMultiFarmWakeup();
             }
         }
     }
@@ -7005,9 +7645,13 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                     const orig = cls.prototype.onProduction;
                     const wrapped = function() {
                         const r = orig.apply(this, arguments);
+                        const canView = self._isSmartPanelOpen();
+                        if (!self._smartAutoActive && !canView) return r;
+                        if (self._internalSceneSwitch || self._smartAutoRunning) return r;
                         const isPlant = Boolean(plantCls && (this instanceof plantCls));
-                        if (isPlant && self._smartAutoActive && !self._smartAutoRunning && !self._internalSceneSwitch && self._isAtHomeGame() && Date.now() >= self._ignoreLoadFarmUntil) {
-                            self._scheduleSmartPass();
+                        if (isPlant && self._isAtHomeGame()) {
+                            if (canView) self._scheduleSmartLiveUiRefresh();
+                            if (self._smartAutoActive) self._scheduleSmartPass();
                         }
                         return r;
                     };
@@ -7024,7 +7668,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             if (uw.App?.NotificationCenter && uw.NotificationConst?.GAME_OBJECT_INIT_COMPLETE && !this._smartSceneBound) {
                 this._smartSceneBound = true;
                 uw.App.NotificationCenter.addListener(uw.NotificationConst.GAME_OBJECT_INIT_COMPLETE, () => {
-                    if (self._smartAutoActive && !self._smartAutoRunning && !self._internalSceneSwitch && self._isAtHomeGame() && Date.now() >= self._ignoreLoadFarmUntil) {
+                    const canView = self._isSmartPanelOpen();
+                    if (!self._smartAutoActive && !canView) return;
+                    if (self._internalSceneSwitch || self._smartAutoRunning || !self._isAtHomeGame()) return;
+                    if (canView) self._scheduleSmartLiveUiRefresh();
+                    if (self._smartAutoActive && Date.now() >= self._ignoreLoadFarmUntil) {
                         self._scheduleSmartPass(180);
                     }
                 }, this);
@@ -7042,14 +7690,27 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         }
 
         if (SF.bus && typeof SF.bus.on === 'function') {
-            const batchMethods = new Set([
+            const fertMethods = new Set([
+                'fertilize', 'doubleplantfertilizer', 'multi_fertilize', 'multi_doubleFertilize', 'speed_up'
+            ]);
+            const farmSyncMethods = new Set([
+                'add_plant', 'plant_seeds', 'collect_product', 'harvest_plants',
                 'fertilize', 'doubleplantfertilizer', 'multi_fertilize', 'multi_doubleFertilize', 'speed_up'
             ]);
             SF.bus.on('dealmsg:http', (ev) => {
-                if (!this._smartAutoActive || this._smartAutoRunning || this._internalSceneSwitch || !ev || !this._isAtHomeGame()) return;
+                const canView = this._isSmartPanelOpen();
+                if ((!this._smartAutoActive && !canView) || this._smartAutoRunning || this._internalSceneSwitch || !ev || !this._isAtHomeGame()) return;
                 if (ev.cmd === 'execute_batch.save_data' && Array.isArray(ev.params?.queue)) {
-                    if (ev.params.queue.some(q => q && batchMethods.has(q.method))) {
-                        this._scheduleSmartPass();
+                    const hasSync = ev.params.queue.some(q => q && farmSyncMethods.has(q.method));
+                    if (hasSync && canView) {
+                        this._scheduleSmartLiveUiRefresh();
+                    }
+                    if (this._smartAutoActive) {
+                        if (ev.params.queue.some(q => q && fertMethods.has(q.method))) {
+                            this._scheduleSmartPass();
+                        } else if (hasSync) {
+                            this._scheduleNextMultiFarmWakeup();
+                        }
                     }
                 }
             });
@@ -7070,6 +7731,10 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const statusEl = this.container.querySelector('#sf-smart-status');
         if (this._smartAutoActive) {
             this._smartAutoActive = false;
+            if (this._multiFarmWakeTimer) {
+                clearTimeout(this._multiFarmWakeTimer);
+                this._multiFarmWakeTimer = null;
+            }
             if (btn) {
                 btn.textContent = '🚀 تشغيل التلقائي الشامل';
                 btn.style.background = '#8e44ad';
@@ -7111,11 +7776,6 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
-
-
-
-
-
 
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
