@@ -25513,7 +25513,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._nbTab = 'orders';
         this._nbPageLimit = 20;
         this._renderScheduled = false;
+        this._renderDebounceTimer = null;
         this._storageFlushScheduled = false;
+        this._storageFlushTimer = null;
         this._openingWids = new Set();
         this._busyWids = new Set();
         this._rcConfirmWid = 0;
@@ -25525,6 +25527,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._iconCache = new Map();
         this._liveProdWidgets = [];
         this._nbTickTimer = null;
+        this._nbZeroFallbackTimer = null;
+        this._zeroRefreshArmed = false;
         this._forceFreshSnapNext = false;
         this._nextReadyTimer = null;
         this._nextReadyAt = 0;
@@ -26237,6 +26241,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
     _hideOverlay() {
         this._stopNbLiveTimer();
+        if (this._renderDebounceTimer) { clearTimeout(this._renderDebounceTimer); this._renderDebounceTimer = null; }
+        this._renderScheduled = false;
         if (this._barEl) this._barEl.style.display = 'none';
         if (this._nbEl) this._nbEl.style.display = 'none';
     }
@@ -26348,9 +26354,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     bottom: calc(100% + 8px);
     left: 50%;
     transform: translateX(-50%);
-    width: 840px;
-    max-width: 95vw;
-    max-height: min(510px, 76vh);
+    width: 890px;
+    max-width: 96vw;
+    max-height: min(540px, 78vh);
     background: #0b1623;
     border: 1.5px solid #38bdf8;
     border-radius: 14px;
@@ -26445,7 +26451,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 }
 .sf-he-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
     gap: 10px;
     align-items: stretch;
 }
@@ -26506,9 +26512,18 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 3px;
-    min-width: 62px;
-    max-width: 96px;
+    gap: 4px;
+    min-width: 92px;
+    max-width: 122px;
+}
+.sf-he-tile-name {
+    font-size: 11px;
+    font-weight: 700;
+    color: #f1f5f9;
+    text-align: center;
+    line-height: 1.25;
+    max-width: 100%;
+    word-break: break-word;
 }
 .sf-he-tile-box {
     position: relative;
@@ -26575,31 +26590,41 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1px;
+    gap: 2px;
     width: 100%;
-    padding: 2px 4px;
-    border-radius: 6px;
-    background: #0b2436;
-    border: 1px solid #0284c7;
+    min-width: 100px;
+    padding: 5px 7px;
+    border-radius: 8px;
+    background: #0a1e30;
+    border: 1.5px solid #38bdf8;
     color: #bae6fd;
-    font-size: 9.5px;
-    font-weight: 700;
     line-height: 1.25;
     cursor: pointer;
     box-sizing: border-box;
     text-align: center;
 }
-.sf-he-tile-prod:hover { border-color: #38bdf8; background: #0f334d; }
-.sf-he-tile-prod.ready { background: #063729; border-color: #16a34a; color: #86efac; }
-.sf-he-tile-prod.err { background: #3b1219; border-color: #dc2626; color: #fca5a5; }
+.sf-he-tile-prod:hover { border-color: #7dd3fc; background: #0f2f4a; }
+.sf-he-tile-prod.ready { background: #063729; border-color: #22c55e; color: #86efac; }
+.sf-he-tile-prod.err { background: #3b1219; border-color: #ef4444; color: #fca5a5; }
 .sf-he-tile-prod-time {
+    font-size: 13px;
+    font-weight: 800;
     color: #fde047;
     direction: ltr;
     white-space: nowrap;
 }
 .sf-he-tile-prod.ready .sf-he-tile-prod-time { color: #86efac; }
+.sf-he-tile-prod.err .sf-he-tile-prod-time { color: #fca5a5; font-size: 11.5px; }
+.sf-he-tile-prod-total {
+    font-size: 11px;
+    font-weight: 700;
+    color: #7dd3fc;
+    white-space: nowrap;
+}
 .sf-he-tile-prod-prog {
-    color: #e0f2fe;
+    font-size: 12px;
+    font-weight: 800;
+    color: #86efac;
     white-space: nowrap;
 }
 .sf-he-ocard-foot {
@@ -26737,7 +26762,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 .sf-he-pill-miss { color: #fca5a5; border-color: #991b1b; background: rgba(127, 29, 29, 0.35); }
 .sf-he-pill-warn { color: #fde047; border-color: #b45309; background: rgba(180, 83, 9, 0.25); }
 .sf-he-pill-ok { color: #86efac; border-color: #166534; background: rgba(20, 83, 45, 0.35); }
-.sf-he-pill-prod { color: #67e8f9; }
+.sf-he-pill-prod { color: #fde047; border-color: #0284c7; background: #0a2236; font-size: 11.5px; padding: 2px 7px; cursor: pointer; }
 .sf-he-pill-freq { color: #f9a8d4; border-color: #831843; background: rgba(131, 24, 67, 0.28); }
 .sf-he-item-acts {
     display: flex;
@@ -26931,7 +26956,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         if (canComplete) this._storageCanCompletePending = true;
         if (this._storageFlushScheduled) return;
         this._storageFlushScheduled = true;
-        Promise.resolve().then(() => {
+        this._storageFlushTimer = setTimeout(() => {
+            this._storageFlushTimer = null;
             this._storageFlushScheduled = false;
             const shouldCheckOrders = Boolean(this._storageCanCompletePending);
             this._storageCanCompletePending = false;
@@ -26943,7 +26969,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             if (shouldCheckOrders && this._prefs.autoOrders && this._isEventReady(this._model())) {
                 this._runOrdersCycle({ allowRefresh: false });
             }
-        });
+        }, 200);
     }
 
     _refreshBarHeader() {
@@ -26968,12 +26994,13 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     _scheduleNotebookRefresh() {
         if (this._renderScheduled || !this._notebookVisible || !this._activeView?.isShow?.()) return;
         this._renderScheduled = true;
-        Promise.resolve().then(() => {
+        this._renderDebounceTimer = setTimeout(() => {
+            this._renderDebounceTimer = null;
             this._renderScheduled = false;
             if (this._notebookVisible && this._activeView?.isShow?.()) {
                 this._renderNotebook();
             }
-        });
+        }, 220);
     }
 
     _textureToDataUrl(resKey) {
@@ -27446,43 +27473,50 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             clearInterval(this._nbTickTimer);
             this._nbTickTimer = null;
         }
+        if (this._nbZeroFallbackTimer) {
+            clearTimeout(this._nbZeroFallbackTimer);
+            this._nbZeroFallbackTimer = null;
+        }
+        this._zeroRefreshArmed = false;
     }
 
     _formatLiveProdTexts(snap, nowSec, nextEndTs, totalEndTs) {
         const remUnit = nextEndTs > 0 ? Math.max(0, nextEndTs - nowSec) : Math.max(0, Number(snap?.remSec || 0));
         const remTotal = totalEndTs > 0 ? Math.max(0, totalEndTs - nowSec) : Math.max(0, Number(snap?.totalRemSec || 0));
-        let timeTxt = '';
+        let unitTxt = '';
+        let totalTxt = '';
         if (snap?.schedError) {
-            timeTxt = '⚠️ متوقف';
+            unitTxt = '⚠️ متوقف';
         } else if (remUnit > 0) {
-            timeTxt = (remTotal > remUnit + 5)
-                ? `⏱ ${this._fmtDurShort(remUnit)} (${this._fmtDurShort(remTotal)})`
-                : `⏱ ${this._fmtDurShort(remUnit)}`;
+            unitTxt = `⏱ ${this._fmtDurShort(remUnit)}`;
+            if (remTotal > remUnit + 5) {
+                totalTxt = `الكل: ${this._fmtDurShort(remTotal)}`;
+            }
         } else if (remTotal > 0) {
-            timeTxt = `⏱ ${this._fmtDurShort(remTotal)}`;
+            unitTxt = `⏱ ${this._fmtDurShort(remTotal)}`;
         } else if (Number(snap?.ready || 0) > 0) {
-            timeTxt = '✅ جاهز';
+            unitTxt = '✅ جاهز';
         } else if (snap?.schedActive) {
-            timeTxt = '⏳ تحضير';
+            unitTxt = '⏳ تحضير';
         } else if (Number(snap?.schedQueued || 0) > 0) {
-            timeTxt = '📋 طابور';
+            unitTxt = '📋 طابور';
         }
 
         let progTxt = '';
         if (snap?.schedActive) {
             const dn = Math.max(0, Number(snap.schedDone) || 0);
             const tgtStr = snap.schedContinuous ? '∞' : String(Math.max(1, Number(snap.schedTarget) || 1));
-            progTxt = `خلص ${dn}/${tgtStr}`;
+            progTxt = `خلص ${dn} / ${tgtStr}`;
         } else if ((Number(snap?.working || 0) + Number(snap?.ready || 0)) > 0) {
             const rd = Math.max(0, Number(snap.ready) || 0);
             const tot = rd + Math.max(0, Number(snap.working) || 0);
-            progTxt = `خلص ${rd}/${tot}`;
+            progTxt = `خلص ${rd} / ${tot}`;
         } else if (Number(snap?.schedQueued || 0) > 0) {
             const qDn = Math.max(0, Number(snap.schedQueuedDone) || 0);
             const qTgt = snap.schedQueuedContinuous ? '∞' : String(Math.max(1, Number(snap.schedQueuedTarget) || 1));
-            progTxt = `مجدول ${qDn}/${qTgt}`;
+            progTxt = `مجدول ${qDn} / ${qTgt}`;
         }
-        return { timeTxt, progTxt };
+        return { unitTxt, totalTxt, progTxt };
     }
 
     _syncNbLiveTimer() {
@@ -27500,35 +27534,65 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 return;
             }
             const nowSec = this._nowSec();
-            let needRefresh = false;
             let anyRemaining = false;
+            let hitZero = false;
             for (let i = 0; i < this._liveProdWidgets.length; i++) {
                 const w = this._liveProdWidgets[i];
                 if (!w || w.hasError) continue;
+                if (w.mode === 'cd') {
+                    const remCd = w.nextEndTs - nowSec;
+                    if (remCd <= 0) {
+                        const txt = '🔓 جاهز للفتح';
+                        if (w.timeEl.textContent !== txt) w.timeEl.textContent = txt;
+                        if (!w.zeroHandled) { w.zeroHandled = true; hitZero = true; }
+                    } else {
+                        anyRemaining = true;
+                        const txt = `متبقّي: ${this._fmtDuration(remCd)}`;
+                        if (w.timeEl.textContent !== txt) w.timeEl.textContent = txt;
+                    }
+                    continue;
+                }
                 if (!(w.nextEndTs > 0 || w.totalEndTs > 0)) continue;
                 const remU = w.nextEndTs > 0 ? (w.nextEndTs - nowSec) : 0;
                 const remT = w.totalEndTs > 0 ? (w.totalEndTs - nowSec) : 0;
-                if ((w.nextEndTs > 0 && remU <= 0) || (w.totalEndTs > 0 && remT <= 0)) {
-                    needRefresh = true;
+                if ((w.nextEndTs > 0 && remU <= 0) && (w.totalEndTs <= 0 || remT <= 0)) {
+                    const doneTxt = (w.snap?.schedActive || w.snap?.working > 0) ? '⏳ جاري الجمع' : '✅ جاهز';
+                    if (w.mode === 'pill') {
+                        const want = w.baseProg ? `${doneTxt} • ${w.baseProg}` : doneTxt;
+                        if (w.timeEl.textContent !== want) w.timeEl.textContent = want;
+                    } else {
+                        if (w.timeEl && w.timeEl.textContent !== doneTxt) w.timeEl.textContent = doneTxt;
+                        if (w.totalEl && w.totalEl.textContent !== '') w.totalEl.textContent = '';
+                    }
+                    if (!w.zeroHandled) { w.zeroHandled = true; hitZero = true; }
                     continue;
                 }
                 anyRemaining = true;
                 if (w.mode === 'pill') {
                     const base = w.baseProg || '';
-                    const tPart = remT > remU + 5
-                        ? `⏱ ${this._fmtDurShort(remU)} (${this._fmtDurShort(remT)})`
-                        : `⏱ ${this._fmtDurShort(remU > 0 ? remU : remT)}`;
+                    const tPart = remU > 0
+                        ? (remT > remU + 5 ? `⏱ ${this._fmtDurShort(remU)} (${this._fmtDurShort(remT)})` : `⏱ ${this._fmtDurShort(remU)}`)
+                        : `⏱ ${this._fmtDurShort(remT)}`;
                     const want = base ? `${tPart} • ${base}` : tPart;
                     if (w.timeEl.textContent !== want) w.timeEl.textContent = want;
                 } else {
-                    const { timeTxt } = this._formatLiveProdTexts(w.snap, nowSec, w.nextEndTs, w.totalEndTs);
-                    if (w.timeEl.textContent !== timeTxt) w.timeEl.textContent = timeTxt;
+                    const { unitTxt, totalTxt } = this._formatLiveProdTexts(w.snap, nowSec, w.nextEndTs, w.totalEndTs);
+                    if (w.timeEl && w.timeEl.textContent !== unitTxt) w.timeEl.textContent = unitTxt;
+                    if (w.totalEl && w.totalEl.textContent !== totalTxt) w.totalEl.textContent = totalTxt;
                 }
             }
-            if (needRefresh) {
-                this._forceFreshSnapNext = true;
-                this._scheduleNotebookRefresh();
-            } else if (!anyRemaining) {
+            if (hitZero && !this._zeroRefreshArmed) {
+                this._zeroRefreshArmed = true;
+                if (this._nbZeroFallbackTimer) clearTimeout(this._nbZeroFallbackTimer);
+                this._nbZeroFallbackTimer = setTimeout(() => {
+                    this._nbZeroFallbackTimer = null;
+                    if (this._notebookVisible && this._activeView?.isShow?.()) {
+                        this._forceFreshSnapNext = true;
+                        this._scheduleNotebookRefresh();
+                    }
+                }, 2500);
+            }
+            if (!anyRemaining) {
                 this._stopNbLiveTimer();
             }
         }, 1000);
@@ -27582,7 +27646,10 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
         const forceFresh = Boolean(this._forceFreshSnapNext);
         this._forceFreshSnapNext = false;
-        const snapMap = (uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep)?.getInProductionSnapshot?.(forceFresh);
+        const needSnap = this._nbTab === 'missing' || this._nbTab === 'frequent' || (this._nbTab === 'orders' && openCount > 0);
+        const snapMap = needSnap
+            ? (uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep)?.getInProductionSnapshot?.(forceFresh)
+            : null;
 
         if (this._nbTab === 'orders') {
             this._renderTabOrders(uw, sub, body, snapMap, model);
@@ -27644,10 +27711,20 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             sBox.appendChild(msg);
             if (opts.nonOpenState.subText) {
                 const subT = document.createElement('div');
-                subT.style.fontSize = '11px';
+                subT.style.fontSize = '12px';
+                subT.style.fontWeight = '700';
                 subT.style.color = '#bae6fd';
                 subT.textContent = opts.nonOpenState.subText;
                 sBox.appendChild(subT);
+                if (opts.nonOpenState.cdEndTs > 0) {
+                    this._liveProdWidgets.push({
+                        mode: 'cd',
+                        timeEl: subT,
+                        nextEndTs: opts.nonOpenState.cdEndTs,
+                        totalEndTs: 0,
+                        hasError: false
+                    });
+                }
             }
             card.appendChild(sBox);
 
@@ -27727,6 +27804,11 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 box.appendChild(infoBtn);
                 tile.appendChild(box);
 
+                const nameEl = document.createElement('div');
+                nameEl.className = 'sf-he-tile-name';
+                nameEl.textContent = nm;
+                tile.appendChild(nameEl);
+
                 const qtyEl = document.createElement('div');
                 if (opts.isClosedCard) {
                     qtyEl.className = 'sf-he-tile-qty';
@@ -27758,13 +27840,13 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                         const nowSec = this._nowSec();
                         const nextEndTs = (!snap.schedError && Number(snap.remSec) > 0) ? (nowSec + Math.ceil(Number(snap.remSec))) : 0;
                         const totalEndTs = (!snap.schedError && Number(snap.totalRemSec) > 0) ? (nowSec + Math.ceil(Number(snap.totalRemSec))) : 0;
-                        const { timeTxt, progTxt } = this._formatLiveProdTexts(snap, nowSec, nextEndTs, totalEndTs);
-                        if (timeTxt || progTxt) {
+                        const { unitTxt, totalTxt, progTxt } = this._formatLiveProdTexts(snap, nowSec, nextEndTs, totalEndTs);
+                        if (unitTxt || totalTxt || progTxt) {
                             const isOnlyReady = !snap.schedError && snap.working === 0 && !snap.schedActive && snap.ready > 0;
                             const prodBox = document.createElement('button');
                             prodBox.type = 'button';
                             prodBox.className = `sf-he-tile-prod${snap.schedError ? ' err' : (isOnlyReady ? ' ready' : '')}`;
-                            const tipParts = [snap.sourceName ? `المصدر: ${snap.sourceName}` : ''];
+                            const tipParts = [nm, snap.sourceName ? `المصدر: ${snap.sourceName}` : ''];
                             if (snap.schedError) tipParts.push(snap.schedError);
                             if (snap.ready > 0) tipParts.push(`جاهز للجمع: ${snap.ready}`);
                             if (snap.working > 0) tipParts.push(`قيد التصنيع: ${snap.working}`);
@@ -27774,8 +27856,16 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
                             const tEl = document.createElement('span');
                             tEl.className = 'sf-he-tile-prod-time';
-                            tEl.textContent = timeTxt;
-                            if (timeTxt) prodBox.appendChild(tEl);
+                            tEl.textContent = unitTxt;
+                            if (unitTxt) prodBox.appendChild(tEl);
+
+                            let totEl = null;
+                            if (totalTxt) {
+                                totEl = document.createElement('span');
+                                totEl.className = 'sf-he-tile-prod-total';
+                                totEl.textContent = totalTxt;
+                                prodBox.appendChild(totEl);
+                            }
 
                             if (progTxt) {
                                 const pEl = document.createElement('span');
@@ -27789,6 +27879,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                                 this._liveProdWidgets.push({
                                     mode: 'tile',
                                     timeEl: tEl,
+                                    totalEl: totEl,
                                     snap,
                                     nextEndTs,
                                     totalEndTs,
@@ -27955,6 +28046,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                         nonOpenState: {
                             message: '⏳ في فترة الانتظار',
                             subText: `متبقّي: ${this._fmtDuration(left)}`,
+                            cdEndTs: now + left,
                             btnLabel: `⚡ تسريع (${orderSkipRc}💎)`,
                             btnCls: 'purple',
                             disabled: this._busy || !uw.GF?.loginModel?.isMeetUseRC?.(orderSkipRc),
@@ -28231,12 +28323,14 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 const nowSec = this._nowSec();
                 const nextEndTs = (!snap.schedError && Number(snap.remSec) > 0) ? (nowSec + Math.ceil(Number(snap.remSec))) : 0;
                 const totalEndTs = (!snap.schedError && Number(snap.totalRemSec) > 0) ? (nowSec + Math.ceil(Number(snap.totalRemSec))) : 0;
-                const { timeTxt, progTxt } = this._formatLiveProdTexts(snap, nowSec, nextEndTs, totalEndTs);
+                const { unitTxt, totalTxt, progTxt } = this._formatLiveProdTexts(snap, nowSec, nextEndTs, totalEndTs);
                 const pProd = document.createElement('span');
                 pProd.className = `sf-he-pill ${snap.schedError ? 'sf-he-pill-miss' : 'sf-he-pill-prod'}`;
-                const combined = [timeTxt, progTxt].filter(Boolean).join(' • ');
+                const tStr = totalTxt ? `${unitTxt} (${totalTxt.replace('الكل: ', '')})` : unitTxt;
+                const combined = [tStr, progTxt].filter(Boolean).join(' • ');
                 pProd.textContent = combined || `⏳ ${snap.working || 0}/${snap.ready || 0}`;
-                if (snap.schedError) pProd.title = snap.schedError;
+                pProd.title = snap.schedError || 'اضغط للتحكم في الآلة / التعديل';
+                pProd.addEventListener('click', () => this._openSchedulerForItem(it.id, Math.max(1, miss10 || it.lastQty || 1)));
                 counts.appendChild(pProd);
                 if (nextEndTs > 0 || totalEndTs > 0) {
                     this._liveProdWidgets.push({
@@ -28974,6 +29068,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
     destroy() {
         this._stopNbLiveTimer();
+        if (this._renderDebounceTimer) { clearTimeout(this._renderDebounceTimer); this._renderDebounceTimer = null; }
+        if (this._storageFlushTimer) { clearTimeout(this._storageFlushTimer); this._storageFlushTimer = null; }
         this._liveProdWidgets = [];
         this._clearNextWindowTimer();
         this._hideOverlay();
@@ -53607,6 +53703,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._loadedUid = null;
         this._lastSyncItemsTs = 0;
         this._inProdSnapCache = null;
+        this._prodEmitTimer = null;
+        this._farmSets = {
+            ready: false,
+            machines: new Set(),
+            animals: new Set(),
+            crops: new Set(),
+            soils: new Set(),
+            passives: new Set()
+        };
         this._lastReprepPlanLogSig = '';
         this._lastReprepSummaryLogSig = '';
         this._reprepStepLogCache = new Map();
@@ -53834,10 +53939,73 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
     _emitProdUpdated(key = '') {
         this._inProdSnapCache = null;
-        try {
-            const uw = this._uw();
-            (uw.SF?.bus || window.SF?.bus)?.emit?.('prodscheduler:updated', { key: key || '' });
-        } catch (e) {}
+        if (this._prodEmitTimer) return;
+        this._prodEmitTimer = setTimeout(() => {
+            this._prodEmitTimer = null;
+            try {
+                const uw = this._uw();
+                (uw.SF?.bus || window.SF?.bus)?.emit?.('prodscheduler:updated', { key: key || '' });
+            } catch (e) {}
+        }, 150);
+    }
+
+    _classifyMoIntoFarmSets(mo, add = true) {
+        if (!mo || (!add && !this._farmSets?.ready)) return;
+        const uw = this._uw();
+        const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
+        const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
+        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
+        const saltPondCls = uw.SaltPond || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('SaltPond'));
+        const op = add ? 'add' : 'delete';
+
+        if (machineCls && mo instanceof machineCls) {
+            this._farmSets.machines[op](mo);
+            return;
+        }
+        if (animalCls && mo instanceof animalCls) {
+            this._farmSets.animals[op](mo);
+            return;
+        }
+        if (cfg.type === 'seeds' && cfg.product) {
+            this._farmSets.crops[op](mo);
+            return;
+        }
+        const soilCls = uw.Soil;
+        const soil2Cls = uw.Soil2;
+        const soil3Cls = uw.Soil3;
+        if ((soilCls && mo instanceof soilCls) || (soil2Cls && mo instanceof soil2Cls) || (soil3Cls && mo instanceof soil3Cls) ||
+            /^soil/i.test(String(cfg.type || ''))) {
+            this._farmSets.soils[op](mo);
+            return;
+        }
+        if (Number(cfg.product || 0) > 0 && (
+            (saltPondCls && mo instanceof saltPondCls) ||
+            String(cfg.kind || '').toLowerCase() === 'saltpond' ||
+            (Boolean(cfg.collect_mode) && Number(cfg.collect_in || 0) > 0 && cfg.type !== 'seeds' && cfg.type !== 'trees' && !cfg.raw_material)
+        )) {
+            this._farmSets.passives[op](mo);
+        }
+    }
+
+    _ensureFarmSets() {
+        if (this._farmSets?.ready) return;
+        const uw = this._uw();
+        const ggd = uw.GameGridData;
+        if (!ggd) return;
+        this._farmSets.machines.clear();
+        this._farmSets.animals.clear();
+        this._farmSets.crops.clear();
+        this._farmSets.soils.clear();
+        this._farmSets.passives.clear();
+        const list = Array.isArray(ggd.moList) && ggd.moList.length > 0
+            ? ggd.moList
+            : (ggd.uidDictionary ? Object.values(ggd.uidDictionary) : []);
+        for (let i = 0; i < list.length; i++) {
+            const mo = list[i];
+            if (!mo || mo.isDestroyed) continue;
+            this._classifyMoIntoFarmSets(mo, true);
+        }
+        this._farmSets.ready = true;
     }
 
     _toast(msg) {
@@ -55378,6 +55546,37 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 wrappedStore.__sfPsStoreHooked = true;
                 gcProto.moveToStoreHouse = wrappedStore;
             }
+
+            if (typeof gcProto.addMapObject === 'function' && !gcProto.addMapObject.__sfPsAddMoHooked) {
+                const origAddMo = gcProto.addMapObject;
+                const wrappedAddMo = function(mo) {
+                    const res = origAddMo.apply(this, arguments);
+                    try {
+                        if (self._farmSets?.ready && mo && !mo.isDestroyed) {
+                            self._classifyMoIntoFarmSets(mo, true);
+                            self._inProdSnapCache = null;
+                        }
+                    } catch (e) {}
+                    return res;
+                };
+                wrappedAddMo.__sfPsAddMoHooked = true;
+                gcProto.addMapObject = wrappedAddMo;
+            }
+
+            if (typeof gcProto.removeMapObject === 'function' && !gcProto.removeMapObject.__sfPsRemMoHooked) {
+                const origRemMo = gcProto.removeMapObject;
+                const wrappedRemMo = function(mo) {
+                    try {
+                        if (self._farmSets?.ready && mo) {
+                            self._classifyMoIntoFarmSets(mo, false);
+                            self._inProdSnapCache = null;
+                        }
+                    } catch (e) {}
+                    return origRemMo.apply(this, arguments);
+                };
+                wrappedRemMo.__sfPsRemMoHooked = true;
+                gcProto.removeMapObject = wrappedRemMo;
+            }
         }
 
         // 4. Precision AutomationTool & MAPOBJECT_TOGGLE_AUTOMATION hooks
@@ -56135,6 +56334,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._inProdSnapCache = null;
         this._otherSceneHousesCache = null;
         this._lastSyncItemsTs = 0;
+        if (this._prodEmitTimer) { clearTimeout(this._prodEmitTimer); this._prodEmitTimer = null; }
+        if (this._farmSets) {
+            this._farmSets.ready = false;
+            this._farmSets.machines.clear();
+            this._farmSets.animals.clear();
+            this._farmSets.crops.clear();
+            this._farmSets.soils.clear();
+            this._farmSets.passives.clear();
+        }
         if (this._pendingOps) this._pendingOps.clear();
         if (this._pendingCollects) this._pendingCollects.clear();
         if (this._pendingCollectPids) this._pendingCollectPids.clear();
@@ -59634,7 +59842,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
     _getInProductionSnapshot(forceFresh = false) {
         const nowMs = Date.now();
-        if (!forceFresh && this._inProdSnapCache && (nowMs - this._inProdSnapCache.ts) < 150) {
+        if (!forceFresh && this._inProdSnapCache && (nowMs - this._inProdSnapCache.ts) < 400) {
             return this._inProdSnapCache.map;
         }
         const uw = this._uw();
@@ -59681,159 +59889,167 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             }
         };
 
-        // 1. Placed MapObjects (Machines, Animals, Plants, Trees, SaltPonds)
-        const dict = uw.GameGridData?.uidDictionary;
-        const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
-        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
-        const saltPondCls = uw.SaltPond || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('SaltPond'));
-        if (dict && typeof dict === 'object') {
-            for (const k of Object.keys(dict)) {
-                const mo = dict[k];
-                if (!mo || mo.isDestroyed) continue;
-                const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
-                const sd = mo.serverData || {};
-                const isMachine = Boolean(machineCls && mo instanceof machineCls);
-                const isAnimal = Boolean(animalCls && mo instanceof animalCls);
-
-                if (isMachine || isAnimal) {
-                    if (mo.is_under_construction?.()) continue;
-                    const moKey = this._moToKey.get(mo) || this._getMoKey(mo);
-                    const stuckUntil = Number(this._stuckNotProdCooldown?.get(moKey) || 0);
-                    const isQuarantined = stuckUntil > 0 && Date.now() < stuckUntil;
-                    const collectIn = Number(mo.collect_in || cfg.collect_in || 0);
-                    let prodId = 0;
-                    if (typeof mo.getProductId === 'function') {
-                        prodId = Number(mo.getProductId() || 0);
+        // 1. Placed MapObjects via pre-indexed O(1) Sets & GameGridData native typed lists (Zero full uidDictionary scan)
+        this._ensureFarmSets();
+        const processMachineOrAnimal = (mo, isMachine) => {
+            if (!mo || mo.isDestroyed || mo.is_under_construction?.()) return;
+            const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
+            const sd = mo.serverData || {};
+            const moKey = this._moToKey.get(mo) || this._getMoKey(mo);
+            const stuckUntil = Number(this._stuckNotProdCooldown?.get(moKey) || 0);
+            const isQuarantined = stuckUntil > 0 && Date.now() < stuckUntil;
+            const collectIn = Number(mo.collect_in || cfg.collect_in || 0);
+            let prodId = 0;
+            if (typeof mo.getProductId === 'function') {
+                prodId = Number(mo.getProductId() || 0);
+            }
+            if (!prodId) {
+                const pList = Array.isArray(mo.productList) ? mo.productList : (Array.isArray(cfg.product) ? cfg.product : [cfg.product]);
+                const sel = isMachine
+                    ? (parseInt(mo.selected_raw_material ?? sd.selected_raw_material, 10) || 0)
+                    : (parseInt(mo.selected_product ?? sd.selected_product, 10) || 0);
+                const entry = pList[sel] ?? pList[0];
+                prodId = Number(typeof entry === 'object' ? (entry?.id || entry?.product) : entry) || 0;
+            }
+            const ready = Number(typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : mo.products)) || 0;
+            const safeAt = Number(this._safeCollectAt?.get(moKey) || mo._sfSafeCollectAt || 0);
+            const maxSafeSkew = Math.max(30, collectIn + 15);
+            const canCollectReady = !moKey || (!isQuarantined && !(
+                this._isPendingServerOp(moKey) ||
+                (Date.now() < (this._collectCooldown?.get(moKey) || 0)) ||
+                (safeAt > now && (safeAt - now) <= maxSafeSkew)
+            ));
+            const working = isMachine
+                ? (Number(mo.numCompleteRawMaterials?.() || 0))
+                : (Number(mo.getRawMaterials?.() || 0) || (mo.is_working ? 1 : 0));
+            const moName = cfg.name || mo.name || '';
+            if (ready > 0) {
+                if (isMachine && Array.isArray(mo.products) && mo.products.length > 0) {
+                    const readyCounts = new Map();
+                    for (let pi = 0; pi < mo.products.length; pi++) {
+                        const rPid = Number(mo.products[pi] || prodId || 0);
+                        if (rPid > 0) readyCounts.set(rPid, (readyCounts.get(rPid) || 0) + 1);
                     }
-                    if (!prodId) {
-                        const pList = Array.isArray(mo.productList) ? mo.productList : (Array.isArray(cfg.product) ? cfg.product : [cfg.product]);
-                        const sel = isMachine
-                            ? (parseInt(mo.selected_raw_material ?? sd.selected_raw_material, 10) || 0)
-                            : (parseInt(mo.selected_product ?? sd.selected_product, 10) || 0);
-                        const entry = pList[sel] ?? pList[0];
-                        prodId = Number(typeof entry === 'object' ? (entry?.id || entry?.product) : entry) || 0;
-                    }
-                    const ready = Number(typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : mo.products)) || 0;
-                    const safeAt = Number(this._safeCollectAt?.get(moKey) || mo._sfSafeCollectAt || 0);
-                    const maxSafeSkew = Math.max(30, collectIn + 15);
-                    const canCollectReady = !moKey || (!isQuarantined && !(
-                        this._isPendingServerOp(moKey) ||
-                        (Date.now() < (this._collectCooldown?.get(moKey) || 0)) ||
-                        (safeAt > now && (safeAt - now) <= maxSafeSkew)
-                    ));
-                    const working = isMachine ? (Number(mo.numCompleteRawMaterials?.() || 0)) : (mo.is_working ? 1 : 0);
-                    const moName = cfg.name || mo.name || '';
-                    if (ready > 0) {
-                        if (isMachine && Array.isArray(mo.products) && mo.products.length > 0) {
-                            const readyCounts = new Map();
-                            for (let pi = 0; pi < mo.products.length; pi++) {
-                                const rPid = Number(mo.products[pi] || prodId || 0);
-                                if (rPid > 0) readyCounts.set(rPid, (readyCounts.get(rPid) || 0) + 1);
-                            }
-                            for (const [rPid, rQty] of readyCounts.entries()) {
-                                const rRec = ensureRec(rPid);
-                                if (moName && !rRec.sourceName) rRec.sourceName = moName;
-                                rRec.ready += rQty;
-                                if (canCollectReady) {
-                                    rRec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: rQty });
-                                } else if (safeAt > now) {
-                                    recordTiming(rRec, moName, Math.max(1, Math.ceil(safeAt - now)), collectIn);
-                                }
-                            }
-                        } else if (prodId > 0) {
-                            const rRec = ensureRec(prodId);
-                            if (moName && !rRec.sourceName) rRec.sourceName = moName;
-                            rRec.ready += ready;
-                            if (canCollectReady) {
-                                rRec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: ready });
-                            } else if (safeAt > now) {
-                                recordTiming(rRec, moName, Math.max(1, Math.ceil(safeAt - now)), collectIn);
-                            }
+                    for (const [rPid, rQty] of readyCounts.entries()) {
+                        const rRec = ensureRec(rPid);
+                        if (moName && !rRec.sourceName) rRec.sourceName = moName;
+                        rRec.ready += rQty;
+                        if (canCollectReady) {
+                            rRec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: rQty });
+                        } else if (safeAt > now) {
+                            recordTiming(rRec, moName, Math.max(1, Math.ceil(safeAt - now)), collectIn);
                         }
                     }
-                    if (working > 0) {
-                        let workPid = prodId;
-                        if (isMachine && typeof mo.getProductIdNow === 'function') {
-                            const activePid = Number(mo.getProductIdNow() || 0);
-                            if (activePid > 0) workPid = activePid;
-                        }
-                        if (workPid > 0) {
-                            const wRec = ensureRec(workPid);
-                            if (moName && !wRec.sourceName) wRec.sourceName = moName;
-                            wRec.working += working;
-                            const rawRem = typeof mo.nextProductTime === 'function' ? (Number(mo.nextProductTime()) || 0) : 0;
-                            const curColl = Number(mo._collTime || 0);
-                            const stTs = Number(mo.start_time ?? sd.start_time ?? 0);
-                            const cIn = Number(mo.collect_in || cfg.collect_in || 0);
-                            const effRem = Math.max(rawRem, (mo.is_working && stTs > 0 && cIn > 0) ? Math.max(0, stTs + curColl + cIn - now) : 0);
-                            const batchRem = effRem + (cIn > 0 ? Math.max(0, working - 1) * cIn : 0);
-                            recordTiming(wRec, moName, effRem, cIn, batchRem);
-                        }
-                    }
-                } else if (cfg.type === 'seeds' && cfg.product) {
-                    const prodId = Number(cfg.product) || 0;
-                    if (prodId <= 0) continue;
-                    const rec = ensureRec(prodId);
-                    const qty = Number(typeof mo.getHarvestNum === 'function' ? mo.getHarvestNum() : ((mo.isOnSuperSoil?.() || mo.superSoil || sd.superSoil) ? 2 : 1)) || 1;
-                    const startTs = Number(mo.start_time ?? sd.start_time ?? 0);
-                    const pipeMult = (mo.water_pipe || mo.third_water_pipe || sd.water_pipe || sd.third_water_pipe) ? 0.85 : 1;
-                    const dur = Number(cfg.collect_in || 0) * pipeMult;
-                    const fieldName = (mo.water_ranch || (typeof mo.isInWater === 'function' && mo.isInWater()) || cfg.kind === 'water' || cfg.water_ranch) ? 'حقل مائي' : 'حقل زراعي';
-                    if (!rec.sourceName) rec.sourceName = fieldName;
-                    if (startTs > 0 && now >= startTs + dur) {
-                        rec.ready += qty;
-                        rec.readyActions.push({ kind: 'mo', mo, isPlant: true, qty });
-                    } else if (startTs > 0) {
-                        rec.working += qty;
-                        recordTiming(rec, fieldName, Math.max(1, Math.ceil(startTs + dur - now)), dur);
-                    }
-                } else if (cfg.type === 'trees' && cfg.product) {
-                    const prodId = Number(cfg.product) || 0;
-                    if (prodId <= 0) continue;
-                    const rec = ensureRec(prodId);
-                    const startTs = Number(mo.start_time ?? sd.start_time ?? 0);
-                    const dur = Number(cfg.collect_in || 0);
-                    const treeName = cfg.name || '';
-                    if (treeName && !rec.sourceName) rec.sourceName = treeName;
-                    if (startTs > 0 && now >= startTs + dur) {
-                        rec.ready += 1;
-                        rec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: 1 });
-                    } else if (startTs > 0) {
-                        rec.working += 1;
-                        recordTiming(rec, treeName, Math.max(1, Math.ceil(startTs + dur - now)), dur);
-                    }
-                } else if (!isMachine && !isAnimal && Number(cfg.product || 0) > 0 && (
-                    (saltPondCls && mo instanceof saltPondCls) ||
-                    String(cfg.kind || '').toLowerCase() === 'saltpond' ||
-                    (Boolean(cfg.collect_mode) && Number(cfg.collect_in || 0) > 0 && cfg.type !== 'seeds' && cfg.type !== 'trees' && !cfg.raw_material)
-                )) {
-                    if (mo.is_under_construction?.() || mo.canHarvest === false) continue;
-                    const prodId = Number(cfg.product || 0);
-                    if (prodId <= 0) continue;
-                    const rec = ensureRec(prodId);
-                    const startTs = Number(mo.start_time ?? sd.start_time ?? 0);
-                    const readyQty = startTs > 0
-                        ? (typeof mo.Collect_Num === 'function'
-                            ? Math.max(0, Number(mo.Collect_Num() || 0))
-                            : (mo.isReady?.() ? 1 : 0))
-                        : 0;
-                    const pName = cfg.name || '';
-                    if (pName && !rec.sourceName) rec.sourceName = pName;
-                    if (readyQty > 0) {
-                        rec.ready += readyQty;
-                        rec.readyActions.push({ kind: 'mo', mo, isPlant: false, isPassive: true, qty: readyQty });
-                    }
-                    const cMax = Math.max(1, Number(mo.collect_max || cfg.collect_max || 1));
-                    const limitLeft = cfg.limit_num != null
-                        ? Math.max(0, Number(cfg.limit_num) - Number(sd.times_used || 0) - readyQty)
-                        : cMax;
-                    if (startTs > 0 && readyQty < cMax && limitLeft > 0) {
-                        rec.working += 1;
-                        const cIn = Number(mo.collect_in || cfg.collect_in || 0);
-                        const perStep = cIn > 0 ? (cIn / cMax) : 0;
-                        if (perStep > 0) recordTiming(rec, pName, Math.max(1, Math.ceil(startTs + (readyQty + 1) * perStep - now)), perStep);
+                } else if (prodId > 0) {
+                    const rRec = ensureRec(prodId);
+                    if (moName && !rRec.sourceName) rRec.sourceName = moName;
+                    rRec.ready += ready;
+                    if (canCollectReady) {
+                        rRec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: ready });
+                    } else if (safeAt > now) {
+                        recordTiming(rRec, moName, Math.max(1, Math.ceil(safeAt - now)), collectIn);
                     }
                 }
+            }
+            if (working > 0) {
+                let workPid = prodId;
+                if (isMachine && typeof mo.getProductIdNow === 'function') {
+                    const activePid = Number(mo.getProductIdNow() || 0);
+                    if (activePid > 0) workPid = activePid;
+                }
+                if (workPid > 0) {
+                    const wRec = ensureRec(workPid);
+                    if (moName && !wRec.sourceName) wRec.sourceName = moName;
+                    wRec.working += working;
+                    const rawRem = typeof mo.nextProductTime === 'function' ? (Number(mo.nextProductTime()) || 0) : 0;
+                    const curColl = Number(mo._collTime || 0);
+                    const stTs = Number(mo.start_time ?? sd.start_time ?? 0);
+                    const cIn = Number(mo.collect_in || cfg.collect_in || 0);
+                    const effRem = Math.max(rawRem, (mo.is_working && stTs > 0 && cIn > 0) ? Math.max(0, stTs + curColl + cIn - now) : 0);
+                    const batchRem = effRem + (cIn > 0 ? Math.max(0, working - 1) * cIn : 0);
+                    recordTiming(wRec, moName, effRem, cIn, batchRem);
+                }
+            }
+        };
+
+        for (const mo of this._farmSets.machines) processMachineOrAnimal(mo, true);
+        const animalSource = (Array.isArray(uw.GameGridData?.animalList) && uw.GameGridData.animalList.length > 0)
+            ? uw.GameGridData.animalList
+            : this._farmSets.animals;
+        for (const mo of animalSource) processMachineOrAnimal(mo, false);
+
+        for (const mo of this._farmSets.crops) {
+            if (!mo || mo.isDestroyed) continue;
+            const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
+            const sd = mo.serverData || {};
+            const prodId = Number(cfg.product) || 0;
+            if (prodId <= 0) continue;
+            const rec = ensureRec(prodId);
+            const qty = Number(typeof mo.getHarvestNum === 'function' ? mo.getHarvestNum() : ((mo.isOnSuperSoil?.() || mo.superSoil || sd.superSoil) ? 2 : 1)) || 1;
+            const startTs = Number(mo.start_time ?? sd.start_time ?? 0);
+            const pipeMult = (mo.water_pipe || mo.third_water_pipe || sd.water_pipe || sd.third_water_pipe) ? 0.85 : 1;
+            const dur = Number(cfg.collect_in || 0) * pipeMult;
+            const fieldName = (mo.water_ranch || (typeof mo.isInWater === 'function' && mo.isInWater()) || cfg.kind === 'water' || cfg.water_ranch) ? 'حقل مائي' : 'حقل زراعي';
+            if (!rec.sourceName) rec.sourceName = fieldName;
+            if (startTs > 0 && now >= startTs + dur) {
+                rec.ready += qty;
+                rec.readyActions.push({ kind: 'mo', mo, isPlant: true, qty });
+            } else if (startTs > 0) {
+                rec.working += qty;
+                recordTiming(rec, fieldName, Math.max(1, Math.ceil(startTs + dur - now)), dur);
+            }
+        }
+
+        const treeList = uw.GameGridData?.treeList || [];
+        for (let ti = 0; ti < treeList.length; ti++) {
+            const mo = treeList[ti];
+            if (!mo || mo.isDestroyed) continue;
+            const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
+            const sd = mo.serverData || {};
+            const prodId = Number(cfg.product) || 0;
+            if (prodId <= 0) continue;
+            const rec = ensureRec(prodId);
+            const startTs = Number(mo.start_time ?? sd.start_time ?? 0);
+            const dur = Number(cfg.collect_in || 0);
+            const treeName = cfg.name || '';
+            if (treeName && !rec.sourceName) rec.sourceName = treeName;
+            if (startTs > 0 && now >= startTs + dur) {
+                rec.ready += 1;
+                rec.readyActions.push({ kind: 'mo', mo, isPlant: false, qty: 1 });
+            } else if (startTs > 0) {
+                rec.working += 1;
+                recordTiming(rec, treeName, Math.max(1, Math.ceil(startTs + dur - now)), dur);
+            }
+        }
+
+        for (const mo of this._farmSets.passives) {
+            if (!mo || mo.isDestroyed || mo.is_under_construction?.() || mo.canHarvest === false) continue;
+            const cfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
+            const sd = mo.serverData || {};
+            const prodId = Number(cfg.product || 0);
+            if (prodId <= 0) continue;
+            const rec = ensureRec(prodId);
+            const startTs = Number(mo.start_time ?? sd.start_time ?? 0);
+            const readyQty = startTs > 0
+                ? (typeof mo.Collect_Num === 'function'
+                    ? Math.max(0, Number(mo.Collect_Num() || 0))
+                    : (mo.isReady?.() ? 1 : 0))
+                : 0;
+            const pName = cfg.name || '';
+            if (pName && !rec.sourceName) rec.sourceName = pName;
+            if (readyQty > 0) {
+                rec.ready += readyQty;
+                rec.readyActions.push({ kind: 'mo', mo, isPlant: false, isPassive: true, qty: readyQty });
+            }
+            const cMax = Math.max(1, Number(mo.collect_max || cfg.collect_max || 1));
+            const limitLeft = cfg.limit_num != null
+                ? Math.max(0, Number(cfg.limit_num) - Number(sd.times_used || 0) - readyQty)
+                : cMax;
+            if (startTs > 0 && readyQty < cMax && limitLeft > 0) {
+                rec.working += 1;
+                const cIn = Number(mo.collect_in || cfg.collect_in || 0);
+                const perStep = cIn > 0 ? (cIn / cMax) : 0;
+                if (perStep > 0) recordTiming(rec, pName, Math.max(1, Math.ceil(startTs + (readyQty + 1) * perStep - now)), perStep);
             }
         }
 
@@ -60763,34 +60979,21 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         }
         if (fallbackHouseMatch) return cacheRet(fallbackHouseMatch);
 
-        // 5. Passive Collectors (SaltPond e.g. Porcelain Clay Quarry & CircleOfCollects items)
-        const dict = uw.GameGridData?.uidDictionary;
-        const machineCls = uw.Machine || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Machine'));
-        const animalCls = uw.Animal || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('Animal'));
-        const saltPondCls = uw.SaltPond || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('SaltPond'));
-        if (dict && typeof dict === 'object') {
-            for (const k of Object.keys(dict)) {
-                const mo = dict[k];
-                if (!mo || mo.isDestroyed || mo.is_under_construction?.() || mo.canHarvest === false) continue;
-                if ((machineCls && mo instanceof machineCls) || (animalCls && mo instanceof animalCls)) continue;
-                const mCfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
-                if (Number(mCfg.product || 0) !== pid) continue;
-                const isPassive = Boolean(
-                    (saltPondCls && mo instanceof saltPondCls) ||
-                    String(mCfg.kind || '').toLowerCase() === 'saltpond' ||
-                    (mCfg.collect_mode && Number(mCfg.collect_in || 0) > 0 && mCfg.type !== 'seeds' && mCfg.type !== 'trees' && !mCfg.raw_material)
-                );
-                if (!isPassive) continue;
-                return cacheRet({
-                    kind: 'passive_collect',
-                    itemId: pid,
-                    mo,
-                    itemCfg: mCfg,
-                    item: { id: Number(mCfg.id || mo.id || 0), name: mCfg.name || this._getItemName(Number(mCfg.id || mo.id || 0)) },
-                    prodName: this._getItemName(pid),
-                    mats: []
-                });
-            }
+        // 5. Passive Collectors via pre-indexed O(1) Set & CircleOfCollects
+        this._ensureFarmSets();
+        for (const mo of this._farmSets.passives) {
+            if (!mo || mo.isDestroyed || mo.is_under_construction?.() || mo.canHarvest === false) continue;
+            const mCfg = mo.configData || uw.Config?.Store_GetItemData?.(mo.id) || {};
+            if (Number(mCfg.product || 0) !== pid) continue;
+            return cacheRet({
+                kind: 'passive_collect',
+                itemId: pid,
+                mo,
+                itemCfg: mCfg,
+                item: { id: Number(mCfg.id || mo.id || 0), name: mCfg.name || this._getItemName(Number(mCfg.id || mo.id || 0)) },
+                prodName: this._getItemName(pid),
+                mats: []
+            });
         }
         const hhList = lm?.AppData?.harvesthouse;
         const cModel = gf.CircleOfCollectsModel || uw.App?.ControllerManager?.getControllerModel?.(uw.ControllerConst?.CircleOfCollects);
@@ -60821,18 +61024,10 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
     _findEmptySoils(isWater) {
         const uw = this._uw();
-        const dict = uw.GameGridData?.uidDictionary;
-        if (!dict) return [];
-        const soilCls = uw.Soil;
-        const soil2Cls = uw.Soil2;
-        const soil3Cls = uw.Soil3;
+        this._ensureFarmSets();
         const soils = [];
-        for (const k of Object.keys(dict)) {
-            const mo = dict[k];
+        for (const mo of this._farmSets.soils) {
             if (!mo || mo.isDestroyed || !mo.usable || mo.is_under_construction?.()) continue;
-            const isSoilObj = (soilCls && mo instanceof soilCls) || (soil2Cls && mo instanceof soil2Cls) || (soil3Cls && mo instanceof soil3Cls) ||
-                /^soil/i.test(String(mo.configData?.type || ''));
-            if (!isSoilObj) continue;
             const inWater = Boolean(mo.water_ranch || (typeof mo.isInWater === 'function' && mo.isInWater()) || mo.configData?.type === 'wsoil');
             if (Boolean(isWater) !== inWater) continue;
             soils.push(mo);
@@ -61309,12 +61504,12 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const endT = Number(ctrl?.dollShopModel?.getUserData?.(st.rec.id)?.endTime || 0);
                 if (endT > 0) considerAt(endT, 2);
             } else if (st.kind === 'plant_crop' && st.seedCfg) {
-                const dict = uw.GameGridData?.uidDictionary;
                 const sid = Number(st.seedCfg.id || 0);
-                if (dict && sid > 0) {
-                    for (const k of Object.keys(dict)) {
-                        const pmo = dict[k];
-                        if (!pmo || pmo.isDestroyed || Number(pmo.id) !== sid) continue;
+                const list = sid > 0 ? (uw.GameGridData?.getMOList?.(sid) || []) : [];
+                if (Array.isArray(list) && list.length > 0) {
+                    for (let pi = 0; pi < list.length; pi++) {
+                        const pmo = list[pi];
+                        if (!pmo || pmo.isDestroyed) continue;
                         const pStart = Number(pmo.start_time ?? pmo.serverData?.start_time ?? 0);
                         const pipeMult = (pmo.water_pipe || pmo.third_water_pipe || pmo.serverData?.water_pipe || pmo.serverData?.third_water_pipe) ? 0.85 : 1;
                         const dur = Number(st.seedCfg.collect_in || 0) * pipeMult;
