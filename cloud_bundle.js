@@ -25523,6 +25523,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._closeRetryAtByWid = new Map();
         this._closeRetryCountByWid = new Map();
         this._iconCache = new Map();
+        this._liveProdWidgets = [];
+        this._nbTickTimer = null;
+        this._forceFreshSnapNext = false;
         this._nextReadyTimer = null;
         this._nextReadyAt = 0;
         this._onResize = null;
@@ -25838,6 +25841,12 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             }));
             this._busUnsubs.push(bus.on('rpc:/Activity/SharingToken', () => {
                 if (this._activeView?.isShow?.()) this._refreshBarHeader();
+            }));
+            this._busUnsubs.push(bus.on('prodscheduler:updated', () => {
+                if (this._notebookVisible && this._activeView?.isShow?.()) {
+                    this._forceFreshSnapNext = true;
+                    this._scheduleNotebookRefresh();
+                }
             }));
         }
     }
@@ -26227,6 +26236,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     }
 
     _hideOverlay() {
+        this._stopNbLiveTimer();
         if (this._barEl) this._barEl.style.display = 'none';
         if (this._nbEl) this._nbEl.style.display = 'none';
     }
@@ -26497,8 +26507,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     flex-direction: column;
     align-items: center;
     gap: 3px;
-    min-width: 58px;
-    max-width: 78px;
+    min-width: 62px;
+    max-width: 96px;
 }
 .sf-he-tile-box {
     position: relative;
@@ -26560,6 +26570,37 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     font-size: 9.5px;
     font-weight: 700;
     color: #86efac;
+}
+.sf-he-tile-prod {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    width: 100%;
+    padding: 2px 4px;
+    border-radius: 6px;
+    background: #0b2436;
+    border: 1px solid #0284c7;
+    color: #bae6fd;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    cursor: pointer;
+    box-sizing: border-box;
+    text-align: center;
+}
+.sf-he-tile-prod:hover { border-color: #38bdf8; background: #0f334d; }
+.sf-he-tile-prod.ready { background: #063729; border-color: #16a34a; color: #86efac; }
+.sf-he-tile-prod.err { background: #3b1219; border-color: #dc2626; color: #fca5a5; }
+.sf-he-tile-prod-time {
+    color: #fde047;
+    direction: ltr;
+    white-space: nowrap;
+}
+.sf-he-tile-prod.ready .sf-he-tile-prod-time { color: #86efac; }
+.sf-he-tile-prod-prog {
+    color: #e0f2fe;
+    white-space: nowrap;
 }
 .sf-he-ocard-foot {
     display: flex;
@@ -26777,6 +26818,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 this._renderNotebook();
                 this._nbEl.style.display = 'flex';
             } else {
+                this._stopNbLiveTimer();
                 this._nbEl.style.display = 'none';
             }
         });
@@ -26831,6 +26873,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         closeBtn.title = 'إغلاق الدفتر';
         closeBtn.addEventListener('click', () => {
             this._notebookVisible = false;
+            this._stopNbLiveTimer();
             if (this._nbEl) this._nbEl.style.display = 'none';
             if (this._nbBtnEl) this._nbBtnEl.className = 'sf-he-btn';
         });
@@ -27389,10 +27432,114 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
     }
 
+    _fmtDurShort(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        const pad = (n) => (n < 10 ? `0${n}` : `${n}`);
+        return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+    }
+
+    _stopNbLiveTimer() {
+        if (this._nbTickTimer) {
+            clearInterval(this._nbTickTimer);
+            this._nbTickTimer = null;
+        }
+    }
+
+    _formatLiveProdTexts(snap, nowSec, nextEndTs, totalEndTs) {
+        const remUnit = nextEndTs > 0 ? Math.max(0, nextEndTs - nowSec) : Math.max(0, Number(snap?.remSec || 0));
+        const remTotal = totalEndTs > 0 ? Math.max(0, totalEndTs - nowSec) : Math.max(0, Number(snap?.totalRemSec || 0));
+        let timeTxt = '';
+        if (snap?.schedError) {
+            timeTxt = '⚠️ متوقف';
+        } else if (remUnit > 0) {
+            timeTxt = (remTotal > remUnit + 5)
+                ? `⏱ ${this._fmtDurShort(remUnit)} (${this._fmtDurShort(remTotal)})`
+                : `⏱ ${this._fmtDurShort(remUnit)}`;
+        } else if (remTotal > 0) {
+            timeTxt = `⏱ ${this._fmtDurShort(remTotal)}`;
+        } else if (Number(snap?.ready || 0) > 0) {
+            timeTxt = '✅ جاهز';
+        } else if (snap?.schedActive) {
+            timeTxt = '⏳ تحضير';
+        } else if (Number(snap?.schedQueued || 0) > 0) {
+            timeTxt = '📋 طابور';
+        }
+
+        let progTxt = '';
+        if (snap?.schedActive) {
+            const dn = Math.max(0, Number(snap.schedDone) || 0);
+            const tgtStr = snap.schedContinuous ? '∞' : String(Math.max(1, Number(snap.schedTarget) || 1));
+            progTxt = `خلص ${dn}/${tgtStr}`;
+        } else if ((Number(snap?.working || 0) + Number(snap?.ready || 0)) > 0) {
+            const rd = Math.max(0, Number(snap.ready) || 0);
+            const tot = rd + Math.max(0, Number(snap.working) || 0);
+            progTxt = `خلص ${rd}/${tot}`;
+        } else if (Number(snap?.schedQueued || 0) > 0) {
+            const qDn = Math.max(0, Number(snap.schedQueuedDone) || 0);
+            const qTgt = snap.schedQueuedContinuous ? '∞' : String(Math.max(1, Number(snap.schedQueuedTarget) || 1));
+            progTxt = `مجدول ${qDn}/${qTgt}`;
+        }
+        return { timeTxt, progTxt };
+    }
+
+    _syncNbLiveTimer() {
+        const hasActive = this._notebookVisible &&
+            this._activeView?.isShow?.() &&
+            this._liveProdWidgets.some(w => (w.nextEndTs > 0 || w.totalEndTs > 0) && !w.hasError);
+        if (!hasActive) {
+            this._stopNbLiveTimer();
+            return;
+        }
+        if (this._nbTickTimer) return;
+        this._nbTickTimer = setInterval(() => {
+            if (!this._notebookVisible || !this._activeView?.isShow?.() || !this._liveProdWidgets.length) {
+                this._stopNbLiveTimer();
+                return;
+            }
+            const nowSec = this._nowSec();
+            let needRefresh = false;
+            let anyRemaining = false;
+            for (let i = 0; i < this._liveProdWidgets.length; i++) {
+                const w = this._liveProdWidgets[i];
+                if (!w || w.hasError) continue;
+                if (!(w.nextEndTs > 0 || w.totalEndTs > 0)) continue;
+                const remU = w.nextEndTs > 0 ? (w.nextEndTs - nowSec) : 0;
+                const remT = w.totalEndTs > 0 ? (w.totalEndTs - nowSec) : 0;
+                if ((w.nextEndTs > 0 && remU <= 0) || (w.totalEndTs > 0 && remT <= 0)) {
+                    needRefresh = true;
+                    continue;
+                }
+                anyRemaining = true;
+                if (w.mode === 'pill') {
+                    const base = w.baseProg || '';
+                    const tPart = remT > remU + 5
+                        ? `⏱ ${this._fmtDurShort(remU)} (${this._fmtDurShort(remT)})`
+                        : `⏱ ${this._fmtDurShort(remU > 0 ? remU : remT)}`;
+                    const want = base ? `${tPart} • ${base}` : tPart;
+                    if (w.timeEl.textContent !== want) w.timeEl.textContent = want;
+                } else {
+                    const { timeTxt } = this._formatLiveProdTexts(w.snap, nowSec, w.nextEndTs, w.totalEndTs);
+                    if (w.timeEl.textContent !== timeTxt) w.timeEl.textContent = timeTxt;
+                }
+            }
+            if (needRefresh) {
+                this._forceFreshSnapNext = true;
+                this._scheduleNotebookRefresh();
+            } else if (!anyRemaining) {
+                this._stopNbLiveTimer();
+            }
+        }, 1000);
+    }
+
     _renderNotebook() {
         if (!this._nbEl) return;
         if (!this._nbBodyEl) this._buildNotebookShell();
 
+        this._stopNbLiveTimer();
+        this._liveProdWidgets = [];
         this._pruneFulfilledMissing(true);
         const uw = this._uw();
         const model = this._model();
@@ -27433,7 +27580,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         body.textContent = '';
         sub.textContent = '';
 
-        const snapMap = (uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep)?.getInProductionSnapshot?.(false);
+        const forceFresh = Boolean(this._forceFreshSnapNext);
+        this._forceFreshSnapNext = false;
+        const snapMap = (uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep)?.getInProductionSnapshot?.(forceFresh);
 
         if (this._nbTab === 'orders') {
             this._renderTabOrders(uw, sub, body, snapMap, model);
@@ -27444,6 +27593,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         } else {
             this._renderTabFrequent(uw, sub, body, snapMap);
         }
+        this._syncNbLiveTimer();
     }
 
     _createOrderCardElement(uw, opts) {
@@ -27554,8 +27704,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 const ordersCov = Math.floor(have / need);
                 const miss10 = Math.max(0, need * 10 - have);
                 const snap = snapMap?.get?.(id);
-                const snapTxt = snap && (snap.working > 0 || snap.ready > 0)
-                    ? `\nقيد الإنتاج: ${snap.working || 0} | جاهز: ${snap.ready || 0}`
+                const snapTxt = snap && (snap.working > 0 || snap.ready > 0 || snap.schedActive || snap.schedQueued > 0)
+                    ? `\nقيد الإنتاج: ${snap.working || 0} | جاهز: ${snap.ready || 0}${snap.schedActive ? ` | المجدول: ${snap.schedDone}/${snap.schedContinuous ? '∞' : snap.schedTarget}` : ''}`
                     : '';
 
                 const img = document.createElement('img');
@@ -27602,6 +27752,50 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                         okEl.className = 'sf-he-tile-ok';
                         okEl.textContent = '✓ 10+';
                         tile.appendChild(okEl);
+                    }
+
+                    if (snap && (snap.working > 0 || snap.ready > 0 || snap.schedActive || snap.schedQueued > 0)) {
+                        const nowSec = this._nowSec();
+                        const nextEndTs = (!snap.schedError && Number(snap.remSec) > 0) ? (nowSec + Math.ceil(Number(snap.remSec))) : 0;
+                        const totalEndTs = (!snap.schedError && Number(snap.totalRemSec) > 0) ? (nowSec + Math.ceil(Number(snap.totalRemSec))) : 0;
+                        const { timeTxt, progTxt } = this._formatLiveProdTexts(snap, nowSec, nextEndTs, totalEndTs);
+                        if (timeTxt || progTxt) {
+                            const isOnlyReady = !snap.schedError && snap.working === 0 && !snap.schedActive && snap.ready > 0;
+                            const prodBox = document.createElement('button');
+                            prodBox.type = 'button';
+                            prodBox.className = `sf-he-tile-prod${snap.schedError ? ' err' : (isOnlyReady ? ' ready' : '')}`;
+                            const tipParts = [snap.sourceName ? `المصدر: ${snap.sourceName}` : ''];
+                            if (snap.schedError) tipParts.push(snap.schedError);
+                            if (snap.ready > 0) tipParts.push(`جاهز للجمع: ${snap.ready}`);
+                            if (snap.working > 0) tipParts.push(`قيد التصنيع: ${snap.working}`);
+                            tipParts.push('اضغط للتحكم في الآلة / التعديل');
+                            prodBox.title = tipParts.filter(Boolean).join('\n');
+                            prodBox.addEventListener('click', () => this._openSchedulerForItem(id, Math.max(1, miss10 || need)));
+
+                            const tEl = document.createElement('span');
+                            tEl.className = 'sf-he-tile-prod-time';
+                            tEl.textContent = timeTxt;
+                            if (timeTxt) prodBox.appendChild(tEl);
+
+                            if (progTxt) {
+                                const pEl = document.createElement('span');
+                                pEl.className = 'sf-he-tile-prod-prog';
+                                pEl.textContent = progTxt;
+                                prodBox.appendChild(pEl);
+                            }
+
+                            tile.appendChild(prodBox);
+                            if (nextEndTs > 0 || totalEndTs > 0) {
+                                this._liveProdWidgets.push({
+                                    mode: 'tile',
+                                    timeEl: tEl,
+                                    snap,
+                                    nextEndTs,
+                                    totalEndTs,
+                                    hasError: Boolean(snap.schedError)
+                                });
+                            }
+                        }
                     }
                 }
                 reqTiles.appendChild(tile);
@@ -28033,11 +28227,28 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             counts.appendChild(pHave);
 
             const snap = snapMap?.get?.(it.id);
-            if (snap && (snap.working > 0 || snap.ready > 0)) {
+            if (snap && (snap.working > 0 || snap.ready > 0 || snap.schedActive || snap.schedQueued > 0)) {
+                const nowSec = this._nowSec();
+                const nextEndTs = (!snap.schedError && Number(snap.remSec) > 0) ? (nowSec + Math.ceil(Number(snap.remSec))) : 0;
+                const totalEndTs = (!snap.schedError && Number(snap.totalRemSec) > 0) ? (nowSec + Math.ceil(Number(snap.totalRemSec))) : 0;
+                const { timeTxt, progTxt } = this._formatLiveProdTexts(snap, nowSec, nextEndTs, totalEndTs);
                 const pProd = document.createElement('span');
-                pProd.className = 'sf-he-pill sf-he-pill-prod';
-                pProd.textContent = `⏳ ${snap.working || 0}/${snap.ready || 0}`;
+                pProd.className = `sf-he-pill ${snap.schedError ? 'sf-he-pill-miss' : 'sf-he-pill-prod'}`;
+                const combined = [timeTxt, progTxt].filter(Boolean).join(' • ');
+                pProd.textContent = combined || `⏳ ${snap.working || 0}/${snap.ready || 0}`;
+                if (snap.schedError) pProd.title = snap.schedError;
                 counts.appendChild(pProd);
+                if (nextEndTs > 0 || totalEndTs > 0) {
+                    this._liveProdWidgets.push({
+                        mode: 'pill',
+                        timeEl: pProd,
+                        baseProg: progTxt,
+                        snap,
+                        nextEndTs,
+                        totalEndTs,
+                        hasError: Boolean(snap.schedError)
+                    });
+                }
             }
             info.appendChild(counts);
             row.appendChild(info);
@@ -28762,6 +28973,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     }
 
     destroy() {
+        this._stopNbLiveTimer();
+        this._liveProdWidgets = [];
         this._clearNextWindowTimer();
         this._hideOverlay();
         this._busy = false;
@@ -53610,6 +53823,23 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         return fallback || `#${numId}`;
     }
 
+    _fmtDurationShort(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        const pad = (n) => (n < 10 ? `0${n}` : `${n}`);
+        return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+    }
+
+    _emitProdUpdated(key = '') {
+        this._inProdSnapCache = null;
+        try {
+            const uw = this._uw();
+            (uw.SF?.bus || window.SF?.bus)?.emit?.('prodscheduler:updated', { key: key || '' });
+        } catch (e) {}
+    }
+
     _toast(msg) {
         const uw = this._uw();
         try {
@@ -54972,6 +55202,25 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             .sf-ps-qbtn.edit.active { background:#d97706; border-color:#fbbf24; color:#fff; }
             .sf-ps-qbtn.del { color:#fca5a5; border-color:#b91c1c; background:#3b1219; }
             .sf-ps-qbtn.del:hover { background:#991b1b; color:#fff; }
+            .sf-ps-livebox { display:flex; flex-direction:column; gap:5px; padding:7px 9px; border-radius:9px; background:#0d1f1a; border:1.5px solid #22c55e; }
+            .sf-ps-livebox.paused { background:#111827; border-color:#64748b; }
+            .sf-ps-livebox.err { background:#231117; border-color:#ef4444; }
+            .sf-ps-live-top { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+            .sf-ps-live-main { display:flex; align-items:center; gap:7px; min-width:0; flex:1; }
+            .sf-ps-live-img { width:34px; height:34px; border-radius:7px; object-fit:contain; background:#0b1220; border:1px solid #334155; padding:2px; box-sizing:border-box; flex-shrink:0; }
+            .sf-ps-live-txt { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1; }
+            .sf-ps-live-title { font-size:12.5px; font-weight:800; color:#86efac; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+            .sf-ps-livebox.paused .sf-ps-live-title { color:#cbd5e1; }
+            .sf-ps-livebox.err .sf-ps-live-title { color:#fca5a5; }
+            .sf-ps-live-meta { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11px; font-weight:700; color:#e2e8f0; }
+            .sf-ps-live-pill { padding:1px 6px; border-radius:5px; background:#0b1220; border:1px solid #334155; color:#fde68a; white-space:nowrap; }
+            .sf-ps-live-pill.ok { color:#6ee7b7; border-color:#059669; }
+            .sf-ps-live-pill.tm { color:#7dd3fc; border-color:#0284c7; direction:ltr; }
+            .sf-ps-live-acts { display:flex; align-items:center; gap:5px; flex-shrink:0; }
+            .sf-ps-live-btn { height:26px; padding:0 8px; border-radius:6px; border:1px solid #d97706; background:#3b2606; color:#fde68a; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap; }
+            .sf-ps-live-btn:hover { background:#b45309; color:#fff; }
+            .sf-ps-live-btn.add { border-color:#0284c7; background:#0c2d48; color:#bae6fd; }
+            .sf-ps-live-btn.add:hover { background:#0369a1; color:#fff; }
             #sf-ps-toast { position:fixed; bottom:74px; left:50%; transform:translateX(-50%); z-index:2200001; background:#0b1220; color:#f8fafc; border:1.5px solid #38bdf8; border-radius:16px; padding:7px 16px; font-size:12.5px; font-weight:700; pointer-events:none; display:none; }
         `;
         (document.head || document.documentElement).appendChild(style);
@@ -55449,6 +55698,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._save();
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
+        this._emitProdUpdated(key);
         return false;
     }
 
@@ -56209,13 +56459,6 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const item = this.itemsByKey.get(key);
         if (!item) return;
 
-        const sched = this.schedules[key];
-        if (sched?.running) {
-            this._stopOne(key);
-            const tag = item.sameTypeCount > 1 ? ` #${item.typeIndex}` : '';
-            this._toast(`⏹ تم إيقاف ${item.name}${tag}`);
-            return;
-        }
         this._openScheduleModal(item, mo);
     }
 
@@ -56252,10 +56495,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const box = document.createElement('div');
         box.className = 'sf-ps-mbox';
 
+        let liveTimer = null;
         const onEscKey = (ev) => {
             if (ev.key === 'Escape') removeModal();
         };
         const removeModal = () => {
+            if (liveTimer) {
+                clearInterval(liveTimer);
+                liveTimer = null;
+            }
             document.removeEventListener('keydown', onEscKey);
             modal.remove();
         };
@@ -56305,6 +56553,54 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const body = document.createElement('div');
         body.className = 'sf-ps-mbody';
 
+        const liveBox = document.createElement('div');
+        liveBox.className = 'sf-ps-livebox';
+        liveBox.style.display = 'none';
+        const liveTop = document.createElement('div');
+        liveTop.className = 'sf-ps-live-top';
+        const liveMain = document.createElement('div');
+        liveMain.className = 'sf-ps-live-main';
+        const liveImg = document.createElement('img');
+        liveImg.className = 'sf-ps-live-img';
+        const liveTxt = document.createElement('div');
+        liveTxt.className = 'sf-ps-live-txt';
+        const liveTitle = document.createElement('div');
+        liveTitle.className = 'sf-ps-live-title';
+        const liveMeta = document.createElement('div');
+        liveMeta.className = 'sf-ps-live-meta';
+        const liveProgPill = document.createElement('span');
+        liveProgPill.className = 'sf-ps-live-pill ok';
+        const liveTimePill = document.createElement('span');
+        liveTimePill.className = 'sf-ps-live-pill tm';
+        const liveQueuePill = document.createElement('span');
+        liveQueuePill.className = 'sf-ps-live-pill';
+        liveMeta.appendChild(liveProgPill);
+        liveMeta.appendChild(liveTimePill);
+        liveMeta.appendChild(liveQueuePill);
+        liveTxt.appendChild(liveTitle);
+        liveTxt.appendChild(liveMeta);
+        liveMain.appendChild(liveImg);
+        liveMain.appendChild(liveTxt);
+
+        const liveActs = document.createElement('div');
+        liveActs.className = 'sf-ps-live-acts';
+        const liveEditHeadBtn = document.createElement('button');
+        liveEditHeadBtn.type = 'button';
+        liveEditHeadBtn.className = 'sf-ps-live-btn';
+        liveEditHeadBtn.textContent = '✏️ تعديل الشغال';
+        liveEditHeadBtn.title = 'تعديل المنتج أو الكمية للطلب الشغال حالياً';
+        const liveAddNextBtn = document.createElement('button');
+        liveAddNextBtn.type = 'button';
+        liveAddNextBtn.className = 'sf-ps-live-btn add';
+        liveAddNextBtn.textContent = '➕ جدولة طلب آخر';
+        liveAddNextBtn.title = 'اختر منتجاً وكمية لإضافته بعد الطلب الشغال';
+        liveActs.appendChild(liveEditHeadBtn);
+        liveActs.appendChild(liveAddNextBtn);
+        liveTop.appendChild(liveMain);
+        liveTop.appendChild(liveActs);
+        liveBox.appendChild(liveTop);
+        body.appendChild(liveBox);
+
         const focusPid = Number(opts?.focusProductId || 0);
         const focusProdObj = focusPid > 0
             ? item.products.find(p => Number(p.productId) === focusPid && !p.locked)
@@ -56321,7 +56617,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             ? existingSched.queue.map(q => ({
                 productIndex: Math.max(0, Number(q.productIndex) || 0),
                 target: Math.max(0, Number(q.target) || 0),
-                done: Math.max(0, Number(q.done) || 0)
+                done: Math.max(0, Number(q.done) || 0),
+                ...(q.urgent ? { urgent: true } : {}),
+                ...(q.priority ? { priority: Number(q.priority) } : {}),
+                ...(q.isReprep ? { isReprep: true } : {}),
+                ...(q.ownerKey ? { ownerKey: String(q.ownerKey) } : {})
             }))
             : [];
 
@@ -56332,7 +56632,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         let lastCustomQty = countEditMode
             ? initQtyVal
             : ((existingSched && Number(existingSched.target) > 0) ? Number(existingSched.target) : 5);
-        let scopeEditMode = Boolean(focusProdObj && totalSiblings > 1 && !existingSched?.running);
+        let scopeEditMode = Boolean(totalSiblings > 1 && (existingSched?.running || focusProdObj));
         let scopeCount = 1;
         let scopeMode = (scopeEditMode || totalSiblings <= 1) ? 'single' : 'all';
 
@@ -57039,7 +57339,117 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             runBtn.disabled = targetKeys.length === 0;
             runBtn.classList.toggle('running', anyTargetRunning);
             runBtn.textContent = anyTargetRunning ? '⏹ إيقاف' : '▶ تشغيل';
-            instantRunBtn.style.display = (focusProdObj && anyTargetRunning) ? '' : 'none';
+            instantRunBtn.style.display = (anyTargetRunning && editingIdx < 0) ? '' : 'none';
+        };
+
+        const computeLiveTimings = (schedObj, liveMoObj) => {
+            const nowSec = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+            const sd = liveMoObj?.serverData || {};
+            const cIn = Number(liveMoObj?.collect_in || item.collectIn || 0);
+            const readyOnMo = liveMoObj
+                ? (Number(typeof liveMoObj.getProducts === 'function' ? liveMoObj.getProducts() : (Array.isArray(liveMoObj.products) ? liveMoObj.products.length : liveMoObj.products)) || 0)
+                : 0;
+            let unitRem = 0;
+            if (liveMoObj) {
+                const rawRem = typeof liveMoObj.nextProductTime === 'function' ? (Number(liveMoObj.nextProductTime()) || 0) : 0;
+                const curColl = Number(liveMoObj._collTime || 0);
+                const stTs = Number(liveMoObj.start_time ?? sd.start_time ?? 0);
+                unitRem = Math.max(rawRem, (liveMoObj.is_working && stTs > 0 && cIn > 0) ? Math.max(0, stTs + curColl + cIn - nowSec) : 0);
+            }
+            let totalRem = 0;
+            const tgt = Number(schedObj?.target || 0);
+            const dn = Number(schedObj?.done || 0);
+            if (schedObj?.running && tgt > 0 && cIn > 0) {
+                const leftUnits = Math.max(0, tgt - dn - readyOnMo);
+                if (leftUnits > 0) {
+                    const cur = unitRem > 0 ? unitRem : cIn;
+                    totalRem = Math.ceil(cur + Math.max(0, leftUnits - 1) * cIn);
+                }
+            }
+            return { unitRem: Math.ceil(unitRem), totalRem, readyOnMo };
+        };
+
+        let lastLiveProdId = 0;
+        const syncLiveBanner = () => {
+            const liveSched = this.schedules[item.key];
+            const liveMo = this._getExactMO(item.key) || mo;
+            const isWorkingMo = Boolean(liveMo && !liveMo.isDestroyed && liveMo.is_working);
+            if (!liveSched && !isWorkingMo) {
+                liveBox.style.display = 'none';
+                if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+                return;
+            }
+            liveBox.style.display = '';
+            const isRunning = Boolean(liveSched?.running);
+            const isErr = Boolean(isRunning && liveSched?.error);
+            liveBox.className = `sf-ps-livebox${!isRunning ? ' paused' : (isErr ? ' err' : '')}`;
+
+            const activeIdx = liveSched ? Math.max(0, Number(liveSched.productIndex) || 0) : curSel;
+            const activeProd = item.products.find(p => p.index === activeIdx) || item.products[0];
+            const pId = Number(activeProd?.productId || 0);
+            const pName = activeProd?.name || item.name;
+            if (pId > 0 && pId !== lastLiveProdId) {
+                lastLiveProdId = pId;
+                this._applyItemImg(liveImg, pId, pName);
+            }
+            liveImg.style.display = pId > 0 ? '' : 'none';
+
+            const statePrefix = isRunning ? (isErr ? `⚠️ ${liveSched.error}` : '🟢 شغال الآن') : (liveSched ? '⏸ متوقف مؤقتاً' : '⚙️ تشغيل يدوي');
+            const wantTitle = isErr ? statePrefix : `${statePrefix}: ${pName}`;
+            if (liveTitle.textContent !== wantTitle) liveTitle.textContent = wantTitle;
+
+            const { unitRem, totalRem, readyOnMo } = computeLiveTimings(liveSched, liveMo);
+            if (liveSched) {
+                const dn = Math.max(0, Number(liveSched.done) || 0);
+                const tgt = Math.max(0, Number(liveSched.target) || 0);
+                const progTxt = tgt === 0 ? `خلص: ${dn}/∞` : `خلص: ${dn}/${tgt}`;
+                const readySuffix = readyOnMo > 0 ? ` • جاهز ${readyOnMo}` : '';
+                const wantProg = `${progTxt}${readySuffix}`;
+                if (liveProgPill.textContent !== wantProg) liveProgPill.textContent = wantProg;
+                liveProgPill.style.display = '';
+            } else {
+                const wUnits = isMachine ? (Number(liveMo?.numCompleteRawMaterials?.() || 0)) : (liveMo?.is_working ? 1 : 0);
+                const wantProg = `جاهز ${readyOnMo}/${readyOnMo + wUnits}`;
+                if (liveProgPill.textContent !== wantProg) liveProgPill.textContent = wantProg;
+                liveProgPill.style.display = '';
+            }
+
+            let timeTxt = '';
+            if (unitRem > 0) {
+                timeTxt = (totalRem > unitRem + 5)
+                    ? `⏱ ${this._fmtDurationShort(unitRem)} • الكل ${this._fmtDurationShort(totalRem)}`
+                    : `⏱ ${this._fmtDurationShort(unitRem)}`;
+            } else if (readyOnMo > 0) {
+                timeTxt = '✅ جاهز للجمع';
+            } else if (isRunning && !isErr) {
+                timeTxt = '⏳ جاري التجهيز...';
+            }
+            liveTimePill.style.display = timeTxt ? '' : 'none';
+            if (timeTxt && liveTimePill.textContent !== timeTxt) liveTimePill.textContent = timeTxt;
+
+            const qLen = Array.isArray(draftQueue) ? draftQueue.length : 0;
+            liveQueuePill.style.display = qLen > 1 ? '' : 'none';
+            const qTxt = `📋 طابور: ${qLen}`;
+            if (qLen > 1 && liveQueuePill.textContent !== qTxt) liveQueuePill.textContent = qTxt;
+
+            const hasHeadTask = draftQueue.length > 0;
+            liveEditHeadBtn.style.display = hasHeadTask ? '' : 'none';
+            liveAddNextBtn.style.display = isRunning ? '' : 'none';
+
+            const shouldTick = isRunning || isWorkingMo;
+            if (shouldTick && !liveTimer) {
+                liveTimer = setInterval(() => {
+                    if (!document.body.contains(modal)) {
+                        clearInterval(liveTimer);
+                        liveTimer = null;
+                        return;
+                    }
+                    syncLiveBanner();
+                }, 1000);
+            } else if (!shouldTick && liveTimer) {
+                clearInterval(liveTimer);
+                liveTimer = null;
+            }
         };
 
         const setScopeCount = (nextVal) => {
@@ -57094,25 +57504,48 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             setScopeCount(scopeInp.value);
         });
 
-        const syncRunningSingleQueue = () => {
-            const liveSched = this.schedules[item.key];
-            if (!liveSched?.running || scopeMode !== 'single') return;
-            const norm = this._normalizeQueue(draftQueue);
-            if (norm.length === 0) {
-                this._stopOne(item.key, true);
-                return;
+        const syncRunningTargets = () => {
+            const targetKeys = scopeMode === 'single' ? [item.key] : getSelectedKeys();
+            let touchedAny = false;
+            for (const tKey of targetKeys) {
+                const liveSched = this.schedules[tKey];
+                if (!liveSched?.running) continue;
+                const mappedQueue = draftQueue.map((q, qi) => ({
+                    productIndex: q.productIndex,
+                    target: q.target,
+                    done: tKey === item.key
+                        ? (q.done || 0)
+                        : (qi === 0 && Number(liveSched.productIndex) === Number(q.productIndex) ? (liveSched.done || 0) : 0),
+                    ...(q.urgent ? { urgent: true } : {}),
+                    ...(q.priority ? { priority: Number(q.priority) } : {}),
+                    ...(q.isReprep ? { isReprep: true } : {}),
+                    ...(q.ownerKey ? { ownerKey: String(q.ownerKey) } : {})
+                }));
+                const norm = this._normalizeQueue(mappedQueue);
+                if (norm.length === 0) {
+                    this._stopOne(tKey, true);
+                    continue;
+                }
+                const head = norm[0];
+                liveSched.queue = norm;
+                liveSched.productIndex = head.productIndex;
+                liveSched.target = head.target;
+                liveSched.done = head.done;
+                liveSched.isReprep = Boolean(head.isReprep);
+                liveSched.error = null;
+                liveSched.missingItemId = null;
+                const prevTimer = this._itemTimers.get(tKey);
+                if (prevTimer) { clearTimeout(prevTimer); this._itemTimers.delete(tKey); }
+                this._syncBadgeForKey(tKey);
+                this._updateRowDom(tKey);
+                this._triggerKeyDebounced(tKey, 60);
+                touchedAny = true;
             }
-            const head = norm[0];
-            liveSched.queue = norm;
-            liveSched.productIndex = head.productIndex;
-            liveSched.target = head.target;
-            liveSched.done = head.done;
-            liveSched.error = null;
-            liveSched.missingItemId = null;
-            this._save();
-            this._syncBadgeForKey(item.key);
-            this._updateRowDom(item.key);
-            this._triggerKeyDebounced(item.key, 60);
+            if (touchedAny) {
+                this._save();
+                this._emitProdUpdated(item.key);
+            }
+            syncLiveBanner();
         };
 
         const renderQueueList = () => {
@@ -57177,9 +57610,11 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 const subEl = document.createElement('span');
                 subEl.className = 'sf-ps-qsub';
                 if (qItem.target === 0) {
-                    subEl.textContent = '🔄 مستمر (∞)';
-                } else if (qItem.done > 0) {
-                    subEl.textContent = `الكمية: ${qItem.done} / ${qItem.target}`;
+                    subEl.textContent = qItem.done > 0
+                        ? `🔄 مستمر (خلص ${qItem.done}/∞)`
+                        : '🔄 مستمر (∞)';
+                } else if (qItem.done > 0 || (idx === 0 && this.schedules[item.key]?.running)) {
+                    subEl.textContent = `خلص ${qItem.done || 0} من ${qItem.target}`;
                 } else {
                     subEl.textContent = `الكمية المطلوبة: ${qItem.target}`;
                 }
@@ -57215,7 +57650,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     draftQueue[idx] = tmp;
                     if (editingIdx === idx) editingIdx = idx - 1;
                     else if (editingIdx === idx - 1) editingIdx = idx;
-                    syncRunningSingleQueue();
+                    syncRunningTargets();
                     renderQueueList();
                 };
 
@@ -57232,7 +57667,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     draftQueue[idx] = tmp;
                     if (editingIdx === idx) editingIdx = idx + 1;
                     else if (editingIdx === idx + 1) editingIdx = idx;
-                    syncRunningSingleQueue();
+                    syncRunningTargets();
                     renderQueueList();
                 };
 
@@ -57269,7 +57704,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                     draftQueue.splice(idx, 1);
                     if (editingIdx === idx) editingIdx = -1;
                     else if (editingIdx > idx) editingIdx--;
-                    syncRunningSingleQueue();
+                    syncRunningTargets();
                     renderQueueList();
                 };
 
@@ -57290,13 +57725,38 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         queueClearBtn.onclick = () => {
             draftQueue.length = 0;
             editingIdx = -1;
-            syncRunningSingleQueue();
+            syncRunningTargets();
             renderQueueList();
         };
 
         cancelEditBtn.onclick = () => {
             editingIdx = -1;
             renderQueueList();
+        };
+
+        liveEditHeadBtn.onclick = () => {
+            if (draftQueue.length === 0) return;
+            const headTask = draftQueue[0];
+            editingIdx = 0;
+            if (typeof selectProductByIndex === 'function') {
+                selectProductByIndex(headTask.productIndex);
+            }
+            setQtyValue(headTask.target, headTask.target > 0);
+            renderQueueList();
+            try { ctrlBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+            if (headTask.target > 0) {
+                qInp.focus();
+                qInp.select();
+            }
+        };
+
+        liveAddNextBtn.onclick = () => {
+            editingIdx = -1;
+            renderQueueList();
+            try { ctrlBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+            if (!countEditMode) setQtyValue(lastCustomQty > 0 ? lastCustomQty : 5, true);
+            qInp.focus();
+            qInp.select();
         };
 
         addQueueBtn.onclick = () => {
@@ -57310,22 +57770,36 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             if (editingIdx >= 0 && editingIdx < draftQueue.length) {
                 const editTask = draftQueue[editingIdx];
                 const savedNum = editingIdx + 1;
-                editTask.productIndex = prodIdx;
+                const productChanged = Number(editTask.productIndex) !== prodIdx;
+                if (productChanged) {
+                    editTask.productIndex = prodIdx;
+                    editTask.done = 0;
+                } else if (qty > 0 && Number(editTask.done || 0) >= qty) {
+                    this._toast(`⚠️ تم إنجاز ${editTask.done} بالفعل — اختر عدداً أكبر من ${editTask.done} أو 0 للاستمرار`);
+                    return;
+                }
                 editTask.target = qty;
                 editingIdx = -1;
-                syncRunningSingleQueue();
+                syncRunningTargets();
                 renderQueueList();
                 this._toast(`💾 تم حفظ التعديل للمهمة #${savedNum}`);
                 return;
             }
+            const headIsInf = draftQueue.length > 0 && Number(draftQueue[0]?.target) === 0;
             draftQueue.push({ productIndex: prodIdx, target: qty, done: 0 });
             editingIdx = -1;
-            syncRunningSingleQueue();
+            syncRunningTargets();
             renderQueueList();
+            if (headIsInf) {
+                this._toast('ℹ️ أُضيفت للقائمة — المهمة #1 تعمل بلا توقف (∞)، عدّلها أو ارفع الجديدة للأعلى');
+            } else if (this.schedules[item.key]?.running) {
+                this._toast(`📋 تمت جدولة ${chosenProd?.name || 'الطلب'} بعد الطلب الحالي`);
+            }
         };
 
         renderQueueList();
         syncRunBtnState();
+        syncLiveBanner();
 
         runBtn.onclick = () => {
             const targetKeys = getSelectedKeys();
@@ -57341,6 +57815,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 }
                 if (pausedAny) {
                     syncRunBtnState();
+                    syncLiveBanner();
                     this._toast(`⏹ تم إيقاف ${targetKeys.length > 1 ? `${targetKeys.length} نسخ` : item.name}`);
                 }
                 return;
@@ -57349,7 +57824,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
             const qty = getEffectiveCount();
             const prodIdx = Math.max(0, Number(selectedProdIdx) || 0);
             const useQueue = draftQueue.length > 0
-                ? draftQueue.map(q => ({ productIndex: q.productIndex, target: q.target, done: q.done || 0 }))
+                ? draftQueue.map(q => ({
+                    productIndex: q.productIndex,
+                    target: q.target,
+                    done: q.done || 0,
+                    ...(q.urgent ? { urgent: true } : {}),
+                    ...(q.priority ? { priority: Number(q.priority) } : {}),
+                    ...(q.isReprep ? { isReprep: true } : {}),
+                    ...(q.ownerKey ? { ownerKey: String(q.ownerKey) } : {})
+                }))
                 : [{ productIndex: prodIdx, target: qty, done: 0 }];
             removeModal();
 
@@ -57382,7 +57865,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         };
 
         instantRunBtn.onclick = () => {
-            const qty = Math.max(1, getEffectiveCount() || 1);
+            const qty = getEffectiveCount();
             const prodIdx = Math.max(0, Number(selectedProdIdx) || 0);
             const chosenProd = item.products.find(p => p.index === prodIdx);
             if (!chosenProd) return;
@@ -57390,13 +57873,53 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 this._toast('🔒 هذا المنتج يتطلب ترقية الموئل أولاً');
                 return;
             }
-            removeModal();
-            const res = this.scheduleProductRequest(chosenProd.productId, qty, { instant: true, priority: 3 });
-            if (res?.ok) {
-                this._toast(`⚡ تم جدولة وتشغيل ${chosenProd.name} ×${qty}`);
+            const targetKeys = getSelectedKeys();
+            if (targetKeys.length === 0) return;
+
+            const urgentTask = { productIndex: prodIdx, target: qty, done: 0, urgent: true, priority: 3 };
+            if (draftQueue.length > 0 && Number(draftQueue[0].productIndex) === prodIdx && Number(draftQueue[0].done || 0) === 0) {
+                draftQueue[0] = urgentTask;
             } else {
-                this._toast('⚠️ تعذر جدولة المنتج حالياً');
+                draftQueue.unshift(urgentTask);
             }
+            editingIdx = -1;
+
+            for (const tKey of targetKeys) {
+                const liveSched = this.schedules[tKey];
+                if (liveSched?.running) {
+                    const baseQ = tKey === item.key
+                        ? draftQueue
+                        : [
+                            urgentTask,
+                            ...(Array.isArray(liveSched.queue) ? liveSched.queue.map(q => ({ ...q })) : [])
+                        ];
+                    const normSib = this._normalizeQueue(baseQ);
+                    if (normSib.length > 0) {
+                        const sHead = normSib[0];
+                        liveSched.queue = normSib;
+                        liveSched.productIndex = sHead.productIndex;
+                        liveSched.target = sHead.target;
+                        liveSched.done = sHead.done;
+                        liveSched.isReprep = Boolean(sHead.isReprep);
+                        liveSched.error = null;
+                        liveSched.missingItemId = null;
+                        const pT = this._itemTimers.get(tKey);
+                        if (pT) { clearTimeout(pT); this._itemTimers.delete(tKey); }
+                        this._syncBadgeForKey(tKey);
+                        this._updateRowDom(tKey);
+                        this._triggerKeyDebounced(tKey, 60);
+                    }
+                } else {
+                    this._startEntity(tKey, [{ ...urgentTask }]);
+                }
+            }
+            this._save();
+            this._emitProdUpdated(item.key);
+            syncLiveBanner();
+            renderQueueList();
+            syncRunBtnState();
+            const qLbl = qty === 0 ? '∞' : `×${qty}`;
+            this._toast(`⚡ تم تشغيل ${chosenProd.name} (${qLbl}) فوراً`);
         };
 
         qInp.addEventListener('keydown', (ev) => {
@@ -57471,6 +57994,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._save();
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
+        this._emitProdUpdated(key);
         this._enqueueDispatch(key);
     }
 
@@ -57504,6 +58028,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._save();
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
+        this._emitProdUpdated(key);
     }
 
     _startAll() {
@@ -58377,6 +58902,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         this._save();
         this._syncBadgeForKey(key);
         this._updateRowDom(key);
+        this._emitProdUpdated(key);
         const tag = item.sameTypeCount > 1 ? ` #${item.typeIndex}` : '';
         this._toast(`🎉 اكتمل: ${item.name}${tag} (${sched.done}/${sched.target})`);
     }
@@ -58684,7 +59210,7 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const qBtn = document.createElement('button');
         qBtn.type = 'button';
         qBtn.className = 'sf-ps-btn sf-ps-btn-q';
-        qBtn.title = 'جدولة متسلسلة / تفاصيل';
+        qBtn.title = 'تحكم وتعديل / جدولة متسلسلة';
         qBtn.textContent = '📋';
 
         const qty = document.createElement('input');
@@ -59120,17 +59646,38 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const ensureRec = (id) => {
             let rec = map.get(id);
             if (!rec) {
-                rec = { ready: 0, working: 0, readyActions: [], sourceName: '', remSec: 0, totalSec: 0 };
+                rec = {
+                    ready: 0,
+                    working: 0,
+                    readyActions: [],
+                    sourceName: '',
+                    remSec: 0,
+                    totalSec: 0,
+                    totalRemSec: 0,
+                    schedActive: false,
+                    schedDone: 0,
+                    schedTarget: 0,
+                    schedContinuous: false,
+                    schedError: '',
+                    schedQueued: 0,
+                    schedQueuedDone: 0,
+                    schedQueuedTarget: 0,
+                    schedQueuedContinuous: false
+                };
                 map.set(id, rec);
             }
             return rec;
         };
-        const recordTiming = (rec, srcName, remSec, totalSec) => {
+        const recordTiming = (rec, srcName, remSec, totalSec, totalBatchSec = 0) => {
             if (srcName && !rec.sourceName) rec.sourceName = String(srcName);
             const r = Number(remSec) || 0;
             if (r > 0 && (!rec.remSec || r < rec.remSec)) {
                 rec.remSec = r;
                 rec.totalSec = Math.max(r, Number(totalSec) || 0);
+            }
+            const tot = Number(totalBatchSec) || r;
+            if (tot > (rec.totalRemSec || 0)) {
+                rec.totalRemSec = tot;
             }
         };
 
@@ -59219,7 +59766,8 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                             const stTs = Number(mo.start_time ?? sd.start_time ?? 0);
                             const cIn = Number(mo.collect_in || cfg.collect_in || 0);
                             const effRem = Math.max(rawRem, (mo.is_working && stTs > 0 && cIn > 0) ? Math.max(0, stTs + curColl + cIn - now) : 0);
-                            recordTiming(wRec, moName, effRem, cIn);
+                            const batchRem = effRem + (cIn > 0 ? Math.max(0, working - 1) * cIn : 0);
+                            recordTiming(wRec, moName, effRem, cIn, batchRem);
                         }
                     }
                 } else if (cfg.type === 'seeds' && cfg.product) {
@@ -59462,6 +60010,66 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
                 }
             }
         } catch (e) {}
+
+        // 4. Active & Queued ProductionSchedulerModule Schedules (done/target & total order time)
+        if (this.schedules && this.itemsByKey) {
+            for (const sKey of Object.keys(this.schedules)) {
+                const sc = this.schedules[sKey];
+                if (!sc || !sc.running) continue;
+                const sItem = this.itemsByKey.get(sKey);
+                if (!sItem) continue;
+                const sQueue = Array.isArray(sc.queue) && sc.queue.length > 0
+                    ? sc.queue
+                    : [{ productIndex: sc.productIndex, target: sc.target, done: sc.done }];
+
+                for (let qi = 0; qi < sQueue.length; qi++) {
+                    const qTask = sQueue[qi];
+                    if (!qTask) continue;
+                    const qPid = this._getQueueTaskProductId(sItem, qTask.productIndex);
+                    if (qPid <= 0) continue;
+                    const rec = ensureRec(qPid);
+                    if (sItem.name && !rec.sourceName) rec.sourceName = sItem.name;
+                    const qDone = Math.max(0, Number(qi === 0 ? (sc.done ?? qTask.done) : qTask.done) || 0);
+                    const qTarget = Math.max(0, Number(qi === 0 ? (sc.target ?? qTask.target) : qTask.target) || 0);
+
+                    if (qi === 0) {
+                        rec.schedActive = true;
+                        rec.schedDone += qDone;
+                        if (qTarget === 0) rec.schedContinuous = true;
+                        else rec.schedTarget += qTarget;
+                        if (sc.error && !rec.schedError) rec.schedError = String(sc.error);
+
+                        const mo = this._getExactMO(sKey);
+                        const cIn = Number(mo?.collect_in || sItem.collectIn || 0);
+                        if (qTarget > 0 && cIn > 0) {
+                            const readyOnMo = mo
+                                ? (Number(typeof mo.getProducts === 'function' ? mo.getProducts() : (Array.isArray(mo.products) ? mo.products.length : mo.products)) || 0)
+                                : 0;
+                            const unitsLeft = Math.max(0, qTarget - qDone - readyOnMo);
+                            if (unitsLeft > 0) {
+                                let curRem = cIn;
+                                if (mo) {
+                                    const sd = mo.serverData || {};
+                                    const rawRem = typeof mo.nextProductTime === 'function' ? (Number(mo.nextProductTime()) || 0) : 0;
+                                    const curColl = Number(mo._collTime || 0);
+                                    const stTs = Number(mo.start_time ?? sd.start_time ?? 0);
+                                    const eff = Math.max(rawRem, (mo.is_working && stTs > 0) ? Math.max(0, stTs + curColl + cIn - now) : 0);
+                                    if (eff > 0) curRem = eff;
+                                }
+                                const schedTotalRem = Math.ceil(curRem + Math.max(0, unitsLeft - 1) * cIn);
+                                if (schedTotalRem > rec.totalRemSec) rec.totalRemSec = schedTotalRem;
+                                if (!rec.remSec && curRem > 0 && !sc.error) rec.remSec = Math.ceil(curRem);
+                            }
+                        }
+                    } else {
+                        rec.schedQueued += 1;
+                        rec.schedQueuedDone += qDone;
+                        if (qTarget === 0) rec.schedQueuedContinuous = true;
+                        else rec.schedQueuedTarget += qTarget;
+                    }
+                }
+            }
+        }
 
         this._inProdSnapCache = { ts: Date.now(), map };
         return map;
@@ -61788,10 +62396,15 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
         const box = document.createElement('div');
         box.className = 'sf-ps-mbox';
 
+        let liveTimer = null;
         const onEscKey = (ev) => {
             if (ev.key === 'Escape') removeModal();
         };
         const removeModal = () => {
+            if (liveTimer) {
+                clearInterval(liveTimer);
+                liveTimer = null;
+            }
             document.removeEventListener('keydown', onEscKey);
             modal.remove();
         };
@@ -61839,6 +62452,54 @@ SF.ProductionSchedulerModule = class ProductionSchedulerModule extends SF.Module
 
         const body = document.createElement('div');
         body.className = 'sf-ps-mbody';
+
+        const liveBox = document.createElement('div');
+        liveBox.className = 'sf-ps-livebox';
+        liveBox.style.display = 'none';
+        const liveTop = document.createElement('div');
+        liveTop.className = 'sf-ps-live-top';
+        const liveMain = document.createElement('div');
+        liveMain.className = 'sf-ps-live-main';
+        const liveImg = document.createElement('img');
+        liveImg.className = 'sf-ps-live-img';
+        const liveTxt = document.createElement('div');
+        liveTxt.className = 'sf-ps-live-txt';
+        const liveTitle = document.createElement('div');
+        liveTitle.className = 'sf-ps-live-title';
+        const liveMeta = document.createElement('div');
+        liveMeta.className = 'sf-ps-live-meta';
+        const liveProgPill = document.createElement('span');
+        liveProgPill.className = 'sf-ps-live-pill ok';
+        const liveTimePill = document.createElement('span');
+        liveTimePill.className = 'sf-ps-live-pill tm';
+        const liveQueuePill = document.createElement('span');
+        liveQueuePill.className = 'sf-ps-live-pill';
+        liveMeta.appendChild(liveProgPill);
+        liveMeta.appendChild(liveTimePill);
+        liveMeta.appendChild(liveQueuePill);
+        liveTxt.appendChild(liveTitle);
+        liveTxt.appendChild(liveMeta);
+        liveMain.appendChild(liveImg);
+        liveMain.appendChild(liveTxt);
+
+        const liveActs = document.createElement('div');
+        liveActs.className = 'sf-ps-live-acts';
+        const liveEditHeadBtn = document.createElement('button');
+        liveEditHeadBtn.type = 'button';
+        liveEditHeadBtn.className = 'sf-ps-live-btn';
+        liveEditHeadBtn.textContent = '✏️ تعديل الشغال';
+        liveEditHeadBtn.title = 'تعديل المنتج أو الكمية للطلب الشغال حالياً';
+        const liveAddNextBtn = document.createElement('button');
+        liveAddNextBtn.type = 'button';
+        liveAddNextBtn.className = 'sf-ps-live-btn add';
+        liveAddNextBtn.textContent = '➕ جدولة طلب آخر';
+        liveAddNextBtn.title = 'اختر منتجاً وكمية لإضافته بعد الطلب الشغال';
+        liveActs.appendChild(liveEditHeadBtn);
+        liveActs.appendChild(liveAddNextBtn);
+        liveTop.appendChild(liveMain);
+        liveTop.appendChild(liveActs);
+        liveBox.appendChild(liveTop);
+        body.appendChild(liveBox);
 
         const prodCard = document.createElement('div');
         prodCard.className = 'sf-ps-pitem active';
