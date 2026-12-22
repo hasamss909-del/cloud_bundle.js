@@ -48403,7 +48403,8 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             { id: 'pro_tent_skip_timer', icon: tentSkipOn ? '🟢' : '⚪', label: '⏱️ إلغاء وقت انتظار الخيمة بدون دينار (JID 15)' },
             { id: 'pro_auto_product_search', icon: autoProdOn ? '🟢' : '⚪', label: 'البحث الآلي عن المنتجات في المباني والمخازن' },
             { id: 'pro_copy_product_info', icon: copyInfoOn ? '🟢' : '⚪', label: 'نسخ اسم المنتجات + بيانات المصدر ⓘ' },
-            { id: 'mine_level_missions', icon: '⛏️', label: 'إنهاء مهمات رفع مستوى المنجم (+5)' }
+            { id: 'mine_level_missions', icon: '⛏️', label: 'إنهاء مهمات رفع مستوى المنجم (+5)' },
+            { id: 'buy_store_fert_cans', icon: '🧪', label: 'شراء وتخزين أكواد السماد والدلو في المستودع' }
         ];
     }
 
@@ -48503,6 +48504,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                     return;
                 }
                 case 'mine_level_missions': return await this._toolMineLevelMissions();
+                case 'buy_store_fert_cans': return await this._toolBuyAndStoreFertProducers();
                 default: this._toast('أداة غير معروفة', 'warning');
             }
         } catch (err) {
@@ -51397,6 +51399,551 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                 setRunningUI(false);
             }
         };
+    }
+
+    // -------------------------------------------------------------------------
+    // 16. 🧪 شراء وتخزين أكواد السماد والدلو في المستودع (مربوط برد السيرفر)
+    // -------------------------------------------------------------------------
+    _collectFertCanProducerEntries() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const store = uw.Config?.Store;
+        if (!store || typeof store !== 'object') return [];
+
+        const fertKindSet = new Set([
+            'fertilizer', 'plantfertilizer', 'reward_fertilizer',
+            'doubleplantfertilizer', 'kettle', 'doublefertilizer', 'magicFertilizer'
+        ]);
+        const fertActionSet = new Set([
+            'fertilize', 'kettle', 'doublefertilize', 'doubleplantfertilizer'
+        ]);
+
+        const fertMap = new Map();
+        for (const k in store) {
+            const it = store[k];
+            if (!it || typeof it !== 'object') continue;
+            if (fertKindSet.has(it.kind) || fertActionSet.has(it.action)) {
+                fertMap.set(Number(it.id || k), it);
+            }
+        }
+
+        const tpModel = gf?.themeParkStoreController?.model;
+        const entries = [];
+        const seen = new Set();
+
+        for (const k in store) {
+            const cfg = store[k];
+            if (!cfg || typeof cfg !== 'object' || !cfg.map_object || cfg.cannot_store) continue;
+            const id = Number(cfg.id || k);
+            if (!id || seen.has(id)) continue;
+
+            const prods = Array.isArray(cfg.product) ? cfg.product : (cfg.product ? [cfg.product] : []);
+            const dropCandidates = [...prods, cfg.drop_item_id].filter(Boolean).map(Number);
+            const matchedDropId = dropCandidates.find(pid => fertMap.has(pid));
+            if (!matchedDropId) continue;
+
+            seen.add(id);
+            const dropCfg = fertMap.get(matchedDropId);
+            const priceCoins = Number(cfg.price || 0);
+            const priceSilver = Number(cfg.silver_coins || 0);
+            const priceRc = Number(cfg.rp_price || 0);
+
+            let currency = '';
+            let cost = 0;
+            if (priceRc > 0 && !priceCoins && !priceSilver) {
+                currency = 'rc';
+                cost = priceRc;
+            } else if (priceSilver > 0) {
+                currency = 'silver';
+                cost = priceSilver;
+            } else if (priceCoins > 0) {
+                currency = 'coins';
+                cost = priceCoins;
+            } else {
+                continue;
+            }
+
+            let isActiveThemePark = false;
+            try { isActiveThemePark = Boolean(tpModel?.isActItem?.(id)); } catch (e) {}
+
+            const isWaterCan = Boolean(
+                dropCfg.kind === 'kettle' ||
+                dropCfg.action === 'kettle' ||
+                dropCfg.kind === 'doublefertilizer'
+            );
+
+            entries.push({
+                id,
+                cfg,
+                name: cfg.name || `#${id}`,
+                sx: Math.max(1, Number(cfg.size_x || 1)),
+                sy: Math.max(1, Number(cfg.size_y || 1)),
+                waterRanch: Boolean(cfg.water_ranch),
+                currency,
+                cost,
+                fourthExchange: Boolean(cfg.fourth_exchange),
+                isActiveThemePark,
+                dropId: matchedDropId,
+                dropName: dropCfg.name || `#${matchedDropId}`,
+                dropUses: Number(dropCfg.uses || 0),
+                isWaterCan
+            });
+        }
+
+        entries.sort((a, b) => (a.sx * a.sy) - (b.sx * b.sy) || a.id - b.id);
+        return entries;
+    }
+
+    _getOwnedProducerCountMap(targetIds) {
+        const uw = this._uw;
+        const ad = this._appData || {};
+        const counts = new Map();
+        const addCount = (rawId, delta = 1) => {
+            const id = Number(rawId);
+            if (!id || !targetIds.has(id) || delta <= 0) return;
+            counts.set(id, (counts.get(id) || 0) + delta);
+        };
+        const countHouseDict = (dict) => {
+            if (!dict || typeof dict !== 'object') return;
+            for (const k in dict) {
+                const id = Number(k);
+                if (!targetIds.has(id)) continue;
+                const val = dict[k];
+                const qty = Array.isArray(val) ? val.length : (Number(val) || 0);
+                if (qty > 0) addCount(id, qty);
+            }
+        };
+
+        // 1. Placed objects across all farm scenes
+        const allMap = ad.allSceneMap;
+        if (allMap && typeof allMap === 'object' && Object.keys(allMap).length > 0) {
+            for (const sc in allMap) {
+                const arr = allMap[sc];
+                if (!Array.isArray(arr)) continue;
+                for (let i = 0; i < arr.length; i++) addCount(arr[i]?.id, 1);
+            }
+        } else if (Array.isArray(ad.map)) {
+            for (let i = 0; i < ad.map.length; i++) addCount(ad.map[i]?.id, 1);
+        }
+
+        // 2. DecorationStoreHouse (203403)
+        countHouseDict(ad.decorationhouse_data);
+
+        // 3. Main StoreHouse (30005)
+        const mainSh = uw.GameGridData?.getMOInAllScene?.(uw.SpecialMoId?.StoreHouse || 30005);
+        if (mainSh?.storehouse_items) {
+            countHouseDict(mainSh.storehouse_items);
+        } else if (allMap && typeof allMap === 'object') {
+            const shId = uw.SpecialMoId?.StoreHouse || 30005;
+            for (const sc in allMap) {
+                const arr = allMap[sc];
+                if (!Array.isArray(arr)) continue;
+                for (let i = 0; i < arr.length; i++) {
+                    if (Number(arr[i]?.id) === shId && arr[i]?.storehouse_items) {
+                        countHouseDict(arr[i].storehouse_items);
+                    }
+                }
+            }
+        }
+
+        // 4. Gift Box & ResolveHouse
+        countHouseDict(ad.gifts);
+        try { countHouseDict(this._gf?.loginModel?.getScene4Gifts?.()); } catch (e) {}
+        countHouseDict(ad.resolvehouse_data);
+
+        return counts;
+    }
+
+    _getAvailableStorehouses() {
+        const uw = this._uw;
+        const hc = uw.HttpConst || {};
+        const sm = uw.SpecialMoId || {};
+        const out = [];
+
+        const specs = [
+            {
+                key: 'decoration',
+                id: sm.DecorationStoreHouse || 203403,
+                label: 'مستودع الديكور',
+                cmd: hc.MOVE_TO_DECORATION_STOREHOUSE || 'move_to_decorationhouse.save_data'
+            },
+            {
+                key: 'main',
+                id: sm.StoreHouse || 30005,
+                label: 'المستودع الرئيسي',
+                cmd: hc.MOVE_TO_STOREHOUSE || 'move_to_storehouse.save_data'
+            }
+        ];
+
+        for (let i = 0; i < specs.length; i++) {
+            const sp = specs[i];
+            const mo = uw.GameGridData?.getMOInAllScene?.(sp.id);
+            if (!mo || mo.isDestroyed || mo.is_under_construction?.()) continue;
+            const depth = Number(mo.get_upgrade_level_depth?.() || 0);
+            const used = Number(mo.storehouse_amount || 0);
+            const free = Math.max(0, depth - used);
+            out.push({
+                ...sp,
+                mo,
+                depth,
+                used,
+                free
+            });
+        }
+        return out;
+    }
+
+    _recordLocalStorehouseAdd(house, cfg) {
+        const ad = this._appData;
+        if (!house || !cfg || !ad) return;
+        const id = Number(cfg.id);
+        let dict = null;
+        if (house.key === 'decoration') {
+            if (!ad.decorationhouse_data || typeof ad.decorationhouse_data !== 'object') {
+                ad.decorationhouse_data = {};
+            }
+            dict = ad.decorationhouse_data;
+        } else if (house.mo) {
+            dict = house.mo.storehouse_items;
+        }
+        if (!dict) return;
+
+        if (cfg.kind === 'SaltPond') {
+            if (!Array.isArray(dict[id])) dict[id] = [];
+            dict[id].push(cfg.limit_num ? 0 : {});
+        } else if (Array.isArray(dict[id])) {
+            dict[id].push({});
+        } else {
+            dict[id] = (Number(dict[id]) || 0) + 1;
+        }
+        house.used += 1;
+        house.free = Math.max(0, house.free - 1);
+    }
+
+    _findFreeSpotForSize(sx, sy, blockedSpots = []) {
+        const { topMap, mapXY } = this._getMapLimits();
+        const ad = this._appData || {};
+        const minX = ad.top_map_size ? -topMap : 0;
+        const minY = minX;
+        const maxX = Math.max(Number(ad.size_x || 0), mapXY);
+        const maxY = Math.max(Number(ad.size_y || 0), mapXY);
+
+        for (let y = minY; y <= maxY - sy; y++) {
+            for (let x = minX; x <= maxX - sx; x++) {
+                if (blockedSpots.some(b => x < b.x + b.w && x + sx > b.x && y < b.y + b.h && y + sy > b.y)) continue;
+                if (this._canPlaceOnMap(x, y, sx, sy)) return { x, y };
+            }
+        }
+        return null;
+    }
+
+    async _sendCmdVerified(cmd, payload) {
+        const uw = this._uw;
+        const gf = this._gf;
+        const nu = uw.NetUtils;
+        const nm = nu?.netManager;
+        if (!nu || !nm) return { ok: false, error: 'NetUtils غير جاهز' };
+        if (gf?.loginModel?.isChangeSceneing) return { ok: false, error: 'جاري تبديل المزرعة' };
+
+        await this._flushNet();
+
+        return await new Promise((resolve) => {
+            let settled = false;
+            let timer = null;
+            const bus = window.SF?.bus || uw.SF?.bus;
+            let unsubFail = null;
+
+            const finish = (res) => {
+                if (settled) return;
+                settled = true;
+                if (timer) clearTimeout(timer);
+                if (typeof unsubFail === 'function') {
+                    try { unsubFail(); } catch (e) {}
+                }
+                resolve(res);
+            };
+
+            if (bus && typeof bus.on === 'function') {
+                unsubFail = bus.on('dealmsg:HTTP_FAIL', (snap) => {
+                    const p = Array.isArray(snap?.param) ? snap.param : [];
+                    const resp = p[2];
+                    const d = resp?.data || resp || {};
+                    const err = d.error || d.login_error || d.update_error || d.retrieve_error || d.block_error || d.handler_error || 'HTTP_FAIL';
+                    finish({ ok: false, error: String(err), raw: resp });
+                });
+            }
+
+            timer = setTimeout(() => {
+                finish({ ok: false, error: 'انتهت مهلة انتظار رد السيرفر' });
+            }, 20000);
+
+            try {
+                nu.enqueue(cmd, payload);
+                nu.flush((resp) => {
+                    const d = resp?.data || resp || {};
+                    if (!resp || !d || typeof d !== 'object') {
+                        return finish({ ok: false, error: 'رد غير صالح من السيرفر', raw: resp });
+                    }
+                    const topErr = d.error || d.login_error || d.update_error || d.retrieve_error || d.block_error || d.handler_error;
+                    if (topErr) {
+                        return finish({ ok: false, error: String(topErr), raw: resp });
+                    }
+                    const updates = Array.isArray(d.objects_to_update) ? d.objects_to_update : [];
+                    for (let i = 0; i < updates.length; i++) {
+                        const u = updates[i];
+                        if (!u) continue;
+                        if (u.error) return finish({ ok: false, error: String(u.error), raw: resp });
+                        if (u.message && u.message !== 'ok') return finish({ ok: false, error: String(u.message), raw: resp });
+                    }
+                    finish({ ok: true, data: d, updates, raw: resp });
+                });
+            } catch (err) {
+                finish({ ok: false, error: err?.message || String(err) });
+            }
+        });
+    }
+
+    async _toolBuyAndStoreFertProducers() {
+        const uw = this._uw;
+        const gf = this._gf;
+        const ad = this._appData;
+        if (!uw.NetUtils || !gf || !ad || !uw.Config?.Store) {
+            return this._showAlertModal('تنبيه', '⚠️ اللعبة غير جاهزة بعد!');
+        }
+
+        const houses = this._getAvailableStorehouses();
+        if (!houses.length) {
+            return this._showAlertModal('المستودع غير جاهز', '⚠️ يجب بناء "مستودع الديكور" أو "المستودع الرئيسي" وإكماله قبل استخدام هذه الميزة.');
+        }
+
+        const totalFreeSlots = houses.reduce((acc, h) => acc + h.free, 0);
+        if (totalFreeSlots <= 0) {
+            return this._showAlertModal('المستودع ممتلئ', '⚠️ لا توجد مساحة فارغة في مستودع الديكور أو المستودع الرئيسي.');
+        }
+
+        const allEntries = this._collectFertCanProducerEntries();
+        if (!allEntries.length) {
+            return this._showAlertModal('تنبيه', '⚠️ لم يتم العثور على أكواد منتجة للسماد أو الدلو في إعدادات المتجر.');
+        }
+
+        const targetIdSet = new Set(allEntries.map(e => e.id));
+        const ownedMap = this._getOwnedProducerCountMap(targetIdSet);
+        const curScene = Number(ad.scene_select || 0);
+        const isWaterScene = curScene === (uw.FarmScene?.SCENE_WATER ?? 2);
+
+        const countMissing = (list) => list.filter(e =>
+            !e.isActiveThemePark &&
+            e.waterRanch === isWaterScene &&
+            (ownedMap.get(e.id) || 0) === 0
+        ).length;
+
+        const coins9999 = allEntries.filter(e => e.currency === 'coins' && e.dropUses >= 9999);
+        const coinsAll = allEntries.filter(e => e.currency === 'coins');
+        const silverAll = allEntries.filter(e => e.currency === 'silver');
+        const coinsAndSilver = allEntries.filter(e => e.currency === 'coins' || e.currency === 'silver');
+        const rcAll = allEntries.filter(e => e.currency === 'rc');
+
+        const houseSummary = houses.map(h => `${h.label}: ${h.free}/${h.depth} متاح`).join(' | ');
+        const mode = await this._showListModal('🧪 شراء وتخزين أكواد السماد والدلو', [
+            { add: 'txt', data: `المزرعة الحالية: ${isWaterScene ? 'المائية' : 'الأساسية'} | ${houseSummary}` },
+            { add: 'coins_9999', ico: '🪙', data: `أكواد الذهب (سماد خارق 9999 فقط) — ${coins9999.length} كود | مفقود: ${countMissing(coins9999)}` },
+            { add: 'coins_all', ico: '🪙', data: `جميع أكواد الذهب (9999 + 10 استخدامات) — ${coinsAll.length} كود | مفقود: ${countMissing(coinsAll)}` },
+            { add: 'silver', ico: '🥈', data: `أكواد الفضية (تشمل دلو السقاية والسماد) — ${silverAll.length} كود | مفقود: ${countMissing(silverAll)}` },
+            { add: 'coins_silver', ico: '🪙', data: `الذهب + العملات الفضية معاً (بدون دنانير) — مفقود: ${countMissing(coinsAndSilver)}` },
+            { add: 'rc', ico: '💎', data: `أكواد الدنانير (تحذير: يخصم RC!) — ${rcAll.length} كود | مفقود: ${countMissing(rcAll)}` }
+        ]);
+        if (!mode) return;
+
+        let selectedPool = coins9999;
+        if (mode === 'coins_all') selectedPool = coinsAll;
+        else if (mode === 'silver') selectedPool = silverAll;
+        else if (mode === 'coins_silver') selectedPool = coinsAndSilver;
+        else if (mode === 'rc') selectedPool = rcAll;
+
+        const missingQueue = [];
+        let skippedOwned = 0;
+        let skippedActive = 0;
+        let skippedScene = 0;
+
+        for (let i = 0; i < selectedPool.length; i++) {
+            const it = selectedPool[i];
+            if (it.isActiveThemePark) { skippedActive++; continue; }
+            if (it.waterRanch !== isWaterScene) { skippedScene++; continue; }
+            if ((ownedMap.get(it.id) || 0) > 0) { skippedOwned++; continue; }
+            missingQueue.push(it);
+        }
+
+        if (!missingQueue.length) {
+            return this._showAlertModal(
+                'مكتمل بالفعل',
+                `✅ تملك بالفعل كل الأكواد المتاحة في هذه الفئة!\n` +
+                `• مملوك مسبقاً: ${skippedOwned}\n` +
+                (skippedActive ? `• متخطى (حدث حالي نشط): ${skippedActive}\n` : '') +
+                (skippedScene ? `• متخطى (خاص بمزرعة أخرى): ${skippedScene}` : '')
+            );
+        }
+
+        let targetHouseIdx = 0;
+        if (houses.length > 1) {
+            const pickHouse = await this._showListModal('اختر المستودع الأساسي للتخزين', houses.map((h, idx) => ({
+                add: idx,
+                ico: idx === 0 ? '🏛️' : '📦',
+                data: `${h.label} (متاح: ${h.free} خانة من ${h.depth})`
+            })));
+            if (pickHouse == null) return;
+            targetHouseIdx = pickHouse;
+        }
+        const orderedHouses = [houses[targetHouseIdx], ...houses.filter((_, idx) => idx !== targetHouseIdx)];
+
+        let needCoins = 0, needSilver = 0, needRc = 0;
+        missingQueue.forEach(it => {
+            if (it.currency === 'coins') needCoins += it.cost;
+            else if (it.currency === 'silver') needSilver += it.cost;
+            else if (it.currency === 'rc') needRc += it.cost;
+        });
+
+        const haveCoins = Number(ad.coins || 0);
+        const haveSilver = Number(ad.silver_coins || 0);
+        const haveRc = Number(ad.reward_points || 0);
+
+        if (needCoins > haveCoins) {
+            return this._showAlertModal('رصيد الذهب غير كافٍ', `⚠️ المطلوب: ${needCoins} ذهب\nالمتوفر: ${haveCoins} ذهب`);
+        }
+        if (needSilver > haveSilver) {
+            return this._showAlertModal('رصيد العملات الفضية غير كافٍ', `⚠️ المطلوب: ${needSilver} فضية\nالمتوفر: ${haveSilver} فضية`);
+        }
+        if (needRc > haveRc) {
+            return this._showAlertModal('رصيد الدنانير غير كافٍ', `⚠️ المطلوب: ${needRc} دينار\nالمتوفر: ${haveRc} دينار`);
+        }
+
+        const costParts = [];
+        if (needCoins > 0) costParts.push(`🪙 ${needCoins} ذهب`);
+        if (needSilver > 0) costParts.push(`🥈 ${needSilver} فضية`);
+        if (needRc > 0) costParts.push(`💎 ${needRc} دينار (RC)`);
+
+        const previewNames = missingQueue.slice(0, 6).map(x => `• ${x.id}: ${x.name} ← ${x.dropName}`).join('\n')
+            + (missingQueue.length > 6 ? `\n... و${missingQueue.length - 6} أكواد أخرى` : '');
+
+        const okConfirm = await this._showConfirmModal(
+            'تأكيد الشراء والتخزين',
+            `سيتم شراء وتخزين ${missingQueue.length} كود مفقود (مملوك مسبقاً: ${skippedOwned}، متاحة في المستودع: ${totalFreeSlots}):\n` +
+            `التكلفة الإجمالية: ${costParts.join(' + ')}\n\n` +
+            `${previewNames}\n\n` +
+            `كل عملية مربوطة برد السيرفر (شراء ⬅️ تخزين بالمستودع). متابعة؟`
+        );
+        if (!okConfirm) return;
+
+        const hc = uw.HttpConst || {};
+        const addCmd = hc.ADD_MAP_OBJECT || 'add_object.save_data';
+        const buyCmd = hc.BUY_ITEM || 'buy_item.save_data';
+        const islandSceneId = uw.FarmScene?.SCENE4_ISLAND ?? 3;
+
+        const prog = this._createProgress('شراء وتخزين بالمستودع', 'جاري التحضير...', this._getItemIcon(missingQueue[0].id));
+        const blockedSpots = [];
+        const storedList = [];
+        const failedList = [];
+        let skippedSpace = 0;
+
+        for (let i = 0; i < missingQueue.length && !prog.isCancelled(); i++) {
+            const it = missingQueue[i];
+            prog.update(i + 1, missingQueue.length, `${it.name} (${it.id}) ← ${it.dropName}`);
+
+            const activeHouse = orderedHouses.find(h => h.free > 0);
+            if (!activeHouse) {
+                failedList.push({ id: it.id, name: it.name, reason: 'امتلأ المستودع بالكامل' });
+                break;
+            }
+
+            const spot = this._findFreeSpotForSize(it.sx, it.sy, blockedSpots);
+            if (!spot) {
+                skippedSpace++;
+                failedList.push({ id: it.id, name: it.name, reason: `لا توجد مساحة فارغة (${it.sx}×${it.sy}) على الخريطة` });
+                continue;
+            }
+
+            let placedFromGift = false;
+            if (it.fourthExchange) {
+                const buyPayload = { id: it.id, cur_sceneid: islandSceneId };
+                if (it.cfg.scene_id !== undefined) buyPayload.sceneid = it.cfg.scene_id;
+                const buyRes = await this._sendCmdVerified(buyCmd, buyPayload);
+                if (!buyRes.ok) {
+                    failedList.push({ id: it.id, name: it.name, reason: `رفض السيرفر (شراء الفضية): ${buyRes.error}` });
+                    continue;
+                }
+                placedFromGift = true;
+                try {
+                    if (it.currency === 'silver') gf.loginModel?.costTreasure?.(uw.TreasureType?.Silver_Coins, it.cost);
+                    else if (it.currency === 'rc') gf.loginModel?.costTreasure?.(uw.TreasureType?.RC, it.cost);
+                } catch (e) {}
+            }
+
+            const addPayload = {
+                unique_id: this._nextUid(),
+                id: it.id,
+                x: spot.x,
+                y: spot.y,
+                flip: 0,
+                is_storage: 0,
+                is_gift: placedFromGift ? 1 : 0,
+                is_circle: 0,
+                daily_limit: Number(ad.buyTimes || 0) >= Number(ad.buyLimit || 0) + 1,
+                cur_sceneid: curScene
+            };
+
+            const addRes = await this._sendCmdVerified(addCmd, addPayload);
+            if (!addRes.ok) {
+                failedList.push({ id: it.id, name: it.name, reason: `رفض السيرفر (الشراء/الوضع): ${addRes.error}` });
+                continue;
+            }
+
+            if (!placedFromGift) {
+                try {
+                    gf.loginModel?.shopBuy?.(it.cfg, 1);
+                    ad.buyTimes = Number(ad.buyTimes || 0) + 1;
+                } catch (e) {}
+            }
+
+            const storePayload = {
+                id: it.id,
+                x: spot.x,
+                y: spot.y,
+                flip: 0,
+                flipped: 0,
+                cur_sceneid: curScene
+            };
+
+            const storeRes = await this._sendCmdVerified(activeHouse.cmd, storePayload);
+            if (!storeRes.ok) {
+                blockedSpots.push({ x: spot.x, y: spot.y, w: it.sx, h: it.sy });
+                failedList.push({ id: it.id, name: it.name, reason: `تم الشراء وبقي على الخريطة (رفض التخزين): ${storeRes.error}` });
+                continue;
+            }
+
+            this._recordLocalStorehouseAdd(activeHouse, it.cfg);
+            storedList.push(it);
+            await this._sleep(120);
+        }
+
+        const wasCancelled = prog.isCancelled();
+        prog.close();
+
+        await this._reloadFarm();
+
+        const summaryLines = [
+            wasCancelled ? '⏹️ تم إيقاف العملية يدوياً.' : '✅ انتهت العملية بنجاح.',
+            `• تم شراؤها وتخزينها بتأكيد السيرفر: ${storedList.length}`,
+            `• كانت مملوكة مسبقاً (تم تخطيها): ${skippedOwned}`
+        ];
+        if (skippedActive) summaryLines.push(`• متخطى (حدث نشط حالياً): ${skippedActive}`);
+        if (skippedScene) summaryLines.push(`• متخطى (مخصص لمزرعة أخرى): ${skippedScene}`);
+        if (skippedSpace) summaryLines.push(`• متخطى (نقص مساحة فارغة على الأرض): ${skippedSpace}`);
+        if (failedList.length) {
+            summaryLines.push(`\n❌ تعذر/رفض السيرفر (${failedList.length}):`);
+            failedList.slice(0, 8).forEach(f => summaryLines.push(`• ${f.id} (${f.name}): ${f.reason}`));
+            if (failedList.length > 8) summaryLines.push(`... و${failedList.length - 8} عناصر أخرى`);
+        }
+
+        await this._showAlertModal('نتيجة الشراء والتخزين', summaryLines.join('\n'));
     }
 };
 
@@ -65341,6 +65888,7 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
+
 
 
 
