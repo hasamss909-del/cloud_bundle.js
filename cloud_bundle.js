@@ -48404,7 +48404,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             { id: 'pro_auto_product_search', icon: autoProdOn ? '🟢' : '⚪', label: 'البحث الآلي عن المنتجات في المباني والمخازن' },
             { id: 'pro_copy_product_info', icon: copyInfoOn ? '🟢' : '⚪', label: 'نسخ اسم المنتجات + بيانات المصدر ⓘ' },
             { id: 'mine_level_missions', icon: '⛏️', label: 'إنهاء مهمات رفع مستوى المنجم (+5)' },
-            { id: 'buy_store_fert_cans', icon: '🧪', label: 'شراء وتخزين أكواد السماد والدلو في المستودع' }
+            { id: 'buy_store_fert_cans', icon: '🧪', label: 'شراء وتخزين أكواد السماد والدلو واللانهائية' }
         ];
     }
 
@@ -51402,7 +51402,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
     }
 
     // -------------------------------------------------------------------------
-    // 16. 🧪 شراء وتخزين أكواد السماد والدلو في المستودع (مربوط برد السيرفر)
+    // 16. 🧪 شراء وتخزين أكواد السماد والدلو والمنتجات اللانهائية (مربوط برد السيرفر)
     // -------------------------------------------------------------------------
     _collectFertCanProducerEntries() {
         const uw = this._uw;
@@ -51439,11 +51439,27 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
             const prods = Array.isArray(cfg.product) ? cfg.product : (cfg.product ? [cfg.product] : []);
             const dropCandidates = [...prods, cfg.drop_item_id].filter(Boolean).map(Number);
-            const matchedDropId = dropCandidates.find(pid => fertMap.has(pid));
-            if (!matchedDropId) continue;
+            const matchedFertId = dropCandidates.find(pid => fertMap.has(pid)) || 0;
+
+            const isUnlimited = cfg.limit_num == null && cfg.reapLimit == null;
+            const isInfiniteCoinProducer = Boolean(
+                isUnlimited &&
+                Number(cfg.price || 0) > 0 &&
+                !cfg.rp_price && !cfg.silver_coins && !cfg.greenery_price &&
+                !cfg.new_cash1 && !cfg.new_cash2 && !cfg.new_cash3 &&
+                (
+                    cfg.collect_mode || cfg.drop_item_id || cfg.MagicDrop || cfg.RewardA ||
+                    cfg.collect_coin || cfg.collect_exp ||
+                    cfg.kind === 'SaltPond' || cfg.kind === 'dropFixItemDecorations' ||
+                    cfg.kind === 'dropDecorations' || cfg.kind === 'dropDecorationsByKind' ||
+                    cfg.kind === 'dropDecorationAnimation' || cfg.kind === 'inviteCollectable' ||
+                    cfg.kind === 'CollectableExpObject' || cfg.kind === 'multicollectbuilding'
+                )
+            );
+
+            if (!matchedFertId && !isInfiniteCoinProducer) continue;
 
             seen.add(id);
-            const dropCfg = fertMap.get(matchedDropId);
             const priceCoins = Number(cfg.price || 0);
             const priceSilver = Number(cfg.silver_coins || 0);
             const priceRc = Number(cfg.rp_price || 0);
@@ -51466,11 +51482,31 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
             let isActiveThemePark = false;
             try { isActiveThemePark = Boolean(tpModel?.isActItem?.(id)); } catch (e) {}
 
-            const isWaterCan = Boolean(
-                dropCfg.kind === 'kettle' ||
-                dropCfg.action === 'kettle' ||
-                dropCfg.kind === 'doublefertilizer'
-            );
+            let dropName = '';
+            let dropUses = 0;
+            let isWaterCan = false;
+            if (matchedFertId) {
+                const dropCfg = fertMap.get(matchedFertId);
+                dropName = dropCfg.name || `#${matchedFertId}`;
+                dropUses = Number(dropCfg.uses || 0);
+                isWaterCan = Boolean(
+                    dropCfg.kind === 'kettle' ||
+                    dropCfg.action === 'kettle' ||
+                    dropCfg.kind === 'doublefertilizer'
+                );
+            } else if (cfg.drop_item_id) {
+                dropName = store[String(cfg.drop_item_id)]?.name || `#${cfg.drop_item_id}`;
+            } else if (dropCandidates.length > 0) {
+                dropName = store[String(dropCandidates[0])]?.name || `#${dropCandidates[0]}`;
+            } else if (cfg.collect_coin) {
+                dropName = `${cfg.collect_coin} ذهب`;
+            } else if (cfg.collect_exp) {
+                dropName = `${cfg.collect_exp} خبرة`;
+            } else if (cfg.RewardA || cfg.MagicDrop) {
+                dropName = 'جوائز متكررة';
+            } else {
+                dropName = 'منتج متكرر';
+            }
 
             entries.push({
                 id,
@@ -51479,13 +51515,18 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                 sx: Math.max(1, Number(cfg.size_x || 1)),
                 sy: Math.max(1, Number(cfg.size_y || 1)),
                 waterRanch: Boolean(cfg.water_ranch),
+                constructible: Boolean(cfg.constructible),
+                minLevel: Number(cfg.level || 0),
+                minWaterLevel: Number(cfg.water_level || 0),
                 currency,
                 cost,
                 fourthExchange: Boolean(cfg.fourth_exchange),
                 isActiveThemePark,
-                dropId: matchedDropId,
-                dropName: dropCfg.name || `#${matchedDropId}`,
-                dropUses: Number(dropCfg.uses || 0),
+                isFertProducer: Boolean(matchedFertId),
+                isInfiniteCoinProducer,
+                dropId: matchedFertId || Number(cfg.drop_item_id || dropCandidates[0] || 0),
+                dropName,
+                dropUses,
                 isWaterCan
             });
         }
@@ -51730,32 +51771,49 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         const ownedMap = this._getOwnedProducerCountMap(targetIdSet);
         const curScene = Number(ad.scene_select || 0);
         const isWaterScene = curScene === (uw.FarmScene?.SCENE_WATER ?? 2);
+        const playerLevel = Number(ad.level || 0);
+        const playerWaterLevel = Number(ad.water_level || 0);
+
+        const isEligibleItem = (e) => {
+            if (e.isActiveThemePark || e.waterRanch !== isWaterScene) return false;
+            if (e.minLevel > 0 && playerLevel < e.minLevel) return false;
+            if (e.minWaterLevel > 0 && playerWaterLevel < e.minWaterLevel) return false;
+            try {
+                if (gf.loginModel?.checkBuyLimit && !gf.loginModel.checkBuyLimit(e.cfg, 1)) return false;
+            } catch (err) {}
+            return true;
+        };
 
         const countMissing = (list) => list.filter(e =>
-            !e.isActiveThemePark &&
-            e.waterRanch === isWaterScene &&
+            isEligibleItem(e) &&
             (ownedMap.get(e.id) || 0) === 0
         ).length;
 
-        const coins9999 = allEntries.filter(e => e.currency === 'coins' && e.dropUses >= 9999);
-        const coinsAll = allEntries.filter(e => e.currency === 'coins');
-        const silverAll = allEntries.filter(e => e.currency === 'silver');
-        const coinsAndSilver = allEntries.filter(e => e.currency === 'coins' || e.currency === 'silver');
-        const rcAll = allEntries.filter(e => e.currency === 'rc');
+        const coins9999 = allEntries.filter(e => e.isFertProducer && e.currency === 'coins' && e.dropUses >= 9999);
+        const coinsAll = allEntries.filter(e => e.isFertProducer && e.currency === 'coins');
+        const infCoinsReady = allEntries.filter(e => e.isInfiniteCoinProducer && !e.constructible);
+        const infCoinsAll = allEntries.filter(e => e.isInfiniteCoinProducer);
+        const silverAll = allEntries.filter(e => e.isFertProducer && e.currency === 'silver');
+        const coinsAndSilver = allEntries.filter(e => e.isFertProducer && (e.currency === 'coins' || e.currency === 'silver'));
+        const rcAll = allEntries.filter(e => e.isFertProducer && e.currency === 'rc');
 
         const houseSummary = houses.map(h => `${h.label}: ${h.free}/${h.depth} متاح`).join(' | ');
-        const mode = await this._showListModal('🧪 شراء وتخزين أكواد السماد والدلو', [
+        const mode = await this._showListModal('🧪 شراء وتخزين أكواد السماد واللانهائية', [
             { add: 'txt', data: `المزرعة الحالية: ${isWaterScene ? 'المائية' : 'الأساسية'} | ${houseSummary}` },
-            { add: 'coins_9999', ico: '🪙', data: `أكواد الذهب (سماد خارق 9999 فقط) — ${coins9999.length} كود | مفقود: ${countMissing(coins9999)}` },
-            { add: 'coins_all', ico: '🪙', data: `جميع أكواد الذهب (9999 + 10 استخدامات) — ${coinsAll.length} كود | مفقود: ${countMissing(coinsAll)}` },
+            { add: 'coins_9999', ico: '🪙', data: `أكواد الذهب للسماد فقط (9999 استخدام) — ${coins9999.length} كود | مفقود: ${countMissing(coins9999)}` },
+            { add: 'coins_all', ico: '🪙', data: `جميع أكواد الذهب للسماد (9999 + 10) — ${coinsAll.length} كود | مفقود: ${countMissing(coinsAll)}` },
+            { add: 'inf_coins_ready', ico: '♾️', data: `كل أكواد المنتجات اللانهائية بالذهب (جاهزة بدون بناء) — ${infCoinsReady.length} كود | مفقود: ${countMissing(infCoinsReady)}` },
+            { add: 'inf_coins_all', ico: '🏗️', data: `كل أكواد المنتجات اللانهائية بالذهب (تشمل التي تحتاج بناء) — ${infCoinsAll.length} كود | مفقود: ${countMissing(infCoinsAll)}` },
             { add: 'silver', ico: '🥈', data: `أكواد الفضية (تشمل دلو السقاية والسماد) — ${silverAll.length} كود | مفقود: ${countMissing(silverAll)}` },
-            { add: 'coins_silver', ico: '🪙', data: `الذهب + العملات الفضية معاً (بدون دنانير) — مفقود: ${countMissing(coinsAndSilver)}` },
-            { add: 'rc', ico: '💎', data: `أكواد الدنانير (تحذير: يخصم RC!) — ${rcAll.length} كود | مفقود: ${countMissing(rcAll)}` }
+            { add: 'coins_silver', ico: '🪙', data: `سماد الذهب + الفضية معاً (بدون دنانير) — مفقود: ${countMissing(coinsAndSilver)}` },
+            { add: 'rc', ico: '💎', data: `أكواد الدنانير للسماد والدلو (تحذير: يخصم RC!) — ${rcAll.length} كود | مفقود: ${countMissing(rcAll)}` }
         ]);
         if (!mode) return;
 
         let selectedPool = coins9999;
         if (mode === 'coins_all') selectedPool = coinsAll;
+        else if (mode === 'inf_coins_ready') selectedPool = infCoinsReady;
+        else if (mode === 'inf_coins_all') selectedPool = infCoinsAll;
         else if (mode === 'silver') selectedPool = silverAll;
         else if (mode === 'coins_silver') selectedPool = coinsAndSilver;
         else if (mode === 'rc') selectedPool = rcAll;
@@ -51764,11 +51822,22 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         let skippedOwned = 0;
         let skippedActive = 0;
         let skippedScene = 0;
+        let skippedLocked = 0;
 
         for (let i = 0; i < selectedPool.length; i++) {
             const it = selectedPool[i];
             if (it.isActiveThemePark) { skippedActive++; continue; }
             if (it.waterRanch !== isWaterScene) { skippedScene++; continue; }
+            if ((it.minLevel > 0 && playerLevel < it.minLevel) || (it.minWaterLevel > 0 && playerWaterLevel < it.minWaterLevel)) {
+                skippedLocked++;
+                continue;
+            }
+            try {
+                if (gf.loginModel?.checkBuyLimit && !gf.loginModel.checkBuyLimit(it.cfg, 1)) {
+                    skippedLocked++;
+                    continue;
+                }
+            } catch (err) {}
             if ((ownedMap.get(it.id) || 0) > 0) { skippedOwned++; continue; }
             missingQueue.push(it);
         }
@@ -51779,7 +51848,8 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
                 `✅ تملك بالفعل كل الأكواد المتاحة في هذه الفئة!\n` +
                 `• مملوك مسبقاً: ${skippedOwned}\n` +
                 (skippedActive ? `• متخطى (حدث حالي نشط): ${skippedActive}\n` : '') +
-                (skippedScene ? `• متخطى (خاص بمزرعة أخرى): ${skippedScene}` : '')
+                (skippedScene ? `• متخطى (خاص بمزرعة أخرى): ${skippedScene}\n` : '') +
+                (skippedLocked ? `• متخطى (مستوى/حد شراء): ${skippedLocked}` : '')
             );
         }
 
@@ -51936,6 +52006,7 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
         ];
         if (skippedActive) summaryLines.push(`• متخطى (حدث نشط حالياً): ${skippedActive}`);
         if (skippedScene) summaryLines.push(`• متخطى (مخصص لمزرعة أخرى): ${skippedScene}`);
+        if (skippedLocked) summaryLines.push(`• متخطى (مستوى/حد شراء): ${skippedLocked}`);
         if (skippedSpace) summaryLines.push(`• متخطى (نقص مساحة فارغة على الأرض): ${skippedSpace}`);
         if (failedList.length) {
             summaryLines.push(`\n❌ تعذر/رفض السيرفر (${failedList.length}):`);
