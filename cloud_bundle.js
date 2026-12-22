@@ -25505,6 +25505,10 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._styleInjected = false;
         this._activeView = null;
         this._busy = false;
+        this._pendingCycle = false;
+        this._pendingCycleAllowRefresh = false;
+        this._suppressStorageCycle = false;
+        this._initialReadyRan = false;
         this._notebookVisible = false;
         this._nbTab = 'orders';
         this._nbPageLimit = 20;
@@ -25516,6 +25520,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._pendingManualClose = new Map();
         this._strictCdTsByWid = new Map();
         this._openBackoffUntilByWid = new Map();
+        this._closeRetryAtByWid = new Map();
+        this._closeRetryCountByWid = new Map();
         this._iconCache = new Map();
         this._nextReadyTimer = null;
         this._nextReadyAt = 0;
@@ -25813,7 +25819,12 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 }
                 if (this._prefs.autoOrders && !this._busy) {
                     Promise.resolve().then(() => {
-                        if (this._prefs.autoOrders && !this._busy) {
+                        if (!this._prefs.autoOrders || this._busy) return;
+                        const m = this._model();
+                        if (!this._isEventReady(m) || m.isEnd) return;
+                        if (this._hasImmediateOrderWork(m)) {
+                            this._runOrdersCycle({ allowRefresh: false });
+                        } else {
                             this._scheduleNextWindowTimer();
                         }
                     });
@@ -25836,22 +25847,21 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         const uw = this._uw();
         const nc = uw.App?.NotificationCenter;
         const NC = uw.NotificationConst;
-        if (!nc || typeof nc.addListener !== 'function') return;
+        if (!nc || typeof nc.addListener !== 'function' || !NC?.STORAGE_NUM_CHANGED || !NC?.GAME_UI_VIEW_INIT) return;
 
         if (!nc.__sfHalloweenNotifBound) {
             nc.__sfHalloweenNotifBound = true;
-            nc.addListener(NC?.GAME_UI_VIEW_INIT || 'gameUIViewInit', () => {
+            nc.addListener(NC.GAME_UI_VIEW_INIT, () => {
                 this._hookGameClasses();
                 this._onLoginOrDayReady();
             }, this);
             nc.addListener(NC?.OPEN_VIEW || 'OPEN_VIEW', () => {
                 if (!this._hooksBound) this._hookGameClasses();
             }, this);
-            if (NC?.STORAGE_NUM_CHANGED) {
-                nc.addListener(NC.STORAGE_NUM_CHANGED, () => {
-                    this._scheduleStorageSync();
-                }, this);
-            }
+            nc.addListener(NC.STORAGE_NUM_CHANGED, (itemId, delta) => {
+                const canComplete = delta === undefined || Number(delta) > 0;
+                this._scheduleStorageSync(canComplete);
+            }, this);
             if (NC?.GIFT_BOX_NUM_CHANGED) {
                 nc.addListener(NC.GIFT_BOX_NUM_CHANGED, (id) => {
                     const model = this._model();
@@ -25863,6 +25873,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             if (NC?.OVER_24_CLOCK) {
                 nc.addListener(NC.OVER_24_CLOCK, () => {
                     this._shareDoneToday = false;
+                    this._initialReadyRan = false;
                     this._onLoginOrDayReady();
                 }, this);
             }
@@ -25887,6 +25898,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     _onLoginOrDayReady() {
         const model = this._model();
         if (!this._isEventReady(model)) return;
+        this._initialReadyRan = true;
         this._ensureNotebookLoaded();
         this._scanCurrentWindowsForStats(model);
         if (this._prefs.autoSignIn) {
@@ -26166,6 +26178,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
         this._hooksBound = true;
         const ctrl = this._ctrl();
+        if (!this._initialReadyRan && this._isEventReady(this._model())) {
+            this._onLoginOrDayReady();
+        }
         if (ctrl?.$mainView?.isShow?.()) {
             try { ctrl.$mainView.view1?.updateItem?.(); } catch (e) {}
             this._onViewOpen(ctrl.$mainView);
@@ -26869,17 +26884,20 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         nb.appendChild(body);
     }
 
-    _scheduleStorageSync() {
+    _scheduleStorageSync(canComplete) {
+        if (canComplete) this._storageCanCompletePending = true;
         if (this._storageFlushScheduled) return;
         this._storageFlushScheduled = true;
         Promise.resolve().then(() => {
             this._storageFlushScheduled = false;
+            const shouldCheckOrders = Boolean(this._storageCanCompletePending);
+            this._storageCanCompletePending = false;
             this._pruneFulfilledMissing(true);
             if (this._activeView?.isShow?.()) {
                 this._refreshBarHeader();
                 if (this._notebookVisible) this._scheduleNotebookRefresh();
             }
-            if (this._prefs.autoOrders && !this._busy && this._isEventReady(this._model())) {
+            if (shouldCheckOrders && this._prefs.autoOrders && this._isEventReady(this._model())) {
                 this._runOrdersCycle({ allowRefresh: false });
             }
         });
@@ -28241,7 +28259,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             if (itemView) itemView.is_opening = false;
             return false;
         }
-        if (now <= Number(win.ts || 0) + this._getEffectiveOrderCd(model, numWid)) {
+        if (now < Number(win.ts || 0) + this._getEffectiveOrderCd(model, numWid)) {
             if (itemView) itemView.is_opening = false;
             return false;
         }
@@ -28325,9 +28343,16 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const n = res.data['new'];
             this._pendingManualClose.delete(Number(o));
             this._strictCdTsByWid.delete(Number(o));
+            this._closeRetryAtByWid.delete(Number(o));
+            this._closeRetryCountByWid.delete(Number(o));
             this._recordClosedOrder(o, win, mode || 'auto', n);
             this._recordMissingOrder(o, win, 'delivered', true);
-            if (n) model.data.windows[o] = n;
+            if (n) {
+                model.data.windows[o] = n;
+            } else {
+                win.status = 0;
+                win.ts = this._nowSec();
+            }
             model.data.count = Number(model.data.count || 0) + 1;
             this._saveNotebook();
 
@@ -28436,8 +28461,37 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         }
     }
 
+    _hasImmediateOrderWork(model) {
+        if (!this._isEventReady(model) || model.isEnd) return false;
+        const wins = model.data?.windows;
+        if (!wins) return false;
+        const now = this._nowSec();
+        for (let wid = 1; wid <= 5; wid++) {
+            const w = wins[wid];
+            if (!w || this._busyWids.has(wid)) continue;
+            if (Number(w.status) === 1) {
+                const input = Array.isArray(w.input) ? w.input : [];
+                if (input.length === 0 || model.orderIsComplete(w)) {
+                    const retryAt = Number(this._closeRetryAtByWid.get(wid) || 0);
+                    if (now >= retryAt) return true;
+                }
+            } else if (Number(w.status) === 0) {
+                const readyAt = Math.max(
+                    Number(w.ts || 0) + this._getEffectiveOrderCd(model, wid),
+                    Number(this._openBackoffUntilByWid.get(wid) || 0)
+                );
+                if (now >= readyAt) return true;
+            }
+        }
+        return false;
+    }
+
     async _runOrdersCycle(opts) {
-        if (this._busy) return;
+        if (this._busy) {
+            this._pendingCycle = true;
+            if (opts?.allowRefresh) this._pendingCycleAllowRefresh = true;
+            return;
+        }
         const model = this._model();
         if (!this._isEventReady(model) || model.isEnd) return;
 
@@ -28458,7 +28512,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                         Number(win.ts || 0) + this._getEffectiveOrderCd(model, wid),
                         Number(this._openBackoffUntilByWid.get(wid) || 0)
                     );
-                    if (this._nowSec() > readyAt) {
+                    if (this._nowSec() >= readyAt) {
                         this._setStatus(`فتح صندوق #${wid}...`);
                         await this._safeOpenWindow(wid);
                         win = model.data?.windows?.[wid];
@@ -28472,9 +28526,20 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     if (this._busyWids.has(wid)) break;
                     const input = Array.isArray(win.input) ? win.input : [];
                     if (input.length === 0 || model.orderIsComplete(win)) {
+                        if (this._nowSec() < Number(this._closeRetryAtByWid.get(wid) || 0)) break;
                         this._setStatus(`تسليم صندوق #${wid}...`);
                         const ok = await this._safeCloseWindow(wid);
-                        if (ok) delivered++;
+                        if (ok) {
+                            delivered++;
+                        } else {
+                            const tries = Number(this._closeRetryCountByWid.get(wid) || 0) + 1;
+                            this._closeRetryCountByWid.set(wid, tries);
+                            if (tries <= 3) {
+                                this._closeRetryAtByWid.set(wid, this._nowSec() + 10);
+                            } else {
+                                this._closeRetryAtByWid.delete(wid);
+                            }
+                        }
                         win = model.data?.windows?.[wid];
                         await this._sleep(140);
                         if (!ok) break;
@@ -28502,8 +28567,21 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             } else {
                 this._setStatus('الطلبات تحت المراقبة');
             }
-            if (this._prefs.autoOrders && !model.isEnd) {
-                this._scheduleNextWindowTimer();
+            if (this._pendingCycle && this._prefs.autoOrders && !model.isEnd) {
+                const nextAllowRefresh = Boolean(this._pendingCycleAllowRefresh);
+                this._pendingCycle = false;
+                this._pendingCycleAllowRefresh = false;
+                Promise.resolve().then(() => {
+                    if (this._prefs.autoOrders && !this._busy) {
+                        this._runOrdersCycle({ allowRefresh: nextAllowRefresh });
+                    }
+                });
+            } else {
+                this._pendingCycle = false;
+                this._pendingCycleAllowRefresh = false;
+                if (this._prefs.autoOrders && !model.isEnd) {
+                    this._scheduleNextWindowTimer();
+                }
             }
         }
     }
@@ -28525,12 +28603,20 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         let earliest = 0;
         for (let wid = 1; wid <= 5; wid++) {
             const w = model.data?.windows?.[wid];
-            if (!w || Number(w.status) !== 0) continue;
-            const readyAt = Math.max(
-                Number(w.ts || 0) + this._getEffectiveOrderCd(model, wid),
-                Number(this._openBackoffUntilByWid.get(wid) || 0)
-            );
-            if (!earliest || readyAt < earliest) earliest = readyAt;
+            if (!w) continue;
+            if (Number(w.status) === 0) {
+                const readyAt = Math.max(
+                    Number(w.ts || 0) + this._getEffectiveOrderCd(model, wid),
+                    Number(this._openBackoffUntilByWid.get(wid) || 0)
+                );
+                if (!earliest || readyAt < earliest) earliest = readyAt;
+            } else if (Number(w.status) === 1) {
+                const retryAt = Number(this._closeRetryAtByWid.get(wid) || 0);
+                const input = Array.isArray(w.input) ? w.input : [];
+                if (retryAt > 0 && (input.length === 0 || model.orderIsComplete(w))) {
+                    if (!earliest || retryAt < earliest) earliest = retryAt;
+                }
+            }
         }
         if (!earliest) return;
 
@@ -28539,7 +28625,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._nextReadyTimer = setTimeout(() => {
             this._nextReadyTimer = null;
             this._nextReadyAt = 0;
-            if (this._prefs.autoOrders && !this._busy) {
+            if (this._prefs.autoOrders) {
                 this._runOrdersCycle({ allowRefresh: this._prefs.autoRefreshMissing });
             }
         }, delayMs);
@@ -28679,8 +28765,12 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._clearNextWindowTimer();
         this._hideOverlay();
         this._busy = false;
+        this._pendingCycle = false;
+        this._pendingCycleAllowRefresh = false;
         this._busyWids.clear();
         this._openBackoffUntilByWid.clear();
+        this._closeRetryAtByWid.clear();
+        this._closeRetryCountByWid.clear();
         this._rcConfirmWid = 0;
         if (this._onResize) {
             try { window.removeEventListener('resize', this._onResize); } catch (e) {}
