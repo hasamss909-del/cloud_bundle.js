@@ -9,9 +9,6 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
-
-
-
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -166,11 +163,6 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
-
-
-
-
-
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -201,11 +193,6 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
-
-
-
-
-
 
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
@@ -249,11 +236,6 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
-
-
-
-
-
 
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
@@ -326,11 +308,6 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
-
-
-
-
-
 
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
@@ -662,11 +639,6 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
-
-
-
-
-
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -704,11 +676,6 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
-
-
-
-
-
 
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
@@ -1341,11 +1308,6 @@ SF.Styles = `
     }
 `;
 
-
-
-
-
-
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1511,9 +1473,6 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
-
-
-
 
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
@@ -2245,12 +2204,6 @@ SF.UIManager = class UIManager {
     }
 };
 
-
-
-
-
-
-
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2294,9 +2247,6 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
-
-
-
 
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
@@ -3597,7 +3547,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.AlbumTrackerModule());
 
-
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4607,7 +4556,6 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
-
 
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
@@ -8507,12 +8455,6 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
-
-
-
-
-
-
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -9499,9 +9441,6 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
-
-
-
 
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -11962,10 +11901,6 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
-
-
-
-
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -12440,7 +12375,6 @@ if (window.SF && window.SF.modules) {
 
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
-
 
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
@@ -14280,11 +14214,6 @@ try {
     } catch (e) {}
 })();
 
-
-
-
-
-
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -14835,7 +14764,6 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 
 SF.modules.register(new SF.CombinationExpertModule());
 
-
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -15263,9 +15191,6 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
-
-
-
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -15390,11 +15315,6 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
-
-
-
-
-
 
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
@@ -15656,7 +15576,6 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
-
 
 // --- File: features/DryMachineAutoModule.js ---
 window.SF = window.SF || {};
@@ -16806,7 +16725,6 @@ SF.DryMachineAutoModule = class DryMachineAutoModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.DryMachineAutoModule());
 }
-
 
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
@@ -18175,7 +18093,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
-
 
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
@@ -23148,7 +23065,6 @@ SF.modules.register(new SF.EventsListModule());
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
 
-
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -23538,7 +23454,6 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
-
 
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
@@ -25569,7 +25484,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.GroupedHousesModule());
 
-
 // --- File: features/HalloweenEventHelperModule.js ---
 window.SF = window.SF || {};
 
@@ -25592,17 +25506,23 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._activeView = null;
         this._busy = false;
         this._notebookVisible = false;
-        this._nbTab = 'frequent';
+        this._nbTab = 'orders';
         this._nbPageLimit = 20;
         this._renderScheduled = false;
+        this._storageFlushScheduled = false;
         this._openingWids = new Set();
+        this._busyWids = new Set();
+        this._rcConfirmWid = 0;
         this._pendingManualClose = new Map();
         this._strictCdTsByWid = new Map();
+        this._openBackoffUntilByWid = new Map();
         this._iconCache = new Map();
         this._nextReadyTimer = null;
         this._nextReadyAt = 0;
+        this._onResize = null;
 
         this._barEl = null;
+        this._autoBtnEl = null;
         this._statusEl = null;
         this._nbBtnEl = null;
         this._nbEl = null;
@@ -25654,6 +25574,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const uw = this._uw();
             const tbl = uw.Config?.HalloweenEvent;
             if (!model || !tbl || !tbl.use || !tbl[tbl.use]) return false;
+            if (!model.data || !model.data.windows) return false;
             return Boolean(model.isVisible?.());
         } catch (e) {
             return false;
@@ -25721,17 +25642,18 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             if (!raw) return;
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) {
-                this._notebook = parsed.slice(0, 60);
+                this._notebook = parsed.slice(0, 80);
                 for (let i = 0; i < this._notebook.length; i++) {
                     const e = this._notebook[i];
-                    if (e && Array.isArray(e.items)) {
-                        this._seedFrequentFromItems(e.sig, e.ts, e.items);
+                    const items = this._getEntryInputItems(e);
+                    if (items.length > 0) {
+                        this._seedFrequentFromItems(e.sig, e.ts, items);
                     }
                 }
                 return;
             }
             if (parsed && typeof parsed === 'object') {
-                this._notebook = Array.isArray(parsed.missing) ? parsed.missing.slice(0, 60) : [];
+                this._notebook = Array.isArray(parsed.missing) ? parsed.missing.slice(0, 80) : [];
                 this._closedLog = Array.isArray(parsed.closed) ? parsed.closed.slice(0, 50) : [];
                 const sigs = Array.isArray(parsed.seenWinSigs) ? parsed.seenWinSigs.slice(-250) : [];
                 this._seenWinSigs = sigs;
@@ -25780,7 +25702,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         try {
             const key = this._notebookStorageKey();
             this._notebookKeyLoaded = key;
-            if (this._notebook.length > 60) this._notebook = this._notebook.slice(0, 60);
+            if (this._notebook.length > 80) this._notebook = this._notebook.slice(0, 80);
             if (this._closedLog.length > 50) this._closedLog = this._closedLog.slice(0, 50);
             if (this._seenWinSigs.length > 250) {
                 this._seenWinSigs = this._seenWinSigs.slice(-250);
@@ -25866,6 +25788,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     if (resOk && resData) {
                         if (pending?.win) {
                             this._recordClosedOrder(numWid, pending.win, pending.mode, resData['new']);
+                            Promise.resolve().then(() => {
+                                this._recordMissingOrder(numWid, pending.win, 'delivered');
+                            });
                         }
                         if (resData['new']) {
                             this._recordOrderObservation(numWid, resData['new']);
@@ -25876,6 +25801,10 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     if (numWid > 0 && winObj) {
                         this._recordOrderObservation(numWid, winObj);
                     }
+                } else if (resOk && action === 'unlockWindow') {
+                    if (numWid > 0 && resData?.['new']) {
+                        this._recordOrderObservation(numWid, resData['new']);
+                    }
                 }
 
                 if (this._activeView?.isShow?.()) {
@@ -25883,7 +25812,11 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     if (this._notebookVisible) this._scheduleNotebookRefresh();
                 }
                 if (this._prefs.autoOrders && !this._busy) {
-                    this._scheduleNextWindowTimer();
+                    Promise.resolve().then(() => {
+                        if (this._prefs.autoOrders && !this._busy) {
+                            this._scheduleNextWindowTimer();
+                        }
+                    });
                 }
             };
 
@@ -25916,14 +25849,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             }, this);
             if (NC?.STORAGE_NUM_CHANGED) {
                 nc.addListener(NC.STORAGE_NUM_CHANGED, () => {
-                    this._pruneFulfilledMissing(true);
-                    if (this._activeView?.isShow?.()) {
-                        this._refreshBarHeader();
-                        if (this._notebookVisible) this._scheduleNotebookRefresh();
-                    }
-                    if (this._prefs.autoOrders && !this._busy && this._isEventReady(this._model())) {
-                        this._runOrdersCycle({ allowRefresh: false });
-                    }
+                    this._scheduleStorageSync();
                 }, this);
             }
             if (NC?.GIFT_BOX_NUM_CHANGED) {
@@ -25967,7 +25893,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             this._runSignInAndReward({ silent: true });
         }
         if (this._prefs.autoOrders && !model.isEnd) {
-            this._scheduleNextWindowTimer();
+            this._runOrdersCycle({ allowRefresh: this._prefs.autoRefreshMissing });
         }
     }
 
@@ -26068,9 +25994,19 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             }
         }
 
-        // 2. Controller: safe receiveGhostRewardUseRc, verified openWindow, notebook capture on skipGhostReward
+        // 2. Controller: checkAndStart lifecycle + safe receiveGhostRewardUseRc, verified openWindow, notebook capture on skipGhostReward
         if (Ctrl.prototype && !Ctrl.prototype.__sfHePatched) {
             Ctrl.prototype.__sfHePatched = true;
+
+            const origCheckAndStart = Ctrl.prototype.checkAndStart;
+            if (typeof origCheckAndStart === 'function') {
+                Ctrl.prototype.__sfHeOrigCheckAndStart = origCheckAndStart;
+                Ctrl.prototype.checkAndStart = function() {
+                    const res = origCheckAndStart.apply(this, arguments);
+                    try { self._onLoginOrDayReady(); } catch (e) {}
+                    return res;
+                };
+            }
 
             const origOpenWin = Ctrl.prototype.openWindow;
             if (typeof origOpenWin === 'function') {
@@ -26106,39 +26042,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             if (typeof origUseRc === 'function') {
                 Ctrl.prototype.__sfHeOrigUseRc = origUseRc;
                 Ctrl.prototype.receiveGhostRewardUseRc = function(wid, itemView) {
-                    const uw = self._uw();
-                    const skipRc = Number(this.selfModel?.skip_rc || 2);
-                    if (!uw.GF?.loginModel?.isMeetUseRC?.(skipRc)) return;
-
-                    uw.App?.EasyLoading?.showLoading?.();
-                    uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
-                        action: 'closeWindow',
-                        useRc: 1,
-                        wid: wid
-                    }).then((res) => {
-                        uw.App?.EasyLoading?.hideLoading?.();
-                        if (res && res.status && res.data) {
-                            uw.GF.loginModel.costTreasure(uw.TreasureType.RC, skipRc);
-                            const o = res.data.wid;
-                            const n = res.data['new'];
-                            const win = this.selfModel.data.windows[o];
-                            self._pendingManualClose.delete(Number(o));
-                            self._strictCdTsByWid.delete(Number(o));
-                            self._recordClosedOrder(o, win, 'rc', n);
-                            self._grantWindowOutputLocally(win?.output);
-                            this.selfModel.data.windows[o] = n;
-                            this.selfModel.data.count++;
-                            if (win?.output?.length) {
-                                this.openCommonReward(win.output.join(';'));
-                            }
-                            itemView?.setData?.(o, n);
-                            this.mainView?.updateMoney?.();
-                            self._refreshBarHeader();
-                            if (self._notebookVisible) self._scheduleNotebookRefresh();
-                        } else {
-                            self._setStatus('تعذر التخطي بالـ RC — لم يُخصم الرصيد');
-                        }
-                    });
+                    self._safeCloseWindowUseRc(wid, itemView, { showRewardPopup: true, showLoading: true });
                 };
             }
 
@@ -26148,7 +26052,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 Ctrl.prototype.skipGhostReward = function(wid, itemView) {
                     try {
                         const win = this.selfModel?.data?.windows?.[wid];
-                        if (win && Array.isArray(win.input) && win.input.length > 0 && !this.selfModel.orderIsComplete(win)) {
+                        if (win && Array.isArray(win.input) && win.input.length > 0) {
                             self._recordMissingOrder(wid, win, 'manual');
                         }
                     } catch (e) {}
@@ -26419,9 +26323,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     bottom: calc(100% + 8px);
     left: 50%;
     transform: translateX(-50%);
-    width: 560px;
-    max-width: 94vw;
-    max-height: 390px;
+    width: 840px;
+    max-width: 95vw;
+    max-height: min(510px, 76vh);
     background: #0b1623;
     border: 1.5px solid #38bdf8;
     border-radius: 14px;
@@ -26450,7 +26354,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 }
 .sf-he-tabs {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 6px;
     padding: 8px 10px 6px;
     background: #0e1c2b;
@@ -26493,8 +26397,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
-    padding: 5px 12px;
+    padding: 6px 12px;
     background: #0f1b29;
     border-bottom: 1px solid #1e293b;
     font-size: 11px;
@@ -26504,32 +26409,200 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 #sf-he-nb-body {
     flex: 1;
     overflow-y: auto;
-    padding: 8px 10px;
-    max-height: 270px;
+    padding: 10px;
 }
 .sf-he-empty {
     font-size: 12px;
     color: #94a3b8;
     text-align: center;
-    padding: 20px 10px;
+    padding: 24px 10px;
     line-height: 1.6;
 }
-.sf-he-card {
-    background: #132234;
-    border: 1px solid #263950;
-    border-radius: 10px;
-    padding: 8px 10px;
-    margin-bottom: 7px;
+.sf-he-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+    gap: 10px;
+    align-items: stretch;
 }
-.sf-he-card.is-live { border-color: #ef4444; }
-.sf-he-card-top {
+.sf-he-ocard {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 7px;
+    background: linear-gradient(180deg, #16293d 0%, #101e2e 100%);
+    border: 1.5px solid #2b415a;
+    border-radius: 12px;
+    padding: 9px;
+}
+.sf-he-ocard.is-ready { border-color: #22c55e; }
+.sf-he-ocard.is-miss { border-color: #ef4444; }
+.sf-he-ocard.is-warn { border-color: #f59e0b; }
+.sf-he-ocard.is-cd { border-color: #475569; opacity: 0.92; }
+.sf-he-ocard-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 6px;
     font-size: 11px;
+    font-weight: 700;
+    color: #cbd5e1;
+}
+.sf-he-ocard-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+.sf-he-sec-lbl {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fde68a;
+    margin: 1px 0 -2px;
+}
+.sf-he-sec-lbl.rew { color: #86efac; }
+.sf-he-tray {
+    background: rgba(254, 243, 199, 0.06);
+    border: 1px solid rgba(251, 191, 36, 0.28);
+    border-radius: 10px;
+    padding: 7px 6px;
+}
+.sf-he-tray.rew {
+    background: rgba(20, 83, 45, 0.14);
+    border-color: rgba(74, 222, 128, 0.28);
+}
+.sf-he-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+}
+.sf-he-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 58px;
+    max-width: 78px;
+}
+.sf-he-tile-box {
+    position: relative;
+    width: 46px;
+    height: 46px;
+    border-radius: 9px;
+    background: #fef3c7;
+    border: 1.5px solid #d97706;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.sf-he-tile-box img {
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+}
+.sf-he-tile-i {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: #0284c7;
+    border: 1.5px solid #ffffff;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 14px;
+    text-align: center;
+    padding: 0;
+    cursor: pointer;
+}
+.sf-he-tile-i:hover { background: #0369a1; }
+.sf-he-tile-qty {
+    font-size: 11px;
+    font-weight: 700;
+    color: #f8fafc;
+    direction: ltr;
+}
+.sf-he-tile-qty.is-miss { color: #fca5a5; }
+.sf-he-tile-qty.is-warn { color: #fde047; }
+.sf-he-tile-qty.is-ok { color: #86efac; }
+.sf-he-tile-act {
+    border: 1px solid #0284c7;
+    background: #0c4a6e;
+    color: #e0f2fe;
+    border-radius: 6px;
+    padding: 1px 5px;
+    font-size: 9.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.sf-he-tile-act:hover { background: #0284c7; color: #ffffff; }
+.sf-he-tile-act.miss { border-color: #dc2626; background: #7f1d1d; color: #fecaca; }
+.sf-he-tile-ok {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #86efac;
+}
+.sf-he-ocard-foot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+}
+.sf-he-ocard-foot .sf-he-btn.grow {
+    flex: 1;
+    text-align: center;
+}
+.sf-he-btn.purple {
+    background: linear-gradient(180deg, #a855f7 0%, #7e22ce 100%);
+    border-color: #d8b4fe;
+}
+.sf-he-btn.trash {
+    background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+    border-color: #fca5a5;
+    padding: 4px 9px;
+}
+.sf-he-miss-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+    padding: 7px 8px;
+    background: #0e1c2b;
+    border: 1px solid #263950;
+    border-radius: 10px;
+}
+.sf-he-miss-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 8px;
+    background: #172638;
+    border: 1px solid #f59e0b;
+    color: #fde68a;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.sf-he-miss-chip.crit { border-color: #ef4444; background: rgba(127, 29, 29, 0.35); color: #fecaca; }
+.sf-he-miss-chip:hover { filter: brightness(1.12); }
+.sf-he-miss-chip img { width: 18px; height: 18px; object-fit: contain; }
+.sf-he-state-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 18px 8px;
+    text-align: center;
     color: #94a3b8;
-    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    flex: 1;
 }
 .sf-he-card-del {
     border: 1px solid #475569;
@@ -26541,15 +26614,14 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     cursor: pointer;
 }
 .sf-he-card-del:hover { background: #dc2626; border-color: #fca5a5; color: #fff; }
-.sf-he-item-row {
+.sf-he-fcard {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 8px;
-    border-radius: 8px;
-    background: #0d1826;
-    border: 1px solid #1e2f44;
-    margin-bottom: 6px;
+    padding: 8px;
+    border-radius: 10px;
+    background: #132234;
+    border: 1px solid #263950;
 }
 .sf-he-rank {
     min-width: 24px;
@@ -26569,12 +26641,12 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 .sf-he-rank.top2 { background: #334155; border-color: #cbd5e1; color: #f8fafc; }
 .sf-he-rank.top3 { background: #7c2d12; border-color: #fb923c; color: #fed7aa; }
 .sf-he-item-img {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     object-fit: contain;
     border-radius: 7px;
-    background: #09131f;
-    border: 1px solid #2b3f57;
+    background: #fef3c7;
+    border: 1px solid #d97706;
     flex-shrink: 0;
 }
 .sf-he-item-info {
@@ -26589,20 +26661,12 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.sf-he-item-sub {
-    font-size: 10px;
-    color: #94a3b8;
-    margin-top: 2px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
 .sf-he-item-counts {
     font-size: 11px;
-    margin-top: 3px;
+    margin-top: 4px;
     display: flex;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: 4px;
 }
 .sf-he-pill {
     padding: 1px 6px;
@@ -26615,58 +26679,29 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 .sf-he-pill-req { color: #fde68a; }
 .sf-he-pill-have { color: #93c5fd; }
 .sf-he-pill-miss { color: #fca5a5; border-color: #991b1b; background: rgba(127, 29, 29, 0.35); }
+.sf-he-pill-warn { color: #fde047; border-color: #b45309; background: rgba(180, 83, 9, 0.25); }
 .sf-he-pill-ok { color: #86efac; border-color: #166534; background: rgba(20, 83, 45, 0.35); }
 .sf-he-pill-prod { color: #67e8f9; }
 .sf-he-pill-freq { color: #f9a8d4; border-color: #831843; background: rgba(131, 24, 67, 0.28); }
 .sf-he-item-acts {
     display: flex;
+    flex-direction: column;
     gap: 4px;
     flex-shrink: 0;
 }
-.sf-he-io-sec {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 5px;
-    margin-top: 4px;
-}
-.sf-he-io-lbl {
-    font-size: 10px;
-    font-weight: 700;
-    color: #94a3b8;
-    min-width: 44px;
-}
-.sf-he-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 6px;
-    border-radius: 6px;
-    background: #0d1826;
-    border: 1px solid #263950;
-    font-size: 11px;
-    color: #e2e8f0;
-}
-.sf-he-chip.reward {
-    border-color: #166534;
-    background: rgba(20, 83, 45, 0.28);
-    color: #bbf7d0;
-}
-.sf-he-chip img {
-    width: 18px;
-    height: 18px;
-    object-fit: contain;
-}
 .sf-he-more-wrap {
     text-align: center;
-    padding: 4px 0 2px;
+    padding: 8px 0 2px;
 }
 `;
         document.head.appendChild(st);
         this._styleInjected = true;
-        window.addEventListener('resize', () => {
-            if (this._activeView?.isShow?.()) this._position();
-        });
+        if (!this._onResize) {
+            this._onResize = () => {
+                if (this._activeView?.isShow?.()) this._position();
+            };
+            window.addEventListener('resize', this._onResize);
+        }
     }
 
     _setStatus(text) {
@@ -26701,20 +26736,23 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             return b;
         };
 
-        row.appendChild(mkBtn(
+        const autoBtn = mkBtn(
             this._prefs.autoOrders ? '🤖 تشغيل تلقائي: مفعل' : '🤖 تشغيل تلقائي: متوقف',
             this._prefs.autoOrders ? 'on' : '',
             () => {
                 this._prefs.autoOrders = !this._prefs.autoOrders;
                 this._savePrefs();
-                this._renderBar();
+                autoBtn.textContent = this._prefs.autoOrders ? '🤖 تشغيل تلقائي: مفعل' : '🤖 تشغيل تلقائي: متوقف';
+                autoBtn.className = `sf-he-btn ${this._prefs.autoOrders ? 'on' : ''}`.trim();
                 if (this._prefs.autoOrders) {
                     this._runOrdersCycle({ allowRefresh: this._prefs.autoRefreshMissing });
                 } else {
                     this._clearNextWindowTimer();
                 }
             }
-        ));
+        );
+        this._autoBtnEl = autoBtn;
+        row.appendChild(autoBtn);
 
         const nbBtn = mkBtn('📓 الدفتر (0)', this._notebookVisible ? 'primary' : '', () => {
             this._notebookVisible = !this._notebookVisible;
@@ -26788,9 +26826,10 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         const tabs = document.createElement('div');
         tabs.className = 'sf-he-tabs';
         const defs = [
-            { id: 'frequent', label: '🔥 الأكثر طلباً' },
-            { id: 'missing', label: '⚠️ النواقص' },
-            { id: 'closed', label: '✅ المتقفلة لحظياً' }
+            { id: 'orders', label: '📦 الطلبات' },
+            { id: 'missing', label: '⚠️ النواقص (<10)' },
+            { id: 'closed', label: '✅ المتقفلة' },
+            { id: 'frequent', label: '🔥 الأكثر طلباً' }
         ];
         this._nbTabBtns = new Map();
         for (let i = 0; i < defs.length; i++) {
@@ -26830,6 +26869,22 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         nb.appendChild(body);
     }
 
+    _scheduleStorageSync() {
+        if (this._storageFlushScheduled) return;
+        this._storageFlushScheduled = true;
+        Promise.resolve().then(() => {
+            this._storageFlushScheduled = false;
+            this._pruneFulfilledMissing(true);
+            if (this._activeView?.isShow?.()) {
+                this._refreshBarHeader();
+                if (this._notebookVisible) this._scheduleNotebookRefresh();
+            }
+            if (this._prefs.autoOrders && !this._busy && this._isEventReady(this._model())) {
+                this._runOrdersCycle({ allowRefresh: false });
+            }
+        });
+    }
+
     _refreshBarHeader() {
         const model = this._model();
         if (this._nbBtnEl) {
@@ -26858,6 +26913,50 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 this._renderNotebook();
             }
         });
+    }
+
+    _textureToDataUrl(resKey) {
+        const uw = this._uw();
+        try {
+            const tex = uw.RES?.getRes?.(resKey);
+            if (!tex) return '';
+            if (typeof tex.toDataURL === 'function') {
+                const b64 = tex.toDataURL('image/png');
+                if (b64 && b64.startsWith('data:image/')) return b64;
+            }
+            const src = tex.bitmapData?.source || tex.bitmapData;
+            if (src && (src instanceof HTMLImageElement || src instanceof HTMLCanvasElement)) {
+                const w = tex.textureWidth || tex.$bitmapWidth || src.width || 48;
+                const h = tex.textureHeight || tex.$bitmapHeight || src.height || 48;
+                const c = document.createElement('canvas');
+                c.width = w;
+                c.height = h;
+                c.getContext('2d').drawImage(src, tex.bitmapX || 0, tex.bitmapY || 0, w, h, 0, 0, w, h);
+                const b64 = c.toDataURL('image/png');
+                if (b64 && b64.startsWith('data:image/')) return b64;
+            }
+        } catch (e) {}
+        return '';
+    }
+
+    _resolveSpecialIconUrl(key) {
+        const k = String(key || '').toLowerCase();
+        if (this._iconCache.has(k)) return this._iconCache.get(k);
+        let url = '';
+        if (k === 'coins') {
+            url = this._textureToDataUrl('coins_icon_png') ||
+                'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#facc15" stroke="#b45309" stroke-width="2.5"/><text x="20" y="25" font-size="16" font-weight="bold" fill="#78350f" text-anchor="middle">$</text></svg>');
+        } else if (k === 'exp') {
+            url = this._textureToDataUrl('experience_icon_png') ||
+                'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><polygon points="20,3 25,14 37,15 28,23 31,36 20,29 9,36 12,23 3,15 15,14" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/></svg>');
+        }
+        if (url) this._iconCache.set(k, url);
+        return url;
+    }
+
+    _resolveRewardIconUrl(key) {
+        if (key === 'coins' || key === 'exp') return this._resolveSpecialIconUrl(key);
+        return this._resolveItemIconUrl(key);
     }
 
     _resolveItemIconUrl(itemId) {
@@ -26889,7 +26988,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 }
             }
             if (!resolved) {
-                const cfg = uw.Config?.Store_GetItemData?.(idNum);
                 const urlPart = cfg?.url ? (cfg.uses ? `${cfg.url}_${cfg.uses}` : String(cfg.url)) : '';
                 if (urlPart && urlPart !== 'undefined') {
                     const rel = `resource/assets/Module/images_75/${urlPart}.png`;
@@ -26906,6 +27004,65 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         return resolved;
     }
 
+    _parseIoList(arr) {
+        const out = [];
+        if (!Array.isArray(arr)) return out;
+        for (let i = 0; i < arr.length; i++) {
+            const raw = String(arr[i] || '').trim();
+            if (!raw) continue;
+            const p = raw.split(':');
+            const key = p[0];
+            const qty = Math.max(1, Number(p[1]) || 1);
+            if (!key) continue;
+            out.push({ key: isNaN(key) ? key : Number(key), qty });
+        }
+        return out;
+    }
+
+    _getEntryInputItems(entry) {
+        if (!entry || typeof entry !== 'object') return [];
+        const src = Array.isArray(entry.input) ? entry.input : (Array.isArray(entry.items) ? entry.items : []);
+        const out = [];
+        for (let i = 0; i < src.length; i++) {
+            const x = src[i];
+            const id = Number(x?.id ?? x?.key) || 0;
+            const need = Math.max(1, Number(x?.need ?? x?.qty) || 1);
+            if (id > 0) out.push({ id, need });
+        }
+        return out;
+    }
+
+    _inspectOrderReserve(inputItems) {
+        const uw = this._uw();
+        const getQty = (id) => Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
+        const rows = [];
+        let anyShort10 = false;
+        let anyShort1 = false;
+        let minOrders = Infinity;
+
+        for (let i = 0; i < inputItems.length; i++) {
+            const id = Number(inputItems[i]?.id ?? inputItems[i]?.key) || 0;
+            const need = Math.max(1, Number(inputItems[i]?.need ?? inputItems[i]?.qty) || 1);
+            if (id <= 0) continue;
+            const have = getQty(id);
+            const target10 = need * 10;
+            const ordersCovered = Math.floor(have / need);
+            const miss1 = Math.max(0, need - have);
+            const miss10 = Math.max(0, target10 - have);
+            const isShort10 = have < target10;
+            if (isShort10) anyShort10 = true;
+            if (have < need) anyShort1 = true;
+            if (ordersCovered < minOrders) minOrders = ordersCovered;
+            rows.push({ id, need, have, target10, ordersCovered, miss1, miss10, isShort10 });
+        }
+        return {
+            anyShort10,
+            anyShort1,
+            minOrders: minOrders === Infinity ? 10 : minOrders,
+            rows
+        };
+    }
+
     _scanCurrentWindowsForStats(model) {
         const m = model || this._model();
         const wins = m?.data?.windows;
@@ -26915,6 +27072,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const w = wins[wid];
             if (w && Number(w.status) === 1 && Array.isArray(w.input) && w.input.length > 0) {
                 if (this._recordOrderObservation(wid, w, true)) changed = true;
+                if (this._recordMissingOrder(wid, w, 'live', true)) changed = true;
             }
         }
         if (changed) this._saveNotebook();
@@ -26924,27 +27082,33 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         if (!win || Number(win.status) !== 1 || !Array.isArray(win.input) || win.input.length === 0) return false;
         this._ensureNotebookLoaded();
         const sig = `${Number(wid)}|${Number(win.ts || 0)}|${win.input.join(',')}`;
-        if (this._seenWinSet.has(sig)) return false;
+        const isNewSig = !this._seenWinSet.has(sig);
 
-        this._seenWinSet.add(sig);
-        this._seenWinSigs.push(sig);
-        const now = this._nowSec();
+        if (isNewSig) {
+            this._seenWinSet.add(sig);
+            this._seenWinSigs.push(sig);
+            const now = this._nowSec();
 
-        for (let i = 0; i < win.input.length; i++) {
-            const parts = String(win.input[i] || '').split(':');
-            const id = Number(parts[0]) || 0;
-            const qty = Math.max(1, Number(parts[1]) || 1);
-            if (id <= 0) continue;
-            const prev = this._frequentMap.get(id);
-            if (prev) {
-                prev.count += 1;
-                prev.totalQty += qty;
-                prev.lastQty = qty;
-                prev.lastTs = now;
-            } else {
-                this._frequentMap.set(id, { id, count: 1, totalQty: qty, lastQty: qty, lastTs: now });
+            for (let i = 0; i < win.input.length; i++) {
+                const parts = String(win.input[i] || '').split(':');
+                const id = Number(parts[0]) || 0;
+                const qty = Math.max(1, Number(parts[1]) || 1);
+                if (id <= 0) continue;
+                const prev = this._frequentMap.get(id);
+                if (prev) {
+                    prev.count += 1;
+                    prev.totalQty += qty;
+                    prev.lastQty = qty;
+                    prev.lastTs = now;
+                } else {
+                    this._frequentMap.set(id, { id, count: 1, totalQty: qty, lastQty: qty, lastTs: now });
+                }
             }
         }
+
+        const missingAdded = this._recordMissingOrder(wid, win, 'observed', true);
+        if (!isNewSig && !missingAdded) return false;
+
         if (!deferSave) {
             this._saveNotebook();
             this._refreshBarHeader();
@@ -26956,23 +27120,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     _recordClosedOrder(wid, win, mode, nextWin) {
         if (!win) return;
         this._ensureNotebookLoaded();
-        const parseList = (arr) => {
-            const out = [];
-            if (!Array.isArray(arr)) return out;
-            for (let i = 0; i < arr.length; i++) {
-                const raw = String(arr[i] || '').trim();
-                if (!raw) continue;
-                const p = raw.split(':');
-                const key = p[0];
-                const qty = Math.max(1, Number(p[1]) || 1);
-                if (!key) continue;
-                out.push({ key: isNaN(key) ? key : Number(key), qty });
-            }
-            return out;
-        };
 
-        const input = parseList(win.input);
-        const output = parseList(win.output);
+        const input = this._parseIoList(win.input);
+        const output = this._parseIoList(win.output);
         const dedupSig = `${Number(wid)}|${Number(win.ts || 0)}|${Number(nextWin?.ts || 0)}|${(win.input || []).join(',')}`;
         if (this._closedLog.length > 0 && this._closedLog[0].sig === dedupSig) return;
 
@@ -26995,77 +27145,85 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         }
     }
 
-    _recordMissingOrder(wid, win, reason) {
-        if (!win || !Array.isArray(win.input) || win.input.length === 0) return;
+    _recordMissingOrder(wid, win, reason, deferSave) {
+        if (!win || !Array.isArray(win.input) || win.input.length === 0) return false;
         this._ensureNotebookLoaded();
-        this._recordOrderObservation(wid, win, true);
-        const uw = this._uw();
-        const items = [];
-        for (let i = 0; i < win.input.length; i++) {
-            const parts = String(win.input[i] || '').split(':');
-            const id = Number(parts[0]) || 0;
-            const need = Math.max(1, Number(parts[1]) || 1);
-            if (id <= 0) continue;
-            const have = Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
-            if (have < need) {
-                items.push({ id, need, haveAtDelete: have });
-            }
-        }
-        if (items.length === 0) return;
+        const inputParsed = this._parseIoList(win.input).map((x) => ({ id: Number(x.key) || 0, need: x.qty })).filter((x) => x.id > 0);
+        if (inputParsed.length === 0) return false;
 
-        const sig = `${wid}|${win.ts || 0}|${win.input.join(',')}`;
-        if (this._notebook.some((e) => e.sig === sig)) return;
+        const reserve = this._inspectOrderReserve(inputParsed);
+        if (!reserve.anyShort10) return false;
+
+        const outputParsed = this._parseIoList(win.output);
+        const sig = `${Number(wid)}|${Number(win.ts || 0)}|${win.input.join(',')}`;
+        const existing = this._notebook.find((e) => e.sig === sig);
+        if (existing) {
+            let updated = false;
+            if ((!existing.output || existing.output.length === 0) && outputParsed.length > 0) {
+                existing.output = outputParsed;
+                updated = true;
+            }
+            if (reason && reason !== 'observed' && existing.reason !== reason) {
+                existing.reason = reason;
+                existing.ts = this._nowSec();
+                updated = true;
+            }
+            if (updated && !deferSave) {
+                this._saveNotebook();
+                this._refreshBarHeader();
+                if (this._notebookVisible && this._activeView?.isShow?.()) this._scheduleNotebookRefresh();
+            }
+            return updated;
+        }
 
         this._notebook.unshift({
             uid: `${Date.now()}_${wid}`,
             sig,
             wid: Number(wid),
             ts: this._nowSec(),
-            reason: reason || 'auto',
-            items
+            reason: reason || 'observed',
+            input: inputParsed,
+            output: outputParsed
         });
-        this._saveNotebook();
-        this._refreshBarHeader();
-        if (this._notebookVisible && this._activeView?.isShow?.()) {
-            this._scheduleNotebookRefresh();
+        if (!deferSave) {
+            this._saveNotebook();
+            this._refreshBarHeader();
+            if (this._notebookVisible && this._activeView?.isShow?.()) {
+                this._scheduleNotebookRefresh();
+            }
         }
+        return true;
     }
 
-    _buildMissingItemsSummary() {
-        const uw = this._uw();
-        const loginModel = uw.GF?.loginModel;
-        const getQty = (id) => Number(loginModel?.getStorageQtyById?.(id) || 0);
-        const map = new Map();
+    _buildMissingSummary() {
+        const orders = [];
+        const itemMap = new Map();
+        const liveSigs = new Set();
 
-        const touch = (id, need, wid, ts, isLive) => {
-            const have = getQty(id);
-            const miss = Math.max(0, need - have);
-            if (miss <= 0) return;
-            let rec = map.get(id);
+        const touchItem = (row, wid, ts, isLive) => {
+            if (!row.isShort10) return;
+            let rec = itemMap.get(row.id);
             if (!rec) {
                 rec = {
-                    id,
-                    need,
-                    have,
-                    missing: miss,
-                    liveWids: [],
-                    delWids: [],
+                    id: row.id,
+                    need: row.need,
+                    have: row.have,
+                    target10: row.target10,
+                    missing10: row.miss10,
+                    ordersCovered: row.ordersCovered,
                     latestTs: ts || 0,
-                    isLive: false
+                    isLive: Boolean(isLive)
                 };
-                map.set(id, rec);
+                itemMap.set(row.id, rec);
             } else {
-                if (need > rec.need) {
-                    rec.need = need;
-                    rec.missing = Math.max(0, rec.need - rec.have);
+                if (row.need > rec.need) {
+                    rec.need = row.need;
+                    rec.target10 = row.target10;
+                    rec.missing10 = row.miss10;
+                    rec.ordersCovered = row.ordersCovered;
                 }
+                if (isLive) rec.isLive = true;
                 if ((ts || 0) > rec.latestTs) rec.latestTs = ts || 0;
-            }
-            if (isLive) {
-                rec.isLive = true;
-                if (!rec.liveWids.includes(wid)) rec.liveWids.push(wid);
-            } else if (!rec.delWids.includes(wid)) {
-                rec.delWids.push(wid);
             }
         };
 
@@ -27073,52 +27231,80 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         if (wins) {
             for (let wid = 1; wid <= 5; wid++) {
                 const w = wins[wid];
-                if (!w || Number(w.status) !== 1 || !Array.isArray(w.input)) continue;
-                for (let i = 0; i < w.input.length; i++) {
-                    const p = String(w.input[i] || '').split(':');
-                    const id = Number(p[0]) || 0;
-                    const need = Math.max(1, Number(p[1]) || 1);
-                    if (id > 0 && getQty(id) < need) {
-                        touch(id, need, wid, Number(w.ts) || this._nowSec(), true);
-                    }
+                if (!w || Number(w.status) !== 1 || !Array.isArray(w.input) || w.input.length === 0) continue;
+                const sig = `${wid}|${Number(w.ts || 0)}|${w.input.join(',')}`;
+                const inputItems = this._parseIoList(w.input).map((x) => ({ id: Number(x.key) || 0, need: x.qty })).filter((x) => x.id > 0);
+                const reserve = this._inspectOrderReserve(inputItems);
+                if (!reserve.anyShort10) continue;
+
+                liveSigs.add(sig);
+                const ts = Number(w.ts) || this._nowSec();
+                orders.push({
+                    uid: `live_${wid}_${w.ts || 0}`,
+                    sig,
+                    wid,
+                    ts,
+                    isLive: true,
+                    reason: 'live',
+                    win: w,
+                    input: inputItems,
+                    output: this._parseIoList(w.output),
+                    reserve
+                });
+                for (let i = 0; i < reserve.rows.length; i++) {
+                    touchItem(reserve.rows[i], wid, ts, true);
                 }
             }
         }
 
         for (let i = 0; i < this._notebook.length; i++) {
             const e = this._notebook[i];
-            if (!e || !Array.isArray(e.items)) continue;
-            for (let j = 0; j < e.items.length; j++) {
-                const it = e.items[j];
-                const id = Number(it.id) || 0;
-                const need = Math.max(1, Number(it.need) || 1);
-                if (id > 0) touch(id, need, Number(e.wid) || 0, Number(e.ts) || 0, false);
+            if (!e || liveSigs.has(e.sig)) continue;
+            const inputItems = this._getEntryInputItems(e);
+            if (inputItems.length === 0) continue;
+            const reserve = this._inspectOrderReserve(inputItems);
+            if (!reserve.anyShort10) continue;
+
+            orders.push({
+                uid: e.uid,
+                sig: e.sig,
+                wid: Number(e.wid) || 0,
+                ts: Number(e.ts) || 0,
+                isLive: false,
+                reason: e.reason || 'observed',
+                input: inputItems,
+                output: Array.isArray(e.output) ? e.output : [],
+                reserve
+            });
+            for (let j = 0; j < reserve.rows.length; j++) {
+                touchItem(reserve.rows[j], Number(e.wid) || 0, Number(e.ts) || 0, false);
             }
         }
 
-        const list = Array.from(map.values());
-        list.sort((a, b) => {
+        orders.sort((a, b) => {
             if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
-            if (b.missing !== a.missing) return b.missing - a.missing;
-            return b.latestTs - a.latestTs;
+            if (a.reserve.anyShort1 !== b.reserve.anyShort1) return a.reserve.anyShort1 ? -1 : 1;
+            if (a.reserve.minOrders !== b.reserve.minOrders) return a.reserve.minOrders - b.reserve.minOrders;
+            return b.ts - a.ts;
         });
-        return list;
+
+        const items = Array.from(itemMap.values());
+        items.sort((a, b) => {
+            if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+            if (a.ordersCovered !== b.ordersCovered) return a.ordersCovered - b.ordersCovered;
+            return b.missing10 - a.missing10;
+        });
+
+        return { orders, items };
     }
 
     _getLiveMissingCount() {
-        return this._buildMissingItemsSummary().length;
+        return this._buildMissingSummary().orders.length;
     }
 
-    _dismissMissingItem(itemId) {
-        const pid = Number(itemId) || 0;
-        if (pid <= 0) return;
-        const next = [];
-        for (let i = 0; i < this._notebook.length; i++) {
-            const e = this._notebook[i];
-            const rem = (e.items || []).filter((x) => Number(x.id) !== pid);
-            if (rem.length > 0) next.push(Object.assign({}, e, { items: rem }));
-        }
-        this._notebook = next;
+    _dismissMissingOrder(uid) {
+        if (!uid) return;
+        this._notebook = this._notebook.filter((e) => e.uid !== uid);
         this._saveNotebook();
         this._refreshBarHeader();
         this._renderNotebook();
@@ -27132,10 +27318,13 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         let changed = false;
         for (let i = 0; i < this._notebook.length; i++) {
             const e = this._notebook[i];
-            const origItems = Array.isArray(e.items) ? e.items : [];
-            const rem = origItems.filter((x) => Number(loginModel.getStorageQtyById(Number(x.id)) || 0) < Math.max(1, Number(x.need) || 1));
-            if (rem.length !== origItems.length) changed = true;
-            if (rem.length > 0) next.push(Object.assign({}, e, { items: rem }));
+            const inputItems = this._getEntryInputItems(e);
+            const reserve = this._inspectOrderReserve(inputItems);
+            if (reserve.anyShort10) {
+                next.push(e);
+            } else {
+                changed = true;
+            }
         }
         if (!changed) return false;
         this._notebook = next;
@@ -27171,24 +27360,44 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         return `${hh}:${mm}:${ss}`;
     }
 
+    _fmtDuration(sec) {
+        const uw = this._uw();
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        if (uw.App?.DateUtils?.getFormatBySecond) {
+            return uw.App.DateUtils.getFormatBySecond(s, 1);
+        }
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
     _renderNotebook() {
         if (!this._nbEl) return;
         if (!this._nbBodyEl) this._buildNotebookShell();
 
         this._pruneFulfilledMissing(true);
         const uw = this._uw();
-        const missingList = this._buildMissingItemsSummary();
-        const activeMissCount = missingList.length;
+        const model = this._model();
+        const missingSummary = this._buildMissingSummary();
+
+        let openCount = 0;
+        const wins = model?.data?.windows;
+        if (wins) {
+            for (let wid = 1; wid <= 5; wid++) {
+                if (wins[wid] && Number(wins[wid].status) === 1) openCount++;
+            }
+        }
 
         if (this._nbTabBtns) {
             const counts = {
-                frequent: this._frequentMap.size,
-                missing: activeMissCount,
-                closed: this._closedLog.length
+                orders: `${openCount}/5`,
+                missing: missingSummary.orders.length,
+                closed: this._closedLog.length,
+                frequent: this._frequentMap.size
             };
             this._nbTabBtns.forEach((pair, id) => {
                 pair.btn.className = `sf-he-tab ${this._nbTab === id ? 'active' : ''}`.trim();
-                const txt = String(counts[id] || 0);
+                const txt = String(counts[id] ?? 0);
                 if (pair.cnt.textContent !== txt) pair.cnt.textContent = txt;
             });
         }
@@ -27208,12 +27417,528 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
         const snapMap = (uw.SF?.smartOrderPrep || window.SF?.smartOrderPrep)?.getInProductionSnapshot?.(false);
 
-        if (this._nbTab === 'frequent') {
-            this._renderTabFrequent(uw, sub, body, snapMap);
+        if (this._nbTab === 'orders') {
+            this._renderTabOrders(uw, sub, body, snapMap, model);
         } else if (this._nbTab === 'missing') {
-            this._renderTabMissing(uw, sub, body, snapMap, missingList);
-        } else {
+            this._renderTabMissing(uw, sub, body, snapMap, missingSummary);
+        } else if (this._nbTab === 'closed') {
             this._renderTabClosed(uw, sub, body);
+        } else {
+            this._renderTabFrequent(uw, sub, body, snapMap);
+        }
+    }
+
+    _createOrderCardElement(uw, opts) {
+        const model = this._model();
+        const card = document.createElement('div');
+        card.className = `sf-he-ocard ${opts.stateClass || ''}`.trim();
+
+        const head = document.createElement('div');
+        head.className = 'sf-he-ocard-head';
+
+        const meta = document.createElement('div');
+        meta.className = 'sf-he-ocard-meta';
+
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = `📦 صندوق #${opts.wid}`;
+        meta.appendChild(titleSpan);
+
+        if (opts.badgeText) {
+            const badge = document.createElement('span');
+            badge.className = `sf-he-pill ${opts.badgeCls || ''}`.trim();
+            badge.textContent = opts.badgeText;
+            meta.appendChild(badge);
+        }
+        head.appendChild(meta);
+
+        if (opts.onDismiss) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'sf-he-card-del';
+            delBtn.textContent = '✕';
+            delBtn.title = 'إزالة من السجل';
+            delBtn.addEventListener('click', opts.onDismiss);
+            head.appendChild(delBtn);
+        } else if (opts.timeText) {
+            const tSpan = document.createElement('span');
+            tSpan.style.fontSize = '10px';
+            tSpan.style.color = '#94a3b8';
+            tSpan.textContent = opts.timeText;
+            head.appendChild(tSpan);
+        }
+        card.appendChild(head);
+
+        if (opts.nonOpenState) {
+            const sBox = document.createElement('div');
+            sBox.className = 'sf-he-state-box';
+            const msg = document.createElement('div');
+            msg.textContent = opts.nonOpenState.message;
+            sBox.appendChild(msg);
+            if (opts.nonOpenState.subText) {
+                const subT = document.createElement('div');
+                subT.style.fontSize = '11px';
+                subT.style.color = '#bae6fd';
+                subT.textContent = opts.nonOpenState.subText;
+                sBox.appendChild(subT);
+            }
+            card.appendChild(sBox);
+
+            if (opts.nonOpenState.btnLabel) {
+                const foot = document.createElement('div');
+                foot.className = 'sf-he-ocard-foot';
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `sf-he-btn sm grow ${opts.nonOpenState.btnCls || 'primary'}`.trim();
+                btn.textContent = opts.nonOpenState.btnLabel;
+                btn.disabled = Boolean(opts.nonOpenState.disabled);
+                btn.addEventListener('click', opts.nonOpenState.onClick);
+                foot.appendChild(btn);
+                card.appendChild(foot);
+            }
+            return card;
+        }
+
+        // Section 1: المادة المطلوبة
+        const reqLbl = document.createElement('div');
+        reqLbl.className = 'sf-he-sec-lbl';
+        reqLbl.textContent = 'المادة المطلوبة';
+        card.appendChild(reqLbl);
+
+        const reqTray = document.createElement('div');
+        reqTray.className = 'sf-he-tray';
+        const reqTiles = document.createElement('div');
+        reqTiles.className = 'sf-he-tiles';
+
+        const inputItems = opts.input || [];
+        if (inputItems.length === 0) {
+            const freeMsg = document.createElement('div');
+            freeMsg.style.fontSize = '11px';
+            freeMsg.style.color = '#86efac';
+            freeMsg.style.fontWeight = '700';
+            freeMsg.textContent = '🎁 صندوق مكافأة مجاني (بدون طلبات)';
+            reqTiles.appendChild(freeMsg);
+        } else {
+            const snapMap = opts.snapMap;
+            for (let i = 0; i < inputItems.length; i++) {
+                const rawItem = inputItems[i];
+                const id = Number(rawItem.id ?? rawItem.key) || 0;
+                const need = Math.max(1, Number(rawItem.need ?? rawItem.qty) || 1);
+                if (id <= 0) continue;
+
+                const tile = document.createElement('div');
+                tile.className = 'sf-he-tile';
+
+                const box = document.createElement('div');
+                box.className = 'sf-he-tile-box';
+
+                const nm = uw.Config?.Store_GetName?.(id) || `#${id}`;
+                const have = Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
+                const ordersCov = Math.floor(have / need);
+                const miss10 = Math.max(0, need * 10 - have);
+                const snap = snapMap?.get?.(id);
+                const snapTxt = snap && (snap.working > 0 || snap.ready > 0)
+                    ? `\nقيد الإنتاج: ${snap.working || 0} | جاهز: ${snap.ready || 0}`
+                    : '';
+
+                const img = document.createElement('img');
+                img.alt = nm;
+                img.title = `${nm}\nالمخزن: ${have} | المطلوب: ${need}\nيكفي: ${ordersCov}/10 طلبات${snapTxt}`;
+                const src = this._resolveItemIconUrl(id);
+                if (src) img.src = src;
+                box.appendChild(img);
+
+                const infoBtn = document.createElement('button');
+                infoBtn.type = 'button';
+                infoBtn.className = 'sf-he-tile-i';
+                infoBtn.textContent = 'i';
+                infoBtn.title = `مصدر: ${nm}`;
+                infoBtn.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    this._openItemSourceOnly(id);
+                });
+                box.appendChild(infoBtn);
+                tile.appendChild(box);
+
+                const qtyEl = document.createElement('div');
+                if (opts.isClosedCard) {
+                    qtyEl.className = 'sf-he-tile-qty';
+                    qtyEl.textContent = `x${need}`;
+                } else {
+                    const cls = have < need ? 'is-miss' : (have < need * 10 ? 'is-warn' : 'is-ok');
+                    qtyEl.className = `sf-he-tile-qty ${cls}`;
+                    qtyEl.textContent = `${have}/${need}`;
+                }
+                tile.appendChild(qtyEl);
+
+                if (!opts.isClosedCard) {
+                    if (miss10 > 0) {
+                        const schBtn = document.createElement('button');
+                        schBtn.type = 'button';
+                        schBtn.className = `sf-he-tile-act ${have < need ? 'miss' : ''}`.trim();
+                        schBtn.textContent = `🎯 ${ordersCov}/10`;
+                        schBtn.title = `يكفي ${ordersCov} من 10 طلبات — اضغط لجدولة النقص (${miss10})`;
+                        schBtn.addEventListener('click', () => this._openSchedulerForItem(id, miss10));
+                        tile.appendChild(schBtn);
+                    } else {
+                        const okEl = document.createElement('div');
+                        okEl.className = 'sf-he-tile-ok';
+                        okEl.textContent = '✓ 10+';
+                        tile.appendChild(okEl);
+                    }
+                }
+                reqTiles.appendChild(tile);
+            }
+        }
+        reqTray.appendChild(reqTiles);
+        card.appendChild(reqTray);
+
+        // Section 2: المكافآت
+        const outputItems = opts.output || [];
+        if (outputItems.length > 0) {
+            const rewLbl = document.createElement('div');
+            rewLbl.className = 'sf-he-sec-lbl rew';
+            rewLbl.textContent = 'المكافآت';
+            card.appendChild(rewLbl);
+
+            const rewTray = document.createElement('div');
+            rewTray.className = 'sf-he-tray rew';
+            const rewTiles = document.createElement('div');
+            rewTiles.className = 'sf-he-tiles';
+
+            for (let i = 0; i < outputItems.length; i++) {
+                const rw = outputItems[i];
+                const tile = document.createElement('div');
+                tile.className = 'sf-he-tile';
+
+                const box = document.createElement('div');
+                box.className = 'sf-he-tile-box';
+
+                const rwName = rw.key === 'coins' ? 'عملات' : rw.key === 'exp' ? 'خبرة' : (uw.Config?.Store_GetName?.(rw.key) || `#${rw.key}`);
+                const img = document.createElement('img');
+                img.alt = rwName;
+                img.title = `${rwName} x${rw.qty}`;
+                const src = this._resolveRewardIconUrl(rw.key);
+                if (src) img.src = src;
+                box.appendChild(img);
+                tile.appendChild(box);
+
+                const qtyEl = document.createElement('div');
+                qtyEl.className = 'sf-he-tile-qty';
+                qtyEl.textContent = `x${rw.qty}`;
+                tile.appendChild(qtyEl);
+
+                rewTiles.appendChild(tile);
+            }
+            rewTray.appendChild(rewTiles);
+            card.appendChild(rewTray);
+        }
+
+        // Section 3: Live Window Action Buttons (exact binding to server RPCs & game controller)
+        if (opts.liveWin && Number(opts.liveWin.status) === 1 && model) {
+            const foot = document.createElement('div');
+            foot.className = 'sf-he-ocard-foot';
+            const wid = Number(opts.wid);
+            const busy = this._busy || this._busyWids.has(wid);
+            const isComplete = inputItems.length === 0 || Boolean(model.orderIsComplete?.(opts.liveWin));
+
+            if (isComplete) {
+                const delivBtn = document.createElement('button');
+                delivBtn.type = 'button';
+                delivBtn.className = 'sf-he-btn sm on grow';
+                delivBtn.textContent = inputItems.length === 0 ? '🎁 استلام المكافأة' : '✅ تسليم الطلب';
+                delivBtn.disabled = busy;
+                delivBtn.addEventListener('click', () => this._deliverOrderFromCard(wid));
+                foot.appendChild(delivBtn);
+            } else {
+                const skipRc = Number(model.skip_rc || 2);
+                const rcBtn = document.createElement('button');
+                rcBtn.type = 'button';
+                rcBtn.className = 'sf-he-btn sm purple grow';
+                const isConfirming = this._rcConfirmWid === wid;
+                rcBtn.textContent = isConfirming ? `تأكيد خصم ${skipRc}💎؟` : `إنهاء مقابل ${skipRc} دنانير`;
+                rcBtn.disabled = busy || !uw.GF?.loginModel?.isMeetUseRC?.(skipRc);
+                rcBtn.addEventListener('click', () => this._skipOrderWithRcFromCard(wid));
+                foot.appendChild(rcBtn);
+            }
+
+            if (inputItems.length > 0) {
+                const trashBtn = document.createElement('button');
+                trashBtn.type = 'button';
+                trashBtn.className = 'sf-he-btn sm trash';
+                trashBtn.textContent = '🗑️';
+                trashBtn.title = 'حذف وتبديل الطلب (تحديث من السيرفر)';
+                trashBtn.disabled = busy;
+                trashBtn.addEventListener('click', () => this._refreshOrderFromCard(wid));
+                foot.appendChild(trashBtn);
+            }
+            card.appendChild(foot);
+        }
+
+        return card;
+    }
+
+    _renderTabOrders(uw, sub, body, snapMap, model) {
+        const wins = model?.data?.windows;
+        if (!wins) {
+            const empty = document.createElement('div');
+            empty.className = 'sf-he-empty';
+            empty.textContent = 'بيانات الفعالية غير متوفرة حالياً.';
+            body.appendChild(empty);
+            return;
+        }
+
+        let openCnt = 0;
+        let readyCnt = 0;
+        let short10Cnt = 0;
+        const now = this._nowSec();
+
+        const grid = document.createElement('div');
+        grid.className = 'sf-he-grid';
+        const frag = document.createDocumentFragment();
+
+        for (let wid = 1; wid <= 5; wid++) {
+            const w = wins[wid];
+            if (!w) {
+                const wCfg = model.getWindowsConfig?.(wid);
+                const costTxt = wCfg?.price ? `${wCfg.price} 🪙` : (wCfg?.rc_price ? `${wCfg.rc_price} 💎` : '');
+                frag.appendChild(this._createOrderCardElement(uw, {
+                    wid,
+                    stateClass: 'is-cd',
+                    badgeText: '🔒 مقفل',
+                    nonOpenState: {
+                        message: '🔒 هذا الصندوق مقفل حالياً',
+                        subText: costTxt ? `تكلفة الفتح: ${costTxt}` : '',
+                        btnLabel: '🔓 فتح القفل',
+                        btnCls: 'warn',
+                        disabled: this._busy,
+                        onClick: () => this._unlockWindowFromCard(wid)
+                    }
+                }));
+                continue;
+            }
+
+            if (Number(w.status) === 0) {
+                const effCd = this._getEffectiveOrderCd(model, wid);
+                const left = Number(w.ts || 0) + effCd - now;
+                if (left <= 0) {
+                    frag.appendChild(this._createOrderCardElement(uw, {
+                        wid,
+                        stateClass: 'is-ready',
+                        badgeText: '🔓 جاهز للفتح',
+                        badgeCls: 'sf-he-pill-ok',
+                        nonOpenState: {
+                            message: '📦 الصندوق جاهز للفتح الآن',
+                            btnLabel: '🔓 فتح الصندوق',
+                            btnCls: 'primary',
+                            disabled: this._busy || this._openingWids.has(wid),
+                            onClick: () => this._openWindowFromCard(wid)
+                        }
+                    }));
+                } else {
+                    const orderSkipRc = Number(model.order_skip_rc || 1);
+                    frag.appendChild(this._createOrderCardElement(uw, {
+                        wid,
+                        stateClass: 'is-cd',
+                        badgeText: '⏳ انتظار',
+                        nonOpenState: {
+                            message: '⏳ في فترة الانتظار',
+                            subText: `متبقّي: ${this._fmtDuration(left)}`,
+                            btnLabel: `⚡ تسريع (${orderSkipRc}💎)`,
+                            btnCls: 'purple',
+                            disabled: this._busy || !uw.GF?.loginModel?.isMeetUseRC?.(orderSkipRc),
+                            onClick: () => this._speedUpCdFromCard(wid)
+                        }
+                    }));
+                }
+                continue;
+            }
+
+            openCnt++;
+            const inputParsed = this._parseIoList(w.input).map((x) => ({ id: Number(x.key) || 0, need: x.qty })).filter((x) => x.id > 0);
+            const outputParsed = this._parseIoList(w.output);
+            const isComplete = inputParsed.length === 0 || Boolean(model.orderIsComplete?.(w));
+            const reserve = this._inspectOrderReserve(inputParsed);
+            if (isComplete) readyCnt++;
+            if (reserve.anyShort10) short10Cnt++;
+
+            let stateClass = 'is-ready';
+            let badgeText = '🟢 جاهز ومكتفي 10+';
+            let badgeCls = 'sf-he-pill-ok';
+            if (!isComplete) {
+                stateClass = 'is-miss';
+                badgeText = '🔴 ناقص للتسليم';
+                badgeCls = 'sf-he-pill-miss';
+            } else if (reserve.anyShort10) {
+                stateClass = 'is-warn';
+                badgeText = `🟡 جاهز • يكفي ${reserve.minOrders}/10`;
+                badgeCls = 'sf-he-pill-warn';
+            }
+
+            frag.appendChild(this._createOrderCardElement(uw, {
+                wid,
+                stateClass,
+                badgeText,
+                badgeCls,
+                timeText: w.ts ? this._fmtTime(w.ts, false) : '',
+                input: inputParsed,
+                output: outputParsed,
+                liveWin: w,
+                snapMap
+            }));
+        }
+
+        const sSpan = document.createElement('span');
+        sSpan.textContent = `الصناديق المفتوحة: ${openCnt}/5 • جاهز للتسليم: ${readyCnt} • ناقص عن 10 طلبات: ${short10Cnt}`;
+        sub.appendChild(sSpan);
+
+        const syncBtn = document.createElement('button');
+        syncBtn.type = 'button';
+        syncBtn.className = 'sf-he-btn sm primary';
+        syncBtn.textContent = '⚡ فتح/تسليم الجاهز';
+        syncBtn.disabled = this._busy;
+        syncBtn.addEventListener('click', () => this._runOrdersCycle({ allowRefresh: false }));
+        sub.appendChild(syncBtn);
+
+        grid.appendChild(frag);
+        body.appendChild(grid);
+    }
+
+    _renderTabMissing(uw, sub, body, snapMap, missingSummary) {
+        const missingOrders = missingSummary.orders;
+        const missingItems = missingSummary.items;
+
+        const sSpan = document.createElement('span');
+        sSpan.textContent = `طلبات لا تكفي 10 مرات: ${missingOrders.length} طلب • أصناف ناقصة: ${missingItems.length}`;
+        sub.appendChild(sSpan);
+
+        if (missingOrders.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'sf-he-empty';
+            empty.textContent = 'ممتاز! كل الطلبات المرصودة والمفتوحة تكفي منتجاتها لـ 10 طلبات على الأقل ✓';
+            body.appendChild(empty);
+            return;
+        }
+
+        if (missingItems.length > 0) {
+            const strip = document.createElement('div');
+            strip.className = 'sf-he-miss-strip';
+            for (let i = 0; i < missingItems.length; i++) {
+                const it = missingItems[i];
+                const nm = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = `sf-he-miss-chip ${it.ordersCovered === 0 ? 'crit' : ''}`.trim();
+                chip.title = `${nm}: المتاح ${it.have} | المطلوب للطلب ${it.need} | يكفي ${it.ordersCovered}/10 | اضغط لجدولة ${it.missing10}`;
+                const src = this._resolveItemIconUrl(it.id);
+                if (src) {
+                    const im = document.createElement('img');
+                    im.src = src;
+                    im.alt = '';
+                    chip.appendChild(im);
+                }
+                const tx = document.createElement('span');
+                tx.textContent = `${nm}: ${it.ordersCovered}/10 (نقص ${it.missing10})`;
+                chip.appendChild(tx);
+                chip.addEventListener('click', () => this._openSchedulerForItem(it.id, it.missing10));
+                strip.appendChild(chip);
+            }
+            body.appendChild(strip);
+        }
+
+        const grid = document.createElement('div');
+        grid.className = 'sf-he-grid';
+        const frag = document.createDocumentFragment();
+        const limit = Math.min(missingOrders.length, this._nbPageLimit);
+
+        const reasonMap = {
+            live: '🔴 مفتوح حالياً',
+            observed: '👁️ مرصود',
+            auto: '🔄 تدوير تلقائي',
+            manual: '🗑️ تخطي يدوي',
+            delivered: '📦 مُسلّم'
+        };
+
+        for (let i = 0; i < limit; i++) {
+            const ord = missingOrders[i];
+            const minCov = ord.reserve.minOrders;
+            const stateClass = ord.reserve.anyShort1 ? 'is-miss' : 'is-warn';
+            const badgeText = `${reasonMap[ord.reason] || '⚠️'} • يكفي ${minCov}/10`;
+            const badgeCls = ord.reserve.anyShort1 ? 'sf-he-pill-miss' : 'sf-he-pill-warn';
+
+            frag.appendChild(this._createOrderCardElement(uw, {
+                wid: ord.wid,
+                stateClass,
+                badgeText,
+                badgeCls,
+                timeText: ord.ts ? this._fmtTime(ord.ts, false) : '',
+                input: ord.input,
+                output: ord.output,
+                liveWin: ord.isLive ? ord.win : null,
+                snapMap,
+                onDismiss: ord.isLive ? null : () => this._dismissMissingOrder(ord.uid)
+            }));
+        }
+
+        grid.appendChild(frag);
+        body.appendChild(grid);
+
+        if (missingOrders.length > limit) {
+            body.appendChild(this._mkLoadMoreRow(missingOrders.length - limit));
+        }
+    }
+
+    _renderTabClosed(uw, sub, body) {
+        const voucherId = Number(this._model()?.voucher_id || 0);
+        let totalVouchers = 0;
+        for (let i = 0; i < this._closedLog.length; i++) {
+            const out = this._closedLog[i].output || [];
+            for (let j = 0; j < out.length; j++) {
+                if (voucherId > 0 && Number(out[j].key) === voucherId) {
+                    totalVouchers += Number(out[j].qty) || 0;
+                }
+            }
+        }
+        const sSpan = document.createElement('span');
+        sSpan.textContent = `متقفلة لحظياً: ${this._closedLog.length} طلب • 🗝️ المفاتيح المكتسبة: +${totalVouchers}`;
+        sub.appendChild(sSpan);
+
+        if (this._closedLog.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'sf-he-empty';
+            empty.textContent = 'لا توجد طلبات متقفلة مسجلة بعد. أي طلب يتم تسليمه (تلقائياً أو يدوياً) سيظهر هنا ككرت كامل بمكافآته.';
+            body.appendChild(empty);
+            return;
+        }
+
+        const grid = document.createElement('div');
+        grid.className = 'sf-he-grid';
+        const frag = document.createDocumentFragment();
+        const limit = Math.min(this._closedLog.length, this._nbPageLimit);
+
+        for (let i = 0; i < limit; i++) {
+            const entry = this._closedLog[i];
+            const modeLabel = entry.mode === 'manual' ? '👆 تسليم يدوي' : entry.mode === 'rc' ? '💎 تخطي RC' : '🤖 تسليم تلقائي';
+            frag.appendChild(this._createOrderCardElement(uw, {
+                wid: entry.wid,
+                stateClass: 'is-ready',
+                badgeText: `${modeLabel} • ${this._fmtTime(entry.ts, true)}`,
+                badgeCls: 'sf-he-pill-ok',
+                input: entry.input || [],
+                output: entry.output || [],
+                isClosedCard: true,
+                onDismiss: () => {
+                    this._closedLog = this._closedLog.filter((x) => x.uid !== entry.uid);
+                    this._saveNotebook();
+                    this._renderNotebook();
+                }
+            }));
+        }
+
+        grid.appendChild(frag);
+        body.appendChild(grid);
+
+        if (this._closedLog.length > limit) {
+            body.appendChild(this._mkLoadMoreRow(this._closedLog.length - limit));
         }
     }
 
@@ -27235,6 +27960,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             return;
         }
 
+        const grid = document.createElement('div');
+        grid.className = 'sf-he-grid';
         const frag = document.createDocumentFragment();
         const limit = Math.min(list.length, this._nbPageLimit);
 
@@ -27242,9 +27969,12 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const it = list[i];
             const have = Number(uw.GF?.loginModel?.getStorageQtyById?.(it.id) || 0);
             const itemName = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
+            const target10 = Math.max(1, it.lastQty) * 10;
+            const miss10 = Math.max(0, target10 - have);
+            const cov10 = Math.floor(have / Math.max(1, it.lastQty));
 
             const row = document.createElement('div');
-            row.className = 'sf-he-item-row';
+            row.className = 'sf-he-fcard';
 
             const rank = document.createElement('div');
             rank.className = `sf-he-rank ${i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : ''}`.trim();
@@ -27271,7 +28001,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
             const pFreq = document.createElement('span');
             pFreq.className = 'sf-he-pill sf-he-pill-freq';
-            pFreq.textContent = `🔥 طُلب ${it.count}×`;
+            pFreq.textContent = `🔥 ${it.count}×`;
             counts.appendChild(pFreq);
 
             const pTot = document.createElement('span');
@@ -27288,7 +28018,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             if (snap && (snap.working > 0 || snap.ready > 0)) {
                 const pProd = document.createElement('span');
                 pProd.className = 'sf-he-pill sf-he-pill-prod';
-                pProd.textContent = `⏳ ${snap.working || 0} / جاهز ${snap.ready || 0}`;
+                pProd.textContent = `⏳ ${snap.working || 0}/${snap.ready || 0}`;
                 counts.appendChild(pProd);
             }
             info.appendChild(counts);
@@ -27297,19 +28027,18 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const acts = document.createElement('div');
             acts.className = 'sf-he-item-acts';
 
-            const deficit = Math.max(0, it.lastQty - have);
-            if (deficit > 0) {
+            if (miss10 > 0) {
                 const goBtn = document.createElement('button');
                 goBtn.type = 'button';
                 goBtn.className = 'sf-he-btn sm primary';
-                goBtn.textContent = `🎯 جدولة (${deficit})`;
-                goBtn.title = 'الانتقال للمنتج/الآلة وفتح الجدولة';
-                goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, deficit));
+                goBtn.textContent = `🎯 ${cov10}/10`;
+                goBtn.title = `جدولة النقص للـ 10 طلبات (${miss10})`;
+                goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, miss10));
                 acts.appendChild(goBtn);
             } else {
                 const okPill = document.createElement('span');
                 okPill.className = 'sf-he-pill sf-he-pill-ok';
-                okPill.textContent = '✅ متوفر';
+                okPill.textContent = '✅ 10+';
                 acts.appendChild(okPill);
             }
 
@@ -27325,250 +28054,12 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             frag.appendChild(row);
         }
 
+        grid.appendChild(frag);
+        body.appendChild(grid);
+
         if (list.length > limit) {
-            frag.appendChild(this._mkLoadMoreRow(list.length - limit));
+            body.appendChild(this._mkLoadMoreRow(list.length - limit));
         }
-        body.appendChild(frag);
-    }
-
-    _renderTabMissing(uw, sub, body, snapMap, missingList) {
-        const sSpan = document.createElement('span');
-        sSpan.textContent = `نواقص فعلية من المخزن: ${missingList.length} صنف`;
-        sub.appendChild(sSpan);
-
-        if (missingList.length === 0) {
-            const empty = document.createElement('div');
-            empty.className = 'sf-he-empty';
-            empty.textContent = 'لا توجد نواقص فعلية حالياً. كل الطلبات المفتوحة والمسجلة مكتفية من المخزن ✓';
-            body.appendChild(empty);
-            return;
-        }
-
-        const frag = document.createDocumentFragment();
-        const limit = Math.min(missingList.length, this._nbPageLimit);
-
-        for (let i = 0; i < limit; i++) {
-            const it = missingList[i];
-            const itemName = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
-
-            const row = document.createElement('div');
-            row.className = `sf-he-item-row ${it.isLive ? 'is-live' : ''}`.trim();
-
-            const img = document.createElement('img');
-            img.className = 'sf-he-item-img';
-            img.alt = itemName;
-            const src = this._resolveItemIconUrl(it.id);
-            if (src) img.src = src;
-            row.appendChild(img);
-
-            const info = document.createElement('div');
-            info.className = 'sf-he-item-info';
-
-            const nameEl = document.createElement('div');
-            nameEl.className = 'sf-he-item-name';
-            nameEl.textContent = itemName;
-            info.appendChild(nameEl);
-
-            const srcParts = [];
-            if (it.liveWids.length > 0) srcParts.push(`🔴 مفتوح #${it.liveWids.join('، #')}`);
-            if (it.delWids.length > 0) srcParts.push(`🔄 محذوف #${it.delWids.slice(0, 3).join('، #')} • ${this._fmtTime(it.latestTs, false)}`);
-            const subLine = document.createElement('div');
-            subLine.className = 'sf-he-item-sub';
-            subLine.textContent = srcParts.join(' | ');
-            info.appendChild(subLine);
-
-            const counts = document.createElement('div');
-            counts.className = 'sf-he-item-counts';
-
-            const reqSpan = document.createElement('span');
-            reqSpan.className = 'sf-he-pill sf-he-pill-req';
-            reqSpan.textContent = `المطلوب: ${it.need}`;
-            counts.appendChild(reqSpan);
-
-            const haveSpan = document.createElement('span');
-            haveSpan.className = 'sf-he-pill sf-he-pill-have';
-            haveSpan.textContent = `المتاح: ${it.have}`;
-            counts.appendChild(haveSpan);
-
-            const missSpan = document.createElement('span');
-            missSpan.className = 'sf-he-pill sf-he-pill-miss';
-            missSpan.textContent = `الناقص: ${it.missing}`;
-            counts.appendChild(missSpan);
-
-            const snap = snapMap?.get?.(it.id);
-            if (snap && (snap.working > 0 || snap.ready > 0)) {
-                const pSpan = document.createElement('span');
-                pSpan.className = 'sf-he-pill sf-he-pill-prod';
-                pSpan.textContent = `⏳ ${snap.working || 0} / جاهز ${snap.ready || 0}`;
-                counts.appendChild(pSpan);
-            }
-            info.appendChild(counts);
-            row.appendChild(info);
-
-            const acts = document.createElement('div');
-            acts.className = 'sf-he-item-acts';
-
-            const goBtn = document.createElement('button');
-            goBtn.type = 'button';
-            goBtn.className = 'sf-he-btn sm primary';
-            goBtn.textContent = `🎯 جدولة (${it.missing})`;
-            goBtn.title = 'الانتقال للمنتج/الآلة وفتح الجدولة بالعدد الناقص بدقة';
-            goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, it.missing));
-            acts.appendChild(goBtn);
-
-            const srcBtn = document.createElement('button');
-            srcBtn.type = 'button';
-            srcBtn.className = 'sf-he-btn sm';
-            srcBtn.textContent = '🔍';
-            srcBtn.title = 'عرض مصدر المنتج';
-            srcBtn.addEventListener('click', () => this._openItemSourceOnly(it.id));
-            acts.appendChild(srcBtn);
-
-            if (it.delWids.length > 0) {
-                const delBtn = document.createElement('button');
-                delBtn.type = 'button';
-                delBtn.className = 'sf-he-card-del';
-                delBtn.textContent = '✕';
-                delBtn.title = 'إزالة من سجل النواقص';
-                delBtn.addEventListener('click', () => this._dismissMissingItem(it.id));
-                acts.appendChild(delBtn);
-            }
-
-            row.appendChild(acts);
-            frag.appendChild(row);
-        }
-
-        if (missingList.length > limit) {
-            frag.appendChild(this._mkLoadMoreRow(missingList.length - limit));
-        }
-        body.appendChild(frag);
-    }
-
-    _renderTabClosed(uw, sub, body) {
-        const voucherId = Number(this._model()?.voucher_id || 0);
-        let totalVouchers = 0;
-        for (let i = 0; i < this._closedLog.length; i++) {
-            const out = this._closedLog[i].output || [];
-            for (let j = 0; j < out.length; j++) {
-                if (voucherId > 0 && Number(out[j].key) === voucherId) {
-                    totalVouchers += Number(out[j].qty) || 0;
-                }
-            }
-        }
-        const sSpan = document.createElement('span');
-        sSpan.textContent = `متقفلة لحظياً: ${this._closedLog.length} طلب • 🗝️ المفاتيح المكتسبة: +${totalVouchers}`;
-        sub.appendChild(sSpan);
-
-        if (this._closedLog.length === 0) {
-            const empty = document.createElement('div');
-            empty.className = 'sf-he-empty';
-            empty.textContent = 'لا توجد طلبات متقفلة مسجلة بعد. أي طلب يتم تسليمه (تلقائياً أو يدوياً) سيظهر هنا فوراً بمكافآته.';
-            body.appendChild(empty);
-            return;
-        }
-
-        const frag = document.createDocumentFragment();
-        const limit = Math.min(this._closedLog.length, this._nbPageLimit);
-
-        for (let i = 0; i < limit; i++) {
-            const entry = this._closedLog[i];
-            const card = document.createElement('div');
-            card.className = 'sf-he-card';
-
-            const top = document.createElement('div');
-            top.className = 'sf-he-card-top';
-            const modeLabel = entry.mode === 'manual' ? '👆 تسليم يدوي' : entry.mode === 'rc' ? '💎 تخطي RC' : '🤖 تسليم تلقائي';
-            const meta = document.createElement('span');
-            meta.textContent = `📦 صندوق #${entry.wid} • ${this._fmtTime(entry.ts, true)} • ${modeLabel}`;
-            top.appendChild(meta);
-
-            const delBtn = document.createElement('button');
-            delBtn.type = 'button';
-            delBtn.className = 'sf-he-card-del';
-            delBtn.textContent = '✕';
-            delBtn.title = 'إزالة السجل';
-            delBtn.addEventListener('click', () => {
-                this._closedLog = this._closedLog.filter((x) => x.uid !== entry.uid);
-                this._saveNotebook();
-                this._renderNotebook();
-            });
-            top.appendChild(delBtn);
-            card.appendChild(top);
-
-            const inRow = document.createElement('div');
-            inRow.className = 'sf-he-io-sec';
-            const inLbl = document.createElement('span');
-            inLbl.className = 'sf-he-io-lbl';
-            inLbl.textContent = 'المُسلّم:';
-            inRow.appendChild(inLbl);
-
-            if (!entry.input || entry.input.length === 0) {
-                const freeChip = document.createElement('span');
-                freeChip.className = 'sf-he-chip';
-                freeChip.textContent = '🎁 صندوق مكافأة مجاني';
-                inRow.appendChild(freeChip);
-            } else {
-                for (let j = 0; j < entry.input.length; j++) {
-                    const it = entry.input[j];
-                    const chip = document.createElement('span');
-                    chip.className = 'sf-he-chip';
-                    const src = this._resolveItemIconUrl(it.key);
-                    if (src) {
-                        const im = document.createElement('img');
-                        im.src = src;
-                        im.alt = '';
-                        chip.appendChild(im);
-                    }
-                    const nm = uw.Config?.Store_GetName?.(it.key) || `#${it.key}`;
-                    const tx = document.createElement('span');
-                    tx.textContent = `${nm} ×${it.qty}`;
-                    chip.appendChild(tx);
-                    inRow.appendChild(chip);
-                }
-            }
-            card.appendChild(inRow);
-
-            if (entry.output && entry.output.length > 0) {
-                const outRow = document.createElement('div');
-                outRow.className = 'sf-he-io-sec';
-                const outLbl = document.createElement('span');
-                outLbl.className = 'sf-he-io-lbl';
-                outLbl.textContent = 'المكافأة:';
-                outRow.appendChild(outLbl);
-
-                for (let j = 0; j < entry.output.length; j++) {
-                    const rw = entry.output[j];
-                    const chip = document.createElement('span');
-                    chip.className = 'sf-he-chip reward';
-                    if (rw.key === 'exp') {
-                        chip.textContent = `⭐ خبرة +${rw.qty}`;
-                    } else if (rw.key === 'coins') {
-                        chip.textContent = `🪙 عملات +${rw.qty}`;
-                    } else {
-                        const src = this._resolveItemIconUrl(rw.key);
-                        if (src) {
-                            const im = document.createElement('img');
-                            im.src = src;
-                            im.alt = '';
-                            chip.appendChild(im);
-                        }
-                        const nm = uw.Config?.Store_GetName?.(rw.key) || `#${rw.key}`;
-                        const tx = document.createElement('span');
-                        tx.textContent = `${nm} +${rw.qty}`;
-                        chip.appendChild(tx);
-                    }
-                    outRow.appendChild(chip);
-                }
-                card.appendChild(outRow);
-            }
-
-            frag.appendChild(card);
-        }
-
-        if (this._closedLog.length > limit) {
-            frag.appendChild(this._mkLoadMoreRow(this._closedLog.length - limit));
-        }
-        body.appendChild(frag);
     }
 
     _mkLoadMoreRow(remaining) {
@@ -27661,6 +28152,79 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         }
     }
 
+    async _deliverOrderFromCard(wid) {
+        const numWid = Number(wid) || 0;
+        if (this._busy || this._busyWids.has(numWid)) return;
+        this._rcConfirmWid = 0;
+        const ok = await this._safeCloseWindow(numWid, 'manual');
+        if (ok) {
+            this._refreshBarHeader();
+            this._scheduleNotebookRefresh();
+        }
+    }
+
+    async _skipOrderWithRcFromCard(wid) {
+        const uw = this._uw();
+        const model = this._model();
+        const ctrl = this._ctrl();
+        const numWid = Number(wid) || 0;
+        if (!model || !ctrl || this._busy || this._busyWids.has(numWid)) return;
+        const skipRc = Number(model.skip_rc || 2);
+        const rcSkipLine = Number(uw.GF?.loginModel?.rcSkipLine || 0);
+        if (skipRc >= rcSkipLine && this._rcConfirmWid !== numWid) {
+            this._rcConfirmWid = numWid;
+            this._renderNotebook();
+            return;
+        }
+        this._rcConfirmWid = 0;
+        const itemView = ctrl.$mainView?.view1?.[`item${numWid}`];
+        await this._safeCloseWindowUseRc(numWid, itemView, { showRewardPopup: false, showLoading: false });
+    }
+
+    async _refreshOrderFromCard(wid) {
+        const numWid = Number(wid) || 0;
+        if (this._busy || this._busyWids.has(numWid)) return;
+        this._rcConfirmWid = 0;
+        const ok = await this._safeRefreshWindow(numWid, 'manual');
+        if (ok) {
+            this._refreshBarHeader();
+            this._scheduleNotebookRefresh();
+        }
+    }
+
+    async _openWindowFromCard(wid) {
+        const numWid = Number(wid) || 0;
+        if (this._busy || this._busyWids.has(numWid)) return;
+        this._rcConfirmWid = 0;
+        const ok = await this._safeOpenWindow(numWid);
+        if (ok) {
+            this._refreshBarHeader();
+            this._scheduleNotebookRefresh();
+        }
+    }
+
+    _speedUpCdFromCard(wid) {
+        const ctrl = this._ctrl();
+        const numWid = Number(wid) || 0;
+        const itemView = ctrl?.$mainView?.view1?.[`item${numWid}`];
+        if (!ctrl || !itemView) return;
+        this._notebookVisible = false;
+        if (this._nbEl) this._nbEl.style.display = 'none';
+        if (this._nbBtnEl) this._nbBtnEl.className = 'sf-he-btn';
+        ctrl.skipWindowCd(numWid, itemView);
+    }
+
+    _unlockWindowFromCard(wid) {
+        const ctrl = this._ctrl();
+        const numWid = Number(wid) || 0;
+        const itemView = ctrl?.$mainView?.view1?.[`item${numWid}`];
+        if (!ctrl || !itemView) return;
+        this._notebookVisible = false;
+        if (this._nbEl) this._nbEl.style.display = 'none';
+        if (this._nbBtnEl) this._nbBtnEl.className = 'sf-he-btn';
+        ctrl.unlockWindow(numWid, itemView);
+    }
+
     async _safeOpenWindow(wid) {
         const uw = this._uw();
         const ctrl = this._ctrl();
@@ -27672,11 +28236,16 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             if (itemView) itemView.is_opening = false;
             return false;
         }
-        if (this._nowSec() <= Number(win.ts || 0) + this._getEffectiveOrderCd(model, numWid)) {
+        const now = this._nowSec();
+        if (now < Number(this._openBackoffUntilByWid.get(numWid) || 0)) {
             if (itemView) itemView.is_opening = false;
             return false;
         }
-        if (this._openingWids.has(numWid)) return false;
+        if (now <= Number(win.ts || 0) + this._getEffectiveOrderCd(model, numWid)) {
+            if (itemView) itemView.is_opening = false;
+            return false;
+        }
+        if (this._openingWids.has(numWid) || this._busyWids.has(numWid)) return false;
 
         this._openingWids.add(numWid);
         try {
@@ -27692,13 +28261,21 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     win.status = 1;
                 }
                 this._strictCdTsByWid.delete(numWid);
+                this._openBackoffUntilByWid.delete(numWid);
                 this._recordOrderObservation(numWid, model.data.windows[numWid]);
                 if (itemView?.setData) itemView.setData(numWid, model.data.windows[numWid]);
                 else itemView?.updateView?.();
+                this._refreshBarHeader();
+                if (this._notebookVisible) this._scheduleNotebookRefresh();
+                if (this._prefs.autoOrders && !this._busy) this._scheduleNextWindowTimer();
                 return true;
             }
-            if (res && !res.status) {
-                this._strictCdTsByWid.set(numWid, Number(win.ts || 0));
+            const failNow = this._nowSec();
+            const winTs = Number(win.ts || 0);
+            if (failNow <= winTs + this._getRawOrderCd(model)) {
+                this._strictCdTsByWid.set(numWid, winTs);
+            } else {
+                this._openBackoffUntilByWid.set(numWid, failNow + 15);
             }
             itemView?.updateView?.();
             if (this._activeView?.isShow?.()) this._refreshBarHeader();
@@ -27713,17 +28290,19 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         }
     }
 
-    async _safeCloseWindow(wid) {
+    async _safeCloseWindow(wid, mode) {
         const uw = this._uw();
         const ctrl = this._ctrl();
         const model = this._model();
         const numWid = Number(wid);
         const win = model?.data?.windows?.[numWid];
         if (!ctrl || !model || !win || Number(win.status) !== 1) return false;
+        if (this._busyWids.has(numWid)) return false;
 
         const input = Array.isArray(win.input) ? win.input : [];
         if (input.length > 0 && !model.orderIsComplete(win)) return false;
 
+        this._busyWids.add(numWid);
         try {
             const res = await uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
                 action: 'closeWindow',
@@ -27746,28 +28325,91 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const n = res.data['new'];
             this._pendingManualClose.delete(Number(o));
             this._strictCdTsByWid.delete(Number(o));
-            this._recordClosedOrder(o, win, 'auto', n);
-            model.data.windows[o] = n;
+            this._recordClosedOrder(o, win, mode || 'auto', n);
+            this._recordMissingOrder(o, win, 'delivered', true);
+            if (n) model.data.windows[o] = n;
             model.data.count = Number(model.data.count || 0) + 1;
+            this._saveNotebook();
 
             const itemView = ctrl.$mainView?.view1?.[`item${o}`];
             itemView?.setData?.(o, n);
             ctrl.$mainView?.updateMoney?.();
+            this._refreshBarHeader();
+            if (this._notebookVisible) this._scheduleNotebookRefresh();
+            if (this._prefs.autoOrders && !this._busy) this._scheduleNextWindowTimer();
             return true;
         } catch (e) {
             return false;
+        } finally {
+            this._busyWids.delete(numWid);
         }
     }
 
-    async _safeRefreshWindow(wid) {
+    async _safeCloseWindowUseRc(wid, itemView, opts) {
+        const uw = this._uw();
+        const ctrl = this._ctrl();
+        const model = this._model();
+        const numWid = Number(wid);
+        const skipRc = Number(model?.skip_rc || 2);
+        if (!ctrl || !model || !uw.GF?.loginModel?.isMeetUseRC?.(skipRc)) return false;
+        if (this._busyWids.has(numWid)) return false;
+
+        this._busyWids.add(numWid);
+        if (opts?.showLoading) uw.App?.EasyLoading?.showLoading?.();
+        try {
+            const res = await uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
+                action: 'closeWindow',
+                useRc: 1,
+                wid: numWid
+            });
+            if (opts?.showLoading) uw.App?.EasyLoading?.hideLoading?.();
+            if (!res || !res.status || !res.data) {
+                this._setStatus('تعذر التخطي بالـ RC — لم يُخصم الرصيد');
+                return false;
+            }
+
+            uw.GF.loginModel.costTreasure(uw.TreasureType.RC, skipRc);
+            const o = res.data.wid != null ? res.data.wid : numWid;
+            const n = res.data['new'];
+            const win = model.data.windows[o];
+            this._pendingManualClose.delete(Number(o));
+            this._strictCdTsByWid.delete(Number(o));
+            this._recordClosedOrder(o, win, 'rc', n);
+            this._recordMissingOrder(o, win, 'delivered', true);
+            this._grantWindowOutputLocally(win?.output);
+            if (n) model.data.windows[o] = n;
+            model.data.count = Number(model.data.count || 0) + 1;
+            this._saveNotebook();
+
+            if (opts?.showRewardPopup && win?.output?.length) {
+                ctrl.openCommonReward?.(win.output.join(';'));
+            }
+            const iv = itemView || ctrl.$mainView?.view1?.[`item${o}`];
+            iv?.setData?.(o, n);
+            ctrl.$mainView?.updateMoney?.();
+            this._refreshBarHeader();
+            if (this._notebookVisible) this._scheduleNotebookRefresh();
+            if (this._prefs.autoOrders && !this._busy) this._scheduleNextWindowTimer();
+            return true;
+        } catch (e) {
+            if (opts?.showLoading) uw.App?.EasyLoading?.hideLoading?.();
+            return false;
+        } finally {
+            this._busyWids.delete(numWid);
+        }
+    }
+
+    async _safeRefreshWindow(wid, reason) {
         const uw = this._uw();
         const ctrl = this._ctrl();
         const model = this._model();
         const numWid = Number(wid);
         const win = model?.data?.windows?.[numWid];
         if (!ctrl || !model || !win || Number(win.status) !== 1) return false;
+        if (this._busyWids.has(numWid)) return false;
 
-        this._recordMissingOrder(numWid, win, 'auto');
+        this._busyWids.add(numWid);
+        this._recordMissingOrder(numWid, win, reason || 'auto');
         try {
             const res = await uw.NetUtils.request(uw.HttpConst.HalloweenEvent, {
                 action: 'refreshWindow',
@@ -27777,15 +28419,20 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
             const o = res.data.wid != null ? res.data.wid : numWid;
             const n = res.data['new'];
-            model.data.windows[o] = n;
+            if (n) model.data.windows[o] = n;
             this._strictCdTsByWid.delete(Number(o));
             this._recordOrderObservation(o, n);
 
             const itemView = ctrl.$mainView?.view1?.[`item${o}`];
             itemView?.setData?.(o, n);
+            this._refreshBarHeader();
+            if (this._notebookVisible) this._scheduleNotebookRefresh();
+            if (this._prefs.autoOrders && !this._busy) this._scheduleNextWindowTimer();
             return true;
         } catch (e) {
             return false;
+        } finally {
+            this._busyWids.delete(numWid);
         }
     }
 
@@ -27801,11 +28448,16 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
         try {
             for (let wid = 1; wid <= 5; wid++) {
+                if (!this._prefs.autoOrders || model.isEnd) break;
+                if (this._busyWids.has(wid)) continue;
                 let win = model.data?.windows?.[wid];
                 if (!win) continue;
 
                 if (Number(win.status) === 0) {
-                    const readyAt = Number(win.ts || 0) + this._getEffectiveOrderCd(model, wid);
+                    const readyAt = Math.max(
+                        Number(win.ts || 0) + this._getEffectiveOrderCd(model, wid),
+                        Number(this._openBackoffUntilByWid.get(wid) || 0)
+                    );
                     if (this._nowSec() > readyAt) {
                         this._setStatus(`فتح صندوق #${wid}...`);
                         await this._safeOpenWindow(wid);
@@ -27816,7 +28468,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
                 // بحد أقصى 3 محاولات تدوير لنفس الصندوق في الدورة لمنع أي حلقة لا نهائية
                 let refreshTries = 0;
-                while (win && Number(win.status) === 1) {
+                while (win && Number(win.status) === 1 && this._prefs.autoOrders && !model.isEnd) {
+                    if (this._busyWids.has(wid)) break;
                     const input = Array.isArray(win.input) ? win.input : [];
                     if (input.length === 0 || model.orderIsComplete(win)) {
                         this._setStatus(`تسليم صندوق #${wid}...`);
@@ -27873,7 +28526,10 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         for (let wid = 1; wid <= 5; wid++) {
             const w = model.data?.windows?.[wid];
             if (!w || Number(w.status) !== 0) continue;
-            const readyAt = Number(w.ts || 0) + this._getEffectiveOrderCd(model, wid);
+            const readyAt = Math.max(
+                Number(w.ts || 0) + this._getEffectiveOrderCd(model, wid),
+                Number(this._openBackoffUntilByWid.get(wid) || 0)
+            );
             if (!earliest || readyAt < earliest) earliest = readyAt;
         }
         if (!earliest) return;
@@ -27906,6 +28562,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     date: todayEntry.date,
                     rc: 0
                 });
+                if (!model.data.signIn) model.data.signIn = {};
                 model.data.signIn[todayEntry.date] = uw.ServerTime?.serverDateTime || Date.now();
                 uw.GF?.loginModel?.addGift?.(todayEntry.rewardId, todayEntry.rewardQty);
                 ctrl.$mainView?.view3?.updateSign?.();
@@ -28021,6 +28678,14 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     destroy() {
         this._clearNextWindowTimer();
         this._hideOverlay();
+        this._busy = false;
+        this._busyWids.clear();
+        this._openBackoffUntilByWid.clear();
+        this._rcConfirmWid = 0;
+        if (this._onResize) {
+            try { window.removeEventListener('resize', this._onResize); } catch (e) {}
+            this._onResize = null;
+        }
         if (Array.isArray(this._busUnsubs)) {
             for (const unsub of this._busUnsubs) {
                 try { if (typeof unsub === 'function') unsub(); } catch (e) {}
@@ -28031,7 +28696,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 };
 
 SF.modules.register(new SF.HalloweenEventHelperModule());
-
 
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
@@ -29121,8 +29785,6 @@ function _0x2dd117(_0x119de0){const _0x855e0e=_0x1f756b,_0x2febb8=_0x2a8a45,_0x2
 })();
 // === END ICELAND TRAVEL ISLAND AUTO-MERGE BOT ===
 
-
-
 // --- File: features/InactiveNeighborsManagerModule.js ---
 // --- features\InactiveNeighborsManagerModule.js ---
 window.SF = window.SF || {};
@@ -29880,7 +30542,6 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
 
-
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -30174,9 +30835,6 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
-
-
-
 
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
@@ -31353,7 +32011,6 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
-
 
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
@@ -37095,7 +37752,6 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
 
-
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -38097,9 +38753,6 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
-
-
-
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -38148,8 +38801,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         applySilentMapHooks();
     }
 })();
-
-
 
 // --- File: features/MarketOrdersTruckModule.js ---
 // --- Feature: Market Orders / Shopping Truck (ميزة شاحنة التسوق وطلب المساعدة التفاعلية المستجيبة) ---
@@ -38851,11 +39502,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
-
-
-
-
-
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -39387,9 +40033,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
-
-
-
 
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -40947,7 +41590,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     }
 })();
 
-
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -41354,9 +41996,6 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
-
-
-
 
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -48175,7 +48814,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
 
-
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -52607,7 +53245,6 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
-
 
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
@@ -61488,7 +62125,6 @@ if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
 
-
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -61644,9 +62280,6 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
-
-
-
 
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
@@ -63196,7 +63829,6 @@ if (window.SF && window.SF.modules) {
     }
 })();
 
-
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -63302,9 +63934,6 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
-
-
-
 
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
@@ -63506,9 +64135,6 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
-
-
-
 
 // --- File: features/TeamUpEventModule.js ---
 window.SF = window.SF || {};
@@ -64782,7 +65408,6 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.TeamUpEventModule());
 
-
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -65104,7 +65729,6 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
-
 
 // --- File: features/VirtualBuildModule.js ---
 window.SF = window.SF || {};
@@ -65565,7 +66189,6 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
 
 SF.modules.register(new SF.VirtualBuildModule());
 
-
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -66014,9 +66637,6 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
-
-
-
 
 // --- File: 99_init.js ---
 // --- System Initialization ---
@@ -66548,8 +67168,3 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
-
-
-
-
-
