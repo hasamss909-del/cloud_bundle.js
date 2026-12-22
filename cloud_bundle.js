@@ -12611,11 +12611,47 @@ try {
         if (!model) return;
         model._sfPathEpoch = (model._sfPathEpoch || 0) + 1;
         if (model._sfPathCache) model._sfPathCache.clear();
+        model._sfGridEpoch = -1;
+        model._sfCompMeta = null;
         const view = _uw.GF && _uw.GF.mapCleanController && _uw.GF.mapCleanController.mapCleanView;
         if (view) {
             view._sfTranslucentDirty = true;
             view._sfLastClipSig = '';
         }
+    }
+
+    function _sfEnsureFastGrid(model) {
+        const epoch = model._sfPathEpoch || 0;
+        const blockDic = model.blockDic || {};
+        const tunnelDic = model.tunnelDic || {};
+        if (model._sfGridEpoch === epoch && model._sfLastBlockDic === blockDic && model._sfLastTunnelDic === tunnelDic && model._sfWalkSet) {
+            return;
+        }
+        const walkSet = new Set();
+        for (const k in blockDic) {
+            if (blockDic[k] == 0) {
+                const sep = k.indexOf('_');
+                if (sep > 0) {
+                    const x = +k.slice(0, sep), y = +k.slice(sep + 1);
+                    walkSet.add(_sfPackGrid(x, y));
+                }
+            }
+        }
+        const tunnelMap = new Map();
+        for (const k in tunnelDic) {
+            const v = tunnelDic[k];
+            if (!v) continue;
+            const sep = k.indexOf('_');
+            if (sep > 0) {
+                const x = +k.slice(0, sep), y = +k.slice(sep + 1);
+                tunnelMap.set(_sfPackGrid(x, y), v);
+            }
+        }
+        model._sfWalkSet = walkSet;
+        model._sfTunnelMap = tunnelMap;
+        model._sfGridEpoch = epoch;
+        model._sfLastBlockDic = blockDic;
+        model._sfLastTunnelDic = tunnelDic;
     }
 
     function _sfBumpAreaEpoch(model) {
@@ -12697,8 +12733,7 @@ try {
                 }
                 const blockDic = this.blockDic || {};
                 const tunnelDic = this.tunnelDic || {};
-                const blockRefChanged = this._sfLastBlockDic !== blockDic || this._sfLastTunnelDic !== tunnelDic;
-                if (blockRefChanged) {
+                if (this._sfLastBlockDic !== blockDic || this._sfLastTunnelDic !== tunnelDic) {
                     this._sfLastBlockDic = blockDic;
                     this._sfLastTunnelDic = tunnelDic;
                     _sfBumpPathEpoch(this);
@@ -12709,7 +12744,32 @@ try {
                     const cached = this._sfPathCache.get(cacheKey);
                     return cached ? _sfBuildPathNodes(cached, NodeCtor) : [];
                 }
+                const curEpoch = this._sfPathEpoch || 0;
+                const comp = this._sfCompMeta;
+                if (comp && comp.epoch === curEpoch && comp.allowTunnel === allowTunnel && comp.sx === sx && comp.sy === sy) {
+                    const vis = comp.visited;
+                    let canTouch = vis.has(_sfPackGrid(gx, gy));
+                    if (!canTouch) {
+                        for (let dx = -1; dx <= 1 && !canTouch; dx++) {
+                            for (let dy = -1; dy <= 1; dy++) {
+                                if ((dx !== 0 || dy !== 0) && vis.has(_sfPackGrid(gx + dx, gy + dy))) {
+                                    canTouch = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (!canTouch) {
+                        if (this._sfPathCache.size >= 256) this._sfPathCache.clear();
+                        this._sfPathCache.set(cacheKey, null);
+                        return [];
+                    }
+                }
 
+                _sfEnsureFastGrid(this);
+                const walkSet = this._sfWalkSet;
+                const tunnelMap = this._sfTunnelMap;
+                const hasTunnels = allowTunnel && tunnelMap.size > 0;
                 const ItemCls = _uw.MapCleanMapBaseItem;
                 const xs = [sx], ys = [sy], gs = [0], parents = [-1], state = [1];
                 const idByKey = new Map();
@@ -12733,9 +12793,8 @@ try {
                         for (let dy = -1; dy <= 1; dy++) {
                             if (dx === 0 && dy === 0) continue;
                             const ux = px + dx, uy = py + dy;
-                            const uKeyStr = ux + '_' + uy;
-                            if (blockDic[uKeyStr] == 0 || (ux === gx && uy === gy)) {
-                                const nk = _sfPackGrid(ux, uy);
+                            const nk = _sfPackGrid(ux, uy);
+                            if (walkSet.has(nk) || (ux === gx && uy === gy)) {
                                 let nid = idByKey.get(nk);
                                 if (nid === void 0 || state[nid] !== 2) {
                                     const ng = pg + (dx !== 0 && dy !== 0 ? Math.SQRT2 : 1);
@@ -12751,13 +12810,13 @@ try {
                                     }
                                 }
                             }
-                            if (allowTunnel && tunnelDic[uKeyStr]) {
-                                const tun = tunnelDic[uKeyStr];
+                            if (hasTunnels && tunnelMap.has(nk)) {
+                                const tun = tunnelMap.get(nk);
                                 const dests = [];
                                 if (ItemCls && tun instanceof ItemCls) {
                                     const cp = tun.getCleanPos();
-                                    if (cp) dests.push([cp[0] | 0, cp[1] | 0]);
-                                    dests.push([tun.gridX | 0, tun.gridY | 0]);
+                                    if (cp) dests.push([Number(cp[0]), Number(cp[1])]);
+                                    dests.push([Number(tun.gridX), Number(tun.gridY)]);
                                 } else if (typeof tun === 'string') {
                                     const pts = tun.split('_');
                                     dests.push([+pts[0], +pts[1]]);
@@ -12786,6 +12845,9 @@ try {
 
                 if (this._sfPathCache.size >= 256) this._sfPathCache.clear();
                 if (foundId === -1) {
+                    const visitedSet = new Set();
+                    for (const k of idByKey.keys()) visitedSet.add(k);
+                    this._sfCompMeta = { epoch: curEpoch, allowTunnel, sx, sy, visited: visitedSet };
                     this._sfPathCache.set(cacheKey, null);
                     return [];
                 }
