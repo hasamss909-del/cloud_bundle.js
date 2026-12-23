@@ -4576,11 +4576,14 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         this._smartAutoRunning = false;
         this._smartAutoScheduled = false;
         this._smartHooksBound = false;
+        this._smartPendingWhileRunning = false;
+        this._dryFullBlockedUntil = 0;
         this._internalSceneSwitch = false;
         this._ignoreLoadFarmUntil = 0;
         this._seedCatalogCache = null;
         this._plantableCache = new Map();
         this._mixSceneId = null;
+        this._mixListSig = '';
         this._smartViewVisible = false;
         this._liveTimerNodes = [];
         this._liveTickTimer = null;
@@ -4588,6 +4591,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         this._liveVisCleanup = null;
         this._lowestBuilt = false;
         this._lowestCardMap = null;
+        this._lowestListSig = '';
         this._multiFarmWakeTimer = null;
         this._cropIconCache = new Map();
         this._smartCfg = this._loadSmartConfig();
@@ -4642,9 +4646,13 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             if (ggd && obj.unique_id && obj.start_time) {
                 const uid = Number(obj.unique_id);
                 let mo = ggd.getMOByUniqueId(uid);
-                if (!mo && uid > 10000) mo = ggd.getMOByUniqueId(uid - 10000);
-                if (mo && !mo.isDestroyed && uw.CollectObject && mo instanceof uw.CollectObject) {
-                    try { mo.update(obj); } catch (e) {}
+                // LoginProxy.dealHttpSuccess already calls mo.update(obj) when uid matches directly;
+                // only fall back for add_plant packets where unique_id = 10000 + map_unique_id.
+                if (!mo && uid > 10000) {
+                    mo = ggd.getMOByUniqueId(uid - 10000);
+                    if (mo && !mo.isDestroyed && uw.CollectObject && mo instanceof uw.CollectObject) {
+                        try { mo.update(obj); } catch (e) {}
+                    }
                 }
             }
         }
@@ -4664,6 +4672,16 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             let offFail = null;
             let timer = null;
             let flushCbDone = false;
+            const syncedPayloads = typeof WeakSet === 'function' ? new WeakSet() : null;
+            const syncOnce = (d) => {
+                if (!d || typeof d !== 'object') return;
+                if (syncedPayloads) {
+                    if (syncedPayloads.has(d)) return;
+                    syncedPayloads.add(d);
+                }
+                const errs = this._syncBatchObjectsFromServer(d);
+                if (errs.length) errors.push.apply(errors, errs);
+            };
 
             const nm = nu.netManager;
             const hasInFlightBatch = () => {
@@ -4692,8 +4710,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             if (SF.bus && typeof SF.bus.on === 'function') {
                 offHttp = SF.bus.on('dealmsg:http', (ev) => {
                     if (!ev || ev.cmd !== 'execute_batch.save_data') return;
-                    const errs = this._syncBatchObjectsFromServer(ev.data);
-                    if (errs.length) errors.push.apply(errors, errs);
+                    syncOnce(ev.data);
                     setTimeout(tryFinishIfIdle, 0);
                 });
                 offFail = SF.bus.on('dealmsg:HTTP_FAIL', () => {
@@ -4709,8 +4726,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                         const d = batchRes.data;
                         if (d.error) errors.push(String(d.error));
                         if (d.handler_error) errors.push(String(d.handler_error));
-                        const errs = this._syncBatchObjectsFromServer(d);
-                        if (errs.length) errors.push.apply(errors, errs);
+                        syncOnce(d);
                     }
                     flushCbDone = true;
                     tryFinishIfIdle();
@@ -5230,9 +5246,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             const curScene = Number(gw.GF.loginModel.AppData ? gw.GF.loginModel.AppData.scene_select : 0);
             const waterSceneId = gw.FarmScene ? gw.FarmScene.SCENE_WATER : 2;
             const isWaterScene = curScene === waterSceneId;
-            if (this._mixSceneId !== curScene) {
+            const curMixSig = `${curScene}|${this._getSeedContextSig()}`;
+            if (this._mixSceneId !== curScene || this._mixListSig !== curMixSig) {
                 this._mixBuilt = false;
                 this._mixSceneId = curScene;
+                this._mixListSig = curMixSig;
             }
 
             if (!this._mixBuilt || !this._mixCardMap) {
@@ -5395,15 +5413,42 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 const uw = this._gw();
                 let armed = false;
                 let offHttpBoot = null;
-                const onBootReady = () => {
-                    if (armed || !this._isAtHomeGame()) return;
-                    armed = true;
-                    try { uw.App?.NotificationCenter?.removeListener?.(uw.NotificationConst?.GAME_OBJECT_INIT_COMPLETE, onBootReady, this); } catch (_) {}
+                let sceneListenerAdded = false;
+                const cleanupBoot = () => {
+                    if (sceneListenerAdded) {
+                        try { uw.App?.NotificationCenter?.removeListener?.(uw.NotificationConst?.GAME_OBJECT_INIT_COMPLETE, onBootReady, this); } catch (_) {}
+                        sceneListenerAdded = false;
+                    }
                     if (typeof offHttpBoot === 'function') { offHttpBoot(); offHttpBoot = null; }
+                };
+                const onBootReady = () => {
+                    if (armed) return;
+                    if (!this._smartCfg.autoPlantLowestOnRipen) {
+                        armed = true;
+                        cleanupBoot();
+                        return;
+                    }
+                    if (!this._isAtHomeGame()) return;
+                    armed = true;
+                    cleanupBoot();
                     armAuto();
                 };
-                if (uw.App?.NotificationCenter && uw.NotificationConst?.GAME_OBJECT_INIT_COMPLETE) {
-                    uw.App.NotificationCenter.addListener(uw.NotificationConst.GAME_OBJECT_INIT_COMPLETE, onBootReady, this);
+                const bindSceneReady = () => {
+                    if (armed) return true;
+                    if (uw.App?.NotificationCenter && uw.NotificationConst?.GAME_OBJECT_INIT_COMPLETE) {
+                        if (!sceneListenerAdded) {
+                            sceneListenerAdded = true;
+                            uw.App.NotificationCenter.addListener(uw.NotificationConst.GAME_OBJECT_INIT_COMPLETE, onBootReady, this);
+                        }
+                        if (this._isAtHomeGame()) onBootReady();
+                        return true;
+                    }
+                    return false;
+                };
+                if (typeof SF.whenReady === 'function') {
+                    SF.whenReady(bindSceneReady, () => {});
+                } else {
+                    bindSceneReady();
                 }
                 if (SF.bus && typeof SF.bus.on === 'function') {
                     offHttpBoot = SF.bus.on('dealmsg:http', onBootReady);
@@ -5562,64 +5607,70 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 
         let successCount = 0;
         let errorCount = 0;
+        const prevDefer = gw.__sfDeferAutoFlush;
+        gw.__sfDeferAutoFlush = true;
 
-        for (let i = 0; i < soilsToPlant.length; i++) {
-            const item = soilsToPlant[i];
-            const soil = item.soil;
-            const seedConfig = item.seedConfig;
+        try {
+            for (let i = 0; i < soilsToPlant.length; i++) {
+                const item = soilsToPlant[i];
+                const soil = item.soil;
+                const seedConfig = item.seedConfig;
 
-            try {
-                if (!gc || typeof gc._soilToPlant !== 'function' || !seedConfig) {
-                    errorCount++;
-                    continue;
-                }
-                const plantQty = Number(soil.defaultPlantNum || 1);
-                if (lm && typeof lm.isMeetBuyCondition === 'function' && !lm.isMeetBuyCondition(seedConfig, plantQty, false)) {
-                    errorCount++;
-                    continue;
-                }
-                if (lm && typeof lm.shopBuy === 'function' && !lm.shopBuy(seedConfig, plantQty, false)) {
-                    errorCount++;
-                    continue;
-                }
-
-                const newPlant = gc._soilToPlant(soil, seedConfig, true);
-                if (!newPlant) {
-                    errorCount++;
-                    continue;
-                }
-
-                if (typeof gc.applyControllerFunc === 'function' && gw.ControllerConst?.Login && gw.LoginConst?.ADD_PLANT_C2S) {
-                    gc.applyControllerFunc(gw.ControllerConst.Login, gw.LoginConst.ADD_PLANT_C2S, newPlant);
-                } else {
-                    const soilX = newPlant.grid_x !== undefined ? newPlant.grid_x : (soil.serverData ? soil.serverData.x : soil.map_x);
-                    const soilY = newPlant.grid_y !== undefined ? newPlant.grid_y : (soil.serverData ? soil.serverData.y : soil.map_y);
-                    const payload = {
-                        unique_id: 10000 + newPlant.map_unique_id,
-                        plant_id: item.seedId,
-                        soil_x: soilX,
-                        soil_y: soilY,
-                        qty: typeof newPlant.getHarvestNum === 'function' ? newPlant.getHarvestNum() : 1,
-                        isOnSuperSoil: typeof newPlant.isOnSuperSoil === 'function' ? newPlant.isOnSuperSoil() : false
-                    };
-                    if (newPlant.greenhouse_id) {
-                        payload.greenhouse_id = newPlant.greenhouse_id;
-                        payload.greenhouse_x = newPlant.greenhouse_x;
-                        payload.greenhouse_y = newPlant.greenhouse_y;
+                try {
+                    if (!gc || typeof gc._soilToPlant !== 'function' || !seedConfig) {
+                        errorCount++;
+                        continue;
                     }
-                    const endpoint = (gw.HttpConst && gw.HttpConst.ADD_PLANT) ? gw.HttpConst.ADD_PLANT : 'add_plant.save_data';
-                    gw.NetUtils.enqueue(endpoint, payload);
+                    const plantQty = Number(soil.defaultPlantNum || 1);
+                    if (lm && typeof lm.isMeetBuyCondition === 'function' && !lm.isMeetBuyCondition(seedConfig, plantQty, false)) {
+                        errorCount++;
+                        continue;
+                    }
+                    if (lm && typeof lm.shopBuy === 'function' && !lm.shopBuy(seedConfig, plantQty, false)) {
+                        errorCount++;
+                        continue;
+                    }
+
+                    const newPlant = gc._soilToPlant(soil, seedConfig, false);
+                    if (!newPlant) {
+                        errorCount++;
+                        continue;
+                    }
+
+                    if (typeof gc.applyControllerFunc === 'function' && gw.ControllerConst?.Login && gw.LoginConst?.ADD_PLANT_C2S) {
+                        gc.applyControllerFunc(gw.ControllerConst.Login, gw.LoginConst.ADD_PLANT_C2S, newPlant);
+                    } else {
+                        const soilX = newPlant.grid_x !== undefined ? newPlant.grid_x : (soil.serverData ? soil.serverData.x : soil.map_x);
+                        const soilY = newPlant.grid_y !== undefined ? newPlant.grid_y : (soil.serverData ? soil.serverData.y : soil.map_y);
+                        const payload = {
+                            unique_id: 10000 + newPlant.map_unique_id,
+                            plant_id: item.seedId,
+                            soil_x: soilX,
+                            soil_y: soilY,
+                            qty: typeof newPlant.getHarvestNum === 'function' ? newPlant.getHarvestNum() : 1,
+                            isOnSuperSoil: typeof newPlant.isOnSuperSoil === 'function' ? newPlant.isOnSuperSoil() : false
+                        };
+                        if (newPlant.greenhouse_id) {
+                            payload.greenhouse_id = newPlant.greenhouse_id;
+                            payload.greenhouse_x = newPlant.greenhouse_x;
+                            payload.greenhouse_y = newPlant.greenhouse_y;
+                        }
+                        const endpoint = (gw.HttpConst && gw.HttpConst.ADD_PLANT) ? gw.HttpConst.ADD_PLANT : 'add_plant.save_data';
+                        gw.NetUtils.enqueue(endpoint, payload);
+                    }
+
+                    successCount++;
+                } catch (e) {
+                    errorCount++;
+                    console.log('[SF-PlantMix] Error planting: ' + e.message);
                 }
 
-                successCount++;
-            } catch (e) {
-                errorCount++;
-                console.log('[SF-PlantMix] Error planting: ' + e.message);
+                if (i > 0 && i % 20 === 0) {
+                    await new Promise(r => setTimeout(r, 0));
+                }
             }
-
-            if (i > 0 && i % 20 === 0) {
-                await new Promise(r => setTimeout(r, 0));
-            }
+        } finally {
+            gw.__sfDeferAutoFlush = prevDefer;
         }
 
         if (gc && typeof gc.onSortMapObject === 'function') gc.onSortMapObject();
@@ -5759,9 +5810,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const mpCnt = countVal(mo.multi_products);
         const sdCnt = mo.serverData && mo.serverData.products !== undefined ? countVal(mo.serverData.products) : null;
         if (gp !== null && gp <= 0) return false;
-        if (pCnt !== null && pCnt <= 0) return false;
-        if (mpCnt !== null && mpCnt <= 0) return false;
-        if (sdCnt !== null && sdCnt <= 0) return false;
+        if (pCnt !== null && pCnt <= 0 && !(mpCnt !== null && mpCnt > 0)) return false;
+        if (mpCnt !== null && mpCnt <= 0 && !(pCnt !== null && pCnt > 0)) return false;
+        if (sdCnt !== null && sdCnt <= 0 && !(mpCnt !== null && mpCnt > 0)) return false;
         if (typeof mo.can_collect === 'function' && !mo.can_collect()) return false;
         const rawCnt = countVal(mo.raw_materials);
         const hasAnyRaw = rawCnt !== null && rawCnt > 0;
@@ -5799,7 +5850,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             const name = this._getHarvestItemName(mo);
             if (!selectedSet.has(name)) continue;
 
-            const isPlant = (gw.Plant && mo instanceof gw.Plant) || (mo.className === 'Plant') || ((mo.type || mo.configData?.type || '').toLowerCase() === 'seeds');
+            const cls = mo.className || mo.configData?.className || '';
+            const typeStr = (mo.type || mo.configData?.type || '').toLowerCase();
+            const isPlant = (gw.Plant && mo instanceof gw.Plant) || cls === 'Plant' || cls === 'Crop' || typeStr === 'plant' || typeStr === 'crop' || typeStr === 'seeds';
             if (respectSkew && isPlant && !this._isPlantSafeReady(mo, 3)) {
                 const waitMs = Math.max(150, ((Number(mo.start_time || 0) + Number(mo.collect_in || 0) + 3) - stNow) * 1000 + 150);
                 if (!earliestSkewMs || waitMs < earliestSkewMs) earliestSkewMs = waitMs;
@@ -5810,47 +5863,57 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         }
 
         let count = 0;
+        let dryFullNotified = false;
         const batchSize = 250;
-        for (let i = 0; i < toHarvest.length; i += batchSize) {
-            const batch = toHarvest.slice(i, i + batchSize);
-            for (let b = 0; b < batch.length; b++) {
-                let mo = batch[b];
-                if (!mo || mo.isDestroyed) continue;
-                try {
-                    if ((typeof mo.getProducts === 'function' || typeof mo.can_collect === 'function' || mo.products !== undefined || mo.multi_products !== undefined || mo.raw_materials !== undefined) && !this._hasValidReadyProducts(mo)) {
-                        continue;
-                    }
+        const prevDefer = gw.__sfDeferAutoFlush;
+        gw.__sfDeferAutoFlush = true;
+        try {
+            for (let i = 0; i < toHarvest.length; i += batchSize) {
+                const batch = toHarvest.slice(i, i + batchSize);
+                for (let b = 0; b < batch.length; b++) {
+                    let mo = batch[b];
+                    if (!mo || mo.isDestroyed) continue;
+                    try {
+                        if ((typeof mo.getProducts === 'function' || typeof mo.can_collect === 'function' || mo.products !== undefined || mo.multi_products !== undefined || mo.raw_materials !== undefined) && !this._hasValidReadyProducts(mo)) {
+                            continue;
+                        }
 
-                    let type = (mo.type || mo.configData?.type || '').toLowerCase();
-                    let className = (mo.className || mo.configData?.className || '');
-                    let isPlant = (gw.Plant && mo instanceof gw.Plant) || className === 'Plant' || className === 'Crop' || type === 'plant' || type === 'crop' || type === 'seeds';
+                        let type = (mo.type || mo.configData?.type || '').toLowerCase();
+                        let className = (mo.className || mo.configData?.className || '');
+                        let isPlant = (gw.Plant && mo instanceof gw.Plant) || className === 'Plant' || className === 'Crop' || type === 'plant' || type === 'crop' || type === 'seeds';
 
-                    if (isPlant) {
-                        const prodId = typeof mo.getCurrProduct === 'function' ? mo.getCurrProduct() : (mo.configData?.product || mo.id);
-                        const harvestQty = typeof mo.getHarvestNum === 'function' ? mo.getHarvestNum() : 1;
-                        if (prodId && prodId != 101) {
-                            if (gw.GF?.loginModel?.addStorageOrDryMachine) {
-                                const tipType = gw.dry?.TipsType?.NewGoods;
-                                const added = gw.GF.loginModel.addStorageOrDryMachine(prodId, harvestQty, tipType);
-                                if (!added) continue;
-                                if (typeof gw.GF.loginModel.isInDryMachine === 'function' && !gw.GF.loginModel.isInDryMachine(prodId) && typeof gc.barnNewGoodsTip === 'function') {
-                                    gc.barnNewGoodsTip(prodId, harvestQty);
+                        if (isPlant) {
+                            const prodId = typeof mo.getCurrProduct === 'function' ? mo.getCurrProduct() : (mo.configData?.product || mo.id);
+                            const harvestQty = typeof mo.getHarvestNum === 'function' ? mo.getHarvestNum() : 1;
+                            if (prodId && prodId != 101) {
+                                if (gw.GF?.loginModel?.addStorageOrDryMachine) {
+                                    const tipType = gw.dry?.TipsType?.NewGoods;
+                                    const added = gw.GF.loginModel.addStorageOrDryMachine(prodId, harvestQty, tipType, false);
+                                    if (!added) {
+                                        if (!dryFullNotified && gw.TipView?.showMsg && gw.Language?.GetString) {
+                                            dryFullNotified = true;
+                                            try { gw.TipView.showMsg(gw.Language.GetString('harvest_watercrop_msg2'), gw.TipColorType?.Red); } catch (_) {}
+                                        }
+                                        continue;
+                                    }
+                                    if (typeof gw.GF.loginModel.isInDryMachine === 'function' && !gw.GF.loginModel.isInDryMachine(prodId) && typeof gc.barnNewGoodsTip === 'function') {
+                                        gc.barnNewGoodsTip(prodId, harvestQty);
+                                    }
                                 }
+                                if (typeof gc.collectTopTip === 'function') gc.collectTopTip(prodId, harvestQty);
+                                if (gw.DropManager?.checkCollectMission) gw.DropManager.checkCollectMission(mo.id, prodId, harvestQty, mo);
+                                if (gw.UniversalDropFactory?.DropManager?.setDataDrop) gw.UniversalDropFactory.DropManager.setDataDrop([mo]);
                             }
-                            if (typeof gc.collectTopTip === 'function') gc.collectTopTip(prodId, harvestQty);
-                            if (gw.DropManager?.checkCollectMission) gw.DropManager.checkCollectMission(mo.id, prodId, harvestQty, mo);
-                            if (gw.UniversalDropFactory?.DropManager?.setDataDrop) gw.UniversalDropFactory.DropManager.setDataDrop([mo]);
-                        }
-                        if (typeof gc.applyControllerFunc === 'function' && gw.ControllerConst?.Login && gw.LoginConst?.COLLECT_MAP_OBJECT_C2S) {
-                            gc.applyControllerFunc(gw.ControllerConst.Login, gw.LoginConst.COLLECT_MAP_OBJECT_C2S, mo);
-                        } else if (typeof gc._collectMapObject === 'function') {
-                            gc._collectMapObject(mo);
-                        }
-                        if (typeof gc._plantToSoil === 'function') {
-                            gc._plantToSoil(mo, true);
-                        }
-                        count++;
-                    } else if ((gw.Animal && mo instanceof gw.Animal) || (gw.Machine && mo instanceof gw.Machine)) {
+                            if (typeof gc.applyControllerFunc === 'function' && gw.ControllerConst?.Login && gw.LoginConst?.COLLECT_MAP_OBJECT_C2S) {
+                                gc.applyControllerFunc(gw.ControllerConst.Login, gw.LoginConst.COLLECT_MAP_OBJECT_C2S, mo);
+                            } else if (typeof gc._collectMapObject === 'function') {
+                                gc._collectMapObject(mo);
+                            }
+                            if (typeof gc._plantToSoil === 'function') {
+                                gc._plantToSoil(mo, false);
+                            }
+                            count++;
+                        } else if ((gw.Animal && mo instanceof gw.Animal) || (gw.Machine && mo instanceof gw.Machine)) {
                         let subCount = 0;
                         while (subCount < 10 && typeof mo.can_collect === 'function' && mo.can_collect() && this._hasValidReadyProducts(mo)) {
                             const prevP = typeof mo.getProducts === 'function' ? Number(mo.getProducts()) : 1;
@@ -5876,6 +5939,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 } catch(e) {}
             }
             await new Promise(r => setTimeout(r, 0));
+        }
+        } finally {
+            gw.__sfDeferAutoFlush = prevDefer;
         }
         if (count > 0) {
             if (typeof gc.onSortMapObject === 'function') gc.onSortMapObject();
@@ -6505,6 +6571,41 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         return fallback[sceneId] || `مزرعة ${sceneId}`;
     }
 
+    _getSeedContextSig() {
+        const uw = this._gw();
+        const lm = uw.GF && uw.GF.loginModel;
+        const appData = lm && lm.AppData;
+        if (!appData) return '';
+        const playerLevel = Number(appData.level) || 1;
+        const waterLevel = Number(appData.water_level) || 1;
+        const vipLevel = Number(appData.vip_level) || 0;
+        const neighborsNum = Number(lm.NeighborsNum !== undefined ? lm.NeighborsNum : (appData.neighbors_num || 0));
+        const waterSceneId = uw.FarmScene ? uw.FarmScene.SCENE_WATER : 2;
+        const gardenSceneId = uw.FarmScene ? uw.FarmScene.SCENE_GARDEN : 1;
+        const hasWaterScene = (typeof lm.hasFarmTheme === 'function' ? lm.hasFarmTheme(waterSceneId) : true)
+            || Number(appData.scene_select) === waterSceneId;
+        const hasGardenScene = typeof lm.hasFarmTheme === 'function' ? lm.hasFarmTheme(gardenSceneId) : true;
+        const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
+        const lim = appData.limitseeds;
+        let limSig = '';
+        if (lim && typeof lim === 'object') {
+            const keys = Object.keys(lim);
+            if (keys.length > 0) {
+                const active = [];
+                for (let i = 0; i < keys.length; i++) {
+                    const k = keys[i];
+                    const entry = lim[k];
+                    if (!entry) continue;
+                    const endTs = Number(entry.end || 0);
+                    active.push(endTs > stNow ? `${k}:1` : `${k}:0`);
+                }
+                if (active.length > 1) active.sort();
+                limSig = active.join(',');
+            }
+        }
+        return `${playerLevel}|${waterLevel}|${vipLevel}|${neighborsNum}|${hasWaterScene ? 1 : 0}|${hasGardenScene ? 1 : 0}|${limSig}`;
+    }
+
     _getPlantableSeeds(isWater, targetSceneId = null) {
         const uw = this._gw();
         if (!uw.Config || !uw.Config.Store || !uw.GF || !uw.GF.loginModel) return [];
@@ -6539,7 +6640,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         }
 
         const wantWater = !!isWater;
-        const cacheKey = `${wantWater ? 1 : 0}|${targetSceneId === null ? '' : targetSceneId}|${playerLevel}|${waterLevel}|${vipLevel}|${neighborsNum}|${hasWaterScene ? 1 : 0}|${hasGardenScene ? 1 : 0}`;
+        const cacheKey = `${wantWater ? 1 : 0}|${targetSceneId === null ? '' : targetSceneId}|${this._getSeedContextSig()}`;
         if (this._plantableCache && this._plantableCache.has(cacheKey)) {
             return this._plantableCache.get(cacheKey);
         }
@@ -6676,6 +6777,47 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         return false;
     }
 
+    _anyTargetSceneSupportsSoilWater(isWater) {
+        const uw = this._gw();
+        const wantW = !!isWater;
+        const lm = uw.GF && uw.GF.loginModel;
+        const appData = lm && lm.AppData;
+        if (!appData) return true;
+        const excluded = new Set((this._smartCfg.excludedScenes || []).map(Number));
+        const scenes = this._smartCfg.multiFarmEnabled
+            ? this._getUnlockedFarmScenes().filter(s => !excluded.has(s))
+            : [Number(appData.scene_select)];
+        const waterSceneId = uw.FarmScene ? uw.FarmScene.SCENE_WATER : 2;
+        const waterSoilId = uw.Soil?.WATER_SOILID || 203527;
+
+        for (let i = 0; i < scenes.length; i++) {
+            const sc = scenes[i];
+            if (sc === Number(appData.scene_select)) {
+                if (this._sceneSupportsSoilWater(wantW)) return true;
+                continue;
+            }
+            const rawMap = appData.allSceneMap && appData.allSceneMap[sc];
+            if (!Array.isArray(rawMap)) return true; // unloaded scene: don't prematurely discard
+            for (let j = 0; j < rawMap.length; j++) {
+                const raw = rawMap[j];
+                if (!raw || !raw.id) continue;
+                const cfg = uw.Config && typeof uw.Config.Store_GetItemData === 'function' ? uw.Config.Store_GetItemData(raw.id) : null;
+                if (!cfg) continue;
+                const t = String(cfg.type || '').toLowerCase();
+                if (t === 'soil') {
+                    const sw = Number(cfg.id) === waterSoilId || !!cfg.water_ranch;
+                    if (sw === wantW) return true;
+                } else if (t === 'soil2' || t === 'soil3') {
+                    const sw = (sc === waterSceneId) ? (Number(raw.x) >= 0 && Number(raw.y) >= 0) : false;
+                    if (sw === wantW) return true;
+                } else if (t === 'seeds') {
+                    if (!!cfg.water_ranch === wantW) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     _resolveScheduledSeed(sceneId, isWater) {
         const uw = this._gw();
         const bucket = this._getScheduleBucket(sceneId);
@@ -6686,52 +6828,65 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         }
 
         const isEntryDone = (e) => Number(e.doneCount || 0) >= Number(e.targetCount || 1);
-        const isEntryUnreachableHere = (e) => {
-            if (this._smartCfg.multiFarmEnabled) return false;
+        const isEntryGloballyUnreachable = (e) => {
             const cfg = uw.Config && typeof uw.Config.Store_GetItemData === 'function' ? uw.Config.Store_GetItemData(e.seedId) : null;
-            return cfg ? !this._sceneSupportsSoilWater(!!cfg.water_ranch) : true;
+            if (!cfg) return true;
+            if (this._smartCfg.multiFarmEnabled) {
+                return !this._anyTargetSceneSupportsSoilWater(!!cfg.water_ranch);
+            }
+            return !this._sceneSupportsSoilWater(!!cfg.water_ranch);
         };
 
         let idx = bucket.getIdx();
-        while (idx < list.length && (isEntryDone(list[idx]) || isEntryUnreachableHere(list[idx]))) {
+        while (idx < list.length && isEntryDone(list[idx])) {
             idx++;
         }
+        let scanIdx = idx;
+        while (scanIdx < list.length && (isEntryDone(list[scanIdx]) || isEntryGloballyUnreachable(list[scanIdx]))) {
+            scanIdx++;
+        }
 
-        if (idx >= list.length) {
+        if (scanIdx >= list.length) {
             const after = this._smartCfg.scheduleAfterAction;
             if (after === 'loop') {
                 for (let i = 0; i < list.length; i++) list[i].doneCount = 0;
                 idx = 0;
-                while (idx < list.length && isEntryUnreachableHere(list[idx])) idx++;
-                bucket.setIdx(idx);
+                scanIdx = 0;
+                while (scanIdx < list.length && isEntryGloballyUnreachable(list[scanIdx])) scanIdx++;
+                bucket.setIdx(0);
                 this._saveSmartConfig();
-                if (idx >= list.length) return null;
+                if (scanIdx >= list.length) return null;
             } else if (after === 'lowest_barn') {
-                bucket.setIdx(idx);
+                bucket.setIdx(list.length);
                 this._saveSmartConfig();
                 return this._pickLowestBarnSeed(isWater, sceneId);
             } else {
-                bucket.setIdx(idx);
+                bucket.setIdx(list.length);
                 this._saveSmartConfig();
                 return null;
             }
         } else {
-            bucket.setIdx(idx);
+            // Persist idx past completed entries only (never permanently discard entries valid for other farms)
+            if (idx !== bucket.getIdx()) {
+                bucket.setIdx(idx);
+                this._saveSmartConfig();
+            }
         }
 
-        const entry = list[idx];
+        const entry = list[scanIdx];
         const seedCfg = uw.Config && typeof uw.Config.Store_GetItemData === 'function'
             ? uw.Config.Store_GetItemData(entry.seedId)
             : null;
         if (!seedCfg) return null;
 
         if (!!seedCfg.water_ranch !== !!isWater) {
-            let hasAnyMatchingEntry = false;
+            let hasPendingMatchingEntry = false;
             for (let m = 0; m < list.length; m++) {
+                if (isEntryDone(list[m])) continue;
                 const cCfg = uw.Config && typeof uw.Config.Store_GetItemData === 'function' ? uw.Config.Store_GetItemData(list[m].seedId) : null;
-                if (cCfg && !!cCfg.water_ranch === !!isWater) { hasAnyMatchingEntry = true; break; }
+                if (cCfg && !!cCfg.water_ranch === !!isWater) { hasPendingMatchingEntry = true; break; }
             }
-            for (let k = idx + 1; k < list.length; k++) {
+            for (let k = scanIdx + 1; k < list.length; k++) {
                 const cand = list[k];
                 if (isEntryDone(cand)) continue;
                 const candCfg = uw.Config && typeof uw.Config.Store_GetItemData === 'function'
@@ -6741,7 +6896,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                     return { seed: candCfg, entry: cand, bucket };
                 }
             }
-            if (!hasAnyMatchingEntry && this._smartCfg.scheduleAfterAction === 'lowest_barn') {
+            if (!hasPendingMatchingEntry && this._smartCfg.scheduleAfterAction === 'lowest_barn') {
                 return this._pickLowestBarnSeed(isWater, sceneId);
             }
             return null;
@@ -6974,6 +7129,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         }
 
         const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+        const curLowestSig = this._getSeedContextSig();
+        if (this._lowestListSig !== curLowestSig) {
+            this._lowestBuilt = false;
+            this._lowestListSig = curLowestSig;
+        }
 
         if (!this._lowestBuilt || !this._lowestCardMap) {
             this._lowestCardMap = new Map();
@@ -7114,31 +7274,38 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const lm = uw.GF && uw.GF.loginModel;
         const appData = lm && lm.AppData;
         if (!appData || !uw.Config || typeof uw.Config.Store_GetItemData !== 'function') {
-            return { sceneId, loaded: false, emptyCount: 0, readyCount: 0, growingCount: 0, earliestReadyAt: 0, crops: [] };
+            return { sceneId, loaded: false, emptyCount: 0, emptyLandCount: 0, emptyWaterCount: 0, emptyFlexCount: 0, readyCount: 0, safeReadyCount: 0, growingCount: 0, earliestReadyAt: 0, earliestSafeReadyAt: 0, crops: [] };
         }
 
         const stNow = Number(uw.ServerTime?.timestamp || Math.floor(Date.now() / 1000));
         const curScene = Number(appData.scene_select);
-        const isLiveScene = (curScene === Number(sceneId)) && lm.atMyHom !== false && uw.GameGridData && Array.isArray(uw.GameGridData.moList);
+        const isLiveScene = (curScene === Number(sceneId)) && !lm.isChangeSceneing && lm.atMyHom !== false && uw.GameGridData && Array.isArray(uw.GameGridData.moList);
 
         let emptyCount = 0;
         let emptyLandCount = 0;
         let emptyWaterCount = 0;
         let emptyFlexCount = 0;
         let readyCount = 0;
+        let safeReadyCount = 0;
         let growingCount = 0;
         let earliestReadyAt = 0;
+        let earliestSafeReadyAt = 0;
         const cropGroups = new Map();
         const waterSceneId = uw.FarmScene ? uw.FarmScene.SCENE_WATER : 2;
         const waterSoilId = uw.Soil?.WATER_SOILID || 203527;
 
-        const recordCrop = (seedId, name, readyAt, isReady) => {
+        const recordCrop = (seedId, name, readyAt, isReady, isSafeReady) => {
             if (isReady) readyCount++;
             else {
                 growingCount++;
                 if (readyAt > 0 && (!earliestReadyAt || readyAt < earliestReadyAt)) {
                     earliestReadyAt = readyAt;
                 }
+            }
+            if (isSafeReady) {
+                safeReadyCount++;
+            } else if (readyAt > 0 && (!earliestSafeReadyAt || readyAt < earliestSafeReadyAt)) {
+                earliestSafeReadyAt = readyAt;
             }
             let g = cropGroups.get(seedId);
             if (!g) {
@@ -7178,7 +7345,8 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 const cin = Number(o.collect_in || 0);
                 const readyAt = st > 0 && cin > 0 ? (st + cin) : 0;
                 const isReady = typeof o.isReady === 'function' ? !!o.isReady() : (readyAt > 0 && stNow >= readyAt);
-                recordCrop(sid, name, readyAt, isReady);
+                const isSafeReady = isReady && this._isPlantSafeReady(o, 3);
+                recordCrop(sid, name, readyAt, isReady, isSafeReady);
             }
             return {
                 sceneId,
@@ -7189,15 +7357,17 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 emptyWaterCount,
                 emptyFlexCount,
                 readyCount,
+                safeReadyCount,
                 growingCount,
                 earliestReadyAt,
+                earliestSafeReadyAt,
                 crops: Array.from(cropGroups.values())
             };
         }
 
         const rawMap = appData.allSceneMap && appData.allSceneMap[sceneId];
         if (!Array.isArray(rawMap)) {
-            return { sceneId, loaded: false, isCurrent: false, emptyCount: 0, emptyLandCount: 0, emptyWaterCount: 0, emptyFlexCount: 0, readyCount: 0, growingCount: 0, earliestReadyAt: 0, crops: [] };
+            return { sceneId, loaded: false, isCurrent: false, emptyCount: 0, emptyLandCount: 0, emptyWaterCount: 0, emptyFlexCount: 0, readyCount: 0, safeReadyCount: 0, growingCount: 0, earliestReadyAt: 0, earliestSafeReadyAt: 0, crops: [] };
         }
 
         for (let i = 0; i < rawMap.length; i++) {
@@ -7214,7 +7384,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                     if (Number(cfg.id) === waterSoilId || cfg.water_ranch) emptyWaterCount++;
                     else emptyLandCount++;
                 } else if (Number(sceneId) === waterSceneId) {
-                    emptyFlexCount++;
+                    // Soil2/Soil3.isInWater() in waterSceneId uses GameUtils.onTheSameZone: zone === 0 iff x >= 0 && y >= 0
+                    if (Number(raw.x) >= 0 && Number(raw.y) >= 0) emptyWaterCount++;
+                    else emptyLandCount++;
                 } else {
                     emptyLandCount++;
                 }
@@ -7223,8 +7395,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 const cin = this._computeRawPlantCollectIn(raw, cfg);
                 const readyAt = st > 0 && cin > 0 ? (st + cin) : 0;
                 const isReady = st > 0 && cin > 0 && stNow >= readyAt;
+                const isSafeReady = st > 0 && cin > 0 && stNow >= readyAt + 3;
                 const name = cfg.name_ar || cfg.name || `محصول ${cfg.id}`;
-                recordCrop(Number(cfg.id), name, readyAt, isReady);
+                recordCrop(Number(cfg.id), name, readyAt, isReady, isSafeReady);
             }
         }
         return {
@@ -7236,8 +7409,10 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             emptyWaterCount,
             emptyFlexCount,
             readyCount,
+            safeReadyCount,
             growingCount,
             earliestReadyAt,
+            earliestSafeReadyAt,
             crops: Array.from(cropGroups.values())
         };
     }
@@ -7256,8 +7431,14 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         if (this._smartCfg.mode === 'lowest_barn') {
             if (checkLand && this._pickLowestBarnSeed(false, sceneId)) return { canPlant: true, reason: '' };
             if (checkWater && this._pickLowestBarnSeed(true, sceneId)) return { canPlant: true, reason: '' };
-            const candLand = checkLand ? this._getPlantableSeeds(false, sceneId) : [];
-            const candWater = checkWater ? this._getPlantableSeeds(true, sceneId) : [];
+            const wl = Array.isArray(this._smartCfg.lowestBarnWhitelist) ? this._smartCfg.lowestBarnWhitelist : [];
+            const wlSet = wl.length > 0 ? new Set(wl.map(Number)) : null;
+            let candLand = checkLand ? this._getPlantableSeeds(false, sceneId) : [];
+            let candWater = checkWater ? this._getPlantableSeeds(true, sceneId) : [];
+            if (wlSet) {
+                candLand = candLand.filter(s => wlSet.has(Number(s.id)));
+                candWater = candWater.filter(s => wlSet.has(Number(s.id)));
+            }
             const sample = candLand[0] || candWater[0];
             if (sample && typeof lm.isMeetBuyCondition === 'function' && !lm.isMeetBuyCondition(sample, 1, false)) {
                 const info = typeof lm.getShopCostInfo === 'function' ? lm.getShopCostInfo(sample, 1) : null;
@@ -7557,9 +7738,10 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         let earliestReadyAt = 0;
         for (let i = 0; i < targetScenes.length; i++) {
             const snap = this._getFarmSnapshot(targetScenes[i]);
-            if (snap.loaded && snap.earliestReadyAt > 0) {
-                if (!earliestReadyAt || snap.earliestReadyAt < earliestReadyAt) {
-                    earliestReadyAt = snap.earliestReadyAt;
+            const candidateTs = snap.earliestSafeReadyAt || snap.earliestReadyAt;
+            if (snap.loaded && candidateTs > 0) {
+                if (!earliestReadyAt || candidateTs < earliestReadyAt) {
+                    earliestReadyAt = candidateTs;
                 }
             }
         }
@@ -7691,7 +7873,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             if (!o || o.isDestroyed) continue;
             const cls = o.__class__ || (o.constructor && o.constructor.prototype && o.constructor.prototype.__class__) || o.className || '';
             if (cls === 'BeeHouse') {
-                if (!o.serverData || !o.serverData.under_construction) beeHouses.push(o);
+                if ((!o.serverData || !o.serverData.under_construction) && (typeof o.is_under_construction !== 'function' || !o.is_under_construction())) {
+                    beeHouses.push(o);
+                }
                 continue;
             }
             if (pm && typeof pm.isPollAnimal === 'function' && pm.isPollAnimal(o)) {
@@ -7856,9 +8040,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 
     async _harvestReadyCropsInScene(isAuto = false) {
         const uw = this._gw();
-        if (!this._isAtHomeGame()) return { count: 0, errors: [], deferMs: 0 };
+        if (!this._isAtHomeGame()) return { count: 0, errors: [], deferMs: 0, dryFull: false };
         const gc = uw.GF && uw.GF.gameController;
-        if (!gc || !uw.GameGridData || !uw.GameGridData.uidDictionary) return { count: 0, errors: [], deferMs: 0 };
+        if (!gc || !uw.GameGridData || !uw.GameGridData.uidDictionary) return { count: 0, errors: [], deferMs: 0, dryFull: false };
 
         const moList = Array.isArray(uw.GameGridData.moList)
             ? uw.GameGridData.moList
@@ -7888,42 +8072,55 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         }
 
         let count = 0;
+        let dryFull = false;
         const batchSize = 200;
-        for (let i = 0; i < toHarvest.length; i += batchSize) {
-            const batch = toHarvest.slice(i, i + batchSize);
-            for (let b = 0; b < batch.length; b++) {
-                const mo = batch[b];
-                if (!mo || mo.isDestroyed) continue;
-                try {
-                    const prodId = typeof mo.getCurrProduct === 'function' ? mo.getCurrProduct() : (mo.configData ? (mo.configData.product || mo.id) : mo.id);
-                    const harvestQty = typeof mo.getHarvestNum === 'function' ? mo.getHarvestNum() : 1;
-                    if (prodId && prodId != 101 && uw.GF && uw.GF.loginModel && uw.GF.loginModel.addStorageOrDryMachine) {
-                        const added = uw.GF.loginModel.addStorageOrDryMachine(prodId, harvestQty, uw.dry && uw.dry.TipsType ? uw.dry.TipsType.NewGoods : undefined);
-                        if (!added) continue;
-                        if (typeof uw.GF.loginModel.isInDryMachine === 'function' && !uw.GF.loginModel.isInDryMachine(prodId) && typeof gc.barnNewGoodsTip === 'function') {
-                            gc.barnNewGoodsTip(prodId, harvestQty);
+        const prevDefer = uw.__sfDeferAutoFlush;
+        uw.__sfDeferAutoFlush = true;
+        try {
+            for (let i = 0; i < toHarvest.length; i += batchSize) {
+                const batch = toHarvest.slice(i, i + batchSize);
+                for (let b = 0; b < batch.length; b++) {
+                    const mo = batch[b];
+                    if (!mo || mo.isDestroyed) continue;
+                    try {
+                        const prodId = typeof mo.getCurrProduct === 'function' ? mo.getCurrProduct() : (mo.configData ? (mo.configData.product || mo.id) : mo.id);
+                        const harvestQty = typeof mo.getHarvestNum === 'function' ? mo.getHarvestNum() : 1;
+                        if (prodId && prodId != 101 && uw.GF && uw.GF.loginModel && uw.GF.loginModel.addStorageOrDryMachine) {
+                            const added = uw.GF.loginModel.addStorageOrDryMachine(prodId, harvestQty, uw.dry && uw.dry.TipsType ? uw.dry.TipsType.NewGoods : undefined, false);
+                            if (!added) {
+                                dryFull = true;
+                                continue;
+                            }
+                            if (typeof uw.GF.loginModel.isInDryMachine === 'function' && !uw.GF.loginModel.isInDryMachine(prodId) && typeof gc.barnNewGoodsTip === 'function') {
+                                gc.barnNewGoodsTip(prodId, harvestQty);
+                            }
+                            if (typeof gc.collectTopTip === 'function') gc.collectTopTip(prodId, harvestQty);
+                            if (uw.DropManager?.checkCollectMission) uw.DropManager.checkCollectMission(mo.id, prodId, harvestQty, mo);
+                            if (uw.UniversalDropFactory?.DropManager?.setDataDrop) uw.UniversalDropFactory.DropManager.setDataDrop([mo]);
                         }
-                        if (typeof gc.collectTopTip === 'function') gc.collectTopTip(prodId, harvestQty);
-                        if (uw.DropManager?.checkCollectMission) uw.DropManager.checkCollectMission(mo.id, prodId, harvestQty, mo);
-                        if (uw.UniversalDropFactory?.DropManager?.setDataDrop) uw.UniversalDropFactory.DropManager.setDataDrop([mo]);
-                    }
-                    if (typeof gc.applyControllerFunc === 'function' && uw.ControllerConst && uw.LoginConst && uw.LoginConst.COLLECT_MAP_OBJECT_C2S) {
-                        gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.COLLECT_MAP_OBJECT_C2S, mo);
-                    } else if (typeof gc._collectMapObject === 'function') {
-                        gc._collectMapObject(mo);
-                    }
-                    if (typeof gc._plantToSoil === 'function') gc._plantToSoil(mo, true);
-                    count++;
-                } catch (e) {}
+                        if (typeof gc.applyControllerFunc === 'function' && uw.ControllerConst && uw.LoginConst && uw.LoginConst.COLLECT_MAP_OBJECT_C2S) {
+                            gc.applyControllerFunc(uw.ControllerConst.Login, uw.LoginConst.COLLECT_MAP_OBJECT_C2S, mo);
+                        } else if (typeof gc._collectMapObject === 'function') {
+                            gc._collectMapObject(mo);
+                        }
+                        if (typeof gc._plantToSoil === 'function') gc._plantToSoil(mo, false);
+                        count++;
+                    } catch (e) {}
+                }
+                await new Promise(r => setTimeout(r, 0));
             }
-            await new Promise(r => setTimeout(r, 0));
+        } finally {
+            uw.__sfDeferAutoFlush = prevDefer;
+        }
+        if (dryFull && !isAuto && uw.TipView?.showMsg && uw.Language?.GetString) {
+            try { uw.TipView.showMsg(uw.Language.GetString('harvest_watercrop_msg2'), uw.TipColorType?.Red); } catch (_) {}
         }
         if (count > 0) {
             if (typeof gc.onSortMapObject === 'function') gc.onSortMapObject();
             const batchRes = await this._flushAndVerifyBatch();
-            return { count, errors: batchRes.errors, deferMs: earliestSkewMs };
+            return { count, errors: batchRes.errors, deferMs: earliestSkewMs, dryFull };
         }
-        return { count: 0, errors: [], deferMs: earliestSkewMs };
+        return { count: 0, errors: [], deferMs: earliestSkewMs, dryFull };
     }
 
     async _plantSoilsDirect(emptySoils, seedCfg) {
@@ -8069,12 +8266,13 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 uw.App.NotificationCenter.addListener(uw.NotificationConst.GAME_OBJECT_INIT_COMPLETE, onInit, this);
             }
             if (SF.bus && typeof SF.bus.on === 'function') {
-                offLoadFail = SF.bus.on('dealmsg:cmd:retrieve_farm.retrieve', (ev) => {
+                const loadFarmCmd = (uw.HttpConst && uw.HttpConst.LOAD_FARM) ? uw.HttpConst.LOAD_FARM : 'load_farm.load_farm';
+                offLoadFail = SF.bus.on(`dealmsg:cmd:${loadFarmCmd}`, (ev) => {
                     if (!ev || ev.data === false) finish(false);
                 });
                 offFail = SF.bus.on('dealmsg:HTTP_FAIL', (snap) => {
                     const url = Array.isArray(snap?.param) ? String(snap.param[0] || '') : '';
-                    if (url.includes('retrieve_farm') || url.includes('load_farm')) finish(false);
+                    if (url.includes('load_farm') || url.includes('retrieve_farm')) finish(false);
                 });
             }
             if (!lm.isChangeSceneing || Number(lm.AppData.scene_select) !== Number(sceneId)) {
@@ -8100,6 +8298,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         const harRes = await this._harvestReadyCropsInScene(isAuto);
         const harvested = harRes.count;
         if (harRes.errors.length) errors.push.apply(errors, harRes.errors);
+        if (harRes.dryFull) skipReasons.push('المجفف ممتلئ - تعذر حصاد المحاصيل المائية');
 
         let planted = 0;
         if (cfg.mode !== 'harvest_only') {
@@ -8164,7 +8363,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 }
             }
         }
-        return { pollinated, harvested, planted, emptySeen, skipReason: skipReasons[0] || '', errors, deferMs: harRes.deferMs || 0 };
+        return { pollinated, harvested, planted, emptySeen, skipReason: skipReasons[0] || '', errors, deferMs: harRes.deferMs || 0, dryFull: !!harRes.dryFull };
     }
 
     async _runSmartFarmCycle(isAuto = false) {
@@ -8180,7 +8379,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         }
 
         this._smartAutoRunning = true;
+        this._smartPendingWhileRunning = false;
         let minDeferMs = 0;
+        const waterSceneId = uw.FarmScene ? uw.FarmScene.SCENE_WATER : 2;
         try {
             const startScene = Number(uw.GF.loginModel.AppData.scene_select);
             const excluded = new Set((this._smartCfg.excludedScenes || []).map(Number));
@@ -8196,9 +8397,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 const sc = targetScenes[i];
                 if (Number(uw.GF.loginModel.AppData.scene_select) !== sc) {
                     const snap = this._getFarmSnapshot(sc);
-                    if (snap.loaded && snap.readyCount === 0) {
+                    const dryBlocked = sc === waterSceneId && Date.now() < (this._dryFullBlockedUntil || 0);
+                    if (snap.loaded && (snap.safeReadyCount === 0 || dryBlocked)) {
                         const plantCheck = this._canPlantInSnapshot(sc, snap);
                         if (!plantCheck.canPlant) {
+                            if (dryBlocked && !firstSkipReason) firstSkipReason = 'المجفف ممتلئ - تعذر حصاد المحاصيل المائية';
                             if (snap.emptyCount > 0) {
                                 totEmpty += snap.emptyCount;
                                 if (!firstSkipReason && plantCheck.reason) firstSkipReason = plantCheck.reason;
@@ -8212,6 +8415,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                     }
                     const ok = await this._switchToSceneAndWait(sc);
                     if (!ok) continue;
+                    if (isAuto && !this._smartAutoActive) break;
                 }
                 if (statusEl) {
                     statusEl.style.color = '#3498db';
@@ -8222,6 +8426,11 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 totHar += res.harvested;
                 totPlt += res.planted;
                 totEmpty += res.emptySeen || 0;
+                if (res.dryFull && sc === waterSceneId) {
+                    this._dryFullBlockedUntil = Date.now() + 20000;
+                } else if (sc === waterSceneId && res.harvested > 0) {
+                    this._dryFullBlockedUntil = 0;
+                }
                 if (!firstSkipReason && res.skipReason) firstSkipReason = res.skipReason;
                 if (res.errors.length) allErrors.push.apply(allErrors, res.errors);
                 if (res.deferMs > 0 && (!minDeferMs || res.deferMs < minDeferMs)) {
@@ -8242,9 +8451,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 if (allErrors.length > 0) {
                     statusEl.style.color = '#f39c12';
                     statusEl.textContent = `⚠️ تلقيح ${totPol} | حصاد ${totHar} | زراعة ${totPlt} (تنبيه السيرفر: ${allErrors[0]})`;
-                } else if (totPlt === 0 && totEmpty > 0 && this._smartCfg.mode !== 'harvest_only' && firstSkipReason) {
+                } else if ((totPlt === 0 && totEmpty > 0 && this._smartCfg.mode !== 'harvest_only' && firstSkipReason) || (totHar === 0 && firstSkipReason && firstSkipReason.includes('المجفف'))) {
                     statusEl.style.color = '#f39c12';
-                    statusEl.textContent = `⚠️ تلقيح ${totPol} | حصاد ${totHar} | زراعة 0 (${firstSkipReason})`;
+                    statusEl.textContent = `⚠️ تلقيح ${totPol} | حصاد ${totHar} | زراعة ${totPlt} (${firstSkipReason})`;
                 } else {
                     statusEl.style.color = '#2ecc71';
                     statusEl.textContent = `✅ تم: تلقيح ${totPol} | حصاد ${totHar} | زراعة ${totPlt}`;
@@ -8259,7 +8468,29 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             this._ignoreLoadFarmUntil = Date.now() + (this._smartCfg.multiFarmEnabled ? 5000 : 1500);
             this._smartAutoRunning = false;
             if (isAuto && this._smartAutoActive) {
-                if (minDeferMs > 0) this._scheduleSmartPass(minDeferMs);
+                let hasMissedReady = this._smartPendingWhileRunning;
+                if (!hasMissedReady) {
+                    const excluded = new Set((this._smartCfg.excludedScenes || []).map(Number));
+                    const curSc = Number(uw.GF?.loginModel?.AppData?.scene_select || 0);
+                    const checkScenes = this._smartCfg.multiFarmEnabled
+                        ? this._getUnlockedFarmScenes().filter(s => !excluded.has(s))
+                        : [curSc];
+                    for (let i = 0; i < checkScenes.length; i++) {
+                        const sc = checkScenes[i];
+                        if (sc === waterSceneId && Date.now() < (this._dryFullBlockedUntil || 0)) continue;
+                        const snap = this._getFarmSnapshot(sc);
+                        if (snap.loaded && snap.safeReadyCount > 0) {
+                            hasMissedReady = true;
+                            break;
+                        }
+                    }
+                }
+                this._smartPendingWhileRunning = false;
+                if (hasMissedReady) {
+                    this._scheduleSmartPass(250);
+                } else if (minDeferMs > 0) {
+                    this._scheduleSmartPass(minDeferMs);
+                }
                 this._scheduleNextMultiFarmWakeup();
             }
         }
@@ -8281,9 +8512,14 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                         const r = orig.apply(this, arguments);
                         const canView = self._isSmartPanelOpen();
                         if (!self._smartAutoActive && !canView) return r;
-                        if (self._internalSceneSwitch || self._smartAutoRunning) return r;
                         const isPlant = Boolean(plantCls && (this instanceof plantCls));
-                        if (isPlant && self._isAtHomeGame()) {
+                        if (!isPlant) return r;
+                        if (self._smartAutoRunning) {
+                            if (self._smartAutoActive && !self._internalSceneSwitch) self._smartPendingWhileRunning = true;
+                            return r;
+                        }
+                        if (self._internalSceneSwitch) return r;
+                        if (self._isAtHomeGame()) {
                             if (canView) self._scheduleSmartLiveUiRefresh();
                             if (self._smartAutoActive) self._scheduleSmartPass();
                         }
@@ -8351,20 +8587,30 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             const fertMethods = new Set([
                 'fertilize', 'doubleplantfertilizer', 'multi_fertilize', 'multi_doubleFertilize', 'speed_up'
             ]);
+            const drierMethods = new Set(['drier_machine', 'drier_machine_batch']);
             const farmSyncMethods = new Set([
                 'add_plant', 'plant_seeds', 'collect_product', 'harvest_plants',
-                'fertilize', 'doubleplantfertilizer', 'multi_fertilize', 'multi_doubleFertilize', 'speed_up'
+                'fertilize', 'doubleplantfertilizer', 'multi_fertilize', 'multi_doubleFertilize', 'speed_up',
+                'drier_machine', 'drier_machine_batch'
             ]);
             SF.bus.on('dealmsg:http', (ev) => {
+                if (!ev) return;
+                const qArr = ev.cmd === 'execute_batch.save_data' && Array.isArray(ev.params?.queue) ? ev.params.queue : null;
+                if (qArr && qArr.some(q => q && drierMethods.has(q.method))) {
+                    this._dryFullBlockedUntil = 0;
+                    if (this._smartAutoActive && !this._smartAutoRunning && this._isAtHomeGame()) {
+                        this._scheduleSmartPass(200);
+                    }
+                }
                 const canView = this._isSmartPanelOpen();
-                if ((!this._smartAutoActive && !canView) || this._smartAutoRunning || this._internalSceneSwitch || !ev || !this._isAtHomeGame()) return;
-                if (ev.cmd === 'execute_batch.save_data' && Array.isArray(ev.params?.queue)) {
-                    const hasSync = ev.params.queue.some(q => q && farmSyncMethods.has(q.method));
+                if ((!this._smartAutoActive && !canView) || this._smartAutoRunning || this._internalSceneSwitch || !this._isAtHomeGame()) return;
+                if (qArr) {
+                    const hasSync = qArr.some(q => q && farmSyncMethods.has(q.method));
                     if (hasSync && canView) {
                         this._scheduleSmartLiveUiRefresh();
                     }
                     if (this._smartAutoActive) {
-                        if (ev.params.queue.some(q => q && fertMethods.has(q.method))) {
+                        if (qArr.some(q => q && fertMethods.has(q.method))) {
                             this._scheduleSmartPass();
                         } else if (hasSync) {
                             this._scheduleNextMultiFarmWakeup();
