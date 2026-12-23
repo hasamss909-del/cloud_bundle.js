@@ -68610,6 +68610,41 @@ if (window.SF && window.SF.modules) {
             return mtpDone && spDone && gcDone;
         };
 
+        // حماية MapObject1 (irrigationId / addWaterPipe) من egret.setTimeout بعد destroy() لمنع توقف onTick والشاشة الزرقاء
+        const patchMapObjectWaterPipe = () => {
+            try {
+                const moCls = uw.MapObject1 || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('MapObject1'));
+                if (!moCls?.prototype) return false;
+                if (!moCls.prototype.__sf_waterpipe_guarded) {
+                    moCls.prototype.__sf_waterpipe_guarded = true;
+                    const desc = Object.getOwnPropertyDescriptor(moCls.prototype, 'irrigationId');
+                    if (desc && typeof desc.get === 'function') {
+                        const origGet = desc.get;
+                        Object.defineProperty(moCls.prototype, 'irrigationId', {
+                            get: function() {
+                                if (!this || this._isDestroyed || this.isDestroyed || !this.serverData) return 0;
+                                return origGet.call(this);
+                            },
+                            enumerable: desc.enumerable !== false,
+                            configurable: true
+                        });
+                    }
+                    if (typeof moCls.prototype.addWaterPipe === 'function') {
+                        const origAddWaterPipe = moCls.prototype.addWaterPipe;
+                        moCls.prototype.addWaterPipe = function() {
+                            if (!this || this._isDestroyed || this.isDestroyed || !this.serverData || !this.content) return;
+                            const irrId = this.irrigationId;
+                            if (!irrId || !uw.Config?.Store_GetItemData?.(irrId)) return;
+                            return origAddWaterPipe.apply(this, arguments);
+                        };
+                    }
+                }
+                return true;
+            } catch (_) {
+                return false;
+            }
+        };
+
         if (typeof window.SF?.whenReady === 'function') {
             patchResIgnoreError();
             window.SF.whenReady(patchResIgnoreError, () => {});
@@ -68618,6 +68653,7 @@ if (window.SF && window.SF.modules) {
             window.SF.whenReady(patchNpcHomeSkyAdventure, () => {});
             window.SF.whenReady(patchFarmSceneChange, () => {});
             window.SF.whenReady(patchMouseTipPanel, () => {});
+            window.SF.whenReady(patchMapObjectWaterPipe, () => {});
         } else {
             patchResIgnoreError();
             patchGiftBoxModel();
@@ -68625,6 +68661,7 @@ if (window.SF && window.SF.modules) {
             patchNpcHomeSkyAdventure();
             patchFarmSceneChange();
             patchMouseTipPanel();
+            patchMapObjectWaterPipe();
         }
     } catch(e) {}
 
