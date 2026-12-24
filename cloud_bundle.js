@@ -9,6 +9,7 @@ var SF = _sf_target_win.SF || window.SF || {};
 window.SF = SF;
 _sf_target_win.SF = SF;
 
+
 // --- File: core/EventBus.js ---
 // --- core\EventBus.js ---
 window.SF = window.SF || {};
@@ -163,6 +164,9 @@ SF.whenReady = function(checkFn, cb) {
     return false;
 };
 
+
+
+
 // --- File: core/ModuleBase.js ---
 // --- core\ModuleBase.js ---
 window.SF = window.SF || {};
@@ -193,6 +197,9 @@ SF.ModuleBase = class ModuleBase {
     // Called when the tab becomes active, useful for refreshing data
     update() {}
 };
+
+
+
 
 // --- File: core/ModuleManager.js ---
 // --- core\ModuleManager.js ---
@@ -236,6 +243,9 @@ SF.ModuleManager = class ModuleManager {
 
 // Global instance
 SF.modules = new SF.ModuleManager();
+
+
+
 
 // --- File: core/StorageManager.js ---
 // --- core\StorageManager.js ---
@@ -308,6 +318,9 @@ SF.StorageManager = class StorageManager {
         });
     }
 };
+
+
+
 
 // --- File: network/NetworkInterceptor.js ---
 // --- network\NetworkInterceptor.js ---
@@ -639,6 +652,9 @@ SF.NetworkInterceptor = class NetworkInterceptor {
 SF.netMonitor = new SF.NetworkInterceptor();
 SF.netMonitor.install();
 
+
+
+
 // --- File: network/GameDataExtractor.js ---
 // --- network\GameDataExtractor.js ---
 window.SF = window.SF || {};
@@ -676,6 +692,9 @@ SF.GameDataExtractor = class GameDataExtractor {
 
 // Auto-initialize
 SF.dataExtractor = new SF.GameDataExtractor();
+
+
+
 
 // --- File: ui/Styles.js ---
 // --- ui\Styles.js ---
@@ -1308,6 +1327,9 @@ SF.Styles = `
     }
 `;
 
+
+
+
 // --- File: ui/SplashScreen.js ---
 // --- ui\SplashScreen.js ---
 window.SF = window.SF || {};
@@ -1473,6 +1495,7 @@ SF.SplashScreen = class SplashScreen {
         this.styleElement = null;
     }
 };
+
 
 // --- File: ui/UIManager.js ---
 // --- ui\UIManager.js ---
@@ -2204,6 +2227,10 @@ SF.UIManager = class UIManager {
     }
 };
 
+
+
+
+
 // --- File: config/MachineBuilderAccounts.js ---
 // ملف إعدادات حسابات بناء الآلات
 // انسخ كل المفاتيح (الكوكيز) والصقها هنا تحت بعضها مباشرة
@@ -2247,6 +2274,7 @@ window.MachineBuilderAccounts = `
 211vq22gmysjos0gtxq7etrb0000ts49
 212spx1r2gzrpqe1dhh6yx8n0000akt1
 `;
+
 
 // --- File: features/AlbumTrackerModule.js ---
 window.SF = window.SF || {};
@@ -3546,7 +3574,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.AlbumTrackerModule());
-
 // --- File: features/AutoCDKeyModule.js ---
 window.SF = window.SF || {};
 
@@ -4556,7 +4583,6 @@ SF.AutoCDKeyModule = class AutoCDKeyModule extends SF.ModuleBase {
 
 // Register the standalone module
 SF.modules.register(new SF.AutoCDKeyModule());
-
 // --- File: features/AutoFarmModule.js ---
 // --- features\AutoFarmModule.js ---
 window.SF = window.SF || {};
@@ -8743,6 +8769,10 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 // Register the module
 SF.modules.register(new SF.AutoFarmModule());
 
+
+
+
+
 // --- File: features/AutoMegaHarvestModule.js ---
 window.SF = window.SF || {};
 
@@ -9729,6 +9759,7 @@ SF.AutoMegaHarvestModule = class AutoMegaHarvestModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.AutoMegaHarvestModule());
 }
+
 
 // --- File: features/AutoProAlbumDealsModule.js ---
 // === AUTO PRO IN-GAME ALBUM & DEALS MODULE (ENHANCED) ===
@@ -12189,6 +12220,8 @@ if (window.SF && window.SF.modules) {
 })();
 // === END AUTO PRO IN-GAME ALBUM & DEALS MODULE ===
 
+
+
 // --- File: features/AutoProProductionSystems.js ---
 // =========================================================================
 // AUTO PRO AUTHENTIC PRODUCTION, MACHINE, SHOP & AUTOMATION SYSTEMS
@@ -12663,7 +12696,6 @@ if (window.SF && window.SF.modules) {
 
     console.log('%c[SupremeFarm] ⚙️ تم تفعيل منظومة الجدولة الأصلية من أوتو برو (المعامل #lq_drawer + مدير الإنتاج #mac-max-ui) بنجاح!', 'color:#e65100;font-weight:bold;font-size:13px;');
 })();
-
 // --- File: features/BalloonEngineBoot.js ---
 // --- Balloon Engine Shared Polyfills & Boot ---
 (function() {
@@ -14502,6 +14534,944 @@ try {
     } catch (e) {}
 })();
 
+
+
+
+// --- File: features/BlockBlastAutoModule.js ---
+// ==========================================
+// 🧩 BlockBlast Auto-Player (انفجار المكعبات)
+// Extracted & verified against BlockBlastController / BlockBlastModel / BlockBlastPageGame
+// Zero Background Polling • Event-Driven • GPU-Lightweight
+// ==========================================
+(function() {
+    'use strict';
+
+    const uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+
+    const MODE_AUTO = 'auto';
+    const MODE_MULTI = 'multi';
+    const MODE_LIMITED = 'limited';
+
+    const state = {
+        hooksInstalled: false,
+        busBound: false,
+        running: false,
+        mode: MODE_AUTO,
+        limitCount: 10,
+        barEl: null,
+        playBtn: null,
+        limitInput: null,
+        statusEl: null,
+        modeBtns: {},
+        lastStatusText: '',
+        customPos: null,
+        isDragging: false
+    };
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    function setStatus(text) {
+        if (!state.statusEl || text === state.lastStatusText) return;
+        state.lastStatusText = text;
+        state.statusEl.textContent = text;
+    }
+
+    function getController() {
+        return uw.GF?.blockBlastController || null;
+    }
+
+    function getModel() {
+        return getController()?.selfModel || null;
+    }
+
+    function refreshIdleStatus() {
+        if (state.running) return;
+        const model = getModel();
+        if (!model || !model.data) {
+            setStatus('جاهز للعب التلقائي');
+            return;
+        }
+        const stage = model.stage || (model.data.stage || 1);
+        const tokens = typeof model.getTokenCount === 'function' ? model.getTokenCount() : 0;
+        setStatus(`المرحلة ${stage} • ${tokens} عملة`);
+    }
+
+    function syncUI() {
+        if (state.playBtn) {
+            if (state.running) {
+                state.playBtn.textContent = '⏹ إيقاف التلقائي';
+                state.playBtn.classList.add('sf-bb-btn-stop');
+            } else {
+                state.playBtn.textContent = 'لعب تلقائي ▶';
+                state.playBtn.classList.remove('sf-bb-btn-stop');
+            }
+        }
+        for (const key of [MODE_AUTO, MODE_MULTI, MODE_LIMITED]) {
+            const btn = state.modeBtns[key];
+            if (!btn) continue;
+            btn.classList.toggle('sf-bb-mode-active', state.mode === key);
+            btn.disabled = state.running;
+        }
+        if (state.limitInput) {
+            state.limitInput.style.display = state.mode === MODE_LIMITED ? 'inline-block' : 'none';
+            state.limitInput.disabled = state.running;
+        }
+    }
+
+    function stopAuto(reasonText) {
+        state.running = false;
+        syncUI();
+        if (reasonText) {
+            setStatus(reasonText);
+        } else {
+            refreshIdleStatus();
+        }
+    }
+
+    // ==========================================
+    // 1. UI Injection (GPU-Lightweight & Zero-Reflow)
+    // ==========================================
+    function injectStyles() {
+        if (document.getElementById('sf-bb-style')) return;
+        const style = document.createElement('style');
+        style.id = 'sf-bb-style';
+        style.textContent = `
+            #sf-bb-bar {
+                position: fixed;
+                z-index: 2147483640;
+                display: none;
+                flex-direction: column;
+                gap: 4px;
+                padding: 5px 6px;
+                border-radius: 10px;
+                background: rgba(15, 23, 42, 0.92);
+                border: 1px solid rgba(74, 222, 128, 0.55);
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                color: #f8fafc;
+                direction: rtl;
+                user-select: none;
+                box-sizing: border-box;
+                width: 224px;
+                pointer-events: auto;
+            }
+            .sf-bb-top {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                cursor: move;
+            }
+            .sf-bb-btn-play {
+                flex: 1 1 auto;
+                border: 2px solid #86efac;
+                border-radius: 8px;
+                padding: 6px 12px;
+                font-size: 13px;
+                font-weight: 700;
+                cursor: pointer;
+                color: #ffffff;
+                background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+                white-space: nowrap;
+                line-height: 1.25;
+                text-align: center;
+            }
+            .sf-bb-btn-play:hover {
+                opacity: 0.94;
+            }
+            .sf-bb-btn-play:active {
+                transform: scale(0.98);
+            }
+            .sf-bb-btn-stop {
+                background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%) !important;
+                border-color: #fca5a5 !important;
+            }
+            .sf-bb-modes {
+                display: flex;
+                align-items: center;
+                gap: 3px;
+            }
+            .sf-bb-mode {
+                flex: 1 1 0;
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                border-radius: 6px;
+                padding: 3px 4px;
+                font-size: 10.5px;
+                font-weight: 600;
+                cursor: pointer;
+                color: #cbd5e1;
+                background: rgba(30, 41, 59, 0.9);
+                white-space: nowrap;
+                text-align: center;
+            }
+            .sf-bb-mode:disabled {
+                opacity: 0.55;
+                cursor: not-allowed;
+            }
+            .sf-bb-mode-active {
+                color: #ffffff;
+                background: #047857;
+                border-color: #34d399;
+            }
+            .sf-bb-limit-input {
+                display: none;
+                width: 48px;
+                border: 1px solid rgba(251, 191, 36, 0.6);
+                border-radius: 6px;
+                padding: 2px 4px;
+                font-size: 11px;
+                font-weight: 700;
+                color: #fef08a;
+                background: rgba(15, 23, 42, 0.95);
+                text-align: center;
+                outline: none;
+                box-sizing: border-box;
+            }
+            .sf-bb-status {
+                font-size: 11px;
+                color: #cbd5e1;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                padding: 0 2px;
+                line-height: 1.25;
+                text-align: center;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function ensureBar() {
+        if (state.barEl) return state.barEl;
+        injectStyles();
+
+        const bar = document.createElement('div');
+        bar.id = 'sf-bb-bar';
+
+        const topRow = document.createElement('div');
+        topRow.className = 'sf-bb-top';
+
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button';
+        playBtn.className = 'sf-bb-btn-play';
+        playBtn.textContent = 'لعب تلقائي ▶';
+        playBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleAutoPlay();
+        });
+
+        topRow.appendChild(playBtn);
+
+        const modesRow = document.createElement('div');
+        modesRow.className = 'sf-bb-modes';
+
+        const modes = [
+            { key: MODE_AUTO, label: '⚡ تلقائي' },
+            { key: MODE_MULTI, label: '✖️ مضاعف' },
+            { key: MODE_LIMITED, label: '🪙 محدود' }
+        ];
+        for (const m of modes) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sf-bb-mode';
+            btn.textContent = m.label;
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (state.running) return;
+                state.mode = m.key;
+                syncUI();
+            });
+            state.modeBtns[m.key] = btn;
+            modesRow.appendChild(btn);
+        }
+
+        const limitInput = document.createElement('input');
+        limitInput.type = 'number';
+        limitInput.min = '1';
+        limitInput.max = '99999';
+        limitInput.value = String(state.limitCount);
+        limitInput.className = 'sf-bb-limit-input';
+        limitInput.title = 'عدد العملات المطلوب استهلاكها';
+        limitInput.addEventListener('click', (e) => e.stopPropagation());
+        limitInput.addEventListener('change', () => {
+            const v = parseInt(limitInput.value, 10);
+            state.limitCount = Number.isFinite(v) && v > 0 ? v : 1;
+            limitInput.value = String(state.limitCount);
+        });
+        modesRow.appendChild(limitInput);
+
+        const status = document.createElement('div');
+        status.className = 'sf-bb-status';
+        status.textContent = 'جاهز للعب التلقائي';
+
+        bar.appendChild(topRow);
+        bar.appendChild(modesRow);
+        bar.appendChild(status);
+
+        bindDrag(bar, topRow);
+        document.body.appendChild(bar);
+
+        state.barEl = bar;
+        state.playBtn = playBtn;
+        state.limitInput = limitInput;
+        state.statusEl = status;
+        syncUI();
+        return bar;
+    }
+
+    function bindDrag(bar, handle) {
+        let startX = 0, startY = 0, origLeft = 0, origTop = 0, moved = false;
+        handle.addEventListener('mousedown', (e) => {
+            if (e.target && e.target.tagName === 'BUTTON' && e.detail > 0) {
+                // Allow dragging only from bar edges or empty handle space
+            }
+            if (e.target && e.target.tagName === 'INPUT') return;
+            startX = e.clientX;
+            startY = e.clientY;
+            const rect = bar.getBoundingClientRect();
+            origLeft = rect.left;
+            origTop = rect.top;
+            moved = false;
+
+            const onMove = (ev) => {
+                const dx = ev.clientX - startX;
+                const dy = ev.clientY - startY;
+                if (!moved && Math.abs(dx) <= 4 && Math.abs(dy) <= 4) return;
+                moved = true;
+                state.isDragging = true;
+                const maxL = Math.max(8, window.innerWidth - bar.offsetWidth - 8);
+                const maxT = Math.max(8, window.innerHeight - bar.offsetHeight - 8);
+                const nl = Math.min(maxL, Math.max(8, origLeft + dx));
+                const nt = Math.min(maxT, Math.max(8, origTop + dy));
+                bar.style.left = nl + 'px';
+                bar.style.top = nt + 'px';
+                state.customPos = { left: nl, top: nt };
+            };
+
+            const onUp = () => {
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+                if (moved) {
+                    setTimeout(() => { state.isDragging = false; }, 0);
+                }
+            };
+
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
+    }
+
+    function positionBar() {
+        const bar = state.barEl;
+        if (!bar || bar.style.display === 'none') return;
+
+        if (state.customPos) {
+            const maxL = Math.max(8, window.innerWidth - bar.offsetWidth - 8);
+            const maxT = Math.max(8, window.innerHeight - bar.offsetHeight - 8);
+            bar.style.left = Math.min(maxL, Math.max(8, state.customPos.left)) + 'px';
+            bar.style.top = Math.min(maxT, Math.max(8, state.customPos.top)) + 'px';
+            return;
+        }
+
+        let left = 18;
+        let top = 44;
+
+        try {
+            const view = getController()?.mainView;
+            const canvas = document.querySelector('.egret-player canvas') || document.querySelector('canvas');
+            const stageW = uw.App?.StageUtils?.getWidth?.() || 1200;
+            const stageH = uw.App?.StageUtils?.getHeight?.() || 680;
+
+            if (view && canvas && stageW > 0 && stageH > 0) {
+                const cRect = canvas.getBoundingClientRect();
+                const sx = cRect.width / stageW;
+                const sy = cRect.height / stageH;
+
+                let anchorX = 248;
+                let anchorY = 58;
+                if (view.helpBtn && typeof view.helpBtn.localToGlobal === 'function') {
+                    const pt = view.helpBtn.localToGlobal(0, 0);
+                    anchorX = pt.x;
+                    anchorY = pt.y;
+                } else if (view.groupContent && typeof view.groupContent.localToGlobal === 'function') {
+                    const pt = view.groupContent.localToGlobal(260, 72);
+                    anchorX = pt.x;
+                    anchorY = pt.y;
+                }
+
+                const barW = bar.offsetWidth || 224;
+                left = Math.round(cRect.left + anchorX * sx - barW - 10);
+                top = Math.round(cRect.top + anchorY * sy - 14);
+            }
+        } catch (e) {}
+
+        const maxL = Math.max(8, window.innerWidth - (bar.offsetWidth || 224) - 8);
+        const maxT = Math.max(8, window.innerHeight - (bar.offsetHeight || 82) - 8);
+        bar.style.left = Math.min(maxL, Math.max(8, left)) + 'px';
+        bar.style.top = Math.min(maxT, Math.max(8, top)) + 'px';
+    }
+
+    function updateBarVisibility() {
+        const ctrl = getController();
+        const view = ctrl?.mainView;
+        const isOpen = !!(view && typeof view.isShow === 'function' ? view.isShow() : (view && view.stage && view.visible));
+        const onGameTab = !!(isOpen && view.gamePage && view.gamePage.visible);
+
+        if (onGameTab) {
+            const bar = ensureBar();
+            bar.style.display = 'flex';
+            positionBar();
+            syncUI();
+            refreshIdleStatus();
+        } else {
+            if (state.running) {
+                stopAuto('⏹️ تم إيقاف التلقائي');
+            }
+            if (state.barEl) {
+                state.barEl.style.display = 'none';
+            }
+        }
+    }
+
+    // ==========================================
+    // 2. BlockBlast 2-Ply Lookahead Solver (from Mega Script)
+    // ==========================================
+    function getPieceCells(shape) {
+        const cells = [];
+        for (let r = 0; r < shape.length; r++) {
+            const row = shape[r];
+            for (let c = 0; c < row.length; c++) {
+                if (row[c]) cells.push([r, c]);
+            }
+        }
+        return cells;
+    }
+
+    function canPlace(board, cells, baseRow, baseCol) {
+        const rows = board.length;
+        const cols = board[0].length;
+        for (let i = 0; i < cells.length; i++) {
+            const r = baseRow + cells[i][0];
+            const c = baseCol + cells[i][1];
+            if (r < 0 || r >= rows || c < 0 || c >= cols || board[r][c] === 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function hasRectSpace(board, height, width) {
+        const rows = board.length;
+        const cols = board[0].length;
+        for (let r = 0; r <= rows - height; r++) {
+            for (let c = 0; c <= cols - width; c++) {
+                let ok = true;
+                for (let dr = 0; dr < height && ok; dr++) {
+                    for (let dc = 0; dc < width && ok; dc++) {
+                        if (board[r + dr][c + dc] === 1) ok = false;
+                    }
+                }
+                if (ok) return true;
+            }
+        }
+        return false;
+    }
+
+    function simulatePlace(board, cells, baseRow, baseCol) {
+        const rows = board.length;
+        const cols = board[0].length;
+        const nextBoard = board.map((r) => r.slice());
+        for (let i = 0; i < cells.length; i++) {
+            nextBoard[baseRow + cells[i][0]][baseCol + cells[i][1]] = 1;
+        }
+
+        const fullRows = [];
+        const fullCols = [];
+        for (let r = 0; r < rows; r++) {
+            if (nextBoard[r].every((v) => v === 1)) fullRows.push(r);
+        }
+        for (let c = 0; c < cols; c++) {
+            let full = true;
+            for (let r = 0; r < rows; r++) {
+                if (nextBoard[r][c] !== 1) {
+                    full = false;
+                    break;
+                }
+            }
+            if (full) fullCols.push(c);
+        }
+
+        const clearedLines = fullRows.length + fullCols.length;
+        const points = (fullRows.length * cols + fullCols.length * rows) * clearedLines;
+
+        for (let i = 0; i < fullRows.length; i++) {
+            const r = fullRows[i];
+            for (let c = 0; c < cols; c++) nextBoard[r][c] = 0;
+        }
+        for (let i = 0; i < fullCols.length; i++) {
+            const c = fullCols[i];
+            for (let r = 0; r < rows; r++) nextBoard[r][c] = 0;
+        }
+
+        return { board: nextBoard, clearedLines, points };
+    }
+
+    function evaluateBoard(board, smartMode) {
+        const rows = board.length;
+        const cols = board[0].length;
+        let emptyCount = 0;
+        let trappedHoles = 0;
+        let almostRows = 0;
+        let almostCols = 0;
+        let intersections = 0;
+
+        const rowMissing = new Array(rows).fill(0);
+        const colMissing = new Array(cols).fill(0);
+
+        for (let r = 0; r < rows; r++) {
+            let filled = 0;
+            for (let c = 0; c < cols; c++) {
+                if (board[r][c] === 1) {
+                    filled++;
+                } else {
+                    emptyCount++;
+                    const blockedNeighbors =
+                        (r === 0 || board[r - 1][c] === 1) +
+                        (r === rows - 1 || board[r + 1][c] === 1) +
+                        (c === 0 || board[r][c - 1] === 1) +
+                        (c === cols - 1 || board[r][c + 1] === 1);
+                    if (blockedNeighbors === 4) trappedHoles++;
+                }
+            }
+            rowMissing[r] = cols - filled;
+            if (rowMissing[r] === 1) almostRows++;
+            else if (rowMissing[r] === 2) almostRows += 0.3;
+        }
+
+        for (let c = 0; c < cols; c++) {
+            let filled = 0;
+            for (let r = 0; r < rows; r++) {
+                if (board[r][c] === 1) filled++;
+            }
+            colMissing[c] = rows - filled;
+            if (colMissing[c] === 1) almostCols++;
+            else if (colMissing[c] === 2) almostCols += 0.3;
+        }
+
+        if (smartMode) {
+            for (let r = 0; r < rows; r++) {
+                if (rowMissing[r] === 1) {
+                    for (let c = 0; c < cols; c++) {
+                        if (board[r][c] === 0 && colMissing[c] === 1) {
+                            intersections++;
+                        }
+                    }
+                }
+            }
+        }
+
+        let score =
+            emptyCount * (smartMode ? 10 : 8) +
+            (almostRows + almostCols) * (smartMode ? 35 : 22) -
+            trappedHoles * 45;
+
+        if (smartMode && intersections > 0) score += intersections * 25;
+        if (hasRectSpace(board, 3, 3)) score += 120;
+        if (hasRectSpace(board, 2, 2)) score += 60;
+        if (hasRectSpace(board, 1, 4) || hasRectSpace(board, 4, 1)) score += 45;
+
+        return score;
+    }
+
+    function findBestMove(board, pieces, smartMode) {
+        const rows = board.length;
+        const cols = board[0].length;
+        let bestMove = null;
+        let bestScore = -Infinity;
+
+        const prepared = pieces.map((p) => ({
+            index: p.index,
+            shape: p.shape,
+            cells: getPieceCells(p.shape)
+        }));
+
+        for (let i = 0; i < prepared.length; i++) {
+            const piece = prepared[i];
+            const cells = piece.cells;
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (!canPlace(board, cells, r, c)) continue;
+
+                    const sim1 = simulatePlace(board, cells, r, c);
+                    let score = evaluateBoard(sim1.board, smartMode);
+
+                    if (smartMode) {
+                        if (sim1.clearedLines === 1) {
+                            score += (score < 400 ? 120 : 12) + sim1.points * 0.5;
+                        } else if (sim1.clearedLines === 2) {
+                            score += 500 + sim1.points * 2;
+                        } else if (sim1.clearedLines === 3) {
+                            score += 1800 + sim1.points * 3;
+                        } else if (sim1.clearedLines >= 4) {
+                            score += 3600 + sim1.points * 4;
+                        }
+                    } else {
+                        if (sim1.clearedLines === 1) score += 60 + sim1.points;
+                        else if (sim1.clearedLines === 2) score += 240 + sim1.points;
+                        else if (sim1.clearedLines === 3) score += 520 + sim1.points;
+                        else if (sim1.clearedLines >= 4) score += 950 + sim1.points;
+                    }
+
+                    if (sim1.clearedLines === 0 && r >= 2 && r <= 4 && c >= 2 && c <= 4) {
+                        score -= 20;
+                    }
+
+                    let anyBlocked = false;
+                    let totalNextPlacements = 0;
+                    let bestNext = -Infinity;
+                    let foundCombo = false;
+
+                    for (let j = 0; j < prepared.length; j++) {
+                        if (j === i) continue;
+                        const nextPiece = prepared[j];
+                        let placementsForPiece = 0;
+
+                        for (let nr = 0; nr < rows; nr++) {
+                            for (let nc = 0; nc < cols; nc++) {
+                                if (!canPlace(sim1.board, nextPiece.cells, nr, nc)) continue;
+                                placementsForPiece++;
+                                const sim2 = simulatePlace(sim1.board, nextPiece.cells, nr, nc);
+                                let nextScore = evaluateBoard(sim2.board, smartMode);
+
+                                if (smartMode && sim2.clearedLines >= 2) {
+                                    foundCombo = true;
+                                    nextScore += (sim2.clearedLines >= 3 ? 1200 : 400) + sim2.points;
+                                } else {
+                                    nextScore += sim2.clearedLines * (smartMode ? 12 : 40);
+                                }
+                                if (nextScore > bestNext) bestNext = nextScore;
+                            }
+                        }
+
+                        if (placementsForPiece === 0) anyBlocked = true;
+                        totalNextPlacements += placementsForPiece;
+                    }
+
+                    if (smartMode && !foundCombo && prepared.length >= 3 && !anyBlocked) {
+                        for (let j = 0; j < prepared.length && !foundCombo; j++) {
+                            if (j === i) continue;
+                            const nextPiece = prepared[j];
+                            for (let nr = 0; nr < rows && !foundCombo; nr++) {
+                                for (let nc = 0; nc < cols && !foundCombo; nc++) {
+                                    if (canPlace(sim1.board, nextPiece.cells, nr, nc)) {
+                                        const sim2 = simulatePlace(sim1.board, nextPiece.cells, nr, nc);
+                                        if (sim2.clearedLines >= 2) {
+                                            foundCombo = true;
+                                            score += 300 + sim2.points;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (anyBlocked) score -= 3500;
+                    score += totalNextPlacements * 8;
+                    if (bestNext !== -Infinity) {
+                        score += bestNext * (smartMode ? 0.55 : 0.4);
+                    }
+
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestMove = {
+                            col: c,
+                            row: r,
+                            pieceIndex: piece.index,
+                            clearLines: sim1.clearedLines,
+                            points: sim1.points,
+                            score
+                        };
+                    }
+                }
+            }
+        }
+
+        return bestMove;
+    }
+
+    // ==========================================
+    // 3. Auto-Play Execution Loop (C2S/S2C Bound)
+    // ==========================================
+    function claimCompletedTasks(ctrl, model) {
+        if (!model?.data?.mission || !model.taskConf) return;
+        for (const id in model.data.mission) {
+            const mState = model.data.mission[id];
+            const tConf = model.taskConf[id];
+            if (!tConf || !mState || mState.finish) continue;
+            // BlockBlastController.callServerForClaimTask reads tConf.num
+            tConf.num = mState.num;
+            if (mState.num >= tConf.total) {
+                ctrl.callServerForClaimTask(tConf);
+            }
+        }
+    }
+
+    async function runAutoLoop(smartMode, tokenLimit) {
+        const ctrl = getController();
+        const model = getModel();
+        const NetUtils = uw.NetUtils;
+        if (!ctrl || !model || !NetUtils) {
+            stopAuto('⚠️ تعذر الوصول لبيانات اللعبة');
+            return;
+        }
+
+        state.running = true;
+        syncUI();
+        setStatus('⏳ جاري مزامنة اللوحة...');
+
+        try {
+            const loadRes = await NetUtils.request('Activity/BlockBlast', { action: 'load' });
+            if (loadRes && loadRes.status && loadRes.data) {
+                model.initData(loadRes.data);
+            }
+            if (!state.running) return;
+
+            if (ctrl.mainView?.gamePage) {
+                try {
+                    ctrl.mainView.gamePage.initBoard(false);
+                    ctrl.mainView.gamePage.updateProgress();
+                } catch (e) {}
+            }
+
+            let usedCount = 0;
+            const limitText = tokenLimit === Infinity ? 'الكل' : tokenLimit;
+            setStatus(`▶ يعمل (${smartMode ? 'مضاعف' : 'تلقائي'} • ${limitText})`);
+
+            while (state.running) {
+                if (!ctrl.mainView || !ctrl.mainView.isShow?.()) {
+                    stopAuto('⏹️ تم إيقاف التلقائي');
+                    return;
+                }
+
+                claimCompletedTasks(ctrl, model);
+
+                const tokensLeft = model.getTokenCount();
+                if (tokensLeft <= 0) {
+                    stopAuto('🛑 لا توجد عملات متاحة!');
+                    return;
+                }
+                if (usedCount >= tokenLimit) {
+                    stopAuto(`🎯 تم استهلاك ${usedCount} عملة`);
+                    return;
+                }
+
+                const stageConf = model.stageConfArr && model.stageConfArr[model.stage_index];
+                if (stageConf && model.data.stage_score >= stageConf.points && model.stage <= model.stageConfArr.length) {
+                    setStatus('⬆️ انتقال للمرحلة التالية...');
+                    const stageRes = await NetUtils.request('Activity/BlockBlast', { action: 'nextStage' });
+                    if (!state.running) return;
+                    if (stageRes && stageRes.status && stageRes.data?.data) {
+                        model.initData(stageRes.data.data);
+                        const gp = ctrl.mainView?.gamePage;
+                        if (gp) {
+                            try {
+                                gp.initBoard(true);
+                                gp.updateProgress();
+                            } catch (e) {}
+                            if (model.stage === model.stageConfArr.length + 1 && gp.alertGroup) {
+                                gp.alertGroup.visible = true;
+                            }
+                        }
+                    }
+                    await sleep(600);
+                    continue;
+                }
+
+                const spare = model.data && model.data.spare_block;
+                if (!spare) {
+                    await sleep(300);
+                    continue;
+                }
+
+                const pieces = [];
+                for (let i = 0; i < spare.length; i++) {
+                    const blockId = spare[i];
+                    if (blockId && model.blockGroupConf && model.blockGroupConf[blockId]) {
+                        pieces.push({ index: i, shape: model.blockGroupConf[blockId] });
+                    }
+                }
+
+                if (pieces.length === 0) {
+                    await sleep(300);
+                    continue;
+                }
+
+                const move = findBestMove(model.boardData, pieces, smartMode);
+                if (!move) {
+                    stopAuto('⚠️ لا يوجد مكان متاح لأي قطعة');
+                    return;
+                }
+
+                const gp = ctrl.mainView?.gamePage;
+                if (gp) gp.isSending = true;
+
+                uw.GF?.loginModel?.useGift?.(model.tokenId, 1);
+                ctrl.mainView?.updateToken?.();
+
+                const withBuff = (model.buff_end_time - (uw.ServerTime?.timestamp || 0)) > 0;
+                const placeRes = await NetUtils.request('Activity/BlockBlast', {
+                    action: 'place',
+                    x: move.row,
+                    y: move.col,
+                    blockIndex: move.pieceIndex,
+                    clearLines: move.clearLines,
+                    withBuff
+                });
+
+                if (placeRes && placeRes.status && placeRes.data?.data) {
+                    model.initData(placeRes.data.data);
+                    if (gp) {
+                        try {
+                            gp.updateBlockGroup(move.pieceIndex);
+                            gp.updateAllCubeItem();
+                            gp.updateProgress();
+                            if (placeRes.data.dropItem) gp.showFlyItem(placeRes.data.dropItem);
+                        } catch (e) {}
+                        gp.isSending = false;
+                    }
+                    ctrl.mainView?.updateToken?.();
+                    usedCount++;
+                    setStatus(`المرحلة ${model.stage} • تم ${usedCount}${tokenLimit !== Infinity ? '/' + tokenLimit : ''} • متبقي ${model.getTokenCount()}`);
+                } else {
+                    if (gp) gp.isSending = false;
+                    stopAuto('⚠️ توقف بسبب خطأ من السيرفر');
+                    return;
+                }
+
+                if (!state.running) return;
+                await sleep(280);
+            }
+        } catch (err) {
+            console.error('[BlockBlastAuto] Error:', err);
+            stopAuto('❌ حدث خطأ أثناء التشغيل');
+        } finally {
+            state.running = false;
+            syncUI();
+            try { claimCompletedTasks(ctrl, model); } catch (e) {}
+        }
+    }
+
+    function toggleAutoPlay() {
+        if (state.isDragging) return;
+        if (state.running) {
+            stopAuto('⏹️ تم إيقاف التلقائي');
+            return;
+        }
+        const ctrl = getController();
+        const model = getModel();
+        if (!ctrl || !model || !ctrl.mainView?.isShow?.()) {
+            setStatus('⚠️ افتح لعبة انفجار المكعبات أولاً');
+            return;
+        }
+        const tokens = model.getTokenCount();
+        if (tokens <= 0) {
+            setStatus('🛑 لا توجد عملات متاحة!');
+            return;
+        }
+
+        let smartMode = false;
+        let tokenLimit = Infinity;
+        if (state.mode === MODE_MULTI) {
+            smartMode = true;
+        } else if (state.mode === MODE_LIMITED) {
+            smartMode = true;
+            const parsed = parseInt(state.limitInput?.value || state.limitCount, 10);
+            if (!Number.isFinite(parsed) || parsed <= 0) {
+                setStatus('⚠️ أدخل عدداً صحيحاً للعملات');
+                return;
+            }
+            tokenLimit = parsed;
+        }
+
+        runAutoLoop(smartMode, tokenLimit);
+    }
+
+    // ==========================================
+    // 4. Event-Driven Hooks on BlockBlast Lifecycle
+    // ==========================================
+    function bindNetworkEvents() {
+        if (state.busBound || !SF.bus || typeof SF.bus.on !== 'function') return;
+        state.busBound = true;
+        SF.bus.on('rpc:Activity/BlockBlast', ({ ok }) => {
+            if (!ok || state.running) return;
+            refreshIdleStatus();
+        });
+    }
+
+    function installBlockBlastHooks() {
+        try {
+            const viewCls = SF.resolveClass('BlockBlastView');
+            if (!viewCls?.prototype) return false;
+
+            bindNetworkEvents();
+
+            SF.hookMethod(viewCls.prototype, 'open', '__sf_bb_open', (orig) => function() {
+                const res = orig.apply(this, arguments);
+                try {
+                    updateBarVisibility();
+                    setTimeout(positionBar, 60);
+                } catch (e) {}
+                return res;
+            });
+
+            SF.hookMethod(viewCls.prototype, 'onTabChanged', '__sf_bb_tab', (orig) => function() {
+                const res = orig.apply(this, arguments);
+                try { updateBarVisibility(); } catch (e) {}
+                return res;
+            });
+
+            SF.hookMethod(viewCls.prototype, 'setVisible', '__sf_bb_visible', (orig) => function() {
+                const res = orig.apply(this, arguments);
+                try { updateBarVisibility(); } catch (e) {}
+                return res;
+            });
+
+            SF.hookMethod(viewCls.prototype, 'close', '__sf_bb_close', (orig) => function() {
+                try {
+                    stopAuto('⏹️ تم إغلاق النافذة');
+                    if (state.barEl) state.barEl.style.display = 'none';
+                } catch (e) {}
+                return orig.apply(this, arguments);
+            });
+
+            if (!state.hooksInstalled) {
+                state.hooksInstalled = true;
+                window.addEventListener('resize', positionBar, { passive: true });
+                updateBarVisibility();
+            }
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    window.SF = window.SF || {};
+    window.SF.blockBlastAuto = {
+        findBestMove,
+        toggleAutoPlay,
+        stopAuto,
+        getState: () => ({
+            running: state.running,
+            mode: state.mode,
+            hooksInstalled: state.hooksInstalled
+        })
+    };
+
+    if (typeof SF.whenReady === 'function') {
+        SF.whenReady(installBlockBlastHooks, () => {});
+    } else {
+        installBlockBlastHooks();
+    }
+})();
 // --- File: features/CombinationExpertModule.js ---
 window.SF = window.SF || {};
 
@@ -15051,7 +16021,6 @@ SF.CombinationExpertModule = class CombinationExpertModule extends SF.ModuleBase
 };
 
 SF.modules.register(new SF.CombinationExpertModule());
-
 // --- File: features/CropinatorModule.js ---
 // --- features\CropinatorModule.js ---
 window.SF = window.SF || {};
@@ -15479,6 +16448,7 @@ if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.CropinatorModule());
 }
 
+
 // --- File: features/CustomBackgroundModule.js ---
 // --- features/CustomBackgroundModule.js ---
 window.SF = window.SF || {};
@@ -15603,6 +16573,9 @@ SF.CustomBackgroundModule = class CustomBackgroundModule {
 };
 
 new SF.CustomBackgroundModule();
+
+
+
 
 // --- File: features/DhikrNotificationsModule.js ---
 (function() {
@@ -15864,7 +16837,6 @@ new SF.CustomBackgroundModule();
         window.SF.showDhikrToast = showDhikrNotification;
     }
 })();
-
 // --- File: features/DryMachineAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -17013,7 +17985,6 @@ SF.DryMachineAutoModule = class DryMachineAutoModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.DryMachineAutoModule());
 }
-
 // --- File: features/EventsListModule.js ---
 window.SF = window.SF || {};
 
@@ -18381,7 +19352,6 @@ SF.EventsListModule = class EventsListModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.EventsListModule());
-
 // --- File: features/FriendTruckHelperModule.js ---
 // === FRIEND TRUCK HELPER MODULE ===
 (function () {
@@ -23352,7 +24322,6 @@ SF.modules.register(new SF.EventsListModule());
     }
 })();
 // === END FRIEND TRUCK HELPER MODULE ===
-
 // --- File: features/GrandSpinAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -23742,7 +24711,6 @@ SF.GrandSpinAutoModule = class GrandSpinAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GrandSpinAutoModule());
-
 // --- File: features/GroupedHousesModule.js ---
 window.SF = window.SF || {};
 
@@ -25771,7 +26739,6 @@ SF.GroupedHousesModule = class GroupedHousesModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.GroupedHousesModule());
-
 // --- File: features/HalloweenEventHelperModule.js ---
 window.SF = window.SF || {};
 
@@ -29694,7 +30661,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 };
 
 SF.modules.register(new SF.HalloweenEventHelperModule());
-
 // --- File: features/IcelandAutoMergeModule.js ---
 // === ICELAND TRAVEL ISLAND AUTO-MERGE BOT (MEGA SCRIPT) ===
 (function() {
@@ -31539,7 +32505,6 @@ SF.InactiveNeighborsManagerModule = class InactiveNeighborsManagerModule extends
 
 // تسجيل الموديول تلقائياً في مدير الوحدات
 SF.modules.register(new SF.InactiveNeighborsManagerModule());
-
 // --- File: features/IslandPointBuyerModule.js ---
 window.SF = window.SF || {};
 
@@ -31833,6 +32798,7 @@ SF.IslandPointBuyerModule = class IslandPointBuyerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.IslandPointBuyerModule());
+
 
 // --- File: features/LevelUpToolsModule.js ---
 window.SF = window.SF || {};
@@ -33009,7 +33975,6 @@ SF.LevelUpToolsModule = class LevelUpToolsModule extends SF.ModuleBase {
 
 SF.levelUpTools = new SF.LevelUpToolsModule();
 SF.modules.register(SF.levelUpTools);
-
 // --- File: features/LuckyPlantAutoModule.js ---
 window.SF = window.SF || {};
 
@@ -38749,7 +39714,6 @@ SF.LuckyPlantAutoModule = class LuckyPlantAutoModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.LuckyPlantAutoModule());
-
 // --- File: features/MachineBuilderModule.js ---
 // --- features/MachineBuilderModule.js ---
 window.SF = window.SF || {};
@@ -39751,6 +40715,7 @@ SF.MachineBuilderModule = class MachineBuilderModule extends SF.ModuleBase {
 };
 SF.modules.register(new SF.MachineBuilderModule());
 
+
 // --- File: features/MapMineXRayModule.js ---
 // --- Silent Feature: Map & Mine Exploration Hooks (X-Ray & Sky Bypass) ---
 // يعمل بصمت في الخلفية بدون أزرار أو تبويبات في الواجهة
@@ -40500,6 +41465,9 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('%c[SupremeFarm] 🛻 ميزة طلبات السوق وشاحنة التسوق وطلب المساعدة التلقائي مفعلة!', 'color:#4CAF50;font-weight:bold;');
 })();
 
+
+
+
 // --- File: features/MiniSlot2AutoModule.js ---
 // ==========================================
 // 🎰 MiniSlot2 Auto-Spin Module (دوّر وأربح)
@@ -41031,6 +41999,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     console.log('[MiniSlot2Auto] ✅ جاهز للعمل. الشريط سيظهر تلقائياً داخل اللوحة فقط.');
 
 })();
+
 
 // --- File: features/MiningAssistantModule.js ---
 // --- Silent Feature: Mining Assistant (مرشد التنقيب / حفر تلقائي ميجا) ---
@@ -42587,7 +43556,6 @@ SF.modules.register(new SF.MachineBuilderModule());
         console.error('[SupremeFarm] Mining Assistant Error:', errMiner);
     }
 })();
-
 // --- File: features/MonopolySmartHelper.js ---
 // ==========================================
 // 🎲 Monopoly Smart Helper (Invisible Feature)
@@ -42994,6 +43962,7 @@ SF.modules.register(new SF.MachineBuilderModule());
     // Start Interceptor
     setupInterceptor();
 })();
+
 
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
@@ -49811,7 +50780,6 @@ SF.OwnershipAndSourceFinderModule = class OwnershipAndSourceFinderModule extends
 };
 
 SF.modules.register(new SF.OwnershipAndSourceFinderModule());
-
 // --- File: features/ProExtraToolsModule.js ---
 window.SF = window.SF || {};
 
@@ -54243,7 +55211,6 @@ SF.ProExtraToolsModule = class ProExtraToolsModule extends SF.ModuleBase {
 
 SF.proExtraTools = new SF.ProExtraToolsModule();
 SF.modules.register(SF.proExtraTools);
-
 // --- File: features/ProductionSchedulerModule.js ---
 window.SF = window.SF || {};
 
@@ -63668,7 +64635,6 @@ SF.smartOrderPrep = _sfProdMod._createSmartOrderPrepApi();
 if (typeof unsafeWindow !== 'undefined' && unsafeWindow.SF) {
     unsafeWindow.SF.smartOrderPrep = SF.smartOrderPrep;
 }
-
 // --- File: features/SessionExtractorModule.js ---
 window.SF = window.SF || {};
 
@@ -63824,6 +64790,7 @@ SF.SessionExtractorModule = class SessionExtractorModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.SessionExtractorModule());
 }
+
 
 // --- File: features/SmartMatch3Module.js ---
 // --- features\SmartMatch3Module.js ---
@@ -65372,7 +66339,6 @@ if (window.SF && window.SF.modules) {
         installMatch3Hooks();
     }
 })();
-
 // --- File: features/StoreFlipFixModule.js ---
 // --- features\StoreFlipFixModule.js ---
 window.SF = window.SF || {};
@@ -65478,6 +66444,7 @@ SF.StoreFlipFixModule = class StoreFlipFixModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreFlipFixModule());
 }
+
 
 // --- File: features/StoreRevealModule.js ---
 // --- features\StoreRevealModule.js ---
@@ -65679,6 +66646,7 @@ SF.StoreRevealModule = class StoreRevealModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.StoreRevealModule());
 }
+
 
 // --- File: features/TeamUpEventModule.js ---
 window.SF = window.SF || {};
@@ -66951,7 +67919,6 @@ SF.TeamUpEventModule = class TeamUpEventModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.TeamUpEventModule());
-
 // --- File: features/UnionMissionUnlockModule.js ---
 window.SF = window.SF || {};
 
@@ -67273,7 +68240,6 @@ SF.UnionMissionUnlockModule = class UnionMissionUnlockModule extends SF.ModuleBa
 };
 
 SF.modules.register(new SF.UnionMissionUnlockModule());
-
 // --- File: features/VirtualBuildModule.js ---
 window.SF = window.SF || {};
 
@@ -67732,7 +68698,6 @@ SF.VirtualBuildModule = class VirtualBuildModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.VirtualBuildModule());
-
 // --- File: features/ZeroGasModule.js ---
 // --- features\ZeroGasModule.js ---
 window.SF = window.SF || {};
@@ -68181,6 +69146,7 @@ SF.ZeroGasModule = class ZeroGasModule extends SF.ModuleBase {
 if (window.SF && window.SF.modules) {
     window.SF.modules.register(new SF.ZeroGasModule());
 }
+
 
 // --- File: 99_init.js ---
 // --- System Initialization ---
@@ -68749,3 +69715,7 @@ if (window.SF && window.SF.modules) {
         window.addEventListener('DOMContentLoaded', initApp, { once: true });
     }
 })();
+
+
+
+
