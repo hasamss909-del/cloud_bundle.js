@@ -47,7 +47,8 @@
         'mixbox1', 'mixbox2', 'mixbox3'
     ]);
     const BUILDING_KINDS = new Set([
-        'Brickwork', 'Woodplank', 'Masnory', 'IironNails', 'Paint'
+        'Brickwork', 'Woodplank', 'Masnory', 'IironNails', 'Paint',
+        'ToolsBox1', 'ToolsBox2'
     ]);
 
     const STORAGE_KEY = 'sf_iceland_smart_merge_v3';
@@ -204,7 +205,10 @@
     function isBuildingItem(model, id) {
         const conf = getConf(model, id);
         if (!conf) return false;
-        return BUILDING_KINDS.has(String(conf.kind || '')) || String(conf.type || '') === TYPE_TOOL_USE;
+        const t = String(conf.type || '');
+        return BUILDING_KINDS.has(String(conf.kind || '')) ||
+            t === TYPE_TOOL_USE || t === TYPE_TOOL ||
+            t === 'toolbox1' || t === 'toolbox2';
     }
 
     function canLineage(model, fromId, targetId) {
@@ -286,7 +290,7 @@
         return t === TYPE_MERGE_ITEM || t === TYPE_TOOL || t === TYPE_HELP_ITEM;
     }
 
-    function isReadyOutput(ctx, key, data, conf, allowEnergyMaker) {
+    function isReadyOutput(ctx, key, data, conf, allowEnergyMaker, noSideEffect) {
         const viewItem = ctx.view.boardItemDic?.[key];
         if (!data || !conf || !viewItem) return false;
         try {
@@ -299,6 +303,17 @@
         if (!allowEnergyMaker && !isFree) return false;
         if (Number(data.qty || 0) <= 0) return false;
         if (data.ts && Number(data.ts) > nowSec()) return false;
+        if (noSideEffect) {
+            if (t !== 'order_box') {
+                const b = t === TYPE_MAKER ? String(ctx.model.power_boost || 1) : '1';
+                if (typeof ctx.model.isPoolSyncing === 'function' && ctx.model.isPoolSyncing(Number(data.id) + '_' + b)) {
+                    return false;
+                }
+                const q = ctx.model.production_pool?.[String(data.id)]?.[b];
+                if (!Array.isArray(q) || q.length === 0) return false;
+            }
+            return true;
+        }
         try {
             if (typeof ctx.model.isCanOutputId === 'function' && !ctx.model.isCanOutputId(Number(data.id))) {
                 return false;
@@ -379,45 +394,80 @@
 
     // ─── Development Tasks (Verified MG3TaskModel) ───
     function getDevTaskNeeds(ctx) {
-        const needs = new Map();
-        if (!cfg.prioritizeDevTasks || ctx.isGreece) return needs;
+        const info = { needsTools: false, missingToolQty: 0, needsCoins: false, missingCoins: 0, toolIds: new Map() };
+        if (!cfg.prioritizeDevTasks || ctx.isGreece) return info;
         try {
             const tm = _win.GF?.mG3TaskModel;
-            if (!tm || !Array.isArray(tm.currTasks) || typeof tm.getTaskConfById !== 'function') return needs;
+            if (!tm || !Array.isArray(tm.currTasks) || typeof tm.getTaskConfById !== 'function') return info;
+            const curCoins = Number(_win.GF?.merge3Model?.Coins) || 0;
+            const totalToolReq = new Map();
+            let maxCoinReq = 0;
+
             for (let i = 0; i < tm.currTasks.length; i++) {
                 const tConf = tm.getTaskConfById(tm.currTasks[i]);
-                if (!tConf || !tConf.tool_spend) continue;
-                String(tConf.tool_spend).split(',').forEach(part => {
-                    const [idStr, qtyStr] = String(part).split(':');
-                    const id = Number(idStr);
-                    const qty = Number(qtyStr) || 1;
-                    if (id > 0) needs.set(id, (needs.get(id) || 0) + qty);
-                });
+                if (!tConf) continue;
+                if (tConf.tool_spend) {
+                    String(tConf.tool_spend).split(',').forEach(part => {
+                        const [idStr, qtyStr] = String(part).split(':');
+                        const id = Number(idStr);
+                        const qty = Number(qtyStr) || 1;
+                        if (id > 0) totalToolReq.set(id, (totalToolReq.get(id) || 0) + qty);
+                    });
+                }
+                const cReq = Number(tConf.coin_spend) || 0;
+                if (cReq > maxCoinReq) maxCoinReq = cReq;
+            }
+
+            for (const [id, reqQty] of totalToolReq.entries()) {
+                const owned = (ctx.model && typeof ctx.model.getItemNum === 'function')
+                    ? (Number(ctx.model.getItemNum(id)) || 0)
+                    : 0;
+                const deficit = Math.max(0, reqQty - owned);
+                if (deficit > 0) {
+                    info.needsTools = true;
+                    info.missingToolQty += deficit;
+                    info.toolIds.set(id, deficit);
+                }
+            }
+            if (maxCoinReq > curCoins) {
+                info.needsCoins = true;
+                info.missingCoins = maxCoinReq - curCoins;
             }
         } catch (_e) {}
-        return needs;
+        return info;
     }
 
-    // ─── Reward Classification (Verified MG3MergeOrderItem) ───
+    // ─── Reward Classification (Verified MG3MergeOrderItem & MergeGame.json) ───
     function parseOrderReward(model, order) {
-        const raw = String(order?.reward || '');
+        const raw = String(order?.reward || '').trim();
         if (!raw) return { category: 'other', amount: 0 };
-        const first = raw.split(',')[0].trim();
-        const parts = first.split(':');
-        const head = String(parts[0] || '').trim();
-        const amount = Number(parts[1]) || 0;
-        const headLow = head.toLowerCase();
-        if (headLow === 'coins' || headLow === 'coin' || headLow.indexOf('coin') >= 0) {
-            return { category: 'coins', amount };
+        const entries = raw.split(',');
+        let coinTotal = 0;
+        let buildScore = 0;
+        let otherTotal = 0;
+        for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i].trim();
+            if (!entry) continue;
+            const parts = entry.split(':');
+            const head = String(parts[0] || '').trim();
+            const qty = Number(parts[1]) || 1;
+            const headLow = head.toLowerCase();
+            if (headLow === 'coins' || headLow === 'coin' || headLow.indexOf('coin') >= 0) {
+                coinTotal += (Number(parts[1]) || 0);
+                continue;
+            }
+            const numId = Number(head);
+            if ((numId > 0 && isBuildingItem(model, numId)) || /brick|wood|nail|paint|masn|build|toolbox/.test(headLow)) {
+                // Weight ToolsBox2 (20) slightly higher than ToolsBox1 (19) so larger boxes win ties
+                const weight = numId === 20 ? 2 : 1;
+                buildScore += qty * weight;
+                continue;
+            }
+            otherTotal += qty;
         }
-        const numId = Number(head);
-        if (numId > 0 && isBuildingItem(model, numId)) {
-            return { category: 'building', amount: amount || 1 };
-        }
-        if (/brick|wood|nail|paint|masn|build/.test(headLow)) {
-            return { category: 'building', amount: amount || 1 };
-        }
-        return { category: 'other', amount };
+        if (buildScore > 0) return { category: 'building', amount: buildScore };
+        if (coinTotal > 0) return { category: 'coins', amount: coinTotal };
+        return { category: 'other', amount: otherTotal };
     }
 
     // ─── Active Orders ───
@@ -470,28 +520,41 @@
     }
 
     function computeOrderMissing(order, snap, storageCounts) {
-        const avail = new Map();
+        const boardAvail = new Map();
+        const totalAvail = new Map();
         for (const [id, list] of snap.unlockedById.entries()) {
             let usable = 0;
             for (let i = 0; i < list.length; i++) if (!list[i].isBubble) usable++;
-            if (usable > 0) avail.set(id, usable);
+            if (usable > 0) {
+                boardAvail.set(id, usable);
+                totalAvail.set(id, usable);
+            }
         }
         for (const [id, q] of storageCounts.entries()) {
-            avail.set(id, (avail.get(id) || 0) + q);
+            totalAvail.set(id, (totalAvail.get(id) || 0) + q);
         }
         const missing = [];
+        const missingOnBoard = [];
         let have = 0;
+        let haveOnBoard = 0;
         for (let i = 0; i < order.items.length; i++) {
             const needId = order.items[i];
-            const cnt = avail.get(needId) || 0;
-            if (cnt > 0) {
-                avail.set(needId, cnt - 1);
+            const bCnt = boardAvail.get(needId) || 0;
+            if (bCnt > 0) {
+                boardAvail.set(needId, bCnt - 1);
+                haveOnBoard++;
+            } else {
+                missingOnBoard.push(needId);
+            }
+            const tCnt = totalAvail.get(needId) || 0;
+            if (tCnt > 0) {
+                totalAvail.set(needId, tCnt - 1);
                 have++;
             } else {
                 missing.push(needId);
             }
         }
-        return { missing, have, total: order.items.length };
+        return { missing, missingOnBoard, have, haveOnBoard, total: order.items.length };
     }
 
     function canOrderFinishOnBoard(order, snap) {
@@ -531,18 +594,27 @@
             let taskMatches = 0;
             for (let i = 0; i < order.items.length; i++) {
                 const id = order.items[i];
-                if (taskNeeds.has(id)) taskMatches += taskNeeds.get(id);
+                if (taskNeeds.toolIds.has(id)) taskMatches += 1000 * taskNeeds.toolIds.get(id);
+            }
+            if (taskNeeds.needsTools && reward.category === 'building') {
+                taskMatches += 500;
+            } else if (taskNeeds.needsCoins && reward.category === 'coins') {
+                taskMatches += taskNeeds.needsTools ? 100 : 500;
             }
             let hasReadyMaker = false;
+            let hasAnyMaker = false;
             for (let i = 0; i < info.missing.length; i++) {
-                if (findBestMakerForTarget(ctx, snap, info.missing[i], true)) {
+                if (!hasAnyMaker && findBestMakerForTarget(ctx, snap, info.missing[i], false, true)) {
+                    hasAnyMaker = true;
+                }
+                if (findBestMakerForTarget(ctx, snap, info.missing[i], true, true)) {
                     hasReadyMaker = true;
                     break;
                 }
             }
             const rewardRank = reward.category === rewPref ? 0 : (reward.category === 'other' ? 1 : 2);
             const canProgress = info.missing.length === 0 || hasReadyMaker ? 1 : 0;
-            return { order, info, reward, taskMatches, rewardRank, canProgress };
+            return { order, info, reward, taskMatches, rewardRank, canProgress, hasAnyMaker };
         });
 
         scored.sort((a, b) => {
@@ -551,8 +623,8 @@
                 const bm = b.order.index === Number(manualOrderIndex) ? 1 : 0;
                 if (am !== bm) return bm - am;
             }
-            const aDone = a.info.missing.length === 0 ? 1 : 0;
-            const bDone = b.info.missing.length === 0 ? 1 : 0;
+            const aDone = a.info.missingOnBoard.length === 0 ? 1 : 0;
+            const bDone = b.info.missingOnBoard.length === 0 ? 1 : 0;
             if (aDone !== bDone) return bDone - aDone;
 
             if (mode === 'tasks' && a.taskMatches !== b.taskMatches) return b.taskMatches - a.taskMatches;
@@ -566,9 +638,20 @@
                 const bB = b.reward.category === 'building' ? 1 : 0;
                 if (aB !== bB) return bB - aB;
             }
-            if (a.rewardRank !== b.rewardRank) return a.rewardRank - b.rewardRank;
-            if (a.canProgress !== b.canProgress) return b.canProgress - a.canProgress;
-            if (a.info.missing.length !== b.info.missing.length) return a.info.missing.length - b.info.missing.length;
+            if (mode === 'easy') {
+                if (a.canProgress !== b.canProgress) return b.canProgress - a.canProgress;
+                if (a.info.missing.length !== b.info.missing.length) return a.info.missing.length - b.info.missing.length;
+                if (a.rewardRank !== b.rewardRank) return a.rewardRank - b.rewardRank;
+            } else if (mode === 'all') {
+                if (a.canProgress !== b.canProgress) return b.canProgress - a.canProgress;
+                if (a.taskMatches !== b.taskMatches) return b.taskMatches - a.taskMatches;
+                if (a.info.missing.length !== b.info.missing.length) return a.info.missing.length - b.info.missing.length;
+                if (a.rewardRank !== b.rewardRank) return a.rewardRank - b.rewardRank;
+            } else {
+                if (a.rewardRank !== b.rewardRank) return a.rewardRank - b.rewardRank;
+                if (a.canProgress !== b.canProgress) return b.canProgress - a.canProgress;
+                if (a.info.missing.length !== b.info.missing.length) return a.info.missing.length - b.info.missing.length;
+            }
             if (a.reward.amount !== b.reward.amount) return b.reward.amount - a.reward.amount;
             return a.order.index - b.order.index;
         });
@@ -943,6 +1026,21 @@
         const toKey = ctx.model.getEmptyGrid();
         if (!toKey) return false;
         const cap = getStorageCapacity() || arr.length;
+        // Pass 1: exact item match first
+        for (let i = 0; i < cap; i++) {
+            const it = arr[i];
+            if (!it || !Number(it.id)) continue;
+            const id = Number(it.id);
+            if (missingIds.indexOf(id) >= 0) {
+                try {
+                    ctx.model.callServerMoveOutStorage(toKey, STORAGE_ITEM, id, i);
+                    actionCount++;
+                    setStatus('📤 سحب من المخزن #' + id);
+                    return true;
+                } catch (_e) {}
+            }
+        }
+        // Pass 2: lower-level lineage match
         for (let i = 0; i < cap; i++) {
             const it = arr[i];
             if (!it || !Number(it.id)) continue;
@@ -1005,7 +1103,7 @@
     }
 
     // ─── Energy-Saving Maker Picker (Peeks production_pool!) ───
-    function findBestMakerForTarget(ctx, snap, targetId, requireReady) {
+    function findBestMakerForTarget(ctx, snap, targetId, requireReady, noSideEffect) {
         const boost = Number(ctx.model.power_boost || 1);
         let best = null;
         for (let i = 0; i < snap.unlocked.length; i++) {
@@ -1017,12 +1115,13 @@
             const matchesX1 = outs1.some(o => canLineage(ctx.model, o, targetId));
             if (!matchesCurrent && !matchesX1) continue;
 
-            const ready = isReadyOutput(ctx, e.key, e.data, e.conf, true);
+            const ready = isReadyOutput(ctx, e.key, e.data, e.conf, true, noSideEffect);
             if (requireReady && !ready) continue;
 
             const nextDrop = peekNextPoolId(ctx.model, e.id, e.conf);
             const nextMatches = nextDrop > 0 && canLineage(ctx.model, nextDrop, targetId);
-            const minDist = outs.reduce((acc, o) => Math.min(acc, lineageDist(ctx.model, o, targetId)), 999);
+            const evalOuts = matchesCurrent ? outs : outs1;
+            const minDist = evalOuts.reduce((acc, o) => Math.min(acc, lineageDist(ctx.model, o, targetId)), 999);
             const score = (ready ? 10000 : 0) + (nextMatches ? 5000 : 0) + (matchesCurrent ? 1000 : 0) - (minDist * 10) + Number(e.conf.level || 0);
             if (!best || score > best.score) {
                 best = { entry: e, needsX1: !matchesCurrent && matchesX1, ready, nextMatches, score };
@@ -1031,14 +1130,34 @@
         return best;
     }
 
+    function isAnyMakerSyncingForTarget(ctx, snap, targetId) {
+        if (typeof ctx.model.isPoolSyncing !== 'function') return false;
+        const boost = Number(ctx.model.power_boost || 1);
+        for (let i = 0; i < snap.unlocked.length; i++) {
+            const e = snap.unlocked[i];
+            if (!isMakerType(e.conf)) continue;
+            const outs = parseProduceList(e.conf, boost);
+            const outs1 = boost > 1 ? parseProduceList(e.conf, 1) : outs;
+            if (!outs.some(o => canLineage(ctx.model, o, targetId)) && !outs1.some(o => canLineage(ctx.model, o, targetId))) continue;
+            const b = String(e.conf.type || '') === TYPE_MAKER ? String(boost) : '1';
+            if (ctx.model.isPoolSyncing(e.id + '_' + b)) return true;
+        }
+        return false;
+    }
+
     function ensurePowerBoostForTarget(ctx, makerPick) {
         if (!makerPick || !makerPick.needsX1) return false;
         if (Number(ctx.model.power_boost || 1) <= 1) return false;
-        if (ctx.model.isPowerBoosting || typeof ctx.model.callServerPowerBoost !== 'function') return false;
+        if (ctx.model.isSendMessage || ctx.model.isPowerBoosting || typeof ctx.model.callServerPowerBoost !== 'function') return false;
         try {
+            let called = false;
             ctx.model.callServerPowerBoost(1, function () {
+                called = true;
                 if (running) scheduleTick(cfg.actionDelayMs);
             }, ctx.model);
+            setTimeout(() => {
+                if (!called && running && !destroyed) scheduleTick(cfg.idleDelayMs);
+            }, 1500);
             setStatus('⚡ خفض المضاعف إلى x1 لتوفير الطاقة');
             return true;
         } catch (_e) {
@@ -1117,7 +1236,7 @@
             // ── Phase 3: Withdraw from Storage for Active Orders (priority order) ──
             for (let i = 0; i < ranked.length; i++) {
                 const r = ranked[i];
-                if (r.info.missing.length && tryWithdrawStorageForOrder(ctx, r.info.missing)) {
+                if (r.info.missingOnBoard.length && tryWithdrawStorageForOrder(ctx, r.info.missingOnBoard)) {
                     scheduleTick(cfg.actionDelayMs);
                     return;
                 }
@@ -1140,20 +1259,38 @@
                 return;
             }
 
-            // ── Phase 6: Energy-Spending Maker Execution (rotates across orders if #1 is on cooldown!) ──
+            // ── Phase 6: Energy-Spending Maker Execution (strict priority lock — no wasting energy on unrelated orders!) ──
             if (cfg.useMakers) {
                 if (cfg.mode === 'orders' || cfg.mode === 'both') {
+                    const pMode = cfg.orderPriority || 'tasks';
+                    const top = ranked[0] || null;
+                    const strictTop = top && top.info.missing.length > 0 && top.hasAnyMaker && (
+                        manualOrderIndex !== null ||
+                        (pMode === 'tasks' && top.taskMatches > 0) ||
+                        (pMode === 'building' && top.reward.category === 'building') ||
+                        (pMode === 'coins' && top.reward.category === 'coins')
+                    );
+
                     for (let rIdx = 0; rIdx < ranked.length; rIdx++) {
                         const ord = ranked[rIdx];
                         if (!ord.info.missing.length) continue;
+                        if (strictTop && rIdx > 0) {
+                            if (manualOrderIndex !== null) break;
+                            if (pMode === 'tasks' && ord.taskMatches !== top.taskMatches) break;
+                            if (pMode === 'building' && ord.reward.category !== 'building') break;
+                            if (pMode === 'coins' && ord.reward.category !== 'coins') break;
+                        }
                         let chosen = null;
                         let chosenTarget = 0;
+                        let waitingSync = false;
                         for (let i = 0; i < ord.info.missing.length; i++) {
                             const tId = ord.info.missing[i];
-                            const mk = findBestMakerForTarget(ctx, snap, tId, true);
+                            const mk = findBestMakerForTarget(ctx, snap, tId, true, false);
                             if (mk && (!chosen || mk.score > chosen.score)) {
                                 chosen = mk;
                                 chosenTarget = tId;
+                            } else if (!mk && isAnyMakerSyncingForTarget(ctx, snap, tId)) {
+                                waitingSync = true;
                             }
                         }
                         if (chosen) {
@@ -1163,6 +1300,16 @@
                                 return;
                             }
                         }
+                        if (waitingSync && (rIdx === 0 || strictTop)) {
+                            setStatus('⏳ مزامنة مولد الطلب #' + ord.order.index);
+                            scheduleTick(90);
+                            return;
+                        }
+                    }
+                    if (strictTop) {
+                        setStatus('⏳ انتظار مولد الطلب #' + top.order.index);
+                        scheduleTick(cfg.idleDelayMs);
+                        return;
                     }
                 }
 
