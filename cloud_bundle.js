@@ -31383,6 +31383,7 @@ SF.modules.register(new SF.HalloweenEventHelperModule());
     const TYPE_MIX_ITEM = 'mix_item';
     const STORAGE_ITEM = 'item';
     const STORAGE_TOOL = 'tool';
+    const STORAGE_RARE = 'rare_item';
 
     const NO_ENERGY_TYPES = new Set([
         'maker_auto', 'energybox1', 'energybox2', 'order_box',
@@ -31466,6 +31467,9 @@ SF.modules.register(new SF.HalloweenEventHelperModule());
     let producerGraphRef = null;
     const directProducersByOutKind = new Map();
     const makerOnceByOutKind = new Map();
+    const lastStoredAt = new Map();
+    const lastWithdrawnAt = new Map();
+    const STORAGE_COOLDOWN_MS = 12000;
 
     // Cached DOM refs (zero repeated querySelector per tick)
     const ui = {
@@ -31540,9 +31544,13 @@ SF.modules.register(new SF.HalloweenEventHelperModule());
         }
     }
 
-    function getStorageCapacity() {
+    function getStorageCapacity(ctx) {
         try {
-            return Number(_win.GF?.merge3Model?.mData?.player?.item_storage_level) || 0;
+            if (ctx && ctx.isGreece) {
+                return Number(ctx.model?.mgData?.item_storage_level) || 0;
+            }
+            return Number(_win.GF?.merge3Model?.mData?.player?.item_storage_level) ||
+                Number(ctx?.model?.mgData?.item_storage_level) || 0;
         } catch (_e) {
             return 0;
         }
@@ -31812,16 +31820,26 @@ SF.modules.register(new SF.HalloweenEventHelperModule());
         return { unlocked, locked, unlockedById, totalItems };
     }
 
-    function getStorageCounts(model) {
+    function getStorageCounts(model, ctx) {
         const m = new Map();
         const arr = model?.mgData?.item_storage;
-        if (!Array.isArray(arr)) return m;
-        const cap = getStorageCapacity() || arr.length;
-        for (let i = 0; i < cap; i++) {
-            const it = arr[i];
-            if (it && Number(it.id) > 0) {
-                const id = Number(it.id);
-                m.set(id, (m.get(id) || 0) + 1);
+        if (Array.isArray(arr)) {
+            const cap = getStorageCapacity(ctx) || arr.length;
+            for (let i = 0; i < cap; i++) {
+                const it = arr[i];
+                if (it && Number(it.id) > 0) {
+                    const id = Number(it.id);
+                    m.set(id, (m.get(id) || 0) + 1);
+                }
+            }
+        }
+        const rare = model?.mgData?.rare_storage;
+        if (rare && typeof rare === 'object') {
+            for (const k in rare) {
+                if (!Object.prototype.hasOwnProperty.call(rare, k)) continue;
+                const id = Number(k);
+                const q = Number(rare[k]) || 0;
+                if (id > 0 && q > 0) m.set(id, (m.get(id) || 0) + q);
             }
         }
         return m;
@@ -32187,6 +32205,9 @@ SF.modules.register(new SF.HalloweenEventHelperModule());
                         hasAnyMaker = true;
                     } else {
                         allHaveMaker = false;
+                    }
+                    if (!mAny && findStoredMakerEntry(ctx, snap, [info.missing[i]])) {
+                        hasAnyMaker = true;
                     }
                     if (!hasReadyMaker && findBestMakerForTarget(ctx, snap, info.missing[i], true, true)) {
                         hasReadyMaker = true;
@@ -32667,69 +32688,356 @@ SF.modules.register(new SF.HalloweenEventHelperModule());
         return false;
     }
 
-    function tryWithdrawStorageForOrder(ctx, missingIds) {
-        if (!cfg.autoWithdrawStorage || !missingIds.length) return false;
-        const arr = ctx.model?.mgData?.item_storage;
-        if (!Array.isArray(arr)) return false;
-        const toKey = ctx.model.getEmptyGrid();
-        if (!toKey) return false;
-        const cap = getStorageCapacity() || arr.length;
-        // Pass 1: exact item match first
-        for (let i = 0; i < cap; i++) {
-            const it = arr[i];
-            if (!it || !Number(it.id)) continue;
-            const id = Number(it.id);
-            if (missingIds.indexOf(id) >= 0) {
-                try {
-                    ctx.model.callServerMoveOutStorage(toKey, STORAGE_ITEM, id, i);
-                    actionCount++;
-                    setStatus('📤 سحب من المخزن #' + id);
-                    return true;
-                } catch (_e) {}
+    function getItemStorageTarget(entry) {
+        try {
+            if (entry?.vi && typeof entry.vi.getStorageTarget === 'function') {
+                const t = entry.vi.getStorageTarget();
+                if (t) return t;
             }
+        } catch (_e) {}
+        const t = String(entry?.conf?.type || '');
+        if (t === TYPE_TOOL_USE) return STORAGE_TOOL;
+        if (t === TYPE_SPLIT_ITEM || t === TYPE_MIX_ITEM || BOX_TYPES.has(t)) return STORAGE_RARE;
+        return STORAGE_ITEM;
+    }
+
+    function getEmptySlotCount(ctx, snap) {
+        const h = Number(ctx?.model?.constructor?.H_MAX) || 7;
+        const l = Number(ctx?.model?.constructor?.L_MAX) || 9;
+        return Math.max(0, (h * l) - (snap ? snap.totalItems : 0));
+    }
+
+    function canWithdrawRare(model, id) {
+        const qty = Number(model?.mgData?.rare_storage?.[id]) || 0;
+        if (qty <= 0) return false;
+        if (typeof model.getRareItemStorageIndex === 'function') {
+            return !!model.getRareItemStorageIndex(id);
         }
-        // Pass 2: lower-level lineage match
-        for (let i = 0; i < cap; i++) {
-            const it = arr[i];
-            if (!it || !Number(it.id)) continue;
-            const id = Number(it.id);
-            const match = missingIds.some(m => canLineage(ctx.model, id, m));
-            if (match) {
-                try {
-                    ctx.model.callServerMoveOutStorage(toKey, STORAGE_ITEM, id, i);
-                    actionCount++;
-                    setStatus('📤 سحب من المخزن #' + id);
-                    return true;
-                } catch (_e) {}
+        return true;
+    }
+
+    function isStoredMakerProducingTargets(ctx, conf, targetIds) {
+        if (!conf || !isMakerType(conf) || !targetIds.length) return false;
+        const boost = Number(ctx.model.power_boost || 1);
+        const outs = parseProduceList(conf, boost);
+        const outs1 = boost > 1 ? parseProduceList(conf, 1) : outs;
+        for (let i = 0; i < targetIds.length; i++) {
+            const gId = targetIds[i];
+            if (outs.some(o => canLineage(ctx.model, o, gId)) || outs1.some(o => canLineage(ctx.model, o, gId))) {
+                return true;
             }
         }
         return false;
     }
 
-    function trySpaceRecovery(ctx, snap, protectedCounts) {
-        // 1. Merge any safe duplicate first (0 energy, zero loss)
-        if (tryMergeAllDuplicates(ctx, snap, protectedCounts, true)) return true;
-        // 2. Store excess non-needed item into storage
-        if (cfg.autoStoreExcess) {
-            const pos = typeof ctx.model.getPosInItemStorage === 'function' ? ctx.model.getPosInItemStorage() : -1;
-            if (pos >= 0) {
-                const cands = snap.unlocked.filter(e => {
-                    if (e.isBubble || isMakerType(e.conf) || isItemUsableHelp(e.conf)) return false;
-                    if (protectedCounts && (protectedCounts.get(e.id) || 0) > 0) return false;
-                    return true;
-                });
-                cands.sort((a, b) => Number(isBoxType(b.conf)) - Number(isBoxType(a.conf)) || Number(b.conf.level || 0) - Number(a.conf.level || 0));
-                if (cands.length) {
-                    const pick = cands[0];
-                    try {
-                        ctx.model.callServerMoveToStorage(pick.key, STORAGE_ITEM, pick.data, pos);
-                        actionCount++;
-                        setStatus('📦 تخزين عنصر فائض #' + pick.id);
-                        return true;
-                    } catch (_e) {}
+    function findStoredMakerEntry(ctx, snap, targetIds) {
+        if (!cfg.autoWithdrawStorage || !targetIds || !targetIds.length) return null;
+        const arr = ctx.model?.mgData?.item_storage;
+        if (!Array.isArray(arr)) return null;
+        const cap = getStorageCapacity(ctx) || arr.length;
+        const now = nowSec();
+        const goals = expandTargetGoals(ctx, snap, targetIds);
+        // Only look in storage for goals that have NO ready unlocked maker on the board
+        const needGoals = [];
+        const hasAnyBoardMaker = new Set();
+        for (let i = 0; i < goals.length; i++) {
+            const gId = goals[i];
+            if (findDirectMakerForTarget(ctx, snap, gId, true, true, 0)) continue;
+            if (findDirectMakerForTarget(ctx, snap, gId, false, true, 0)) hasAnyBoardMaker.add(gId);
+            needGoals.push(gId);
+        }
+        if (!needGoals.length) return null;
+
+        let best = null;
+        for (let i = 0; i < cap; i++) {
+            const it = arr[i];
+            if (!it || !Number(it.id)) continue;
+            const id = Number(it.id);
+            const conf = getConf(ctx.model, id);
+            if (!conf || !isMakerType(conf)) continue;
+            const matchedGoals = needGoals.filter(gId => isStoredMakerProducingTargets(ctx, conf, [gId]));
+            if (!matchedGoals.length) continue;
+            const isReady = (!it.ts || Number(it.ts) <= now) && (it.qty === undefined || Number(it.qty) > 0);
+            const boardAlreadyHasCooling = matchedGoals.every(gId => hasAnyBoardMaker.has(gId));
+            // Do not pull a cooling spare maker if the board already has one cooling for the same goal
+            if (!isReady && boardAlreadyHasCooling) continue;
+            const score = (isReady ? 1000 : 0) + (boardAlreadyHasCooling ? 0 : 200) + Number(conf.level || 0);
+            if (!best || score > best.score) {
+                best = { id, index: i, score, target: STORAGE_ITEM, isMaker: true };
+            }
+        }
+        return best;
+    }
+
+    function buildActiveKeepSets(ctx, ranked, snap, protectedCounts) {
+        const activeKinds = new Set();
+        const activeMaxLvl = new Map();
+        const allOrderKinds = new Set();
+        const activeGoals = [];
+        const allOrderGoals = [];
+        const lockedIds = new Set();
+
+        const addGoalList = (goals, targetSet, maxLvlMap) => {
+            for (let i = 0; i < goals.length; i++) {
+                const c = getConf(ctx.model, goals[i]);
+                if (!c || !c.kind) continue;
+                targetSet.add(c.kind);
+                if (maxLvlMap) {
+                    const lvl = Number(c.level) || 1;
+                    if (lvl > (maxLvlMap.get(c.kind) || 0)) maxLvlMap.set(c.kind, lvl);
+                }
+            }
+        };
+
+        if (Array.isArray(ranked) && ranked.length) {
+            const top = ranked[0];
+            for (let i = 0; i < ranked.length; i++) {
+                const r = ranked[i];
+                const miss = r.info?.missing || [];
+                if (!miss.length) continue;
+                const goals = expandTargetGoals(ctx, snap, miss);
+                for (let g = 0; g < goals.length; g++) allOrderGoals.push(goals[g]);
+                addGoalList(goals, allOrderKinds, null);
+                const isTopTier = i === 0 || (top.taskMatches > 0 && r.taskMatches === top.taskMatches);
+                if (isTopTier) {
+                    for (let g = 0; g < goals.length; g++) activeGoals.push(goals[g]);
+                    addGoalList(goals, activeKinds, activeMaxLvl);
                 }
             }
         }
+
+        if ((cfg.mode === 'merge' || cfg.mode === 'both') && snap && snap.locked) {
+            for (let i = 0; i < snap.locked.length; i++) {
+                const l = snap.locked[i];
+                if (!l.isDeep && !l.isBubble) lockedIds.add(l.id);
+            }
+        }
+
+        const activeMakerKeys = new Set();
+        const allOrderMakerKeys = new Set();
+        if (snap && snap.unlocked) {
+            for (let i = 0; i < snap.unlocked.length; i++) {
+                const e = snap.unlocked[i];
+                if (e.isBubble || !isMakerType(e.conf)) continue;
+                if (activeGoals.length && isStoredMakerProducingTargets(ctx, e.conf, activeGoals)) {
+                    activeMakerKeys.add(e.key);
+                    allOrderMakerKeys.add(e.key);
+                } else if (allOrderGoals.length && isStoredMakerProducingTargets(ctx, e.conf, allOrderGoals)) {
+                    allOrderMakerKeys.add(e.key);
+                }
+            }
+        }
+
+        return {
+            exactNeededCounts: protectedCounts || new Map(),
+            activeKinds,
+            activeMaxLvl,
+            allOrderKinds,
+            activeMakerKeys,
+            allOrderMakerKeys,
+            lockedIds
+        };
+    }
+
+    function trySmartStore(ctx, snap, activeKeep, emergencyFull) {
+        if (!cfg.autoStoreExcess || !snap || !snap.unlocked.length) return false;
+        const freeItemSlot = typeof ctx.model.getPosInItemStorage === 'function' ? ctx.model.getPosInItemStorage() : -1;
+        const nowMs = Date.now();
+        const emptySlots = getEmptySlotCount(ctx, snap);
+        const keep = activeKeep || buildActiveKeepSets(ctx, [], snap, new Map());
+
+        const usableCounts = new Map();
+        for (const [id, list] of snap.unlockedById.entries()) {
+            let u = 0;
+            for (let i = 0; i < list.length; i++) if (!list[i].isBubble) u++;
+            usableCounts.set(id, u);
+        }
+
+        const cands = [];
+        for (let i = 0; i < snap.unlocked.length; i++) {
+            const e = snap.unlocked[i];
+            if (e.isBubble || e.isLocked || e.isDeep) continue;
+            const t = String(e.conf.type || '');
+            if (t === TYPE_TOOL_USE) continue;
+            if (isItemUsableHelp(e.conf)) continue;
+
+            const target = getItemStorageTarget(e);
+            if (target === STORAGE_ITEM && freeItemSlot < 0) continue;
+
+            // Never store exact items required by active orders (unless excess copy)
+            const exactNeed = keep.exactNeededCounts.get(e.id) || 0;
+            const usable = usableCounts.get(e.id) || 0;
+            if (exactNeed > 0 && usable <= exactNeed) continue;
+
+            // Protect direct cloud-unlock twins in merge/both mode
+            if (keep.lockedIds.has(e.id)) continue;
+
+            // Anti-ping-pong cooldown unless board is completely full
+            if (!emergencyFull) {
+                const wAt = lastWithdrawnAt.get(e.id) || 0;
+                if (wAt && (nowMs - wAt) < STORAGE_COOLDOWN_MS) continue;
+            }
+
+            const kind = String(e.conf.kind || '');
+            const lvl = Number(e.conf.level) || 1;
+            const isMaker = isMakerType(e.conf);
+            const isRare = target === STORAGE_RARE;
+            const isActiveLineage = keep.activeKinds.has(kind) && lvl <= (keep.activeMaxLvl.get(kind) || 99);
+            const isOtherOrderLineage = !isActiveLineage && keep.allOrderKinds.has(kind);
+
+            if (isRare) {
+                // Rare storage is unlimited — safe to park unused split_item/mix_item/cooling boxes
+                if (!emergencyFull && emptySlots > 12) continue;
+                const isCooling = !!(e.data.ts && Number(e.data.ts) > nowSec());
+                const isUnopenedFreeBox = NO_ENERGY_TYPES.has(t) && !isCooling && Number(e.data.qty || 0) > 0;
+                if (isUnopenedFreeBox) continue;
+                cands.push({ entry: e, target: STORAGE_RARE, score: 5000 + lvl });
+                continue;
+            }
+
+            if (isMaker) {
+                // Keep makers needed for active/all orders, maker_auto, and maker_once unless emergency
+                if (keep.activeMakerKeys.has(e.key)) continue;
+                if (t === TYPE_MAKER_AUTO) continue;
+                if (!emergencyFull && (emptySlots > 4 || t === TYPE_MAKER_ONCE || keep.allOrderMakerKeys.has(e.key))) continue;
+                if (emergencyFull && keep.allOrderMakerKeys.has(e.key)) continue;
+                cands.push({ entry: e, target: STORAGE_ITEM, score: 1500 + (keep.allOrderMakerKeys.has(e.key) ? -1000 : 0) + lvl });
+                continue;
+            }
+
+            // Never proactively store items that actively feed the current top order
+            if (isActiveLineage && !emergencyFull) continue;
+            // Only store secondary-order lineage items when board is very tight
+            if (isOtherOrderLineage && !emergencyFull && emptySlots > 2) continue;
+
+            // Avoid storing unrelated items that already have a mergeable twin (Phase 2 handles them)
+            if (!emergencyFull && usable >= 2 && isSafeDuplicateMergeType(e.conf) && !(ctx.model.isLastId && ctx.model.isLastId(e.id))) continue;
+
+            let score = 0;
+            if (!isActiveLineage && !isOtherOrderLineage) {
+                score = 3000 + (usable === 1 ? 200 : 0) + lvl;
+            } else if (isOtherOrderLineage) {
+                score = 1000 + lvl;
+            } else {
+                score = 100 + lvl;
+            }
+            cands.push({ entry: e, target: STORAGE_ITEM, score });
+        }
+
+        if (!cands.length) return false;
+        cands.sort((a, b) => b.score - a.score);
+        const pick = cands[0];
+        const e = pick.entry;
+        const pos = pick.target === STORAGE_ITEM ? freeItemSlot : 0;
+        try {
+            ctx.model.callServerMoveToStorage(e.key, pick.target, e.data, pos);
+            lastStoredAt.set(e.id, nowMs);
+            actionCount++;
+            setStatus(pick.target === STORAGE_RARE ? ('🌟 تخزين ذكي (نادر) #' + e.id) : ('📦 تخزين ذكي #' + e.id));
+            return true;
+        } catch (_e) {
+            return false;
+        }
+    }
+
+    function tryWithdrawStorageForOrder(ctx, missingIds, snap, protectedCounts, allowPairMerge) {
+        if (!cfg.autoWithdrawStorage) return false;
+        const arr = ctx.model?.mgData?.item_storage;
+        if (!Array.isArray(arr) && !missingIds?.length) return false;
+        const toKey = ctx.model.getEmptyGrid();
+        if (!toKey) return false;
+        const cap = Array.isArray(arr) ? (getStorageCapacity(ctx) || arr.length) : 0;
+        const nowMs = Date.now();
+
+        const doWithdraw = (target, id, slotIndex, label) => {
+            try {
+                ctx.model.callServerMoveOutStorage(toKey, target, id, slotIndex);
+                lastWithdrawnAt.set(id, nowMs);
+                actionCount++;
+                setStatus(label || ('📤 سحب من المخزن #' + id));
+                return true;
+            } catch (_e) {
+                return false;
+            }
+        };
+
+        if (missingIds && missingIds.length) {
+            // Pass 1: exact item match in item_storage or rare_item_storage
+            for (let i = 0; i < cap; i++) {
+                const it = arr[i];
+                if (!it || !Number(it.id)) continue;
+                const id = Number(it.id);
+                if (missingIds.indexOf(id) >= 0) {
+                    if (doWithdraw(STORAGE_ITEM, id, i, '📤 سحب مطلوب #' + id)) return true;
+                }
+            }
+            for (let i = 0; i < missingIds.length; i++) {
+                const mId = Number(missingIds[i]);
+                if (mId > 0 && canWithdrawRare(ctx.model, mId)) {
+                    if (doWithdraw(STORAGE_RARE, mId, 0, '📤 سحب نادر مطلوب #' + mId)) return true;
+                }
+            }
+
+            // Pass 2: maker/producer in item_storage needed for missing targets
+            if (snap) {
+                const mk = findStoredMakerEntry(ctx, snap, missingIds);
+                if (mk && doWithdraw(mk.target, mk.id, mk.index, '📤 سحب مولد #' + mk.id)) return true;
+            }
+
+            // Pass 3: closest (highest-level) lower-level lineage match in item_storage
+            let bestLin = null;
+            for (let i = 0; i < cap; i++) {
+                const it = arr[i];
+                if (!it || !Number(it.id)) continue;
+                const id = Number(it.id);
+                const conf = getConf(ctx.model, id);
+                if (!conf || isMakerType(conf)) continue;
+                for (let j = 0; j < missingIds.length; j++) {
+                    const mId = missingIds[j];
+                    if (id === mId || !canLineage(ctx.model, id, mId)) continue;
+                    const dist = lineageDist(ctx.model, id, mId);
+                    if (!bestLin || dist < bestLin.dist || (dist === bestLin.dist && id > bestLin.id)) {
+                        bestLin = { id, index: i, dist, mId };
+                    }
+                }
+            }
+            if (bestLin && doWithdraw(STORAGE_ITEM, bestLin.id, bestLin.index, '📤 سحب للهدف #' + bestLin.mId)) {
+                return true;
+            }
+        }
+
+        // Pass 4: pull mergeable twin from item_storage when board has room to merge immediately (frees 1 storage slot)
+        if (allowPairMerge && cfg.autoMergeDuplicates && snap && snap.unlockedById && Array.isArray(arr)) {
+            for (let i = 0; i < cap; i++) {
+                const it = arr[i];
+                if (!it || !Number(it.id)) continue;
+                const id = Number(it.id);
+                const sAt = lastStoredAt.get(id) || 0;
+                if (sAt && (nowMs - sAt) < STORAGE_COOLDOWN_MS) continue;
+                if (ctx.model.isLastId && ctx.model.isLastId(id)) continue;
+                const conf = getConf(ctx.model, id);
+                if (!conf || !isSafeDuplicateMergeType(conf)) continue;
+                const t = String(conf.type || '');
+                if (t === TYPE_MIX_ITEM || t === TYPE_SPLIT_ITEM || t === TYPE_MAKER_ONCE) continue;
+                const list = snap.unlockedById.get(id);
+                if (!list) continue;
+                let usable = 0;
+                for (let j = 0; j < list.length; j++) if (!list[j].isBubble) usable++;
+                if (usable < 1) continue;
+                const exactNeed = protectedCounts ? (protectedCounts.get(id) || 0) : 0;
+                // Do not pull a twin if merging would consume an exact single order item on the board
+                if (exactNeed > 0 && usable <= exactNeed) continue;
+                if (doWithdraw(STORAGE_ITEM, id, i, '📤 سحب لدمج #' + id)) return true;
+            }
+        }
+        return false;
+    }
+
+    function trySpaceRecovery(ctx, snap, protectedCounts, activeKeep) {
+        // 1. Merge any safe duplicate first (0 energy, zero loss)
+        if (tryMergeAllDuplicates(ctx, snap, protectedCounts, true)) return true;
+        // 2. Store excess non-needed item into proper storage (rare_item for boxes/rare, item for normal)
+        if (trySmartStore(ctx, snap, activeKeep, true)) return true;
         // 3. Last resort: sell lowest-level non-essential sellable item
         const sellables = snap.unlocked.filter(e => {
             if (e.isBubble || isMakerType(e.conf) || isBoxType(e.conf) || isItemUsableHelp(e.conf)) return false;
@@ -32861,11 +33169,13 @@ SF.modules.register(new SF.HalloweenEventHelperModule());
             }
 
             const snap = scanBoard(ctx);
-            const storageCounts = getStorageCounts(ctx.model);
+            const storageCounts = getStorageCounts(ctx.model, ctx);
             const orders = getActiveOrders(ctx);
             const ranked = rankOrders(ctx, orders, snap, storageCounts);
             const picked = ranked[0] || null;
             const protectedCounts = buildProtectedCounts(orders);
+            const activeKeep = buildActiveKeepSets(ctx, ranked, snap, protectedCounts);
+            const emptySlots = getEmptySlotCount(ctx, snap);
 
             // ── Phase 1: Zero-Energy Free Actions ──
             if (executeFinishTask(ctx)) { scheduleTick(cfg.actionDelayMs); return; }
@@ -32909,21 +33219,42 @@ SF.modules.register(new SF.HalloweenEventHelperModule());
                 return;
             }
 
-            // ── Phase 3: Withdraw from Storage for Active Orders (priority order + multi-hop goals) ──
-            for (let i = 0; i < ranked.length; i++) {
-                const r = ranked[i];
-                if (r.info.missingOnBoard.length) {
+            // ── Phase 3: Smart Withdraw from Storage (exact, needed makers, closest lineage, mergeable twins) ──
+            if (cfg.autoWithdrawStorage) {
+                const hasEmpty = !!ctx.model.getEmptyGrid();
+                for (let i = 0; i < ranked.length; i++) {
+                    const r = ranked[i];
+                    if (!r.info.missingOnBoard.length) continue;
                     const goals = expandTargetGoals(ctx, snap, r.info.missingOnBoard);
-                    if (tryWithdrawStorageForOrder(ctx, goals)) {
-                        scheduleTick(cfg.actionDelayMs);
-                        return;
+                    if (hasEmpty) {
+                        if (tryWithdrawStorageForOrder(ctx, goals, snap, protectedCounts, false)) {
+                            scheduleTick(cfg.actionDelayMs);
+                            return;
+                        }
+                    } else if (cfg.autoStoreExcess) {
+                        // Board is full: store an unused item first so a needed item/maker can come out
+                        const hasNeededInStorage = goals.some(g => (storageCounts.get(g) || 0) > 0) || !!findStoredMakerEntry(ctx, snap, goals);
+                        if (hasNeededInStorage && trySmartStore(ctx, snap, activeKeep, true)) {
+                            scheduleTick(cfg.actionDelayMs);
+                            return;
+                        }
                     }
                 }
+                if (hasEmpty && emptySlots >= 2 && tryWithdrawStorageForOrder(ctx, [], snap, protectedCounts, true)) {
+                    scheduleTick(cfg.actionDelayMs);
+                    return;
+                }
+            }
+
+            // ── Phase 3b: Proactive Smart Store (clear unused items when board gets crowded) ──
+            if (cfg.autoStoreExcess && emptySlots <= 12 && trySmartStore(ctx, snap, activeKeep, false)) {
+                scheduleTick(cfg.actionDelayMs);
+                return;
             }
 
             // ── Phase 4: Space Recovery if Full ──
             if (!ctx.model.getEmptyGrid()) {
-                if (trySpaceRecovery(ctx, snap, protectedCounts)) {
+                if (trySpaceRecovery(ctx, snap, protectedCounts, activeKeep)) {
                     scheduleTick(cfg.actionDelayMs);
                     return;
                 }
@@ -33158,6 +33489,10 @@ SF.modules.register(new SF.HalloweenEventHelperModule());
         while (unhookFns.length) {
             try { unhookFns.pop()(); } catch (_e) {}
         }
+        lineageCache.clear();
+        distCache.clear();
+        lastStoredAt.clear();
+        lastWithdrawnAt.clear();
         if (rootEl && rootEl.parentNode) rootEl.parentNode.removeChild(rootEl);
         rootEl = null;
         if (_win.__travelIslandMergeBot1 === api) delete _win.__travelIslandMergeBot1;
@@ -33289,6 +33624,8 @@ SF.modules.register(new SF.HalloweenEventHelperModule());
             activeOrderIndex = null;
             lineageCache.clear();
             distCache.clear();
+            lastStoredAt.clear();
+            lastWithdrawnAt.clear();
             actionCount = 0;
             setStatus('↺ تمت إعادة التعيين');
             updateUI();
@@ -33429,6 +33766,7 @@ SF.modules.register(new SF.HalloweenEventHelperModule());
         syncNow();
     }
 })();
+
 
 // --- File: src\features\InactiveNeighborsManagerModule.js ---
 // --- File: features/InactiveNeighborsManagerModule.js ---
