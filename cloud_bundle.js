@@ -45401,6 +45401,575 @@ SF.modules.register(new SF.MachineBuilderModule());
 
 
 
+// --- File: src\features\NewBattlePassAutoModule.js ---
+// --- File: features/NewBattlePassAutoModule.js ---
+window.SF = window.SF || {};
+
+SF.NewBattlePassAutoModule = class NewBattlePassAutoModule extends SF.ModuleBase {
+    constructor() {
+        super('new_battle_pass_auto', 'جمع جوائز ونقاط تصريح المعركة', '🎖️');
+        this.skipMenuTab = true;
+        this._storageKey = 'sf_new_bp_auto_collect';
+        this._enabled = Boolean(SF.StorageManager?.get?.(this._storageKey, false));
+        this._hooksBound = false;
+        this._modelHooked = false;
+        this._notifBound = false;
+        this._openViewBound = false;
+        this._collectQueued = false;
+        this._collecting = false;
+        this._rewardInFlight = new Set();
+        this._randomInFlight = false;
+        this._shareInFlight = false;
+        this._onTokenChangeBound = this._onTokenOrPostEvent.bind(this);
+        window.SF = window.SF || {};
+        window.SF.newBattlePassAuto = this;
+        try {
+            const uw = this._uw();
+            uw.SF = uw.SF || window.SF;
+            uw.SF.newBattlePassAuto = this;
+        } catch (e) {}
+        this._bindLifecycle();
+    }
+
+    _uw() {
+        return typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+    }
+
+    _bindLifecycle() {
+        const uw = this._uw();
+        const tryBind = () => {
+            const ok = this._tryHookNewBattlePass();
+            this._syncListeners();
+            if (ok && this._enabled) {
+                this._scheduleCollect('ready');
+            }
+            return ok;
+        };
+
+        if (typeof SF.whenReady === 'function') {
+            SF.whenReady(tryBind, () => {});
+        } else {
+            tryBind();
+        }
+
+        try {
+            const nc = uw.App?.NotificationCenter;
+            const NC = uw.NotificationConst || {};
+            if (nc && typeof nc.addListener === 'function' && !this._openViewBound) {
+                this._openViewBound = true;
+                nc.addListener(NC.OPEN_VIEW || 'OPEN_VIEW', () => {
+                    if (!this._hooksBound || !this._modelHooked) {
+                        this._tryHookNewBattlePass();
+                        this._syncListeners();
+                    }
+                }, this);
+            }
+        } catch (e) {}
+    }
+
+    _syncListeners() {
+        const uw = this._uw();
+        const nc = uw.App?.NotificationCenter;
+        const NC = uw.NotificationConst || {};
+        if (!nc) return;
+
+        if (this._enabled) {
+            if (!this._notifBound && typeof nc.addListener === 'function') {
+                this._notifBound = true;
+                if (NC.NEW_BATTLE_PASS_TOKEN_CHANGE) {
+                    nc.addListener(NC.NEW_BATTLE_PASS_TOKEN_CHANGE, this._onTokenChangeBound, this);
+                }
+                if (NC.CHANGE_POST) {
+                    nc.addListener(NC.CHANGE_POST, this._onTokenChangeBound, this);
+                }
+            }
+        } else if (this._notifBound && typeof nc.removeListener === 'function') {
+            this._notifBound = false;
+            if (NC.NEW_BATTLE_PASS_TOKEN_CHANGE) {
+                nc.removeListener(NC.NEW_BATTLE_PASS_TOKEN_CHANGE, this._onTokenChangeBound, this);
+            }
+            if (NC.CHANGE_POST) {
+                nc.removeListener(NC.CHANGE_POST, this._onTokenChangeBound, this);
+            }
+        }
+    }
+
+    _onTokenOrPostEvent() {
+        if (!this._enabled || this._collecting) return;
+        this._scheduleCollect('event');
+    }
+
+    _ensureToggleButton(view) {
+        const uw = this._uw();
+        const egret = uw.egret;
+        if (!view || !egret?.Sprite || !egret?.TextField) return null;
+
+        const host = view.contentGroup || view;
+        if (!host || typeof host.addChild !== 'function') return null;
+
+        const BTN_W = 196;
+        const BTN_H = 30;
+        let btn = view.__sfAutoBpBtn;
+
+        if (!btn || btn.parent !== host) {
+            if (btn && btn.parent) {
+                try { btn.parent.removeChild(btn); } catch (e) {}
+            }
+            btn = new egret.Sprite();
+            btn.name = 'sf_new_bp_auto_btn';
+            btn.touchEnabled = true;
+            btn.touchChildren = false;
+            btn.width = BTN_W;
+            btn.height = BTN_H;
+
+            const bg = new egret.Shape();
+            const tf = new egret.TextField();
+            tf.size = 12;
+            tf.bold = true;
+            tf.textColor = 0xffffff;
+            tf.textAlign = egret.HorizontalAlign.CENTER;
+            tf.verticalAlign = egret.VerticalAlign.MIDDLE;
+            tf.width = BTN_W;
+            tf.height = BTN_H;
+            tf.touchEnabled = false;
+
+            btn.addChild(bg);
+            btn.addChild(tf);
+            btn.__sfBg = bg;
+            btn.__sfTf = tf;
+
+            if (uw.mouse && typeof uw.mouse.setButtonMode === 'function') {
+                try { uw.mouse.setButtonMode(btn, true); } catch (e) {}
+            }
+
+            btn.addEventListener(egret.TouchEvent.TOUCH_TAP, (ev) => {
+                try {
+                    ev?.stopPropagation?.();
+                    ev?.stopImmediatePropagation?.();
+                } catch (e) {}
+                this._onToggleTap(view);
+            }, view);
+
+            try {
+                uw.App?.TipsManager?.add?.(
+                    btn,
+                    uw.TipsConst?.NORMAL,
+                    'تفعيل/إيقاف الجمع التلقائي لنقاط وجوائز تصريح المعركة (يومية، فعاليات، مكافأة إضافية، مشاركة، مراحل وصناديق)'
+                );
+            } catch (e) {}
+
+            host.addChild(btn);
+            view.__sfAutoBpBtn = btn;
+        }
+
+        // Bottom frame border to the right of lblTime (436..583, y=621) inside 1000x680 contentGroup
+        btn.x = 636;
+        btn.y = 615;
+        btn.visible = true;
+        btn.touchEnabled = true;
+        if (typeof host.setChildIndex === 'function' && host.numChildren > 0) {
+            try { host.setChildIndex(btn, host.numChildren - 1); } catch (e) {}
+        }
+        this._updateButtonState(view);
+        return btn;
+    }
+
+    _updateButtonState(view) {
+        const btn = view?.__sfAutoBpBtn;
+        if (!btn || !btn.__sfBg || !btn.__sfTf) return;
+        const active = Boolean(this._enabled);
+        if (btn.__sfLastActive === active) return;
+        btn.__sfLastActive = active;
+
+        btn.__sfTf.text = active ? 'جمع تلقائي: مفعّل' : 'جمع تلقائي: إيقاف';
+        const fill = active ? 0x15803d : 0x1e293b;
+        const stroke = active ? 0x86efac : 0x94a3b8;
+        const g = btn.__sfBg.graphics;
+        g.clear();
+        g.lineStyle(1.5, stroke, 1);
+        g.beginFill(fill, 0.96);
+        g.drawRoundRect(0, 0, btn.width || 196, btn.height || 30, 15);
+        g.endFill();
+    }
+
+    _onToggleTap(view) {
+        this._enabled = !this._enabled;
+        try { SF.StorageManager?.set?.(this._storageKey, this._enabled); } catch (e) {}
+        this._syncListeners();
+        this._updateButtonState(view);
+        if (this._enabled) {
+            this._scheduleCollect('toggle_on');
+        }
+    }
+
+    _scheduleCollect(reason) {
+        if (!this._enabled || this._collectQueued) return;
+        this._collectQueued = true;
+        queueMicrotask(() => {
+            this._collectQueued = false;
+            if (this._enabled) {
+                this._runCollectPass(reason);
+            }
+        });
+    }
+
+    _applyRewardLocally(rawId, qty) {
+        const uw = this._uw();
+        const lm = uw.GF?.loginModel;
+        const nQty = Number(qty);
+        if (!lm || rawId === null || rawId === undefined || !Number.isFinite(nQty) || nQty <= 0) return;
+
+        const itemId = rawId === 'reward_points' ? 'reward_points' : Number(rawId);
+        if (itemId !== 'reward_points' && Number.isFinite(itemId) && itemId > 0) {
+            const cfg = uw.Config?.Store_GetItemData?.(itemId);
+            if (cfg && cfg.notToGiftBox) {
+                const nc = uw.App?.NotificationCenter;
+                const NC = uw.NotificationConst;
+                if (nc && NC?.Get_Special_Item) {
+                    let flyImg = null;
+                    try {
+                        if (uw.eui?.Image && uw.App?.StageUtils?.getStage) {
+                            flyImg = new uw.eui.Image();
+                            flyImg.width = 1;
+                            flyImg.height = 1;
+                            flyImg.alpha = 0;
+                            flyImg.touchEnabled = false;
+                            uw.App.StageUtils.getStage().addChild(flyImg);
+                        }
+                    } catch (e) {}
+                    if (flyImg) {
+                        nc.dispatch(NC.Get_Special_Item, { id: itemId, qty: nQty, flyImg });
+                    }
+                }
+                return;
+            }
+        }
+        if (typeof lm.addGiftTreasure2 === 'function') {
+            lm.addGiftTreasure2(itemId, nQty);
+        }
+    }
+
+    _collectDailyTasks(m, uw) {
+        if (!Array.isArray(m.data?.daily_task) || typeof m.getDailyTask !== 'function' || typeof m.sendDailyTask !== 'function') {
+            return 0;
+        }
+        const sendObj = uw.NewBattlePassDailyTaskItem?.SendObj || null;
+        const isSVip = Boolean(m.isSVip?.());
+        const tasks = m.getDailyTask(false);
+        let claimed = 0;
+        for (let i = 0; i < tasks.length; i++) {
+            const t = tasks[i];
+            if (!t || t.finish > 0 || t.counter < t.total) continue;
+            if (sendObj && sendObj[t.id] == 1) continue;
+            const pts = isSVip ? Number(t.score) * 2 : Number(t.score);
+            m.sendDailyTask(t.id);
+            if (Number.isFinite(pts) && pts > 0 && typeof m.addScore === 'function') {
+                m.addScore(pts);
+            }
+            claimed++;
+        }
+        return claimed;
+    }
+
+    _collectActivityTasks(m, uw) {
+        if (typeof m.getActivityTask !== 'function' || typeof m.sendCompleteActivityTask !== 'function') {
+            return 0;
+        }
+        const sendObj = uw.NewBattlePassActivityTaskItem?.SendObj || null;
+        const tasks = m.getActivityTask();
+        if (!Array.isArray(tasks) || !tasks.length) return 0;
+
+        let claimed = 0;
+        for (let i = 0; i < tasks.length; i++) {
+            const taskType = tasks[i]?.taskType;
+            if (taskType === undefined || taskType === null) continue;
+            if (sendObj && sendObj[taskType] == 1) continue;
+
+            let guard = 0;
+            while (
+                guard < 50 &&
+                m.isActivityTaskNeedDisplay?.(taskType) &&
+                m.canGetActivityTaskReward?.(taskType)
+            ) {
+                guard++;
+                const cfg = m.getActivityTaskConfig?.(taskType);
+                if (!cfg) break;
+                const idx = m.getActivityTaskRewardIndex?.(taskType) || 0;
+                const scoreArr = String(cfg.score ?? '').split(',');
+                const pts = scoreArr.length === 1 ? Number(scoreArr[0]) : Number(scoreArr[idx]);
+                m.sendCompleteActivityTask(taskType);
+                if (Number.isFinite(pts) && pts > 0 && typeof m.addScore === 'function') {
+                    m.addScore(pts);
+                }
+                claimed++;
+            }
+        }
+        return claimed;
+    }
+
+    _collectBonusScore(m) {
+        if (!m.isSVip?.() || !Array.isArray(m.data?.bonus_reward) || typeof m.getCurrentBonus !== 'function' || typeof m.sendGetBonus !== 'function') {
+            return 0;
+        }
+        let claimed = 0;
+        let guard = 0;
+        while (guard < 50) {
+            guard++;
+            const bonus = m.getCurrentBonus();
+            if (!bonus || m.getScore() < Number(bonus.bonus)) break;
+            m.sendGetBonus(bonus.bonus, Number(bonus.score));
+            claimed++;
+        }
+        return claimed;
+    }
+
+    _collectMilestones(m, uw) {
+        const net = uw.NetUtils;
+        if (!net || typeof net.request !== 'function' || typeof m.getRewards !== 'function') return 0;
+
+        const rewards = m.getRewards();
+        if (!Array.isArray(rewards) || !rewards.length) return 0;
+        const score = m.getScore();
+        const canVip = Boolean(m.isVip?.());
+        const canSVip = Boolean(m.isSVip?.());
+        let sentCount = 0;
+
+        const tiers = [1];
+        if (canVip) tiers.push(2);
+        if (canSVip) tiers.push(3);
+
+        for (let ti = 0; ti < tiers.length; ti++) {
+            const bpType = tiers[ti];
+            if (this._rewardInFlight.has(bpType)) continue;
+
+            const list = [];
+            const items = [];
+            for (let r = 0; r < rewards.length; r++) {
+                const row = rewards[r];
+                if (!row || score < row.score) continue;
+                const slot = bpType === 1 ? row.free : bpType === 2 ? row.vip : row.svip;
+                if (!slot) continue;
+                if (m.isBPClaimed(row.score, bpType)) continue;
+                const key = `${row.score}_${bpType}`;
+                list.push(key);
+                items.push(slot);
+                m.setBPClaimed(row.score, bpType);
+            }
+            if (!list.length) continue;
+
+            this._rewardInFlight.add(bpType);
+            sentCount += list.length;
+            net.request(m.method, {
+                action: 'getReward',
+                event: m.getEvent(),
+                list
+            }).then((res) => {
+                this._rewardInFlight.delete(bpType);
+                if (res && res.status) {
+                    for (let k = 0; k < items.length; k++) {
+                        this._applyRewardLocally(items[k].id, items[k].qty);
+                    }
+                    this._refreshVisibleView(uw);
+                } else if (Array.isArray(m.data?.reward)) {
+                    const keySet = new Set(list);
+                    m.data.reward = m.data.reward.filter((entry) => !keySet.has(entry));
+                    this._refreshVisibleView(uw);
+                }
+                m.checkIcon?.();
+            }, () => {
+                this._rewardInFlight.delete(bpType);
+                if (Array.isArray(m.data?.reward)) {
+                    const keySet = new Set(list);
+                    m.data.reward = m.data.reward.filter((entry) => !keySet.has(entry));
+                }
+                this._refreshVisibleView(uw);
+                m.checkIcon?.();
+            });
+        }
+        return sentCount;
+    }
+
+    _collectRandomBox(m, uw) {
+        const net = uw.NetUtils;
+        if (!net || typeof net.request !== 'function' || this._randomInFlight) return;
+        if (typeof m.canRandomReward !== 'function' || !m.canRandomReward()) return;
+
+        this._randomInFlight = true;
+        net.request(m.method, {
+            action: 'randomReward',
+            event: m.getEvent(),
+            counter: m.data.random_reward
+        }).then((res) => {
+            this._randomInFlight = false;
+            if (res && res.status && res.data) {
+                m.data.random_reward = res.data.cnt;
+                if (typeof res.data.reward === 'string' && res.data.reward.includes(':')) {
+                    const parts = res.data.reward.split(':');
+                    this._applyRewardLocally(parts[0], Number(parts[1]));
+                }
+                this._refreshVisibleView(uw);
+                m.checkIcon?.();
+                if (this._enabled && m.isOpen?.() && m.canRandomReward?.()) {
+                    queueMicrotask(() => this._collectRandomBox(m, uw));
+                }
+            }
+        }, () => {
+            this._randomInFlight = false;
+        });
+    }
+
+    _collectShareInbox(m, uw) {
+        if (this._shareInFlight) return;
+        const sm = uw.GF?.shareXmasModel;
+        const sd = sm?.shareData?.NewBattlePass;
+        const net = uw.NetUtils;
+        if (!sm || !sd || !net || typeof net.request !== 'function') return;
+        if (sm.isSendMessage) return;
+
+        const remaining = Math.max(0, Number(sd.acceptMax || 0) - Number(sd.accept_count || 0));
+        if (remaining <= 0 || !Array.isArray(sd.inbox) || !sd.inbox.length) return;
+
+        const history = Array.isArray(sd.accept_history) ? sd.accept_history : [];
+        const inbox = typeof m.getInbox === 'function' ? m.getInbox(sd.inbox) : [];
+        const ids = [];
+        for (let i = 0; i < inbox.length && ids.length < remaining; i++) {
+            const id = inbox[i]?.id;
+            if (id && history.indexOf(id) === -1) ids.push(id);
+        }
+        if (!ids.length) return;
+
+        this._shareInFlight = true;
+        sm.isSendMessage = true;
+        net.request(sm.ACTIVE_CMD || 'Activity/SharingToken', {
+            action: sm.ACTIVE_ACCEPT || 'accept',
+            activity: 'NewBattlePass',
+            fromSnsids: ids
+        }).then((res) => {
+            this._shareInFlight = false;
+            sm.isSendMessage = false;
+            if (res && res.status && res.data) {
+                sd.accept_count = Number(sd.accept_count || 0) + ids.length;
+                sd.accept_history = history.concat(ids);
+                if (sd.vid && res.data.accept > 0) {
+                    uw.GF?.loginModel?.addGift?.(sd.vid, res.data.accept);
+                }
+                const NC = uw.NotificationConst;
+                if (NC?.CHANGE_POST) {
+                    uw.App?.NotificationCenter?.dispatch?.(NC.CHANGE_POST);
+                }
+                m.checkIcon?.();
+                this._refreshVisibleView(uw);
+            }
+        }, () => {
+            this._shareInFlight = false;
+            sm.isSendMessage = false;
+        });
+    }
+
+    _refreshVisibleView(uw) {
+        try {
+            const view = uw.GF?.newBattlePassController?.mainView;
+            if (!view || (typeof view.isShow === 'function' && !view.isShow())) return;
+            view.milestoneView?.bar?.updateView?.();
+            if (view.milestoneView?.visible !== false) {
+                view.milestoneView?.udpateBP?.();
+                view.milestoneView?.updateBox?.();
+            }
+            view.taskView?.bar?.updateView?.();
+            if (view.taskView?.visible !== false) {
+                if (view.taskView?.dailyTask?.visible !== false) {
+                    view.taskView?.dailyTask?.onUpdateDailyTask?.();
+                }
+                if (view.taskView?.activityTask?.visible !== false) {
+                    view.taskView?.activityTask?.onUpdateActivityTask?.();
+                }
+                if (view.taskView?.share?.visible !== false) {
+                    view.taskView?.share?.updateView?.(false);
+                }
+            }
+        } catch (e) {}
+    }
+
+    _runCollectPass() {
+        const uw = this._uw();
+        const m = uw.GF?.newBattlePassModel;
+        if (!this._enabled || this._collecting || !m || !m.data || typeof m.isOpen !== 'function' || !m.isOpen()) {
+            return;
+        }
+
+        this._collecting = true;
+        let changed = 0;
+        try {
+            changed += this._collectDailyTasks(m, uw);
+            changed += this._collectActivityTasks(m, uw);
+            changed += this._collectBonusScore(m);
+            changed += this._collectMilestones(m, uw);
+            this._collectRandomBox(m, uw);
+            this._collectShareInbox(m, uw);
+            if (changed > 0) {
+                m.checkIcon?.();
+                this._refreshVisibleView(uw);
+            }
+        } catch (e) {
+            console.error('[NewBattlePassAuto]', e);
+        } finally {
+            this._collecting = false;
+        }
+    }
+
+    _tryHookNewBattlePass() {
+        const uw = this._uw();
+        const self = this;
+
+        const ModelCls = uw.NewBattlePassModel || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('NewBattlePassModel'));
+        if (ModelCls?.prototype && !ModelCls.prototype.__sfNewBpModelHooked) {
+            ModelCls.prototype.__sfNewBpModelHooked = true;
+            const origUpdateData = ModelCls.prototype.updateData;
+            if (typeof origUpdateData === 'function') {
+                ModelCls.prototype.updateData = function(payload) {
+                    const res = origUpdateData.apply(this, arguments);
+                    if (self._enabled && payload && payload.NewBattlePassTask) {
+                        self._scheduleCollect('updateData');
+                    }
+                    return res;
+                };
+            }
+            this._modelHooked = true;
+        }
+
+        const ViewCls = uw.NewBattlePassView || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('NewBattlePassView'));
+        if (!ViewCls?.prototype) return false;
+
+        if (!ViewCls.prototype.__sfNewBpViewHooked) {
+            ViewCls.prototype.__sfNewBpViewHooked = true;
+            const origOpen = ViewCls.prototype.open;
+            if (typeof origOpen === 'function') {
+                ViewCls.prototype.open = function() {
+                    const res = origOpen.apply(this, arguments);
+                    self._ensureToggleButton(this);
+                    if (self._enabled) {
+                        self._scheduleCollect('open');
+                    }
+                    return res;
+                };
+            }
+        }
+
+        try {
+            const activeView = uw.GF?.newBattlePassController?.mainView;
+            if (activeView && activeView.stage && (!activeView.isShow || activeView.isShow())) {
+                this._ensureToggleButton(activeView);
+            }
+        } catch (e) {}
+
+        this._hooksBound = true;
+        return true;
+    }
+};
+
+SF.modules.register(new SF.NewBattlePassAutoModule());
+
+
 // --- File: src\features\OwnershipAndSourceFinderModule.js ---
 // --- File: features/OwnershipAndSourceFinderModule.js ---
 window.SF = window.SF || {};
