@@ -67690,7 +67690,8 @@ if (window.SF && window.SF.modules) {
     // ==========================================
     function getMovesLeft() {
         try {
-            return Number(uw.ILevelRelation?.GetStep?.('leftStep')) || 0;
+            if (!uw.ILevelRelation?.imp) return 0;
+            return Number(uw.ILevelRelation.GetStep('leftStep')) || 0;
         } catch (e) {
             return 0;
         }
