@@ -118,8 +118,20 @@
     };
 
     // ─── Core Game Binding ───
+    function getGameWin() {
+        try {
+            if (_win.SF && typeof _win.SF.getTargetWin === 'function') {
+                return _win.SF.getTargetWin() || _win;
+            }
+            if (window.SF && typeof window.SF.getTargetWin === 'function') {
+                return window.SF.getTargetWin() || _win;
+            }
+        } catch (_e) {}
+        return _win;
+    }
+
     function getCtx() {
-        const gf = _win.GF;
+        const gf = getGameWin().GF;
         if (!gf) return null;
         const cands = [];
         if (gf.mg3MergeController) cands.push(gf.mg3MergeController);
@@ -1229,21 +1241,35 @@
         });
     }
 
+    function resolveCls(name) {
+        try {
+            const sf = _win.SF || window.SF;
+            if (sf && typeof sf.resolveClass === 'function') {
+                const c = sf.resolveClass(name);
+                if (c) return c;
+            }
+        } catch (_e) {}
+        const gw = getGameWin();
+        return gw[name] || (gw.egret?.getDefinitionByName ? gw.egret.getDefinitionByName(name) : null) || null;
+    }
+
     function installLifecycleHooks() {
-        const gf = _win.GF;
+        const gw = getGameWin();
+        const gf = gw.GF;
         const viewPairs = [
-            _win.MG3MergeView,
-            _win.MG3GreeceMergeView,
+            resolveCls('MG3MergeView'),
+            resolveCls('MG3GreeceMergeView'),
             gf?.mg3MergeController?.mainView?.constructor,
             gf?.mG3GreeceMergeController?.mainView?.constructor
         ];
         const ctrlPairs = [
-            _win.MG3MergeController,
-            _win.MG3GreeceMergeController,
+            resolveCls('MG3MergeController'),
+            resolveCls('MG3GreeceMergeController'),
             gf?.mg3MergeController?.constructor,
             gf?.mG3GreeceMergeController?.constructor
         ];
 
+        let hookedView = false;
         const seen = new Set();
         for (const Cls of viewPairs) {
             if (!Cls || !Cls.prototype || seen.has(Cls.prototype)) continue;
@@ -1252,19 +1278,32 @@
                 if (!destroyed) setPanelVisible(true);
             });
             wrapMethod(Cls.prototype, 'onClose', () => {
-                if (!destroyed && !isBoardOpen(getCtx())) setPanelVisible(false);
+                if (!destroyed) setTimeout(() => {
+                    if (!destroyed && !isBoardOpen(getCtx())) setPanelVisible(false);
+                }, 0);
             });
+            wrapMethod(Cls.prototype, 'close', () => {
+                if (!destroyed) setTimeout(() => {
+                    if (!destroyed && !isBoardOpen(getCtx())) setPanelVisible(false);
+                }, 0);
+            });
+            hookedView = true;
         }
         for (const Cls of ctrlPairs) {
             if (!Cls || !Cls.prototype || seen.has(Cls.prototype)) continue;
             seen.add(Cls.prototype);
             wrapMethod(Cls.prototype, 'openMainView', () => {
-                if (!destroyed) setPanelVisible(true);
+                if (!destroyed) setTimeout(() => {
+                    if (!destroyed && isBoardOpen(getCtx())) setPanelVisible(true);
+                }, 60);
             });
             wrapMethod(Cls.prototype, 'closeAll', () => {
-                if (!destroyed && !isBoardOpen(getCtx())) setPanelVisible(false);
+                if (!destroyed) setTimeout(() => {
+                    if (!destroyed && !isBoardOpen(getCtx())) setPanelVisible(false);
+                }, 0);
             });
         }
+        return hookedView;
     }
 
     function destroy() {
@@ -1523,12 +1562,24 @@
 
     _win.__travelIslandMergeBot1 = api;
 
-    // Bind ONLY to game lifecycle events — NEVER show outside the merge task, ZERO polling!
-    installLifecycleHooks();
-    if (isBoardOpen(getCtx())) {
-        if (document.body) setPanelVisible(true);
-        else document.addEventListener('DOMContentLoaded', () => {
-            if (!destroyed && isBoardOpen(getCtx())) setPanelVisible(true);
-        }, { once: true });
+    // Bind ONLY to game lifecycle events via SF.whenReady — NEVER show outside the merge task, ZERO polling!
+    const syncNow = () => {
+        if (destroyed) return;
+        if (isBoardOpen(getCtx())) {
+            if (document.body) setPanelVisible(true);
+            else document.addEventListener('DOMContentLoaded', () => {
+                if (!destroyed && isBoardOpen(getCtx())) setPanelVisible(true);
+            }, { once: true });
+        } else {
+            setPanelVisible(false);
+        }
+    };
+
+    const sfRef = _win.SF || window.SF;
+    if (sfRef && typeof sfRef.whenReady === 'function') {
+        sfRef.whenReady(installLifecycleHooks, syncNow);
+    } else {
+        installLifecycleHooks();
+        syncNow();
     }
 })();
