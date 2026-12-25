@@ -108,9 +108,12 @@
     let panelVisible = false;
     const unhookFns = [];
 
-    // Lightweight O(1) lineage caches
+    // Lightweight O(1) lineage & multi-hop producer caches
     const lineageCache = new Map();
     const distCache = new Map();
+    let producerGraphRef = null;
+    const directProducersByOutKind = new Map();
+    const makerOnceByOutKind = new Map();
 
     // Cached DOM refs (zero repeated querySelector per tick)
     const ui = {
@@ -266,6 +269,85 @@
         return String(raw).split(',').map(Number).filter(n => n > 0);
     }
 
+    // Build O(1) reverse producer index once per config reference (zero per-tick overhead)
+    function ensureProducerGraph(model) {
+        const items = model?.config?.Item;
+        if (!items || items === producerGraphRef) return;
+        producerGraphRef = items;
+        directProducersByOutKind.clear();
+        makerOnceByOutKind.clear();
+        lineageCache.clear();
+        distCache.clear();
+        for (const k in items) {
+            if (!Object.prototype.hasOwnProperty.call(items, k)) continue;
+            const c = items[k];
+            if (!c || !isMakerType(c)) continue;
+            const seenKinds = new Set();
+            const keys = ['produce_1', 'produce_2', 'produce_4'];
+            for (let ki = 0; ki < keys.length; ki++) {
+                const raw = c[keys[ki]];
+                if (!raw) continue;
+                const parts = String(raw).split(',');
+                for (let pi = 0; pi < parts.length; pi++) {
+                    const outId = Number(parts[pi]);
+                    if (!outId) continue;
+                    const outConf = items[outId];
+                    if (!outConf || !outConf.kind || seenKinds.has(outConf.kind)) continue;
+                    seenKinds.add(outConf.kind);
+                    let arr = directProducersByOutKind.get(outConf.kind);
+                    if (!arr) { arr = []; directProducersByOutKind.set(outConf.kind, arr); }
+                    arr.push(c);
+                    if (String(c.type || '') === TYPE_MAKER_ONCE) {
+                        let mo = makerOnceByOutKind.get(outConf.kind);
+                        if (!mo) { mo = []; makerOnceByOutKind.set(outConf.kind, mo); }
+                        mo.push(c);
+                    }
+                }
+            }
+        }
+    }
+
+    // Expand target IDs through multi-hop maker_once chains (e.g. FlowerPlants -> Seeds lvl 9)
+    function expandTargetGoals(ctx, snap, targetIds) {
+        if (!targetIds || !targetIds.length) return [];
+        ensureProducerGraph(ctx.model);
+        const out = [];
+        const seen = new Set();
+        const stack = targetIds.map(id => ({ id: Number(id), depth: 0 }));
+        while (stack.length) {
+            const { id, depth } = stack.shift();
+            if (!id || seen.has(id)) continue;
+            seen.add(id);
+            out.push(id);
+            if (depth >= 3) continue;
+            const conf = getConf(ctx.model, id);
+            if (!conf || !conf.kind) continue;
+            // If an unlocked maker already outputs this kind directly on board, no need to build maker_once
+            const mos = makerOnceByOutKind.get(conf.kind);
+            if (!mos || !mos.length) continue;
+            let hasDirectUnlocked = false;
+            for (let i = 0; i < snap.unlocked.length; i++) {
+                const e = snap.unlocked[i];
+                if (e.isBubble || !isMakerType(e.conf)) continue;
+                const p1 = parseProduceList(e.conf, 1);
+                const pb = parseProduceList(e.conf, Number(ctx.model.power_boost || 1));
+                if (p1.some(o => canLineage(ctx.model, o, id)) || pb.some(o => canLineage(ctx.model, o, id))) {
+                    hasDirectUnlocked = true;
+                    break;
+                }
+            }
+            if (!hasDirectUnlocked) {
+                for (let i = 0; i < mos.length; i++) {
+                    const mId = Number(mos[i].id);
+                    if (mId > 0 && !seen.has(mId)) {
+                        stack.push({ id: mId, depth: depth + 1 });
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
     function isItemUsableHelp(conf) {
         if (!conf) return false;
         return String(conf.type || '') === TYPE_HELP_ITEM && Number(conf.use || 0) > 0;
@@ -392,47 +474,119 @@
         return m;
     }
 
-    // ─── Development Tasks (Verified MG3TaskModel) ───
-    function getDevTaskNeeds(ctx) {
-        const info = { needsTools: false, missingToolQty: 0, needsCoins: false, missingCoins: 0, toolIds: new Map() };
+    // ─── Development Tasks & Full Round Planner (Verified MG3TaskModel) ───
+    function getPartialToolUnits(ctx, targetId, snap, storageCounts) {
+        const targetConf = getConf(ctx.model, targetId);
+        if (!targetConf || !targetConf.kind) return 0;
+        const targetLvl = Number(targetConf.level) || 5;
+        let frac = 0;
+        const addByMap = (id, count) => {
+            if (id === targetId || count <= 0) return;
+            const c = getConf(ctx.model, id);
+            if (!c || c.kind !== targetConf.kind) return;
+            const lvl = Number(c.level) || 1;
+            if (lvl < targetLvl) frac += count * Math.pow(2, lvl - targetLvl);
+        };
+        if (snap && snap.unlockedById) {
+            for (const [id, list] of snap.unlockedById.entries()) {
+                let usable = 0;
+                for (let i = 0; i < list.length; i++) if (!list[i].isBubble) usable++;
+                if (usable > 0) addByMap(id, usable);
+            }
+        }
+        if (storageCounts) {
+            for (const [id, q] of storageCounts.entries()) {
+                addByMap(id, q);
+            }
+        }
+        return frac;
+    }
+
+    function getDevTaskNeeds(ctx, snap, storageCounts) {
+        const info = {
+            needsTools: false, missingToolQty: 0, needsCoins: false, missingCoins: 0, toolIds: new Map(),
+            currNeedsTools: false, currNeedsCoins: false, currMissingCoins: 0, currToolIds: new Map(),
+            roundNeedsTools: false, roundNeedsCoins: false, roundMissingCoins: 0, roundToolIds: new Map()
+        };
         if (!cfg.prioritizeDevTasks || ctx.isGreece) return info;
         try {
             const tm = _win.GF?.mG3TaskModel;
             if (!tm || !Array.isArray(tm.currTasks) || typeof tm.getTaskConfById !== 'function') return info;
             const curCoins = Number(_win.GF?.merge3Model?.Coins) || 0;
-            const totalToolReq = new Map();
-            let maxCoinReq = 0;
+            const currToolReq = new Map();
+            const roundToolReq = new Map();
+            let currCoinReq = 0;
+            let roundCoinReq = 0;
 
+            // 1. Current ready tasks (respecting tConf.pre, matching executeFinishTask)
             for (let i = 0; i < tm.currTasks.length; i++) {
                 const tConf = tm.getTaskConfById(tm.currTasks[i]);
                 if (!tConf) continue;
+                if (tConf.pre && typeof tm.isFinishTaskById === 'function' && !tm.isFinishTaskById(tConf.pre)) continue;
                 if (tConf.tool_spend) {
                     String(tConf.tool_spend).split(',').forEach(part => {
                         const [idStr, qtyStr] = String(part).split(':');
                         const id = Number(idStr);
                         const qty = Number(qtyStr) || 1;
-                        if (id > 0) totalToolReq.set(id, (totalToolReq.get(id) || 0) + qty);
+                        if (id > 0) currToolReq.set(id, (currToolReq.get(id) || 0) + qty);
                     });
                 }
-                const cReq = Number(tConf.coin_spend) || 0;
-                if (cReq > maxCoinReq) maxCoinReq = cReq;
+                currCoinReq += Number(tConf.coin_spend) || 0;
             }
 
-            for (const [id, reqQty] of totalToolReq.entries()) {
-                const owned = (ctx.model && typeof ctx.model.getItemNum === 'function')
-                    ? (Number(ctx.model.getItemNum(id)) || 0)
-                    : 0;
-                const deficit = Math.max(0, reqQty - owned);
-                if (deficit > 0) {
-                    info.needsTools = true;
-                    info.missingToolQty += deficit;
-                    info.toolIds.set(id, deficit);
+            // 2. Entire remaining round (all unfinished tasks in tm.taskConf)
+            const tc = tm.taskConf;
+            if (tc && typeof tc === 'object') {
+                const finishSet = new Set(Array.isArray(tm.finishTasks) ? tm.finishTasks.map(Number) : []);
+                for (const key in tc) {
+                    if (!Object.prototype.hasOwnProperty.call(tc, key)) continue;
+                    const tConf = tc[key];
+                    const tid = Number(tConf?.id || key);
+                    if (!tConf || !tid || finishSet.has(tid)) continue;
+                    if (tConf.tool_spend) {
+                        String(tConf.tool_spend).split(',').forEach(part => {
+                            const [idStr, qtyStr] = String(part).split(':');
+                            const id = Number(idStr);
+                            const qty = Number(qtyStr) || 1;
+                            if (id > 0) roundToolReq.set(id, (roundToolReq.get(id) || 0) + qty);
+                        });
+                    }
+                    roundCoinReq += Number(tConf.coin_spend) || 0;
                 }
             }
-            if (maxCoinReq > curCoins) {
-                info.needsCoins = true;
-                info.missingCoins = maxCoinReq - curCoins;
-            }
+
+            const evalTools = (reqMap, outMap) => {
+                let totalDeficit = 0;
+                for (const [id, reqQty] of reqMap.entries()) {
+                    const owned = (ctx.model && typeof ctx.model.getItemNum === 'function')
+                        ? (Number(ctx.model.getItemNum(id)) || 0)
+                        : 0;
+                    const partial = getPartialToolUnits(ctx, id, snap, storageCounts);
+                    const effOwned = owned + partial;
+                    const deficit = Math.max(0, reqQty - effOwned);
+                    if (Math.floor(effOwned + 1e-9) < reqQty) {
+                        totalDeficit += Math.max(1, Math.ceil(deficit));
+                        outMap.set(id, deficit);
+                    }
+                }
+                return totalDeficit;
+            };
+
+            const currDef = evalTools(currToolReq, info.currToolIds);
+            const roundDef = evalTools(roundToolReq, info.roundToolIds);
+
+            info.currNeedsTools = currDef > 0;
+            info.roundNeedsTools = roundDef > 0;
+            info.currMissingCoins = Math.max(0, currCoinReq - curCoins);
+            info.currNeedsCoins = info.currMissingCoins > 0;
+            info.roundMissingCoins = Math.max(0, roundCoinReq - curCoins);
+            info.roundNeedsCoins = info.roundMissingCoins > 0;
+
+            info.needsTools = info.currNeedsTools || info.roundNeedsTools;
+            info.missingToolQty = info.currNeedsTools ? currDef : roundDef;
+            info.needsCoins = info.currNeedsCoins || info.roundNeedsCoins;
+            info.missingCoins = info.currNeedsCoins ? info.currMissingCoins : info.roundMissingCoins;
+            info.toolIds = info.currNeedsTools ? info.currToolIds : info.roundToolIds;
         } catch (_e) {}
         return info;
     }
@@ -579,12 +733,73 @@
         return tags;
     }
 
+    // Estimate remaining merge/energy cost in lvl-1 equivalents after crediting existing board/storage items
+    function estimateMissingCost(ctx, missingIds, snap, storageCounts) {
+        if (!missingIds || !missingIds.length) return 0;
+        const poolUnits = new Map();
+        const addKindUnits = (id, cnt) => {
+            if (cnt <= 0) return;
+            const c = getConf(ctx.model, id);
+            if (!c || !c.kind) return;
+            const lvl = Math.min(12, Math.max(1, Number(c.level) || 1));
+            const u = cnt * Math.pow(2, lvl - 1);
+            const cur = poolUnits.get(c.kind) || [];
+            cur.push({ lvl, u });
+            poolUnits.set(c.kind, cur);
+        };
+        for (const [id, list] of snap.unlockedById.entries()) {
+            let usable = 0;
+            for (let i = 0; i < list.length; i++) if (!list[i].isBubble) usable++;
+            if (usable > 0) addKindUnits(id, usable);
+        }
+        for (const [id, q] of storageCounts.entries()) {
+            addKindUnits(id, q);
+        }
+        const usedByKind = new Map();
+        let total = 0;
+        const expanded = expandTargetGoals(ctx, snap, missingIds);
+        for (let i = 0; i < missingIds.length; i++) {
+            const c = getConf(ctx.model, missingIds[i]);
+            if (!c || !c.kind) { total += 16; continue; }
+            const lvl = Math.min(12, Math.max(1, Number(c.level) || 1));
+            let need = Math.pow(2, lvl - 1);
+            const avail = poolUnits.get(c.kind) || [];
+            let availSum = 0;
+            for (let j = 0; j < avail.length; j++) {
+                if (avail[j].lvl < lvl) availSum += avail[j].u;
+            }
+            const used = usedByKind.get(c.kind) || 0;
+            const credit = Math.max(0, Math.min(need, availSum - used));
+            usedByKind.set(c.kind, used + credit);
+            total += Math.max(1, need - credit);
+        }
+        // Small extra cost for unbuilt intermediate maker_once targets (e.g. Seeds lvl 9)
+        if (expanded.length > missingIds.length) {
+            const baseSet = new Set(missingIds);
+            for (let i = 0; i < expanded.length; i++) {
+                const mId = expanded[i];
+                if (baseSet.has(mId)) continue;
+                const c = getConf(ctx.model, mId);
+                if (!c || !c.kind) continue;
+                const lvl = Math.min(12, Math.max(1, Number(c.level) || 1));
+                let need = Math.pow(2, lvl - 1);
+                const avail = poolUnits.get(c.kind) || [];
+                let availSum = 0;
+                for (let j = 0; j < avail.length; j++) {
+                    if (avail[j].lvl <= lvl) availSum += avail[j].u;
+                }
+                total += Math.max(1, need - availSum);
+            }
+        }
+        return total;
+    }
+
     function rankOrders(ctx, orders, snap, storageCounts) {
         if (!orders.length) {
             activeOrderIndex = null;
             return [];
         }
-        const taskNeeds = getDevTaskNeeds(ctx);
+        const taskNeeds = getDevTaskNeeds(ctx, snap, storageCounts);
         const mode = cfg.orderPriority || 'tasks';
         const rewPref = cfg.rewardPriority === 'building' ? 'building' : 'coins';
 
@@ -594,27 +809,41 @@
             let taskMatches = 0;
             for (let i = 0; i < order.items.length; i++) {
                 const id = order.items[i];
-                if (taskNeeds.toolIds.has(id)) taskMatches += 1000 * taskNeeds.toolIds.get(id);
+                if (taskNeeds.toolIds.has(id)) taskMatches += 2000 * Math.ceil(taskNeeds.toolIds.get(id));
             }
-            if (taskNeeds.needsTools && reward.category === 'building') {
+            // Priority 1: Current ready task deficit (highest urgency)
+            if (taskNeeds.currNeedsTools && reward.category === 'building') {
+                taskMatches += 1000;
+            } else if (taskNeeds.currNeedsCoins && reward.category === 'coins') {
+                taskMatches += taskNeeds.currNeedsTools ? 600 : 1000;
+            } else if (taskNeeds.roundNeedsTools && reward.category === 'building') {
+                // Priority 2: Entire remaining round needs tools (e.g. 25k coins already covers current task!)
                 taskMatches += 500;
-            } else if (taskNeeds.needsCoins && reward.category === 'coins') {
-                taskMatches += taskNeeds.needsTools ? 100 : 500;
+            } else if (taskNeeds.roundNeedsCoins && reward.category === 'coins') {
+                taskMatches += taskNeeds.roundNeedsTools ? 200 : 500;
             }
+
             let hasReadyMaker = false;
-            let hasAnyMaker = false;
-            for (let i = 0; i < info.missing.length; i++) {
-                if (!hasAnyMaker && findBestMakerForTarget(ctx, snap, info.missing[i], false, true)) {
-                    hasAnyMaker = true;
-                }
-                if (findBestMakerForTarget(ctx, snap, info.missing[i], true, true)) {
-                    hasReadyMaker = true;
-                    break;
+            let hasAnyMaker = info.missing.length === 0;
+            let allHaveMaker = true;
+            if (info.missing.length > 0) {
+                hasAnyMaker = false;
+                for (let i = 0; i < info.missing.length; i++) {
+                    const mAny = findBestMakerForTarget(ctx, snap, info.missing[i], false, true);
+                    if (mAny) {
+                        hasAnyMaker = true;
+                    } else {
+                        allHaveMaker = false;
+                    }
+                    if (!hasReadyMaker && findBestMakerForTarget(ctx, snap, info.missing[i], true, true)) {
+                        hasReadyMaker = true;
+                    }
                 }
             }
+            const estCost = estimateMissingCost(ctx, info.missing, snap, storageCounts);
             const rewardRank = reward.category === rewPref ? 0 : (reward.category === 'other' ? 1 : 2);
-            const canProgress = info.missing.length === 0 || hasReadyMaker ? 1 : 0;
-            return { order, info, reward, taskMatches, rewardRank, canProgress, hasAnyMaker };
+            const canProgress = info.missing.length === 0 || (hasReadyMaker && (info.missing.length === 1 || allHaveMaker)) ? 1 : (hasReadyMaker ? 1 : 0);
+            return { order, info, reward, taskMatches, rewardRank, canProgress, hasAnyMaker, allHaveMaker, estCost };
         });
 
         scored.sort((a, b) => {
@@ -623,11 +852,22 @@
                 const bm = b.order.index === Number(manualOrderIndex) ? 1 : 0;
                 if (am !== bm) return bm - am;
             }
+            if (mode === 'tasks') {
+                // In tasks mode: round/task need strictly leads, then cheapest/fastest order wins!
+                if (a.taskMatches !== b.taskMatches) return b.taskMatches - a.taskMatches;
+                const aDone = a.info.missingOnBoard.length === 0 ? 1 : 0;
+                const bDone = b.info.missingOnBoard.length === 0 ? 1 : 0;
+                if (aDone !== bDone) return bDone - aDone;
+                if (a.canProgress !== b.canProgress) return b.canProgress - a.canProgress;
+                if (a.estCost !== b.estCost) return a.estCost - b.estCost;
+                if (a.reward.amount !== b.reward.amount) return b.reward.amount - a.reward.amount;
+                return a.order.index - b.order.index;
+            }
+
             const aDone = a.info.missingOnBoard.length === 0 ? 1 : 0;
             const bDone = b.info.missingOnBoard.length === 0 ? 1 : 0;
             if (aDone !== bDone) return bDone - aDone;
 
-            if (mode === 'tasks' && a.taskMatches !== b.taskMatches) return b.taskMatches - a.taskMatches;
             if (mode === 'coins') {
                 const aC = a.reward.category === 'coins' ? 1 : 0;
                 const bC = b.reward.category === 'coins' ? 1 : 0;
@@ -640,17 +880,18 @@
             }
             if (mode === 'easy') {
                 if (a.canProgress !== b.canProgress) return b.canProgress - a.canProgress;
+                if (a.estCost !== b.estCost) return a.estCost - b.estCost;
                 if (a.info.missing.length !== b.info.missing.length) return a.info.missing.length - b.info.missing.length;
                 if (a.rewardRank !== b.rewardRank) return a.rewardRank - b.rewardRank;
             } else if (mode === 'all') {
                 if (a.canProgress !== b.canProgress) return b.canProgress - a.canProgress;
                 if (a.taskMatches !== b.taskMatches) return b.taskMatches - a.taskMatches;
-                if (a.info.missing.length !== b.info.missing.length) return a.info.missing.length - b.info.missing.length;
+                if (a.estCost !== b.estCost) return a.estCost - b.estCost;
                 if (a.rewardRank !== b.rewardRank) return a.rewardRank - b.rewardRank;
             } else {
                 if (a.rewardRank !== b.rewardRank) return a.rewardRank - b.rewardRank;
                 if (a.canProgress !== b.canProgress) return b.canProgress - a.canProgress;
-                if (a.info.missing.length !== b.info.missing.length) return a.info.missing.length - b.info.missing.length;
+                if (a.estCost !== b.estCost) return a.estCost - b.estCost;
             }
             if (a.reward.amount !== b.reward.amount) return b.reward.amount - a.reward.amount;
             return a.order.index - b.order.index;
@@ -699,14 +940,45 @@
         return false;
     }
 
-    function executeFinishOrders(ctx, orders, snap) {
+    function executeFinishOrders(ctx, rankedOrders, snap) {
         if (!cfg.autoFinishOrders) return false;
         if (Date.now() - lastOrderFinishAt < 200) return false;
-        for (let i = 0; i < orders.length; i++) {
-            const o = orders[i];
-            if (o.isBingo) continue;
+        const pMode = cfg.orderPriority || 'tasks';
+        for (let i = 0; i < rankedOrders.length; i++) {
+            const entry = rankedOrders[i];
+            const o = entry && entry.order ? entry.order : entry;
+            if (!o || o.isBingo) continue;
             const tags = canOrderFinishOnBoard(o, snap);
             if (!tags) continue;
+            // Prevent a lower-priority order (e.g. coins) from stealing a shared item from a higher-priority task order (e.g. ToolsBox)
+            if (pMode === 'tasks' && entry && entry.order && i > 0) {
+                const needMap = new Map();
+                for (let x = 0; x < o.items.length; x++) {
+                    const id = o.items[x];
+                    needMap.set(id, (needMap.get(id) || 0) + 1);
+                }
+                let stealsShared = false;
+                for (let h = 0; h < i && !stealsShared; h++) {
+                    const higher = rankedOrders[h];
+                    if (!higher || !higher.order || higher.taskMatches <= entry.taskMatches) continue;
+                    for (const [id, myNeed] of needMap.entries()) {
+                        let hiNeed = 0;
+                        for (let y = 0; y < higher.order.items.length; y++) {
+                            if (higher.order.items[y] === id) hiNeed++;
+                        }
+                        if (hiNeed > 0) {
+                            const list = snap.unlockedById.get(id) || [];
+                            let usable = 0;
+                            for (let u = 0; u < list.length; u++) if (!list[u].isBubble) usable++;
+                            if (usable < hiNeed + myNeed) {
+                                stealsShared = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (stealsShared) continue;
+            }
             try {
                 // Verified in MG3MergeOrderItem.js:L73-L84
                 ctx.model.callServerFinishOrder(o.index, tags);
@@ -1008,7 +1280,8 @@
             if (usable.length - exactNeed < 2) continue;
 
             const isHelp = isItemUsableHelp(conf);
-            const score = (isHelp ? 500 : 0) + (usable.length * 50) - Number(conf.level || 1);
+            const isTool = t === TYPE_TOOL;
+            const score = (isHelp ? 500 : (isTool ? 400 : 0)) + (usable.length * 50) - Number(conf.level || 1);
             if (!best || score > best.score) {
                 best = { from: usable[0], to: usable[1], score, id, kind: conf.kind || '' };
             }
@@ -1102,8 +1375,8 @@
         return false;
     }
 
-    // ─── Energy-Saving Maker Picker (Peeks production_pool!) ───
-    function findBestMakerForTarget(ctx, snap, targetId, requireReady, noSideEffect) {
+    // ─── Energy-Saving Multi-Hop Maker Picker (Peeks production_pool + resolves maker_once chains!) ───
+    function findDirectMakerForTarget(ctx, snap, targetId, requireReady, noSideEffect, hopPenalty) {
         const boost = Number(ctx.model.power_boost || 1);
         let best = null;
         for (let i = 0; i < snap.unlocked.length; i++) {
@@ -1122,10 +1395,32 @@
             const nextMatches = nextDrop > 0 && canLineage(ctx.model, nextDrop, targetId);
             const evalOuts = matchesCurrent ? outs : outs1;
             const minDist = evalOuts.reduce((acc, o) => Math.min(acc, lineageDist(ctx.model, o, targetId)), 999);
-            const score = (ready ? 10000 : 0) + (nextMatches ? 5000 : 0) + (matchesCurrent ? 1000 : 0) - (minDist * 10) + Number(e.conf.level || 0);
+            const score = (ready ? 10000 : 0) + (nextMatches ? 5000 : 0) + (matchesCurrent ? 1000 : 0) - (hopPenalty || 0) - (minDist * 10) + Number(e.conf.level || 0);
             if (!best || score > best.score) {
-                best = { entry: e, needsX1: !matchesCurrent && matchesX1, ready, nextMatches, score };
+                best = { entry: e, needsX1: !matchesCurrent && matchesX1, ready, nextMatches, goalId: targetId, score };
             }
+        }
+        return best;
+    }
+
+    function findBestMakerForTarget(ctx, snap, targetId, requireReady, noSideEffect, depth, visited) {
+        const d = depth || 0;
+        const direct = findDirectMakerForTarget(ctx, snap, targetId, requireReady, noSideEffect, d * 500);
+        if (direct || d >= 3) return direct;
+        ensureProducerGraph(ctx.model);
+        const conf = getConf(ctx.model, targetId);
+        if (!conf || !conf.kind) return null;
+        const mos = makerOnceByOutKind.get(conf.kind);
+        if (!mos || !mos.length) return null;
+        const seen = visited || new Set();
+        if (seen.has(targetId)) return null;
+        seen.add(targetId);
+        let best = null;
+        for (let i = 0; i < mos.length; i++) {
+            const mId = Number(mos[i].id);
+            if (!mId || seen.has(mId)) continue;
+            const sub = findBestMakerForTarget(ctx, snap, mId, requireReady, noSideEffect, d + 1, seen);
+            if (sub && (!best || sub.score > best.score)) best = sub;
         }
         return best;
     }
@@ -1133,12 +1428,14 @@
     function isAnyMakerSyncingForTarget(ctx, snap, targetId) {
         if (typeof ctx.model.isPoolSyncing !== 'function') return false;
         const boost = Number(ctx.model.power_boost || 1);
+        const goals = expandTargetGoals(ctx, snap, [targetId]);
         for (let i = 0; i < snap.unlocked.length; i++) {
             const e = snap.unlocked[i];
             if (!isMakerType(e.conf)) continue;
             const outs = parseProduceList(e.conf, boost);
             const outs1 = boost > 1 ? parseProduceList(e.conf, 1) : outs;
-            if (!outs.some(o => canLineage(ctx.model, o, targetId)) && !outs1.some(o => canLineage(ctx.model, o, targetId))) continue;
+            const hit = goals.some(g => outs.some(o => canLineage(ctx.model, o, g)) || outs1.some(o => canLineage(ctx.model, o, g)));
+            if (!hit) continue;
             const b = String(e.conf.type || '') === TYPE_MAKER ? String(boost) : '1';
             if (ctx.model.isPoolSyncing(e.id + '_' + b)) return true;
         }
@@ -1197,7 +1494,7 @@
 
             // ── Phase 1: Zero-Energy Free Actions ──
             if (executeFinishTask(ctx)) { scheduleTick(cfg.actionDelayMs); return; }
-            if (executeFinishOrders(ctx, orders, snap)) { scheduleTick(cfg.actionDelayMs + 40); return; }
+            if (executeFinishOrders(ctx, ranked, snap)) { scheduleTick(cfg.actionDelayMs + 40); return; }
             if (executeUseHelpItems(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
             if (executeStoreTools(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
             if (executeBreakBubbles(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
@@ -1209,13 +1506,16 @@
             if (cfg.mode === 'merge' || cfg.mode === 'both') {
                 if (tryUnlockLockedMerge(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
             }
-            // 2b. Merge toward ANY active order in priority order (never stuck on just 1 order!)
+            // 2b. Merge toward ANY active order in priority order (including multi-hop maker_once goals!)
             if (cfg.mode === 'orders' || cfg.mode === 'both') {
                 for (let i = 0; i < ranked.length; i++) {
                     const r = ranked[i];
-                    if (r.info.missing.length && tryMergeTowardTargets(ctx, snap, r.info.missing, protectedCounts)) {
-                        scheduleTick(cfg.actionDelayMs);
-                        return;
+                    if (r.info.missing.length) {
+                        const goals = expandTargetGoals(ctx, snap, r.info.missing);
+                        if (tryMergeTowardTargets(ctx, snap, goals, protectedCounts)) {
+                            scheduleTick(cfg.actionDelayMs);
+                            return;
+                        }
                     }
                 }
             }
@@ -1233,12 +1533,15 @@
                 return;
             }
 
-            // ── Phase 3: Withdraw from Storage for Active Orders (priority order) ──
+            // ── Phase 3: Withdraw from Storage for Active Orders (priority order + multi-hop goals) ──
             for (let i = 0; i < ranked.length; i++) {
                 const r = ranked[i];
-                if (r.info.missingOnBoard.length && tryWithdrawStorageForOrder(ctx, r.info.missingOnBoard)) {
-                    scheduleTick(cfg.actionDelayMs);
-                    return;
+                if (r.info.missingOnBoard.length) {
+                    const goals = expandTargetGoals(ctx, snap, r.info.missingOnBoard);
+                    if (tryWithdrawStorageForOrder(ctx, goals)) {
+                        scheduleTick(cfg.actionDelayMs);
+                        return;
+                    }
                 }
             }
 
@@ -1314,13 +1617,33 @@
                 }
 
                 // Fallback to cloud targets in 'merge' or 'both' mode
+                // In 'tasks' priority mode, avoid spending energy on unrelated random clouds
                 if (cfg.mode === 'merge' || cfg.mode === 'both') {
-                    const lockedIds = snap.locked.filter(e => !e.isDeep && !e.isBubble).map(e => e.id);
-                    for (let i = 0; i < lockedIds.length; i++) {
-                        const mk = findBestMakerForTarget(ctx, snap, lockedIds[i], true);
+                    const isTasksMode = (cfg.orderPriority || 'tasks') === 'tasks' && cfg.mode === 'both';
+                    const taskGoalSet = new Set();
+                    if (isTasksMode) {
+                        for (let r = 0; r < ranked.length; r++) {
+                            if (ranked[r].taskMatches > 0 || r === 0) {
+                                const gs = expandTargetGoals(ctx, snap, ranked[r].info.missing);
+                                for (let g = 0; g < gs.length; g++) taskGoalSet.add(gs[g]);
+                            }
+                        }
+                    }
+                    const lockedList = snap.locked.filter(e => {
+                        if (e.isDeep || e.isBubble) return false;
+                        if (!isTasksMode) return true;
+                        if (isMakerType(e.conf) || isBuildingItem(ctx.model, e.id)) return true;
+                        for (const gId of taskGoalSet) {
+                            if (canLineage(ctx.model, e.id, gId)) return true;
+                        }
+                        return false;
+                    });
+                    for (let i = 0; i < lockedList.length; i++) {
+                        const lId = lockedList[i].id;
+                        const mk = findBestMakerForTarget(ctx, snap, lId, true);
                         if (mk) {
                             if (ensurePowerBoostForTarget(ctx, mk)) return;
-                            if (executeProduce(ctx, mk.entry, '☁️ للغيمة #' + lockedIds[i])) {
+                            if (executeProduce(ctx, mk.entry, '☁️ للغيمة #' + lId)) {
                                 scheduleTick(cfg.actionDelayMs);
                                 return;
                             }
