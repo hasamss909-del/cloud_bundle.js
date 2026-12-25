@@ -67152,12 +67152,23 @@ if (window.SF && window.SF.modules) {
         dispatcherBound: false,
         autoRunning: false,
         executingMove: false,
+        batchRunning: false,
+        batchCancel: false,
+        barMode: 'hidden',
         nextTimer: null,
         stallTimer: null,
         barEl: null,
+        mainRow: null,
+        batchRow: null,
         autoBtn: null,
         stepBtn: null,
         finishBtn: null,
+        batchLabel: null,
+        batchInput: null,
+        batchMinusBtn: null,
+        batchPlusBtn: null,
+        batchMaxBtn: null,
+        batchGoBtn: null,
         statusEl: null,
         lastStatusText: '',
         customPos: null,
@@ -67188,11 +67199,28 @@ if (window.SF && window.SF.modules) {
             state.autoBtn.textContent = '⏹️ إيقاف فوري';
             state.autoBtn.classList.add('sf-m3-btn-stop');
             state.stepBtn.disabled = true;
+            if (state.finishBtn) state.finishBtn.disabled = false;
         } else {
             state.autoBtn.textContent = '🧠 لعب تلقائي احترافي';
             state.autoBtn.classList.remove('sf-m3-btn-stop');
-            state.stepBtn.disabled = false;
+            state.stepBtn.disabled = state.batchRunning;
+            state.autoBtn.disabled = state.batchRunning;
+            if (state.finishBtn) state.finishBtn.disabled = state.batchRunning;
         }
+        if (state.batchGoBtn) {
+            if (state.batchRunning) {
+                state.batchGoBtn.textContent = '⏹️ إيقاف';
+                state.batchGoBtn.classList.add('sf-m3-btn-stop');
+                state.batchGoBtn.disabled = false;
+            } else {
+                state.batchGoBtn.textContent = '🚀 تخطي';
+                state.batchGoBtn.classList.remove('sf-m3-btn-stop');
+            }
+        }
+        if (state.batchInput) state.batchInput.disabled = state.batchRunning;
+        if (state.batchMinusBtn) state.batchMinusBtn.disabled = state.batchRunning;
+        if (state.batchPlusBtn) state.batchPlusBtn.disabled = state.batchRunning;
+        if (state.batchMaxBtn) state.batchMaxBtn.disabled = state.batchRunning;
     }
 
     function stopAuto(reasonText) {
@@ -67278,6 +67306,52 @@ if (window.SF && window.SF.modules) {
                 background: linear-gradient(135deg, #7c3aed, #5b21b6);
                 border-color: rgba(196, 181, 253, 0.65);
             }
+            .sf-m3-batch-row {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                padding-top: 2px;
+                border-top: 1px solid rgba(255, 255, 255, 0.08);
+            }
+            .sf-m3-batch-lbl {
+                font-size: 10.5px;
+                color: #e2e8f0;
+                white-space: nowrap;
+                flex: 1 1 auto;
+            }
+            .sf-m3-mini-btn {
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                border-radius: 5px;
+                background: rgba(51, 65, 85, 0.92);
+                color: #f8fafc;
+                font-size: 11px;
+                font-weight: 700;
+                padding: 2px 6px;
+                cursor: pointer;
+                line-height: 1.2;
+            }
+            .sf-m3-mini-btn:disabled {
+                opacity: 0.45;
+                cursor: not-allowed;
+            }
+            .sf-m3-batch-input {
+                width: 38px;
+                padding: 2px 3px;
+                border-radius: 5px;
+                border: 1px solid rgba(251, 191, 36, 0.45);
+                background: rgba(15, 23, 42, 0.95);
+                color: #fef08a;
+                font-size: 11px;
+                font-weight: 700;
+                text-align: center;
+                outline: none;
+            }
+            .sf-m3-btn-batch {
+                padding: 3px 8px;
+                font-size: 11px;
+                background: linear-gradient(135deg, #2563eb, #1d4ed8);
+                border-color: rgba(147, 197, 253, 0.55);
+            }
             .sf-m3-status {
                 font-size: 11px;
                 color: #cbd5e1;
@@ -67320,6 +67394,40 @@ if (window.SF && window.SF.modules) {
         status.className = 'sf-m3-status';
         status.textContent = 'جاهز للتحليل';
 
+        const batchRow = document.createElement('div');
+        batchRow.className = 'sf-m3-batch-row';
+
+        const batchLabel = document.createElement('span');
+        batchLabel.className = 'sf-m3-batch-lbl';
+        batchLabel.textContent = 'تخطي (متاح: 0):';
+
+        const batchMinusBtn = document.createElement('button');
+        batchMinusBtn.type = 'button';
+        batchMinusBtn.className = 'sf-m3-mini-btn';
+        batchMinusBtn.textContent = '-';
+
+        const batchInput = document.createElement('input');
+        batchInput.type = 'number';
+        batchInput.min = '1';
+        batchInput.max = '1';
+        batchInput.value = '1';
+        batchInput.className = 'sf-m3-batch-input';
+
+        const batchPlusBtn = document.createElement('button');
+        batchPlusBtn.type = 'button';
+        batchPlusBtn.className = 'sf-m3-mini-btn';
+        batchPlusBtn.textContent = '+';
+
+        const batchMaxBtn = document.createElement('button');
+        batchMaxBtn.type = 'button';
+        batchMaxBtn.className = 'sf-m3-mini-btn';
+        batchMaxBtn.textContent = 'الكل';
+
+        const batchGoBtn = document.createElement('button');
+        batchGoBtn.type = 'button';
+        batchGoBtn.className = 'sf-m3-btn sf-m3-btn-batch';
+        batchGoBtn.textContent = '🚀 تخطي';
+
         autoBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             toggleAutoPlay();
@@ -67335,19 +67443,75 @@ if (window.SF && window.SF.modules) {
             instantFinishLevel();
         });
 
+        const clampBatchInput = (val) => {
+            const max = Math.max(1, getMaxSkippableLevels());
+            const n = Math.max(1, Math.min(max, Math.floor(Number(val) || 1)));
+            batchInput.value = String(n);
+            return n;
+        };
+
+        batchMinusBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            clampBatchInput((Number(batchInput.value) || 1) - 1);
+        });
+        batchPlusBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            clampBatchInput((Number(batchInput.value) || 1) + 1);
+        });
+        batchMaxBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const max = getMaxSkippableLevels();
+            batchInput.value = String(Math.max(1, max));
+        });
+        batchInput.addEventListener('change', (e) => {
+            e.stopPropagation();
+            clampBatchInput(batchInput.value);
+        });
+        batchInput.addEventListener('mousedown', (e) => e.stopPropagation());
+        batchGoBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (state.batchRunning) {
+                state.batchCancel = true;
+                setStatus('⏹️ جاري إيقاف التخطي...');
+                return;
+            }
+            const max = getMaxSkippableLevels();
+            if (max < 1) {
+                setStatus('⚠️ لا توجد طاقة كافية للتخطي');
+                return;
+            }
+            const cnt = clampBatchInput(batchInput.value);
+            skipMultipleLevels(cnt);
+        });
+
         row.appendChild(autoBtn);
         row.appendChild(stepBtn);
         row.appendChild(finishBtn);
+        batchRow.appendChild(batchLabel);
+        batchRow.appendChild(batchMinusBtn);
+        batchRow.appendChild(batchInput);
+        batchRow.appendChild(batchPlusBtn);
+        batchRow.appendChild(batchMaxBtn);
+        batchRow.appendChild(batchGoBtn);
         bar.appendChild(row);
+        bar.appendChild(batchRow);
         bar.appendChild(status);
 
         bindDrag(bar, row);
         document.body.appendChild(bar);
 
         state.barEl = bar;
+        state.mainRow = row;
+        state.batchRow = batchRow;
         state.autoBtn = autoBtn;
         state.stepBtn = stepBtn;
         state.finishBtn = finishBtn;
+        state.batchLabel = batchLabel;
+        state.batchInput = batchInput;
+        state.batchMinusBtn = batchMinusBtn;
+        state.batchPlusBtn = batchPlusBtn;
+        state.batchMaxBtn = batchMaxBtn;
+        state.batchGoBtn = batchGoBtn;
         state.statusEl = status;
         return bar;
     }
@@ -67450,22 +67614,68 @@ if (window.SF && window.SF.modules) {
         bar.style.top = Math.min(Math.max(8, top), Math.max(8, window.innerHeight - 68)) + 'px';
     }
 
+    function getMaxSkippableLevels() {
+        const ctrl = uw.GF?.match3Controller;
+        const model = uw.GF?.match3Model;
+        const gv = ctrl?.gameView;
+        if (!ctrl || !model) return 0;
+        const life = Math.max(0, Number(model.life) || 0);
+        const inActiveMainGame = !!(
+            ctrl.inMatch3Scene &&
+            gv?.gameContent?.visible &&
+            !gv.gameIsOver &&
+            (model.playMode === (uw.M3PlayMode?.Main ?? 1)) &&
+            model.levelToken
+        );
+        return inActiveMainGame ? (1 + life) : life;
+    }
+
+    function syncBatchControls() {
+        if (!state.batchLabel || !state.batchInput || !state.batchGoBtn) return;
+        const max = getMaxSkippableLevels();
+        state.batchLabel.textContent = `تخطي (طاقة: ${max}):`;
+        state.batchInput.max = String(Math.max(1, max));
+        const curVal = Math.floor(Number(state.batchInput.value) || 1);
+        if (max >= 1) {
+            state.batchInput.value = String(Math.max(1, Math.min(max, curVal)));
+            if (!state.batchRunning) state.batchGoBtn.disabled = false;
+        } else {
+            state.batchInput.value = '1';
+            if (!state.batchRunning) state.batchGoBtn.disabled = true;
+        }
+    }
+
     function updateBarVisibility() {
         const ctrl = uw.GF?.match3Controller;
         const gv = ctrl?.gameView;
-        const visible = !!(ctrl && ctrl.inMatch3Scene && gv && gv.gameContent && gv.gameContent.visible);
+        const inGame = !!(ctrl && ctrl.inMatch3Scene && gv && gv.gameContent && gv.gameContent.visible);
+        const inMain = !!(ctrl && ctrl.inMatch3Scene && !inGame && ctrl.mainView?.isShow?.());
 
-        if (visible) {
+        if (inGame || inMain) {
             const bar = ensureBar();
+            state.barMode = inGame ? 'game' : 'main';
             bar.style.display = 'flex';
+            if (state.mainRow) state.mainRow.style.display = inGame ? 'flex' : 'none';
+            if (state.batchRow) state.batchRow.style.display = 'flex';
+            if (inMain && (state.autoRunning || state.executingMove)) {
+                stopAuto();
+            }
             positionBar();
             syncButtons();
-            if (!state.autoRunning && !state.executingMove) {
-                const steps = getMovesLeft();
-                const lv = uw.LevelMeta?.level || uw.GF?.match3Model?.level || '';
-                setStatus(steps > 0 ? `مستوى ${lv} • ${steps} حركة متبقية` : 'جاهز');
+            syncBatchControls();
+            if (!state.autoRunning && !state.executingMove && !state.batchRunning) {
+                if (inGame) {
+                    const steps = getMovesLeft();
+                    const lv = uw.LevelMeta?.level || uw.GF?.match3Model?.level || '';
+                    setStatus(steps > 0 ? `مستوى ${lv} • ${steps} حركة متبقية` : 'جاهز');
+                } else {
+                    const lv = uw.GF?.match3Model?.level || '';
+                    const max = getMaxSkippableLevels();
+                    setStatus(`مستوى ${lv} • طاقة متاحة: ${max}`);
+                }
             }
         } else {
+            state.barMode = 'hidden';
             if (state.autoRunning || state.executingMove) {
                 stopAuto();
             }
@@ -68819,6 +69029,155 @@ if (window.SF && window.SF.modules) {
         }
     }
 
+    function waitMs(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    // Sequential multi-level skip bounded by available energy (life) using exact MatchFarm/Game start -> end packets
+    async function skipMultipleLevels(requestedCount) {
+        if (state.batchRunning) return false;
+        stopAuto();
+
+        const ctrl = uw.GF?.match3Controller;
+        const model = uw.GF?.match3Model;
+        const NetUtils = uw.NetUtils;
+        const EGSettle = uw.EGSettle;
+        const LevelMeta = uw.LevelMeta;
+        const LevelRelationNormal = uw.LevelRelationNormal;
+        const M3PlayMode = uw.M3PlayMode;
+        const mainMode = M3PlayMode?.Main ?? 1;
+
+        if (!ctrl || !model || !ctrl.inMatch3Scene) {
+            setStatus('⚠️ افتح لعبة MatchFarm أولاً');
+            return false;
+        }
+        if (model.playMode === (M3PlayMode?.Daily ?? 2) && ctrl.gameView?.gameContent?.visible && !ctrl.gameView.gameIsOver) {
+            return instantFinishLevel();
+        }
+        if (!NetUtils || typeof NetUtils.request !== 'function' || !EGSettle) {
+            setStatus('⚠️ اتصال اللعبة غير جاهز');
+            return false;
+        }
+
+        const maxAllowed = getMaxSkippableLevels();
+        const total = Math.max(1, Math.min(maxAllowed, Math.floor(Number(requestedCount) || 1)));
+        if (maxAllowed < 1) {
+            setStatus('⚠️ لا توجد طاقة كافية للتخطي');
+            syncBatchControls();
+            return false;
+        }
+
+        state.batchRunning = true;
+        state.batchCancel = false;
+        syncButtons();
+
+        const prevMetaLevel = LevelMeta ? LevelMeta.level : undefined;
+        const prevLeftStep = EGSettle.leftStep;
+        const prevMoved = LevelRelationNormal ? LevelRelationNormal.moved : undefined;
+        let completed = 0;
+
+        try {
+            // 1. If currently inside an active Main level with an active server token, finish it first
+            const gv = ctrl.gameView;
+            if (gv?.gameContent?.visible && !gv.gameIsOver && model.playMode === mainMode && model.levelToken) {
+                setStatus(`⚡ جاري إنهاء المستوى الحالي (${completed + 1}/${total})...`);
+                const finishedCurrent = instantFinishLevel();
+                if (!finishedCurrent) return false;
+                completed++;
+                syncBatchControls();
+
+                if (completed < total && !state.batchCancel) {
+                    await waitMs(700);
+                    try {
+                        if (ctrl.settleView?.isShow?.()) ctrl.settleView.doClose?.();
+                        if (ctrl.openMainView) ctrl.openMainView();
+                    } catch (e) {}
+                }
+            }
+
+            // 2. Skip remaining requested levels sequentially via real MatchFarm/Game start -> callServerForEndGame
+            while (completed < total && !state.batchCancel) {
+                const lvl = Number(model.level) || 0;
+                const conf = model.getLevelConf?.(lvl);
+                if (!conf) {
+                    setStatus(`🏁 وصلت إلى آخر مستوى متاح (${completed}/${total})`);
+                    break;
+                }
+                const lifeNow = Math.max(0, Number(model.life) || 0);
+                if (lifeNow < 1) {
+                    setStatus(`⚠️ نفدت الطاقة (${completed}/${total})`);
+                    break;
+                }
+
+                setStatus(`⚡ تخطي مستوى ${lvl} (${completed + 1}/${total})...`);
+                model.playMode = mainMode;
+                if (LevelMeta) LevelMeta.level = lvl;
+
+                const res = await NetUtils.request('MatchFarm/Game', {
+                    action: 'start',
+                    level: lvl
+                });
+                const token = res?.data?.level?.token;
+                if (!token) {
+                    setStatus(`⚠️ توقف عند مستوى ${lvl} (لا يوجد توكن من السيرفر)`);
+                    break;
+                }
+
+                if (res.data.player) {
+                    model.lifeTime = res.data.player.time;
+                    model.life = res.data.player.life;
+                }
+                model.levelStartTime = res.data.level.time;
+                model.levelToken = token;
+                model.levelTimes = res.data.level.cnt;
+
+                const levelMoves = Number(model.getLevelMoves?.(lvl)) || 20;
+                const leftSteps = Math.max(1, Math.min(levelMoves - 1, Math.floor(levelMoves * 0.35)));
+                const movedSteps = Math.max(1, levelMoves - leftSteps);
+                const baseCoins = Number(model.getBaseCoins?.(lvl)) || 0;
+                const maxCoins = Number(model.getMaxCoins?.(lvl)) || 0;
+                const coins = baseCoins + Math.min(leftSteps * 2, maxCoins);
+
+                EGSettle.destoryItemDic = EGSettle.destoryItemDic || {};
+                EGSettle.leftStep = leftSteps;
+                if (LevelRelationNormal) LevelRelationNormal.moved = movedSteps;
+                model.partyTimeTotalNum = 0;
+
+                ctrl.callServerForEndGame(lvl, coins, 1);
+                completed++;
+                syncBatchControls();
+
+                if (completed < total && !state.batchCancel) {
+                    await waitMs(650);
+                }
+            }
+
+            if (state.batchCancel) {
+                setStatus(`⏹️ تم إيقاف التخطي بعد ${completed}/${total} مستوى`);
+            } else if (completed > 0) {
+                setStatus(`🏆 تم تخطي ${completed} مستوى • الحالي: ${model.level} • طاقة: ${model.life}`);
+            }
+            return completed > 0;
+        } catch (e) {
+            console.warn('[SmartMatch3] skipMultipleLevels error:', e);
+            setStatus(`⚠️ تعذر إكمال التخطي (${completed}/${total})`);
+            return completed > 0;
+        } finally {
+            try {
+                if (LevelMeta) LevelMeta.level = Number(model.level) || prevMetaLevel;
+                EGSettle.leftStep = prevLeftStep;
+                if (LevelRelationNormal && prevMoved !== undefined) LevelRelationNormal.moved = prevMoved;
+                if (ctrl.mainView?.isShow?.() && typeof ctrl.mainView.updateView === 'function') {
+                    ctrl.mainView.updateView();
+                }
+            } catch (e) {}
+            state.batchRunning = false;
+            state.batchCancel = false;
+            syncButtons();
+            syncBatchControls();
+        }
+    }
+
     // ==========================================
     // 5. Event-Driven Hooks on Match3 Lifecycle
     // ==========================================
@@ -68862,6 +69221,7 @@ if (window.SF && window.SF.modules) {
     function installMatch3Hooks() {
         try {
             const gvCls = SF.resolveClass('Match3GameView');
+            const mainViewCls = SF.resolveClass('Match3View');
             const ctrlCls = SF.resolveClass('Match3Controller');
             const touchCls = SF.resolveClass('MapTouchFilter');
             const winCls = SF.resolveClass('Match3GameWinView');
@@ -68906,9 +69266,33 @@ if (window.SF && window.SF.modules) {
                 return res;
             });
 
+            if (mainViewCls?.prototype) {
+                SF.hookMethod(mainViewCls.prototype, 'open', '__sf_m3_mainOpen', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    try { updateBarVisibility(); } catch (e) {}
+                    return res;
+                });
+                SF.hookMethod(mainViewCls.prototype, 'close', '__sf_m3_mainClose', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    try { updateBarVisibility(); } catch (e) {}
+                    return res;
+                });
+                SF.hookMethod(mainViewCls.prototype, 'updateLife', '__sf_m3_mainLife', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    try { syncBatchControls(); } catch (e) {}
+                    return res;
+                });
+                SF.hookMethod(mainViewCls.prototype, 'updateView', '__sf_m3_mainUpdate', (orig) => function() {
+                    const res = orig.apply(this, arguments);
+                    try { syncBatchControls(); } catch (e) {}
+                    return res;
+                });
+            }
+
             if (ctrlCls?.prototype) {
                 SF.hookMethod(ctrlCls.prototype, 'goBackToFarmScene', '__sf_m3_backFarm', (orig) => function() {
                     try {
+                        state.batchCancel = true;
                         stopAuto();
                         if (state.barEl) state.barEl.style.display = 'none';
                     } catch (e) {}
@@ -68977,11 +69361,15 @@ if (window.SF && window.SF.modules) {
         runSingleBestMove,
         toggleAutoPlay,
         instantFinishLevel,
+        skipMultipleLevels,
+        getMaxSkippableLevels,
         stopAuto,
         isBoardReadyForInput,
         getState: () => ({
             autoRunning: state.autoRunning,
             executingMove: state.executingMove,
+            batchRunning: state.batchRunning,
+            barMode: state.barMode,
             hooksInstalled: state.hooksInstalled
         })
     };
