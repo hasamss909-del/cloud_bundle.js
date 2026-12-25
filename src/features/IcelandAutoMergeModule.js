@@ -367,9 +367,10 @@
     function isSafeDuplicateMergeType(conf) {
         if (!conf) return false;
         const t = String(conf.type || '');
-        // Matches MG3MergeView.quickMergeBykey (merge_item, tool) + help_item (Energy/Coin/Diamond)
-        // Excludes mix_item, split_item, makers, and boxes to protect producers.
-        return t === TYPE_MERGE_ITEM || t === TYPE_TOOL || t === TYPE_HELP_ITEM;
+        // Allow merge_item, tool, help_item (Energy/Coin/Diamond), and mergeable makers (maker/maker_auto)
+        // Verified in MG3MergeView.js:L383 — merging makers resets qty to new higher limit & clears cooldown.
+        return t === TYPE_MERGE_ITEM || t === TYPE_TOOL || t === TYPE_HELP_ITEM ||
+            t === TYPE_MAKER || t === TYPE_MAKER_AUTO;
     }
 
     function isReadyOutput(ctx, key, data, conf, allowEnergyMaker, noSideEffect) {
@@ -1012,12 +1013,9 @@
         for (let i = 0; i < snap.unlocked.length; i++) {
             const e = snap.unlocked[i];
             if (e.isBubble || !isItemUsableHelp(e.conf)) continue;
-            const list = snap.unlockedById.get(e.id) || [];
-            let usableCount = 0;
-            for (let j = 0; j < list.length; j++) if (!list[j].isBubble) usableCount++;
             const isLast = !!(ctx.model.isLastId && ctx.model.isLastId(e.id));
-            // Merge pairs first to maximize reward value before consuming
-            if (usableCount >= 2 && !isLast) continue;
+            // Always merge Energy / Diamond / MergeCoin up to max level 5 before consuming
+            if (!isLast) continue;
             try {
                 ctx.model.callServerUse(e.key, e.id);
                 actionCount++;
@@ -1070,7 +1068,7 @@
 
     function executeCollectReward(ctx) {
         if (!cfg.autoCollectRewards) return false;
-        if (Date.now() - lastRewardAt < 220) return false;
+        if (Date.now() - lastRewardAt < 80) return false;
         const rew = ctx.model?.mgData?.reward;
         if (!Array.isArray(rew) || !rew.length) return false;
         if (!ctx.model.getEmptyGrid || !ctx.model.getEmptyGrid()) return false;
@@ -1259,6 +1257,32 @@
         return false;
     }
 
+    // Always merge matching Energy, Diamond, MergeCoin, and maker/maker_auto pairs (0 energy, always beneficial)
+    function tryMergeMakersAndHelpItems(ctx, snap) {
+        let best = null;
+        for (const [id, list] of snap.unlockedById.entries()) {
+            if (ctx.model.isLastId && ctx.model.isLastId(id)) continue;
+            const usable = list.filter(e => !e.isBubble);
+            if (usable.length < 2) continue;
+            const conf = usable[0].conf;
+            const t = String(conf.type || '');
+            const isHelp = t === TYPE_HELP_ITEM;
+            const isMergeableMaker = t === TYPE_MAKER || t === TYPE_MAKER_AUTO;
+            if (!isHelp && !isMergeableMaker) continue;
+            const nextId = Number(ctx.model.getNextLevelId(id));
+            if (!nextId || nextId === id) continue;
+            const score = (isMergeableMaker ? 1000 : 500) + (usable.length * 50) - Number(conf.level || 1);
+            if (!best || score > best.score) {
+                best = { from: usable[0], to: usable[1], score, id, kind: conf.kind || '', isMergeableMaker };
+            }
+        }
+        if (best) {
+            const tag = best.isMergeableMaker ? '⚙️ دمج مولد ' : '✨ دمج ';
+            return executeMerge(ctx, best.from, best.to, tag + (best.kind || ('#' + best.id)));
+        }
+        return false;
+    }
+
     // Merge ALL safe duplicate pairs across ALL item types on the board (not just 1 type!)
     function tryMergeAllDuplicates(ctx, snap, protectedCounts, includeMakersOrBoxesWhenFull) {
         let best = null;
@@ -1269,19 +1293,18 @@
             const conf = usable[0].conf;
             const t = String(conf.type || '');
 
-            // Never merge mix_item or split_item automatically
-            if (t === TYPE_MIX_ITEM || t === TYPE_SPLIT_ITEM) continue;
+            // Never merge mix_item or split_item or maker_once automatically
+            if (t === TYPE_MIX_ITEM || t === TYPE_SPLIT_ITEM || t === TYPE_MAKER_ONCE) continue;
             if (!includeMakersOrBoxesWhenFull && !isSafeDuplicateMergeType(conf)) continue;
-            // Even when full, never destroy two distinct makers unless strictly merge_item/tool/help/box
-            if (isMakerType(conf)) continue;
 
             // Keep exact items directly required by active orders
             const exactNeed = protectedCounts ? (protectedCounts.get(id) || 0) : 0;
             if (usable.length - exactNeed < 2) continue;
 
             const isHelp = isItemUsableHelp(conf);
+            const isMergeableMaker = t === TYPE_MAKER || t === TYPE_MAKER_AUTO;
             const isTool = t === TYPE_TOOL;
-            const score = (isHelp ? 500 : (isTool ? 400 : 0)) + (usable.length * 50) - Number(conf.level || 1);
+            const score = (isMergeableMaker ? 700 : (isHelp ? 500 : (isTool ? 400 : 0))) + (usable.length * 50) - Number(conf.level || 1);
             if (!best || score > best.score) {
                 best = { from: usable[0], to: usable[1], score, id, kind: conf.kind || '' };
             }
@@ -1495,10 +1518,11 @@
             // ── Phase 1: Zero-Energy Free Actions ──
             if (executeFinishTask(ctx)) { scheduleTick(cfg.actionDelayMs); return; }
             if (executeFinishOrders(ctx, ranked, snap)) { scheduleTick(cfg.actionDelayMs + 40); return; }
+            if (tryMergeMakersAndHelpItems(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
             if (executeUseHelpItems(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
             if (executeStoreTools(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
             if (executeBreakBubbles(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
-            if (executeCollectReward(ctx)) { scheduleTick(160); return; }
+            if (executeCollectReward(ctx)) { scheduleTick(100); return; }
             if (tryFreeBoxOrAutoMaker(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
 
             // ── Phase 2: Free Merges (0 Energy) ──
