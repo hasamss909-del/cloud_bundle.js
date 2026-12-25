@@ -4748,12 +4748,25 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             };
 
             const nm = nu.netManager;
+            const countPendingBatches = () => {
+                const list = nm && Array.isArray(nm._batchList) ? nm._batchList : null;
+                if (!list) return 0;
+                let n = 0;
+                for (let i = 0; i < list.length; i++) {
+                    const b = list[i];
+                    if (!b) continue;
+                    // 0 = S_ENQUEUE (with queued cmds), 1 = S_READY_TO_SEND, 2 = S_SENDING
+                    if (b.state === 1 || b.state === 2 || (b.state === 0 && b.cmdLen > 0)) n++;
+                }
+                return n;
+            };
             const hasInFlightBatch = () => {
                 const list = nm && Array.isArray(nm._batchList) ? nm._batchList : null;
                 if (!list) return false;
                 for (let i = 0; i < list.length; i++) {
                     const b = list[i];
-                    if (b && b.state === 2) return true; // micro.Batch S_SENDING
+                    // Must wait for BOTH S_READY_TO_SEND (1) and S_SENDING (2) so sequential 100-cmd batches never resolve early
+                    if (b && (b.state === 1 || b.state === 2)) return true;
                 }
                 return false;
             };
@@ -4768,7 +4781,8 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             };
 
             const tryFinishIfIdle = () => {
-                if (flushCbDone && !hasInFlightBatch()) finish(true);
+                if (!flushCbDone) return;
+                if (!hasInFlightBatch()) finish(true);
             };
 
             if (SF.bus && typeof SF.bus.on === 'function') {
@@ -4783,7 +4797,8 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 });
             }
 
-            timer = setTimeout(() => finish(false), timeoutMs);
+            const effTimeout = Math.max(timeoutMs, Math.min(180000, (countPendingBatches() + 1) * 15000));
+            timer = setTimeout(() => finish(false), effTimeout);
             try {
                 nu.flush((batchRes) => {
                     if (batchRes && batchRes.data) {
@@ -4793,7 +4808,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                         syncOnce(d);
                     }
                     flushCbDone = true;
-                    tryFinishIfIdle();
+                    setTimeout(tryFinishIfIdle, 0);
                 });
             } catch (e) {
                 errors.push(e.message || 'flush_error');
@@ -8452,9 +8467,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             if (typeof gc.onSortMapObject === 'function') gc.onSortMapObject();
             this._emitNativeHarvestFeedback(gc, prodTotals, null);
             const batchRes = await this._flushAndVerifyBatch();
-            return { count, errors: batchRes.errors, deferMs: earliestSkewMs, dryFull };
+            return { count, errors: batchRes.errors, deferMs: earliestSkewMs, dryFull, batchOk: batchRes.ok };
         }
-        return { count: 0, errors: [], deferMs: earliestSkewMs, dryFull };
+        return { count: 0, errors: [], deferMs: earliestSkewMs, dryFull, batchOk: true };
     }
 
     async _plantSoilsDirect(emptySoils, seedCfg) {
@@ -8561,9 +8576,9 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
             if (typeof gc.onSortMapObject === 'function') gc.onSortMapObject();
             this._emitNativePlantFeedback(gc, seedTotals);
             const batchRes = await this._flushAndVerifyBatch();
-            return { count: planted, qty: plantedQty, errors: batchRes.errors, skipReason: '' };
+            return { count: planted, qty: plantedQty, errors: batchRes.errors, skipReason: '', batchOk: batchRes.ok };
         }
-        return { count: 0, errors: [], skipReason: '' };
+        return { count: 0, errors: [], skipReason: '', batchOk: true };
     }
 
     _switchToSceneAndWait(sceneId) {
@@ -8650,7 +8665,23 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         if (harRes.errors.length) errors.push.apply(errors, harRes.errors);
         if (harRes.dryFull) skipReasons.push('المجفف ممتلئ - تعذر حصاد المحاصيل المائية');
 
+        // Never start planting while harvest batches are unconfirmed or while already-ripe crops await the skew window
+        if (harRes.batchOk === false || (isAuto && harRes.deferMs > 0)) {
+            return {
+                pollinated,
+                harvested,
+                planted: 0,
+                emptySeen,
+                skipReason: skipReasons[0] || '',
+                errors,
+                deferMs: harRes.deferMs || 0,
+                dryFull: !!harRes.dryFull,
+                batchOk: harRes.batchOk !== false
+            };
+        }
+
         let planted = 0;
+        let allBatchOk = true;
         if (cfg.mode !== 'harvest_only') {
             const soilGroups = Number(sceneId) === waterSceneId ? [true, false] : [false, true];
             for (let g = 0; g < soilGroups.length; g++) {
@@ -8664,6 +8695,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                     if (seedCfg) {
                         const pltRes = await this._plantSoilsDirect(emptySoils, seedCfg);
                         planted += pltRes.count;
+                        if (pltRes.batchOk === false) allBatchOk = false;
                         if (pltRes.errors.length) errors.push.apply(errors, pltRes.errors);
                         if (pltRes.skipReason) skipReasons.push(pltRes.skipReason);
                     } else {
@@ -8699,6 +8731,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
 
                         const pltRes = await this._plantSoilsDirect(targetSoils, seedCfg);
                         const p = pltRes.count;
+                        if (pltRes.batchOk === false) allBatchOk = false;
                         if (pltRes.errors.length) errors.push.apply(errors, pltRes.errors);
                         if (pltRes.skipReason) skipReasons.push(pltRes.skipReason);
                         if (p <= 0) break;
@@ -8707,13 +8740,13 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                             schedRef.entry.doneCount = Number(schedRef.entry.doneCount || 0) + (isSoilTarget ? p : 1);
                             this._saveSmartConfig();
                         }
-                        if (!isSoilTarget) break;
+                        if (!isSoilTarget || pltRes.batchOk === false) break;
                         emptySoils = emptySoils.slice(p);
                     }
                 }
             }
         }
-        return { pollinated, harvested, planted, emptySeen, skipReason: skipReasons[0] || '', errors, deferMs: harRes.deferMs || 0, dryFull: !!harRes.dryFull };
+        return { pollinated, harvested, planted, emptySeen, skipReason: skipReasons[0] || '', errors, deferMs: harRes.deferMs || 0, dryFull: !!harRes.dryFull, batchOk: allBatchOk };
     }
 
     async _runSmartFarmCycle(isAuto = false) {
@@ -8731,6 +8764,7 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
         this._smartAutoRunning = true;
         this._smartPendingWhileRunning = false;
         let minDeferMs = 0;
+        let batchBlocked = false;
         const waterSceneId = uw.FarmScene ? uw.FarmScene.SCENE_WATER : 2;
         try {
             const startScene = Number(uw.GF.loginModel.AppData.scene_select);
@@ -8786,9 +8820,14 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                 if (res.deferMs > 0 && (!minDeferMs || res.deferMs < minDeferMs)) {
                     minDeferMs = res.deferMs;
                 }
+                if (res.batchOk === false || (isAuto && res.deferMs > 0)) {
+                    // Stay on this farm until all batches confirm and all ripening crops finish harvesting
+                    if (res.batchOk === false) batchBlocked = true;
+                    break;
+                }
             }
 
-            if (this._smartCfg.multiFarmEnabled && Number(uw.GF.loginModel.AppData.scene_select) !== startScene) {
+            if (!batchBlocked && !(isAuto && minDeferMs > 0) && this._smartCfg.multiFarmEnabled && Number(uw.GF.loginModel.AppData.scene_select) !== startScene) {
                 await this._switchToSceneAndWait(startScene);
             }
 
@@ -8836,12 +8875,14 @@ SF.AutoFarmModule = class AutoFarmModule extends SF.ModuleBase {
                     }
                 }
                 this._smartPendingWhileRunning = false;
-                if (hasMissedReady) {
-                    this._scheduleSmartPass(250);
-                } else if (minDeferMs > 0) {
-                    this._scheduleSmartPass(minDeferMs);
+                if (!batchBlocked) {
+                    if (hasMissedReady) {
+                        this._scheduleSmartPass(250);
+                    } else if (minDeferMs > 0) {
+                        this._scheduleSmartPass(minDeferMs);
+                    }
+                    this._scheduleNextMultiFarmWakeup();
                 }
-                this._scheduleNextMultiFarmWakeup();
             }
         }
     }
