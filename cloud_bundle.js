@@ -67122,8 +67122,10 @@ if (window.SF && window.SF.modules) {
     const ID_BOMB = 13;
     const ID_COLORBALL = 14;
 
+    const ID_BOX = 15;
     const ID_CARPET = 16;
     const ID_DROP = 19;
+    const ID_COLOR22 = 21;
     const ID_HROLL_CARPET = 23;
     const ID_VROLL_CARPET = 24;
     const ID_COIN = 29;
@@ -67133,13 +67135,16 @@ if (window.SF && window.SF.modules) {
     const ID_COLORCUP = 35;
     const ID_GRASS = 39;
     const ID_SHUTTER_DOOR = 74;
+    const ID_COLOR22_BOTTLE1 = 10001;
+    const ID_COLOR22_BOTTLE5 = 10005;
+    const ID_COLOR22_BOTTLE7 = 10010;
 
     const BOOSTER_CREATE_SCORE = {
-        [ID_COLORBALL]: 3400,
-        [ID_BOMB]: 2300,
-        [ID_HROCKET]: 1850,
-        [ID_VROCKET]: 1850,
-        [ID_PLANE]: 1650
+        [ID_COLORBALL]: 5200,
+        [ID_BOMB]: 3400,
+        [ID_HROCKET]: 2650,
+        [ID_VROCKET]: 2650,
+        [ID_PLANE]: 2400
     };
 
     const state = {
@@ -67152,6 +67157,7 @@ if (window.SF && window.SF.modules) {
         barEl: null,
         autoBtn: null,
         stepBtn: null,
+        finishBtn: null,
         statusEl: null,
         lastStatusText: '',
         customPos: null,
@@ -67221,8 +67227,8 @@ if (window.SF && window.SF.modules) {
                 direction: rtl;
                 user-select: none;
                 box-sizing: border-box;
-                min-width: 248px;
-                max-width: 320px;
+                min-width: 292px;
+                max-width: 392px;
                 pointer-events: auto;
             }
             .sf-m3-row {
@@ -67267,6 +67273,11 @@ if (window.SF && window.SF.modules) {
                 background: linear-gradient(135deg, #d97706, #b45309);
                 border-color: rgba(251, 191, 36, 0.55);
             }
+            .sf-m3-btn-finish {
+                flex: 0 0 auto;
+                background: linear-gradient(135deg, #7c3aed, #5b21b6);
+                border-color: rgba(196, 181, 253, 0.65);
+            }
             .sf-m3-status {
                 font-size: 11px;
                 color: #cbd5e1;
@@ -67300,6 +67311,11 @@ if (window.SF && window.SF.modules) {
         stepBtn.className = 'sf-m3-btn sf-m3-btn-step';
         stepBtn.textContent = '💡 أفضل حركة';
 
+        const finishBtn = document.createElement('button');
+        finishBtn.type = 'button';
+        finishBtn.className = 'sf-m3-btn sf-m3-btn-finish';
+        finishBtn.textContent = '⚡ إنهاء فوري';
+
         const status = document.createElement('div');
         status.className = 'sf-m3-status';
         status.textContent = 'جاهز للتحليل';
@@ -67314,8 +67330,14 @@ if (window.SF && window.SF.modules) {
             runSingleBestMove();
         });
 
+        finishBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            instantFinishLevel();
+        });
+
         row.appendChild(autoBtn);
         row.appendChild(stepBtn);
+        row.appendChild(finishBtn);
         bar.appendChild(row);
         bar.appendChild(status);
 
@@ -67325,6 +67347,7 @@ if (window.SF && window.SF.modules) {
         state.barEl = bar;
         state.autoBtn = autoBtn;
         state.stepBtn = stepBtn;
+        state.finishBtn = finishBtn;
         state.statusEl = status;
         return bar;
     }
@@ -67416,8 +67439,8 @@ if (window.SF && window.SF.modules) {
                 top = Math.max(8, Math.round(cRect.top + anchorY * sy - barH - 6));
 
                 const availableRight = Math.round(boardLeftPx - left - 10);
-                if (availableRight >= 240) {
-                    maxWidth = Math.min(315, availableRight);
+                if (availableRight >= 280) {
+                    maxWidth = Math.min(392, availableRight);
                 }
             }
         } catch (e) {}
@@ -67527,6 +67550,14 @@ if (window.SF && window.SF.modules) {
         return false;
     }
 
+    function bottleIdToColor(colorId) {
+        if (colorId === ID_COLOR22_BOTTLE7) return 6; // Orange
+        if (colorId >= ID_COLOR22_BOTTLE1 && colorId <= ID_COLOR22_BOTTLE5) {
+            return colorId - ID_COLOR22_BOTTLE1 + 1;
+        }
+        return 0;
+    }
+
     function captureBoardSnapshot() {
         const MapData = uw.MapData;
         const MapTouchFilter = uw.MapTouchFilter;
@@ -67548,17 +67579,51 @@ if (window.SF && window.SF.modules) {
         const blockFall = new Uint8Array(SIZE);
         const hasBlocker = new Uint8Array(SIZE);
         const sideAttackable = new Uint8Array(SIZE);
+        const repeatHurt = new Uint8Array(SIZE);
+        const isButter = new Uint8Array(SIZE);
         const colorBoxColor = new Int16Array(SIZE);
+        const color22Mask = new Uint8Array(SIZE);
+        const cellAnchorKey = new Int16Array(SIZE);
+        cellAnchorKey.fill(-1);
+        const itemHp = new Int16Array(SIZE);
         const targetWeight = new Float32Array(SIZE);
+        const carpetInfectious = new Uint8Array(SIZE);
+        const carpetCanSpreadTo = new Uint8Array(SIZE);
         const isDrop = new Uint8Array(SIZE);
         const isDropExit = new Uint8Array(SIZE);
         const dropCols = new Uint8Array(COLS);
+        const targetNeedColorCount = [0, 0, 0, 0, 0, 0, 0];
 
         const targets = buildActiveTargetMap();
-        const carpetIsTarget = (targets[ID_CARPET] || 0) > 0;
+        const carpetLeft = targets[ID_CARPET] || 0;
+        const carpetIsTarget = carpetLeft > 0;
         const grassIsTarget = (targets[ID_GRASS] || 0) > 0;
         const isSuperBall = !!uw.ILevelRelation?.IsSuperBall?.();
         const movesLeft = getMovesLeft();
+
+        // Compute dynamic scarcity boost so stubborn/low-remaining targets get decisive priority
+        let maxRem = 0;
+        let activeTargetTypes = 0;
+        for (const k in targets) {
+            const rem = targets[k] || 0;
+            if (rem > 0) {
+                activeTargetTypes++;
+                if (rem > maxRem) maxRem = rem;
+            }
+        }
+        const getTargetScarcityBoost = (id) => {
+            let bestRem = targets[id] || 0;
+            const mapped = mapItemToTargetIds(id);
+            for (let i = 0; i < mapped.length; i++) {
+                const r = targets[mapped[i]] || 0;
+                if (r > 0 && (bestRem === 0 || r < bestRem)) bestRem = r;
+            }
+            if (bestRem <= 0) return 1.0;
+            if (activeTargetTypes <= 1) return 1.35;
+            if (bestRem <= 3) return 1.45;
+            if (bestRem <= 8) return 1.25;
+            return 1.0;
+        };
 
         for (let y = 0; y < ROWS; y++) {
             for (let x = 0; x < COLS; x++) {
@@ -67585,10 +67650,15 @@ if (window.SF && window.SF.modules) {
                 spaceId[idx] = sp > 0 ? sp : 0;
                 flatId[idx] = fid;
 
+                if (sp === ID_BUTTER) isButter[idx] = 1;
+
                 if (fid >= ID_COLOR_MIN && fid <= ID_COLOR_MAX) {
                     color[idx] = fid;
+                    if (targets[fid] > 0) targetNeedColorCount[fid] += 1;
                 } else if (fid === ID_COLORCUP && flatItem && flatItem.color) {
-                    color[idx] = Number(flatItem.color) || 0;
+                    const cc = Number(flatItem.color) || 0;
+                    color[idx] = cc;
+                    if (cc > 0 && targets[cc] > 0) targetNeedColorCount[cc] += 1;
                 } else if (fid >= ID_PLANE && fid <= ID_COLORBALL) {
                     booster[idx] = fid;
                 }
@@ -67598,23 +67668,42 @@ if (window.SF && window.SF.modules) {
                     dropCols[x] = 1;
                 }
 
-                // Inspect all layers on this cell for blockers, side-attackable obstacles, and target weights
+                // Inspect all layers (resolving multi-cell hold items via hy/hx to head anchor)
                 let cellTargetScore = 0;
                 let cellSideHit = 0;
                 let cellBlockFall = 0;
                 let cellBlocker = 0;
+                let cellRepeatHurt = 0;
+                let cellTotalHp = 0;
+                let cellAnchor = idx;
 
                 for (let li = 0; li < ELayerOrder.length; li++) {
                     const layer = ELayerOrder[li];
-                    const item = MapData.GetItem(y, x, layer);
-                    const id = item ? (item.id || 0) : 0;
-                    if (id <= 0) continue;
+                    const rawItem = MapData.GetItem(y, x, layer);
+                    if (!rawItem || (rawItem.id || 0) <= 0) continue;
 
+                    let headItem = rawItem;
+                    let anchorY = y, anchorX = x;
+                    if (rawItem.hy !== undefined && rawItem.hx !== undefined && MapData.GetItem) {
+                        const resolved = MapData.GetItem(rawItem.hy, rawItem.hx, layer);
+                        if (resolved && resolved.id > 0) {
+                            headItem = resolved;
+                            anchorY = rawItem.hy;
+                            anchorX = rawItem.hx;
+                        }
+                    }
+
+                    const id = headItem.id || 0;
                     const conf = M3ItemConf[id];
                     const iType = conf ? conf.itemType : 0;
                     const typeDef = (uw.EItemTypeDefine && iType) ? uw.EItemTypeDefine[iType] : null;
 
+                    if (layer === ELayerId.Flat && (anchorY !== y || anchorX !== x || id === ID_COLOR22)) {
+                        cellAnchor = anchorY * COLS + anchorX;
+                    }
+
                     if (typeDef && typeDef.blockFall) cellBlockFall = 1;
+                    if (typeDef && typeDef.repeatHurt) cellRepeatHurt = 1;
                     if (layer === ELayerId.Ceil || layer === ELayerId.Space || (layer === ELayerId.Flat && typeDef && typeDef.blockSwap)) {
                         cellBlocker = 1;
                     }
@@ -67622,46 +67711,99 @@ if (window.SF && window.SF.modules) {
                     const isNormalTile = (id >= ID_COLOR_MIN && id <= ID_COLOR_MAX) || (id >= ID_PLANE && id <= ID_COLORBALL);
                     if (!isNormalTile && conf && conf.attackable) {
                         cellSideHit = 1;
-                        if (id === ID_COLORBOX && item.color) {
-                            colorBoxColor[idx] = Number(item.color) || 0;
+                        const hpVal = Number(headItem.hp) || Number(conf.hp) || 1;
+                        if (hpVal > cellTotalHp) cellTotalHp = hpVal;
+
+                        if (id === ID_COLORBOX && headItem.color) {
+                            const cbc = Number(headItem.color) || 0;
+                            colorBoxColor[idx] = cbc;
+                            if (cbc >= ID_COLOR_MIN && cbc <= ID_COLOR_MAX) targetNeedColorCount[cbc] += 2;
+                        } else if (id === ID_COLOR22 && Array.isArray(headItem.array)) {
+                            let mask = 0;
+                            for (let si = 0; si < headItem.array.length; si++) {
+                                const slot = headItem.array[si];
+                                if (slot && slot.hp > 0 && slot.colorId) {
+                                    const sc = bottleIdToColor(slot.colorId);
+                                    if (sc >= ID_COLOR_MIN && sc <= ID_COLOR_MAX) {
+                                        mask |= (1 << sc);
+                                        targetNeedColorCount[sc] += 1;
+                                    }
+                                }
+                            }
+                            color22Mask[idx] = mask;
                         }
                     }
 
                     if (isTargetItem(id, targets)) {
-                        const isFloorCarpet = (id === ID_CARPET);
-                        if (!isFloorCarpet) {
-                            // Direct obstacle/color/special target
-                            cellTargetScore += isNormalTile ? 1 : 2.2;
+                        if (id !== ID_CARPET) {
+                            const scBoost = getTargetScarcityBoost(id);
+                            let baseW = isNormalTile ? 1.05 : 2.35;
+                            if (id === ID_BOX) baseW = 2.65;
+                            else if (id === ID_COLOR22) baseW = 2.55;
+                            else if (id === ID_CHAIN || id === ID_BUTTER) baseW = 2.45;
+                            // Small killer bonus for 1-HP remaining obstacles
+                            const hpVal = Number(headItem.hp) || 0;
+                            if (!isNormalTile && hpVal === 1) baseW += 0.35;
+                            cellTargetScore += baseW * scBoost;
                         }
+                    } else if (id === ID_BUTTER) {
+                        // Spreading Butter is dangerous even when not directly listed as a target
+                        cellTargetScore += 1.4;
                     }
                 }
 
                 if (grassIsTarget && fl === ID_GRASS) {
-                    cellTargetScore += 2.0;
+                    cellTargetScore += 2.15 * getTargetScarcityBoost(ID_GRASS);
+                }
+
+                // Exact CarpetMgr infectious rules
+                const isUncover = (fid >= ID_COLOR_MIN && fid <= ID_COLOR_MAX) || (fid >= ID_PLANE && fid <= ID_COLORBALL);
+                if (fl === ID_CARPET && !cellBlocker && (isUncover || fid === ID_EMPTY)) {
+                    carpetInfectious[idx] = 1;
+                }
+                if (fl === ID_EMPTY && !cellBlocker && (isUncover || fid === ID_EMPTY)) {
+                    carpetCanSpreadTo[idx] = 1;
                 }
 
                 blockFall[idx] = cellBlockFall;
                 hasBlocker[idx] = cellBlocker;
                 sideAttackable[idx] = cellSideHit;
+                repeatHurt[idx] = cellRepeatHurt;
+                cellAnchorKey[idx] = cellAnchor;
+                itemHp[idx] = cellTotalHp;
                 targetWeight[idx] = cellTargetScore;
             }
         }
 
-        // Compute cells that sit directly beneath a Drop / RollCarpet / Coin
+        // Compute HP-weighted cells beneath Drops / RollCarpets / Coins down to DropExit (matching DropDownMgr)
         const underDropBonus = new Float32Array(SIZE);
         for (let x = 0; x < COLS; x++) {
             if (!dropCols[x]) continue;
             let seenDrop = false;
             let dist = 0;
+            let blockersBelow = 0;
             for (let y = 0; y < ROWS; y++) {
                 const idx = y * COLS + x;
                 if (!used[idx]) continue;
                 if (isDrop[idx]) {
                     seenDrop = true;
                     dist = 0;
+                    blockersBelow = 0;
                 } else if (seenDrop) {
                     dist++;
-                    underDropBonus[idx] = dist === 1 ? 2.6 : (dist === 2 ? 1.8 : 1.1);
+                    const isHardBlocker = blockFall[idx] || hasBlocker[idx];
+                    if (isHardBlocker) {
+                        blockersBelow++;
+                        const hpMult = itemHp[idx] === 1 ? 1.35 : 1.0;
+                        underDropBonus[idx] = (dist === 1 ? 4.2 : (blockersBelow <= 2 ? 3.2 : 2.3)) * hpMult;
+                    } else if (blockersBelow === 0) {
+                        underDropBonus[idx] = dist === 1 ? 2.8 : (dist === 2 ? 1.9 : 1.2);
+                    } else {
+                        underDropBonus[idx] = 1.4;
+                    }
+                    if (isDropExit[idx]) {
+                        underDropBonus[idx] += 0.9;
+                    }
                 }
             }
         }
@@ -67669,9 +67811,11 @@ if (window.SF && window.SF.modules) {
         return {
             used, swappable, touchable, matchable,
             color, booster, flatId, floorId, ceilId, spaceId,
-            blockFall, hasBlocker, sideAttackable, colorBoxColor,
-            targetWeight, underDropBonus, isDrop, isDropExit,
-            targets, carpetIsTarget, grassIsTarget, isSuperBall, movesLeft
+            blockFall, hasBlocker, sideAttackable, repeatHurt, isButter,
+            colorBoxColor, color22Mask, cellAnchorKey, itemHp,
+            targetWeight, underDropBonus, carpetInfectious, carpetCanSpreadTo,
+            isDrop, isDropExit, targetNeedColorCount,
+            targets, carpetIsTarget, carpetLeft, grassIsTarget, isSuperBall, movesLeft
         };
     }
 
@@ -67710,23 +67854,24 @@ if (window.SF && window.SF.modules) {
 
         if (rLen >= 5 || cLen >= 5) {
             const merged = unionCells(rowCells, cLen >= 3 ? colCells : (rLen >= 5 ? colCells : []));
-            return { booster: ID_COLORBALL, cells: rLen >= 5 && cLen < 3 ? rowCells : (cLen >= 5 && rLen < 3 ? colCells : merged) };
+            return { booster: ID_COLORBALL, cells: rLen >= 5 && cLen < 3 ? rowCells : (cLen >= 5 && rLen < 3 ? colCells : merged), spawnIdx: idx };
         }
         if (rLen >= 3 && cLen >= 3) {
-            return { booster: ID_BOMB, cells: unionCells(rowCells, colCells) };
+            return { booster: ID_BOMB, cells: unionCells(rowCells, colCells), spawnIdx: idx };
         }
+        // MatchChecker.js verified rule: horizontal 4-match -> VRocket, vertical 4-match -> HRocket
         if (rLen === 4) {
-            return { booster: ID_HROCKET, cells: rowCells };
+            return { booster: ID_VROCKET, cells: rowCells, spawnIdx: idx };
         }
         if (cLen === 4) {
-            return { booster: ID_VROCKET, cells: colCells };
+            return { booster: ID_HROCKET, cells: colCells, spawnIdx: idx };
         }
 
         // Check 2x2 Plane match (identical to MatchChecker.IsPlane)
         if (rLen >= 2 && cLen >= 2) {
             const planeCells = check2x2Plane(snap, colorArr, c, y, x, rowCells, colCells);
             if (planeCells) {
-                return { booster: ID_PLANE, cells: planeCells };
+                return { booster: ID_PLANE, cells: planeCells, spawnIdx: idx };
             }
         }
 
@@ -67802,15 +67947,94 @@ if (window.SF && window.SF.modules) {
         let bestPrio = -1;
         for (let idx = 0; idx < SIZE; idx++) {
             if (!snap.used[idx] || (excludedSet && excludedSet.has(idx))) continue;
-            let p = snap.targetWeight[idx] * 10 + snap.underDropBonus[idx] * 8;
+            let p = snap.targetWeight[idx] * 12 + snap.underDropBonus[idx] * 10;
+            if (snap.isButter[idx]) p += 10;
+            if (snap.color22Mask[idx] > 0) p += 7;
             if (snap.hasBlocker[idx] || snap.sideAttackable[idx]) p += 5;
-            if (snap.carpetIsTarget && snap.floorId[idx] !== ID_CARPET) p += 4;
+            if (snap.itemHp[idx] === 1 && snap.targetWeight[idx] > 0) p += 4;
+            if (snap.carpetIsTarget && snap.carpetCanSpreadTo[idx]) p += 5;
+            // Prefer non-booster tiles so Plane doesn't waste an existing booster
+            if (snap.booster[idx] > 0) p -= 8;
             if (p > bestPrio) {
                 bestPrio = p;
                 bestIdx = idx;
             }
         }
         return bestIdx;
+    }
+
+    function pickBestColorForBall(snap, counts, carpetActive) {
+        let bestColor = 1;
+        let bestVal = -1;
+        const colorScores = [0, 0, 0, 0, 0, 0, 0];
+        for (let c = ID_COLOR_MIN; c <= ID_COLOR_MAX; c++) {
+            colorScores[c] = counts[c] * 12 + (snap.targetNeedColorCount[c] || 0) * 28;
+        }
+        const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        for (let idx = 0; idx < SIZE; idx++) {
+            const c = snap.color[idx];
+            if (c < ID_COLOR_MIN || c > ID_COLOR_MAX || !snap.used[idx]) continue;
+            if (carpetActive && snap.carpetCanSpreadTo[idx]) colorScores[c] += 42;
+            const y = Math.floor(idx / COLS), x = idx % COLS;
+            for (let d = 0; d < 4; d++) {
+                const ny = y + dirs[d][0], nx = x + dirs[d][1];
+                if (ny < 0 || ny >= ROWS || nx < 0 || nx >= COLS) continue;
+                const nIdx = ny * COLS + nx;
+                if (!snap.used[nIdx] || !snap.sideAttackable[nIdx]) continue;
+                if (snap.color22Mask[nIdx] > 0) {
+                    if (snap.color22Mask[nIdx] & (1 << c)) colorScores[c] += 65;
+                } else if (snap.colorBoxColor[nIdx] > 0) {
+                    if (snap.colorBoxColor[nIdx] === c) colorScores[c] += 55;
+                } else if (snap.targetWeight[nIdx] > 0) {
+                    colorScores[c] += 32;
+                }
+            }
+        }
+        for (let c = ID_COLOR_MIN; c <= ID_COLOR_MAX; c++) {
+            if (counts[c] > 0 && colorScores[c] > bestVal) {
+                bestVal = colorScores[c];
+                bestColor = c;
+            }
+        }
+        return bestColor;
+    }
+
+    function getBoosterAlignmentBonus(snap, boosterObj) {
+        if (!boosterObj || !boosterObj.booster || boosterObj.spawnIdx === undefined) return 0;
+        const bId = boosterObj.booster;
+        const sIdx = boosterObj.spawnIdx;
+        const sy = Math.floor(sIdx / COLS), sx = sIdx % COLS;
+        let bonus = 0;
+
+        // Big setup bonus if created right next to an existing booster (instant next-turn combo!)
+        const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        for (let d = 0; d < 4; d++) {
+            const ny = sy + dirs[d][0], nx = sx + dirs[d][1];
+            if (ny < 0 || ny >= ROWS || nx < 0 || nx >= COLS) continue;
+            const nb = snap.booster[ny * COLS + nx];
+            if (nb === ID_COLORBALL) bonus += 3200;
+            else if (nb > 0) bonus += 1700;
+        }
+
+        if (bId === ID_VROCKET) {
+            for (let ry = 0; ry < ROWS; ry++) {
+                const i = ry * COLS + sx;
+                if (snap.used[i]) bonus += snap.targetWeight[i] * 75 + snap.underDropBonus[i] * 95;
+            }
+        } else if (bId === ID_HROCKET) {
+            for (let cx = 0; cx < COLS; cx++) {
+                const i = sy * COLS + cx;
+                if (snap.used[i]) bonus += snap.targetWeight[i] * 75 + snap.underDropBonus[i] * 55;
+            }
+        } else if (bId === ID_BOMB) {
+            for (let ry = Math.max(0, sy - 2); ry <= Math.min(ROWS - 1, sy + 2); ry++) {
+                for (let cx = Math.max(0, sx - 2); cx <= Math.min(COLS - 1, sx + 2); cx++) {
+                    const i = ry * COLS + cx;
+                    if (snap.used[i]) bonus += snap.targetWeight[i] * 40 + snap.underDropBonus[i] * 35;
+                }
+            }
+        }
+        return bonus;
     }
 
     function getColorCounts(snap, colorArr) {
@@ -67841,6 +68065,7 @@ if (window.SF && window.SF.modules) {
                     const y2 = neighbors[n][0], x2 = neighbors[n][1];
                     const idx2 = y2 * COLS + x2;
                     if (!snap.used[idx2] || !snap.touchable[idx2] || !snap.swappable[idx2]) continue;
+                    if (uw.MapData?.IsInterMovable && !uw.MapData.IsInterMovable(y, x, y2, x2)) continue;
 
                     const b1 = boosterArr[idx1], b2 = boosterArr[idx2];
                     const c1 = colorArr[idx1], c2 = colorArr[idx2];
@@ -67911,8 +68136,14 @@ if (window.SF && window.SF.modules) {
 
         const idx1 = move.y1 * COLS + move.x1;
         const idx2 = move.y2 * COLS + move.x2;
-        if (snap.carpetIsTarget && (snap.floorId[idx1] === ID_CARPET || snap.floorId[idx2] === ID_CARPET)) {
+        if (snap.carpetIsTarget && (snap.carpetInfectious[idx1] || snap.carpetInfectious[idx2])) {
             carpetTouch = true;
+        }
+
+        // Track if a ColorBall already exists on the board so we avoid prematurely wasting weak moves
+        let hasColorBallOnBoard = false;
+        for (let i = 0; i < SIZE; i++) {
+            if (snap.booster[i] === ID_COLORBALL) { hasColorBallOnBoard = true; break; }
         }
 
         const blastQueue = [];
@@ -67933,15 +68164,12 @@ if (window.SF && window.SF.modules) {
             blastedSet.add(idx2);
 
             if (lo === ID_COLORBALL && hi === ID_COLORBALL) {
-                comboScore += 18000;
+                comboScore += 22000;
                 for (let i = 0; i < SIZE; i++) if (snap.used[i]) directCleared.add(i);
             } else if (hi === ID_COLORBALL) {
-                comboScore += 13500;
+                comboScore += 15500;
                 const counts = getColorCounts(snap, snap.color);
-                let bestColor = 1, maxCnt = -1;
-                for (let c = ID_COLOR_MIN; c <= ID_COLOR_MAX; c++) {
-                    if (counts[c] > maxCnt) { maxCnt = counts[c]; bestColor = c; }
-                }
+                const bestColor = pickBestColorForBall(snap, counts, carpetTouch);
                 for (let i = 0; i < SIZE; i++) {
                     if (snap.used[i] && snap.color[i] === bestColor) {
                         directCleared.add(i);
@@ -67949,7 +68177,7 @@ if (window.SF && window.SF.modules) {
                     }
                 }
             } else if (lo === ID_BOMB && hi === ID_BOMB) {
-                comboScore += 7200;
+                comboScore += 8200;
                 for (let ry = Math.max(0, move.y2 - 4); ry <= Math.min(ROWS - 1, move.y2 + 4); ry++) {
                     for (let cx = Math.max(0, move.x2 - 4); cx <= Math.min(COLS - 1, move.x2 + 4); cx++) {
                         const i = ry * COLS + cx;
@@ -67957,7 +68185,7 @@ if (window.SF && window.SF.modules) {
                     }
                 }
             } else if ((lo === ID_HROCKET || lo === ID_VROCKET) && hi === ID_BOMB) {
-                comboScore += 6800;
+                comboScore += 7600;
                 for (let ry = Math.max(0, move.y2 - 1); ry <= Math.min(ROWS - 1, move.y2 + 1); ry++) {
                     for (let cx = 0; cx < COLS; cx++) if (snap.used[ry * COLS + cx]) directCleared.add(ry * COLS + cx);
                 }
@@ -67965,11 +68193,11 @@ if (window.SF && window.SF.modules) {
                     for (let ry = 0; ry < ROWS; ry++) if (snap.used[ry * COLS + cx]) directCleared.add(ry * COLS + cx);
                 }
             } else if ((lo === ID_HROCKET || lo === ID_VROCKET) && (hi === ID_HROCKET || hi === ID_VROCKET)) {
-                comboScore += 4200;
+                comboScore += 4600;
                 for (let cx = 0; cx < COLS; cx++) if (snap.used[move.y2 * COLS + cx]) directCleared.add(move.y2 * COLS + cx);
                 for (let ry = 0; ry < ROWS; ry++) if (snap.used[ry * COLS + move.x2]) directCleared.add(ry * COLS + move.x2);
             } else if (lo === ID_PLANE) {
-                comboScore += hi === ID_PLANE ? 3800 : 5200;
+                comboScore += hi === ID_PLANE ? 4400 : 6200;
                 const hits = hi === ID_PLANE ? 3 : 1;
                 const usedTargets = new Set(directCleared);
                 for (let h = 0; h < hits; h++) {
@@ -67977,14 +68205,16 @@ if (window.SF && window.SF.modules) {
                     if (pTarget >= 0) {
                         usedTargets.add(pTarget);
                         directCleared.add(pTarget);
+                        const py = Math.floor(pTarget / COLS), px = pTarget % COLS;
                         if (hi !== ID_PLANE) {
-                            enqueueBooster(hi, Math.floor(pTarget / COLS), pTarget % COLS);
+                            const carried = getBoosterBlastCoords(snap, hi, py, px);
+                            for (let ci = 0; ci < carried.length; ci++) directCleared.add(carried[ci]);
                         }
                     }
                 }
             }
         } else if (move.kind === 'swap_cb') {
-            comboScore += 5500;
+            comboScore += 5800;
             directCleared.add(idx1);
             directCleared.add(idx2);
             const tColor = move.targetColor;
@@ -67996,11 +68226,9 @@ if (window.SF && window.SF.modules) {
             }
             if (snap.isSuperBall) {
                 const counts = getColorCounts(snap, snap.color);
-                let secondC = 0, secondMax = -1;
-                for (let c = ID_COLOR_MIN; c <= ID_COLOR_MAX; c++) {
-                    if (c !== tColor && counts[c] > secondMax) { secondMax = counts[c]; secondC = c; }
-                }
-                if (secondC > 0) {
+                counts[tColor] = 0;
+                const secondC = pickBestColorForBall(snap, counts, carpetTouch);
+                if (secondC > 0 && secondC !== tColor) {
                     for (let i = 0; i < SIZE; i++) {
                         if (snap.used[i] && snap.color[i] === secondC) {
                             directCleared.add(i);
@@ -68009,15 +68237,25 @@ if (window.SF && window.SF.modules) {
                     }
                 }
             }
+            // Extra reward when ColorBall sits on infectious Carpet (spreads Carpet to every cleared tile!)
+            if (carpetTouch) comboScore += 4500;
+            // Slight preference to save ColorBall if another booster is very close (<=2 Manhattan distance) and moves >= 7
+            if (snap.movesLeft >= 7) {
+                const cby = Math.floor(move.cbIdx / COLS), cbx = move.cbIdx % COLS;
+                for (let i = 0; i < SIZE; i++) {
+                    if (i !== move.cbIdx && snap.booster[i] > 0) {
+                        const dist = Math.abs(Math.floor(i / COLS) - cby) + Math.abs((i % COLS) - cbx);
+                        if (dist === 2) { comboScore -= 900; break; }
+                    }
+                }
+            }
         } else if (move.kind === 'swap_booster') {
-            // Swapping booster with normal tile triggers booster at swapped destination + possible color match!
             if (move.b1 > 0) {
                 enqueueBooster(move.b1, move.y2, move.x2);
             }
             if (move.b2 > 0) {
                 enqueueBooster(move.b2, move.y1, move.x1);
             }
-            // Check if the color tile swapped into a 3-match at its new position
             const c1 = snap.color[idx1], c2 = snap.color[idx2];
             snap.color[idx1] = c2;
             snap.color[idx2] = c1;
@@ -68028,26 +68266,29 @@ if (window.SF && window.SF.modules) {
             if (mSide) {
                 const mcColor = move.b1 > 0 ? c2 : c1;
                 applyMatchCells(snap, mSide, mcColor, directCleared, sideDamageCells, createdBoosters);
-                if (mSide.booster) comboScore += (BOOSTER_CREATE_SCORE[mSide.booster] || 0);
+                if (mSide.booster) {
+                    comboScore += (BOOSTER_CREATE_SCORE[mSide.booster] || 0) + getBoosterAlignmentBonus(snap, mSide);
+                }
             }
         } else if (move.kind === 'swap_match') {
             const c1 = snap.color[idx1], c2 = snap.color[idx2];
             if (move.m1) {
                 applyMatchCells(snap, move.m1, c2, directCleared, sideDamageCells, createdBoosters);
-                if (move.m1.booster) comboScore += (BOOSTER_CREATE_SCORE[move.m1.booster] || 0);
+                if (move.m1.booster) {
+                    comboScore += (BOOSTER_CREATE_SCORE[move.m1.booster] || 0) + getBoosterAlignmentBonus(snap, move.m1);
+                }
             }
             if (move.m2) {
                 applyMatchCells(snap, move.m2, c1, directCleared, sideDamageCells, createdBoosters);
-                if (move.m2.booster) comboScore += (BOOSTER_CREATE_SCORE[move.m2.booster] || 0);
+                if (move.m2.booster) {
+                    comboScore += (BOOSTER_CREATE_SCORE[move.m2.booster] || 0) + getBoosterAlignmentBonus(snap, move.m2);
+                }
             }
         } else if (move.kind === 'click_booster') {
             if (move.b1 === ID_COLORBALL) {
                 comboScore += 3200;
                 const counts = getColorCounts(snap, snap.color);
-                let bestColor = 1, maxCnt = -1;
-                for (let c = ID_COLOR_MIN; c <= ID_COLOR_MAX; c++) {
-                    if (counts[c] > maxCnt) { maxCnt = counts[c]; bestColor = c; }
-                }
+                const bestColor = pickBestColorForBall(snap, counts, carpetTouch);
                 directCleared.add(idx1);
                 for (let i = 0; i < SIZE; i++) {
                     if (snap.used[i] && snap.color[i] === bestColor) {
@@ -68055,12 +68296,11 @@ if (window.SF && window.SF.modules) {
                         addAdjacentSideHit(snap, i, bestColor, sideDamageCells);
                     }
                 }
-                // Slight penalty vs swapping ColorBall if a ColorBall+Booster swap is possible
-                comboScore -= 600;
+                comboScore -= 850;
             } else {
                 enqueueBooster(move.b1, move.y1, move.x1);
-                // Prefer saving a booster for a combo unless it hits valuable targets right now
-                comboScore -= 450;
+                // Strongly prefer preserving boosters for combos unless late game or high target yield
+                comboScore -= hasColorBallOnBoard ? 1100 : (snap.movesLeft > 6 ? 680 : 250);
             }
         }
 
@@ -68090,56 +68330,89 @@ if (window.SF && window.SF.modules) {
         // Tally direct target hits, obstacle breaks, carpet spreads, and drop-column progress
         let targetHits = 0;
         let obstacleHits = 0;
+        let openSpaceBonus = 0;
         let carpetSpread = 0;
         let dropProgress = 0;
         let ySum = 0;
         let clearedCount = 0;
+        const hitAnchors = new Set(); // Deduplicate multi-cell non-repeatHurt obstacles (e.g. Color22)
 
         directCleared.forEach((cIdx) => {
-            if (snap.carpetIsTarget && snap.floorId[cIdx] === ID_CARPET) carpetTouch = true;
+            if (snap.carpetIsTarget && snap.carpetInfectious[cIdx]) carpetTouch = true;
         });
 
         directCleared.forEach((cIdx) => {
             clearedCount++;
             ySum += Math.floor(cIdx / COLS);
-            const tw = snap.targetWeight[cIdx];
-            if (tw > 0) targetHits += tw;
-            if (snap.hasBlocker[cIdx] || snap.sideAttackable[cIdx]) obstacleHits += 1.0;
+
+            const anchor = snap.cellAnchorKey[cIdx];
+            const isRepeat = snap.repeatHurt[cIdx] === 1;
+            const isMultiCell = anchor >= 0 && anchor !== cIdx;
+            const countTarget = isRepeat || !isMultiCell || !hitAnchors.has(anchor);
+            if (!isRepeat && anchor >= 0) hitAnchors.add(anchor);
+
+            if (countTarget) {
+                const tw = snap.targetWeight[cIdx];
+                if (tw > 0) targetHits += tw;
+                if (snap.hasBlocker[cIdx] || snap.sideAttackable[cIdx]) {
+                    obstacleHits += 1.0;
+                    if (snap.itemHp[cIdx] === 1) openSpaceBonus += 280;
+                }
+            }
             if (snap.underDropBonus[cIdx] > 0) dropProgress += snap.underDropBonus[cIdx];
-            if (carpetTouch && snap.floorId[cIdx] !== ID_CARPET && !snap.hasBlocker[cIdx]) {
+            if (carpetTouch && snap.carpetCanSpreadTo[cIdx]) {
                 carpetSpread += 1;
             }
         });
 
         sideDamageCells.forEach((hitColors, sIdx) => {
             if (directCleared.has(sIdx)) return;
+            // Exact ColorBox color gate
             const cbColor = snap.colorBoxColor[sIdx];
             if (cbColor > 0 && !hitColors.has(cbColor)) return;
+            // Exact Color22 color gate (verified in Color22Processor.HurtBySideEliminate)
+            const c22Mask = snap.color22Mask[sIdx];
+            if (c22Mask > 0) {
+                let matched = false;
+                hitColors.forEach((hc) => { if (c22Mask & (1 << hc)) matched = true; });
+                if (!matched) return;
+            }
+            const anchor = snap.cellAnchorKey[sIdx];
+            const isRepeat = snap.repeatHurt[sIdx] === 1;
+            if (!isRepeat && anchor >= 0 && hitAnchors.has(anchor)) return;
+            if (!isRepeat && anchor >= 0) hitAnchors.add(anchor);
+
             const tw = snap.targetWeight[sIdx];
             if (tw > 0) targetHits += tw;
-            if (snap.sideAttackable[sIdx]) obstacleHits += 1.0;
-            if (snap.underDropBonus[sIdx] > 0) dropProgress += snap.underDropBonus[sIdx] * 0.8;
+            if (snap.sideAttackable[sIdx]) {
+                obstacleHits += 1.0;
+                if (snap.itemHp[sIdx] === 1) openSpaceBonus += 260;
+            }
+            if (snap.underDropBonus[sIdx] > 0) dropProgress += snap.underDropBonus[sIdx] * 0.9;
         });
 
         // 2-Ply Lookahead: apply vertical gravity on cloned board and detect cascades + next-turn combos
         const lookahead = evaluateNextBoardState(snap, directCleared, createdBoosters);
 
-        // Urgency multiplier when remaining moves are low
-        const urgency = snap.movesLeft <= 5 ? 1.45 : (snap.movesLeft <= 10 ? 1.15 : 1.0);
+        // Urgency multiplier when remaining moves are tight
+        let totalRemainingTargets = 0;
+        for (const k in snap.targets) totalRemainingTargets += (snap.targets[k] || 0);
+        const ratio = snap.movesLeft > 0 ? (totalRemainingTargets / snap.movesLeft) : 99;
+        const urgency = snap.movesLeft <= 5 ? 1.55 : (ratio >= 3.0 ? 1.32 : (snap.movesLeft <= 10 ? 1.18 : 1.0));
         const avgY = clearedCount > 0 ? (ySum / clearedCount) : move.y2;
 
         // Check if this single move likely completes all remaining targets
-        let totalRemainingTargets = 0;
-        for (const k in snap.targets) totalRemainingTargets += (snap.targets[k] || 0);
         const estimatedTargetClears = targetHits + carpetSpread;
         const winFinishBonus = (totalRemainingTargets > 0 && estimatedTargetClears >= totalRemainingTargets && uw.GF?.match3Model?.playMode === 1) ? 50000 : 0;
 
+        // Reward matching colors actively needed by Color22 / ColorBox / targets (when board has Color22)
         const score =
             winFinishBonus +
-            targetHits * 1900 * urgency +
-            carpetSpread * 1650 * urgency +
-            dropProgress * 1500 * urgency +
-            obstacleHits * 780 +
+            targetHits * 2050 * urgency +
+            carpetSpread * 1750 * urgency +
+            dropProgress * 1650 * urgency +
+            obstacleHits * 820 +
+            openSpaceBonus +
             comboScore +
             lookahead.cascadeScore +
             lookahead.nextTurnScore +
@@ -68165,6 +68438,10 @@ if (window.SF && window.SF.modules) {
             addAdjacentSideHit(snap, cIdx, matchColor, sideDamageCells);
         }
         if (matchObj.booster) createdBoosters.push(matchObj.booster);
+        if (matchObj.booster && matchObj.spawnIdx !== undefined) {
+            createdBoosters._spawnMap = createdBoosters._spawnMap || [];
+            createdBoosters._spawnMap.push([matchObj.booster, matchObj.spawnIdx]);
+        }
     }
 
     function addAdjacentSideHit(snap, idx, hitColor, sideDamageCells) {
@@ -68193,6 +68470,14 @@ if (window.SF && window.SF.modules) {
             nextColor[cIdx] = 0;
             nextBooster[cIdx] = 0;
         });
+
+        // Place newly created boosters at their exact spawn cell before gravity
+        if (createdBoosters && createdBoosters._spawnMap) {
+            for (let si = 0; si < createdBoosters._spawnMap.length; si++) {
+                const [bId, sIdx] = createdBoosters._spawnMap[si];
+                if (sIdx >= 0 && sIdx < SIZE) nextBooster[sIdx] = bId;
+            }
+        }
 
         // Apply vertical gravity per column across fallable cells
         for (let x = 0; x < COLS; x++) {
@@ -68470,6 +68755,70 @@ if (window.SF && window.SF.modules) {
         }
     }
 
+    // Native Instant Finish bound strictly to Match3Controller / EGSettle / LevelTarget / Match3GameSettleView
+    function instantFinishLevel() {
+        stopAuto();
+        try {
+            const ctrl = uw.GF?.match3Controller;
+            const model = uw.GF?.match3Model;
+            const gv = ctrl?.gameView;
+            const LevelTarget = uw.LevelTarget;
+            const EGSettle = uw.EGSettle;
+            const EGSettleStatus = uw.EGSettleStatus;
+            const EGEvent = uw.EGEvent;
+            const dispatcher = uw.applet?.Dispatcher;
+            const M3PlayMode = uw.M3PlayMode;
+
+            if (!ctrl || !model || !gv || !ctrl.inMatch3Scene || !gv.gameContent?.visible) {
+                setStatus('⚠️ افتح مرحلة مطابقة أولاً');
+                return false;
+            }
+            if (gv.gameIsOver || ctrl.gameWinView?.isShow?.() || ctrl.settleView?.isShow?.()) {
+                setStatus('✅ المستوى منتهٍ بالفعل');
+                return false;
+            }
+            if (!model.levelToken) {
+                setStatus('⏳ بانتظار استجابة السيرفر لبدء المرحلة...');
+                return false;
+            }
+            if (!EGSettle || !EGSettleStatus || !EGEvent || !dispatcher) {
+                setStatus('⚠️ نظام التسوية غير جاهز');
+                return false;
+            }
+
+            const playMode = model.playMode;
+            if (playMode === (M3PlayMode?.Daily ?? 2)) {
+                EGSettle.Init();
+                dispatcher.Dispatch(EGEvent.SettleEnd);
+                ctrl.openDailySettleView();
+                setStatus('⚡ تم إنهاء التحدي اليومي');
+                return true;
+            }
+
+            // Main campaign mode: mark remaining targets done, then execute native Skip settle -> callServerForEndGame
+            if (LevelTarget && LevelTarget.leftMap) {
+                for (const k in LevelTarget.leftMap) {
+                    LevelTarget.leftMap[k] = 0;
+                    if (LevelTarget.flyingMap) LevelTarget.flyingMap[k] = 0;
+                    if (LevelTarget.cacheMap) LevelTarget.cacheMap[k] = 0;
+                }
+                LevelTarget.curr_count = 0;
+            }
+
+            const leftSteps = getMovesLeft();
+            EGSettle.Init();
+            EGSettle.leftStep = leftSteps;
+            dispatcher.Dispatch(EGEvent.FinishAllTarget);
+            EGSettle.SetStatus(EGSettleStatus.Skip);
+            setStatus(`🏆 تم إنهاء المستوى ${uw.LevelMeta?.level || model.level} فوراً!`);
+            return true;
+        } catch (e) {
+            console.warn('[SmartMatch3] instantFinishLevel error:', e);
+            setStatus('⚠️ تعذر الإنهاء الفوري');
+            return false;
+        }
+    }
+
     // ==========================================
     // 5. Event-Driven Hooks on Match3 Lifecycle
     // ==========================================
@@ -68627,6 +68976,7 @@ if (window.SF && window.SF.modules) {
         captureBoardSnapshot,
         runSingleBestMove,
         toggleAutoPlay,
+        instantFinishLevel,
         stopAuto,
         isBoardReadyForInput,
         getState: () => ({
@@ -68642,6 +68992,7 @@ if (window.SF && window.SF.modules) {
         installMatch3Hooks();
     }
 })();
+
 
 
 // --- File: src\features\StoreFlipFixModule.js ---
