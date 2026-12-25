@@ -1,12 +1,14 @@
-// === ICELAND / MG3 SMART AUTO-MERGE ENGINE (Clean Rewrite, v2.0) ===
-// Strictly bound to verified MG3MergeModel / MG3MergeController / MG3MergeView /
-// MG3MergeItem / MG3MergeOrderItem / MG3TaskModel APIs.
+// === ICELAND / MG3 SMART AUTO-MERGE ENGINE (Clean Rewrite, v3.0) ===
+// Strictly verified against v1.0.692 base game source:
+// MG3MergeController, MG3MergeModel, MG3MergeView, MG3MergeItem,
+// MG3MergeOrderItem, MG3TaskModel, MG3MergeTypeConst, MG3MergeStorageType,
+// MGMergeKindConst, and MG3GreeceMergeController / MG3GreeceMergeView.
 (function () {
     'use strict';
 
     const _win = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
 
-    // Cleanup previous instance cleanly
+    // Clean teardown of any previous instance (including old v2 listeners/hooks)
     try {
         if (_win.__travelIslandMergeBot1) {
             if (typeof _win.__travelIslandMergeBot1.destroy === 'function') {
@@ -17,14 +19,19 @@
         }
     } catch (_e) {}
 
-    // ─── Verified Game Constants (MG3MergeTypeConst / MG3MergeKindConst / MG3MergeStorageType) ───
+    // ─── Verified Game Constants (MG3MergeTypeConst / MG3MergeStorageType / MGMergeKindConst) ───
     const TYPE_MAKER = 'maker';
     const TYPE_MAKER_AUTO = 'maker_auto';
     const TYPE_MAKER_ONCE = 'maker_once';
+    const TYPE_MERGE_ITEM = 'merge_item';
     const TYPE_HELP_ITEM = 'help_item';
+    const TYPE_TOOL = 'tool';
     const TYPE_TOOL_USE = 'tool_use';
     const TYPE_SPLIT_ITEM = 'split_item';
     const TYPE_MIX_ITEM = 'mix_item';
+    const STORAGE_ITEM = 'item';
+    const STORAGE_TOOL = 'tool';
+
     const NO_ENERGY_TYPES = new Set([
         'maker_auto', 'energybox1', 'energybox2', 'order_box',
         'box1', 'box2', 'box3', 'toolbox1', 'toolbox2'
@@ -33,10 +40,18 @@
         'box1', 'box2', 'box3', 'mixbox1', 'mixbox2', 'mixbox3',
         'toolbox1', 'toolbox2', 'energybox1', 'energybox2', 'order_box'
     ]);
+    const PRODUCER_INIT_TYPES = new Set([
+        'maker', 'maker_auto', 'maker_once',
+        'energybox1', 'energybox2', 'order_box',
+        'box1', 'box2', 'box3', 'toolbox1', 'toolbox2',
+        'mixbox1', 'mixbox2', 'mixbox3'
+    ]);
     const BUILDING_KINDS = new Set([
         'Brickwork', 'Woodplank', 'Masnory', 'IironNails', 'Paint'
     ]);
-    const STORAGE_KEY = 'sf_iceland_smart_merge_v2';
+
+    const STORAGE_KEY = 'sf_iceland_smart_merge_v3';
+    const HOOK_FLAG = '__sfImv3Hooked';
 
     // ─── Configuration (persisted in localStorage) ───
     const cfg = {
@@ -47,7 +62,7 @@
         autoCollectRewards: true,
         autoUseRewards: true,
         autoStoreExcess: true,
-        autoMergeBoxOutput: true,
+        autoMergeDuplicates: true,   // Merge ALL safe duplicate pairs across board (not just 1 type!)
         autoPopBubbles: true,
         autoFinishTasks: true,
         autoWithdrawStorage: true,
@@ -55,14 +70,17 @@
         useMakers: true,
         autoFinishOrders: true,
         actionDelayMs: 65,
-        idleDelayMs: 140
+        idleDelayMs: 160
     };
 
     try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem('sf_iceland_smart_merge_v2') || 'null');
         if (saved && typeof saved === 'object') {
             for (const k of Object.keys(cfg)) {
                 if (Object.prototype.hasOwnProperty.call(saved, k)) cfg[k] = saved[k];
+            }
+            if (typeof saved.autoMergeBoxOutput === 'boolean' && saved.autoMergeDuplicates === undefined) {
+                cfg.autoMergeDuplicates = saved.autoMergeBoxOutput;
             }
         }
     } catch (_e) {}
@@ -81,24 +99,28 @@
     let manualOrderIndex = null;     // null = auto select by priority
     let activeOrderIndex = null;
     let lastStatus = 'متوقف';
-    let lastLog = '';
     let lastRewardAt = 0;
     let lastOrderFinishAt = 0;
-    let lastCloudScanAt = 0;
     let rewardBusy = false;
     let mergeBusy = false;
-    let uiSyncTimer = null;
     let rootEl = null;
+    let panelVisible = false;
+    const unhookFns = [];
 
-    // Lightweight O(1) caches (cleared whenever board changes or every tick)
+    // Lightweight O(1) lineage caches
     const lineageCache = new Map();
     const distCache = new Map();
+
+    // Cached DOM refs (zero repeated querySelector per tick)
+    const ui = {
+        toggle: null, status: null, ord: null, eng: null, brd: null,
+        modeBtns: [], rewBtns: [], body: null
+    };
 
     // ─── Core Game Binding ───
     function getCtx() {
         const gf = _win.GF;
         if (!gf) return null;
-        const m3 = gf.merge3Controller;
         const cands = [];
         if (gf.mg3MergeController) cands.push(gf.mg3MergeController);
         if (gf.mG3GreeceMergeController) cands.push(gf.mG3GreeceMergeController);
@@ -107,16 +129,15 @@
             const c = cands[i];
             const v = c && (c.mainView || c.selfModel?.mainView);
             if (v && typeof v.isShow === 'function' && v.isShow()) {
-                return { ctrl: c, model: c.selfModel, view: v, isGreece: c === gf.mG3GreeceMergeController };
+                return {
+                    ctrl: c,
+                    model: c.selfModel,
+                    view: v,
+                    isGreece: c === gf.mG3GreeceMergeController
+                };
             }
         }
-        const mt = Number(m3?.selectMapType);
-        const pick = (mt === 103 && gf.mG3GreeceMergeController)
-            ? gf.mG3GreeceMergeController
-            : (gf.mg3MergeController || gf.mG3GreeceMergeController);
-        if (!pick || !pick.selfModel) return null;
-        const view = pick.mainView || pick.selfModel.mainView || null;
-        return { ctrl: pick, model: pick.selfModel, view, isGreece: pick === gf.mG3GreeceMergeController };
+        return null;
     }
 
     function isBoardOpen(ctx) {
@@ -134,9 +155,8 @@
 
     function nowSec() {
         try {
-            if (typeof ServerTime !== 'undefined' && ServerTime.timestamp) {
-                return Number(ServerTime.timestamp);
-            }
+            if (_win.ServerTime && _win.ServerTime.timestamp) return Number(_win.ServerTime.timestamp);
+            if (typeof ServerTime !== 'undefined' && ServerTime.timestamp) return Number(ServerTime.timestamp);
         } catch (_e) {}
         return Math.floor(Date.now() / 1000);
     }
@@ -160,17 +180,6 @@
         }
     }
 
-    function getStorageUsed(model) {
-        const arr = model?.mgData?.item_storage;
-        if (!Array.isArray(arr)) return 0;
-        const cap = getStorageCapacity() || arr.length;
-        let used = 0;
-        for (let i = 0; i < cap; i++) {
-            if (arr[i] && Number(arr[i].id) > 0) used++;
-        }
-        return used;
-    }
-
     // ─── Item & Lineage Helpers ───
     function getConf(model, id) {
         try {
@@ -183,9 +192,7 @@
     function isBuildingItem(model, id) {
         const conf = getConf(model, id);
         if (!conf) return false;
-        const kind = String(conf.kind || '');
-        const type = String(conf.type || '');
-        return BUILDING_KINDS.has(kind) || type === TYPE_TOOL_USE;
+        return BUILDING_KINDS.has(String(conf.kind || '')) || String(conf.type || '') === TYPE_TOOL_USE;
     }
 
     function canLineage(model, fromId, targetId) {
@@ -245,8 +252,7 @@
 
     function isItemUsableHelp(conf) {
         if (!conf) return false;
-        if (String(conf.type || '') !== TYPE_HELP_ITEM) return false;
-        return Number(conf.use || 0) > 0;
+        return String(conf.type || '') === TYPE_HELP_ITEM && Number(conf.use || 0) > 0;
     }
 
     function isMakerType(conf) {
@@ -258,6 +264,14 @@
     function isBoxType(conf) {
         if (!conf) return false;
         return BOX_TYPES.has(String(conf.type || ''));
+    }
+
+    function isSafeDuplicateMergeType(conf) {
+        if (!conf) return false;
+        const t = String(conf.type || '');
+        // Matches MG3MergeView.quickMergeBykey (merge_item, tool) + help_item (Energy/Coin/Diamond)
+        // Excludes mix_item, split_item, makers, and boxes to protect producers.
+        return t === TYPE_MERGE_ITEM || t === TYPE_TOOL || t === TYPE_HELP_ITEM;
     }
 
     function isReadyOutput(ctx, key, data, conf, allowEnergyMaker) {
@@ -299,9 +313,7 @@
         const dic = ctx.view.boardItemDic || {};
         const unlocked = [];
         const locked = [];
-        const counts = new Map();
         const unlockedById = new Map();
-        const lockedById = new Map();
         let totalItems = 0;
 
         for (const key in bd) {
@@ -326,18 +338,16 @@
             }
 
             const entry = { key, id, data, conf, vi, isLocked, isDeep, isBubble };
-            counts.set(id, (counts.get(id) || 0) + 1);
             if (isLocked || isDeep) {
                 locked.push(entry);
-                if (!lockedById.has(id)) lockedById.set(id, []);
-                lockedById.get(id).push(entry);
             } else {
                 unlocked.push(entry);
-                if (!unlockedById.has(id)) unlockedById.set(id, []);
-                unlockedById.get(id).push(entry);
+                let arr = unlockedById.get(id);
+                if (!arr) { arr = []; unlockedById.set(id, arr); }
+                arr.push(entry);
             }
         }
-        return { unlocked, locked, counts, unlockedById, lockedById, totalItems };
+        return { unlocked, locked, unlockedById, totalItems };
     }
 
     function getStorageCounts(model) {
@@ -450,7 +460,8 @@
     function computeOrderMissing(order, snap, storageCounts) {
         const avail = new Map();
         for (const [id, list] of snap.unlockedById.entries()) {
-            const usable = list.filter(e => !e.isBubble).length;
+            let usable = 0;
+            for (let i = 0; i < list.length; i++) if (!list[i].isBubble) usable++;
             if (usable > 0) avail.set(id, usable);
         }
         for (const [id, q] of storageCounts.entries()) {
@@ -481,6 +492,7 @@
             for (let j = 0; j < list.length; j++) {
                 const e = list[j];
                 if (e.isBubble || e.isLocked || e.isDeep) continue;
+                // Verified in MG3MergeOrderItem.js:L38: type 7 enforces distinct positions
                 if (order.type === 7 && used.has(e.key)) continue;
                 found = e;
                 break;
@@ -492,20 +504,11 @@
         return tags;
     }
 
-    function selectPriorityOrder(ctx, orders, snap, storageCounts) {
+    function rankOrders(ctx, orders, snap, storageCounts) {
         if (!orders.length) {
             activeOrderIndex = null;
-            return null;
+            return [];
         }
-        if (manualOrderIndex !== null) {
-            const manual = orders.find(o => o.index === Number(manualOrderIndex));
-            if (manual) {
-                activeOrderIndex = manual.index;
-                return { order: manual, info: computeOrderMissing(manual, snap, storageCounts), reward: parseOrderReward(ctx.model, manual) };
-            }
-            manualOrderIndex = null;
-        }
-
         const taskNeeds = getDevTaskNeeds(ctx);
         const mode = cfg.orderPriority || 'tasks';
         const rewPref = cfg.rewardPriority === 'building' ? 'building' : 'coins';
@@ -514,13 +517,13 @@
             const info = computeOrderMissing(order, snap, storageCounts);
             const reward = parseOrderReward(ctx.model, order);
             let taskMatches = 0;
-            for (const itemId of order.items) {
-                if (taskNeeds.has(itemId)) taskMatches += taskNeeds.get(itemId);
+            for (let i = 0; i < order.items.length; i++) {
+                const id = order.items[i];
+                if (taskNeeds.has(id)) taskMatches += taskNeeds.get(id);
             }
-            // Count ready makers that can produce something missing
             let hasReadyMaker = false;
-            for (const mId of info.missing) {
-                if (findBestMakerForTarget(ctx, snap, mId, true)) {
+            for (let i = 0; i < info.missing.length; i++) {
+                if (findBestMakerForTarget(ctx, snap, info.missing[i], true)) {
                     hasReadyMaker = true;
                     break;
                 }
@@ -531,12 +534,15 @@
         });
 
         scored.sort((a, b) => {
-            // 1. Complete orders first (0 missing)
+            if (manualOrderIndex !== null) {
+                const am = a.order.index === Number(manualOrderIndex) ? 1 : 0;
+                const bm = b.order.index === Number(manualOrderIndex) ? 1 : 0;
+                if (am !== bm) return bm - am;
+            }
             const aDone = a.info.missing.length === 0 ? 1 : 0;
             const bDone = b.info.missing.length === 0 ? 1 : 0;
             if (aDone !== bDone) return bDone - aDone;
 
-            // 2. Strict Mode Priority (never skip a higher-tier priority order!)
             if (mode === 'tasks' && a.taskMatches !== b.taskMatches) return b.taskMatches - a.taskMatches;
             if (mode === 'coins') {
                 const aC = a.reward.category === 'coins' ? 1 : 0;
@@ -548,32 +554,33 @@
                 const bB = b.reward.category === 'building' ? 1 : 0;
                 if (aB !== bB) return bB - aB;
             }
-
-            // 3. Reward preference button (Coins vs Construction Tools)
             if (a.rewardRank !== b.rewardRank) return a.rewardRank - b.rewardRank;
-
-            // 4. Progressability (don't stall on an impossible order if another in same tier has a ready maker)
             if (a.canProgress !== b.canProgress) return b.canProgress - a.canProgress;
-
-            // 5. Fewest missing items
             if (a.info.missing.length !== b.info.missing.length) return a.info.missing.length - b.info.missing.length;
-
-            // 6. Highest reward amount
             if (a.reward.amount !== b.reward.amount) return b.reward.amount - a.reward.amount;
-
-            // 7. Stable tie-break
             return a.order.index - b.order.index;
         });
 
-        const best = scored[0];
-        activeOrderIndex = best.order.index;
-        return best;
+        activeOrderIndex = scored[0].order.index;
+        return scored;
     }
 
-    // ─── Actions (Exact Verified Game Methods) ───
+    // Build exact item demand map across ALL active orders so we never merge away an exact needed item
+    function buildProtectedCounts(orders) {
+        const counts = new Map();
+        for (let i = 0; i < orders.length; i++) {
+            const items = orders[i].items;
+            for (let j = 0; j < items.length; j++) {
+                const id = items[j];
+                counts.set(id, (counts.get(id) || 0) + 1);
+            }
+        }
+        return counts;
+    }
+
+    // ─── Actions (Exact Verified Base Game Methods) ───
     function setStatus(text) {
         lastStatus = text;
-        if (text !== lastLog) lastLog = text;
     }
 
     function executeFinishTask(ctx) {
@@ -606,6 +613,7 @@
             const tags = canOrderFinishOnBoard(o, snap);
             if (!tags) continue;
             try {
+                // Verified in MG3MergeOrderItem.js:L73-L84
                 ctx.model.callServerFinishOrder(o.index, tags);
                 const raw = ctx.model.getOrderByIndex?.(o.index) || o.raw;
                 if (raw) raw.finish = true;
@@ -637,10 +645,12 @@
         for (let i = 0; i < snap.unlocked.length; i++) {
             const e = snap.unlocked[i];
             if (e.isBubble || !isItemUsableHelp(e.conf)) continue;
-            // Prefer merging lower-level Energy/Coin/Diamond if a pair exists!
-            const hasPair = (snap.unlockedById.get(e.id) || []).filter(x => !x.isBubble).length >= 2;
+            const list = snap.unlockedById.get(e.id) || [];
+            let usableCount = 0;
+            for (let j = 0; j < list.length; j++) if (!list[j].isBubble) usableCount++;
             const isLast = !!(ctx.model.isLastId && ctx.model.isLastId(e.id));
-            if (hasPair && !isLast) continue;
+            // Merge pairs first to maximize reward value before consuming
+            if (usableCount >= 2 && !isLast) continue;
             try {
                 ctx.model.callServerUse(e.key, e.id);
                 actionCount++;
@@ -657,7 +667,7 @@
             if (e.isBubble || String(e.conf.type || '') !== TYPE_TOOL_USE) continue;
             try {
                 if (e.vi.canToToolStorage && e.vi.canToToolStorage()) {
-                    ctx.model.callServerMoveToStorage(e.key, 'tool', e.data, 0);
+                    ctx.model.callServerMoveToStorage(e.key, STORAGE_TOOL, e.data, 0);
                     actionCount++;
                     setStatus('🧰 تخزين أداة بناء #' + e.id);
                     return true;
@@ -701,10 +711,11 @@
         try {
             const before = rew.length;
             rewardBusy = true;
-            setTimeout(() => { rewardBusy = false; }, 1500);
+            setTimeout(() => { rewardBusy = false; }, 1200);
             ctx.view.onItemReward();
             if (rew.length < before) {
                 lastRewardAt = Date.now();
+                rewardBusy = false;
                 actionCount++;
                 setStatus('🎁 سحب جائزة (' + rew.length + ' متبقية)');
                 return true;
@@ -724,10 +735,19 @@
             if (!nextId || nextId === fromEntry.id) return false;
 
             const ts = nowSec();
+            const nextData = ctx.model.getNewDataById(nextId, false, toKey);
+            nextData.lock = false;
+            nextData.addTime = ts;
+
+            // Verified in MG3MergeView.js:L383 — initialize qty & ts for newly merged producers/boxes
+            const nextConf = getConf(ctx.model, nextId);
+            if (nextConf && PRODUCER_INIT_TYPES.has(String(nextConf.type || ''))) {
+                nextData.qty = Number(nextConf.limit || 1);
+                nextData.ts = ts;
+            }
+
             ctx.model.boardData[fromKey] = ctx.model.getNullDataByPos(fromKey);
-            ctx.model.boardData[toKey] = ctx.model.getNewDataById(nextId, false, toKey);
-            ctx.model.boardData[toKey].lock = false;
-            ctx.model.boardData[toKey].addTime = ts;
+            ctx.model.boardData[toKey] = nextData;
 
             ctx.ctrl.updateMainItem?.(fromKey);
             ctx.ctrl.updateMainItem?.(toKey);
@@ -736,14 +756,21 @@
             }
             ctx.model.addItemHistory?.(nextId);
 
+            // CRITICAL FIX: MG3MergeModel.callServerMerge checks `o && n && o.call(n, r)` (line 637)!
+            // Passing the 5th argument `ctx.model` ensures the callback actually fires immediately.
             mergeBusy = true;
-            const release = setTimeout(() => { mergeBusy = false; }, 1200);
-            ctx.model.callServerMerge(fromKey, toKey, '', () => {
+            const release = setTimeout(() => { mergeBusy = false; }, 900);
+            ctx.model.callServerMerge(fromKey, toKey, '', function () {
                 clearTimeout(release);
                 mergeBusy = false;
-            });
+            }, ctx.model);
+
+            if (typeof ctx.view.checkMakerAuto === 'function') {
+                ctx.view.checkMakerAuto();
+            }
+
             actionCount++;
-            setStatus(label || ('🔗 دمج ' + fromEntry.id + ' → ' + nextId));
+            setStatus(label || ('🔗 دمج #' + fromEntry.id + ' → #' + nextId));
             return true;
         } catch (_e) {
             mergeBusy = false;
@@ -760,11 +787,14 @@
 
             const fromKey = makerEntry.key;
             const conf = makerEntry.conf;
+            const t = String(conf.type || '');
+            const isFree = NO_ENERGY_TYPES.has(t);
+            const cost = isFree ? 0 : (t === TYPE_MAKER_ONCE ? 1 : Number(ctx.model.power_boost || 1));
+
             ctx.model.boardData[toKey] = ctx.model.getNewDataById(outId, false, toKey);
             ctx.model.boardData[fromKey].qty = Number(ctx.model.boardData[fromKey].qty || 1) - 1;
 
             if (ctx.model.boardData[fromKey].qty <= 0) {
-                const t = String(conf.type || '');
                 if (t === TYPE_MAKER_ONCE || BOX_TYPES.has(t)) {
                     const useId = Number(conf.use || 0);
                     if (useId > 0) {
@@ -782,6 +812,21 @@
             ctx.ctrl.updateMainItem?.(toKey);
             ctx.model.addItemHistory?.(outId);
             ctx.model.callServerProduction(fromKey, toKey, outId);
+
+            // Verified in MG3MergeView.js:L501-L504 — deduct client energy accurately
+            if (cost > 0 && _win.GF?.merge3Model) {
+                const m3m = _win.GF.merge3Model;
+                if (m3m.Energy >= m3m.energy_max && m3m.Energy - cost < m3m.energy_max && m3m.mData?.player) {
+                    m3m.mData.player.energy_time = nowSec() + 5;
+                }
+                m3m.costEnergy?.(cost);
+                _win.GF.merge3Controller?.updateTokenNum?.();
+            }
+
+            if (typeof ctx.view.checkMakerAuto === 'function') {
+                ctx.view.checkMakerAuto();
+            }
+
             actionCount++;
             setStatus(reasonLabel || ('🏭 إنتاج #' + outId + ' من #' + makerEntry.id));
             return true;
@@ -790,16 +835,17 @@
         }
     }
 
-    // ─── Free Cloud Unlock & Target-Chain Merge (0 Energy) ───
+    // ─── Free Cloud Unlock & Multi-Type Merge Logic (0 Energy) ───
     function tryUnlockLockedMerge(ctx, snap) {
         if (!snap.locked.length) return false;
         for (let i = 0; i < snap.locked.length; i++) {
             const target = snap.locked[i];
             if (target.isDeep || target.isBubble) continue;
+            if (ctx.model.isLastId && ctx.model.isLastId(target.id)) continue;
             const list = snap.unlockedById.get(target.id);
             if (!list) continue;
             const src = list.find(e => !e.isBubble && e.key !== target.key);
-            if (src && !ctx.model.isLastId(src.id)) {
+            if (src) {
                 return executeMerge(ctx, src, target, '🔓 فتح غيمة #' + target.id);
             }
         }
@@ -818,15 +864,17 @@
         return false;
     }
 
-    function tryMergeTowardTargets(ctx, snap, targetIds) {
+    // Merge duplicates that advance toward ANY active order's missing items (prioritized by ranked order)
+    function tryMergeTowardTargets(ctx, snap, targetIds, protectedCounts) {
         if (!targetIds || !targetIds.length) return false;
         let best = null;
         for (const [id, list] of snap.unlockedById.entries()) {
-            const usable = list.filter(e => !e.isBubble && !ctx.model.isLastId(e.id));
+            if (ctx.model.isLastId && ctx.model.isLastId(id)) continue;
+            const usable = list.filter(e => !e.isBubble);
             if (usable.length < 2) continue;
-            // Don't merge away an exact item that is still needed directly
-            const exactNeedCount = targetIds.filter(t => t === id).length;
-            if (usable.length - exactNeedCount < 2) continue;
+            // Never merge away exact items already needed by active orders
+            const exactNeed = protectedCounts ? (protectedCounts.get(id) || 0) : 0;
+            if (usable.length - exactNeed < 2) continue;
             const nextId = Number(ctx.model.getNextLevelId(id));
             if (!nextId || nextId === id) continue;
             for (let i = 0; i < targetIds.length; i++) {
@@ -844,22 +892,34 @@
         return false;
     }
 
-    function tryMergeHelpfulSpace(ctx, snap, protectedIds, onlyWhenFull) {
+    // Merge ALL safe duplicate pairs across ALL item types on the board (not just 1 type!)
+    function tryMergeAllDuplicates(ctx, snap, protectedCounts, includeMakersOrBoxesWhenFull) {
         let best = null;
         for (const [id, list] of snap.unlockedById.entries()) {
-            const usable = list.filter(e => !e.isBubble && !ctx.model.isLastId(e.id));
+            if (ctx.model.isLastId && ctx.model.isLastId(id)) continue;
+            const usable = list.filter(e => !e.isBubble);
             if (usable.length < 2) continue;
             const conf = usable[0].conf;
-            const isFreeKind = isItemUsableHelp(conf) || String(conf.type || '') === TYPE_TOOL_USE;
-            if (!onlyWhenFull && !isFreeKind) continue;
-            if (protectedIds && protectedIds.has(id) && usable.length < 3) continue;
-            const score = (usable.length * 100) + (isFreeKind ? 500 : 0) - Number(conf.level || 1);
+            const t = String(conf.type || '');
+
+            // Never merge mix_item or split_item automatically
+            if (t === TYPE_MIX_ITEM || t === TYPE_SPLIT_ITEM) continue;
+            if (!includeMakersOrBoxesWhenFull && !isSafeDuplicateMergeType(conf)) continue;
+            // Even when full, never destroy two distinct makers unless strictly merge_item/tool/help/box
+            if (isMakerType(conf)) continue;
+
+            // Keep exact items directly required by active orders
+            const exactNeed = protectedCounts ? (protectedCounts.get(id) || 0) : 0;
+            if (usable.length - exactNeed < 2) continue;
+
+            const isHelp = isItemUsableHelp(conf);
+            const score = (isHelp ? 500 : 0) + (usable.length * 50) - Number(conf.level || 1);
             if (!best || score > best.score) {
-                best = { from: usable[0], to: usable[1], score, id };
+                best = { from: usable[0], to: usable[1], score, id, kind: conf.kind || '' };
             }
         }
         if (best) {
-            return executeMerge(ctx, best.from, best.to, '🧹 دمج لتفريغ مساحة #' + best.id);
+            return executeMerge(ctx, best.from, best.to, '🔗 دمج ' + (best.kind || ('#' + best.id)));
         }
         return false;
     }
@@ -878,7 +938,7 @@
             const match = missingIds.some(m => canLineage(ctx.model, id, m));
             if (match) {
                 try {
-                    ctx.model.callServerMoveOutStorage(toKey, 'item', id, i);
+                    ctx.model.callServerMoveOutStorage(toKey, STORAGE_ITEM, id, i);
                     actionCount++;
                     setStatus('📤 سحب من المخزن #' + id);
                     return true;
@@ -888,23 +948,23 @@
         return false;
     }
 
-    function trySpaceRecovery(ctx, snap, protectedIds) {
-        // 1. Merge any safe duplicates first (0 energy, zero loss!)
-        if (tryMergeHelpfulSpace(ctx, snap, protectedIds, true)) return true;
+    function trySpaceRecovery(ctx, snap, protectedCounts) {
+        // 1. Merge any safe duplicate first (0 energy, zero loss)
+        if (tryMergeAllDuplicates(ctx, snap, protectedCounts, true)) return true;
         // 2. Store excess non-needed item into storage
         if (cfg.autoStoreExcess) {
             const pos = typeof ctx.model.getPosInItemStorage === 'function' ? ctx.model.getPosInItemStorage() : -1;
             if (pos >= 0) {
                 const cands = snap.unlocked.filter(e => {
                     if (e.isBubble || isMakerType(e.conf) || isItemUsableHelp(e.conf)) return false;
-                    if (protectedIds && protectedIds.has(e.id)) return false;
+                    if (protectedCounts && (protectedCounts.get(e.id) || 0) > 0) return false;
                     return true;
                 });
                 cands.sort((a, b) => Number(isBoxType(b.conf)) - Number(isBoxType(a.conf)) || Number(b.conf.level || 0) - Number(a.conf.level || 0));
                 if (cands.length) {
                     const pick = cands[0];
                     try {
-                        ctx.model.callServerMoveToStorage(pick.key, 'item', pick.data, pos);
+                        ctx.model.callServerMoveToStorage(pick.key, STORAGE_ITEM, pick.data, pos);
                         actionCount++;
                         setStatus('📦 تخزين عنصر فائض #' + pick.id);
                         return true;
@@ -916,7 +976,7 @@
         const sellables = snap.unlocked.filter(e => {
             if (e.isBubble || isMakerType(e.conf) || isBoxType(e.conf) || isItemUsableHelp(e.conf)) return false;
             if (isBuildingItem(ctx.model, e.id)) return false;
-            if (protectedIds && protectedIds.has(e.id)) return false;
+            if (protectedCounts && (protectedCounts.get(e.id) || 0) > 0) return false;
             return Number(e.conf.sale || 0) > 0;
         });
         sellables.sort((a, b) => Number(a.conf.level || 1) - Number(b.conf.level || 1) || Number(a.conf.sale || 0) - Number(b.conf.sale || 0));
@@ -964,7 +1024,7 @@
         if (Number(ctx.model.power_boost || 1) <= 1) return false;
         if (ctx.model.isPowerBoosting || typeof ctx.model.callServerPowerBoost !== 'function') return false;
         try {
-            ctx.model.callServerPowerBoost(1, () => {
+            ctx.model.callServerPowerBoost(1, function () {
                 if (running) scheduleTick(cfg.actionDelayMs);
             }, ctx.model);
             setStatus('⚡ خفض المضاعف إلى x1 لتوفير الطاقة');
@@ -974,7 +1034,7 @@
         }
     }
 
-    // ─── Main Decision Tick (Strict Priority, Zero Wasted Energy) ───
+    // ─── Main Decision Tick (Strict Priority, Multi-Type Merging, Zero Stall) ───
     function scheduleTick(delayMs) {
         if (tickTimer) { clearTimeout(tickTimer); tickTimer = null; }
         if (!running || destroyed) return;
@@ -987,21 +1047,22 @@
         try {
             const ctx = getCtx();
             if (!isBoardOpen(ctx)) {
-                setStatus('⏳ في انتظار فتح لوحة الدمج...');
-                scheduleTick(700);
+                // Auto-stop and hide when user leaves the merge view
+                setPanelVisible(false);
+                stop(true);
                 return;
             }
             if (isNetBusy(ctx)) {
-                scheduleTick(75);
+                scheduleTick(70);
                 return;
             }
 
             const snap = scanBoard(ctx);
             const storageCounts = getStorageCounts(ctx.model);
             const orders = getActiveOrders(ctx);
-            const picked = selectPriorityOrder(ctx, orders, snap, storageCounts);
-            const protectedIds = new Set();
-            if (picked) picked.order.items.forEach(id => protectedIds.add(id));
+            const ranked = rankOrders(ctx, orders, snap, storageCounts);
+            const picked = ranked[0] || null;
+            const protectedCounts = buildProtectedCounts(orders);
 
             // ── Phase 1: Zero-Energy Free Actions ──
             if (executeFinishTask(ctx)) { scheduleTick(cfg.actionDelayMs); return; }
@@ -1009,39 +1070,56 @@
             if (executeUseHelpItems(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
             if (executeStoreTools(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
             if (executeBreakBubbles(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
-            if (executeCollectReward(ctx)) { scheduleTick(180); return; }
+            if (executeCollectReward(ctx)) { scheduleTick(160); return; }
             if (tryFreeBoxOrAutoMaker(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
 
             // ── Phase 2: Free Merges (0 Energy) ──
+            // 2a. Unlock clouds directly with matching unlocked twins
             if (cfg.mode === 'merge' || cfg.mode === 'both') {
                 if (tryUnlockLockedMerge(ctx, snap)) { scheduleTick(cfg.actionDelayMs); return; }
             }
-            if (picked && picked.info.missing.length) {
-                if (tryMergeTowardTargets(ctx, snap, picked.info.missing)) {
+            // 2b. Merge toward ANY active order in priority order (never stuck on just 1 order!)
+            if (cfg.mode === 'orders' || cfg.mode === 'both') {
+                for (let i = 0; i < ranked.length; i++) {
+                    const r = ranked[i];
+                    if (r.info.missing.length && tryMergeTowardTargets(ctx, snap, r.info.missing, protectedCounts)) {
+                        scheduleTick(cfg.actionDelayMs);
+                        return;
+                    }
+                }
+            }
+            // 2c. Merge toward unlockable cloud items in 'merge' or 'both' mode
+            if ((cfg.mode === 'merge' || cfg.mode === 'both') && snap.locked.length) {
+                const lockedIds = snap.locked.filter(e => !e.isDeep && !e.isBubble).map(e => e.id);
+                if (lockedIds.length && tryMergeTowardTargets(ctx, snap, lockedIds, protectedCounts)) {
                     scheduleTick(cfg.actionDelayMs);
                     return;
                 }
             }
-            if (cfg.autoMergeBoxOutput && tryMergeHelpfulSpace(ctx, snap, protectedIds, false)) {
+            // 2d. Merge ALL safe duplicate pairs across ALL types (merge_item, tool, help_item)
+            if (cfg.autoMergeDuplicates && tryMergeAllDuplicates(ctx, snap, protectedCounts, false)) {
                 scheduleTick(cfg.actionDelayMs);
                 return;
             }
 
-            // ── Phase 3: Withdraw from Storage for Priority Order ──
-            if (picked && picked.info.missing.length && tryWithdrawStorageForOrder(ctx, picked.info.missing)) {
-                scheduleTick(cfg.actionDelayMs);
-                return;
+            // ── Phase 3: Withdraw from Storage for Active Orders (priority order) ──
+            for (let i = 0; i < ranked.length; i++) {
+                const r = ranked[i];
+                if (r.info.missing.length && tryWithdrawStorageForOrder(ctx, r.info.missing)) {
+                    scheduleTick(cfg.actionDelayMs);
+                    return;
+                }
             }
 
             // ── Phase 4: Space Recovery if Full ──
             if (!ctx.model.getEmptyGrid()) {
-                if (trySpaceRecovery(ctx, snap, protectedIds)) {
+                if (trySpaceRecovery(ctx, snap, protectedCounts)) {
                     scheduleTick(cfg.actionDelayMs);
                     return;
                 }
             }
 
-            // ── Phase 5: Energy Check ──
+            // ── Phase 5: Energy Limit Check ──
             const energy = getEnergy();
             if (energy !== null && energy <= Number(cfg.energyLimit || 0)) {
                 stop(false);
@@ -1050,48 +1128,42 @@
                 return;
             }
 
-            // ── Phase 6: Energy-Spending Maker Execution ──
+            // ── Phase 6: Energy-Spending Maker Execution (rotates across orders if #1 is on cooldown!) ──
             if (cfg.useMakers) {
-                // In 'orders' or 'both' mode: ONLY spend energy on the #1 PRIORITY ORDER!
-                if ((cfg.mode === 'orders' || cfg.mode === 'both') && picked && picked.info.missing.length) {
-                    let chosen = null;
-                    let chosenTarget = 0;
-                    for (let i = 0; i < picked.info.missing.length; i++) {
-                        const tId = picked.info.missing[i];
-                        const mk = findBestMakerForTarget(ctx, snap, tId, true);
-                        if (mk && (!chosen || mk.score > chosen.score)) {
-                            chosen = mk;
-                            chosenTarget = tId;
+                if (cfg.mode === 'orders' || cfg.mode === 'both') {
+                    for (let rIdx = 0; rIdx < ranked.length; rIdx++) {
+                        const ord = ranked[rIdx];
+                        if (!ord.info.missing.length) continue;
+                        let chosen = null;
+                        let chosenTarget = 0;
+                        for (let i = 0; i < ord.info.missing.length; i++) {
+                            const tId = ord.info.missing[i];
+                            const mk = findBestMakerForTarget(ctx, snap, tId, true);
+                            if (mk && (!chosen || mk.score > chosen.score)) {
+                                chosen = mk;
+                                chosenTarget = tId;
+                            }
+                        }
+                        if (chosen) {
+                            if (ensurePowerBoostForTarget(ctx, chosen)) return;
+                            if (executeProduce(ctx, chosen.entry, '🏭 للطلب #' + ord.order.index + ' → #' + chosenTarget)) {
+                                scheduleTick(cfg.actionDelayMs);
+                                return;
+                            }
                         }
                     }
-                    if (chosen) {
-                        if (ensurePowerBoostForTarget(ctx, chosen)) return;
-                        if (executeProduce(ctx, chosen.entry, '🏭 للطلب #' + picked.order.index + ' → #' + chosenTarget)) {
-                            scheduleTick(cfg.actionDelayMs);
-                            return;
-                        }
-                    }
-                    setStatus('⏳ انتظار ميكر الطلب #' + picked.order.index);
-                    scheduleTick(cfg.idleDelayMs);
-                    return;
                 }
 
-                // In 'merge' (clouds-only) mode — OR in 'both' mode when NO orders exist:
-                if (cfg.mode === 'merge' || (cfg.mode === 'both' && !picked)) {
-                    if (snap.locked.length) {
-                        const lockedIds = snap.locked.filter(e => !e.isDeep && !e.isBubble).map(e => e.id);
-                        if (tryMergeTowardTargets(ctx, snap, lockedIds)) {
-                            scheduleTick(cfg.actionDelayMs);
-                            return;
-                        }
-                        for (let i = 0; i < lockedIds.length; i++) {
-                            const mk = findBestMakerForTarget(ctx, snap, lockedIds[i], true);
-                            if (mk) {
-                                if (ensurePowerBoostForTarget(ctx, mk)) return;
-                                if (executeProduce(ctx, mk.entry, '☁️ للغيمة #' + lockedIds[i])) {
-                                    scheduleTick(cfg.actionDelayMs);
-                                    return;
-                                }
+                // Fallback to cloud targets in 'merge' or 'both' mode
+                if (cfg.mode === 'merge' || cfg.mode === 'both') {
+                    const lockedIds = snap.locked.filter(e => !e.isDeep && !e.isBubble).map(e => e.id);
+                    for (let i = 0; i < lockedIds.length; i++) {
+                        const mk = findBestMakerForTarget(ctx, snap, lockedIds[i], true);
+                        if (mk) {
+                            if (ensurePowerBoostForTarget(ctx, mk)) return;
+                            if (executeProduce(ctx, mk.entry, '☁️ للغيمة #' + lockedIds[i])) {
+                                scheduleTick(cfg.actionDelayMs);
+                                return;
                             }
                         }
                     }
@@ -1109,10 +1181,16 @@
 
     function start() {
         if (running || destroyed) return;
+        const ctx = getCtx();
+        if (!isBoardOpen(ctx)) {
+            setStatus('⏳ افتح مهمة الدمج أولاً');
+            updateUI();
+            return;
+        }
         running = true;
         setStatus('▶️ جاري التشغيل...');
         updateUI();
-        scheduleTick(60);
+        scheduleTick(50);
     }
 
     function stop(silent) {
@@ -1122,10 +1200,79 @@
         updateUI();
     }
 
+    // ─── Event-Driven Lifecycle Hooks (ZERO background polling!) ───
+    function setPanelVisible(show) {
+        panelVisible = !!show;
+        if (show) {
+            if (!rootEl) buildUI();
+            if (rootEl) rootEl.style.display = 'block';
+            updateUI();
+        } else {
+            if (rootEl) rootEl.style.display = 'none';
+            if (running) stop(true);
+        }
+    }
+
+    function wrapMethod(proto, methodName, afterFn) {
+        if (!proto || typeof proto[methodName] !== 'function') return;
+        const orig = proto[methodName];
+        if (orig[HOOK_FLAG]) return;
+        const wrapped = function () {
+            const ret = orig.apply(this, arguments);
+            try { afterFn.call(this, arguments); } catch (_e) {}
+            return ret;
+        };
+        wrapped[HOOK_FLAG] = true;
+        proto[methodName] = wrapped;
+        unhookFns.push(() => {
+            if (proto[methodName] === wrapped) proto[methodName] = orig;
+        });
+    }
+
+    function installLifecycleHooks() {
+        const gf = _win.GF;
+        const viewPairs = [
+            _win.MG3MergeView,
+            _win.MG3GreeceMergeView,
+            gf?.mg3MergeController?.mainView?.constructor,
+            gf?.mG3GreeceMergeController?.mainView?.constructor
+        ];
+        const ctrlPairs = [
+            _win.MG3MergeController,
+            _win.MG3GreeceMergeController,
+            gf?.mg3MergeController?.constructor,
+            gf?.mG3GreeceMergeController?.constructor
+        ];
+
+        const seen = new Set();
+        for (const Cls of viewPairs) {
+            if (!Cls || !Cls.prototype || seen.has(Cls.prototype)) continue;
+            seen.add(Cls.prototype);
+            wrapMethod(Cls.prototype, 'open', () => {
+                if (!destroyed) setPanelVisible(true);
+            });
+            wrapMethod(Cls.prototype, 'onClose', () => {
+                if (!destroyed && !isBoardOpen(getCtx())) setPanelVisible(false);
+            });
+        }
+        for (const Cls of ctrlPairs) {
+            if (!Cls || !Cls.prototype || seen.has(Cls.prototype)) continue;
+            seen.add(Cls.prototype);
+            wrapMethod(Cls.prototype, 'openMainView', () => {
+                if (!destroyed) setPanelVisible(true);
+            });
+            wrapMethod(Cls.prototype, 'closeAll', () => {
+                if (!destroyed && !isBoardOpen(getCtx())) setPanelVisible(false);
+            });
+        }
+    }
+
     function destroy() {
         destroyed = true;
         stop(true);
-        if (uiSyncTimer) { clearInterval(uiSyncTimer); uiSyncTimer = null; }
+        while (unhookFns.length) {
+            try { unhookFns.pop()(); } catch (_e) {}
+        }
         if (rootEl && rootEl.parentNode) rootEl.parentNode.removeChild(rootEl);
         rootEl = null;
         if (_win.__travelIslandMergeBot1 === api) delete _win.__travelIslandMergeBot1;
@@ -1133,26 +1280,26 @@
 
     // ─── GPU-Lightweight RTL UI (Zero backdrop-filter, Zero heavy shadows) ───
     function injectStyles() {
-        if (document.getElementById('sf-imv2-style')) return;
+        if (document.getElementById('sf-imv3-style')) return;
         const st = document.createElement('style');
-        st.id = 'sf-imv2-style';
+        st.id = 'sf-imv3-style';
         st.textContent = [
-            '#sf-imv2-panel{position:fixed;top:64px;right:12px;width:238px;z-index:2147483000;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:12px;font-family:Segoe UI,Tahoma,sans-serif;font-size:11px;direction:rtl;user-select:none}',
-            '#sf-imv2-hdr{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#1e293b;border-bottom:1px solid #334155;border-radius:12px 12px 0 0;cursor:move;font-weight:700}',
-            '#sf-imv2-body{padding:8px 10px;display:flex;flex-direction:column;gap:7px}',
-            '.sf-imv2-row{display:flex;align-items:center;justify-content:space-between;gap:6px}',
-            '.sf-imv2-btn{flex:1;padding:6px 8px;border:1px solid #334155;border-radius:8px;background:#1e293b;color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;text-align:center}',
-            '.sf-imv2-btn.active{background:#2563eb;border-color:#60a5fa;color:#fff}',
-            '.sf-imv2-btn.green{background:#16a34a;border-color:#4ade80;color:#fff}',
-            '.sf-imv2-btn.amber{background:#ca8a04;border-color:#facc15;color:#fff}',
-            '.sf-imv2-btn.danger{background:#dc2626;border-color:#f87171;color:#fff}',
-            '.sf-imv2-sel,.sf-imv2-inp{flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:1px solid #475569;background:#0b1220;color:#e2e8f0;font-size:11px}',
-            '.sf-imv2-chk{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:#cbd5e1;cursor:pointer}',
-            '.sf-imv2-stat{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;text-align:center}',
-            '.sf-imv2-card{background:#1e293b;border:1px solid #334155;border-radius:6px;padding:4px}',
-            '.sf-imv2-card b{display:block;font-size:12px;color:#f8fafc}',
-            '.sf-imv2-card span{font-size:9px;color:#94a3b8}',
-            '#sf-imv2-status{background:#0b1220;border:1px solid #1e293b;border-radius:6px;padding:5px 7px;font-size:10px;color:#93c5fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+            '#sf-imv3-panel{position:fixed;top:64px;right:12px;width:236px;z-index:2147483000;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:12px;font-family:Segoe UI,Tahoma,sans-serif;font-size:11px;direction:rtl;user-select:none;display:none}',
+            '#sf-imv3-hdr{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#1e293b;border-bottom:1px solid #334155;border-radius:12px 12px 0 0;cursor:move;font-weight:700}',
+            '#sf-imv3-body{padding:8px 10px;display:flex;flex-direction:column;gap:7px}',
+            '.sf-imv3-row{display:flex;align-items:center;justify-content:space-between;gap:6px}',
+            '.sf-imv3-btn{flex:1;padding:6px 8px;border:1px solid #334155;border-radius:8px;background:#1e293b;color:#e2e8f0;font-weight:700;font-size:11px;cursor:pointer;text-align:center}',
+            '.sf-imv3-btn.active{background:#2563eb;border-color:#60a5fa;color:#fff}',
+            '.sf-imv3-btn.green{background:#16a34a;border-color:#4ade80;color:#fff}',
+            '.sf-imv3-btn.amber{background:#ca8a04;border-color:#facc15;color:#fff}',
+            '.sf-imv3-btn.danger{background:#dc2626;border-color:#f87171;color:#fff}',
+            '.sf-imv3-sel,.sf-imv3-inp{flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:1px solid #475569;background:#0b1220;color:#e2e8f0;font-size:11px}',
+            '.sf-imv3-chk{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:#cbd5e1;cursor:pointer}',
+            '.sf-imv3-stat{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;text-align:center}',
+            '.sf-imv3-card{background:#1e293b;border:1px solid #334155;border-radius:6px;padding:4px}',
+            '.sf-imv3-card b{display:block;font-size:12px;color:#f8fafc}',
+            '.sf-imv3-card span{font-size:9px;color:#94a3b8}',
+            '#sf-imv3-status{background:#0b1220;border:1px solid #1e293b;border-radius:6px;padding:5px 7px;font-size:10px;color:#93c5fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
         ].join('');
         document.head.appendChild(st);
     }
@@ -1161,30 +1308,30 @@
         if (rootEl || !document.body) return;
         injectStyles();
         const el = document.createElement('div');
-        el.id = 'sf-imv2-panel';
+        el.id = 'sf-imv3-panel';
         el.innerHTML = [
-            '<div id="sf-imv2-hdr">',
-            '<span>🧩 الدمج الذكي v2</span>',
-            '<button id="sf-imv2-min" class="sf-imv2-btn" style="flex:0 0 auto;padding:2px 7px">_</button>',
+            '<div id="sf-imv3-hdr">',
+            '<span>🧩 الدمج الذكي v3</span>',
+            '<button id="sf-imv3-min" class="sf-imv3-btn" style="flex:0 0 auto;padding:2px 7px">_</button>',
             '</div>',
-            '<div id="sf-imv2-body">',
-            '<div class="sf-imv2-row">',
-            '<button id="sf-imv2-toggle" class="sf-imv2-btn green">تشغيل</button>',
-            '<button id="sf-imv2-reset" class="sf-imv2-btn" style="flex:0 0 auto;padding:6px 9px" title="إعادة تعيين">↺</button>',
+            '<div id="sf-imv3-body">',
+            '<div class="sf-imv3-row">',
+            '<button id="sf-imv3-toggle" class="sf-imv3-btn green">تشغيل</button>',
+            '<button id="sf-imv3-reset" class="sf-imv3-btn" style="flex:0 0 auto;padding:6px 9px" title="إعادة تعيين">↺</button>',
             '</div>',
-            '<div id="sf-imv2-status">متوقف</div>',
-            '<div class="sf-imv2-row">',
-            '<button data-mode="orders" class="sf-imv2-btn">طلبات فقط</button>',
-            '<button data-mode="merge" class="sf-imv2-btn">غيوم فقط</button>',
-            '<button data-mode="both" class="sf-imv2-btn">شامل</button>',
+            '<div id="sf-imv3-status">متوقف</div>',
+            '<div class="sf-imv3-row">',
+            '<button data-mode="orders" class="sf-imv3-btn">طلبات فقط</button>',
+            '<button data-mode="merge" class="sf-imv3-btn">غيوم فقط</button>',
+            '<button data-mode="both" class="sf-imv3-btn">شامل</button>',
             '</div>',
-            '<div class="sf-imv2-row">',
-            '<button data-rew="coins" class="sf-imv2-btn">Coins</button>',
-            '<button data-rew="building" class="sf-imv2-btn">أدوات البناء</button>',
+            '<div class="sf-imv3-row">',
+            '<button data-rew="coins" class="sf-imv3-btn">Coins</button>',
+            '<button data-rew="building" class="sf-imv3-btn">أدوات البناء</button>',
             '</div>',
-            '<div class="sf-imv2-row">',
+            '<div class="sf-imv3-row">',
             '<span style="font-size:10px;color:#94a3b8;white-space:nowrap">الأولوية:</span>',
-            '<select id="sf-imv2-prio" class="sf-imv2-sel">',
+            '<select id="sf-imv3-prio" class="sf-imv3-sel">',
             '<option value="tasks">مهام التطوير أولاً</option>',
             '<option value="coins">مكافآت العملات</option>',
             '<option value="building">مواد البناء</option>',
@@ -1193,53 +1340,66 @@
             '<option value="all">توازن ذكي</option>',
             '</select>',
             '</div>',
-            '<div class="sf-imv2-row">',
+            '<div class="sf-imv3-row">',
             '<span style="font-size:10px;color:#94a3b8;white-space:nowrap">حد الطاقة:</span>',
-            '<input id="sf-imv2-elimit" class="sf-imv2-inp" type="number" min="0" max="9999" value="0">',
+            '<input id="sf-imv3-elimit" class="sf-imv3-inp" type="number" min="0" max="9999" value="0">',
             '</div>',
-            '<label class="sf-imv2-chk"><span>استخدام الجوائز تلقائياً</span><input id="sf-imv2-use" type="checkbox"></label>',
-            '<label class="sf-imv2-chk"><span>دمج فائض/مساحة</span><input id="sf-imv2-mbox" type="checkbox"></label>',
-            '<label class="sf-imv2-chk"><span>التخزين الذكي</span><input id="sf-imv2-store" type="checkbox"></label>',
-            '<label class="sf-imv2-chk"><span>السحب من المخزن</span><input id="sf-imv2-wdraw" type="checkbox"></label>',
-            '<label class="sf-imv2-chk"><span>تسليم مهام التطوير</span><input id="sf-imv2-tasks" type="checkbox"></label>',
-            '<label class="sf-imv2-chk"><span>إزالة الفقاعات المنتهية</span><input id="sf-imv2-bub" type="checkbox"></label>',
-            '<div class="sf-imv2-stat">',
-            '<div class="sf-imv2-card"><b id="sf-imv2-s-ord">—</b><span>الطلب</span></div>',
-            '<div class="sf-imv2-card"><b id="sf-imv2-s-eng">—</b><span>الطاقة</span></div>',
-            '<div class="sf-imv2-card"><b id="sf-imv2-s-brd">—</b><span>اللوحة</span></div>',
+            '<label class="sf-imv3-chk"><span>استخدام الجوائز تلقائياً</span><input id="sf-imv3-use" type="checkbox"></label>',
+            '<label class="sf-imv3-chk"><span>دمج جميع المكررات</span><input id="sf-imv3-mdup" type="checkbox"></label>',
+            '<label class="sf-imv3-chk"><span>التخزين الذكي</span><input id="sf-imv3-store" type="checkbox"></label>',
+            '<label class="sf-imv3-chk"><span>السحب من المخزن</span><input id="sf-imv3-wdraw" type="checkbox"></label>',
+            '<label class="sf-imv3-chk"><span>تسليم مهام التطوير</span><input id="sf-imv3-tasks" type="checkbox"></label>',
+            '<label class="sf-imv3-chk"><span>إزالة الفقاعات المنتهية</span><input id="sf-imv3-bub" type="checkbox"></label>',
+            '<div class="sf-imv3-stat">',
+            '<div class="sf-imv3-card"><b id="sf-imv3-s-ord">—</b><span>الطلب</span></div>',
+            '<div class="sf-imv3-card"><b id="sf-imv3-s-eng">—</b><span>الطاقة</span></div>',
+            '<div class="sf-imv3-card"><b id="sf-imv3-s-brd">—</b><span>اللوحة</span></div>',
             '</div>',
             '</div>'
         ].join('');
         document.body.appendChild(el);
         rootEl = el;
 
+        ui.toggle = el.querySelector('#sf-imv3-toggle');
+        ui.status = el.querySelector('#sf-imv3-status');
+        ui.ord = el.querySelector('#sf-imv3-s-ord');
+        ui.eng = el.querySelector('#sf-imv3-s-eng');
+        ui.brd = el.querySelector('#sf-imv3-s-brd');
+        ui.body = el.querySelector('#sf-imv3-body');
+        ui.modeBtns = Array.from(el.querySelectorAll('[data-mode]'));
+        ui.rewBtns = Array.from(el.querySelectorAll('[data-rew]'));
+
         // Dragging
-        const hdr = el.querySelector('#sf-imv2-hdr');
+        const hdr = el.querySelector('#sf-imv3-hdr');
         let drag = null;
         hdr.addEventListener('mousedown', e => {
             if (e.target.tagName === 'BUTTON') return;
             drag = { sx: e.clientX, sy: e.clientY, left: el.offsetLeft, top: el.offsetTop };
             e.preventDefault();
         });
-        window.addEventListener('mousemove', e => {
+        const onMove = e => {
             if (!drag) return;
             el.style.right = 'auto';
             el.style.left = Math.max(0, drag.left + (e.clientX - drag.sx)) + 'px';
             el.style.top = Math.max(0, drag.top + (e.clientY - drag.sy)) + 'px';
+        };
+        const onUp = () => { drag = null; };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+        unhookFns.push(() => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
         });
-        window.addEventListener('mouseup', () => { drag = null; });
 
-        // Minimize
-        const body = el.querySelector('#sf-imv2-body');
-        el.querySelector('#sf-imv2-min').addEventListener('click', () => {
-            body.style.display = body.style.display === 'none' ? 'flex' : 'none';
+        el.querySelector('#sf-imv3-min').addEventListener('click', () => {
+            ui.body.style.display = ui.body.style.display === 'none' ? 'flex' : 'none';
         });
 
-        // Start/Stop & Reset
-        el.querySelector('#sf-imv2-toggle').addEventListener('click', () => {
+        ui.toggle.addEventListener('click', () => {
             if (running) stop(false); else start();
         });
-        el.querySelector('#sf-imv2-reset').addEventListener('click', () => {
+
+        el.querySelector('#sf-imv3-reset').addEventListener('click', () => {
             manualOrderIndex = null;
             activeOrderIndex = null;
             lineageCache.clear();
@@ -1249,8 +1409,7 @@
             updateUI();
         });
 
-        // Mode buttons
-        el.querySelectorAll('[data-mode]').forEach(btn => {
+        ui.modeBtns.forEach(btn => {
             btn.addEventListener('click', () => {
                 cfg.mode = btn.getAttribute('data-mode');
                 saveCfg();
@@ -1258,8 +1417,7 @@
             });
         });
 
-        // Reward preference buttons
-        el.querySelectorAll('[data-rew]').forEach(btn => {
+        ui.rewBtns.forEach(btn => {
             btn.addEventListener('click', () => {
                 cfg.rewardPriority = btn.getAttribute('data-rew');
                 manualOrderIndex = null;
@@ -1269,8 +1427,7 @@
             });
         });
 
-        // Priority select
-        const prioSel = el.querySelector('#sf-imv2-prio');
+        const prioSel = el.querySelector('#sf-imv3-prio');
         prioSel.value = cfg.orderPriority;
         prioSel.addEventListener('change', () => {
             cfg.orderPriority = prioSel.value || 'tasks';
@@ -1280,8 +1437,7 @@
             updateUI();
         });
 
-        // Energy limit
-        const eInp = el.querySelector('#sf-imv2-elimit');
+        const eInp = el.querySelector('#sf-imv3-elimit');
         eInp.value = String(cfg.energyLimit || 0);
         eInp.addEventListener('change', () => {
             const v = parseInt(eInp.value, 10);
@@ -1290,7 +1446,6 @@
             saveCfg();
         });
 
-        // Checkboxes
         const bindChk = (id, key) => {
             const c = el.querySelector('#' + id);
             c.checked = !!cfg[key];
@@ -1299,44 +1454,43 @@
                 saveCfg();
             });
         };
-        bindChk('sf-imv2-use', 'autoUseRewards');
-        bindChk('sf-imv2-mbox', 'autoMergeBoxOutput');
-        bindChk('sf-imv2-store', 'autoStoreExcess');
-        bindChk('sf-imv2-wdraw', 'autoWithdrawStorage');
-        bindChk('sf-imv2-tasks', 'autoFinishTasks');
-        bindChk('sf-imv2-bub', 'autoPopBubbles');
+        bindChk('sf-imv3-use', 'autoUseRewards');
+        bindChk('sf-imv3-mdup', 'autoMergeDuplicates');
+        bindChk('sf-imv3-store', 'autoStoreExcess');
+        bindChk('sf-imv3-wdraw', 'autoWithdrawStorage');
+        bindChk('sf-imv3-tasks', 'autoFinishTasks');
+        bindChk('sf-imv3-bub', 'autoPopBubbles');
 
+        el.style.display = panelVisible ? 'block' : 'none';
         updateUI();
     }
 
     function updateUI() {
-        if (!rootEl) return;
-        const toggleBtn = rootEl.querySelector('#sf-imv2-toggle');
-        toggleBtn.textContent = running ? 'إيقاف' : 'تشغيل';
-        toggleBtn.className = 'sf-imv2-btn ' + (running ? 'danger' : 'green');
+        if (!rootEl || !panelVisible) return;
+        const tTxt = running ? 'إيقاف' : 'تشغيل';
+        if (ui.toggle.textContent !== tTxt) ui.toggle.textContent = tTxt;
+        const tCls = 'sf-imv3-btn ' + (running ? 'danger' : 'green');
+        if (ui.toggle.className !== tCls) ui.toggle.className = tCls;
 
-        const statusEl = rootEl.querySelector('#sf-imv2-status');
-        if (statusEl.textContent !== lastStatus) statusEl.textContent = lastStatus;
+        if (ui.status.textContent !== lastStatus) ui.status.textContent = lastStatus;
 
-        rootEl.querySelectorAll('[data-mode]').forEach(btn => {
-            btn.classList.toggle('active', btn.getAttribute('data-mode') === cfg.mode);
-        });
-        rootEl.querySelectorAll('[data-rew]').forEach(btn => {
-            const r = btn.getAttribute('data-rew');
-            btn.classList.remove('green', 'amber');
-            if (r === cfg.rewardPriority) btn.classList.add(r === 'coins' ? 'amber' : 'green');
-        });
-
-        const ordEl = rootEl.querySelector('#sf-imv2-s-ord');
-        const engEl = rootEl.querySelector('#sf-imv2-s-eng');
-        const brdEl = rootEl.querySelector('#sf-imv2-s-brd');
+        for (let i = 0; i < ui.modeBtns.length; i++) {
+            const b = ui.modeBtns[i];
+            b.classList.toggle('active', b.getAttribute('data-mode') === cfg.mode);
+        }
+        for (let i = 0; i < ui.rewBtns.length; i++) {
+            const b = ui.rewBtns[i];
+            const r = b.getAttribute('data-rew');
+            b.classList.remove('green', 'amber');
+            if (r === cfg.rewardPriority) b.classList.add(r === 'coins' ? 'amber' : 'green');
+        }
 
         const ordTxt = activeOrderIndex !== null ? ('#' + activeOrderIndex) : '—';
-        if (ordEl.textContent !== ordTxt) ordEl.textContent = ordTxt;
+        if (ui.ord.textContent !== ordTxt) ui.ord.textContent = ordTxt;
 
         const eng = getEnergy();
         const engTxt = eng !== null ? String(eng) : '—';
-        if (engEl.textContent !== engTxt) engEl.textContent = engTxt;
+        if (ui.eng.textContent !== engTxt) ui.eng.textContent = engTxt;
 
         try {
             const ctx = getCtx();
@@ -1345,16 +1499,18 @@
                 let cnt = 0;
                 for (const k in bd) { if (bd[k] && bd[k].id) cnt++; }
                 const brdTxt = cnt + '/63';
-                if (brdEl.textContent !== brdTxt) brdEl.textContent = brdTxt;
+                if (ui.brd.textContent !== brdTxt) ui.brd.textContent = brdTxt;
             }
         } catch (_e) {}
     }
 
     const api = {
-        version: '2.0.0',
+        version: '3.0.0',
         start,
         stop,
         destroy,
+        show: () => setPanelVisible(true),
+        hide: () => setPanelVisible(false),
         getConfig: () => Object.assign({}, cfg),
         setConfig: (patch) => {
             Object.assign(cfg, patch || {});
@@ -1367,10 +1523,12 @@
 
     _win.__travelIslandMergeBot1 = api;
 
-    // Mount cleanly when DOM is ready (no background polling loop)
-    if (document.body) {
-        buildUI();
-    } else {
-        document.addEventListener('DOMContentLoaded', buildUI, { once: true });
+    // Bind ONLY to game lifecycle events — NEVER show outside the merge task, ZERO polling!
+    installLifecycleHooks();
+    if (isBoardOpen(getCtx())) {
+        if (document.body) setPanelVisible(true);
+        else document.addEventListener('DOMContentLoaded', () => {
+            if (!destroyed && isBoardOpen(getCtx())) setPanelVisible(true);
+        }, { once: true });
     }
 })();
