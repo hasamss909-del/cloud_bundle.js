@@ -27362,7 +27362,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             nc.addListener(NC.STORAGE_NUM_CHANGED, (itemId, delta) => {
                 const canComplete = delta === undefined || Number(delta) > 0;
                 const numId = Number(itemId) || 0;
-                if (numId > 0 && this._notebookVisible && this._nbWatchedItemIds.size > 0 && !this._nbWatchedItemIds.has(numId) && !canComplete) {
+                const isTracked = numId > 0 && (this._nbWatchedItemIds.has(numId) || this._frequentMap.has(numId));
+                if (numId > 0 && !isTracked && !canComplete) {
                     return;
                 }
                 this._scheduleStorageSync(canComplete, numId);
@@ -28304,6 +28305,9 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     background: #132234;
     border: 1px solid #263950;
 }
+.sf-he-fcard.is-miss { border-color: #ef4444; background: #261520; }
+.sf-he-fcard.is-warn { border-color: #f59e0b; background: #221e17; }
+.sf-he-fcard.is-soon { border-color: #eab308; background: #1c2229; }
 .sf-he-rank {
     min-width: 24px;
     height: 24px;
@@ -28560,7 +28564,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
     _scheduleStorageSync(canComplete, changedItemId) {
         if (canComplete) this._storageCanCompletePending = true;
-        if (changedItemId > 0 && this._nbWatchedItemIds.has(changedItemId)) {
+        if (changedItemId > 0 && (this._nbWatchedItemIds.has(changedItemId) || this._frequentMap.has(changedItemId))) {
             this._storageWatchedHit = true;
         } else if (!changedItemId || changedItemId <= 0) {
             this._storageWatchedHit = true;
@@ -28899,6 +28903,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     }
 
     _buildMissingSummary() {
+        if (!this._notebookKeyLoaded) this._ensureNotebookLoaded();
         const orders = [];
         const itemMap = new Map();
         const liveSigs = new Set();
@@ -28984,6 +28989,27 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             }
         }
 
+        const getQty = (id) => Number(this._uw().GF?.loginModel?.getStorageQtyById?.(id) || 0);
+        this._frequentMap.forEach((it) => {
+            if (!it || it.id <= 0 || itemMap.has(it.id)) return;
+            const need = Math.max(1, Number(it.lastQty) || 1);
+            const have = getQty(it.id);
+            const target10 = need * 10;
+            if (have >= target10) return;
+            itemMap.set(it.id, {
+                id: it.id,
+                need,
+                have,
+                target10,
+                missing10: target10 - have,
+                ordersCovered: Math.floor(have / need),
+                latestTs: Number(it.lastTs) || 0,
+                count: Math.max(1, Number(it.count) || 1),
+                isLive: false,
+                fromFreq: true
+            });
+        });
+
         orders.sort((a, b) => {
             if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
             if (a.reserve.anyShort1 !== b.reserve.anyShort1) return a.reserve.anyShort1 ? -1 : 1;
@@ -29002,7 +29028,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     }
 
     _getLiveMissingCount() {
-        return this._buildMissingSummary().orders.length;
+        return this._buildMissingSummary().items.length;
     }
 
     _dismissMissingOrder(uid) {
@@ -29379,7 +29405,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         if (this._nbTabBtns) {
             const counts = {
                 orders: `${openCount}/5`,
-                missing: missingSummary.orders.length,
+                missing: missingSummary.items.length,
                 closed: this._closedLog.length,
                 frequent: this._frequentMap.size
             };
@@ -29875,10 +29901,11 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     _renderTabMissing(uw, sub, body, snapMap, missingSummary) {
         const missingOrders = missingSummary.orders;
         const missingItems = missingSummary.items;
+        const freqOnlyItems = missingItems.filter((it) => it.fromFreq);
 
-        this._syncSubHeader(sub, `طلبات لا تكفي 10 مرات: ${missingOrders.length} طلب • أصناف ناقصة: ${missingItems.length}`);
+        this._syncSubHeader(sub, `طلبات لا تكفي 10 مرات: ${missingOrders.length} طلب • أصناف ناقصة (<10): ${missingItems.length}`);
 
-        if (missingOrders.length === 0) {
+        if (missingOrders.length === 0 && missingItems.length === 0) {
             this._nbGridEl = null;
             this._liveProdWidgets = [];
             body.textContent = '';
@@ -29930,7 +29957,11 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         }
 
         const model = this._model();
-        const limit = Math.min(missingOrders.length, this._nbPageLimit);
+        const totalCards = missingOrders.length + freqOnlyItems.length;
+        const limit = Math.min(totalCards, this._nbPageLimit);
+        const ordLimit = Math.min(missingOrders.length, limit);
+        const freqLimit = Math.max(0, limit - ordLimit);
+        const nowSec = this._nowSec();
         const reasonMap = {
             live: '🔴 مفتوح حالياً',
             observed: '👁️ مرصود',
@@ -29940,7 +29971,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         };
 
         const desiredCards = [];
-        for (let i = 0; i < limit; i++) {
+        for (let i = 0; i < ordLimit; i++) {
             const ord = missingOrders[i];
             const minCov = ord.reserve.minOrders;
             const stateClass = ord.reserve.anyShort1 ? 'is-miss' : 'is-warn';
@@ -29964,8 +29995,111 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             });
         }
 
-        const moreRow = missingOrders.length > limit ? this._mkLoadMoreRow(missingOrders.length - limit) : null;
-        if (moreRow) moreRow.dataset.sfSig = String(missingOrders.length - limit);
+        for (let i = 0; i < freqLimit; i++) {
+            const it = freqOnlyItems[i];
+            this._nbWatchedItemIds.add(it.id);
+            const snap = snapMap?.get?.(it.id);
+            const isCrit = it.have < it.need;
+            desiredCards.push({
+                key: `missfreq_${it.id}`,
+                getSig: (ex) => {
+                    const st = this._stableSnapTiming(it.id, snap, nowSec, ex);
+                    return `mf|${it.id}|${it.need}|${it.have}|${it.missing10}|${it.ordersCovered}|${it.count || 0}|${st.sig}`;
+                },
+                build: () => {
+                    const itemName = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
+                    const row = document.createElement('div');
+                    row.className = `sf-he-fcard ${isCrit ? 'is-miss' : 'is-warn'}`;
+                    const cardWidgets = [];
+                    const timingMap = new Map();
+
+                    const img = document.createElement('img');
+                    img.className = 'sf-he-item-img';
+                    img.width = 38;
+                    img.height = 38;
+                    img.decoding = 'sync';
+                    img.alt = itemName;
+                    const src = this._resolveItemIconUrl(it.id);
+                    if (src) img.src = src;
+                    row.appendChild(img);
+
+                    const info = document.createElement('div');
+                    info.className = 'sf-he-item-info';
+
+                    const nameEl = document.createElement('div');
+                    nameEl.className = 'sf-he-item-name';
+                    nameEl.textContent = itemName;
+                    info.appendChild(nameEl);
+
+                    const counts = document.createElement('div');
+                    counts.className = 'sf-he-item-counts';
+
+                    const pHave = document.createElement('span');
+                    pHave.className = `sf-he-pill ${isCrit ? 'sf-he-pill-miss' : 'sf-he-pill-warn'}`;
+                    pHave.textContent = `المخزن: ${it.have}/${it.need}`;
+                    counts.appendChild(pHave);
+
+                    const pMiss = document.createElement('span');
+                    pMiss.className = `sf-he-pill ${isCrit ? 'sf-he-pill-miss' : 'sf-he-pill-warn'}`;
+                    pMiss.textContent = `نقص 10: ${it.missing10}`;
+                    counts.appendChild(pMiss);
+
+                    if (snap && (snap.working > 0 || snap.ready > 0 || snap.schedActive || snap.schedQueued > 0)) {
+                        const nextEndTs = (!snap.schedError && Number(snap.remSec) > 0) ? (nowSec + Math.ceil(Number(snap.remSec))) : 0;
+                        const totalEndTs = (!snap.schedError && Number(snap.totalRemSec) > 0) ? (nowSec + Math.ceil(Number(snap.totalRemSec))) : 0;
+                        timingMap.set(it.id, { nextEndTs, totalEndTs });
+                        const { unitTxt, totalTxt, progTxt } = this._formatLiveProdTexts(snap, nowSec, nextEndTs, totalEndTs);
+                        const pProd = document.createElement('span');
+                        pProd.className = `sf-he-pill ${snap.schedError ? 'sf-he-pill-miss' : 'sf-he-pill-prod'}`;
+                        const tStr = totalTxt ? `${unitTxt} (${totalTxt.replace('الكل: ', '')})` : unitTxt;
+                        pProd.textContent = [tStr, progTxt].filter(Boolean).join(' • ') || `⏳ ${snap.working || 0}/${snap.ready || 0}`;
+                        pProd.title = snap.schedError || 'اضغط للتحكم في الآلة / التعديل';
+                        pProd.addEventListener('click', () => this._openSchedulerForItem(it.id, Math.max(1, it.missing10)));
+                        counts.appendChild(pProd);
+                        if (nextEndTs > 0 || totalEndTs > 0) {
+                            cardWidgets.push({
+                                mode: 'pill',
+                                timeEl: pProd,
+                                baseProg: progTxt,
+                                snap,
+                                nextEndTs,
+                                totalEndTs,
+                                hasError: Boolean(snap.schedError)
+                            });
+                        }
+                    }
+                    info.appendChild(counts);
+                    row.appendChild(info);
+
+                    const acts = document.createElement('div');
+                    acts.className = 'sf-he-item-acts';
+
+                    const goBtn = document.createElement('button');
+                    goBtn.type = 'button';
+                    goBtn.className = `sf-he-btn sm ${isCrit ? 'danger' : 'warn'}`;
+                    goBtn.textContent = `🎯 ${it.ordersCovered}/10`;
+                    goBtn.title = `جدولة النقص للـ 10 طلبات (${it.missing10})`;
+                    goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, it.missing10));
+                    acts.appendChild(goBtn);
+
+                    const srcBtn = document.createElement('button');
+                    srcBtn.type = 'button';
+                    srcBtn.className = 'sf-he-btn sm';
+                    srcBtn.textContent = '🔍';
+                    srcBtn.title = 'عرض مصدر المنتج';
+                    srcBtn.addEventListener('click', () => this._openItemSourceOnly(it.id));
+                    acts.appendChild(srcBtn);
+
+                    row.appendChild(acts);
+                    row._sfLiveWidgets = cardWidgets;
+                    row._sfTimingMap = timingMap;
+                    return row;
+                }
+            });
+        }
+
+        const moreRow = totalCards > limit ? this._mkLoadMoreRow(totalCards - limit) : null;
+        if (moreRow) moreRow.dataset.sfSig = String(totalCards - limit);
         this._reconcileTabGrid(body, 'missing', desiredCards, stripEl, moreRow);
     }
 
@@ -30026,12 +30160,32 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     }
 
     _renderTabFrequent(uw, sub, body, snapMap) {
-        const list = Array.from(this._frequentMap.values());
-        list.sort((a, b) => (b.count - a.count) || (b.totalQty - a.totalQty) || (b.lastTs - a.lastTs));
-
+        const getQty = (id) => Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
+        const list = [];
         let totalReqs = 0;
-        for (let i = 0; i < list.length; i++) totalReqs += list[i].count;
-        this._syncSubHeader(sub, `أصناف متكررة: ${list.length} • إجمالي مرات الطلب: ${totalReqs}`);
+        let short10Cnt = 0;
+        let soonCnt = 0;
+
+        this._frequentMap.forEach((it) => {
+            totalReqs += it.count;
+            const unitNeed = Math.max(1, Number(it.lastQty) || 1);
+            const have = getQty(it.id);
+            const target10 = unitNeed * 10;
+            const miss10 = Math.max(0, target10 - have);
+            const cov10 = Math.floor(have / unitNeed);
+            const tier = have < unitNeed ? 0 : (cov10 < 10 ? 1 : (cov10 < 15 ? 2 : 3));
+            if (tier <= 1) short10Cnt++;
+            else if (tier === 2) soonCnt++;
+            list.push({ it, unitNeed, have, target10, miss10, cov10, tier });
+        });
+
+        list.sort((a, b) => {
+            if (a.tier !== b.tier) return a.tier - b.tier;
+            if (a.tier <= 2 && a.cov10 !== b.cov10) return a.cov10 - b.cov10;
+            return (b.it.count - a.it.count) || (b.it.totalQty - a.it.totalQty) || (b.it.lastTs - a.it.lastTs);
+        });
+
+        this._syncSubHeader(sub, `أصناف: ${list.length} • ناقص (<10): ${short10Cnt} • قريب (10–14): ${soonCnt} • إجمالي مرات الطلب: ${totalReqs}`);
 
         if (list.length === 0) {
             this._nbGridEl = null;
@@ -30049,24 +30203,22 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         const desiredCards = [];
 
         for (let i = 0; i < limit; i++) {
-            const it = list[i];
+            const entry = list[i];
+            const { it, unitNeed, have, miss10, cov10, tier } = entry;
             this._nbWatchedItemIds.add(it.id);
-            const have = Number(uw.GF?.loginModel?.getStorageQtyById?.(it.id) || 0);
-            const target10 = Math.max(1, it.lastQty) * 10;
-            const miss10 = Math.max(0, target10 - have);
-            const cov10 = Math.floor(have / Math.max(1, it.lastQty));
             const snap = snapMap?.get?.(it.id);
+            const stateCls = tier === 0 ? 'is-miss' : (tier === 1 ? 'is-warn' : (tier === 2 ? 'is-soon' : ''));
 
             desiredCards.push({
                 key: `freq_${it.id}`,
                 getSig: (ex) => {
                     const st = this._stableSnapTiming(it.id, snap, nowSec, ex);
-                    return `${i}|${it.id}|${it.count}|${it.totalQty}|${it.lastQty}|${have}|${miss10}|${st.sig}`;
+                    return `${i}|${it.id}|${it.count}|${it.totalQty}|${unitNeed}|${have}|${miss10}|${cov10}|${tier}|${st.sig}`;
                 },
                 build: () => {
                     const itemName = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
                     const row = document.createElement('div');
-                    row.className = 'sf-he-fcard';
+                    row.className = `sf-he-fcard ${stateCls}`.trim();
                     const cardWidgets = [];
                     const timingMap = new Map();
 
@@ -30107,9 +30259,21 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     counts.appendChild(pTot);
 
                     const pHave = document.createElement('span');
-                    pHave.className = 'sf-he-pill sf-he-pill-have';
+                    pHave.className = `sf-he-pill ${tier === 0 ? 'sf-he-pill-miss' : (tier <= 2 ? 'sf-he-pill-warn' : 'sf-he-pill-have')}`;
                     pHave.textContent = `المخزن: ${have}`;
                     counts.appendChild(pHave);
+
+                    if (tier <= 1 && miss10 > 0) {
+                        const pMiss = document.createElement('span');
+                        pMiss.className = `sf-he-pill ${tier === 0 ? 'sf-he-pill-miss' : 'sf-he-pill-warn'}`;
+                        pMiss.textContent = `نقص 10: ${miss10}`;
+                        counts.appendChild(pMiss);
+                    } else if (tier === 2) {
+                        const pSoon = document.createElement('span');
+                        pSoon.className = 'sf-he-pill sf-he-pill-warn';
+                        pSoon.textContent = `يكفي ${cov10} طلب`;
+                        counts.appendChild(pSoon);
+                    }
 
                     if (snap && (snap.working > 0 || snap.ready > 0 || snap.schedActive || snap.schedQueued > 0)) {
                         const nextEndTs = (!snap.schedError && Number(snap.remSec) > 0) ? (nowSec + Math.ceil(Number(snap.remSec))) : 0;
@@ -30122,7 +30286,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                         const combined = [tStr, progTxt].filter(Boolean).join(' • ');
                         pProd.textContent = combined || `⏳ ${snap.working || 0}/${snap.ready || 0}`;
                         pProd.title = snap.schedError || 'اضغط للتحكم في الآلة / التعديل';
-                        pProd.addEventListener('click', () => this._openSchedulerForItem(it.id, Math.max(1, miss10 || it.lastQty || 1)));
+                        pProd.addEventListener('click', () => this._openSchedulerForItem(it.id, Math.max(1, miss10 || unitNeed)));
                         counts.appendChild(pProd);
                         if (nextEndTs > 0 || totalEndTs > 0) {
                             cardWidgets.push({
@@ -30145,11 +30309,20 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     if (miss10 > 0) {
                         const goBtn = document.createElement('button');
                         goBtn.type = 'button';
-                        goBtn.className = 'sf-he-btn sm primary';
+                        goBtn.className = `sf-he-btn sm ${tier === 0 ? 'danger' : 'warn'}`;
                         goBtn.textContent = `🎯 ${cov10}/10`;
                         goBtn.title = `جدولة النقص للـ 10 طلبات (${miss10})`;
                         goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, miss10));
                         acts.appendChild(goBtn);
+                    } else if (tier === 2) {
+                        const topUpQty = Math.max(unitNeed, unitNeed * 15 - have);
+                        const soonBtn = document.createElement('button');
+                        soonBtn.type = 'button';
+                        soonBtn.className = 'sf-he-btn sm warn';
+                        soonBtn.textContent = `⚠️ ${cov10} طلب`;
+                        soonBtn.title = `على وشك أن يقل عن 10 طلبات (المطلوب للطلب: ${unitNeed}) — اضغط لجدولة ${topUpQty}`;
+                        soonBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, topUpQty));
+                        acts.appendChild(soonBtn);
                     } else {
                         const okPill = document.createElement('span');
                         okPill.className = 'sf-he-pill sf-he-pill-ok';
@@ -30890,7 +31063,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 };
 
 SF.modules.register(new SF.HalloweenEventHelperModule());
-
 
 // --- File: src\features\IcelandAutoMergeModule.js ---
 // === ICELAND / MG3 SMART AUTO-MERGE ENGINE (Clean Rewrite, v3.0) ===
