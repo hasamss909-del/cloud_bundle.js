@@ -27254,6 +27254,7 @@ SF.modules.register(new SF.GroupedHousesModule());
 
 // --- File: src\features\HalloweenEventHelperModule.js ---
 // --- File: features/HalloweenEventHelperModule.js ---
+// --- File: features/HalloweenEventHelperModule.js ---
 window.SF = window.SF || {};
 
 /**
@@ -29911,7 +29912,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     } else {
                         const okEl = document.createElement('div');
                         okEl.className = 'sf-he-tile-ok';
-                        okEl.textContent = '✓ 10+';
+                        okEl.textContent = `✅ ${ordersCov}`;
+                        okEl.title = `المخزون يكفي ${ordersCov} طلب`;
                         tile.appendChild(okEl);
                     }
 
@@ -30142,7 +30144,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             if (reserve.anyShort10) short10Cnt++;
 
             let stateClass = 'is-ready';
-            let badgeText = '🟢 جاهز ومكتفي 10+';
+            let badgeText = inputParsed.length > 0 ? `🟢 جاهز • ✅ ${reserve.minOrders}` : '🟢 جاهز';
             let badgeCls = 'sf-he-pill-ok';
             if (!isComplete) {
                 stateClass = 'is-miss';
@@ -30466,7 +30468,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 
         list.sort((a, b) => {
             if (a.tier !== b.tier) return a.tier - b.tier;
-            if (a.tier <= 2 && a.cov10 !== b.cov10) return a.cov10 - b.cov10;
+            if (a.cov10 !== b.cov10) return a.cov10 - b.cov10;
             return (b.it.count - a.it.count) || (b.it.totalQty - a.it.totalQty) || (b.it.lastTs - a.it.lastTs);
         });
 
@@ -30611,7 +30613,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     } else {
                         const okPill = document.createElement('span');
                         okPill.className = 'sf-he-pill sf-he-pill-ok';
-                        okPill.textContent = '✅ 10+';
+                        okPill.textContent = `✅ ${cov10}`;
+                        okPill.title = `المخزون يكفي ${cov10} طلب (المطلوب للطلب: ${unitNeed})`;
                         acts.appendChild(okPill);
                     }
 
@@ -31348,6 +31351,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 };
 
 SF.modules.register(new SF.HalloweenEventHelperModule());
+
 
 // --- File: src\features\IcelandAutoMergeModule.js ---
 // === ICELAND / MG3 SMART AUTO-MERGE ENGINE (Clean Rewrite, v3.0) ===
