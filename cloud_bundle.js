@@ -42133,7 +42133,7 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
     }
 
     // ─── Phase 2: Open Unlocked Chests & Unlock Safe Chests ───
-    function tryProcessChests(ctx, snap, remainingCoverKeys) {
+    function tryProcessChests(ctx, snap, remainingCoverKeys, deferKeyUnlock) {
         const { ctrl, model, view } = ctx;
 
         // 2a. Pull rewards from any already-opened chest first
@@ -42198,6 +42198,7 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
                 if (!cands) continue;
                 const keyItem = cands.find(it => !it.isLocked());
                 if (!keyItem) continue;
+                if (deferKeyUnlock) return -2;
 
                 try {
                     delete view.boardItemDic[keyItem.getKey()];
@@ -42572,12 +42573,17 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
                 const snap = scanVisibleBoard(ctx);
                 const remainingCoverKeys = getRemainingCoverKeys(ctx.model);
 
-                // Phase 1: Unlock cover (uplevel) — flush immediately so cover animation/scroll runs cleanly
-                const unlockWait = tryUnlockBoardCover(ctx, snap);
-                if (unlockWait > 0) { opsSent++; waitAfter = unlockWait; break; }
+                // Phase 1: Unlock cover (uplevel) — never pack right behind an un-flushed op
+                const unlockPreview = ctx.model.boardUnlockDic?.[Number(ctx.model.updateLevel || 0) + 1];
+                if (unlockPreview && ctx.view.keyItemDic?.[Number(ctx.model.updateLevel || 0) + 1] && snap.byId.get(Number(unlockPreview.levelkey))?.some(it => !it.isLocked())) {
+                    if (opsSent > 0) break;
+                    const unlockWait = tryUnlockBoardCover(ctx, snap);
+                    if (unlockWait > 0) { opsSent++; waitAfter = unlockWait; break; }
+                }
 
                 // Phase 2: Open unlocked chests & safely unlock closed chests
-                const chestWait = tryProcessChests(ctx, snap, remainingCoverKeys);
+                const chestWait = tryProcessChests(ctx, snap, remainingCoverKeys, opsSent > 0);
+                if (chestWait === -2) break;
                 if (chestWait > 0) {
                     opsSent++;
                     if (chestWait >= 300) { waitAfter = chestWait; break; }
@@ -42595,10 +42601,12 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
                 const collectWait = tryCollectItems(ctx, snap, false);
                 if (collectWait > 0) { opsSent++; continue; }
 
-                // Phase 5: Pull queue or spend token
+                // Phase 5: Pull queue or spend token (base game flushes before clickMaker!)
+                const isQueuePull = Array.isArray(ctx.model.queneArr) && ctx.model.queneArr.length > 0;
+                if (!isQueuePull && opsSent > 0 && ctx.view.getEmptyGrid(!1)) break;
                 const spawnWait = trySpawnItem(ctx);
                 if (spawnWait < 0) { stoppedEarly = true; break; }
-                if (spawnWait > 0) { opsSent++; continue; }
+                if (spawnWait > 0) { opsSent++; if (!isQueuePull) break; continue; }
 
                 // Deadlock recovery if board is completely full
                 if (snap.emptyCount === 0) {
@@ -42972,10 +42980,21 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
                 }
             } catch (_e) {}
         });
-        uw.SF.bus.on('dealmsg:HTTP_FAIL', () => {
+        uw.SF.bus.on('dealmsg:HTTP_FAIL', (snap) => {
             state.pendingBpToken = 0;
+            try {
+                const param = Array.isArray(snap?.param) ? snap.param : [];
+                const req = param[1];
+                const resp = param[2];
+                const q = Array.isArray(req?.queue) ? req.queue.map(x => ({ method: x?.method, data: x?.data })) : req;
+                console.error('[MCMergeAuto] HTTP_FAIL detail:', JSON.stringify({
+                    error: resp?.data?.error || resp?.data?.update_error || resp?.data?.handler_error || resp?.data,
+                    queue: q,
+                    objects_to_update: resp?.data?.objects_to_update
+                }));
+            } catch (_e) {}
             if (state.running) {
-                stopAuto('⚠️ توقف: رفض السيرفر الطلب — أعد التحديث');
+                stopAuto('⚠️ توقف: رفض السيرفر الطلب — راجع Console');
             }
         });
     }
