@@ -41898,6 +41898,18 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
         return SPEEDS[cfg.speed] || SPEEDS.normal;
     }
 
+    function getBurstSize() {
+        if (cfg.speed === 'fast') return 8;
+        if (cfg.speed === 'safe') return 2;
+        return 5;
+    }
+
+    function getAckResumeDelay() {
+        if (cfg.speed === 'fast') return 0;
+        if (cfg.speed === 'safe') return 50;
+        return 15;
+    }
+
     function setStatus(text) {
         state.lastStatus = text;
         if (state.ui.status && state.ui.status.textContent !== text) {
@@ -42508,7 +42520,7 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
     function scheduleNext(delayMs) {
         if (state.tickTimer) { clearTimeout(state.tickTimer); state.tickTimer = null; }
         if (!state.running || state.destroyed) return;
-        state.tickTimer = setTimeout(runTick, Math.max(55, delayMs));
+        state.tickTimer = setTimeout(runTick, Math.max(0, delayMs));
     }
 
     function runTick() {
@@ -42536,51 +42548,92 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
         }
         state.waitingNet = false;
 
+        // Pack up to getBurstSize() sequential ops into ONE atomic FIFO micro.Batch (zero race, 5-8x faster!)
+        const nm = uw.NetUtils?.netManager;
+        const canBatch = !!(nm && typeof nm.flush === 'function' && typeof nm.enqueue === 'function');
+        const origFlush = canBatch ? nm.flush : null;
+        let opsSent = 0;
+        let waitAfter = 0;
+        let stoppedEarly = false;
+        const maxBurst = getBurstSize();
+
         try {
-            // Phase 0: Free Milestone / Guide / FeedBook claims
-            const claimWait = tryClaimFreeRewards(ctx);
-            if (claimWait > 0) { updateStats(ctx); scheduleNext(claimWait); return; }
+            if (canBatch) nm.flush = function () {};
 
-            const snap = scanVisibleBoard(ctx);
-            const remainingCoverKeys = getRemainingCoverKeys(ctx.model);
+            for (let step = 0; step < maxBurst; step++) {
+                if (!state.running || state.destroyed || isViewBusy(ctx.view)) break;
 
-            // Phase 1: Unlock cover (uplevel)
-            const unlockWait = tryUnlockBoardCover(ctx, snap);
-            if (unlockWait > 0) { updateStats(ctx); scheduleNext(unlockWait); return; }
+                // Phase 0: Free Milestone / Guide / FeedBook claims (only at start of burst, after previous ACK)
+                if (step === 0) {
+                    const claimWait = tryClaimFreeRewards(ctx);
+                    if (claimWait > 0) { opsSent++; waitAfter = 0; break; }
+                }
 
-            // Phase 2: Open unlocked chests & safely unlock closed chests
-            const chestWait = tryProcessChests(ctx, snap, remainingCoverKeys);
-            if (chestWait > 0) { updateStats(ctx); scheduleNext(chestWait); return; }
+                const snap = scanVisibleBoard(ctx);
+                const remainingCoverKeys = getRemainingCoverKeys(ctx.model);
 
-            // Phase 3: Best smart merge (covers > frozen lock=1 > adjacent lock>1 > max gems/energy > main/bonus)
-            const bestPair = findBestMergePair(ctx, snap);
-            if (bestPair) {
-                const mergeWait = executeMerge(ctx, bestPair);
-                if (mergeWait > 0) { updateStats(ctx); scheduleNext(mergeWait); return; }
+                // Phase 1: Unlock cover (uplevel) — flush immediately so cover animation/scroll runs cleanly
+                const unlockWait = tryUnlockBoardCover(ctx, snap);
+                if (unlockWait > 0) { opsSent++; waitAfter = unlockWait; break; }
+
+                // Phase 2: Open unlocked chests & safely unlock closed chests
+                const chestWait = tryProcessChests(ctx, snap, remainingCoverKeys);
+                if (chestWait > 0) {
+                    opsSent++;
+                    if (chestWait >= 300) { waitAfter = chestWait; break; }
+                    continue;
+                }
+
+                // Phase 3: Best smart merge (covers > frozen lock=1 > adjacent lock>1 > max gems/energy > main/bonus)
+                const bestPair = findBestMergePair(ctx, snap);
+                if (bestPair) {
+                    const mergeWait = executeMerge(ctx, bestPair);
+                    if (mergeWait > 0) { opsSent++; continue; }
+                }
+
+                // Phase 4: Collect max Gems & rewards
+                const collectWait = tryCollectItems(ctx, snap, false);
+                if (collectWait > 0) { opsSent++; continue; }
+
+                // Phase 5: Pull queue or spend token
+                const spawnWait = trySpawnItem(ctx);
+                if (spawnWait < 0) { stoppedEarly = true; break; }
+                if (spawnWait > 0) { opsSent++; continue; }
+
+                // Deadlock recovery if board is completely full
+                if (snap.emptyCount === 0) {
+                    const emergWait = tryCollectItems(ctx, snap, true);
+                    if (emergWait > 0) { opsSent++; continue; }
+                    stopAuto('⚠️ اللوحة ممتلئة ولا توجد حركات متاحة');
+                    stoppedEarly = true;
+                    break;
+                }
+
+                stopAuto('✅ اكتملت جميع الحركات المتاحة');
+                stoppedEarly = true;
+                break;
             }
-
-            // Phase 4: Collect max Gems & rewards
-            const collectWait = tryCollectItems(ctx, snap, false);
-            if (collectWait > 0) { updateStats(ctx); scheduleNext(collectWait); return; }
-
-            // Phase 5: Pull queue or spend token
-            const spawnWait = trySpawnItem(ctx);
-            if (spawnWait < 0) { updateStats(ctx); return; }
-            if (spawnWait > 0) { updateStats(ctx); scheduleNext(spawnWait); return; }
-
-            // Deadlock recovery if board is completely full
-            if (snap.emptyCount === 0) {
-                const emergWait = tryCollectItems(ctx, snap, true);
-                if (emergWait > 0) { updateStats(ctx); scheduleNext(emergWait); return; }
-                stopAuto('⚠️ اللوحة ممتلئة ولا توجد حركات متاحة');
-                updateStats(ctx);
-                return;
-            }
-
-            stopAuto('✅ اكتملت جميع الحركات المتاحة');
-            updateStats(ctx);
         } catch (_err) {
-            scheduleNext(220);
+            waitAfter = 180;
+        } finally {
+            if (canBatch) {
+                nm.flush = origFlush;
+                try {
+                    // Passing a callback sets needSendNow=true -> immediate HTTP dispatch (skips 250ms timer wait)
+                    if (nm.curBatch && nm.curBatch.cmdLen > 0) nm.flush(() => {});
+                } catch (_e) {}
+            }
+            updateStats(ctx);
+        }
+
+        if (stoppedEarly || !state.running) return;
+        if (waitAfter > 0) {
+            scheduleNext(waitAfter);
+        } else if (opsSent > 0 && isNetBusy()) {
+            state.waitingNet = true;
+            scheduleNext(1200);
+        } else {
+            scheduleNext(getAckResumeDelay());
         }
     }
 
@@ -42913,7 +42966,7 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
                     setTimeout(() => {
                         if (state.waitingNet && state.running && !state.destroyed && !isNetBusy()) {
                             state.waitingNet = false;
-                            scheduleNext(getStepDelay());
+                            scheduleNext(getAckResumeDelay());
                         }
                     }, 0);
                 }
