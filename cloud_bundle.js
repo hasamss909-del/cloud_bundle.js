@@ -41829,6 +41829,8 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
         hooksInstalled: false,
         busBound: false,
         tickTimer: null,
+        waitingNet: false,
+        pendingBpToken: 0,
         tokensUsed: 0,
         mergesDone: 0,
         lastStatus: 'جاهز',
@@ -41876,6 +41878,20 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
         // MCMergeView.lockScreen toggles groupContent.touchEnabled/touchChildren
         if (view.groupContent && view.groupContent.touchEnabled === false) return true;
         return false;
+    }
+
+    // Verified against micro.NetManager.js & micro.Batch.js (S_READY_TO_SEND=1, S_SENDING=2)
+    function isNetBusy() {
+        const nm = uw.NetUtils?.netManager;
+        if (!nm) return false;
+        const list = nm._batchList;
+        if (Array.isArray(list)) {
+            for (let i = 0; i < list.length; i++) {
+                const b = list[i];
+                if (b && b.cmdLen > 0 && (b.state === 1 || b.state === 2)) return true;
+            }
+        }
+        return nm.state === 1;
     }
 
     function getStepDelay() {
@@ -42046,14 +42062,11 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
                     const pKey = 'P' + row.Piece_merged;
                     if (!bpData.reward.free?.[pKey]) {
                         if (ctrl.callServerForClaimBP(row, 'free')) {
-                            // Grant free maker tokens client-side immediately if configured
+                            // Wait for server HTTP_SUCCESS before crediting maker token so it is never spent early
                             const tokAdd = Number(row.Free_reward_token || 0);
-                            if (tokAdd > 0 && uw.GF?.mapCleanModel?.addItem) {
-                                uw.GF.mapCleanModel.addItem(model.maker_token_id, tokAdd);
-                                view.updateTokenQty?.();
-                            }
+                            if (tokAdd > 0) state.pendingBpToken += tokAdd;
                             setStatus('🎁 استلام FeedBook مجاني P' + row.Piece_merged);
-                            return 120;
+                            return 160;
                         }
                     }
                     if (bpData.purchased && !bpData.reward.pay?.[pKey]) {
@@ -42387,22 +42400,7 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
             const tag = pair.unlocksFrozen ? '🔓 فتح+دمج' : (pair.adjLocks > 0 ? '💥 كسر+دمج' : '🔗 دمج');
             setStatus(tag + ' #' + pair.id + ' → #' + pair.nextId);
 
-            // Handle immediate noclear cover unlock (level 1, item 1003) safely
-            const nextLv = Number(model.updateLevel || 0) + 1;
-            const req = model.boardUnlockDic?.[nextLv];
-            if (req && req.noclear && Number(req.levelkey) === Number(dst.id) && view.keyItemDic?.[nextLv]) {
-                try {
-                    ctrl.callServerForUpdateLevel(tx, ty);
-                    const clone = new uw.MCMergeItem();
-                    clone.initData(dst.data);
-                    clone.x = dst.x;
-                    clone.y = dst.y;
-                    view.boardGroup.addChild(clone);
-                    view.flyToUnlockCover(clone, model.updateLevel);
-                    return 780;
-                } catch (_e) {}
-            }
-
+            // noclear cover unlock (level 1) is handled cleanly on the next tick AFTER move is ACKed by server
             return getStepDelay();
         } catch (_e) {
             return 0;
@@ -42530,6 +42528,13 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
             scheduleNext(110);
             return;
         }
+        // Strictly serialize MergeGame2026/MergeGame batches — never fire next op before server ACK
+        if (isNetBusy()) {
+            state.waitingNet = true;
+            scheduleNext(1200);
+            return;
+        }
+        state.waitingNet = false;
 
         try {
             // Phase 0: Free Milestone / Guide / FeedBook claims
@@ -42599,6 +42604,7 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
 
     function stopAuto(reason) {
         state.running = false;
+        state.waitingNet = false;
         if (state.tickTimer) { clearTimeout(state.tickTimer); state.tickTimer = null; }
         syncUI();
         if (reason) setStatus(reason);
@@ -42887,8 +42893,37 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
     function bindNetworkEvents() {
         if (state.busBound || !uw.SF?.bus || typeof uw.SF.bus.on !== 'function') return;
         state.busBound = true;
-        uw.SF.bus.on('rpc:MergeGame2026/MergeGame', () => {
-            if (state.visible && !state.running) updateStats(getCtx());
+        uw.SF.bus.on('dealmsg:http', (ev) => {
+            try {
+                if (state.pendingBpToken > 0) {
+                    const q = ev?.params?.queue;
+                    const hasClaim = Array.isArray(q) && q.some(it => it?.method === 'MergeGame2026/MergeGame' && it?.data?.action === 'claimFeedBook');
+                    if (hasClaim) {
+                        const ctx = getCtx();
+                        if (ctx?.model?.maker_token_id && uw.GF?.mapCleanModel?.addItem) {
+                            uw.GF.mapCleanModel.addItem(ctx.model.maker_token_id, state.pendingBpToken);
+                            ctx.view?.updateTokenQty?.();
+                        }
+                        state.pendingBpToken = 0;
+                    }
+                }
+                if (state.visible && !state.running) updateStats(getCtx());
+                if (state.waitingNet && state.running) {
+                    // Defer 1 tick because micro.Batch dispatches HTTP_SUCCESS right before setting _state = S_SUCCESS
+                    setTimeout(() => {
+                        if (state.waitingNet && state.running && !state.destroyed && !isNetBusy()) {
+                            state.waitingNet = false;
+                            scheduleNext(getStepDelay());
+                        }
+                    }, 0);
+                }
+            } catch (_e) {}
+        });
+        uw.SF.bus.on('dealmsg:HTTP_FAIL', () => {
+            state.pendingBpToken = 0;
+            if (state.running) {
+                stopAuto('⚠️ توقف: رفض السيرفر الطلب — أعد التحديث');
+            }
         });
     }
 
