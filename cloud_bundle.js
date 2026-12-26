@@ -41831,8 +41831,10 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
         tickTimer: null,
         waitingNet: false,
         desynced: false,
+        syncing: false,
         rollBusyUntil: 0,
         pickedUpItems: new WeakSet(),
+        cmdLog: [],
         pendingBpToken: 0,
         tokensUsed: 0,
         mergesDone: 0,
@@ -41936,10 +41938,25 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
         return SPEEDS[cfg.speed] || SPEEDS.normal;
     }
 
+    function recordCmd(data, extra) {
+        try {
+            const ctx = getCtx();
+            const m = ctx?.model;
+            state.cmdLog.push({
+                t: Date.now(),
+                d: data,
+                row: m ? Number(m.currRowIndex) : null,
+                lv: m ? Number(m.updateLevel) : null,
+                qLen: m && Array.isArray(m.queneArr) ? m.queneArr.length : null,
+                e: extra || null
+            });
+            if (state.cmdLog.length > 30) state.cmdLog.shift();
+        } catch (_e) {}
+    }
+
     function getBurstSize() {
-        if (cfg.speed === 'fast') return 8;
-        if (cfg.speed === 'safe') return 2;
-        return 5;
+        if (cfg.speed === 'fast') return 3;
+        return 1;
     }
 
     function getAckResumeDelay() {
@@ -42015,10 +42032,11 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
         for (let y = startRow; y < endRow; y++) {
             for (let x = 0; x < maxCol; x++) {
                 const item = view.getBoardItem(x, y);
-                if (!item || !item.data || state.pickedUpItems.has(item)) {
+                if (!item || !item.data) {
                     emptyCount++;
                     continue;
                 }
+                if (state.pickedUpItems.has(item)) continue;
                 if (Number(item.xp) !== x || Number(item.yp) !== y) continue;
                 visible.push(item);
                 const id = Number(item.id);
@@ -42602,15 +42620,17 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
         }
         state.waitingNet = false;
 
-        // Pack up to getBurstSize() sequential ops into ONE atomic FIFO micro.Batch (zero race, 5-8x faster!)
+        // Strictly serialize 1 command at a time in safe/normal modes (100% base game parity).
+        // In fast mode, only pack disjoint pop-free merges (never mix clickMaker/clickPush/clickItem/uplevel/pop).
         const nm = uw.NetUtils?.netManager;
-        const canBatch = !!(nm && typeof nm.flush === 'function' && typeof nm.enqueue === 'function');
+        const maxBurst = getBurstSize();
+        const canBatch = maxBurst > 1 && !!(nm && typeof nm.flush === 'function' && typeof nm.enqueue === 'function');
         const origFlush = canBatch ? nm.flush : null;
         const pendingCbs = [];
+        const usedCoords = new Set();
         let opsSent = 0;
         let waitAfter = 0;
         let stoppedEarly = false;
-        const maxBurst = getBurstSize();
 
         try {
             if (canBatch) {
@@ -42622,7 +42642,7 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
             for (let step = 0; step < maxBurst; step++) {
                 if (!state.running || state.destroyed || isViewBusy(ctx.view)) break;
 
-                // Phase 0: Free Milestone / Guide / FeedBook claims (only at start of burst, after previous ACK)
+                // Phase 0: Free Milestone / Guide / FeedBook claims (only standalone)
                 if (step === 0) {
                     const claimWait = tryClaimFreeRewards(ctx);
                     if (claimWait > 0) { opsSent++; waitAfter = 0; break; }
@@ -42631,7 +42651,7 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
                 const snap = scanVisibleBoard(ctx);
                 const remainingCoverKeys = getRemainingCoverKeys(ctx.model);
 
-                // Phase 1: Unlock cover (uplevel) — never pack right behind an un-flushed op
+                // Phase 1: Unlock cover (uplevel) — always standalone
                 const unlockPreview = ctx.model.boardUnlockDic?.[Number(ctx.model.updateLevel || 0) + 1];
                 if (unlockPreview && ctx.view.keyItemDic?.[Number(ctx.model.updateLevel || 0) + 1] && snap.byId.get(Number(unlockPreview.levelkey))?.some(it => !it.isLocked())) {
                     if (opsSent > 0) break;
@@ -42639,37 +42659,47 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
                     if (unlockWait > 0) { opsSent++; waitAfter = unlockWait; break; }
                 }
 
-                // Phase 2: Open unlocked chests & safely unlock closed chests
+                // Phase 2: Open unlocked chests & safely unlock closed chests — always standalone
                 const chestWait = tryProcessChests(ctx, snap, remainingCoverKeys, opsSent > 0);
                 if (chestWait === -2) break;
                 if (chestWait > 0) {
                     opsSent++;
-                    if (chestWait >= 300) { waitAfter = chestWait; break; }
-                    continue;
+                    waitAfter = chestWait >= 300 ? chestWait : 0;
+                    break;
                 }
 
-                // Phase 3: Best smart merge (covers > frozen lock=1 > adjacent lock>1 > max gems/energy > main/bonus)
+                // Phase 3: Best smart merge (only chain strictly disjoint pop-free merges in fast mode)
                 const bestPair = findBestMergePair(ctx, snap);
                 if (bestPair) {
+                    const nc = bestPair.dst?.nextConf;
+                    const hasPop = !!(nc && (nc.merge_reward1 || nc.merge_reward2 || nc.merge_reward3));
+                    const fk = bestPair.src.yp + '_' + bestPair.src.xp;
+                    const tk = bestPair.dst.yp + '_' + bestPair.dst.xp;
+                    if (opsSent > 0 && (hasPop || usedCoords.has(fk) || usedCoords.has(tk))) break;
                     const mergeWait = executeMerge(ctx, bestPair);
-                    if (mergeWait > 0) { opsSent++; continue; }
+                    if (mergeWait > 0) {
+                        opsSent++;
+                        if (hasPop || maxBurst <= 1) break;
+                        usedCoords.add(fk);
+                        usedCoords.add(tk);
+                        continue;
+                    }
                 }
 
-                // Phase 4: Collect max Gems & rewards
+                // Phase 4: Collect max Gems & rewards — always standalone
+                if (opsSent > 0) break;
                 const collectWait = tryCollectItems(ctx, snap, false);
-                if (collectWait > 0) { opsSent++; continue; }
+                if (collectWait > 0) { opsSent++; break; }
 
-                // Phase 5: Pull queue or spend token (base game flushes before clickMaker!)
-                const isQueuePull = Array.isArray(ctx.model.queneArr) && ctx.model.queneArr.length > 0;
-                if (!isQueuePull && opsSent > 0 && ctx.view.getEmptyGrid(!1)) break;
+                // Phase 5: Pull queue or spend token — always standalone
                 const spawnWait = trySpawnItem(ctx);
                 if (spawnWait < 0) { stoppedEarly = true; break; }
-                if (spawnWait > 0) { opsSent++; if (!isQueuePull) break; continue; }
+                if (spawnWait > 0) { opsSent++; break; }
 
                 // Deadlock recovery if board is completely full
                 if (snap.emptyCount === 0) {
                     const emergWait = tryCollectItems(ctx, snap, true);
-                    if (emergWait > 0) { opsSent++; continue; }
+                    if (emergWait > 0) { opsSent++; break; }
                     stopAuto('⚠️ اللوحة ممتلئة ولا توجد حركات متاحة');
                     stoppedEarly = true;
                     break;
@@ -42713,6 +42743,103 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
         }
     }
 
+    function syncFromServer() {
+        const ctx = getCtx();
+        if (!isBoardOpen(ctx) || state.syncing) return;
+        if (state.running) stopAuto('🔄 جاري المزامنة...');
+        if (!uw.NetUtils || typeof uw.NetUtils.request !== 'function') {
+            setStatus('⚠️ تعذر الاتصال بالسيرفر');
+            return;
+        }
+        state.syncing = true;
+        setStatus('🔄 جاري المزامنة مع السيرفر...');
+        Promise.resolve(uw.NetUtils.request('MergeGame2026/MergeGame', { action: 'loadData' })).then((res) => {
+            state.syncing = false;
+            const d = res && res.data;
+            if (!d || !d.map) {
+                setStatus('⚠️ فشل جلب بيانات اللوحة من السيرفر');
+                return;
+            }
+            const { model, view } = ctx;
+            model.data = d;
+            model.currRowIndex = Number(d.line) + 1;
+            model.milestonePoint = Number(d.point || 0);
+            model.maker_cnt = Number(d.maker_cnt || 0);
+            model.updateLevel = Number(d.level || 0);
+            model.queneArr = Array.isArray(d.push_list) ? d.push_list : [];
+            model.cost_energy = Number(d.cost_energy || 0);
+            if (d.play_group != null) model.pay_group = d.play_group;
+            if (d.feed_book) model.bp_data = d.feed_book;
+            if (Array.isArray(d.milestone)) {
+                let ml = 0;
+                for (let i = 0; i < d.milestone.length; i++) ml = Math.max(ml, Number(d.milestone[i]) + 1);
+                model.milestoneLevel = ml;
+            }
+            if (d.guild_reward) {
+                model.achievementData = d.guild_reward;
+                if (!model.achievementData.kind) model.achievementData.kind = {};
+            }
+            if (model.maker_token_id && d.maker_token != null && uw.GF?.mapCleanModel?.playerItems) {
+                uw.GF.mapCleanModel.playerItems[model.maker_token_id] = d.maker_token;
+            }
+
+            // Rebuild view.boardItemDic strictly matching MCMergeView.childrenCreated
+            const oldDic = view.boardItemDic || {};
+            for (const k in oldDic) {
+                const it = oldDic[k];
+                if (!it) continue;
+                killItemTweens(it);
+                try { it.destory?.(); } catch (_e) {}
+            }
+            view.boardItemDic = {};
+            view.currSelectItem = null;
+            view.currDragItem = null;
+            state.pickedUpItems = new WeakSet();
+            state.rollBusyUntil = 0;
+            state.desynced = false;
+            state.cmdLog.length = 0;
+
+            for (let y = 0; y < Number(model.MAX_ROW); y++) {
+                for (let x = 0; x < Number(model.MAX_COL); x++) {
+                    const cell = model.getBoardData(x, y);
+                    if (!cell) continue;
+                    const it = new uw.MCMergeItem();
+                    it.xp = x;
+                    it.yp = y;
+                    it.initData(cell);
+                    it.resetPosition();
+                    view.boardGroup.addChild(it);
+                    view.boardItemDic[view.getKey(x, y)] = it;
+                }
+            }
+
+            if (view.keyItemDic) {
+                for (const lvKey in view.keyItemDic) {
+                    if (Number(lvKey) <= model.updateLevel) {
+                        const ko = view.keyItemDic[lvKey];
+                        if (ko && ko.parent) ko.parent.removeChild(ko);
+                        delete view.keyItemDic[lvKey];
+                    }
+                }
+            }
+
+            if (view.boardBg && uw.MCMergeItem?.CELL_SIZE) {
+                view.boardBg.height = uw.MCMergeItem.CELL_SIZE * model.currRowIndex;
+            }
+            try { view.updateScrollerV?.(false); } catch (_e) {}
+            try { view.updateKeys?.(); } catch (_e) {}
+            try { view.updateQueneBtn?.(); } catch (_e) {}
+            try { view.updateMilestone?.(); } catch (_e) {}
+            try { view.updateAchievementBtn?.(); } catch (_e) {}
+            try { view.updateTokenQty?.(); } catch (_e) {}
+            updateStats(ctx);
+            setStatus('✅ تمت المزامنة مع السيرفر');
+        }).catch(() => {
+            state.syncing = false;
+            setStatus('⚠️ خطأ أثناء المزامنة');
+        });
+    }
+
     function startAuto() {
         if (state.running || state.destroyed) return;
         const ctx = getCtx();
@@ -42725,7 +42852,7 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
             return;
         }
         if (state.desynced) {
-            setStatus('⚠️ اللوحة غير متزامنة — حدّث الصفحة');
+            setStatus('⚠️ اللوحة غير متزامنة — اضغط مزامنة 🔄');
             return;
         }
         state.tokensUsed = 0;
@@ -42806,6 +42933,7 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
             '<label class="sf-mcm-lbl"><span>جمع المكافآت والحزم</span><input id="sf-mcm-rew" type="checkbox"></label>',
             '<label class="sf-mcm-lbl"><span>إيقاف تلقائي عند MAX</span><input id="sf-mcm-stopmax" type="checkbox"></label>',
             '<div class="sf-mcm-row">',
+            '<button type="button" id="sf-mcm-sync" class="sf-mcm-btn">مزامنة 🔄</button>',
             '<button type="button" id="sf-mcm-resetpos" class="sf-mcm-btn">إعادة الموضع</button>',
             '</div>',
             '</div>'
@@ -42916,6 +43044,11 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
         bindChk('#sf-mcm-claims', 'autoClaims');
         bindChk('#sf-mcm-rew', 'autoCollectRewards');
         bindChk('#sf-mcm-stopmax', 'stopAtMaxMilestone');
+
+        root.querySelector('#sf-mcm-sync').addEventListener('click', (e) => {
+            e.stopPropagation();
+            syncFromServer();
+        });
 
         root.querySelector('#sf-mcm-resetpos').addEventListener('click', (e) => {
             e.stopPropagation();
@@ -43045,12 +43178,14 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
                     const it = q[i];
                     if (it?.method !== 'MergeGame2026/MergeGame') continue;
                     const rData = findResp(it?.data?.needResponse);
+                    recordCmd(it.data, rData && rData.status === false ? ('FAIL:' + rData.msg) : 'OK');
                     if (it?.data?.action === 'loadData' && rData && rData.status !== false) {
                         state.desynced = false;
                     }
                     if (rData && rData.status === false) {
                         mergeFailedMsg = String(rData.msg || 'server rejected');
                         console.error('[MCMergeAuto] CMD_FAIL:', JSON.stringify({ data: it.data, resp: rData }));
+                        console.error('[MCMergeAuto] recent cmds:', JSON.stringify(state.cmdLog));
                         continue;
                     }
                     if (it?.data?.action === 'claimFeedBook') bpClaimOk = true;
@@ -43098,8 +43233,9 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
                     queue: q,
                     objects_to_update: resp?.data?.objects_to_update
                 }));
+                console.error('[MCMergeAuto] recent cmds:', JSON.stringify(state.cmdLog));
                 if (state.running) {
-                    stopAuto('⚠️ توقف: رفض السيرفر الطلب — حدّث الصفحة');
+                    stopAuto('⚠️ توقف: رفض السيرفر الطلب — اضغط مزامنة 🔄');
                 }
             } catch (_e) {}
         });
@@ -43173,13 +43309,10 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
                 });
 
                 hook(ctrlCls.prototype, 'callServerForPickUp', '__sf_mcm_ctrl_pickup', (orig) => function (item) {
+                    // Mark picked up so the bot never targets it during flyToStartBtn,
+                    // while keeping boardItemDic intact until removeBoardItem runs so getEmptyGrid never spawns into it early.
                     try {
-                        if (item) {
-                            state.pickedUpItems.add(item);
-                            const dic = this.mainView?.boardItemDic;
-                            const key = typeof item.getKey === 'function' ? item.getKey() : null;
-                            if (dic && key && dic[key] === item) delete dic[key];
-                        }
+                        if (item) state.pickedUpItems.add(item);
                     } catch (_e) {}
                     return orig.apply(this, arguments);
                 });
@@ -43220,6 +43353,7 @@ SF.modules.register(new SF.LuckyPlantAutoModule());
         version: '1.0.0',
         start: startAuto,
         stop: stopAuto,
+        sync: syncFromServer,
         destroy,
         show: () => setVisible(true),
         hide: () => setVisible(false),
