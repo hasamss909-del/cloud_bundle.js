@@ -2331,6 +2331,12 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         this.friendMissingNames = [];
         this.multiSendQueue = [];
         this.isMultiSendingAuto = false;
+        this._multiSendArmed = false;
+        this._multiSendFirstCardId = 0;
+        this._copyAlbumScope = 'normal';
+        this._copyPanelOpen = false;
+        this._lastMatchText = '';
+        this._rerunDealsMatch = null;
         this.sendCardHooked = false;
         this.isWareHooked = false;
         this._syncing = false;
@@ -2544,6 +2550,40 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                 }
                 .sf-alb-empty {
                     text-align: center; padding: 28px 14px; color: #94a3b8; font-size: 13px; line-height: 1.7;
+                }
+                .sf-alb-group-head {
+                    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                    padding: 7px 10px; border-radius: 9px; font-size: 12px; font-weight: 800;
+                    margin: 8px 0 6px;
+                }
+                .sf-alb-group-head.normal {
+                    background: rgba(14, 165, 233, 0.14); border: 1px solid rgba(56, 189, 248, 0.4); color: #7dd3fc;
+                }
+                .sf-alb-group-head.rare {
+                    background: rgba(234, 179, 8, 0.16); border: 1px solid rgba(250, 204, 21, 0.5); color: #fde047;
+                }
+                .sf-alb-type-badge {
+                    display: inline-flex; align-items: center; gap: 3px;
+                    font-size: 10px; font-weight: 800; padding: 1px 7px; border-radius: 999px;
+                }
+                .sf-alb-type-badge.normal {
+                    background: rgba(14, 165, 233, 0.22); border: 1px solid rgba(56, 189, 248, 0.45); color: #bae6fd;
+                }
+                .sf-alb-type-badge.rare {
+                    background: rgba(234, 179, 8, 0.24); border: 1px solid rgba(250, 204, 21, 0.6); color: #fef08a;
+                }
+                .sf-alb-type-badge.lock {
+                    background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(248, 113, 113, 0.45); color: #fca5a5;
+                }
+                .sf-alb-copy-bar {
+                    display: flex; flex-direction: column; gap: 7px;
+                    background: rgba(2, 6, 23, 0.72); border: 1px solid rgba(56, 189, 248, 0.35);
+                    border-radius: 9px; padding: 8px 10px;
+                }
+                .sf-alb-match-actions {
+                    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+                    padding: 7px 9px; border-radius: 9px;
+                    background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(148, 163, 184, 0.22);
                 }
             </style>
 
@@ -2862,16 +2902,64 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                         <button type="button" class="sf-alb-pill ${this.cardFilter === 'duplicate' ? 'active' : ''}" data-flt="duplicate">🎁 المكررة</button>
                     </div>
                     <div style="display:flex;gap:6px;">
-                        <button type="button" id="sf-btn-copy-missing" class="sf-alb-pill" style="background:rgba(14,165,233,0.22);border-color:rgba(56,189,248,0.5);color:#7dd3fc;" title="نسخ قائمة البطاقات الناقصة للحافظة">📋 نسخ النواقص</button>
+                        <button type="button" id="sf-btn-copy-missing" class="sf-alb-pill" style="background:rgba(14,165,233,0.22);border-color:rgba(56,189,248,0.5);color:#7dd3fc;" title="نسخ قائمة البطاقات الناقصة مع اختيار الألبوم ونوع الكروت">📋 نسخ النواقص ▾</button>
                         <button type="button" id="sf-btn-send-multi" class="sf-alb-pill" style="display:none;background:rgba(245,158,11,0.25);border-color:rgba(251,191,36,0.6);color:#fde047;">إرسال المحدد 🎁 (0)</button>
                     </div>
                 </div>
+                <div id="sf-alb-copy-bar" class="sf-alb-copy-bar" style="display:${this._copyPanelOpen ? 'flex' : 'none'};"></div>
             </div>
             <div id="sf-alb-cards-host" class="sf-alb-cards-grid"></div>
         `;
 
         const searchEl = body.querySelector('#sf-alb-search');
         const setSel = body.querySelector('#sf-alb-set-sel');
+        const copyBar = body.querySelector('#sf-alb-copy-bar');
+        const hasFlameAlbum = snap.sets.some(s => s.isFlame);
+        if (!hasFlameAlbum) this._copyAlbumScope = 'normal';
+
+        const renderCopyBar = () => {
+            if (!copyBar) return;
+            const targetSets = snap.sets.filter(s => this._copyAlbumScope === 'flame' ? s.isFlame : !s.isFlame);
+            let missNormal = 0, missRare = 0;
+            targetSets.forEach(s => s.cards.forEach(c => {
+                if (c.count !== 0) return;
+                if (c.special === 1) missRare++;
+                else missNormal++;
+            }));
+            const missAll = missNormal + missRare;
+            copyBar.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+                    <div class="sf-alb-pills">
+                        <span style="font-size:11px;color:#94a3b8;font-weight:700;">الألبوم:</span>
+                        <button type="button" class="sf-alb-pill ${this._copyAlbumScope === 'normal' ? 'active' : ''}" data-copy-scope="normal">📖 الرئيسي (قابل للتبادل)</button>
+                        ${hasFlameAlbum ? `<button type="button" class="sf-alb-pill ${this._copyAlbumScope === 'flame' ? 'active' : ''}" data-copy-scope="flame">🔥 اللهب (غير قابل للتبادل)</button>` : ''}
+                    </div>
+                    <button type="button" id="sf-alb-copy-close" class="sf-alb-pill" style="padding:2px 8px;">✕</button>
+                </div>
+                <div class="sf-alb-pills">
+                    <span style="font-size:11px;color:#94a3b8;font-weight:700;">النوع:</span>
+                    <button type="button" class="sf-alb-pill" data-copy-rarity="normal" style="background:rgba(14,165,233,0.2);border-color:rgba(56,189,248,0.45);color:#bae6fd;">📄 العادي فقط (${missNormal})</button>
+                    <button type="button" class="sf-alb-pill" data-copy-rarity="rare" style="background:rgba(234,179,8,0.2);border-color:rgba(250,204,21,0.5);color:#fef08a;">🌟 النادر فقط (${missRare})</button>
+                    <button type="button" class="sf-alb-pill" data-copy-rarity="all" style="background:rgba(34,197,94,0.18);border-color:rgba(74,222,128,0.45);color:#bbf7d0;">📚 الكل (${missAll})</button>
+                </div>
+            `;
+            copyBar.querySelectorAll('[data-copy-scope]').forEach(btn => {
+                btn.onclick = () => {
+                    this._copyAlbumScope = btn.dataset.copyScope;
+                    renderCopyBar();
+                };
+            });
+            copyBar.querySelectorAll('[data-copy-rarity]').forEach(btn => {
+                btn.onclick = () => this.copyAllMissing(btn.dataset.copyRarity, this._copyAlbumScope);
+            });
+            const closeBtn = copyBar.querySelector('#sf-alb-copy-close');
+            if (closeBtn) closeBtn.onclick = () => {
+                this._copyPanelOpen = false;
+                copyBar.style.display = 'none';
+            };
+        };
+        if (this._copyPanelOpen) renderCopyBar();
+
         searchEl.oninput = () => { this.searchQuery = searchEl.value; this._renderFilteredCards(body, snap); };
         setSel.onchange = () => { this.selectedSetKey = setSel.value; this._renderFilteredCards(body, snap); };
         body.querySelectorAll('[data-flt]').forEach(b => {
@@ -2881,11 +2969,17 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                 this._renderFilteredCards(body, snap);
             };
         });
-        body.querySelector('#sf-btn-copy-missing').onclick = () => this.copyAllMissing();
-        body.querySelector('#sf-btn-send-multi').onclick = () => this.triggerMultiSend();
+        body.querySelector('#sf-btn-copy-missing').onclick = () => {
+            this._copyPanelOpen = !this._copyPanelOpen;
+            if (copyBar) {
+                copyBar.style.display = this._copyPanelOpen ? 'flex' : 'none';
+                if (this._copyPanelOpen) renderCopyBar();
+            }
+        };
+        body.querySelector('#sf-btn-send-multi').onclick = () => this.triggerMultiSend(body);
 
         body.addEventListener('change', (e) => {
-            if (e.target && e.target.classList.contains('sf-album-multi-send-cb')) this.updateMultiSendBtn();
+            if (e.target && e.target.classList.contains('sf-album-multi-send-cb')) this.updateMultiSendBtn(body);
         });
 
         this._renderFilteredCards(body, snap);
@@ -2928,13 +3022,18 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
             const badge = c.count > 0
                 ? `<span style="position:absolute;top:-5px;right:-5px;background:${c.count > 1 ? '#0ea5e9' : '#22c55e'};color:#fff;border:1.5px solid #fff;border-radius:999px;min-width:20px;height:20px;line-height:18px;font-size:11px;font-weight:800;text-align:center;padding:0 4px;z-index:2;">×${c.count}</span>`
                 : `<span style="position:absolute;top:-5px;right:-5px;background:#ef4444;color:#fff;border:1.5px solid #fff;border-radius:999px;min-width:20px;height:20px;line-height:18px;font-size:10px;font-weight:800;text-align:center;padding:0 4px;z-index:2;">ناقص</span>`;
-            const cb = c.count > 1
-                ? `<input type="checkbox" class="sf-album-multi-send-cb" data-card-id="${c.id}" data-set-id="${c.setId}" title="تحديد للإرسال الجماعي" style="position:absolute;top:4px;left:4px;z-index:3;width:16px;height:16px;cursor:pointer;">`
+            const sendStatus = this._getCardSendStatus(c);
+            const cb = sendStatus.canSend
+                ? `<input type="checkbox" class="sf-album-multi-send-cb" data-card-id="${c.id}" data-set-id="${c.setId}" data-is-special="${c.special === 1 ? '1' : '0'}" title="تحديد للإرسال الجماعي" style="position:absolute;top:4px;left:4px;z-index:3;width:16px;height:16px;cursor:pointer;">`
                 : '';
             const actionBtn = c.count === 0
-                ? `<button type="button" class="sf-alb-btn-sm" style="background:#ef4444;" data-ask-card="${c.id}" data-set-id="${c.setId}">📩 طلب من صديق</button>`
+                ? (c.isFlame
+                    ? `<button type="button" disabled class="sf-alb-btn-sm" style="background:rgba(148,163,184,0.2);color:#cbd5e1;cursor:default;">🔒 غير قابل للطلب</button>`
+                    : `<button type="button" class="sf-alb-btn-sm" style="background:#ef4444;" data-ask-card="${c.id}" data-set-id="${c.setId}">📩 طلب من صديق</button>`)
                 : (c.count > 1
-                    ? `<button type="button" class="sf-alb-btn-sm" style="background:#f59e0b;" data-send-card="${c.id}" data-set-id="${c.setId}">🎁 إرسال لصديق</button>`
+                    ? (sendStatus.canSend
+                        ? `<button type="button" class="sf-alb-btn-sm" style="background:#f59e0b;" data-send-card="${c.id}" data-set-id="${c.setId}">🎁 إرسال لصديق</button>`
+                        : `<button type="button" disabled class="sf-alb-btn-sm" style="background:rgba(148,163,184,0.2);color:#fca5a5;cursor:default;" title="${this._esc(sendStatus.reason)}">🔒 ${this._esc(sendStatus.shortReason)}</button>`)
                     : `<button type="button" disabled class="sf-alb-btn-sm" style="background:rgba(148,163,184,0.2);color:#cbd5e1;cursor:default;">✓ مملوك</button>`);
 
             const enName = this.langDict.en?.[c.translationKey] || '';
@@ -3178,6 +3277,45 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
     }
 
     // -------------------------------------------------------------------------
+    // OFFICIAL SENDABILITY CHECK (AlbumCardView / AlbumGccModel / AlbumModel)
+    // -------------------------------------------------------------------------
+    _getCardSendStatus(card) {
+        if (!card) {
+            return { isFlame: false, isSpecial: false, count: 0, canSend: false, sent: 0, max: 0, remaining: 0, reason: 'كارت غير صالح', shortReason: 'غير صالح' };
+        }
+        if (card.isFlame) {
+            return { isFlame: true, isSpecial: false, count: Number(card.count || 0), canSend: false, sent: 0, max: 0, remaining: 0, reason: 'كروت ألبوم اللهب غير قابلة للإرسال', shortReason: 'ألبوم اللهب' };
+        }
+        const am = this._albumModel;
+        const gcc = this._uw.GF?.albumGccModel;
+        const liveCount = am && typeof am.getCardNumById === 'function'
+            ? Number(am.getCardNumById(card.id) || 0)
+            : Number(card.count || 0);
+        const isSpecial = Number(card.special) === 1;
+
+        if (isSpecial) {
+            const gccOpen = Boolean(gcc && typeof gcc.isVisible === 'function' && gcc.isVisible());
+            const inGcc = Boolean(gcc && typeof gcc.isInGccList === 'function' && gcc.isInGccList(Number(card.id)));
+            const sent = Number(am?.caData?.specialExchangeCnt || 0);
+            const max = Number(gcc?.SendCardMax || 0);
+            const remaining = gccOpen && max > 0 ? Math.max(0, max - sent) : 0;
+
+            if (liveCount <= 1) return { isFlame: false, isSpecial: true, count: liveCount, canSend: false, sent, max, remaining, reason: 'لا توجد نسخة مكررة', shortReason: 'غير مكرر' };
+            if (!gccOpen) return { isFlame: false, isSpecial: true, count: liveCount, canSend: false, sent, max, remaining, reason: 'فعالية تبادل الكروت النادرة مغلقة حالياً', shortReason: 'تبادل مغلق' };
+            if (!inGcc) return { isFlame: false, isSpecial: true, count: liveCount, canSend: false, sent, max, remaining, reason: 'هذا الكارت غير مشمول بقائمة التبادل الحالية', shortReason: 'غير مشمول' };
+            if (max <= 0 || sent >= max) return { isFlame: false, isSpecial: true, count: liveCount, canSend: false, sent, max, remaining, reason: `وصلت للحد اليومي للنادر (${sent}/${max})`, shortReason: 'حد يومي' };
+            return { isFlame: false, isSpecial: true, count: liveCount, canSend: true, sent, max, remaining, reason: '', shortReason: '' };
+        }
+
+        const sent = Number(am?.caData?.sendCnt || 0);
+        const max = Number(am?.SendCardMax || 0);
+        const remaining = max > 0 ? Math.max(0, max - sent) : 0;
+        if (liveCount <= 1) return { isFlame: false, isSpecial: false, count: liveCount, canSend: false, sent, max, remaining, reason: 'لا توجد نسخة مكررة', shortReason: 'غير مكرر' };
+        if (max <= 0 || sent >= max) return { isFlame: false, isSpecial: false, count: liveCount, canSend: false, sent, max, remaining, reason: `وصلت للحد اليومي للعادي (${sent}/${max})`, shortReason: 'حد يومي' };
+        return { isFlame: false, isSpecial: false, count: liveCount, canSend: true, sent, max, remaining, reason: '', shortReason: '' };
+    }
+
+    // -------------------------------------------------------------------------
     // TAB 3: 🔄 صفقات وتبديل الألبوم
     // -------------------------------------------------------------------------
     _renderDealsTab(body, snap) {
@@ -3185,13 +3323,20 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         body.innerHTML = `
             <div class="sf-alb-box">
                 <div style="font-size:13.5px;font-weight:800;color:#7dd3fc;">🔍 مطابقة نواقص الصديق مع نسخك المكررة</div>
-                <div style="font-size:11.5px;color:#94a3b8;">الصق قائمة نواقص صديقك لاستخراج الكروت المكررة المتوفرة لديك وإرسالها مباشرة.</div>
-                <textarea id="sf-album-friend-missing-text" class="sf-alb-textarea" rows="4" placeholder="📝 الصق هنا قائمة النواقص المنسوخة من الصديق..."></textarea>
+                <div style="font-size:11.5px;color:#94a3b8;">الصق قائمة نواقص صديقك لاستخراج الكروت المكررة القابلة للإرسال من الألبوم الرئيسي (العادية ثم النادرة بشكل مفصول).</div>
+                <textarea id="sf-album-friend-missing-text" class="sf-alb-textarea" rows="4" placeholder="📝 الصق هنا قائمة النواقص المنسوخة من الصديق...">${this._esc(this._lastMatchText)}</textarea>
                 <div style="display:flex;gap:8px;">
                     <button type="button" id="sf-btn-match-friend" class="sf-btn" style="flex:1;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-weight:700;">🔍 فحص المطابقة</button>
                     <button type="button" id="sf-btn-clear-match" class="sf-btn" style="background:rgba(71,85,105,0.8);color:#e2e8f0;font-weight:700;">مسح</button>
                 </div>
-                <div id="sf-alb-match-results" class="sf-alb-cards-grid" style="margin-top:6px;"></div>
+                <div id="sf-alb-match-summary" style="font-size:11.5px;color:#cbd5e1;display:none;"></div>
+                <div id="sf-alb-match-actions" class="sf-alb-match-actions" style="display:none;">
+                    <button type="button" id="sf-btn-sel-normal" class="sf-alb-pill" style="background:rgba(14,165,233,0.2);border-color:rgba(56,189,248,0.45);color:#bae6fd;">☑️ تحديد العادي</button>
+                    <button type="button" id="sf-btn-sel-rare" class="sf-alb-pill" style="background:rgba(234,179,8,0.2);border-color:rgba(250,204,21,0.5);color:#fef08a;">☑️ تحديد النادر</button>
+                    <button type="button" id="sf-btn-sel-none" class="sf-alb-pill">إلغاء التحديد</button>
+                    <button type="button" id="sf-btn-send-multi" class="sf-alb-pill" style="display:none;margin-right:auto;background:rgba(245,158,11,0.28);border-color:rgba(251,191,36,0.7);color:#fde047;">إرسال المحدد 🎁 (0)</button>
+                </div>
+                <div id="sf-alb-match-results" style="margin-top:4px;"></div>
             </div>
 
             ${hasProDeals ? `
@@ -3207,52 +3352,199 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         `;
 
         const ta = body.querySelector('#sf-album-friend-missing-text');
+        const sumEl = body.querySelector('#sf-alb-match-summary');
+        const actBar = body.querySelector('#sf-alb-match-actions');
         const resHost = body.querySelector('#sf-alb-match-results');
 
-        body.querySelector('#sf-btn-match-friend').onclick = () => {
-            if (!snap) return this._toast('يرجى تحديث الألبوم أولاً', 'warning');
-            const raw = ta.value.trim();
-            if (!raw) return this._toast('الصق قائمة النواقص أولاً', 'warning');
+        const normalizeCardLine = (s) => String(s || '')
+            .replace(/^[\s\-•*·\d.)]+/, '')
+            .replace(/\(.*?(نادر|عادي|special|rare|normal|gold|🌟|⭐).*?\)/gi, '')
+            .replace(/[🌟⭐🔥🃏📄💎]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toLowerCase();
 
-            const wanted = raw.split('\n')
-                .map(l => l.trim().replace(/^-\s*/, '').replace(/\(نادر.*\)/, '').trim().toLowerCase())
-                .filter(l => l && !l.startsWith('['));
+        const renderGroupSection = (title, kind, items) => {
+            const head = document.createElement('div');
+            head.className = `sf-alb-group-head ${kind}`;
+            head.textContent = title;
+            resHost.appendChild(head);
 
-            const matches = snap.allCards.filter(c => {
-                if (c.count <= 1) return false;
-                const nm = c.name.toLowerCase();
-                return wanted.some(w => nm.includes(w) || w.includes(nm));
-            });
-
-            if (!matches.length) {
-                resHost.innerHTML = `<div class="sf-alb-empty" style="grid-column:1/-1;">لم يتم العثور على نسخ مكررة لديك تطابق هذه القائمة.</div>`;
-                return;
-            }
-            resHost.textContent = '';
+            const grid = document.createElement('div');
+            grid.className = 'sf-alb-cards-grid';
             const frag = document.createDocumentFragment();
-            matches.forEach(c => {
+            items.forEach(({ card: c, status }) => {
+                const stars = '⭐'.repeat(Math.max(1, Math.min(5, c.rarity)));
+                const typeBadge = status.isSpecial
+                    ? `<span class="sf-alb-type-badge rare">🌟 نادر</span>`
+                    : `<span class="sf-alb-type-badge normal">🃏 عادي</span>`;
+                const lockBadge = !status.canSend
+                    ? `<span class="sf-alb-type-badge lock" title="${this._esc(status.reason)}">🔒 ${this._esc(status.shortReason)}</span>`
+                    : '';
+                const cb = status.canSend
+                    ? `<input type="checkbox" class="sf-album-multi-send-cb" data-card-id="${c.id}" data-set-id="${c.setId}" data-is-special="${status.isSpecial ? '1' : '0'}" title="تحديد للإرسال المتتالي" style="position:absolute;top:4px;left:4px;z-index:3;width:16px;height:16px;cursor:pointer;">`
+                    : '';
+
                 const cardEl = document.createElement('div');
-                cardEl.className = `sf-alb-card ${c.special ? 'sf-special' : ''}`;
+                cardEl.className = `sf-alb-card ${status.isSpecial ? 'sf-special' : ''}`;
                 cardEl.innerHTML = `
-                    <img class="sf-alb-thumb" alt="${this._esc(c.name)}" loading="lazy" decoding="async" />
-                    <div style="font-size:11.5px;font-weight:800;color:#f8fafc;text-align:center;">${this._esc(c.name)}</div>
-                    <div style="font-size:10.5px;color:#7dd3fc;">مكرر: +${c.count - 1}</div>
-                    <button type="button" class="sf-alb-btn-sm" style="background:#f59e0b;">🎁 إرسال الآن</button>
+                    <div style="position:relative;width:100%;">
+                        ${cb}
+                        <span style="position:absolute;top:-5px;right:-5px;background:${status.isSpecial ? '#d97706' : '#0ea5e9'};color:#fff;border:1.5px solid #fff;border-radius:999px;min-width:22px;height:20px;line-height:18px;font-size:10.5px;font-weight:800;text-align:center;padding:0 5px;z-index:2;">+${status.count - 1}</span>
+                        <img class="sf-alb-thumb" alt="${this._esc(c.name)}" loading="lazy" decoding="async" style="${status.canSend ? '' : 'opacity:0.62;'}" />
+                    </div>
+                    <div style="text-align:center;width:100%;display:flex;flex-direction:column;align-items:center;gap:3px;">
+                        <div style="font-size:11.5px;font-weight:800;color:#f8fafc;line-height:1.25;">${this._esc(c.name)}</div>
+                        <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:3px;">${typeBadge}${lockBadge}</div>
+                        <div style="font-size:10px;color:#94a3b8;">${stars} • ${this._esc(c.setName)}</div>
+                    </div>
+                    ${status.canSend
+                        ? `<button type="button" class="sf-alb-btn-sm" style="background:${status.isSpecial ? '#d97706' : '#0284c7'};">🎁 إرسال الآن</button>`
+                        : `<button type="button" disabled class="sf-alb-btn-sm" style="background:rgba(148,163,184,0.2);color:#fca5a5;cursor:default;" title="${this._esc(status.reason)}">🔒 غير متاح حالياً</button>`}
                 `;
-                cardEl.querySelector('button').onclick = () => this.triggerAlbumSmartSearch(c.id, false, c.setId);
+                const sendBtn = cardEl.querySelector('button[class="sf-alb-btn-sm"]:not([disabled])');
+                if (sendBtn) sendBtn.onclick = () => this.triggerAlbumSmartSearch(c.id, false, c.setId);
                 this._attachAlbumImg(cardEl.querySelector('.sf-alb-thumb'), c.translationKey, c.name, {
                     isSet: false,
-                    isFlame: c.isFlame,
+                    isFlame: false,
                     rarity: c.rarity,
                     special: c.special,
                     cardId: c.id
                 });
                 frag.appendChild(cardEl);
             });
-            resHost.appendChild(frag);
+            grid.appendChild(frag);
+            resHost.appendChild(grid);
         };
 
-        body.querySelector('#sf-btn-clear-match').onclick = () => { ta.value = ''; resHost.innerHTML = ''; };
+        const runFriendMatch = () => {
+            const liveSnap = this._rebuildSnapshot() || snap;
+            if (!liveSnap) return this._toast('يرجى تحديث الألبوم أولاً', 'warning');
+            const raw = ta.value.trim();
+            this._lastMatchText = raw;
+            if (!raw) return this._toast('الصق قائمة النواقص أولاً', 'warning');
+
+            const wantedSet = new Set();
+            raw.split('\n').forEach(line => {
+                const trimmed = line.trim();
+                if (!trimmed || trimmed.startsWith('[') || /^(قائمة|تهانينا)/.test(trimmed)) return;
+                const norm = normalizeCardLine(trimmed);
+                if (norm.length >= 2) wantedSet.add(norm);
+            });
+            if (!wantedSet.size) return this._toast('لم يتم العثور على أسماء بطاقات صالحة في النص', 'warning');
+            const wantedList = Array.from(wantedSet);
+
+            // O(1) exact index for main tradable album duplicates only (never Flame album!)
+            const exactMap = new Map();
+            const candidates = [];
+            liveSnap.allCards.forEach(c => {
+                if (c.isFlame || c.count <= 1) return;
+                const names = [
+                    c.name,
+                    this.langDict.en?.[c.translationKey] || '',
+                    this.langDict.tr?.[c.translationKey] || ''
+                ].map(n => normalizeCardLine(n)).filter(n => n.length >= 2);
+                const uniqNames = [...new Set(names)];
+                uniqNames.forEach(nm => {
+                    if (!exactMap.has(nm)) exactMap.set(nm, []);
+                    exactMap.get(nm).push(c);
+                });
+                candidates.push({ card: c, names: uniqNames });
+            });
+
+            const matchedIds = new Set();
+            const matchedCards = [];
+            const addMatch = (c) => {
+                if (!matchedIds.has(c.id)) {
+                    matchedIds.add(c.id);
+                    matchedCards.push({ card: c, status: this._getCardSendStatus(c) });
+                }
+            };
+
+            wantedList.forEach(w => {
+                const exact = exactMap.get(w);
+                if (exact && exact.length) {
+                    exact.forEach(addMatch);
+                    return;
+                }
+                if (w.length < 3) return;
+                for (let i = 0; i < candidates.length; i++) {
+                    const entry = candidates[i];
+                    if (entry.names.some(nm => nm.includes(w) || (nm.length >= 3 && w.includes(nm)))) {
+                        addMatch(entry.card);
+                    }
+                }
+            });
+
+            const sortCards = (a, b) => (Number(a.card.setId) - Number(b.card.setId)) || (Number(a.card.id) - Number(b.card.id));
+            const normalItems = matchedCards.filter(x => !x.status.isSpecial).sort((a, b) => (Number(b.status.canSend) - Number(a.status.canSend)) || sortCards(a, b));
+            const rareItems = matchedCards.filter(x => x.status.isSpecial).sort((a, b) => (Number(b.status.canSend) - Number(a.status.canSend)) || sortCards(a, b));
+
+            resHost.textContent = '';
+            if (!normalItems.length && !rareItems.length) {
+                sumEl.style.display = 'none';
+                actBar.style.display = 'none';
+                resHost.innerHTML = `<div class="sf-alb-empty">لم يتم العثور على نسخ مكررة من الألبوم الرئيسي تطابق هذه القائمة.</div>`;
+                return;
+            }
+
+            const am = this._albumModel;
+            const gcc = this._uw.GF?.albumGccModel;
+            const normalSent = Number(am?.caData?.sendCnt || 0);
+            const normalMax = Number(am?.SendCardMax || 0);
+            const gccOpen = Boolean(gcc && typeof gcc.isVisible === 'function' && gcc.isVisible());
+            const rareSent = Number(am?.caData?.specialExchangeCnt || 0);
+            const rareMax = Number(gcc?.SendCardMax || 0);
+            const normalSendableCount = normalItems.filter(x => x.status.canSend).length;
+            const rareSendableCount = rareItems.filter(x => x.status.canSend).length;
+
+            sumEl.style.display = 'block';
+            sumEl.textContent = `المطابق: ${normalItems.length} عادي (متاح: ${normalSendableCount}) | ${rareItems.length} نادر (متاح: ${rareSendableCount}) — الحد اليومي: عادي ${normalSent}/${normalMax} | نادر ${gccOpen ? `${rareSent}/${rareMax}` : 'مغلق'}`;
+
+            const hasAnySendable = (normalSendableCount + rareSendableCount) > 0;
+            actBar.style.display = hasAnySendable ? 'flex' : 'none';
+            const selNormalBtn = actBar.querySelector('#sf-btn-sel-normal');
+            const selRareBtn = actBar.querySelector('#sf-btn-sel-rare');
+            if (selNormalBtn) selNormalBtn.style.display = normalSendableCount > 0 ? 'inline-flex' : 'none';
+            if (selRareBtn) selRareBtn.style.display = rareSendableCount > 0 ? 'inline-flex' : 'none';
+
+            if (normalItems.length) {
+                renderGroupSection(`🃏 الكروت العادية المتطابقة (${normalItems.length} — قابل للإرسال: ${normalSendableCount})`, 'normal', normalItems);
+            }
+            if (rareItems.length) {
+                renderGroupSection(`🌟 الكروت النادرة / الذهبية المتطابقة (${rareItems.length} — قابل للإرسال: ${rareSendableCount})`, 'rare', rareItems);
+            }
+            this.updateMultiSendBtn(body);
+        };
+
+        this._rerunDealsMatch = runFriendMatch;
+        body.querySelector('#sf-btn-match-friend').onclick = runFriendMatch;
+        body.querySelector('#sf-btn-clear-match').onclick = () => {
+            ta.value = '';
+            this._lastMatchText = '';
+            sumEl.style.display = 'none';
+            actBar.style.display = 'none';
+            resHost.textContent = '';
+            this.updateMultiSendBtn(body);
+        };
+        actBar.querySelector('#sf-btn-sel-normal').onclick = () => {
+            resHost.querySelectorAll('.sf-album-multi-send-cb[data-is-special="0"]').forEach(cb => { cb.checked = true; });
+            this.updateMultiSendBtn(body);
+        };
+        actBar.querySelector('#sf-btn-sel-rare').onclick = () => {
+            resHost.querySelectorAll('.sf-album-multi-send-cb[data-is-special="1"]').forEach(cb => { cb.checked = true; });
+            this.updateMultiSendBtn(body);
+        };
+        actBar.querySelector('#sf-btn-sel-none').onclick = () => {
+            resHost.querySelectorAll('.sf-album-multi-send-cb').forEach(cb => { cb.checked = false; });
+            this.updateMultiSendBtn(body);
+        };
+        actBar.querySelector('#sf-btn-send-multi').onclick = () => this.triggerMultiSend(resHost);
+        resHost.addEventListener('change', (e) => {
+            if (e.target && e.target.classList.contains('sf-album-multi-send-cb')) this.updateMultiSendBtn(body);
+        });
+
+        if (this._lastMatchText.trim()) runFriendMatch();
         if (hasProDeals) {
             body.querySelector('#sf-alb-open-deals').onclick = () => this._uw.openAlbumDealsModal('deals');
             body.querySelector('#sf-alb-open-market').onclick = () => this._uw.openAlbumDealsModal('market');
@@ -3427,64 +3719,186 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
     // =========================================================================
     // ACTIONS: MULTI-SEND, SMART SEARCH, COPY, LANGUAGES, PACKAGES
     // =========================================================================
-    updateMultiSendBtn() {
-        const checked = this.container.querySelectorAll('.sf-album-multi-send-cb:checked');
-        const btn = this.container.querySelector('#sf-btn-send-multi');
+    updateMultiSendBtn(scopeEl = null) {
+        const root = scopeEl || this.container?.querySelector('#sf-alb-tab-body') || this.container;
+        if (!root) return;
+        const checked = root.querySelectorAll('.sf-album-multi-send-cb:checked');
+        const btn = root.querySelector('#sf-btn-send-multi');
         if (!btn) return;
         btn.style.display = checked.length > 0 ? 'inline-flex' : 'none';
         btn.textContent = `إرسال المحدد 🎁 (${checked.length})`;
     }
 
-    triggerMultiSend() {
-        const checked = this.container.querySelectorAll('.sf-album-multi-send-cb:checked');
-        if (!checked.length) return;
-        this.multiSendQueue = Array.from(checked).map(cb => ({
-            cardId: parseInt(cb.getAttribute('data-card-id'), 10),
-            setId: parseInt(cb.getAttribute('data-set-id'), 10)
-        }));
-
-        if (!this.sendCardHooked) {
-            this.sendCardHooked = true;
-            const am = this._albumModel;
-            if (am && typeof am.callServerSendCard === 'function') {
-                const origSend = am.callServerSendCard;
-                const self = this;
-                am.callServerSendCard = function(cardId, neighbor) {
-                    const res = origSend.apply(this, arguments);
-                    if (self.isMultiSendingAuto) return res;
-                    if (self.multiSendQueue.length > 0) {
-                        self.multiSendQueue = self.multiSendQueue.filter(c => c.cardId != cardId);
-                        if (self.multiSendQueue.length > 0) {
-                            self.isMultiSendingAuto = true;
-                            self.processMultiSendQueue(neighbor);
-                        } else {
-                            self._toast('تم إرسال جميع البطاقات المحددة بنجاح 🚀', 'success');
-                        }
-                    }
-                    return res;
-                };
-            }
+    triggerMultiSend(scopeEl = null) {
+        const root = scopeEl || this.container?.querySelector('#sf-alb-tab-body') || this.container;
+        if (!root) return;
+        if (this.isMultiSendingAuto) {
+            this._toast('جاري إرسال دفعة حالياً، يرجى الانتظار حتى تكتمل', 'warning');
+            return;
         }
+        const checked = root.querySelectorAll('.sf-album-multi-send-cb:checked');
+        if (!checked.length) return;
+
+        const snap = this._albumSnapshot || this._rebuildSnapshot();
+        const cardMap = new Map();
+        (snap?.allCards || []).forEach(c => { if (!c.isFlame) cardMap.set(Number(c.id), c); });
+
+        const queue = [];
+        let normalNeed = 0, rareNeed = 0, skipped = 0;
+        Array.from(checked).forEach(cb => {
+            const cardId = parseInt(cb.getAttribute('data-card-id'), 10);
+            const setId = parseInt(cb.getAttribute('data-set-id'), 10);
+            const card = cardMap.get(cardId);
+            const status = card ? this._getCardSendStatus(card) : null;
+            if (!status || !status.canSend) { skipped++; return; }
+            if (status.isSpecial) rareNeed++;
+            else normalNeed++;
+            queue.push({ cardId, setId, isSpecial: status.isSpecial, name: card.name });
+        });
+
+        if (!queue.length) {
+            this._toast('لا توجد بطاقات صالحة للإرسال ضمن المحدد', 'warning');
+            return;
+        }
+
+        const am = this._albumModel;
+        const gcc = this._uw.GF?.albumGccModel;
+        const normalRem = Math.max(0, Number(am?.SendCardMax || 0) - Number(am?.caData?.sendCnt || 0));
+        const rareRem = gcc?.isVisible?.() ? Math.max(0, Number(gcc?.SendCardMax || 0) - Number(am?.caData?.specialExchangeCnt || 0)) : 0;
+        if (normalNeed > normalRem) {
+            this._toast(`تنبيه: حددت ${normalNeed} عادي والمتبقي يومياً ${normalRem} فقط`, 'warning');
+        }
+        if (rareNeed > rareRem) {
+            this._toast(`تنبيه: حددت ${rareNeed} نادر والمتبقي يومياً ${rareRem} فقط`, 'warning');
+        }
+        if (skipped > 0) {
+            this._toast(`تم تجاهل ${skipped} بطاقة غير قابلة للإرسال حالياً`, 'warning');
+        }
+
+        // Order strictly: normal first, rare second
+        queue.sort((a, b) => (Number(a.isSpecial) - Number(b.isSpecial)) || (a.setId - b.setId) || (a.cardId - b.cardId));
+        this.multiSendQueue = queue;
+        this._multiSendFirstCardId = queue[0].cardId;
+        this._multiSendArmed = true;
+
+        if (!this.sendCardHooked && am && typeof am.callServerSendCard === 'function') {
+            this.sendCardHooked = true;
+            const origSend = am.callServerSendCard;
+            const self = this;
+            am.callServerSendCard = function(cardId, neighbor) {
+                if (self._multiSendArmed && !self.isMultiSendingAuto && Number(cardId) === Number(self._multiSendFirstCardId) && self.multiSendQueue.length > 0) {
+                    self._multiSendArmed = false;
+                    if (self._albumCtrl) self._albumCtrl.AskSendFriendID = 0;
+                    self.processMultiSendQueue(neighbor, Number(cardId));
+                    return;
+                }
+                return origSend.apply(this, arguments);
+            };
+        }
+
         const first = this.multiSendQueue[0];
+        this._toast(`اختر الصديق لإرسال (${queue.length}) كارت واحد تلو الآخر`, 'info');
         this.triggerAlbumSmartSearch(first.cardId, false, first.setId);
     }
 
-    processMultiSendQueue(neighbor) {
+    async processMultiSendQueue(neighbor, firstCardId = 0) {
         const am = this._albumModel;
-        if (!am || !this.multiSendQueue.length) {
+        const NetUtils = this._uw.NetUtils;
+        if (!am || !NetUtils || typeof NetUtils.request !== 'function' || !this.multiSendQueue.length) {
             this.isMultiSendingAuto = false;
+            this.multiSendQueue = [];
             return;
         }
-        const nextItem = this.multiSendQueue.shift();
-        setTimeout(() => {
-            am.isSendMessage = false;
-            am.callServerSendCard(nextItem.cardId, neighbor, null, null);
-            if (this.multiSendQueue.length > 0) this.processMultiSendQueue(neighbor);
-            else {
-                this.isMultiSendingAuto = false;
-                setTimeout(() => this._toast('تم إرسال جميع البطاقات المحددة بنجاح 🚀', 'success'), 900);
+        if (am.isSendMessage) {
+            this._toast('يوجد طلب ألبوم قيد التنفيذ الآن، يرجى المحاولة بعد انتهائه', 'warning');
+            this.multiSendQueue = [];
+            return;
+        }
+
+        const queue = this.multiSendQueue.slice();
+        if (firstCardId) {
+            const idx = queue.findIndex(item => Number(item.cardId) === Number(firstCardId));
+            if (idx > 0) {
+                const [first] = queue.splice(idx, 1);
+                queue.unshift(first);
             }
-        }, 600);
+        }
+
+        this.multiSendQueue = [];
+        this.isMultiSendingAuto = true;
+        const total = queue.length;
+        let sentOk = 0;
+        let sentFail = 0;
+        let lastError = '';
+        const ctrl = this._albumCtrl;
+        const gcc = this._uw.GF?.albumGccModel;
+        const gccCtrl = this._uw.GF?.albumGccController;
+
+        for (let i = 0; i < queue.length; i++) {
+            const item = queue[i];
+            const cardObj = am.caCfg?.cards?.[item.cardId];
+            const status = this._getCardSendStatus({
+                id: item.cardId,
+                isFlame: false,
+                special: Number(cardObj?.special || 0),
+                count: typeof am.getCardNumById === 'function' ? Number(am.getCardNumById(item.cardId) || 0) : 0
+            });
+            if (!status.canSend) {
+                sentFail++;
+                lastError = `${item.name}: ${status.reason}`;
+                this._toast(`⏭️ تم تخطي ${item.name} (${status.shortReason})`, 'warning');
+                continue;
+            }
+
+            am.isSendMessage = true;
+            let resp = null;
+            try {
+                resp = await NetUtils.request(am.ACTIVE_CMD, {
+                    action: am.ACTIVE_SEND_CARD,
+                    cardId: item.cardId,
+                    neighbor
+                });
+            } catch (err) {
+                resp = null;
+                lastError = err?.message || 'خطأ في الاتصال بالسيرفر';
+            } finally {
+                am.isSendMessage = false;
+            }
+
+            if (resp && resp.status) {
+                sentOk++;
+                const isGcc = Boolean(gcc && typeof gcc.isInGccList === 'function' && gcc.isInGccList(item.cardId));
+                if (am.caData) {
+                    if (isGcc) am.caData.specialExchangeCnt = Number(am.caData.specialExchangeCnt || 0) + 1;
+                    else am.caData.sendCnt = Number(am.caData.sendCnt || 0) + 1;
+                }
+                if (typeof am.reduardById === 'function') am.reduardById(item.cardId);
+                if (typeof am.initMessageList === 'function') am.initMessageList();
+                ctrl?.updataWarePanel4NoLoad?.();
+                ctrl?.updateAlbumCardView?.();
+                gccCtrl?.updateGccView?.();
+                ctrl?.updatePanel1?.();
+                this._toast(`📤 تم إرسال (${sentOk}/${total}): ${item.name}`, 'info');
+            } else {
+                sentFail++;
+                lastError = resp?.msg || resp?.error || (resp?.code != null ? `كود ${resp.code}` : '') || lastError || 'رفض السيرفر الإرسال';
+                break;
+            }
+        }
+
+        this.isMultiSendingAuto = false;
+        this._rebuildSnapshot();
+        if (this.activeTab === 'deals' && typeof this._rerunDealsMatch === 'function' && this._lastMatchText.trim()) {
+            this._rerunDealsMatch();
+        } else {
+            this._renderActiveTab();
+        }
+
+        if (sentFail > 0) {
+            this._toast(`تم إرسال ${sentOk}/${total} | فشل/تخطي: ${sentFail}${lastError ? ` (${lastError})` : ''}`, sentOk > 0 ? 'warning' : 'error');
+        } else {
+            this._toast(`تم إرسال جميع البطاقات المحددة (${sentOk}/${total}) بنجاح 🚀`, 'success');
+        }
     }
 
     fetchLanguages() {
@@ -3514,6 +3928,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         try {
             const ctrl = this._albumCtrl;
             if (ctrl && typeof ctrl.onOpenSendFriend === 'function') {
+                ctrl.currentSelectSetType = 1;
                 ctrl.isAskOrSend = isAsk ? 1 : 2;
                 ctrl.AskSendCardID = cardId;
                 ctrl.currentCard = cardId;
@@ -3537,34 +3952,56 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         }).catch(() => {});
     }
 
-    copyAllMissing() {
+    copyAllMissing(rarityFilter = 'all', albumScope = 'normal') {
         const snap = this._albumSnapshot || this._rebuildSnapshot();
         if (!snap) return this._toast('يرجى تحديث الألبوم أولاً', 'warning');
 
-        let text = 'قائمة البطاقات الناقصة:\n\n';
-        let hasMissing = false;
-        snap.sets.forEach(s => {
-            const miss = s.cards.filter(c => c.count === 0);
+        const scopeSets = snap.sets.filter(s => albumScope === 'flame' ? s.isFlame : !s.isFlame);
+        const albumLabel = albumScope === 'flame' ? 'ألبوم اللهب (غير قابل للتبادل)' : 'الألبوم الرئيسي (قابل للتبادل)';
+        const rarityLabel = rarityFilter === 'normal' ? 'العادي فقط' : (rarityFilter === 'rare' ? 'النادر فقط' : 'الكل (عادي + نادر)');
+
+        let text = `قائمة البطاقات الناقصة — ${albumLabel} (${rarityLabel}):\n\n`;
+        let missingTotal = 0;
+        scopeSets.forEach(s => {
+            const miss = s.cards.filter(c => {
+                if (c.count !== 0) return false;
+                if (rarityFilter === 'normal') return c.special !== 1;
+                if (rarityFilter === 'rare') return c.special === 1;
+                return true;
+            });
             if (!miss.length) return;
-            hasMissing = true;
+            missingTotal += miss.length;
             text += `[${s.name}]\n`;
             miss.forEach(c => {
-                text += `- ${c.name}${c.special ? ' (نادر 🌟)' : ''}\n`;
+                text += `- ${c.name}${c.special === 1 ? ' (نادر 🌟)' : ''}\n`;
             });
             text += '\n';
         });
-        if (!hasMissing) text = 'تهانينا! لا توجد بطاقات ناقصة في الألبوم.';
+        if (!missingTotal) {
+            this._toast(`لا توجد بطاقات ناقصة مطابقة (${rarityLabel}) في ${albumLabel}`, 'info');
+            return;
+        }
 
-        try {
-            const ta = document.createElement('textarea');
-            ta.value = text;
-            ta.style.cssText = 'position:fixed;left:-9999px;';
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            ta.remove();
-            this._toast('تم نسخ قائمة النواقص بنجاح 📋', 'success');
-        } catch (e) {}
+        const done = () => this._toast(`تم نسخ ${missingTotal} كارت (${rarityLabel}) من ${albumLabel} 📋`, 'success');
+        const fallbackCopy = () => {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.cssText = 'position:fixed;left:-9999px;';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+                done();
+            } catch (e) {
+                this._toast('تعذر النسخ التلقائي للحافظة', 'error');
+            }
+        };
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(done).catch(fallbackCopy);
+        } else {
+            fallbackCopy();
+        }
     }
 
     async openAllPackages(btn) {
@@ -3607,7 +4044,6 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 };
 
 SF.modules.register(new SF.AlbumTrackerModule());
-
 
 // --- File: src\\features\\AutoCDKeyModule.js ---
 window.SF = window.SF || {};
