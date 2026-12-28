@@ -74692,6 +74692,17 @@ if (window.SF && window.SF.modules) {
                             };
                         }
                     }
+                    if (!dbArmCls.prototype.__sf_stopAnimEnd_guarded) {
+                        dbArmCls.prototype.__sf_stopAnimEnd_guarded = true;
+                        const origStopAnimEnd = dbArmCls.prototype.stopAnimationEnd;
+                        if (typeof origStopAnimEnd === 'function') {
+                            dbArmCls.prototype.stopAnimationEnd = function(animName) {
+                                const anims = this && this._armature && this._armature.animation && this._armature.animation.animations;
+                                if (!anims || !anims[animName]) return;
+                                return origStopAnimEnd.call(this, animName);
+                            };
+                        }
+                    }
                     patchedAny = true;
                 }
             } catch (e) {}
@@ -75130,6 +75141,60 @@ if (window.SF && window.SF.modules) {
             }
         };
 
+        // حماية ChocolateBoxTutorialView.getTutorialRectInfo من o[n].data === null (خانة زر +) أو خلو عناصر الصندوق
+        const patchChocolateBoxTutorial = () => {
+            try {
+                const cbTutCls = uw.ChocolateBoxTutorialView || (uw.egret?.getDefinitionByName && uw.egret.getDefinitionByName('ChocolateBoxTutorialView'));
+                if (!cbTutCls?.prototype) return false;
+                if (!cbTutCls.prototype.__sf_tut_rect_guarded && typeof cbTutCls.prototype.getTutorialRectInfo === 'function') {
+                    cbTutCls.prototype.__sf_tut_rect_guarded = true;
+                    const origGetRect = cbTutCls.prototype.getTutorialRectInfo;
+                    cbTutCls.prototype.getTutorialRectInfo = function(step) {
+                        if (step == 0) {
+                            const items = this.mainView && this.mainView.box && typeof this.mainView.box.getItems === 'function'
+                                ? this.mainView.box.getItems()
+                                : null;
+                            if (!items || !items.length || !items[0]) return null;
+                            const targetId = items[0].itemId;
+                            const children = this.mainView && this.mainView.listHave && this.mainView.listHave.$children;
+                            if (!children || !children.length) return null;
+                            let target = null;
+                            for (let n = 0; n < children.length; n++) {
+                                const child = children[n];
+                                if (child && child.data && child.data.id == targetId) {
+                                    target = child;
+                                    break;
+                                }
+                            }
+                            if (!target) return null;
+                            const tutGfx = uw.TutorialGraphicsType;
+                            const tutDir = uw.TutorialArrowDir;
+                            if (!tutGfx || !tutDir) return null;
+                            const pt = target.localToGlobal(0, 0);
+                            return {
+                                x: pt.x + target.width / 2,
+                                y: pt.y + target.height / 2,
+                                width: target.width,
+                                height: target.height,
+                                type: tutGfx.Rect,
+                                direction: tutDir.Up
+                            };
+                        }
+                        if (step == 1) {
+                            const items = this.mainView && this.mainView.box && typeof this.mainView.box.getItems === 'function'
+                                ? this.mainView.box.getItems()
+                                : null;
+                            if (!items || !items.length || !items[0]) return null;
+                        }
+                        return origGetRect.apply(this, arguments);
+                    };
+                }
+                return true;
+            } catch (_) {
+                return false;
+            }
+        };
+
         if (typeof window.SF?.whenReady === 'function') {
             patchResIgnoreError();
             window.SF.whenReady(patchResIgnoreError, () => {});
@@ -75139,6 +75204,7 @@ if (window.SF && window.SF.modules) {
             window.SF.whenReady(patchFarmSceneChange, () => {});
             window.SF.whenReady(patchMouseTipPanel, () => {});
             window.SF.whenReady(patchMapObjectWaterPipe, () => {});
+            window.SF.whenReady(patchChocolateBoxTutorial, () => {});
         } else {
             patchResIgnoreError();
             patchGiftBoxModel();
@@ -75147,6 +75213,7 @@ if (window.SF && window.SF.modules) {
             patchFarmSceneChange();
             patchMouseTipPanel();
             patchMapObjectWaterPipe();
+            patchChocolateBoxTutorial();
         }
     } catch(e) {}
 
