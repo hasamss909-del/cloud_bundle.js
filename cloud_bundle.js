@@ -27716,6 +27716,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._initialReadyRan = false;
         this._notebookVisible = false;
         this._nbTab = 'orders';
+        this._nbMissCat = 'all';
+        this._itemCatCache = new Map();
         this._nbPageLimit = 20;
         this._renderScheduled = false;
         this._renderDebounceTimer = null;
@@ -28994,6 +28996,53 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 .sf-he-miss-chip.crit { border-color: #ef4444; background: rgba(127, 29, 29, 0.35); color: #fecaca; }
 .sf-he-miss-chip:hover { filter: brightness(1.12); }
 .sf-he-miss-chip img { width: 18px; height: 18px; object-fit: contain; }
+.sf-he-miss-top {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+.sf-he-miss-top .sf-he-miss-strip { margin-bottom: 0; }
+.sf-he-miss-cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 6px 8px;
+    background: #0e1c2b;
+    border: 1px solid #263950;
+    border-radius: 10px;
+}
+.sf-he-miss-cat {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid #26384d;
+    background: #132436;
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.sf-he-miss-cat:hover { border-color: #38bdf8; color: #f8fafc; }
+.sf-he-miss-cat.active {
+    background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+    border-color: #7dd3fc;
+    color: #ffffff;
+}
+.sf-he-miss-cat-cnt {
+    background: rgba(15, 23, 42, 0.55);
+    border-radius: 10px;
+    padding: 0 6px;
+    font-size: 10px;
+    color: #bae6fd;
+}
+.sf-he-miss-cat.active .sf-he-miss-cat-cnt {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
 .sf-he-state-box {
     display: flex;
     flex-direction: column;
@@ -29623,6 +29672,79 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         return true;
     }
 
+    _classifyMissingItem(itemId) {
+        const pid = Number(itemId) || 0;
+        if (pid <= 0) return { key: 'other', producerId: 0, producerName: '' };
+        const cached = this._itemCatCache.get(pid);
+        if (cached) return cached;
+
+        const uw = this._uw();
+        const cfg = uw.Config?.Store_GetItemData?.(pid);
+        if (!cfg) return { key: 'other', producerId: 0, producerName: '' };
+
+        let prodId = Number(cfg.producer) || 0;
+        let prodCfg = (prodId > 0 && prodId !== pid) ? uw.Config?.Store_GetItemData?.(prodId) : null;
+        if (!prodCfg || String(prodCfg.type || '').toLowerCase() === 'products') {
+            const altList = uw.GF?.shopModel?.producers?.[pid];
+            if (Array.isArray(altList) && altList.length > 0) {
+                for (let i = 0; i < altList.length; i++) {
+                    const altId = Number(altList[i]) || 0;
+                    if (altId <= 0 || altId === pid) continue;
+                    const altCfg = uw.Config?.Store_GetItemData?.(altId);
+                    if (altCfg && String(altCfg.type || '').toLowerCase() !== 'products') {
+                        prodId = altId;
+                        prodCfg = altCfg;
+                        break;
+                    }
+                }
+            }
+        }
+
+        const pType = String(prodCfg?.type || '').toLowerCase();
+        const pKind = String(prodCfg?.kind || '').toLowerCase();
+        const pSub = String(prodCfg?.sub_type || '').toLowerCase();
+        const cType = String(cfg.type || '').toLowerCase();
+
+        const hasCraftFlag = Boolean(
+            cfg.workshop_product || cfg.cook_food || cfg.floral_product ||
+            cfg.santaworkshop_product || cfg.hobbyshop_product || cfg.sculptureshop_product ||
+            cfg.refreshshop_product || cfg.candyshop_product || cfg.animalworkshop_product ||
+            cfg.beautyshop_product || cfg.water_shop_item || cfg.dessert_shop_item ||
+            cfg.doll_shop_item || cfg.craftbuilding_type
+        );
+
+        let key = 'other';
+        if (pType === 'seeds' || cType === 'seeds') {
+            key = 'crop';
+        } else if (pType === 'trees' || cType === 'trees') {
+            key = 'tree';
+        } else if (
+            pType === 'animals' || pType === 'ancientanimals' || pType === 'ancientanimals_instore' ||
+            pType === 'aquarium_fish' || pType === 'fishing' || cfg.fishpos !== undefined
+        ) {
+            key = 'animal';
+        } else if (
+            pType === 'gear' ||
+            hasCraftFlag ||
+            (pType === 'buildings' && pKind !== 'multicollectbuilding' && pKind !== 'decorative' && (
+                pSub === 'working' ||
+                pKind === 'craftbuilding' ||
+                pKind === 'animalworkshop' ||
+                pKind === 'saltpond' ||
+                pKind === 'mill' ||
+                pKind === 'multi_mill' ||
+                (Boolean(prodCfg?.raw_material) && Boolean(prodCfg?.product))
+            ))
+        ) {
+            key = 'machine';
+        }
+
+        const producerName = prodId > 0 ? String(uw.Config?.Store_GetName?.(prodId) || '') : '';
+        const res = { key, producerId: prodId, producerName };
+        this._itemCatCache.set(pid, res);
+        return res;
+    }
+
     _buildMissingSummary() {
         if (!this._notebookKeyLoaded) this._ensureNotebookLoaded();
         const orders = [];
@@ -29633,6 +29755,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             if (!row.isShort10) return;
             let rec = itemMap.get(row.id);
             if (!rec) {
+                const catInfo = this._classifyMissingItem(row.id);
                 rec = {
                     id: row.id,
                     need: row.need,
@@ -29641,7 +29764,11 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     missing10: row.miss10,
                     ordersCovered: row.ordersCovered,
                     latestTs: ts || 0,
-                    isLive: Boolean(isLive)
+                    isLive: Boolean(isLive),
+                    fromWids: (isLive && wid > 0) ? [wid] : [],
+                    category: catInfo.key,
+                    producerId: catInfo.producerId,
+                    producerName: catInfo.producerName
                 };
                 itemMap.set(row.id, rec);
             } else {
@@ -29651,7 +29778,10 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     rec.missing10 = row.miss10;
                     rec.ordersCovered = row.ordersCovered;
                 }
-                if (isLive) rec.isLive = true;
+                if (isLive) {
+                    rec.isLive = true;
+                    if (wid > 0 && !rec.fromWids.includes(wid)) rec.fromWids.push(wid);
+                }
                 if ((ts || 0) > rec.latestTs) rec.latestTs = ts || 0;
             }
         };
@@ -29717,6 +29847,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const have = getQty(it.id);
             const target10 = need * 10;
             if (have >= target10) return;
+            const catInfo = this._classifyMissingItem(it.id);
             itemMap.set(it.id, {
                 id: it.id,
                 need,
@@ -29727,7 +29858,11 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                 latestTs: Number(it.lastTs) || 0,
                 count: Math.max(1, Number(it.count) || 1),
                 isLive: false,
-                fromFreq: true
+                fromFreq: true,
+                fromWids: [],
+                category: catInfo.key,
+                producerId: catInfo.producerId,
+                producerName: catInfo.producerName
             });
         });
 
@@ -30035,7 +30170,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             this._nbGridEl = grid;
             body.scrollTop = 0;
         } else {
-            const curTop = body.querySelector('.sf-he-miss-strip');
+            const curTop = body.querySelector('.sf-he-miss-top, .sf-he-miss-strip');
             if (topEl) {
                 if (!curTop) body.insertBefore(topEl, grid);
                 else if (curTop.dataset.sfSig !== topEl.dataset.sfSig) body.replaceChild(topEl, curTop);
@@ -30620,14 +30755,131 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._reconcileTabGrid(body, 'orders', desiredCards, null, null);
     }
 
+    _buildMissingItemCard(uw, it, snap, nowSec, showSourceMeta) {
+        const itemName = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
+        const isCrit = it.have < it.need;
+        const row = document.createElement('div');
+        row.className = `sf-he-fcard ${isCrit ? 'is-miss' : 'is-warn'}`;
+        const cardWidgets = [];
+        const timingMap = new Map();
+
+        const img = document.createElement('img');
+        img.className = 'sf-he-item-img';
+        img.width = 38;
+        img.height = 38;
+        img.decoding = 'sync';
+        img.alt = itemName;
+        const src = this._resolveItemIconUrl(it.id);
+        if (src) img.src = src;
+        row.appendChild(img);
+
+        const info = document.createElement('div');
+        info.className = 'sf-he-item-info';
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'sf-he-item-name';
+        nameEl.textContent = itemName;
+        info.appendChild(nameEl);
+
+        const counts = document.createElement('div');
+        counts.className = 'sf-he-item-counts';
+
+        if (showSourceMeta) {
+            if (it.isLive) {
+                const wTxt = (Array.isArray(it.fromWids) && it.fromWids.length > 0)
+                    ? ` #${it.fromWids.slice().sort((a, b) => a - b).join(', #')}`
+                    : '';
+                const pSrc = document.createElement('span');
+                pSrc.className = 'sf-he-pill sf-he-pill-miss';
+                pSrc.textContent = `🔴 مفتوح${wTxt}`;
+                counts.appendChild(pSrc);
+            } else if (it.fromFreq) {
+                const pSrc = document.createElement('span');
+                pSrc.className = 'sf-he-pill';
+                pSrc.textContent = `🔥 متكرر ×${it.count || 1}`;
+                counts.appendChild(pSrc);
+            } else {
+                const pSrc = document.createElement('span');
+                pSrc.className = 'sf-he-pill';
+                pSrc.textContent = '👁️ مرصود';
+                counts.appendChild(pSrc);
+            }
+            if (it.producerName) {
+                const pProdName = document.createElement('span');
+                pProdName.className = 'sf-he-pill';
+                pProdName.textContent = it.producerName;
+                counts.appendChild(pProdName);
+            }
+        }
+
+        const pHave = document.createElement('span');
+        pHave.className = `sf-he-pill ${isCrit ? 'sf-he-pill-miss' : 'sf-he-pill-warn'}`;
+        pHave.textContent = `المخزن: ${it.have}/${it.need}`;
+        counts.appendChild(pHave);
+
+        const pMiss = document.createElement('span');
+        pMiss.className = `sf-he-pill ${isCrit ? 'sf-he-pill-miss' : 'sf-he-pill-warn'}`;
+        pMiss.textContent = `نقص 10: ${it.missing10}`;
+        counts.appendChild(pMiss);
+
+        if (snap && (snap.working > 0 || snap.ready > 0 || snap.schedActive || snap.schedQueued > 0)) {
+            const nextEndTs = (!snap.schedError && Number(snap.remSec) > 0) ? (nowSec + Math.ceil(Number(snap.remSec))) : 0;
+            const totalEndTs = (!snap.schedError && Number(snap.totalRemSec) > 0) ? (nowSec + Math.ceil(Number(snap.totalRemSec))) : 0;
+            timingMap.set(it.id, { nextEndTs, totalEndTs });
+            const { unitTxt, totalTxt, progTxt } = this._formatLiveProdTexts(snap, nowSec, nextEndTs, totalEndTs);
+            const pProd = document.createElement('span');
+            pProd.className = `sf-he-pill ${snap.schedError ? 'sf-he-pill-miss' : 'sf-he-pill-prod'}`;
+            const tStr = totalTxt ? `${unitTxt} (${totalTxt.replace('الكل: ', '')})` : unitTxt;
+            pProd.textContent = [tStr, progTxt].filter(Boolean).join(' • ') || `⏳ ${snap.working || 0}/${snap.ready || 0}`;
+            pProd.title = snap.schedError || 'اضغط للتحكم في الآلة / التعديل';
+            pProd.addEventListener('click', () => this._openSchedulerForItem(it.id, Math.max(1, it.missing10)));
+            counts.appendChild(pProd);
+            if (nextEndTs > 0 || totalEndTs > 0) {
+                cardWidgets.push({
+                    mode: 'pill',
+                    timeEl: pProd,
+                    baseProg: progTxt,
+                    snap,
+                    nextEndTs,
+                    totalEndTs,
+                    hasError: Boolean(snap.schedError)
+                });
+            }
+        }
+        info.appendChild(counts);
+        row.appendChild(info);
+
+        const acts = document.createElement('div');
+        acts.className = 'sf-he-item-acts';
+
+        const goBtn = document.createElement('button');
+        goBtn.type = 'button';
+        goBtn.className = `sf-he-btn sm ${isCrit ? 'danger' : 'warn'}`;
+        goBtn.textContent = `🎯 ${it.ordersCovered}/10`;
+        goBtn.title = `جدولة النقص للـ 10 طلبات (${it.missing10})`;
+        goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, it.missing10));
+        acts.appendChild(goBtn);
+
+        const srcBtn = document.createElement('button');
+        srcBtn.type = 'button';
+        srcBtn.className = 'sf-he-btn sm';
+        srcBtn.textContent = '🔍';
+        srcBtn.title = 'عرض مصدر المنتج';
+        srcBtn.addEventListener('click', () => this._openItemSourceOnly(it.id));
+        acts.appendChild(srcBtn);
+
+        row.appendChild(acts);
+        row._sfLiveWidgets = cardWidgets;
+        row._sfTimingMap = timingMap;
+        return row;
+    }
+
     _renderTabMissing(uw, sub, body, snapMap, missingSummary) {
         const missingOrders = missingSummary.orders;
         const missingItems = missingSummary.items;
-        const freqOnlyItems = missingItems.filter((it) => it.fromFreq);
-
-        this._syncSubHeader(sub, `طلبات لا تكفي 10 مرات: ${missingOrders.length} طلب • أصناف ناقصة (<10): ${missingItems.length}`);
 
         if (missingOrders.length === 0 && missingItems.length === 0) {
+            this._syncSubHeader(sub, `طلبات لا تكفي 10 مرات: 0 طلب • أصناف ناقصة (<10): 0`);
             this._nbGridEl = null;
             this._liveProdWidgets = [];
             body.textContent = '';
@@ -30638,24 +30890,89 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             return;
         }
 
-        let stripEl = null;
-        if (missingItems.length > 0) {
-            const stripSigParts = [];
-            for (let i = 0; i < missingItems.length; i++) {
-                const it = missingItems[i];
-                this._nbWatchedItemIds.add(it.id);
-                stripSigParts.push(`${it.id}:${it.ordersCovered}:${it.missing10}`);
+        const catCounts = { all: missingItems.length, machine: 0, tree: 0, crop: 0, animal: 0, other: 0 };
+        for (let i = 0; i < missingItems.length; i++) {
+            const it = missingItems[i];
+            this._nbWatchedItemIds.add(it.id);
+            const ck = catCounts[it.category] !== undefined ? it.category : 'other';
+            catCounts[ck]++;
+        }
+
+        let activeCat = this._nbMissCat || 'all';
+        if (activeCat === 'other' && catCounts.other === 0) {
+            activeCat = 'all';
+            this._nbMissCat = 'all';
+        }
+        const catDefs = [
+            { id: 'all', label: '📋 الكل', count: catCounts.all },
+            { id: 'machine', label: '⚙️ الآلات', count: catCounts.machine },
+            { id: 'tree', label: '🌳 الأشجار', count: catCounts.tree },
+            { id: 'crop', label: '🌱 النباتات', count: catCounts.crop },
+            { id: 'animal', label: '🐄 الحيوانات', count: catCounts.animal }
+        ];
+        if (catCounts.other > 0) {
+            catDefs.push({ id: 'other', label: '📦 أخرى', count: catCounts.other });
+        }
+        const catLabelMap = new Map(catDefs.map((d) => [d.id, d.label]));
+        const activeItems = activeCat === 'all'
+            ? missingItems
+            : missingItems.filter((it) => (it.category || 'other') === activeCat);
+
+        if (activeCat === 'all') {
+            this._syncSubHeader(sub, `طلبات لا تكفي 10 مرات: ${missingOrders.length} طلب • أصناف ناقصة (<10): ${missingItems.length}`);
+        } else {
+            this._syncSubHeader(sub, `${catLabelMap.get(activeCat) || activeCat}: ${activeItems.length} صنف ناقص (<10) • إجمالي الكل: ${missingItems.length}`);
+        }
+
+        const tabKey = `missing_${activeCat}`;
+        const stripSigParts = [];
+        for (let i = 0; i < activeItems.length; i++) {
+            const it = activeItems[i];
+            stripSigParts.push(`${it.id}:${it.ordersCovered}:${it.missing10}`);
+        }
+        const catSig = catDefs.map((d) => `${d.id}=${d.count}`).join(',');
+        const topSig = `${activeCat}|${catSig}|${stripSigParts.join('|')}`;
+
+        let topEl = null;
+        const curTop = body.querySelector('.sf-he-miss-top');
+        if (curTop && curTop.dataset.sfSig === topSig && this._nbGridEl?.dataset.sfTab === tabKey) {
+            topEl = curTop;
+        } else {
+            topEl = document.createElement('div');
+            topEl.className = 'sf-he-miss-top';
+            topEl.dataset.sfSig = topSig;
+
+            const catsBar = document.createElement('div');
+            catsBar.className = 'sf-he-miss-cats';
+            for (let i = 0; i < catDefs.length; i++) {
+                const d = catDefs[i];
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `sf-he-miss-cat ${activeCat === d.id ? 'active' : ''}`.trim();
+
+                const lbl = document.createElement('span');
+                lbl.textContent = d.label;
+                const cnt = document.createElement('span');
+                cnt.className = 'sf-he-miss-cat-cnt';
+                cnt.textContent = String(d.count);
+
+                btn.appendChild(lbl);
+                btn.appendChild(cnt);
+                btn.addEventListener('click', () => {
+                    if (this._nbMissCat === d.id) return;
+                    this._nbMissCat = d.id;
+                    this._nbPageLimit = 20;
+                    this._renderNotebook();
+                });
+                catsBar.appendChild(btn);
             }
-            const stripSig = stripSigParts.join('|');
-            const curStrip = body.querySelector('.sf-he-miss-strip');
-            if (curStrip && curStrip.dataset.sfSig === stripSig && this._nbGridEl?.dataset.sfTab === 'missing') {
-                stripEl = curStrip;
-            } else {
-                stripEl = document.createElement('div');
+            topEl.appendChild(catsBar);
+
+            if (activeItems.length > 0) {
+                const stripEl = document.createElement('div');
                 stripEl.className = 'sf-he-miss-strip';
-                stripEl.dataset.sfSig = stripSig;
-                for (let i = 0; i < missingItems.length; i++) {
-                    const it = missingItems[i];
+                for (let i = 0; i < activeItems.length; i++) {
+                    const it = activeItems[i];
                     const nm = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
                     const chip = document.createElement('button');
                     chip.type = 'button';
@@ -30675,154 +30992,95 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
                     chip.addEventListener('click', () => this._openSchedulerForItem(it.id, it.missing10));
                     stripEl.appendChild(chip);
                 }
+                topEl.appendChild(stripEl);
             }
         }
 
         const model = this._model();
-        const totalCards = missingOrders.length + freqOnlyItems.length;
-        const limit = Math.min(totalCards, this._nbPageLimit);
-        const ordLimit = Math.min(missingOrders.length, limit);
-        const freqLimit = Math.max(0, limit - ordLimit);
         const nowSec = this._nowSec();
-        const reasonMap = {
-            live: '🔴 مفتوح حالياً',
-            observed: '👁️ مرصود',
-            auto: '🔄 تدوير تلقائي',
-            manual: '🗑️ تخطي يدوي',
-            delivered: '📦 مُسلّم'
-        };
-
         const desiredCards = [];
-        for (let i = 0; i < ordLimit; i++) {
-            const ord = missingOrders[i];
-            const minCov = ord.reserve.minOrders;
-            const stateClass = ord.reserve.anyShort1 ? 'is-miss' : 'is-warn';
-            const badgeText = `${reasonMap[ord.reason] || '⚠️'} • يكفي ${minCov}/10`;
-            const badgeCls = ord.reserve.anyShort1 ? 'sf-he-pill-miss' : 'sf-he-pill-warn';
-            const opts = {
-                wid: ord.wid,
-                stateClass,
-                badgeText,
-                badgeCls,
-                timeText: ord.ts ? this._fmtTime(ord.ts, false) : '',
-                input: ord.input,
-                liveWin: ord.isLive ? ord.win : null,
-                snapMap,
-                onDismiss: ord.isLive ? null : () => this._dismissMissingOrder(ord.uid)
+        let totalCards = 0;
+        let limit = 0;
+
+        if (activeCat === 'all') {
+            const freqOnlyItems = missingItems.filter((it) => it.fromFreq);
+            totalCards = missingOrders.length + freqOnlyItems.length;
+            limit = Math.min(totalCards, this._nbPageLimit);
+            const ordLimit = Math.min(missingOrders.length, limit);
+            const freqLimit = Math.max(0, limit - ordLimit);
+            const reasonMap = {
+                live: '🔴 مفتوح حالياً',
+                observed: '👁️ مرصود',
+                auto: '🔄 تدوير تلقائي',
+                manual: '🗑️ تخطي يدوي',
+                delivered: '📦 مُسلّم'
             };
-            desiredCards.push({
-                key: `miss_${ord.uid}`,
-                getSig: (ex) => this._buildOrderCardSig(uw, model, opts, ex),
-                build: () => this._createOrderCardElement(uw, opts)
-            });
+
+            for (let i = 0; i < ordLimit; i++) {
+                const ord = missingOrders[i];
+                const minCov = ord.reserve.minOrders;
+                const stateClass = ord.reserve.anyShort1 ? 'is-miss' : 'is-warn';
+                const badgeText = `${reasonMap[ord.reason] || '⚠️'} • يكفي ${minCov}/10`;
+                const badgeCls = ord.reserve.anyShort1 ? 'sf-he-pill-miss' : 'sf-he-pill-warn';
+                const opts = {
+                    wid: ord.wid,
+                    stateClass,
+                    badgeText,
+                    badgeCls,
+                    timeText: ord.ts ? this._fmtTime(ord.ts, false) : '',
+                    input: ord.input,
+                    liveWin: ord.isLive ? ord.win : null,
+                    snapMap,
+                    onDismiss: ord.isLive ? null : () => this._dismissMissingOrder(ord.uid)
+                };
+                desiredCards.push({
+                    key: `miss_${ord.uid}`,
+                    getSig: (ex) => this._buildOrderCardSig(uw, model, opts, ex),
+                    build: () => this._createOrderCardElement(uw, opts)
+                });
+            }
+
+            for (let i = 0; i < freqLimit; i++) {
+                const it = freqOnlyItems[i];
+                const snap = snapMap?.get?.(it.id);
+                desiredCards.push({
+                    key: `missfreq_${it.id}`,
+                    getSig: (ex) => {
+                        const st = this._stableSnapTiming(it.id, snap, nowSec, ex);
+                        return `mf|${it.id}|${it.need}|${it.have}|${it.missing10}|${it.ordersCovered}|${it.count || 0}|${st.sig}`;
+                    },
+                    build: () => this._buildMissingItemCard(uw, it, snap, nowSec, false)
+                });
+            }
+        } else {
+            totalCards = activeItems.length;
+            limit = Math.min(totalCards, this._nbPageLimit);
+            for (let i = 0; i < limit; i++) {
+                const it = activeItems[i];
+                const snap = snapMap?.get?.(it.id);
+                desiredCards.push({
+                    key: `misscat_${activeCat}_${it.id}`,
+                    getSig: (ex) => {
+                        const st = this._stableSnapTiming(it.id, snap, nowSec, ex);
+                        const widSig = Array.isArray(it.fromWids) ? it.fromWids.join(',') : '';
+                        return `mc|${it.id}|${it.need}|${it.have}|${it.missing10}|${it.ordersCovered}|${it.isLive ? 1 : 0}|${widSig}|${it.count || 0}|${st.sig}`;
+                    },
+                    build: () => this._buildMissingItemCard(uw, it, snap, nowSec, true)
+                });
+            }
         }
 
-        for (let i = 0; i < freqLimit; i++) {
-            const it = freqOnlyItems[i];
-            this._nbWatchedItemIds.add(it.id);
-            const snap = snapMap?.get?.(it.id);
-            const isCrit = it.have < it.need;
-            desiredCards.push({
-                key: `missfreq_${it.id}`,
-                getSig: (ex) => {
-                    const st = this._stableSnapTiming(it.id, snap, nowSec, ex);
-                    return `mf|${it.id}|${it.need}|${it.have}|${it.missing10}|${it.ordersCovered}|${it.count || 0}|${st.sig}`;
-                },
-                build: () => {
-                    const itemName = uw.Config?.Store_GetName?.(it.id) || `#${it.id}`;
-                    const row = document.createElement('div');
-                    row.className = `sf-he-fcard ${isCrit ? 'is-miss' : 'is-warn'}`;
-                    const cardWidgets = [];
-                    const timingMap = new Map();
-
-                    const img = document.createElement('img');
-                    img.className = 'sf-he-item-img';
-                    img.width = 38;
-                    img.height = 38;
-                    img.decoding = 'sync';
-                    img.alt = itemName;
-                    const src = this._resolveItemIconUrl(it.id);
-                    if (src) img.src = src;
-                    row.appendChild(img);
-
-                    const info = document.createElement('div');
-                    info.className = 'sf-he-item-info';
-
-                    const nameEl = document.createElement('div');
-                    nameEl.className = 'sf-he-item-name';
-                    nameEl.textContent = itemName;
-                    info.appendChild(nameEl);
-
-                    const counts = document.createElement('div');
-                    counts.className = 'sf-he-item-counts';
-
-                    const pHave = document.createElement('span');
-                    pHave.className = `sf-he-pill ${isCrit ? 'sf-he-pill-miss' : 'sf-he-pill-warn'}`;
-                    pHave.textContent = `المخزن: ${it.have}/${it.need}`;
-                    counts.appendChild(pHave);
-
-                    const pMiss = document.createElement('span');
-                    pMiss.className = `sf-he-pill ${isCrit ? 'sf-he-pill-miss' : 'sf-he-pill-warn'}`;
-                    pMiss.textContent = `نقص 10: ${it.missing10}`;
-                    counts.appendChild(pMiss);
-
-                    if (snap && (snap.working > 0 || snap.ready > 0 || snap.schedActive || snap.schedQueued > 0)) {
-                        const nextEndTs = (!snap.schedError && Number(snap.remSec) > 0) ? (nowSec + Math.ceil(Number(snap.remSec))) : 0;
-                        const totalEndTs = (!snap.schedError && Number(snap.totalRemSec) > 0) ? (nowSec + Math.ceil(Number(snap.totalRemSec))) : 0;
-                        timingMap.set(it.id, { nextEndTs, totalEndTs });
-                        const { unitTxt, totalTxt, progTxt } = this._formatLiveProdTexts(snap, nowSec, nextEndTs, totalEndTs);
-                        const pProd = document.createElement('span');
-                        pProd.className = `sf-he-pill ${snap.schedError ? 'sf-he-pill-miss' : 'sf-he-pill-prod'}`;
-                        const tStr = totalTxt ? `${unitTxt} (${totalTxt.replace('الكل: ', '')})` : unitTxt;
-                        pProd.textContent = [tStr, progTxt].filter(Boolean).join(' • ') || `⏳ ${snap.working || 0}/${snap.ready || 0}`;
-                        pProd.title = snap.schedError || 'اضغط للتحكم في الآلة / التعديل';
-                        pProd.addEventListener('click', () => this._openSchedulerForItem(it.id, Math.max(1, it.missing10)));
-                        counts.appendChild(pProd);
-                        if (nextEndTs > 0 || totalEndTs > 0) {
-                            cardWidgets.push({
-                                mode: 'pill',
-                                timeEl: pProd,
-                                baseProg: progTxt,
-                                snap,
-                                nextEndTs,
-                                totalEndTs,
-                                hasError: Boolean(snap.schedError)
-                            });
-                        }
-                    }
-                    info.appendChild(counts);
-                    row.appendChild(info);
-
-                    const acts = document.createElement('div');
-                    acts.className = 'sf-he-item-acts';
-
-                    const goBtn = document.createElement('button');
-                    goBtn.type = 'button';
-                    goBtn.className = `sf-he-btn sm ${isCrit ? 'danger' : 'warn'}`;
-                    goBtn.textContent = `🎯 ${it.ordersCovered}/10`;
-                    goBtn.title = `جدولة النقص للـ 10 طلبات (${it.missing10})`;
-                    goBtn.addEventListener('click', () => this._openSchedulerForItem(it.id, it.missing10));
-                    acts.appendChild(goBtn);
-
-                    const srcBtn = document.createElement('button');
-                    srcBtn.type = 'button';
-                    srcBtn.className = 'sf-he-btn sm';
-                    srcBtn.textContent = '🔍';
-                    srcBtn.title = 'عرض مصدر المنتج';
-                    srcBtn.addEventListener('click', () => this._openItemSourceOnly(it.id));
-                    acts.appendChild(srcBtn);
-
-                    row.appendChild(acts);
-                    row._sfLiveWidgets = cardWidgets;
-                    row._sfTimingMap = timingMap;
-                    return row;
-                }
-            });
+        let bottomEl = null;
+        if (totalCards === 0) {
+            bottomEl = document.createElement('div');
+            bottomEl.className = 'sf-he-more-wrap sf-he-empty';
+            bottomEl.dataset.sfSig = `empty_${activeCat}`;
+            bottomEl.textContent = `لا توجد نواقص في قسم ${catLabelMap.get(activeCat) || ''} حالياً ✓`;
+        } else if (totalCards > limit) {
+            bottomEl = this._mkLoadMoreRow(totalCards - limit);
+            bottomEl.dataset.sfSig = String(totalCards - limit);
         }
-
-        const moreRow = totalCards > limit ? this._mkLoadMoreRow(totalCards - limit) : null;
-        if (moreRow) moreRow.dataset.sfSig = String(totalCards - limit);
-        this._reconcileTabGrid(body, 'missing', desiredCards, stripEl, moreRow);
+        this._reconcileTabGrid(body, tabKey, desiredCards, topEl, bottomEl);
     }
 
     _renderTabClosed(uw, sub, body) {
@@ -31786,8 +32044,6 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
 };
 
 SF.modules.register(new SF.HalloweenEventHelperModule());
-
-
 // --- File: src\\features\\IcelandAutoMergeModule.js ---
 // === ICELAND / MG3 SMART AUTO-MERGE ENGINE (Clean Rewrite, v3.0) ===
 // Strictly verified against v1.0.692 base game source:
