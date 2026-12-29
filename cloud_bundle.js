@@ -27717,6 +27717,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
         this._notebookVisible = false;
         this._nbTab = 'orders';
         this._nbMissCat = 'all';
+        this._nbFreqCat = 'all';
         this._itemCatCache = new Map();
         this._nbPageLimit = 20;
         this._renderScheduled = false;
@@ -31142,6 +31143,7 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
     _renderTabFrequent(uw, sub, body, snapMap) {
         const getQty = (id) => Number(uw.GF?.loginModel?.getStorageQtyById?.(id) || 0);
         const list = [];
+        const catCounts = { all: 0, machine: 0, tree: 0, crop: 0, animal: 0, other: 0 };
         let totalReqs = 0;
         let short10Cnt = 0;
         let soonCnt = 0;
@@ -31156,7 +31158,12 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             const tier = have < unitNeed ? 0 : (cov10 < 10 ? 1 : (cov10 < 15 ? 2 : 3));
             if (tier <= 1) short10Cnt++;
             else if (tier === 2) soonCnt++;
-            list.push({ it, unitNeed, have, target10, miss10, cov10, tier });
+            const catInfo = this._classifyMissingItem(it.id);
+            const category = catCounts[catInfo.key] !== undefined ? catInfo.key : 'other';
+            catCounts.all++;
+            catCounts[category]++;
+            this._nbWatchedItemIds.add(it.id);
+            list.push({ it, unitNeed, have, target10, miss10, cov10, tier, category });
         });
 
         list.sort((a, b) => {
@@ -31165,9 +31172,8 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             return (b.it.count - a.it.count) || (b.it.totalQty - a.it.totalQty) || (b.it.lastTs - a.it.lastTs);
         });
 
-        this._syncSubHeader(sub, `أصناف: ${list.length} • ناقص (<10): ${short10Cnt} • قريب (10–14): ${soonCnt} • إجمالي مرات الطلب: ${totalReqs}`);
-
         if (list.length === 0) {
+            this._syncSubHeader(sub, `أصناف: 0 • ناقص (<10): 0 • قريب (10–14): 0 • إجمالي مرات الطلب: 0`);
             this._nbGridEl = null;
             this._liveProdWidgets = [];
             body.textContent = '';
@@ -31178,14 +31184,76 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             return;
         }
 
-        const limit = Math.min(list.length, this._nbPageLimit);
+        let activeCat = this._nbFreqCat || 'all';
+        if (activeCat === 'other' && catCounts.other === 0) {
+            activeCat = 'all';
+            this._nbFreqCat = 'all';
+        }
+        const catDefs = [
+            { id: 'all', label: '📋 الكل', count: catCounts.all },
+            { id: 'machine', label: '⚙️ الآلات', count: catCounts.machine },
+            { id: 'tree', label: '🌳 الأشجار', count: catCounts.tree },
+            { id: 'crop', label: '🌱 النباتات', count: catCounts.crop },
+            { id: 'animal', label: '🐄 الحيوانات', count: catCounts.animal }
+        ];
+        if (catCounts.other > 0) {
+            catDefs.push({ id: 'other', label: '📦 أخرى', count: catCounts.other });
+        }
+        const catLabelMap = new Map(catDefs.map((d) => [d.id, d.label]));
+        const activeList = activeCat === 'all' ? list : list.filter((e) => e.category === activeCat);
+
+        if (activeCat === 'all') {
+            this._syncSubHeader(sub, `أصناف: ${list.length} • ناقص (<10): ${short10Cnt} • قريب (10–14): ${soonCnt} • إجمالي مرات الطلب: ${totalReqs}`);
+        } else {
+            this._syncSubHeader(sub, `${catLabelMap.get(activeCat) || activeCat}: ${activeList.length} صنف • إجمالي الكل: ${list.length} • إجمالي مرات الطلب: ${totalReqs}`);
+        }
+
+        const tabKey = `frequent_${activeCat}`;
+        const catSig = catDefs.map((d) => `${d.id}=${d.count}`).join(',');
+        const topSig = `freq|${activeCat}|${catSig}`;
+        let topEl = null;
+        const curTop = body.querySelector('.sf-he-miss-top');
+        if (curTop && curTop.dataset.sfSig === topSig && this._nbGridEl?.dataset.sfTab === tabKey) {
+            topEl = curTop;
+        } else {
+            topEl = document.createElement('div');
+            topEl.className = 'sf-he-miss-top';
+            topEl.dataset.sfSig = topSig;
+
+            const catsBar = document.createElement('div');
+            catsBar.className = 'sf-he-miss-cats';
+            for (let i = 0; i < catDefs.length; i++) {
+                const d = catDefs[i];
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `sf-he-miss-cat ${activeCat === d.id ? 'active' : ''}`.trim();
+
+                const lbl = document.createElement('span');
+                lbl.textContent = d.label;
+                const cnt = document.createElement('span');
+                cnt.className = 'sf-he-miss-cat-cnt';
+                cnt.textContent = String(d.count);
+
+                btn.appendChild(lbl);
+                btn.appendChild(cnt);
+                btn.addEventListener('click', () => {
+                    if (this._nbFreqCat === d.id) return;
+                    this._nbFreqCat = d.id;
+                    this._nbPageLimit = 20;
+                    this._renderNotebook();
+                });
+                catsBar.appendChild(btn);
+            }
+            topEl.appendChild(catsBar);
+        }
+
+        const limit = Math.min(activeList.length, this._nbPageLimit);
         const nowSec = this._nowSec();
         const desiredCards = [];
 
         for (let i = 0; i < limit; i++) {
-            const entry = list[i];
+            const entry = activeList[i];
             const { it, unitNeed, have, miss10, cov10, tier } = entry;
-            this._nbWatchedItemIds.add(it.id);
             const snap = snapMap?.get?.(it.id);
             const stateCls = tier === 0 ? 'is-miss' : (tier === 1 ? 'is-warn' : (tier === 2 ? 'is-soon' : ''));
 
@@ -31327,9 +31395,17 @@ SF.HalloweenEventHelperModule = class HalloweenEventHelperModule extends SF.Modu
             });
         }
 
-        const moreRow = list.length > limit ? this._mkLoadMoreRow(list.length - limit) : null;
-        if (moreRow) moreRow.dataset.sfSig = String(list.length - limit);
-        this._reconcileTabGrid(body, 'frequent', desiredCards, null, moreRow);
+        let bottomEl = null;
+        if (activeList.length === 0) {
+            bottomEl = document.createElement('div');
+            bottomEl.className = 'sf-he-more-wrap sf-he-empty';
+            bottomEl.dataset.sfSig = `empty_freq_${activeCat}`;
+            bottomEl.textContent = `لا توجد أصناف في قسم ${catLabelMap.get(activeCat) || ''} حالياً ✓`;
+        } else if (activeList.length > limit) {
+            bottomEl = this._mkLoadMoreRow(activeList.length - limit);
+            bottomEl.dataset.sfSig = String(activeList.length - limit);
+        }
+        this._reconcileTabGrid(body, tabKey, desiredCards, topEl, bottomEl);
     }
 
     _mkLoadMoreRow(remaining) {
