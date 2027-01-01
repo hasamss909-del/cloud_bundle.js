@@ -2342,6 +2342,21 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         this._syncing = false;
         this._albumSnapshot = null;
         this._autoPopupPrefKey = 'SF_ALBUM_AUTO_PKG_POPUP';
+        this._hunterModeKey = 'SF_ALBUM_HUNTER_MODE';
+        this._hunterSelectedKey = 'SF_ALBUM_HUNTER_SELECTED';
+        this._hunterDupOnlyKey = 'SF_ALBUM_HUNTER_DUP_ONLY';
+        this._hunterMode = 'missing';
+        this._hunterSelected = new Set();
+        this._hunterDupOnly = true;
+        this._hunterSearch = '';
+        this._hunterRarityFilter = 'all';
+        this._hunterRunning = false;
+        this._hunterStopRequested = false;
+        this._hunterLogs = [];
+        this._hunterSummary = null;
+        this._hunterSentIds = new Set();
+        this._hunterRenderToken = 0;
+        this._loadHunterPrefs();
     }
 
     get _uw() {
@@ -2424,7 +2439,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                     border-radius: 12px; padding: 11px 14px;
                 }
                 .sf-alb-tabs {
-                    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+                    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
                     background: rgba(15, 23, 42, 0.78);
                     border: 1px solid rgba(148, 163, 184, 0.2);
                     border-radius: 12px; padding: 5px;
@@ -2585,6 +2600,34 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                     padding: 7px 9px; border-radius: 9px;
                     background: rgba(2, 6, 23, 0.55); border: 1px solid rgba(148, 163, 184, 0.22);
                 }
+                .sf-alb-hunter-pick-grid {
+                    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 7px;
+                    max-height: 230px; overflow-y: auto; padding: 2px;
+                }
+                .sf-alb-hunter-pick {
+                    display: flex; align-items: center; gap: 7px; padding: 6px 8px;
+                    background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.22);
+                    border-radius: 8px; cursor: pointer; font-size: 11.5px; color: #f1f5f9;
+                }
+                .sf-alb-hunter-pick.sf-special {
+                    background: rgba(120, 53, 15, 0.28); border-color: rgba(250, 204, 21, 0.5);
+                }
+                .sf-alb-hunter-pick.sf-selected {
+                    border-color: #38bdf8; background: rgba(14, 165, 233, 0.22);
+                }
+                .sf-alb-hunter-log {
+                    background: rgba(2, 6, 23, 0.82); border: 1px solid rgba(148, 163, 184, 0.25);
+                    border-radius: 9px; padding: 8px; max-height: 240px; overflow-y: auto;
+                    display: flex; flex-direction: column; gap: 5px; font-size: 11.5px;
+                }
+                .sf-alb-hlog-row {
+                    padding: 5px 8px; border-radius: 6px; line-height: 1.5;
+                    background: rgba(30, 41, 59, 0.6); color: #e2e8f0;
+                    border-right: 3px solid #38bdf8;
+                }
+                .sf-alb-hlog-row.ok { border-right-color: #22c55e; color: #bbf7d0; }
+                .sf-alb-hlog-row.warn { border-right-color: #f59e0b; color: #fde68a; }
+                .sf-alb-hlog-row.err { border-right-color: #ef4444; color: #fecaca; }
             </style>
 
             <div class="sf-alb-shell">
@@ -2602,6 +2645,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                     <button type="button" class="sf-alb-tab active" data-alb-tab="active" title="عرض الألبومات النشطة ونسبة الإنجاز لكل مجموعة">📖 الألبومات النشطة</button>
                     <button type="button" class="sf-alb-tab" data-alb-tab="cards" title="تصفح وفلترة البطاقات الناقصة والمكتملة والمكررة">🃏 البطاقات الناقصة / المكتملة</button>
                     <button type="button" class="sf-alb-tab" data-alb-tab="deals" title="مطابقة نواقص الأصدقاء وفتح سوق التبادل">🔄 صفقات وتبديل الألبوم</button>
+                    <button type="button" class="sf-alb-tab" data-alb-tab="hunter" title="صيد الكروت من حسابات الكوكيز وإرسالها للحساب الرئيسي">🎯 صيد الكروت</button>
                     <button type="button" class="sf-alb-tab" data-alb-tab="settings" title="فتح حزم التخزين وإعدادات التنبيهات واللغات">⚙️ الإعدادات والتشغيل التلقائي</button>
                 </div>
 
@@ -2813,6 +2857,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         if (this.activeTab === 'active') return this._renderActiveAlbumsTab(body, snap);
         if (this.activeTab === 'cards') return this._renderCardsTab(body, snap);
         if (this.activeTab === 'deals') return this._renderDealsTab(body, snap);
+        if (this.activeTab === 'hunter') return this._renderHunterTab(body, snap);
         if (this.activeTab === 'settings') return this._renderSettingsTab(body);
     }
 
@@ -4041,9 +4086,1056 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
             if (btn) btn.disabled = false;
         }
     }
+
+    // =========================================================================
+    // TAB 5: 🎯 صيد الكروت من حسابات الكوكيز (Sequential, Isolated, Verified)
+    // =========================================================================
+    _loadHunterPrefs() {
+        try {
+            const m = localStorage.getItem(this._hunterModeKey);
+            this._hunterMode = (m === 'manual' || m === 'missing') ? m : 'missing';
+        } catch (e) { this._hunterMode = 'missing'; }
+        try {
+            const raw = localStorage.getItem(this._hunterSelectedKey);
+            const arr = raw ? JSON.parse(raw) : [];
+            this._hunterSelected = new Set(Array.isArray(arr) ? arr.map(Number).filter(n => Number.isFinite(n) && n > 0) : []);
+        } catch (e) { this._hunterSelected = new Set(); }
+        try {
+            const d = localStorage.getItem(this._hunterDupOnlyKey);
+            this._hunterDupOnly = (d === null) ? true : (d !== '0');
+        } catch (e) { this._hunterDupOnly = true; }
+    }
+
+    _saveHunterPrefs() {
+        try { localStorage.setItem(this._hunterModeKey, this._hunterMode); } catch (e) {}
+        try { localStorage.setItem(this._hunterSelectedKey, JSON.stringify(Array.from(this._hunterSelected))); } catch (e) {}
+        try { localStorage.setItem(this._hunterDupOnlyKey, this._hunterDupOnly ? '1' : '0'); } catch (e) {}
+    }
+
+    _getMainAccountUid() {
+        const uw = this._uw;
+        const candidates = [
+            uw.GF?.friendsModel?.self?.uid,
+            uw.GF?.loginModel?.AppData?.uid,
+            uw.GF?.loginModel?.AppData?.snsid,
+            uw.App?.Platform?.snsID?.()
+        ];
+        for (const c of candidates) {
+            const s = String(c == null ? '' : c).trim();
+            if (s && s !== '0' && s !== 'null' && s !== 'undefined') return s;
+        }
+        return '';
+    }
+
+    _getHunterCookieAccounts() {
+        const uw = this._uw;
+        const rawSrc = (uw && uw.MachineBuilderAccounts !== undefined)
+            ? uw.MachineBuilderAccounts
+            : (typeof window !== 'undefined' ? window.MachineBuilderAccounts : '');
+        let lines = [];
+        if (typeof rawSrc === 'string') lines = rawSrc.split(/\r?\n/);
+        else if (Array.isArray(rawSrc)) lines = rawSrc.map(String);
+
+        const seen = new Set();
+        const accounts = [];
+        let order = 0;
+        for (const rawLine of lines) {
+            const line = String(rawLine || '').trim();
+            if (!line) continue;
+            let cookie = '';
+            if (line.includes('__Host-bf_s=')) {
+                cookie = line.split('__Host-bf_s=')[1].split(';')[0].trim();
+            } else if (!line.includes('|') && line.length > 15) {
+                cookie = line;
+            }
+            if (!cookie || seen.has(cookie)) continue;
+            seen.add(cookie);
+            order++;
+            accounts.push({ index: order, cookie });
+        }
+        return accounts;
+    }
+
+    _sanitizeHunterMsg(msg, cookieVal = '') {
+        let out = String(msg == null ? '' : msg);
+        const toRedact = [];
+        if (cookieVal && typeof cookieVal === 'string') toRedact.push(cookieVal);
+        if (Array.isArray(this._hunterActiveCookies)) {
+            for (let i = 0; i < this._hunterActiveCookies.length; i++) {
+                toRedact.push(this._hunterActiveCookies[i]);
+            }
+        }
+        for (let i = 0; i < toRedact.length; i++) {
+            const trimmed = String(toRedact[i] || '').trim();
+            if (trimmed.length >= 6) {
+                out = out.split(trimmed).join('[REDACTED]');
+                if (trimmed.length >= 10) {
+                    out = out.split(trimmed.slice(0, 10)).join('[REDACTED]');
+                }
+            }
+        }
+        out = out.replace(/__Host-bf_s=[^\s;"'&]+/gi, '__Host-bf_s=[REDACTED]');
+        return out;
+    }
+
+    _hunterGetServerDomain() {
+        let d = '';
+        try { d = this._uw.App?.Platform?.serverUrl?.() || ''; } catch (e) {}
+        if (!d) d = 'https://farm.centurygames.com/';
+        d = d.replace(/^http:\/\//i, 'https://');
+        if (!d.endsWith('/')) d += '/';
+        return d;
+    }
+
+    _hunterToBinaryString(d) {
+        let u8;
+        if (typeof d === 'string') {
+            u8 = new Uint8Array(d.length);
+            for (let i = 0; i < d.length; i++) u8[i] = d.charCodeAt(i) & 0xff;
+        } else if (d instanceof Uint8Array) {
+            u8 = d;
+        } else if (d instanceof ArrayBuffer) {
+            u8 = new Uint8Array(d);
+        } else if (ArrayBuffer.isView(d)) {
+            u8 = new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+        } else {
+            return '';
+        }
+        let s = '';
+        for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+        return s;
+    }
+
+    _hunterReplaceAmfString(buffer, keyName, newValue) {
+        const u8 = new Uint8Array(buffer);
+        const enc = new TextEncoder();
+        const keyBytes = enc.encode(keyName);
+        const newValBytes = enc.encode(String(newValue));
+        let startIdx = -1;
+        for (let i = 0; i < u8.length - keyBytes.length; i++) {
+            let match = true;
+            for (let j = 0; j < keyBytes.length; j++) {
+                if (u8[i + j] !== keyBytes[j]) { match = false; break; }
+            }
+            if (match) { startIdx = i; break; }
+        }
+        if (startIdx !== -1) {
+            const pos = startIdx + keyBytes.length;
+            if (u8[pos] === 0x06) {
+                const oldLen = u8[pos + 1] >> 1;
+                const oldBlockSize = 2 + oldLen;
+                const newBlock = new Uint8Array(2 + newValBytes.length);
+                newBlock[0] = 0x06;
+                newBlock[1] = (newValBytes.length << 1) | 1;
+                newBlock.set(newValBytes, 2);
+                const out = new Uint8Array(u8.length - oldBlockSize + newBlock.length);
+                out.set(u8.subarray(0, pos), 0);
+                out.set(newBlock, pos);
+                out.set(u8.subarray(pos + oldBlockSize), pos + newBlock.length);
+                return out.buffer;
+            }
+        }
+        return buffer;
+    }
+
+    _hunterExtractAmfLoginSession(buffer) {
+        const u8 = new Uint8Array(buffer);
+        const keyBytes = new TextEncoder().encode('loginSession');
+        let startIdx = -1;
+        for (let i = 0; i < u8.length - keyBytes.length; i++) {
+            let match = true;
+            for (let j = 0; j < keyBytes.length; j++) {
+                if (u8[i + j] !== keyBytes[j]) { match = false; break; }
+            }
+            if (match) { startIdx = i; break; }
+        }
+        if (startIdx === -1) return '';
+        const idx = startIdx + 12;
+        const marker = u8[idx];
+        if (marker === 0x06) {
+            const len = u8[idx + 1] >> 1;
+            return new TextDecoder().decode(u8.subarray(idx + 2, idx + 2 + len));
+        }
+        if (marker === 0x02) {
+            const len = (u8[idx + 1] << 8) | u8[idx + 2];
+            return new TextDecoder().decode(u8.subarray(idx + 3, idx + 3 + len));
+        }
+        return '';
+    }
+
+    _hunterExtractAmfIq(buffer) {
+        const u8 = new Uint8Array(buffer);
+        let idx = -1;
+        for (let i = 0; i < u8.length - 3; i++) {
+            if (u8[i] === 0x69 && u8[i + 1] === 0x71 && u8[i + 2] === 0x04) { idx = i + 3; break; }
+        }
+        if (idx === -1) return 0;
+        let val = 0;
+        for (let i = 0; i < 4; i++) {
+            if (idx >= u8.length) break;
+            const b = u8[idx++];
+            if (i === 3) { val = (val << 8) | b; break; }
+            val = (val << 7) | (b & 0x7F);
+            if (b < 128) break;
+        }
+        return val;
+    }
+
+    _hunterExtractField(html, fieldNames, isUid = false) {
+        if (!html || typeof html !== 'string') return '';
+        const bad = new Set(['null', 'undefined', 'false', 'true', 'none', 'nan']);
+        for (const name of fieldNames) {
+            const patterns = [
+                new RegExp('(?:\\\\?["\']|&quot;)?\\b' + name + '\\b(?:\\\\?["\']|&quot;)?\\s*\\]?\\s*[:=]\\s*(?:\\\\"([^"\\\\<>\\s]{1,256})\\\\"|\\\\\'([^\'\\\\<>\\s]{1,256})\\\\\'|"([^"\\\\<>\\s]{1,256})"|\'([^\'\\\\<>\\s]{1,256})\'|&quot;([^&"\'<>\\s]{1,256})&quot;)', 'gi'),
+                new RegExp('(?:\\\\?["\']|&quot;)?\\b' + name + '\\b(?:\\\\?["\']|&quot;)?\\s*[:=]\\s*(\\d{4,32})(?=[\\s,;}\\]\\)]|$)', 'gi'),
+                new RegExp('[?&](?:amp;)?' + name + '=([a-zA-Z0-9_.:%-]{3,256})(?=[&#"\'\\s<>]|$)', 'gi'),
+                new RegExp('<input[^>]+name=["\']' + name + '["\'][^>]+value=["\']([^"\']+)["\']', 'gi')
+            ];
+            for (const rx of patterns) {
+                let m;
+                while ((m = rx.exec(html)) !== null) {
+                    let val = (m[1] || m[2] || m[3] || m[4] || m[5] || '').trim();
+                    if (!val || bad.has(val.toLowerCase())) continue;
+                    if (isUid && val === '0') continue;
+                    if (val.includes('%')) {
+                        try { val = decodeURIComponent(val); } catch (e) {}
+                    }
+                    return val;
+                }
+            }
+        }
+        return '';
+    }
+
+    _hunterGmRequest(opts) {
+        const gmFn = (typeof GM_xmlhttpRequest === 'function')
+            ? GM_xmlhttpRequest
+            : (typeof this._uw.GM_xmlhttpRequest === 'function' ? this._uw.GM_xmlhttpRequest : null);
+        if (!gmFn) {
+            return Promise.resolve({ ok: false, status: 0, error: 'أداة GM_xmlhttpRequest غير متوفرة في بيئة التشغيل' });
+        }
+        return new Promise((resolve) => {
+            try {
+                gmFn(Object.assign({}, opts, {
+                    onload: (res) => resolve({ ok: true, res }),
+                    onerror: () => resolve({ ok: false, status: 0, error: 'خطأ في الاتصال بالسيرفر' }),
+                    ontimeout: () => resolve({ ok: false, status: 0, error: 'انتهت مهلة الاتصال' })
+                }));
+            } catch (e) {
+                resolve({ ok: false, status: 0, error: e?.message || 'فشل إرسال الطلب المعزول' });
+            }
+        });
+    }
+
+    async _hunterExtractKeysFromCookie(cookieVal) {
+        const reqRes = await this._hunterGmRequest({
+            method: 'GET',
+            url: 'https://farm.centurygames.com/play?ref=canvas2web&gv=us',
+            anonymous: true,
+            timeout: 25000,
+            cookie: `__Host-bf_s=${cookieVal}`,
+            headers: {
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9,ar;q=0.8',
+                'Cookie': `__Host-bf_s=${cookieVal}`,
+                'Sec-Fetch-Dest': 'document',
+                'Sec-Fetch-Mode': 'navigate',
+                'Sec-Fetch-Site': 'none',
+                'Upgrade-Insecure-Requests': '1'
+            }
+        });
+        if (!reqRes.ok || !reqRes.res) {
+            return { ok: false, reason: this._sanitizeHunterMsg(reqRes.error || 'فشل الاتصال بصفحة الدخول', cookieVal) };
+        }
+        const response = reqRes.res;
+        if (response.status >= 400) {
+            return { ok: false, reason: `تم رفض الكوكي (HTTP ${response.status})` };
+        }
+        const html = response.responseText || '';
+        const uid = this._hunterExtractField(html, ['snsid', 'uid', 'fb_sig_user', 'user_id', 'userId'], true);
+        let sgnSession = this._hunterExtractField(html, ['sgnSession', 'sessionKey', 'plingaSession']);
+        const loginSession = this._hunterExtractField(html, ['loginSession', 'login_session']);
+        let sgnKey = this._hunterExtractField(html, ['sgnKey', 'sgn_key', 'plingaKey']);
+        if (!sgnSession && loginSession) sgnSession = loginSession;
+        if (!sgnKey && sgnSession) sgnKey = sgnSession;
+        if (!uid || !sgnSession) {
+            return { ok: false, reason: 'كوكي منتهي أو مرفوض (تعذر استخراج جلسة الحساب)' };
+        }
+        return { ok: true, uid, sgnSession, loginSession: loginSession || '', sgnKey };
+    }
+
+    _hunterDecodeRetrieveData(buffer) {
+        const amfLib = this._uw.amf || (typeof amf !== 'undefined' ? amf : null);
+        let data = null;
+        if (amfLib && typeof amfLib.Deserializer === 'function' && buffer) {
+            try {
+                const msg = new amfLib.Deserializer(new Uint8Array(buffer)).readMessage();
+                const body = msg?.bodies?.[0];
+                if (body && body.targetURI && body.targetURI.indexOf('/onResult') > -1) {
+                    data = body.data;
+                }
+            } catch (e) {}
+        }
+        const loginSession = (data && data.loginSession) ? String(data.loginSession) : this._hunterExtractAmfLoginSession(buffer);
+        const iq = (data && Number.isFinite(Number(data.iq)) && Number(data.iq) > 0)
+            ? Number(data.iq)
+            : (this._hunterExtractAmfIq(buffer) || 0);
+        return { data, loginSession, iq };
+    }
+
+    _hunterSendAmfGhost(amfClientObj, methodName, methodTarget, amfParams, customCookie, serverDomain) {
+        const amfLib = this._uw.amf || (typeof amf !== 'undefined' ? amf : null);
+        const reqOrigin = (window.location && window.location.origin && window.location.origin.startsWith('http'))
+            ? window.location.origin
+            : 'https://farm.centurygames.com';
+        const targetUrl = (amfClientObj.endpoint && amfClientObj.endpoint.startsWith('http')
+            ? amfClientObj.endpoint
+            : (serverDomain + (amfClientObj.endpoint || ''))).replace(/^http:\/\//i, 'https://');
+
+        return new Promise((resolve) => {
+            amfClientObj._send = (xhr, packet) => {
+                try {
+                    xhr.message = new amfLib.Serializer().writeMessage(packet.message);
+                    xhr.promises = packet.promises;
+                } catch (e) {
+                    const list = packet.promises || [];
+                    for (let i = 0; i < list.length; i++) list[i].reject(new amfLib.Response(-1001, 'AMF encode failed', null));
+                    xhr.busy = false; xhr.message = null; xhr.promises = null;
+                    amfClientObj._processQueue();
+                    return;
+                }
+                xhr.busy = true;
+                this._hunterGmRequest({
+                    method: 'POST',
+                    url: targetUrl,
+                    data: this._hunterToBinaryString(new Uint8Array(xhr.message)),
+                    binary: true,
+                    responseType: 'arraybuffer',
+                    anonymous: true,
+                    timeout: 30000,
+                    cookie: `__Host-bf_s=${customCookie}`,
+                    headers: {
+                        'Content-Type': 'application/x-amf',
+                        'Accept': '*/*',
+                        'Origin': reqOrigin,
+                        'Referer': reqOrigin + '/',
+                        'Cookie': `__Host-bf_s=${customCookie}`
+                    }
+                }).then((reqRes) => {
+                    const promises = xhr.promises || [];
+                    try {
+                        if (!reqRes.ok || !reqRes.res) {
+                            for (let i = 0; i < promises.length; i++) promises[i].reject(new amfLib.Response(-1000, reqRes.error || 'Network error', null));
+                        } else {
+                            const res = reqRes.res;
+                            const ct = (res.responseHeaders || '').toLowerCase();
+                            if (res.status >= 200 && res.status < 300 && res.response && (!ct.includes('content-type:') || ct.includes('application/x-amf'))) {
+                                const msg = new amfLib.Deserializer(new Uint8Array(res.response)).readMessage();
+                                for (let i = 0; i < msg.bodies.length; i++) {
+                                    const b = msg.bodies[i];
+                                    if (!promises[i]) continue;
+                                    if (b.targetURI && b.targetURI.indexOf('/onResult') > -1) promises[i].resolve(new amfLib.Response(0, '', null, b.data));
+                                    else promises[i].reject(new amfLib.Response(-1003, 'Server AMF fault', b.data));
+                                }
+                            } else {
+                                for (let i = 0; i < promises.length; i++) promises[i].reject(new amfLib.Response(-1002, `HTTP ${res.status}`, null));
+                            }
+                        }
+                    } catch (err) {
+                        for (let i = 0; i < promises.length; i++) promises[i].reject(new amfLib.Response(-1001, 'AMF decode failed', err));
+                    } finally {
+                        xhr.busy = false; xhr.message = null; xhr.promises = null;
+                        amfClientObj._processQueue();
+                    }
+                });
+            };
+
+            amfClientObj.invoke(methodName, methodTarget, amfParams, false, true).then(
+                res => resolve({ ok: true, data: res?.data }),
+                err => resolve({ ok: false, error: err?.message || err?.text || 'فشل طلب السيرفر' })
+            );
+        });
+    }
+
+    async _hunterRetrieveAccount(acc, keys, serverDomain) {
+        const RETRIEVE_DATA_B64 = 'AAMAAAABABJEYXRhSGFuZGxlci5oYW5kbGUAAi8xAAAA/woAAAAEAgANcmV0cmlldmVfZGF0YREKCwEXZmJfc2lnX3VzZXIGIzAwMDAwMDAwMDAwMDAwMDAwCWxhbmcGBWFyDXNnbktleQYvMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAVc2duU2Vzc2lvbgY9MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwE3BsaW5nYUtleQYVMTc3Mzc5MjQzMRtwbGluZ2FTZXNzaW9uBkE5YzU5MTQwNGQ3NGY1YmU2MmI5ODA1NTA1ZjliYzIzNhdjdXJfc2NlbmVpZAQACWZpZHMJAQEPY2FsbF9pZAEBAgAIcmV0cmlldmUBAQ==';
+        const sUrl = `${serverDomain}gateway.php?s=${encodeURIComponent(String(keys.sgnSession).slice(0, 6) + '_' + keys.uid)}`;
+        const binStr = atob(RETRIEVE_DATA_B64)
+            .replace('plingaSession', 'ignoreSession')
+            .replace('data_hash', 'data_void');
+        let pBytes = new Uint8Array(binStr.length);
+        for (let k = 0; k < binStr.length; k++) pBytes[k] = binStr.charCodeAt(k);
+        pBytes = new Uint8Array(this._hunterReplaceAmfString(pBytes.buffer, 'fb_sig_user', keys.uid));
+        pBytes = new Uint8Array(this._hunterReplaceAmfString(pBytes.buffer, 'sgnKey', keys.sgnKey));
+        pBytes = new Uint8Array(this._hunterReplaceAmfString(pBytes.buffer, 'sgnSession', keys.sgnSession));
+        const newMsgLen = pBytes.length - 34;
+        pBytes[30] = (newMsgLen >>> 24) & 0xFF;
+        pBytes[31] = (newMsgLen >>> 16) & 0xFF;
+        pBytes[32] = (newMsgLen >>> 8) & 0xFF;
+        pBytes[33] = newMsgLen & 0xFF;
+
+        const reqOrigin = (window.location && window.location.origin && window.location.origin.startsWith('http'))
+            ? window.location.origin
+            : 'https://farm.centurygames.com';
+        const reqRes = await this._hunterGmRequest({
+            method: 'POST',
+            url: sUrl,
+            data: this._hunterToBinaryString(pBytes),
+            binary: true,
+            responseType: 'arraybuffer',
+            anonymous: true,
+            timeout: 30000,
+            cookie: `__Host-bf_s=${acc.cookie}`,
+            headers: {
+                'Content-Type': 'application/x-amf',
+                'Accept': '*/*',
+                'Origin': reqOrigin,
+                'Referer': reqOrigin + '/',
+                'Cookie': `__Host-bf_s=${acc.cookie}`
+            }
+        });
+        if (!reqRes.ok || !reqRes.res) {
+            return { ok: false, reason: this._sanitizeHunterMsg(reqRes.error || 'فشل استرجاع بيانات الحساب', acc.cookie) };
+        }
+        if (reqRes.res.status >= 400 || !reqRes.res.response) {
+            return { ok: false, reason: `رد السيرفر غير صالح أثناء الدخول (HTTP ${reqRes.res.status || 0})` };
+        }
+        const decoded = this._hunterDecodeRetrieveData(reqRes.res.response);
+        const raw = decoded.data || {};
+        if (raw.login_error || raw.retrieve_error || raw.block_error || raw.error) {
+            return { ok: false, reason: 'رفض السيرفر جلسة الحساب (كوكي منتهي أو محظور)' };
+        }
+        const loginSession = decoded.loginSession || keys.loginSession;
+        if (!loginSession) {
+            return { ok: false, reason: 'تعذر الحصول على loginSession من رد السيرفر' };
+        }
+        const giftsMap = new Map();
+        const rawGifts = raw.gifts || raw.AppData?.gifts || null;
+        if (rawGifts && typeof rawGifts === 'object') {
+            for (const gid of Object.keys(rawGifts)) {
+                const qty = Number(rawGifts[gid] || 0);
+                if (qty > 0) giftsMap.set(String(gid), qty);
+            }
+        }
+        const sceneRaw = raw.scene_select;
+        const sceneId = (sceneRaw != null && Number.isFinite(Number(sceneRaw))) ? Number(sceneRaw) : 0;
+        const dataHash = raw.data_hash != null ? String(raw.data_hash) : null;
+        const amfLib = this._uw.amf || (typeof amf !== 'undefined' ? amf : null);
+        return {
+            ok: true,
+            ctx: {
+                uid: String(keys.uid),
+                sgnSession: String(keys.sgnSession),
+                sgnKey: String(keys.sgnKey),
+                loginSession: String(loginSession),
+                cookie: acc.cookie,
+                serverDomain,
+                sUrl,
+                client: new amfLib.Client('save_data', sUrl),
+                iq: decoded.iq > 0 ? decoded.iq : 0,
+                callSeq: 0,
+                sceneId,
+                dataHash,
+                giftsMap
+            }
+        };
+    }
+
+    async _hunterCallAlbumCmd(ctx, dataPayload) {
+        const am = this._albumModel;
+        const method = am?.ACTIVE_CMD || 'Activity/AlbumEvent';
+        ctx.callSeq++;
+        ctx.iq++;
+        const channel = `${method}${ctx.callSeq}`;
+        const md5Lib = this._uw.md5 || (typeof md5 !== 'undefined' ? md5 : null);
+        // Official iq_hash formula verified in micro.Batch.js: md5.hex(iq + "a")
+        const iqHash = (md5Lib && typeof md5Lib.hex === 'function')
+            ? md5Lib.hex(String(ctx.iq) + 'a')
+            : '';
+        const queueItem = {
+            method,
+            data: Object.assign({}, dataPayload, {
+                needResponse: channel,
+                cur_sceneid: ctx.sceneId
+            }),
+            opTime: Number((1.2 + ctx.callSeq * 0.25).toFixed(2))
+        };
+        const amfParams = {
+            fb_sig_user: ctx.uid,
+            uid: ctx.uid,
+            lang: 'ar',
+            sgnKey: ctx.sgnKey,
+            sgnSession: ctx.sgnSession,
+            plingaKey: '1773792431',
+            plingaSession: ctx.sgnSession,
+            trackRef: 'canvas2web',
+            fbSource: '',
+            swf_version: (navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0]) || 'Chrome',
+            version: 77,
+            isWeb: true,
+            iq: ctx.iq,
+            queue: [queueItem],
+            iq_hash: iqHash,
+            loginSession: ctx.loginSession,
+            call_id: `call${Date.now()}${ctx.callSeq}`,
+            lasttime_log: Date.now() - 1000,
+            addTime: 1.5
+        };
+        if (ctx.dataHash != null) amfParams.data_hash = ctx.dataHash;
+
+        const res = await this._hunterSendAmfGhost(ctx.client, 'execute_batch', 'save_data', amfParams, ctx.cookie, ctx.serverDomain);
+        if (!res.ok) {
+            return { ok: false, reason: this._sanitizeHunterMsg(res.error || 'خطأ في الاتصال بالسيرفر', ctx.cookie) };
+        }
+        const d = res.data;
+        if (!d || typeof d !== 'object') {
+            return { ok: false, reason: 'رد السيرفر فارغ' };
+        }
+        if (d.data_hash != null) ctx.dataHash = String(d.data_hash);
+        if (d.login_error) return { ok: false, reason: 'جلسة الحساب منتهية (login_error)' };
+        if (d.block_error) return { ok: false, reason: 'الحساب مقيد (block_error)' };
+        if (d.error || d.update_error || d.retrieve_error || d.handler_error) {
+            return { ok: false, reason: this._sanitizeHunterMsg(`رفض السيرفر (${d.error || d.update_error || d.retrieve_error || d.handler_error})`, ctx.cookie) };
+        }
+        let chanResp = null;
+        if (Array.isArray(d.objects_to_update)) {
+            for (let i = 0; i < d.objects_to_update.length; i++) {
+                const entry = d.objects_to_update[i];
+                if (entry && entry.needResponse && entry.needResponse.channel === channel) {
+                    chanResp = entry.needResponse.data;
+                    break;
+                }
+            }
+        }
+        if (!chanResp || typeof chanResp !== 'object') {
+            return { ok: false, reason: 'لم يرجع السيرفر ردًا مؤكدًا للطلب' };
+        }
+        if (!chanResp.status) {
+            const errTxt = chanResp.msg || chanResp.error || (chanResp.code != null ? `كود ${chanResp.code}` : 'status=false');
+            return { ok: false, reason: this._sanitizeHunterMsg(errTxt, ctx.cookie), resp: chanResp };
+        }
+        return { ok: true, resp: chanResp, data: chanResp.data || {} };
+    }
+
+    _hunterBuildCardLookup(snap) {
+        const map = new Map();
+        (snap?.allCards || []).forEach(c => {
+            if (!c.isFlame) map.set(Number(c.id), c);
+        });
+        return map;
+    }
+
+    _hunterGetTargetIds(snap) {
+        const targets = new Set();
+        const cardMap = this._hunterBuildCardLookup(snap);
+        if (this._hunterMode === 'missing') {
+            cardMap.forEach((c, id) => {
+                if (c.count === 0 && !this._hunterSentIds.has(id)) targets.add(id);
+            });
+        } else {
+            this._hunterSelected.forEach(id => {
+                if (cardMap.has(id) && !this._hunterSentIds.has(id)) targets.add(id);
+            });
+        }
+        return targets;
+    }
+
+    _appendHunterLog(text, level = 'info') {
+        const clean = this._sanitizeHunterMsg(text);
+        this._hunterLogs.push({ text: clean, level });
+        const logBox = this.container?.querySelector('#sf-alb-hunter-log');
+        if (!logBox) return;
+        if (logBox.dataset.empty === '1') {
+            logBox.textContent = '';
+            logBox.dataset.empty = '0';
+        }
+        const row = document.createElement('div');
+        row.className = `sf-alb-hlog-row ${level}`;
+        row.textContent = clean;
+        logBox.appendChild(row);
+        logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    _updateHunterSummaryUI(statusText = '') {
+        const s = this._hunterSummary;
+        const stEl = this.container?.querySelector('#sf-alb-hunter-status');
+        if (stEl && statusText) stEl.textContent = statusText;
+        if (!s) return;
+        const setTxt = (id, v) => {
+            const el = this.container?.querySelector(id);
+            if (el) el.textContent = String(v);
+        };
+        setTxt('#sf-alb-hs-accounts', `${s.scanned}/${s.total}`);
+        setTxt('#sf-alb-hs-packs', s.packsOpened);
+        setTxt('#sf-alb-hs-sent', s.cardsSent);
+        setTxt('#sf-alb-hs-skipped', s.skipped);
+    }
+
+    _renderHunterTab(body, snap) {
+        const accounts = this._getHunterCookieAccounts();
+        const cardMap = this._hunterBuildCardLookup(snap);
+        const normalMissingCount = Array.from(cardMap.values()).filter(c => c.count === 0).length;
+        const selectedCount = Array.from(this._hunterSelected).filter(id => cardMap.has(id)).length;
+        const sum = this._hunterSummary || { scanned: 0, total: accounts.length, packsOpened: 0, cardsSent: 0, skipped: 0 };
+
+        body.innerHTML = `
+            <div class="sf-alb-box">
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                    <div>
+                        <div style="font-size:13.5px;font-weight:800;color:#7dd3fc;">🎯 صيد الكروت من حسابات الكوكيز</div>
+                        <div style="font-size:11px;color:#94a3b8;margin-top:2px;">المصدر: <b>MachineBuilderAccounts</b> (${accounts.length} حساب متاح) — يفتح حزم الألبوم الرئيسي فقط دون أي شراء أو صرف عملات.</div>
+                    </div>
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" id="sf-alb-hunter-start" class="sf-btn" style="background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-weight:700;padding:8px 14px;border-radius:9px;" ${this._hunterRunning ? 'disabled' : ''}>▶️ بدء الصيد</button>
+                        <button type="button" id="sf-alb-hunter-stop" class="sf-btn" style="background:linear-gradient(135deg,#dc2626,#b91c1c);color:#fff;font-weight:700;padding:8px 14px;border-radius:9px;" ${this._hunterRunning ? '' : 'disabled'}>⏹️ إيقاف</button>
+                    </div>
+                </div>
+                <div id="sf-alb-hunter-status" style="font-size:11.5px;color:#fde047;">${this._hunterRunning ? 'جاري التنفيذ بالتسلسل...' : 'جاهز للتشغيل. لن تُطبع أو تُعرض أي قيم كوكيز.'}</div>
+                <div class="sf-alb-stats-grid" style="margin-bottom:0;">
+                    <div class="sf-alb-stat"><div class="sf-alb-stat-val" id="sf-alb-hs-accounts">${sum.scanned}/${sum.total}</div><div class="sf-alb-stat-lbl">حسابات مفحوصة</div></div>
+                    <div class="sf-alb-stat"><div class="sf-alb-stat-val" id="sf-alb-hs-packs" style="color:#fde047;">${sum.packsOpened}</div><div class="sf-alb-stat-lbl">حزم فُتحت</div></div>
+                    <div class="sf-alb-stat"><div class="sf-alb-stat-val" id="sf-alb-hs-sent" style="color:#86efac;">${sum.cardsSent}</div><div class="sf-alb-stat-lbl">كروت وصلت مؤكدة</div></div>
+                    <div class="sf-alb-stat"><div class="sf-alb-stat-val" id="sf-alb-hs-skipped" style="color:#fca5a5;">${sum.skipped}</div><div class="sf-alb-stat-lbl">تم تخطيها</div></div>
+                </div>
+            </div>
+
+            <div class="sf-alb-box">
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                    <div class="sf-alb-pills">
+                        <button type="button" class="sf-alb-pill ${this._hunterMode === 'missing' ? 'active' : ''}" data-hmode="missing">📋 وضع النواقص تلقائيًا (${normalMissingCount})</button>
+                        <button type="button" class="sf-alb-pill ${this._hunterMode === 'manual' ? 'active' : ''}" data-hmode="manual">☑️ تحديد يدوي (${selectedCount})</button>
+                    </div>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#e2e8f0;cursor:pointer;">
+                        <input type="checkbox" id="sf-alb-hunter-duponly" ${this._hunterDupOnly ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer;">
+                        <span>إرسال النسخ الزايدة بس</span>
+                    </label>
+                </div>
+                <div style="font-size:11px;color:#94a3b8;">ملاحظة: كروت ألبوم اللهب غير قابلة للإرسال في بروتوكول اللعبة، لذلك الصيد والإرسال يقتصران على كروت الألبوم الرئيسي فقط.</div>
+
+                <div id="sf-alb-hunter-manual-panel" style="display:${this._hunterMode === 'manual' ? 'flex' : 'none'};flex-direction:column;gap:7px;">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                        <input type="text" id="sf-alb-hunter-search" class="sf-alb-input" style="flex:1;min-width:160px;" value="${this._esc(this._hunterSearch)}" placeholder="🔍 ابحث باسم الكارت أو المجموعة..." />
+                        <div class="sf-alb-pills">
+                            <button type="button" class="sf-alb-pill ${this._hunterRarityFilter === 'all' ? 'active' : ''}" data-hrarity="all">الكل</button>
+                            <button type="button" class="sf-alb-pill ${this._hunterRarityFilter === 'normal' ? 'active' : ''}" data-hrarity="normal">عادي</button>
+                            <button type="button" class="sf-alb-pill ${this._hunterRarityFilter === 'rare' ? 'active' : ''}" data-hrarity="rare">🌟 نادر</button>
+                            <button type="button" class="sf-alb-pill" id="sf-alb-hunter-clear-sel">مسح التحديد</button>
+                        </div>
+                    </div>
+                    <div id="sf-alb-hunter-pick-grid" class="sf-alb-hunter-pick-grid"></div>
+                </div>
+            </div>
+
+            <div class="sf-alb-box" style="margin-bottom:0;">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span style="font-size:12.5px;font-weight:800;color:#cbd5e1;">📜 سجل التنفيذ</span>
+                    <button type="button" id="sf-alb-hunter-clear-log" class="sf-alb-pill" style="padding:2px 9px;">مسح السجل</button>
+                </div>
+                <div id="sf-alb-hunter-log" class="sf-alb-hunter-log" data-empty="${this._hunterLogs.length ? '0' : '1'}"></div>
+            </div>
+        `;
+
+        const logBox = body.querySelector('#sf-alb-hunter-log');
+        if (logBox) {
+            if (!this._hunterLogs.length) {
+                logBox.textContent = 'لم يبدأ أي تشغيل بعد.';
+            } else {
+                const frag = document.createDocumentFragment();
+                this._hunterLogs.forEach(entry => {
+                    const row = document.createElement('div');
+                    row.className = `sf-alb-hlog-row ${entry.level}`;
+                    row.textContent = entry.text;
+                    frag.appendChild(row);
+                });
+                logBox.appendChild(frag);
+                logBox.scrollTop = logBox.scrollHeight;
+            }
+        }
+
+        const manualPanel = body.querySelector('#sf-alb-hunter-manual-panel');
+        body.querySelectorAll('[data-hmode]').forEach(btn => {
+            btn.onclick = () => {
+                this._hunterMode = btn.dataset.hmode;
+                this._saveHunterPrefs();
+                body.querySelectorAll('[data-hmode]').forEach(b => b.classList.toggle('active', b === btn));
+                if (manualPanel) manualPanel.style.display = this._hunterMode === 'manual' ? 'flex' : 'none';
+                if (this._hunterMode === 'manual') this._renderHunterPickList(body, cardMap);
+            };
+        });
+
+        const dupCb = body.querySelector('#sf-alb-hunter-duponly');
+        if (dupCb) dupCb.onchange = () => {
+            this._hunterDupOnly = dupCb.checked;
+            this._saveHunterPrefs();
+        };
+
+        const searchEl = body.querySelector('#sf-alb-hunter-search');
+        if (searchEl) searchEl.oninput = () => {
+            this._hunterSearch = searchEl.value;
+            this._renderHunterPickList(body, cardMap);
+        };
+
+        body.querySelectorAll('[data-hrarity]').forEach(btn => {
+            btn.onclick = () => {
+                this._hunterRarityFilter = btn.dataset.hrarity;
+                body.querySelectorAll('[data-hrarity]').forEach(b => b.classList.toggle('active', b === btn));
+                this._renderHunterPickList(body, cardMap);
+            };
+        });
+
+        const clearSelBtn = body.querySelector('#sf-alb-hunter-clear-sel');
+        if (clearSelBtn) clearSelBtn.onclick = () => {
+            this._hunterSelected.clear();
+            this._saveHunterPrefs();
+            const manBtn = body.querySelector('[data-hmode="manual"]');
+            if (manBtn) manBtn.textContent = `☑️ تحديد يدوي (0)`;
+            this._renderHunterPickList(body, cardMap);
+        };
+
+        const clearLogBtn = body.querySelector('#sf-alb-hunter-clear-log');
+        if (clearLogBtn) clearLogBtn.onclick = () => {
+            this._hunterLogs = [];
+            if (logBox) { logBox.textContent = 'تم مسح السجل.'; logBox.dataset.empty = '1'; }
+        };
+
+        const startBtn = body.querySelector('#sf-alb-hunter-start');
+        const stopBtn = body.querySelector('#sf-alb-hunter-stop');
+        if (startBtn) startBtn.onclick = () => this.runCardHunter();
+        if (stopBtn) stopBtn.onclick = () => {
+            if (!this._hunterRunning) return;
+            this._hunterStopRequested = true;
+            stopBtn.disabled = true;
+            this._updateHunterSummaryUI('⏳ جاري الإيقاف بعد انتهاء الخطوة الحالية...');
+        };
+
+        if (this._hunterMode === 'manual') this._renderHunterPickList(body, cardMap);
+    }
+
+    _renderHunterPickList(body, cardMap) {
+        const grid = body.querySelector('#sf-alb-hunter-pick-grid');
+        if (!grid) return;
+        const q = this._hunterSearch.trim().toLowerCase();
+        const list = Array.from(cardMap.values()).filter(c => {
+            if (this._hunterRarityFilter === 'normal' && c.special === 1) return false;
+            if (this._hunterRarityFilter === 'rare' && c.special !== 1) return false;
+            if (q) {
+                const hay = `${c.name} ${c.setName} ${c.special === 1 ? 'نادر' : 'عادي'}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+        grid.textContent = '';
+        if (!list.length) {
+            const empty = document.createElement('div');
+            empty.style.cssText = 'grid-column:1/-1;text-align:center;color:#94a3b8;padding:12px;font-size:12px;';
+            empty.textContent = 'لا توجد بطاقات مطابقة.';
+            grid.appendChild(empty);
+            return;
+        }
+        const token = ++this._hunterRenderToken;
+        let offset = 0;
+        const CHUNK = 20;
+        const renderChunk = () => {
+            if (token !== this._hunterRenderToken || !grid.isConnected) return;
+            const frag = document.createDocumentFragment();
+            const end = Math.min(list.length, offset + CHUNK);
+            for (let i = offset; i < end; i++) {
+                const c = list[i];
+                const isSel = this._hunterSelected.has(Number(c.id));
+                const lbl = document.createElement('label');
+                lbl.className = `sf-alb-hunter-pick ${c.special === 1 ? 'sf-special' : ''} ${isSel ? 'sf-selected' : ''}`;
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = isSel;
+                cb.style.cssText = 'width:15px;height:15px;cursor:pointer;flex-shrink:0;';
+                cb.onchange = () => {
+                    const id = Number(c.id);
+                    if (cb.checked) this._hunterSelected.add(id);
+                    else this._hunterSelected.delete(id);
+                    lbl.classList.toggle('sf-selected', cb.checked);
+                    this._saveHunterPrefs();
+                    const manBtn = body.querySelector('[data-hmode="manual"]');
+                    if (manBtn) {
+                        const cnt = Array.from(this._hunterSelected).filter(k => cardMap.has(k)).length;
+                        manBtn.textContent = `☑️ تحديد يدوي (${cnt})`;
+                    }
+                };
+                const info = document.createElement('div');
+                info.style.cssText = 'min-width:0;flex:1;';
+                const title = document.createElement('div');
+                title.style.cssText = 'font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+                title.textContent = `${c.special === 1 ? '🌟 ' : ''}${c.name}`;
+                const sub = document.createElement('div');
+                sub.style.cssText = 'font-size:10px;color:#94a3b8;';
+                sub.textContent = `${c.special === 1 ? 'نادر' : 'عادي'} • عندك ×${c.count}`;
+                info.appendChild(title);
+                info.appendChild(sub);
+                lbl.appendChild(cb);
+                lbl.appendChild(info);
+                frag.appendChild(lbl);
+            }
+            grid.appendChild(frag);
+            offset = end;
+            if (offset < list.length) {
+                const raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : (fn => setTimeout(fn, 0));
+                raf(renderChunk);
+            }
+        };
+        renderChunk();
+    }
+
+    async runCardHunter() {
+        if (this._hunterRunning) return;
+        const am = this._albumModel;
+        if (!am || !am.caCfg || !am.caCfg.cards) {
+            this._toast('افتح الألبوم داخل اللعبة أولاً ثم اضغط «تحديث الألبوم»', 'warning');
+            return;
+        }
+        const mainUid = this._getMainAccountUid();
+        if (!mainUid) {
+            this._toast('تعذر معرفة معرّف الحساب الرئيسي (UID)', 'error');
+            return;
+        }
+        const accounts = this._getHunterCookieAccounts();
+        if (!accounts.length) {
+            this._toast('لا توجد حسابات كوكيز في MachineBuilderAccounts', 'warning');
+            return;
+        }
+        const snap = this._rebuildSnapshot();
+        const cardMap = this._hunterBuildCardLookup(snap);
+        this._hunterSentIds = new Set();
+        const remainingTargets = this._hunterGetTargetIds(snap);
+        if (!remainingTargets.size) {
+            this._toast(this._hunterMode === 'missing' ? 'لا توجد كروت ناقصة في الألبوم الرئيسي' : 'اختر كارتًا واحدًا على الأقل أولًا', 'warning');
+            return;
+        }
+        const mainPkgIdSet = new Set(Object.keys(am.caCfg.packages || {}).map(String));
+        if (!mainPkgIdSet.size) {
+            this._toast('لم يتم العثور على قائمة حزم الألبوم الرئيسي في إعدادات اللعبة', 'warning');
+            return;
+        }
+
+        const amfLib = this._uw.amf || (typeof amf !== 'undefined' ? amf : null);
+        if (!amfLib || typeof amfLib.Client !== 'function' || typeof amfLib.Serializer !== 'function' || typeof amfLib.Deserializer !== 'function') {
+            this._toast('مكتبة AMF غير جاهزة بعد داخل الصفحة', 'error');
+            return;
+        }
+
+        this._hunterRunning = true;
+        this._hunterStopRequested = false;
+        this._hunterActiveCookies = accounts.map(a => a.cookie);
+        this._hunterLogs = [];
+        this._hunterSummary = { scanned: 0, total: accounts.length, packsOpened: 0, cardsSent: 0, skipped: 0 };
+
+        const startBtn = this.container?.querySelector('#sf-alb-hunter-start');
+        const stopBtn = this.container?.querySelector('#sf-alb-hunter-stop');
+        const logBox = this.container?.querySelector('#sf-alb-hunter-log');
+        if (startBtn) startBtn.disabled = true;
+        if (stopBtn) stopBtn.disabled = false;
+        if (logBox) { logBox.textContent = ''; logBox.dataset.empty = '0'; }
+
+        const serverDomain = this._hunterGetServerDomain();
+        const gcc = this._uw.GF?.albumGccModel;
+        const gccOpen = Boolean(gcc && typeof gcc.isVisible === 'function' && gcc.isVisible());
+        const normalMax = Number(am.SendCardMax || am.caCfg.daily_send_limit || 5);
+        const specialMax = Number(gcc?.SendCardMax || 0);
+
+        this._appendHunterLog(`بدء الصيد على ${accounts.length} حساب | المطلوب: ${remainingTargets.size} كارت | النسخ الزايدة فقط: ${this._hunterDupOnly ? 'مفعّل' : 'مغلق'}`, 'info');
+        this._updateHunterSummaryUI('جاري فحص الحسابات بالتسلسل...');
+
+        try {
+            for (let i = 0; i < accounts.length; i++) {
+                if (this._hunterStopRequested) {
+                    this._appendHunterLog('تم الإيقاف بطلبك بعد انتهاء الخطوة الجارية.', 'warn');
+                    break;
+                }
+                if (!remainingTargets.size) {
+                    this._appendHunterLog('اكتملت كل الكروت المطلوبة — تم إنهاء التشغيل.', 'ok');
+                    break;
+                }
+
+                const acc = accounts[i];
+                this._updateHunterSummaryUI(`جاري فحص الحساب #${acc.index} من ${accounts.length}...`);
+
+                const keysRes = await this._hunterExtractKeysFromCookie(acc.cookie);
+                if (!keysRes.ok) {
+                    this._hunterSummary.skipped++;
+                    this._hunterSummary.scanned++;
+                    this._appendHunterLog(`حساب #${acc.index}: تخطي — ${keysRes.reason}`, 'err');
+                    this._updateHunterSummaryUI();
+                    continue;
+                }
+                if (String(keysRes.uid) === String(mainUid)) {
+                    this._hunterSummary.skipped++;
+                    this._hunterSummary.scanned++;
+                    this._appendHunterLog(`حساب #${acc.index}: تخطي — نفس الحساب الرئيسي`, 'warn');
+                    this._updateHunterSummaryUI();
+                    continue;
+                }
+                if (this._hunterStopRequested) {
+                    this._appendHunterLog('تم الإيقاف بطلبك بعد انتهاء الخطوة الجارية.', 'warn');
+                    break;
+                }
+
+                const retRes = await this._hunterRetrieveAccount(acc, keysRes, serverDomain);
+                if (!retRes.ok) {
+                    this._hunterSummary.skipped++;
+                    this._hunterSummary.scanned++;
+                    this._appendHunterLog(`حساب #${acc.index}: تخطي — ${retRes.reason}`, 'err');
+                    this._updateHunterSummaryUI();
+                    continue;
+                }
+                const ctx = retRes.ctx;
+
+                const loadRes = await this._hunterCallAlbumCmd(ctx, { action: am.ACTIVE_LOAD_DATA || 'loadData' });
+                if (!loadRes.ok) {
+                    this._hunterSummary.skipped++;
+                    this._hunterSummary.scanned++;
+                    this._appendHunterLog(`حساب #${acc.index}: فشل تحميل الألبوم — ${loadRes.reason}`, 'err');
+                    this._updateHunterSummaryUI();
+                    continue;
+                }
+
+                const caData = loadRes.data || {};
+                const cardCounts = new Map();
+                if (caData.list && typeof caData.list === 'object') {
+                    for (const cid of Object.keys(caData.list)) {
+                        const qty = Number(caData.list[cid] || 0);
+                        if (qty > 0) cardCounts.set(Number(cid), qty);
+                    }
+                }
+                if (caData.init && typeof caData.init === 'object') {
+                    for (const gid of Object.keys(caData.init)) {
+                        if (mainPkgIdSet.has(String(gid))) {
+                            const addQty = Number(caData.init[gid] || 0);
+                            if (addQty > 0) ctx.giftsMap.set(String(gid), (ctx.giftsMap.get(String(gid)) || 0) + addQty);
+                        }
+                    }
+                }
+
+                // 1) Open ONLY unopened main album packs (one by one, confirmed by server)
+                let accPacksOpened = 0;
+                const packFailNotes = [];
+                for (const [gid, qty] of ctx.giftsMap.entries()) {
+                    if (!mainPkgIdSet.has(String(gid))) continue;
+                    for (let p = 0; p < qty; p++) {
+                        if (this._hunterStopRequested) break;
+                        const openRes = await this._hunterCallAlbumCmd(ctx, {
+                            action: am.ACTIVE_USE_ITEM || 'useItem',
+                            itemId: Number(gid),
+                            qty: 1
+                        });
+                        if (!openRes.ok) {
+                            packFailNotes.push(`فشل فتح حزمة #${gid} (${openRes.reason})`);
+                            break;
+                        }
+                        accPacksOpened++;
+                        this._hunterSummary.packsOpened++;
+                        if (openRes.data && openRes.data.list && typeof openRes.data.list === 'object') {
+                            cardCounts.clear();
+                            for (const cid of Object.keys(openRes.data.list)) {
+                                const cQty = Number(openRes.data.list[cid] || 0);
+                                if (cQty > 0) cardCounts.set(Number(cid), cQty);
+                            }
+                        }
+                        this._updateHunterSummaryUI();
+                    }
+                    if (this._hunterStopRequested) break;
+                }
+
+                // 2) Match & send ONE copy of each remaining target card
+                let normalSent = Number(caData.sendCnt || 0);
+                let specialSent = Number(caData.specialExchangeCnt || 0);
+                const sentNames = [];
+                const skipNotes = [];
+                let normalLimitHit = false;
+                let specialLimitHit = false;
+
+                for (const cardId of Array.from(remainingTargets)) {
+                    if (this._hunterStopRequested) break;
+                    const altQty = Number(cardCounts.get(cardId) || 0);
+                    if (altQty <= 0) continue;
+                    const cMeta = cardMap.get(cardId);
+                    const cName = cMeta ? cMeta.name : `بطاقة ${cardId}`;
+                    const isSpecial = Number(cMeta?.special || 0) === 1;
+
+                    if (this._hunterDupOnly && altQty <= 1) {
+                        skipNotes.push(`${cName} (نسخة وحيدة)`);
+                        continue;
+                    }
+                    if (isSpecial) {
+                        const inGcc = Boolean(gcc && typeof gcc.isInGccList === 'function' && gcc.isInGccList(cardId));
+                        if (!gccOpen || !inGcc) {
+                            skipNotes.push(`${cName} (نادر غير متاح للتبادل)`);
+                            continue;
+                        }
+                        if (specialMax <= 0 || specialSent >= specialMax) {
+                            if (!specialLimitHit) skipNotes.push('حد إرسال النادر مكتمل');
+                            specialLimitHit = true;
+                            continue;
+                        }
+                    } else {
+                        if (normalMax <= 0 || normalSent >= normalMax) {
+                            if (!normalLimitHit) skipNotes.push('حد الإرسال اليومي للعادي مكتمل');
+                            normalLimitHit = true;
+                            continue;
+                        }
+                    }
+
+                    const sendRes = await this._hunterCallAlbumCmd(ctx, {
+                        action: am.ACTIVE_SEND_CARD || 'sendCard',
+                        cardId: Number(cardId),
+                        neighbor: String(mainUid)
+                    });
+                    if (sendRes.ok) {
+                        if (isSpecial) specialSent++;
+                        else normalSent++;
+                        cardCounts.set(cardId, Math.max(0, altQty - 1));
+                        remainingTargets.delete(cardId);
+                        this._hunterSentIds.add(cardId);
+                        this._hunterSummary.cardsSent++;
+                        sentNames.push(`${isSpecial ? '🌟 ' : ''}${cName}`);
+                        this._updateHunterSummaryUI();
+                    } else {
+                        skipNotes.push(`فشل إرسال ${cName}: ${sendRes.reason}`);
+                        if (/limit|max|daily/i.test(sendRes.reason || '')) {
+                            if (isSpecial) specialLimitHit = true;
+                            else normalLimitHit = true;
+                        }
+                    }
+                }
+
+                this._hunterSummary.scanned++;
+                const parts = [`حساب #${acc.index}: حزم مفتوحة ${accPacksOpened}`];
+                if (sentNames.length) parts.push(`أُرسل (${sentNames.length}): ${sentNames.join('، ')}`);
+                else parts.push('لم يُرسل شيء');
+                if (packFailNotes.length) parts.push(packFailNotes.join(' | '));
+                if (skipNotes.length) parts.push(`ملاحظات: ${skipNotes.slice(0, 4).join(' | ')}${skipNotes.length > 4 ? ` (+${skipNotes.length - 4})` : ''}`);
+
+                const lvl = sentNames.length > 0 ? 'ok' : (packFailNotes.length ? 'warn' : 'info');
+                this._appendHunterLog(parts.join(' — '), lvl);
+                this._updateHunterSummaryUI();
+            }
+
+            const s = this._hunterSummary;
+            const endMsg = `الخلاصة: تم فحص ${s.scanned}/${s.total} حساب | حزم فُتحت: ${s.packsOpened} | كروت وصلت بتأكيد السيرفر: ${s.cardsSent} | تم تخطي: ${s.skipped}${s.cardsSent > 0 ? ' — افتح صندوق الهدايا/الألبوم داخل اللعبة لاستلامها وتحديث الألبوم.' : ''}`;
+            this._appendHunterLog(endMsg, s.cardsSent > 0 ? 'ok' : 'info');
+            this._updateHunterSummaryUI(this._hunterStopRequested ? '⏹️ تم الإيقاف.' : '✅ اكتمل التشغيل.');
+        } catch (err) {
+            this._appendHunterLog(`خطأ غير متوقع: ${this._sanitizeHunterMsg(err?.message || err)}`, 'err');
+            this._updateHunterSummaryUI('⚠️ توقف بسبب خطأ.');
+        } finally {
+            this._hunterRunning = false;
+            this._hunterStopRequested = false;
+            this._hunterActiveCookies = null;
+            if (startBtn) startBtn.disabled = false;
+            if (stopBtn) stopBtn.disabled = true;
+        }
+    }
 };
 
 SF.modules.register(new SF.AlbumTrackerModule());
+
 
 // --- File: src\\features\\AutoCDKeyModule.js ---
 window.SF = window.SF || {};
