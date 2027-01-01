@@ -103,6 +103,8 @@
     let lastStatus = 'متوقف';
     let lastRewardAt = 0;
     let lastOrderFinishAt = 0;
+    let sellsSinceProgress = 0;
+    const MAX_CONSECUTIVE_SELLS = 2;
     let rewardBusy = false;
     let mergeBusy = false;
     let rootEl = null;
@@ -954,6 +956,7 @@
                 if (!tm.isTaskCanUpgrageById?.(tid)) continue;
                 const tags = tm.spendMaterialsByTaskId(tid);
                 ctx.model.callServerFinishTask(tid, tags);
+                sellsSinceProgress = 0;
                 actionCount++;
                 setStatus('🏆 تسليم مهمة التطوير #' + tid);
                 return true;
@@ -1021,6 +1024,7 @@
                     ctx.ctrl.updateMainItem?.(pos);
                 }
                 lastOrderFinishAt = Date.now();
+                sellsSinceProgress = 0;
                 actionCount++;
                 setStatus('✅ تسليم الطلب #' + o.index);
                 return true;
@@ -1039,6 +1043,7 @@
             if (!isLast) continue;
             try {
                 ctx.model.callServerUse(e.key, e.id);
+                sellsSinceProgress = 0;
                 actionCount++;
                 setStatus('✨ استخدام جائزة ' + e.conf.kind);
                 return true;
@@ -1155,6 +1160,7 @@
                 ctx.view.checkMakerAuto();
             }
 
+            sellsSinceProgress = 0;
             actionCount++;
             setStatus(label || ('🔗 دمج #' + fromEntry.id + ' → #' + nextId));
             return true;
@@ -1168,14 +1174,20 @@
         try {
             const toKey = ctx.model.getEmptyGrid();
             if (!toKey) return false;
-            const outId = Number(ctx.model.getOutputId(makerEntry.id));
-            if (!outId) return false;
 
             const fromKey = makerEntry.key;
             const conf = makerEntry.conf;
             const t = String(conf.type || '');
             const isFree = NO_ENERGY_TYPES.has(t);
             const cost = isFree ? 0 : (t === TYPE_MAKER_ONCE ? 1 : Number(ctx.model.power_boost || 1));
+            if (cost > 0) {
+                const curEnergy = getEnergy();
+                if (curEnergy !== null && (curEnergy < cost || (curEnergy - cost) < Number(cfg.energyLimit || 0))) {
+                    return false;
+                }
+            }
+            const outId = Number(ctx.model.getOutputId(makerEntry.id));
+            if (!outId) return false;
 
             ctx.model.boardData[toKey] = ctx.model.getNewDataById(outId, false, toKey);
             ctx.model.boardData[fromKey].qty = Number(ctx.model.boardData[fromKey].qty || 1) - 1;
@@ -1686,11 +1698,22 @@
         if (tryMergeAllDuplicates(ctx, snap, protectedCounts, true)) return true;
         // 2. Store excess non-needed item into proper storage (rare_item for boxes/rare, item for normal)
         if (trySmartStore(ctx, snap, activeKeep, true)) return true;
-        // 3. Last resort: sell lowest-level non-essential sellable item
+        // 3. Strictly protected last resort: never sell order/cloud items, never sell at energy limit, never loop sells
+        const curEnergy = getEnergy();
+        if (curEnergy !== null && curEnergy <= Number(cfg.energyLimit || 0)) return false;
+        if (sellsSinceProgress >= MAX_CONSECUTIVE_SELLS) return 'stop';
         const sellables = snap.unlocked.filter(e => {
             if (e.isBubble || isMakerType(e.conf) || isBoxType(e.conf) || isItemUsableHelp(e.conf)) return false;
+            if (String(e.conf.type || '') !== TYPE_MERGE_ITEM) return false;
             if (isBuildingItem(ctx.model, e.id)) return false;
             if (protectedCounts && (protectedCounts.get(e.id) || 0) > 0) return false;
+            if (activeKeep) {
+                if (activeKeep.lockedIds && activeKeep.lockedIds.has(e.id)) return false;
+                const kind = String(e.conf.kind || '');
+                const lvl = Number(e.conf.level) || 1;
+                if (kind && activeKeep.activeKinds && activeKeep.activeKinds.has(kind) && lvl <= (activeKeep.activeMaxLvl.get(kind) || 99)) return false;
+                if (kind && activeKeep.allOrderKinds && activeKeep.allOrderKinds.has(kind)) return false;
+            }
             return Number(e.conf.sale || 0) > 0;
         });
         sellables.sort((a, b) => Number(a.conf.level || 1) - Number(b.conf.level || 1) || Number(a.conf.sale || 0) - Number(b.conf.sale || 0));
@@ -1698,12 +1721,15 @@
             const pick = sellables[0];
             try {
                 ctx.model.callServerSell(pick.key, pick.id);
+                sellsSinceProgress++;
                 actionCount++;
                 setStatus('🧹 بيع عنصر منخفض #' + pick.id + ' لفتح خانة');
                 return true;
             } catch (_e) {}
         }
-        return false;
+        const ts = nowSec();
+        const hasPendingBubble = snap.unlocked.some(e => e.isBubble && e.data.ts && Number(e.data.ts) > ts);
+        return hasPendingBubble ? false : 'stop';
     }
 
     // ─── Energy-Saving Multi-Hop Maker Picker (Peeks production_pool + resolves maker_once chains!) ───
@@ -1902,8 +1928,15 @@
 
             // ── Phase 4: Space Recovery if Full ──
             if (!ctx.model.getEmptyGrid()) {
-                if (trySpaceRecovery(ctx, snap, protectedCounts, activeKeep)) {
+                const rec = trySpaceRecovery(ctx, snap, protectedCounts, activeKeep);
+                if (rec === true) {
                     scheduleTick(cfg.actionDelayMs);
+                    return;
+                }
+                if (rec === 'stop') {
+                    stop(false);
+                    setStatus('🛑 اللوحة ممتلئة — توقف لحماية العناصر والطاقة');
+                    updateUI();
                     return;
                 }
             }
@@ -2024,6 +2057,7 @@
             updateUI();
             return;
         }
+        sellsSinceProgress = 0;
         running = true;
         setStatus('▶️ جاري التشغيل...');
         updateUI();
@@ -2103,11 +2137,19 @@
                 if (!destroyed) setPanelVisible(true);
             });
             wrapMethod(Cls.prototype, 'onClose', () => {
+                if (!destroyed && running) stop(true);
+                if (!destroyed) setTimeout(() => {
+                    if (!destroyed && !isBoardOpen(getCtx())) setPanelVisible(false);
+                }, 0);
+            });
+            wrapMethod(Cls.prototype, 'doClose', () => {
+                if (!destroyed && running) stop(true);
                 if (!destroyed) setTimeout(() => {
                     if (!destroyed && !isBoardOpen(getCtx())) setPanelVisible(false);
                 }, 0);
             });
             wrapMethod(Cls.prototype, 'close', () => {
+                if (!destroyed && running) stop(true);
                 if (!destroyed) setTimeout(() => {
                     if (!destroyed && !isBoardOpen(getCtx())) setPanelVisible(false);
                 }, 0);
@@ -2123,6 +2165,7 @@
                 }, 60);
             });
             wrapMethod(Cls.prototype, 'closeAll', () => {
+                if (!destroyed && running) stop(true);
                 if (!destroyed) setTimeout(() => {
                     if (!destroyed && !isBoardOpen(getCtx())) setPanelVisible(false);
                 }, 0);
@@ -2274,6 +2317,7 @@
             distCache.clear();
             lastStoredAt.clear();
             lastWithdrawnAt.clear();
+            sellsSinceProgress = 0;
             actionCount = 0;
             setStatus('↺ تمت إعادة التعيين');
             updateUI();
