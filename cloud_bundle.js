@@ -2356,6 +2356,9 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         this._hunterSummary = null;
         this._hunterSentIds = new Set();
         this._hunterRenderToken = 0;
+        this._hunterFieldRxCache = new Map();
+        this._hunterEnc = (typeof TextEncoder === 'function') ? new TextEncoder() : null;
+        this._hunterDec = (typeof TextDecoder === 'function') ? new TextDecoder() : null;
         this._loadHunterPrefs();
     }
 
@@ -2819,6 +2822,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
 
         const finish = () => {
             this._syncing = false;
+            this._hunterSentIds?.clear?.();
             if (btn) {
                 btn.disabled = false;
                 btn.textContent = '🔄 تحديث الألبوم';
@@ -4201,14 +4205,40 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         } else {
             return '';
         }
-        let s = '';
-        for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
-        return s;
+        const CHUNK = 8192;
+        if (u8.length <= CHUNK) return String.fromCharCode.apply(null, u8);
+        const parts = [];
+        for (let i = 0; i < u8.length; i += CHUNK) {
+            parts.push(String.fromCharCode.apply(null, u8.subarray(i, i + CHUNK)));
+        }
+        return parts.join('');
+    }
+
+    _hunterEncodeU29(val) {
+        const v = val >>> 0;
+        if (v < 0x80) return [v];
+        if (v < 0x4000) return [((v >>> 7) & 0x7F) | 0x80, v & 0x7F];
+        if (v < 0x200000) return [((v >>> 14) & 0x7F) | 0x80, ((v >>> 7) & 0x7F) | 0x80, v & 0x7F];
+        return [((v >>> 22) & 0x7F) | 0x80, ((v >>> 15) & 0x7F) | 0x80, ((v >>> 8) & 0x7F) | 0x80, v & 0xFF];
+    }
+
+    _hunterReadU29(u8, pos) {
+        let val = 0;
+        let len = 0;
+        for (let i = 0; i < 4; i++) {
+            if (pos + i >= u8.length) break;
+            const b = u8[pos + i];
+            len++;
+            if (i === 3) { val = (val << 8) | b; break; }
+            val = (val << 7) | (b & 0x7F);
+            if ((b & 0x80) === 0) break;
+        }
+        return { val, len };
     }
 
     _hunterReplaceAmfString(buffer, keyName, newValue) {
         const u8 = new Uint8Array(buffer);
-        const enc = new TextEncoder();
+        const enc = this._hunterEnc || (this._hunterEnc = new TextEncoder());
         const keyBytes = enc.encode(keyName);
         const newValBytes = enc.encode(String(newValue));
         let startIdx = -1;
@@ -4222,12 +4252,14 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         if (startIdx !== -1) {
             const pos = startIdx + keyBytes.length;
             if (u8[pos] === 0x06) {
-                const oldLen = u8[pos + 1] >> 1;
-                const oldBlockSize = 2 + oldLen;
-                const newBlock = new Uint8Array(2 + newValBytes.length);
+                const oldHeader = this._hunterReadU29(u8, pos + 1);
+                const oldLen = oldHeader.val >>> 1;
+                const oldBlockSize = 1 + oldHeader.len + oldLen;
+                const newHeader = this._hunterEncodeU29((newValBytes.length << 1) | 1);
+                const newBlock = new Uint8Array(1 + newHeader.length + newValBytes.length);
                 newBlock[0] = 0x06;
-                newBlock[1] = (newValBytes.length << 1) | 1;
-                newBlock.set(newValBytes, 2);
+                newBlock.set(newHeader, 1);
+                newBlock.set(newValBytes, 1 + newHeader.length);
                 const out = new Uint8Array(u8.length - oldBlockSize + newBlock.length);
                 out.set(u8.subarray(0, pos), 0);
                 out.set(newBlock, pos);
@@ -4239,8 +4271,11 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
     }
 
     _hunterExtractAmfLoginSession(buffer) {
+        if (!buffer) return '';
         const u8 = new Uint8Array(buffer);
-        const keyBytes = new TextEncoder().encode('loginSession');
+        const enc = this._hunterEnc || (this._hunterEnc = new TextEncoder());
+        const dec = this._hunterDec || (this._hunterDec = new TextDecoder());
+        const keyBytes = enc.encode('loginSession');
         let startIdx = -1;
         for (let i = 0; i < u8.length - keyBytes.length; i++) {
             let match = true;
@@ -4253,45 +4288,51 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         const idx = startIdx + 12;
         const marker = u8[idx];
         if (marker === 0x06) {
-            const len = u8[idx + 1] >> 1;
-            return new TextDecoder().decode(u8.subarray(idx + 2, idx + 2 + len));
+            const h = this._hunterReadU29(u8, idx + 1);
+            if ((h.val & 1) === 1) {
+                const len = h.val >>> 1;
+                return dec.decode(u8.subarray(idx + 1 + h.len, idx + 1 + h.len + len));
+            }
         }
         if (marker === 0x02) {
             const len = (u8[idx + 1] << 8) | u8[idx + 2];
-            return new TextDecoder().decode(u8.subarray(idx + 3, idx + 3 + len));
+            return dec.decode(u8.subarray(idx + 3, idx + 3 + len));
         }
         return '';
     }
 
     _hunterExtractAmfIq(buffer) {
+        if (!buffer) return 0;
         const u8 = new Uint8Array(buffer);
         let idx = -1;
         for (let i = 0; i < u8.length - 3; i++) {
             if (u8[i] === 0x69 && u8[i + 1] === 0x71 && u8[i + 2] === 0x04) { idx = i + 3; break; }
         }
         if (idx === -1) return 0;
-        let val = 0;
-        for (let i = 0; i < 4; i++) {
-            if (idx >= u8.length) break;
-            const b = u8[idx++];
-            if (i === 3) { val = (val << 8) | b; break; }
-            val = (val << 7) | (b & 0x7F);
-            if (b < 128) break;
-        }
-        return val;
+        return this._hunterReadU29(u8, idx).val;
+    }
+
+    _hunterGetFieldRegexes(name) {
+        if (!this._hunterFieldRxCache) this._hunterFieldRxCache = new Map();
+        let cached = this._hunterFieldRxCache.get(name);
+        if (cached) return cached;
+        cached = [
+            new RegExp('(?:\\\\?["\']|&quot;)?\\b' + name + '\\b(?:\\\\?["\']|&quot;)?\\s*\\]?\\s*[:=]\\s*(?:\\\\"([^"\\\\<>\\s]{1,256})\\\\"|\\\\\'([^\'\\\\<>\\s]{1,256})\\\\\'|"([^"\\\\<>\\s]{1,256})"|\'([^\'\\\\<>\\s]{1,256})\'|&quot;([^&"\'<>\\s]{1,256})&quot;)', 'gi'),
+            new RegExp('(?:\\\\?["\']|&quot;)?\\b' + name + '\\b(?:\\\\?["\']|&quot;)?\\s*[:=]\\s*(\\d{4,32})(?=[\\s,;}\\]\\)]|$)', 'gi'),
+            new RegExp('[?&](?:amp;)?' + name + '=([a-zA-Z0-9_.:%-]{3,256})(?=[&#"\'\\s<>]|$)', 'gi'),
+            new RegExp('<input[^>]+name=["\']' + name + '["\'][^>]+value=["\']([^"\']+)["\']', 'gi')
+        ];
+        this._hunterFieldRxCache.set(name, cached);
+        return cached;
     }
 
     _hunterExtractField(html, fieldNames, isUid = false) {
         if (!html || typeof html !== 'string') return '';
         const bad = new Set(['null', 'undefined', 'false', 'true', 'none', 'nan']);
         for (const name of fieldNames) {
-            const patterns = [
-                new RegExp('(?:\\\\?["\']|&quot;)?\\b' + name + '\\b(?:\\\\?["\']|&quot;)?\\s*\\]?\\s*[:=]\\s*(?:\\\\"([^"\\\\<>\\s]{1,256})\\\\"|\\\\\'([^\'\\\\<>\\s]{1,256})\\\\\'|"([^"\\\\<>\\s]{1,256})"|\'([^\'\\\\<>\\s]{1,256})\'|&quot;([^&"\'<>\\s]{1,256})&quot;)', 'gi'),
-                new RegExp('(?:\\\\?["\']|&quot;)?\\b' + name + '\\b(?:\\\\?["\']|&quot;)?\\s*[:=]\\s*(\\d{4,32})(?=[\\s,;}\\]\\)]|$)', 'gi'),
-                new RegExp('[?&](?:amp;)?' + name + '=([a-zA-Z0-9_.:%-]{3,256})(?=[&#"\'\\s<>]|$)', 'gi'),
-                new RegExp('<input[^>]+name=["\']' + name + '["\'][^>]+value=["\']([^"\']+)["\']', 'gi')
-            ];
+            const patterns = this._hunterGetFieldRegexes(name);
             for (const rx of patterns) {
+                rx.lastIndex = 0;
                 let m;
                 while ((m = rx.exec(html)) !== null) {
                     let val = (m[1] || m[2] || m[3] || m[4] || m[5] || '').trim();
@@ -4469,12 +4510,10 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         });
     }
 
-    async _hunterRetrieveAccount(acc, keys, serverDomain) {
+    async _hunterRetrieveAccount(acc, keys, serverDomain, mainPkgIdSet = null) {
         const RETRIEVE_DATA_B64 = 'AAMAAAABABJEYXRhSGFuZGxlci5oYW5kbGUAAi8xAAAA/woAAAAEAgANcmV0cmlldmVfZGF0YREKCwEXZmJfc2lnX3VzZXIGIzAwMDAwMDAwMDAwMDAwMDAwCWxhbmcGBWFyDXNnbktleQYvMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAVc2duU2Vzc2lvbgY9MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwE3BsaW5nYUtleQYVMTc3Mzc5MjQzMRtwbGluZ2FTZXNzaW9uBkE5YzU5MTQwNGQ3NGY1YmU2MmI5ODA1NTA1ZjliYzIzNhdjdXJfc2NlbmVpZAQACWZpZHMJAQEPY2FsbF9pZAEBAgAIcmV0cmlldmUBAQ==';
         const sUrl = `${serverDomain}gateway.php?s=${encodeURIComponent(String(keys.sgnSession).slice(0, 6) + '_' + keys.uid)}`;
-        const binStr = atob(RETRIEVE_DATA_B64)
-            .replace('plingaSession', 'ignoreSession')
-            .replace('data_hash', 'data_void');
+        const binStr = atob(RETRIEVE_DATA_B64).replace('plingaSession', 'ignoreSession');
         let pBytes = new Uint8Array(binStr.length);
         for (let k = 0; k < binStr.length; k++) pBytes[k] = binStr.charCodeAt(k);
         pBytes = new Uint8Array(this._hunterReplaceAmfString(pBytes.buffer, 'fb_sig_user', keys.uid));
@@ -4530,8 +4569,10 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         const giftsDecoded = Boolean(rawGifts);
         if (rawGifts) {
             for (const gid of Object.keys(rawGifts)) {
+                const k = String(gid);
+                if (mainPkgIdSet && !mainPkgIdSet.has(k)) continue;
                 const qty = Number(rawGifts[gid] || 0);
-                if (qty > 0) giftsMap.set(String(gid), qty);
+                if (qty > 0) giftsMap.set(k, qty);
             }
         }
         const receivedCards = Array.isArray(appData.receivedCards)
@@ -4541,6 +4582,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
             const itemId = receivedCards[i]?.itemId;
             if (itemId != null && itemId !== '') {
                 const k = String(itemId);
+                if (mainPkgIdSet && !mainPkgIdSet.has(k)) continue;
                 giftsMap.set(k, (giftsMap.get(k) || 0) + 1);
             }
         }
@@ -4576,21 +4618,19 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
     async _hunterCallAlbumCmd(ctx, dataPayload) {
         const am = this._albumModel;
         const method = am?.ACTIVE_CMD || 'Activity/AlbumEvent';
-        ctx.callSeq++;
+        const seq = ctx.callSeq++;
         ctx.iq++;
-        const channel = `${method}${ctx.callSeq}`;
+        const channel = `${method}${seq}`;
         const md5Lib = this._uw.md5 || (typeof md5 !== 'undefined' ? md5 : null);
         // Official iq_hash formula verified in micro.Batch.js: md5.hex(iq + "a")
-        const iqHash = (md5Lib && typeof md5Lib.hex === 'function')
-            ? md5Lib.hex(String(ctx.iq) + 'a')
-            : '';
+        const iqHash = md5Lib.hex(String(ctx.iq) + 'a');
         const queueItem = {
             method,
             data: Object.assign({}, dataPayload, {
                 needResponse: channel,
                 cur_sceneid: ctx.sceneId
             }),
-            opTime: Number((1.2 + ctx.callSeq * 0.25).toFixed(2))
+            opTime: Number((1.2 + (seq + 1) * 0.25).toFixed(2))
         };
         const amfParams = {
             fb_sig_user: ctx.uid,
@@ -4675,6 +4715,9 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
     _appendHunterLog(text, level = 'info') {
         const clean = this._sanitizeHunterMsg(text);
         this._hunterLogs.push({ text: clean, level });
+        const MAX_LOGS = 200;
+        const trimmed = this._hunterLogs.length > MAX_LOGS;
+        if (trimmed) this._hunterLogs.shift();
         const logBox = this.container?.querySelector('#sf-alb-hunter-log');
         if (!logBox) return;
         if (logBox.dataset.empty === '1') {
@@ -4685,6 +4728,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         row.className = `sf-alb-hlog-row ${level}`;
         row.textContent = clean;
         logBox.appendChild(row);
+        if (trimmed && logBox.firstChild) logBox.removeChild(logBox.firstChild);
         logBox.scrollTop = logBox.scrollHeight;
     }
 
@@ -4706,7 +4750,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
     _renderHunterTab(body, snap) {
         const accounts = this._getHunterCookieAccounts();
         const cardMap = this._hunterBuildCardLookup(snap);
-        const normalMissingCount = Array.from(cardMap.values()).filter(c => c.count === 0).length;
+        const normalMissingCount = Array.from(cardMap.values()).filter(c => c.count === 0 && !this._hunterSentIds.has(Number(c.id))).length;
         const selectedCount = Array.from(this._hunterSelected).filter(id => cardMap.has(id)).length;
         const sum = this._hunterSummary || { scanned: 0, total: accounts.length, packsOpened: 0, cardsSent: 0, skipped: 0 };
 
@@ -4952,6 +4996,11 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
             this._toast('مكتبة AMF غير جاهزة بعد داخل الصفحة', 'error');
             return;
         }
+        const md5Lib = this._uw.md5 || (typeof md5 !== 'undefined' ? md5 : null);
+        if (!md5Lib || typeof md5Lib.hex !== 'function') {
+            this._toast('مكتبة md5 غير جاهزة بعد داخل الصفحة', 'error');
+            return;
+        }
 
         this._hunterRunning = true;
         this._hunterStopRequested = false;
@@ -5009,7 +5058,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                     break;
                 }
 
-                const retRes = await this._hunterRetrieveAccount(acc, keysRes, serverDomain);
+                const retRes = await this._hunterRetrieveAccount(acc, keysRes, serverDomain, mainPkgIdSet);
                 if (!retRes.ok) {
                     this._hunterSummary.skipped++;
                     this._hunterSummary.scanned++;
@@ -5018,7 +5067,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                     continue;
                 }
                 const ctx = retRes.ctx;
-
+                try {
                 const loadRes = await this._hunterCallAlbumCmd(ctx, { action: am.ACTIVE_LOAD_DATA || 'loadData' });
                 if (!loadRes.ok) {
                     this._hunterSummary.skipped++;
@@ -5165,6 +5214,12 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                 const lvl = sentNames.length > 0 ? 'ok' : (packFailNotes.length ? 'warn' : 'info');
                 this._appendHunterLog(parts.join(' — '), lvl);
                 this._updateHunterSummaryUI();
+                } finally {
+                    if (ctx) {
+                        ctx.giftsMap?.clear?.();
+                        ctx.client = null;
+                    }
+                }
             }
 
             const s = this._hunterSummary;
@@ -5178,8 +5233,10 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
             this._hunterRunning = false;
             this._hunterStopRequested = false;
             this._hunterActiveCookies = null;
-            if (startBtn) startBtn.disabled = false;
-            if (stopBtn) stopBtn.disabled = true;
+            const liveStart = this.container?.querySelector('#sf-alb-hunter-start');
+            const liveStop = this.container?.querySelector('#sf-alb-hunter-stop');
+            if (liveStart) liveStart.disabled = false;
+            if (liveStop) liveStop.disabled = true;
         }
     }
 };
