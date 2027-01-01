@@ -4367,20 +4367,32 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
     _hunterDecodeRetrieveData(buffer) {
         const amfLib = this._uw.amf || (typeof amf !== 'undefined' ? amf : null);
         let data = null;
+        let decodeError = '';
         if (amfLib && typeof amfLib.Deserializer === 'function' && buffer) {
             try {
                 const msg = new amfLib.Deserializer(new Uint8Array(buffer)).readMessage();
                 const body = msg?.bodies?.[0];
                 if (body && body.targetURI && body.targetURI.indexOf('/onResult') > -1) {
                     data = body.data;
+                } else {
+                    decodeError = body?.targetURI ? `AMF ${body.targetURI}` : 'AMF body missing';
                 }
-            } catch (e) {}
+            } catch (e) {
+                decodeError = e?.message || 'AMF deserialize error';
+            }
+        } else {
+            decodeError = 'amf.Deserializer unavailable';
         }
-        const loginSession = (data && data.loginSession) ? String(data.loginSession) : this._hunterExtractAmfLoginSession(buffer);
-        const iq = (data && Number.isFinite(Number(data.iq)) && Number(data.iq) > 0)
-            ? Number(data.iq)
+        // LoginModel.AppData is serverData.data (LoginModel.js:L330-L333)
+        const appData = (data && data.data && typeof data.data === 'object') ? data.data : data;
+        const loginSession = (appData && appData.loginSession)
+            ? String(appData.loginSession)
+            : ((data && data.loginSession) ? String(data.loginSession) : this._hunterExtractAmfLoginSession(buffer));
+        const iqVal = Number(appData?.iq ?? data?.iq);
+        const iq = (Number.isFinite(iqVal) && iqVal > 0)
+            ? iqVal
             : (this._hunterExtractAmfIq(buffer) || 0);
-        return { data, loginSession, iq };
+        return { data, appData, loginSession, iq, decodeError };
     }
 
     _hunterSendAmfGhost(amfClientObj, methodName, methodTarget, amfParams, customCookie, serverDomain) {
@@ -4502,7 +4514,8 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         }
         const decoded = this._hunterDecodeRetrieveData(reqRes.res.response);
         const raw = decoded.data || {};
-        if (raw.login_error || raw.retrieve_error || raw.block_error || raw.error) {
+        const appData = (decoded.appData && typeof decoded.appData === 'object') ? decoded.appData : raw;
+        if (raw.login_error || raw.retrieve_error || raw.block_error || raw.error || appData.login_error || appData.retrieve_error || appData.block_error) {
             return { ok: false, reason: 'رفض السيرفر جلسة الحساب (كوكي منتهي أو محظور)' };
         }
         const loginSession = decoded.loginSession || keys.loginSession;
@@ -4510,16 +4523,33 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
             return { ok: false, reason: 'تعذر الحصول على loginSession من رد السيرفر' };
         }
         const giftsMap = new Map();
-        const rawGifts = raw.gifts || raw.AppData?.gifts || null;
-        if (rawGifts && typeof rawGifts === 'object') {
+        // Exact server shape verified in LoginModel.js (AppData = _serverData.data): data.gifts & data.receivedCards
+        const rawGifts = (appData.gifts && typeof appData.gifts === 'object')
+            ? appData.gifts
+            : ((raw.gifts && typeof raw.gifts === 'object') ? raw.gifts : null);
+        const giftsDecoded = Boolean(rawGifts);
+        if (rawGifts) {
             for (const gid of Object.keys(rawGifts)) {
                 const qty = Number(rawGifts[gid] || 0);
                 if (qty > 0) giftsMap.set(String(gid), qty);
             }
         }
-        const sceneRaw = raw.scene_select;
-        const sceneId = (sceneRaw != null && Number.isFinite(Number(sceneRaw))) ? Number(sceneRaw) : 0;
-        const dataHash = raw.data_hash != null ? String(raw.data_hash) : null;
+        const receivedCards = Array.isArray(appData.receivedCards)
+            ? appData.receivedCards
+            : (Array.isArray(raw.receivedCards) ? raw.receivedCards : []);
+        for (let i = 0; i < receivedCards.length; i++) {
+            const itemId = receivedCards[i]?.itemId;
+            if (itemId != null && itemId !== '') {
+                const k = String(itemId);
+                giftsMap.set(k, (giftsMap.get(k) || 0) + 1);
+            }
+        }
+        const sceneRaw = appData.scene_select !== undefined ? appData.scene_select : raw.scene_select;
+        let sceneId = (sceneRaw != null && Number.isFinite(Number(sceneRaw))) ? Number(sceneRaw) : 0;
+        const sceneGuild = this._uw.FarmScene?.SCENE_GUILD;
+        if (sceneGuild != null && sceneId === Number(sceneGuild)) sceneId = 0;
+        const dataHashRaw = appData.data_hash !== undefined ? appData.data_hash : raw.data_hash;
+        const dataHash = dataHashRaw != null ? String(dataHashRaw) : null;
         const amfLib = this._uw.amf || (typeof amf !== 'undefined' ? amf : null);
         return {
             ok: true,
@@ -4536,7 +4566,9 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                 callSeq: 0,
                 sceneId,
                 dataHash,
-                giftsMap
+                giftsMap,
+                giftsDecoded,
+                giftsDecodeError: decoded.decodeError || ''
             }
         };
     }
@@ -5012,10 +5044,28 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                         }
                     }
                 }
+                if (caData.cleanUp && typeof caData.cleanUp === 'object') {
+                    for (const gid of Object.keys(caData.cleanUp)) {
+                        const k = String(gid);
+                        const rem = Number(caData.cleanUp[gid] || 0);
+                        if (rem > 0 && ctx.giftsMap.has(k)) {
+                            const left = ctx.giftsMap.get(k) - rem;
+                            if (left > 0) ctx.giftsMap.set(k, left);
+                            else ctx.giftsMap.delete(k);
+                        }
+                    }
+                }
 
                 // 1) Open ONLY unopened main album packs (one by one, confirmed by server)
+                let accPacksFound = 0;
+                for (const [gid, qty] of ctx.giftsMap.entries()) {
+                    if (mainPkgIdSet.has(String(gid)) && qty > 0) accPacksFound += qty;
+                }
                 let accPacksOpened = 0;
                 const packFailNotes = [];
+                if (accPacksFound === 0 && ctx.giftsDecoded === false && ctx.giftsDecodeError) {
+                    packFailNotes.push(`تعذر قراءة الحزم من رد الدخول (${this._sanitizeHunterMsg(ctx.giftsDecodeError, acc.cookie)})`);
+                }
                 for (const [gid, qty] of ctx.giftsMap.entries()) {
                     if (!mainPkgIdSet.has(String(gid))) continue;
                     for (let p = 0; p < qty; p++) {
@@ -5106,7 +5156,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                 }
 
                 this._hunterSummary.scanned++;
-                const parts = [`حساب #${acc.index}: حزم مفتوحة ${accPacksOpened}`];
+                const parts = [`حساب #${acc.index}: حزم مكتشفة ${accPacksFound} / مفتوحة ${accPacksOpened}`];
                 if (sentNames.length) parts.push(`أُرسل (${sentNames.length}): ${sentNames.join('، ')}`);
                 else parts.push('لم يُرسل شيء');
                 if (packFailNotes.length) parts.push(packFailNotes.join(' | '));
