@@ -4119,10 +4119,10 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
     _getMainAccountUid() {
         const uw = this._uw;
         const candidates = [
+            uw.App?.Platform?.snsID?.(),
             uw.GF?.friendsModel?.self?.uid,
-            uw.GF?.loginModel?.AppData?.uid,
             uw.GF?.loginModel?.AppData?.snsid,
-            uw.App?.Platform?.snsID?.()
+            uw.GF?.loginModel?.AppData?.uid
         ];
         for (const c of candidates) {
             const s = String(c == null ? '' : c).trim();
@@ -4559,7 +4559,8 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         }
         const loginSession = decoded.loginSession || keys.loginSession;
         if (!loginSession) {
-            return { ok: false, reason: 'تعذر الحصول على loginSession من رد السيرفر' };
+            const extra = decoded.decodeError ? ` (${this._sanitizeHunterMsg(decoded.decodeError, acc.cookie)})` : '';
+            return { ok: false, reason: `تعذر الحصول على loginSession من رد السيرفر${extra}` };
         }
         const giftsMap = new Map();
         // Exact server shape verified in LoginModel.js (AppData = _serverData.data): data.gifts & data.receivedCards
@@ -4615,6 +4616,36 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
         };
     }
 
+    _hunterFormatServerError(d, cookieVal = '') {
+        if (!d || typeof d !== 'object') return 'رد غير معروف';
+        const parts = [];
+        for (const k of ['msg', 'error_msg', 'message', 'reason', 'err_msg', 'code']) {
+            if (d[k] !== undefined && d[k] !== null && d[k] !== '' && d[k] !== false) {
+                parts.push(`${k}=${String(d[k])}`);
+            }
+        }
+        for (const k of ['error', 'update_error', 'retrieve_error', 'handler_error']) {
+            const v = d[k];
+            if (v && v !== true) parts.push(`${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`);
+            else if (v === true && !parts.length) parts.push(k);
+        }
+        if (Array.isArray(d.objects_to_update) && d.objects_to_update.length) {
+            const first = d.objects_to_update[0];
+            if (first?.error) parts.push(`obj_error=${typeof first.error === 'object' ? JSON.stringify(first.error) : String(first.error)}`);
+            const nr = first?.needResponse?.data;
+            if (nr && typeof nr === 'object') {
+                if (nr.msg) parts.push(`nr_msg=${String(nr.msg)}`);
+                if (nr.error && nr.error !== true) parts.push(`nr_error=${String(nr.error)}`);
+                if (nr.code != null) parts.push(`nr_code=${String(nr.code)}`);
+            }
+        }
+        if (parts.length <= 1 && parts[0] === 'error') {
+            const keys = Object.keys(d).filter(k => k !== 'objects_to_update' && k !== 'data_hash' && k !== 'time').slice(0, 6);
+            if (keys.length) parts.push(`keys=[${keys.join(',')}]`);
+        }
+        return this._sanitizeHunterMsg(`رفض السيرفر (${parts.join(', ') || 'error'})`, cookieVal);
+    }
+
     async _hunterCallAlbumCmd(ctx, dataPayload) {
         const am = this._albumModel;
         const method = am?.ACTIVE_CMD || 'Activity/AlbumEvent';
@@ -4664,10 +4695,10 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
             return { ok: false, reason: 'رد السيرفر فارغ' };
         }
         if (d.data_hash != null) ctx.dataHash = String(d.data_hash);
-        if (d.login_error) return { ok: false, reason: 'جلسة الحساب منتهية (login_error)' };
-        if (d.block_error) return { ok: false, reason: 'الحساب مقيد (block_error)' };
+        if (d.login_error) return { ok: false, isSessionError: true, reason: 'جلسة الحساب منتهية (login_error)' };
+        if (d.block_error) return { ok: false, isSessionError: true, reason: 'الحساب مقيد (block_error)' };
         if (d.error || d.update_error || d.retrieve_error || d.handler_error) {
-            return { ok: false, reason: this._sanitizeHunterMsg(`رفض السيرفر (${d.error || d.update_error || d.retrieve_error || d.handler_error})`, ctx.cookie) };
+            return { ok: false, isTopError: true, reason: this._hunterFormatServerError(d, ctx.cookie), raw: d };
         }
         let chanResp = null;
         if (Array.isArray(d.objects_to_update)) {
@@ -5105,41 +5136,43 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                     }
                 }
 
-                // 1) Open ONLY unopened main album packs (one by one, confirmed by server)
+                // 1) Open ALL unopened main album packs of each type in ONE confirmed request (qty: stack)
                 let accPacksFound = 0;
                 for (const [gid, qty] of ctx.giftsMap.entries()) {
                     if (mainPkgIdSet.has(String(gid)) && qty > 0) accPacksFound += qty;
                 }
                 let accPacksOpened = 0;
+                let sessionDead = false;
                 const packFailNotes = [];
                 if (accPacksFound === 0 && ctx.giftsDecoded === false && ctx.giftsDecodeError) {
                     packFailNotes.push(`تعذر قراءة الحزم من رد الدخول (${this._sanitizeHunterMsg(ctx.giftsDecodeError, acc.cookie)})`);
                 }
                 for (const [gid, qty] of ctx.giftsMap.entries()) {
-                    if (!mainPkgIdSet.has(String(gid))) continue;
-                    for (let p = 0; p < qty; p++) {
-                        if (this._hunterStopRequested) break;
-                        const openRes = await this._hunterCallAlbumCmd(ctx, {
-                            action: am.ACTIVE_USE_ITEM || 'useItem',
-                            itemId: Number(gid),
-                            qty: 1
-                        });
-                        if (!openRes.ok) {
-                            packFailNotes.push(`فشل فتح حزمة #${gid} (${openRes.reason})`);
+                    if (this._hunterStopRequested || sessionDead) break;
+                    if (!mainPkgIdSet.has(String(gid)) || qty <= 0) continue;
+                    const openRes = await this._hunterCallAlbumCmd(ctx, {
+                        action: am.ACTIVE_USE_ITEM || 'useItem',
+                        itemId: Number(gid),
+                        qty: Number(qty)
+                    });
+                    if (!openRes.ok) {
+                        packFailNotes.push(`فشل فتح حزمة #${gid} (×${qty}): ${openRes.reason}`);
+                        if (openRes.isSessionError) {
+                            sessionDead = true;
                             break;
                         }
-                        accPacksOpened++;
-                        this._hunterSummary.packsOpened++;
-                        if (openRes.data && openRes.data.list && typeof openRes.data.list === 'object') {
-                            cardCounts.clear();
-                            for (const cid of Object.keys(openRes.data.list)) {
-                                const cQty = Number(openRes.data.list[cid] || 0);
-                                if (cQty > 0) cardCounts.set(Number(cid), cQty);
-                            }
-                        }
-                        this._updateHunterSummaryUI();
+                        continue;
                     }
-                    if (this._hunterStopRequested) break;
+                    accPacksOpened += Number(qty);
+                    this._hunterSummary.packsOpened += Number(qty);
+                    if (openRes.data && openRes.data.list && typeof openRes.data.list === 'object') {
+                        cardCounts.clear();
+                        for (const cid of Object.keys(openRes.data.list)) {
+                            const cQty = Number(openRes.data.list[cid] || 0);
+                            if (cQty > 0) cardCounts.set(Number(cid), cQty);
+                        }
+                    }
+                    this._updateHunterSummaryUI();
                 }
 
                 // 2) Match & send ONE copy of each remaining target card
@@ -5149,8 +5182,9 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                 const skipNotes = [];
                 let normalLimitHit = false;
                 let specialLimitHit = false;
+                let consecutiveTopErrors = 0;
 
-                for (const cardId of Array.from(remainingTargets)) {
+                if (!sessionDead) for (const cardId of Array.from(remainingTargets)) {
                     if (this._hunterStopRequested) break;
                     const altQty = Number(cardCounts.get(cardId) || 0);
                     if (altQty <= 0) continue;
@@ -5187,6 +5221,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                         neighbor: String(mainUid)
                     });
                     if (sendRes.ok) {
+                        consecutiveTopErrors = 0;
                         if (isSpecial) specialSent++;
                         else normalSent++;
                         cardCounts.set(cardId, Math.max(0, altQty - 1));
@@ -5197,6 +5232,19 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                         this._updateHunterSummaryUI();
                     } else {
                         skipNotes.push(`فشل إرسال ${cName}: ${sendRes.reason}`);
+                        if (sendRes.isSessionError) {
+                            sessionDead = true;
+                            break;
+                        }
+                        if (sendRes.isTopError) {
+                            consecutiveTopErrors++;
+                            if (consecutiveTopErrors >= 2) {
+                                skipNotes.push('تم إيقاف محاولات الإرسال لهذا الحساب لتجنب تكرار رفض السيرفر');
+                                break;
+                            }
+                        } else {
+                            consecutiveTopErrors = 0;
+                        }
                         if (/limit|max|daily/i.test(sendRes.reason || '')) {
                             if (isSpecial) specialLimitHit = true;
                             else normalLimitHit = true;
@@ -5205,6 +5253,7 @@ SF.AlbumTrackerModule = class AlbumTrackerModule extends SF.ModuleBase {
                 }
 
                 this._hunterSummary.scanned++;
+                if (sessionDead) this._hunterSummary.skipped++;
                 const parts = [`حساب #${acc.index}: حزم مكتشفة ${accPacksFound} / مفتوحة ${accPacksOpened}`];
                 if (sentNames.length) parts.push(`أُرسل (${sentNames.length}): ${sentNames.join('، ')}`);
                 else parts.push('لم يُرسل شيء');
